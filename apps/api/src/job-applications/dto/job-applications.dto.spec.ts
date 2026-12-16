@@ -1,6 +1,10 @@
 import {
   EMAIL_MESSAGE,
   JOB_APPLICATION_CALL_NOTE_MAX,
+  JOB_APPLICATION_COMPANY_MAX,
+  JOB_APPLICATION_INDUSTRY_MAX,
+  JOB_APPLICATION_LOCATION_MAX,
+  JOB_APPLICATION_QUALIFICATION_MAX,
   PHONE_MESSAGE,
 } from '@fa/shared';
 import { plainToInstance } from 'class-transformer';
@@ -58,6 +62,100 @@ describe('ApplyDto phone and email (T-2441a)', () => {
       expect(problems).toEqual({});
       expect(dto.email).toBeNull();
     }
+  });
+});
+
+describe('ApplyDto optional profile (T-2481)', () => {
+  const base = { name: 'Deepa', phone: '9876543210' };
+
+  it('accepts the five fields trimmed, and a CTC typed as text on a multipart form', async () => {
+    const { dto, problems } = await check({
+      ...base,
+      location: ' Pune ',
+      qualification: ' B.Com ',
+      industry: ' BPO ',
+      currentCompany: ' Acme ',
+      currentCtcPaise: '30000000',
+    });
+    expect(problems).toEqual({});
+    expect(dto).toMatchObject({
+      location: 'Pune',
+      qualification: 'B.Com',
+      industry: 'BPO',
+      currentCompany: 'Acme',
+      currentCtcPaise: 30000000,
+    });
+  });
+
+  it('all five may be left out', async () => {
+    const { dto, problems } = await check(base);
+    expect(problems).toEqual({});
+    expect(dto.location).toBeUndefined();
+    expect(dto.currentCtcPaise).toBeUndefined();
+  });
+
+  it('an empty field (a multipart form sends every field) reads as null', async () => {
+    const { dto, problems } = await check({
+      ...base,
+      location: '',
+      qualification: '  ',
+      industry: '',
+      currentCompany: '',
+      currentCtcPaise: '',
+    });
+    expect(problems).toEqual({});
+    expect(dto).toMatchObject({
+      location: null,
+      qualification: null,
+      industry: null,
+      currentCompany: null,
+      currentCtcPaise: null,
+    });
+  });
+
+  it('a CTC of zero is kept, and the largest integer is accepted', async () => {
+    expect(
+      (await check({ ...base, currentCtcPaise: 0 })).dto.currentCtcPaise,
+    ).toBe(0);
+    expect(
+      (await check({ ...base, currentCtcPaise: 2_147_483_647 })).problems,
+    ).toEqual({});
+  });
+
+  it.each([
+    [-1, 'The current CTC cannot be negative.'],
+    ['-100', 'Enter the current CTC in whole paise.'],
+    [10.5, 'Enter the current CTC in whole paise.'],
+    ['12.5', 'Enter the current CTC in whole paise.'],
+    ['abc', 'Enter the current CTC in whole paise.'],
+    [2_147_483_648, 'The current CTC is too large.'],
+  ])('refuses a CTC of %s', async (currentCtcPaise, message) => {
+    const { problems } = await check({ ...base, currentCtcPaise });
+    expect(problems.currentCtcPaise).toContain(message);
+  });
+
+  it.each([
+    ['location', JOB_APPLICATION_LOCATION_MAX],
+    ['qualification', JOB_APPLICATION_QUALIFICATION_MAX],
+    ['industry', JOB_APPLICATION_INDUSTRY_MAX],
+    ['currentCompany', JOB_APPLICATION_COMPANY_MAX],
+  ])(
+    '%s takes up to %i characters and refuses one more',
+    async (field, max) => {
+      expect(
+        (await check({ ...base, [field]: 'a'.repeat(max) })).problems,
+      ).toEqual({});
+      const { problems } = await check({
+        ...base,
+        [field]: 'a'.repeat(max + 1),
+      });
+      expect(Object.keys(problems)).toEqual([field]);
+    },
+  );
+
+  it('a text field given a number is refused', async () => {
+    const { problems } = await check({ ...base, location: 12 });
+    expect(Object.keys(problems)).toEqual(['location']);
   });
 });
 

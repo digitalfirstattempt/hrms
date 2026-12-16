@@ -172,6 +172,26 @@ export class JobApplicationResponse {
   @ApiProperty({ type: Number, nullable: true })
   experienceYears: number | null;
 
+  /** The optional profile the applicant typed (T-2481). */
+  @ApiProperty({ type: String, nullable: true })
+  location: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  qualification: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  industry: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentCompany: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Current CTC per year in paise.',
+  })
+  currentCtcPaise: number | null;
+
   @ApiProperty({ type: String, nullable: true })
   remark: string | null;
 

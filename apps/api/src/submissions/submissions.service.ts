@@ -136,6 +136,7 @@ import {
   setPartnerCallStatus,
   type PartnerCallExtras,
 } from './partner-call-status.js';
+import { partnerCandidateDetails } from './partner-candidate-details.js';
 import {
   latestPostInterviewNotes,
   setPostInterviewStatus,
@@ -533,12 +534,21 @@ export class SubmissionsService {
       }),
       this.prisma.submission.count({ where }),
     ]);
-    return {
-      items: await this.respond(caller, rows),
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-    };
+    const items = await this.respond(caller, rows);
+    // Partner applications show the candidate's profile (T-2481): one more read bounded by the page, on that tab only.
+    if (query.origin === 'VENDOR') {
+      const details = await partnerCandidateDetails(this.prisma, rows);
+      return {
+        items: items.map((item) => ({
+          ...item,
+          partnerCandidate: details.get(item.id) ?? null,
+        })),
+        total,
+        page: query.page,
+        pageSize: query.pageSize,
+      };
+    }
+    return { items, total, page: query.page, pageSize: query.pageSize };
   }
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {

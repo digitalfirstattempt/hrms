@@ -5,9 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PlanLimitException } from '../limits/limits.service.js';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InternalServerErrorException } from '@nestjs/common';
-import { candidateScope, requirementScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  candidateWriteScope,
+  requirementScope,
+} from '../common/data-scope.js';
+import { blockReason } from '../candidates/reengagement.service.js';
 import { CANDIDATE_DUPLICATE } from '../candidates/candidates.service.js';
 import {
   ALREADY_CONVERTED,
@@ -23,6 +28,19 @@ import {
   MAX_APPLICATIONS_PER_PHONE,
   SOURCE_COUNTS_MAX,
 } from './job-applications.service.js';
+
+// The re-engagement rule itself is tested in reengagement.service.spec.ts; here only that convert asks it (T-2481).
+vi.mock('../candidates/reengagement.service.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../candidates/reengagement.service.js')
+  >()),
+  blockReason: vi.fn(),
+}));
+const blockReasonMock = vi.mocked(blockReason);
+beforeEach(() => {
+  blockReasonMock.mockReset();
+  blockReasonMock.mockResolvedValue(null);
+});
 
 type Deps = {
   candidates?: object;
@@ -351,6 +369,37 @@ describe('experience (T-1738, FLOW-022)', () => {
           .experienceYears,
     );
     expect(years).toEqual([0, null]);
+  });
+
+  it('T-2481: stores the optional profile as sent, and null for each one left out', async () => {
+    const { service, create } = setup(0);
+    await service.apply('t', {
+      name: 'Deepa',
+      phone: '9876543210',
+      location: 'Pune',
+      qualification: 'B.Com',
+      industry: 'BPO',
+      currentCompany: 'Acme',
+      currentCtcPaise: 0,
+    });
+    await service.apply('t', { name: 'Deepa', phone: '9876543210' });
+    const [full, empty] = create.mock.calls.map(
+      (c) => (c[0] as { data: Record<string, unknown> }).data,
+    );
+    expect(full).toMatchObject({
+      location: 'Pune',
+      qualification: 'B.Com',
+      industry: 'BPO',
+      currentCompany: 'Acme',
+      currentCtcPaise: 0,
+    });
+    expect(empty).toMatchObject({
+      location: null,
+      qualification: null,
+      industry: null,
+      currentCompany: null,
+      currentCtcPaise: null,
+    });
   });
 
   it('the list filters by from and to years, either end alone or both', async () => {
@@ -709,6 +758,11 @@ describe('T-1712: views, notices, resume and conversion', () => {
         note: 'Can join now',
         source: 'whatsapp',
         experienceYears: 3,
+        location: 'Pune',
+        qualification: 'B.Com',
+        industry: 'BPO',
+        currentCompany: 'Acme',
+        currentCtcPaise: 30000000,
         requirement: { title: 'Telecaller' },
       }),
     ).toEqual({
@@ -716,6 +770,11 @@ describe('T-1712: views, notices, resume and conversion', () => {
       phone: '9876543210',
       email: null,
       experienceMonths: 36,
+      currentLocation: 'Pune',
+      education: 'B.Com',
+      sector: 'BPO',
+      currentCompany: 'Acme',
+      currentCtcPaise: 30000000,
       source: 'WEBSITE',
       notes:
         'Applied for Telecaller through the job page (APP-0012, source WhatsApp).\n\nSkills: Tally\n\nCan join now',
@@ -809,6 +868,11 @@ describe('T-1712: views, notices, resume and conversion', () => {
     note: null,
     source: 'direct',
     experienceYears: null,
+    location: null,
+    qualification: null,
+    industry: null,
+    currentCompany: null,
+    currentCtcPaise: null,
     candidateId: null,
     resumeKey: 'k.pdf',
     resumeFileName: 'cv.pdf',
@@ -1102,7 +1166,9 @@ describe('T-1712: views, notices, resume and conversion', () => {
       await service.convert(caller, 'x');
       expect(candidateUpdate).toHaveBeenCalledTimes(1);
       const call = candidateUpdate.mock.calls[0]?.[0];
-      expect(call.where).toEqual({ id: 'c-old', resumeKey: null });
+      expect(call.where).toEqual({
+        AND: [{ id: 'c-old', resumeKey: null }, candidateWriteScope(caller)],
+      });
       expect(Object.keys(call.data).sort()).toEqual([
         'resumeFileName',
         'resumeKey',
@@ -1219,6 +1285,192 @@ describe('T-1712: views, notices, resume and conversion', () => {
         }),
       ).rejects.toBe(refusal);
       expect(webhooks.emit).not.toHaveBeenCalled();
+    });
+
+    describe('T-2481 re-engagement and write scope on a linked candidate', () => {
+      const step = {
+        interestedConfirmed: true as const,
+        channel: 'CALL' as const,
+      };
+
+      it.each([
+        [
+          'do not contact',
+          'This candidate was marked do not contact by Deepa on 1 Dec 2026. Only the Owner can reverse it.',
+        ],
+        [
+          'cool-down',
+          'Deepa contacted this candidate on 10 Dec 2026. Wait 30 days after an interested or not interested contact.',
+        ],
+        [
+          'partner agency',
+          'This candidate belongs to a partner agency. Approach them through the vendor.',
+        ],
+      ])(
+        'a linked candidate blocked by %s is 409 with the re-engagement sentence and nothing is written',
+        async (_case, reason) => {
+          const {
+            service,
+            candidates,
+            candidateUpdate,
+            appUpdate,
+            contactCreate,
+            createScreened,
+            webhooks,
+            tx,
+            caller,
+          } = convertSetup(app);
+          candidates.linkableDuplicate.mockResolvedValue('c-old');
+          blockReasonMock.mockResolvedValue(reason);
+          await expect(service.convert(caller, 'x', step)).rejects.toThrow(
+            new ConflictException(reason),
+          );
+          expect(blockReasonMock).toHaveBeenCalledWith(
+            tx,
+            'c-old',
+            expect.any(Date),
+          );
+          expect(candidates.create).not.toHaveBeenCalled();
+          expect(candidateUpdate).not.toHaveBeenCalled();
+          expect(appUpdate).not.toHaveBeenCalled();
+          expect(contactCreate).not.toHaveBeenCalled();
+          expect(createScreened).not.toHaveBeenCalled();
+          expect(webhooks.emit).not.toHaveBeenCalled();
+        },
+      );
+
+      it('the linked candidate row is locked before the check, like logging a contact', async () => {
+        const { service, candidates, tx, caller } = convertSetup(app);
+        candidates.linkableDuplicate.mockResolvedValue('c-old');
+        await service.convert(caller, 'x', step);
+        const sqls = tx.$executeRaw.mock.calls.map((c) =>
+          (c[0] as string[]).join('?'),
+        );
+        expect(sqls[1]).toContain('FROM "candidates"');
+        expect(sqls[1]).toContain('FOR UPDATE');
+        expect(tx.$executeRaw.mock.calls[1]?.[1]).toBe('c-old');
+      });
+
+      it('a linked candidate that may be contacted goes on to the Interested contact and the submission', async () => {
+        const { service, candidates, contactCreate, createScreened, caller } =
+          convertSetup(app);
+        candidates.linkableDuplicate.mockResolvedValue('c-old');
+        await service.convert(caller, 'x', step);
+        expect(blockReasonMock).toHaveBeenCalledTimes(1);
+        expect(contactCreate).toHaveBeenCalledTimes(1);
+        expect(createScreened).toHaveBeenCalledTimes(1);
+      });
+
+      it('a brand-new candidate put forward is not checked against re-engagement', async () => {
+        const { service, contactCreate, tx, caller } = convertSetup(app);
+        await service.convert(caller, 'x', step);
+        expect(blockReasonMock).not.toHaveBeenCalled();
+        expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+        expect(contactCreate).toHaveBeenCalledTimes(1);
+      });
+
+      it('a plain link (no put forward) logs no contact, so it is not checked', async () => {
+        const { service, candidates, caller } = convertSetup(app);
+        candidates.linkableDuplicate.mockResolvedValue('c-old');
+        await service.convert(caller, 'x');
+        expect(blockReasonMock).not.toHaveBeenCalled();
+      });
+
+      it('a linked candidate the caller may read but not edit keeps no resume; the application keeps its file', async () => {
+        const { service, candidates, candidateUpdate, appUpdate, caller } =
+          convertSetup(app, 'RECRUITER');
+        candidates.linkableDuplicate.mockResolvedValue('c-old');
+        // Outside the write scope the guarded update matches no row.
+        candidateUpdate.mockResolvedValue({ count: 0 });
+        await service.convert(caller, 'x');
+        expect(candidateUpdate.mock.calls[0]?.[0].where).toEqual({
+          AND: [{ id: 'c-old', resumeKey: null }, candidateWriteScope(caller)],
+        });
+        const data = appUpdate.mock.calls[0]?.[0].data;
+        expect(data).toMatchObject({ candidateId: 'c-old' });
+        expect(data).not.toHaveProperty('resumeKey');
+      });
+
+      it('a linked candidate inside the write scope with no resume gets the file', async () => {
+        const { service, candidates, appUpdate, caller } = convertSetup(app);
+        candidates.linkableDuplicate.mockResolvedValue('c-old');
+        await service.convert(caller, 'x');
+        expect(appUpdate.mock.calls[0]?.[0].data).toMatchObject({
+          resumeKey: null,
+          resumeFileName: null,
+        });
+      });
+
+      it('a new candidate gets the resume without a write-scope filter (the caller just made it)', async () => {
+        const { service, candidateUpdate, caller } = convertSetup(
+          app,
+          'RECRUITER',
+        );
+        await service.convert(caller, 'x');
+        expect(candidateUpdate.mock.calls[0]?.[0].where).toEqual({
+          id: 'c-1',
+          resumeKey: null,
+        });
+      });
+    });
+
+    describe('T-2481 applicant profile on conversion', () => {
+      const profiled = {
+        ...app,
+        location: 'Pune',
+        qualification: 'B.Com',
+        industry: 'BPO',
+        currentCompany: 'Acme',
+        currentCtcPaise: 30000000,
+      };
+
+      it('a new candidate gets location, qualification, industry, company and CTC', async () => {
+        const { service, candidates, caller } = convertSetup(profiled);
+        await service.convert(caller, 'x');
+        expect(candidates.create.mock.calls[0]?.[1]).toMatchObject({
+          currentLocation: 'Pune',
+          education: 'B.Com',
+          sector: 'BPO',
+          currentCompany: 'Acme',
+          currentCtcPaise: 30000000,
+        });
+      });
+
+      it('a linked candidate keeps its own values: nothing but the resume is written on it', async () => {
+        const { service, candidates, candidateUpdate, caller } =
+          convertSetup(profiled);
+        candidates.linkableDuplicate.mockResolvedValue('c-old');
+        await service.convert(caller, 'x');
+        expect(candidates.create).not.toHaveBeenCalled();
+        for (const [arg] of candidateUpdate.mock.calls) {
+          expect(arg.data).not.toHaveProperty('currentLocation');
+          expect(arg.data).not.toHaveProperty('education');
+          expect(arg.data).not.toHaveProperty('sector');
+          expect(arg.data).not.toHaveProperty('currentCompany');
+          expect(arg.data).not.toHaveProperty('currentCtcPaise');
+        }
+      });
+
+      it('an application with no profile gives the new candidate nulls, not zero or empty text', async () => {
+        const { service, candidates, caller } = convertSetup(app);
+        await service.convert(caller, 'x');
+        expect(candidates.create.mock.calls[0]?.[1]).toMatchObject({
+          currentLocation: null,
+          education: null,
+          sector: null,
+          currentCompany: null,
+          currentCtcPaise: null,
+        });
+      });
+
+      it('a CTC of zero is carried as zero', async () => {
+        const { service, candidates, caller } = convertSetup({
+          ...app,
+          currentCtcPaise: 0,
+        });
+        await service.convert(caller, 'x');
+        expect(candidates.create.mock.calls[0]?.[1].currentCtcPaise).toBe(0);
+      });
     });
 
     it('a second conversion is refused before the duplicate check', async () => {
@@ -1355,6 +1607,11 @@ describe('round 2: public page, resume writes, staff link, resume download', () 
       skills: null,
       note: null,
       source: 'direct',
+      location: null,
+      qualification: null,
+      industry: null,
+      currentCompany: null,
+      currentCtcPaise: null,
       requirement: { title: 'Telecaller' },
     };
     expect(
@@ -1706,9 +1963,11 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
   ) {
     const update = vi.fn().mockResolvedValue({});
     const changeCreate = vi.fn().mockResolvedValue({});
+    const pickCreate = vi.fn().mockResolvedValue({});
     const executeRaw = vi.fn().mockResolvedValue(1);
     const tx = {
       $executeRaw: executeRaw,
+      jobApplicationPick: { create: pickCreate },
       jobApplication: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({
           callStatus: null,
@@ -1742,6 +2001,7 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       prisma,
       update,
       changeCreate,
+      pickCreate,
       executeRaw,
       findFirst,
       logFindMany,
@@ -1872,6 +2132,32 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
     });
   });
 
+  describe('T-2481 pick log from a call', () => {
+    it('the first call that picks the application also writes a pick log row', async () => {
+      const { service, pickCreate } = callSetup();
+      await service.setCallStatus(staff, 'x', { status: 'CONTACTED' });
+      expect(pickCreate).toHaveBeenCalledWith({
+        data: { applicationId: 'x', pickedById: 'u-1' },
+      });
+    });
+
+    it('a call on an application already picked writes no pick row', async () => {
+      const { service, pickCreate, changeCreate } = callSetup({
+        callStatus: 'NOT_CONNECTED',
+        pickedById: 'u-9',
+      });
+      await service.setCallStatus(staff, 'x', { status: 'CONTACTED' });
+      expect(changeCreate).toHaveBeenCalledTimes(1);
+      expect(pickCreate).not.toHaveBeenCalled();
+    });
+
+    it('the same status again writes no pick row', async () => {
+      const { service, pickCreate } = callSetup({ callStatus: 'CONTACTED' });
+      await service.setCallStatus(staff, 'x', { status: 'CONTACTED' });
+      expect(pickCreate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('pick', () => {
     it('picks an application nobody picked for the caller', async () => {
       const { service, update } = callSetup();
@@ -1881,22 +2167,33 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       expect(update.mock.calls[0]?.[0].data.pickedAt).toBeInstanceOf(Date);
     });
 
-    it('picking one you already picked changes nothing', async () => {
-      const { service, update } = callSetup({
+    it('T-2481: a pick writes one pick log row for the caller, in the same transaction', async () => {
+      const { service, pickCreate } = callSetup();
+      await service.pick(staff, 'x');
+      expect(pickCreate).toHaveBeenCalledTimes(1);
+      expect(pickCreate).toHaveBeenCalledWith({
+        data: { applicationId: 'x', pickedById: 'u-1' },
+      });
+    });
+
+    it('picking one you already picked changes nothing and logs no pick', async () => {
+      const { service, update, pickCreate } = callSetup({
         pickedBy: { id: 'u-1', name: 'Deepa' },
       });
       await service.pick(staff, 'x');
       expect(update).not.toHaveBeenCalled();
+      expect(pickCreate).not.toHaveBeenCalled();
     });
 
-    it('one somebody else picked is 409 with their name', async () => {
-      const { service, update } = callSetup({
+    it('one somebody else picked is 409 with their name and logs no pick', async () => {
+      const { service, update, pickCreate } = callSetup({
         pickedBy: { id: 'u-9', name: 'Deepa K' },
       });
       await expect(service.pick(staff, 'x')).rejects.toThrow(
         new ConflictException(alreadyPickedMessage('Deepa K')),
       );
       expect(update).not.toHaveBeenCalled();
+      expect(pickCreate).not.toHaveBeenCalled();
     });
 
     it('is a 404 out of scope and for Accounts', async () => {
@@ -1905,6 +2202,7 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
         NotFoundException,
       );
       expect(out.update).not.toHaveBeenCalled();
+      expect(out.pickCreate).not.toHaveBeenCalled();
       const accounts = callSetup();
       await expect(
         accounts.service.pick(as('ACCOUNTS'), 'x'),

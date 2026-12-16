@@ -60,6 +60,7 @@ function partner(over: Partial<PartnerApplication> = {}): PartnerApplication {
     pickedBy: null,
     pickedAt: null,
     canLogCall: true,
+    partnerCandidate: { location: null, qualification: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null },
     ...over,
   };
 }
@@ -186,5 +187,43 @@ describe("PartnerCallForm (T-2474)", () => {
     await user.type(screen.getByRole("textbox", { name: /Note/ }), "  Wants Pune  ");
     await user.click(screen.getByRole("button", { name: "Log call" }));
     expect(mocks.setCall).toHaveBeenCalledWith({ id: "s1", body: { status: "INTERESTED", note: "Wants Pune" } }, expect.anything());
+  });
+});
+
+describe("PartnerApplicationsView candidate profile (T-2481)", () => {
+  const profile = { location: "Pune", qualification: "B.Com", experienceMonths: 30, currentCompany: "Acme", currentCtcPaise: 30000000 };
+
+  it("shows location, qualification, experience, company and CTC in the Profile column", () => {
+    showList([partner({ partnerCandidate: profile })]);
+    expect(screen.getByRole("columnheader", { name: "Profile" })).toBeTruthy();
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    // Once in the column and once in the small-screen line.
+    expect(within(row).getAllByText("Pune · B.Com · 2.5 yrs")).toHaveLength(2);
+    expect(within(row).getAllByText("Acme · CTC ₹3,00,000")).toHaveLength(2);
+  });
+
+  it("a fresher with a CTC of zero reads Fresher and ₹0", () => {
+    showList([partner({ partnerCandidate: { ...profile, location: null, qualification: null, experienceMonths: 0, currentCompany: null, currentCtcPaise: 0 } })]);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(within(row).getAllByText("Fresher")).toHaveLength(2);
+    expect(within(row).getAllByText("CTC ₹0")).toHaveLength(2);
+  });
+
+  it("an empty profile, or none in the response, shows a dash", () => {
+    showList([partner(), partner({ id: "s2", partnerCandidate: undefined })]);
+    const rows = screen.getAllByRole("row").slice(1) as HTMLElement[];
+    for (const row of rows) expect(within(row).getAllByText("—").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("the open row lists the profile with labels and a dash for what is missing", async () => {
+    const user = userEvent.setup();
+    showList([partner({ partnerCandidate: { ...profile, currentCompany: null } })]);
+    await user.click(screen.getByRole("button", { name: "Open calls of Deepa Rao" }));
+    const term = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+    expect(term("Location")).toBe("Pune");
+    expect(term("Qualification")).toBe("B.Com");
+    expect(term("Experience")).toBe("2.5 yrs");
+    expect(term("Current company")).toBe("—");
+    expect(term("Current CTC")).toBe("₹3,00,000 a year");
   });
 });

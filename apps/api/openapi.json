@@ -69807,6 +69807,38 @@
           "value"
         ]
       },
+      "PartnerCandidateDetails": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "location",
+          "qualification",
+          "experienceMonths",
+          "currentCompany",
+          "currentCtcPaise"
+        ]
+      },
       "SubmissionResponse": {
         "type": "object",
         "properties": {
@@ -69961,6 +69993,15 @@
           },
           "canLogCall": {
             "type": "boolean"
+          },
+          "partnerCandidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PartnerCandidateDetails"
+              }
+            ]
           }
         },
         "required": [
@@ -76526,6 +76567,37 @@
             "maximum": 60,
             "description": "Whole years of experience; 0 for a fresher (T-1738)."
           },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Where the applicant lives now (T-2481)."
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Highest qualification, in the applicant’s words (T-2481)."
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Industry the applicant works in (T-2481)."
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Current employer (T-2481)."
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Current CTC per year in paise (₹1 = 100) (T-2481)."
+          },
           "source": {
             "type": "string",
             "maxLength": 40,
@@ -76720,6 +76792,27 @@
             "type": "number",
             "nullable": true
           },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Current CTC per year in paise."
+          },
           "remark": {
             "type": "string",
             "nullable": true
@@ -76833,6 +76926,11 @@
           "viewedAt",
           "viewedBy",
           "experienceYears",
+          "location",
+          "qualification",
+          "industry",
+          "currentCompany",
+          "currentCtcPaise",
           "remark",
           "remarkedAt",
           "remarkedBy",

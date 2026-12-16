@@ -187,6 +187,12 @@ describe('eraseCandidate', () => {
         skills: null,
         note: null,
         experienceYears: null,
+        // The optional profile the applicant typed (T-2481) is theirs too.
+        location: null,
+        qualification: null,
+        industry: null,
+        currentCompany: null,
+        currentCtcPaise: null,
         remark: null,
       },
     });
@@ -338,6 +344,12 @@ describe('eraseMatchingApplications', () => {
         skills: null,
         note: null,
         experienceYears: null,
+        // The optional profile the applicant typed (T-2481) is theirs too.
+        location: null,
+        qualification: null,
+        industry: null,
+        currentCompany: null,
+        currentCtcPaise: null,
         remark: null,
         resumeKey: null,
         resumeFileName: null,

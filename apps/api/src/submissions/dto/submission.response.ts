@@ -11,7 +11,7 @@ import {
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
 import { CustomStageRef } from '../../pipeline-config/dto/custom-stage.response.js';
 
@@ -124,6 +124,26 @@ export class SubmissionClientFieldAnswer {
   value: string;
 }
 
+/** The partner candidate's profile, for the Partner applications list (T-2481, Book1 Partner application sheet). */
+export class PartnerCandidateDetails {
+  @ApiProperty({ type: String, nullable: true })
+  location: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  qualification: string | null;
+
+  /** Whole months of experience. */
+  @ApiProperty({ type: Number, nullable: true })
+  experienceMonths: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentCompany: string | null;
+
+  /** Current CTC per year in paise. */
+  @ApiProperty({ type: Number, nullable: true })
+  currentCtcPaise: number | null;
+}
+
 /** A candidate put forward for one requirement, at one pipeline stage. */
 export class SubmissionResponse {
   @ApiProperty({ format: 'uuid' })
@@ -215,6 +235,13 @@ export class SubmissionResponse {
    */
   @ApiProperty()
   canLogCall: boolean;
+
+  /**
+   * The candidate's profile (T-2481): set only on a list read with `origin=VENDOR` (Partner applications), one bounded
+   * read per page; absent on every other submission response.
+   */
+  @ApiPropertyOptional({ type: PartnerCandidateDetails, nullable: true })
+  partnerCandidate?: PartnerCandidateDetails | null;
 }
 
 /** One call logged on a partner application (T-2474, D-22474): who, when, from, to and the note. */
