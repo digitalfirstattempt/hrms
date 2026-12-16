@@ -13,6 +13,7 @@ import {
   missingSubmissionFieldSentence,
   needsApprovalMessage,
   needsStageApproval,
+  POST_INTERVIEW_STATUS_LABEL,
   STAGE_LABEL,
   SUBMISSION_STATUS_LABEL,
   type Stage,
@@ -104,6 +105,11 @@ import type {
 import type { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
+import type { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
+import {
+  latestPostInterviewNotes,
+  setPostInterviewStatus,
+} from './post-interview-status.js';
 import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import {
   DUPLICATE_OTHERS_SHOWN,
@@ -204,6 +210,7 @@ const SUBMISSION_SELECT = {
     },
   },
   status: true,
+  postInterviewStatus: true,
   customStage: CUSTOM_STAGE_REF,
   createdAt: true,
   owner: PERSON,
@@ -231,7 +238,11 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
-function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
+function toResponse(
+  caller: Caller,
+  row: SubmissionRow,
+  postInterviewNote: string | null,
+): SubmissionResponse {
   const {
     stageChanges,
     stageRequests,
@@ -246,6 +257,7 @@ function toResponse(caller: Caller, row: SubmissionRow): SubmissionResponse {
   const since = stageChanges[0]?.createdAt ?? createdAt;
   return {
     ...fields,
+    postInterviewNote,
     requirement: {
       id: requirement.id,
       code: requirement.code,
@@ -349,6 +361,9 @@ export class SubmissionsService {
     ];
     if (query.stage) filters.push({ stage: query.stage });
     if (query.status) filters.push({ status: query.status });
+    if (query.postInterviewStatus) {
+      filters.push({ postInterviewStatus: query.postInterviewStatus });
+    }
     if (query.customStageId)
       filters.push({
         customStageId:
@@ -373,8 +388,11 @@ export class SubmissionsService {
       }),
       this.prisma.submission.count({ where }),
     ]);
+    const postNotes = await latestPostInterviewNotes(this.prisma, rows);
     return {
-      items: rows.map((row) => toResponse(caller, row)),
+      items: rows.map((row) =>
+        toResponse(caller, row, postNotes.get(row.id) ?? null),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -382,7 +400,9 @@ export class SubmissionsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
-    return toResponse(caller, await this.visible(caller, id));
+    const row = await this.visible(caller, id);
+    const postNotes = await latestPostInterviewNotes(this.prisma, [row]);
+    return toResponse(caller, row, postNotes.get(row.id) ?? null);
   }
 
   /**
@@ -924,7 +944,8 @@ export class SubmissionsService {
           });
         }
       }
-      return toResponse(caller, row);
+      // A new submission has no post-interview outcome yet, so no note.
+      return toResponse(caller, row, null);
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SUBMITTED);
@@ -1037,6 +1058,33 @@ export class SubmissionsService {
           createdById: caller.id,
         });
       }
+    });
+    return this.findOne(caller, id);
+  }
+
+  /**
+   * Sets the post-interview outcome by hand (T-2469, D-22469): HR select, Shortlisted, Shared with client, or any
+   * other outcome as a correction. Held to `submissionWriteScope` (404 outside it); the same outcome again is a 400.
+   * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note.
+   */
+  async setPostInterview(
+    caller: Caller,
+    id: string,
+    dto: SetPostInterviewStatusDto,
+  ): Promise<SubmissionResponse> {
+    const current = await this.visible(caller, id, true);
+    if (current.postInterviewStatus === dto.status) {
+      throw new BadRequestException(
+        `This candidate is already at ${POST_INTERVIEW_STATUS_LABEL[dto.status]}.`,
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await setPostInterviewStatus(tx, {
+        submissionId: id,
+        to: dto.status,
+        changedById: caller.id,
+        note: dto.note ?? null,
+      });
     });
     return this.findOne(caller, id);
   }

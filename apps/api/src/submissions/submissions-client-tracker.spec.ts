@@ -105,6 +105,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     stage,
     status: null,
     customStage: null,
+    postInterviewStatus: null,
     createdAt: CREATED,
     candidate: {
       id: CANDIDATE,

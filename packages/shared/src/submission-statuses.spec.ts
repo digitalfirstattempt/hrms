@@ -7,10 +7,14 @@ import {
   INTERVIEW_STATUS_TRIGGER,
   NO_SHOW_DROPS_FROM,
   NO_SHOW_MOVE,
+  INTERVIEW_RESULT_POST_STATUS,
+  POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUS_LABEL,
   REPROCESS_DROP_STATUSES,
   SUBMISSION_STATUSES,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
+  completedRoundPostStatus,
   interviewResultNeedsReason,
   noShowDrops,
   statusesForStage,
@@ -82,5 +86,53 @@ describe("REPROCESS_DROP_STATUSES (T-2358)", () => {
   it("lists Not interested, Rejected and No show, each a Dropped status", () => {
     expect([...REPROCESS_DROP_STATUSES]).toEqual(["NOT_INTERESTED", "REJECTED", "NO_SHOW"]);
     for (const s of REPROCESS_DROP_STATUSES) expect(SUBMISSION_STATUS_STAGE[s]).toBe("DROPPED");
+  });
+});
+
+describe("POST_INTERVIEW_STATUSES (T-2469, D-22469)", () => {
+  it("lists the eight Book1 outcomes in order", () => {
+    expect([...POST_INTERVIEW_STATUSES]).toEqual([
+      "INTERVIEW_DONE",
+      "FIRST_ROUND_DONE",
+      "SECOND_ROUND_DONE",
+      "HR_SELECT",
+      "SHORTLISTED",
+      "SHARED_WITH_CLIENT",
+      "SELECTED",
+      "REJECTED",
+    ]);
+  });
+
+  it("has a unique, non-empty label for every outcome", () => {
+    expect(Object.keys(POST_INTERVIEW_STATUS_LABEL).sort()).toEqual([...POST_INTERVIEW_STATUSES].sort());
+    const labels = POST_INTERVIEW_STATUSES.map((s) => POST_INTERVIEW_STATUS_LABEL[s]);
+    expect(labels.every((l) => l.trim().length > 0)).toBe(true);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(POST_INTERVIEW_STATUS_LABEL.HR_SELECT).toBe("HR select");
+    expect(POST_INTERVIEW_STATUS_LABEL.SHARED_WITH_CLIENT).toBe("Shared with client");
+  });
+
+  it("leaves the stages and the stage-bound statuses as they were", () => {
+    expect(STAGES).toHaveLength(8);
+    expect(SUBMISSION_STATUSES).toHaveLength(8);
+  });
+
+  it("maps every interview result to an outcome", () => {
+    expect(Object.keys(INTERVIEW_RESULT_POST_STATUS).sort()).toEqual([...INTERVIEW_RESULTS].sort());
+    expect(INTERVIEW_RESULT_POST_STATUS).toEqual({
+      SELECTED: "SELECTED",
+      REJECTED: "REJECTED",
+      NOT_INTERESTED: "REJECTED",
+      HOLD: "SHORTLISTED",
+    });
+    for (const r of INTERVIEW_RESULTS) expect(POST_INTERVIEW_STATUSES).toContain(INTERVIEW_RESULT_POST_STATUS[r]);
+  });
+
+  it("names the round done for a completed round with no result", () => {
+    expect(completedRoundPostStatus(1)).toBe("FIRST_ROUND_DONE");
+    expect(completedRoundPostStatus(2)).toBe("SECOND_ROUND_DONE");
+    expect(completedRoundPostStatus(3)).toBe("INTERVIEW_DONE");
+    expect(completedRoundPostStatus(10)).toBe("INTERVIEW_DONE");
+    expect(completedRoundPostStatus(0)).toBe("INTERVIEW_DONE");
   });
 });

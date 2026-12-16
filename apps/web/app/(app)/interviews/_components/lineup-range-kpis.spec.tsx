@@ -32,7 +32,7 @@ describe("rangeCompareLabel", () => {
 });
 
 describe("LineupRangeKpis (T-2462)", () => {
-  it("shows Total, Fresh, Rescheduled, Selected and No show with the change against the range before", () => {
+  it("shows Total, Fresh, Rescheduled, Selected and Not attended with the change against the range before", () => {
     show(COUNTS);
     const s = within(strip());
     for (const [label, value] of [
@@ -40,7 +40,7 @@ describe("LineupRangeKpis (T-2462)", () => {
       ["Fresh", "6"],
       ["Rescheduled", "2"],
       ["Selected", "3"],
-      ["No show", "1"],
+      ["Not attended", "1"],
     ]) {
       expect(s.getByText(label!)).toBeTruthy();
       expect(s.getByText(value!)).toBeTruthy();

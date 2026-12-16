@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   INTERVIEW_DETAIL_LABEL,
+  INTERVIEW_DISPLAY_STATUS_LABEL,
+  INTERVIEW_OUTCOME_LABEL,
+  INTERVIEW_PHASE_STATUSES,
+  INTERVIEW_PHASES,
+  INTERVIEW_STATUS_LABEL,
+  INTERVIEW_STATUSES,
+  PRE_ATTENDANCE_STATUSES,
+  interviewDisplayStatus,
   INTERVIEW_DETAILS,
   INTERVIEW_MODE_LABEL,
   INTERVIEW_MODES,
@@ -50,5 +58,35 @@ describe("interview pending state (T-2332, FLOW-033)", () => {
   it("has a label for every result filter", () => {
     for (const f of INTERVIEW_RESULT_FILTERS) expect(INTERVIEW_RESULT_FILTER_LABEL[f]).toBeTruthy();
     expect(INTERVIEW_RESULT_FILTERS).toContain("PENDING");
+  });
+});
+
+describe("interview phases and the Interviews tab (T-2470, D-22469)", () => {
+  it("reads No show as Not attended", () => {
+    expect(INTERVIEW_STATUS_LABEL.NO_SHOW).toBe("Not attended");
+    expect(INTERVIEW_DISPLAY_STATUS_LABEL.NO_SHOW).toBe("Not attended");
+    expect(INTERVIEW_OUTCOME_LABEL.NO_SHOW).toBe("Not attended");
+  });
+
+  it("splits the statuses into before and after attendance, Cancelled in neither", () => {
+    expect([...INTERVIEW_PHASES]).toEqual(["PRE_ATTENDANCE", "ATTENDED"]);
+    expect(INTERVIEW_PHASE_STATUSES.PRE_ATTENDANCE).toEqual(["SCHEDULED", "NO_SHOW"]);
+    expect(INTERVIEW_PHASE_STATUSES.ATTENDED).toEqual(["COMPLETED"]);
+    const phased = INTERVIEW_PHASES.flatMap((p) => INTERVIEW_PHASE_STATUSES[p]);
+    expect(INTERVIEW_STATUSES.filter((s) => !phased.includes(s))).toEqual(["CANCELLED"]);
+  });
+
+  it("lists Scheduled, Rescheduled and Not attended on the Interviews tab, each labelled", () => {
+    expect([...PRE_ATTENDANCE_STATUSES]).toEqual(["SCHEDULED", "RESCHEDULED", "NO_SHOW"]);
+    expect(PRE_ATTENDANCE_STATUSES.map((s) => INTERVIEW_DISPLAY_STATUS_LABEL[s])).toEqual(["Scheduled", "Rescheduled", "Not attended"]);
+  });
+
+  it("reads a Scheduled round moved at least once as Rescheduled, anything else as its status", () => {
+    expect(interviewDisplayStatus("SCHEDULED", 0)).toBe("SCHEDULED");
+    expect(interviewDisplayStatus("SCHEDULED", 1)).toBe("RESCHEDULED");
+    expect(interviewDisplayStatus("SCHEDULED", 5)).toBe("RESCHEDULED");
+    expect(interviewDisplayStatus("NO_SHOW", 2)).toBe("NO_SHOW");
+    expect(interviewDisplayStatus("COMPLETED", 1)).toBe("COMPLETED");
+    expect(interviewDisplayStatus("CANCELLED", 1)).toBe("CANCELLED");
   });
 });

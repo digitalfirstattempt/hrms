@@ -1,12 +1,13 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, POST_INTERVIEW_STATUSES, POST_INTERVIEW_STATUS_LABEL } from "@fa/shared";
 import { ClipboardList } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { isDay, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
@@ -21,6 +22,8 @@ import type { Interview } from "./queries";
 
 const KINDS: readonly Lineup[] = ["FRESH", "RESCHEDULED"];
 const KIND_LABEL: Record<Lineup, string> = { FRESH: "Fresh", RESCHEDULED: "Rescheduled" };
+/** The post-interview filter's "no filter" choice (a Select item needs a non-empty value). */
+const ALL_OUTCOMES = "ALL";
 const KIND_EMPTY: Record<Lineup, string> = {
   FRESH: "No fresh line-ups in these days.",
   RESCHEDULED: "No rescheduled line-ups in these days.",
@@ -33,6 +36,8 @@ const KIND_EMPTY: Record<Lineup, string> = {
  * its count. Only the agency's line-up statuses count (D-1764). `?from=&to=` hold the range, `?lineup=RESCHEDULED` the kind.
  * Below the sheet, the line-up report (T-2060) groups the same range by day, week, recruiter, client or job (`?by=`);
  * Today and This week set the range for the daily and weekly report.
+ * `?postInterview=` narrows the sheet to one post-interview outcome (T-2469, D-22469) until the Lineups page (T-2471)
+ * takes it over; the KPI strip and the report stay the whole range.
  */
 export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (interview: Interview) => void }) {
   const pathname = usePathname();
@@ -44,10 +49,11 @@ export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (int
   const to = isDay(rawTo) && rawTo >= from ? rawTo : from;
   const kind = KINDS.find((k) => k === searchParams.get("lineup")) ?? "FRESH";
   const by = BREAKDOWN_BY.find((b) => b === searchParams.get("by")) ?? "DAY";
+  const postInterview = POST_INTERVIEW_STATUSES.find((s) => s === searchParams.get("postInterview"));
   const monday = mondayOf(today);
   const setRange = (first: string, last: string) => setParams({ from: first === today ? null : first, to: last === first ? null : last, page: null });
   const counts = useLineupCounts({ from, to }, enabled);
-  const { data, isPending, error, isFetching } = useLineupSheet(kind, from, to, page, DEFAULT_PAGE_SIZE, enabled);
+  const { data, isPending, error, isFetching } = useLineupSheet(kind, from, to, page, DEFAULT_PAGE_SIZE, enabled, postInterview);
   const go = (nextPage: number) => setParams({ page: nextPage > 1 ? String(nextPage) : null });
   useClampPage(data, go);
 
@@ -69,6 +75,19 @@ export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (int
         <Button variant="outline" size="sm" aria-pressed={from === monday && to === shiftDay(monday, 6)} onClick={() => setRange(monday, shiftDay(monday, 6))}>
           This week
         </Button>
+        <Select value={postInterview ?? ALL_OUTCOMES} onValueChange={(v) => setParams({ postInterview: v === ALL_OUTCOMES ? null : v, page: null })}>
+          <SelectTrigger aria-label="Post-interview status" className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_OUTCOMES}>All outcomes</SelectItem>
+            {POST_INTERVIEW_STATUSES.map((s) => (
+              <SelectItem key={s} value={s}>
+                {POST_INTERVIEW_STATUS_LABEL[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <LineupSettings />
       <LineupRangeKpis
@@ -96,7 +115,11 @@ export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (int
           ))}
         </div>
       ) : data.items.length === 0 ? (
-        <EmptyState icon={ClipboardList} title={KIND_EMPTY[kind]} hint="Interviews with a line-up status in these days show here." />
+        <EmptyState
+          icon={ClipboardList}
+          title={postInterview ? `No ${KIND_LABEL[kind].toLowerCase()} line-ups at ${POST_INTERVIEW_STATUS_LABEL[postInterview]} in these days.` : KIND_EMPTY[kind]}
+          hint="Interviews with a line-up status in these days show here."
+        />
       ) : (
         <InterviewTable data={data} isFetching={isFetching} onPage={go} onEdit={onEdit} />
       )}

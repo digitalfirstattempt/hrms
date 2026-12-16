@@ -1,3 +1,4 @@
+import { INTERVIEW_STATUS_LABEL } from "@fa/shared";
 import { CalendarPlus, ClipboardList, Repeat, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { KpiStrip } from "@/components/patterns/kpi-strip";
 import { StatCard, type StatTone } from "@/components/patterns/stat-card";
@@ -12,7 +13,7 @@ const LOOK: Record<Card, { label: string; icon: LucideIcon; tone: StatTone; kind
   fresh: { label: "Fresh", icon: CalendarPlus, tone: "info", kind: "FRESH" },
   rescheduled: { label: "Rescheduled", icon: Repeat, tone: "warning", kind: "RESCHEDULED" },
   selected: { label: "Selected", icon: UserCheck, tone: "success" },
-  noShow: { label: "No show", icon: UserX, tone: "danger" },
+  noShow: { label: INTERVIEW_STATUS_LABEL.NO_SHOW, icon: UserX, tone: "danger" },
 };
 
 /** The change line's words for a range of `days` India days: "vs previous day", "vs previous 7 days". */

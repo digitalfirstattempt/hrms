@@ -7,19 +7,27 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  APP_SETTINGS,
+  INTERVIEW_PHASE_STATUSES,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
+  INTERVIEW_RESULT_POST_STATUS,
   LINEUP_STATUS_SETS,
   NO_SHOW_DROPS_FROM,
   NO_SHOW_MOVE,
+  POST_INTERVIEW_STATUS_LABEL,
   SUBMISSION_STATUS_LABEL,
+  completedRoundPostStatus,
   interviewResultNeedsReason,
   isInterviewPending,
   needsStageApproval,
   type InterviewDetail,
   type InterviewMode,
+  type InterviewPhase,
   type InterviewResult,
   type InterviewStatus,
+  type PostInterviewStatus,
+  type PreAttendanceStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
@@ -58,6 +66,10 @@ import {
   changeStage,
 } from '../submissions/change-stage.js';
 import { advanceStage } from '../submissions/stage-move.js';
+import {
+  latestPostInterviewNotes,
+  setPostInterviewStatus,
+} from '../submissions/post-interview-status.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
   DROPPED,
@@ -156,6 +168,8 @@ export const INTERVIEW_SUBMISSION_SELECT = {
     },
   },
   owner: PERSON,
+  // The post-interview outcome (T-2469): the Lineups badge and filter.
+  postInterviewStatus: true,
   // `as const`, not `satisfies Prisma.SubmissionSelect`: the nested spread under `satisfies` doubled the API
   // typecheck's type count and ran tsc out of its default heap. INTERVIEW_SELECT below still checks the shape.
 } as const;
@@ -236,10 +250,12 @@ export function originalTimeSetOf(row: {
 function toResponse(
   row: InterviewRow,
   lastNote: string | null,
+  postInterviewNote: string | null,
 ): InterviewResponse {
   const { changes: _first, ...rest } = row;
   return {
     ...rest,
+    submission: { ...row.submission, postInterviewNote },
     lastNote,
     scheduledAt: row.scheduledAt.toISOString(),
     originalScheduledAt: (
@@ -393,7 +409,8 @@ export function stageForStatus(
 
 /**
  * What the line-up counts (T-1764, Excel FLOW-032): the agency's chosen statuses
- * (`interviews.lineupStatuses`, default Scheduled and No show, D-1764) and whether days before
+ * (`interviews.lineupStatuses`, default Scheduled, No show and Completed, D-1764, D-22469: an attended
+ * round leaves the Interviews tab for the line-up) and whether days before
  * today keep every status (`interviews.lineupKeepHistory`, default on). `todayStart` is the start
  * of today in India.
  */
@@ -403,9 +420,10 @@ export type LineupRule = {
   todayStart: Date;
 };
 
-/** The built-in rule, used by specs: Scheduled and No show, history kept. */
+/** The built-in rule, used by specs: the setting's default statuses (Scheduled, No show and Completed), history kept. */
 export const DEFAULT_LINEUP_RULE: LineupRule = {
-  statuses: LINEUP_STATUS_SETS.open,
+  statuses:
+    LINEUP_STATUS_SETS[APP_SETTINGS['interviews.lineupStatuses'].default],
   keepHistory: true,
   todayStart: new Date(0),
 };
@@ -595,6 +613,49 @@ export function timeFilter(
   };
 }
 
+/**
+ * The post-interview outcome an interview change sets (T-2469, D-22469): the recorded result's
+ * (`INTERVIEW_RESULT_POST_STATUS`), else the round done (`completedRoundPostStatus`) when the status
+ * changed to Completed with no result. Null for every other change (No show, Cancelled, a reschedule,
+ * details), which leaves the submission's outcome as it is.
+ */
+export function postInterviewOutcome(change: {
+  round: number;
+  status: InterviewStatus;
+  statusChanged: boolean;
+  result: InterviewResult | undefined;
+}): PostInterviewStatus | null {
+  if (change.result) return INTERVIEW_RESULT_POST_STATUS[change.result];
+  if (change.statusChanged && change.status === 'COMPLETED') {
+    return completedRoundPostStatus(change.round);
+  }
+  return null;
+}
+
+/** `?phase=` (T-2470): before attendance is Scheduled or No show, attended is Completed; Cancelled is in neither. */
+export function interviewPhaseWhere(
+  phase: InterviewPhase,
+): Prisma.InterviewWhereInput {
+  return { status: { in: [...INTERVIEW_PHASE_STATUSES[phase]] } };
+}
+
+/**
+ * `?preAttendance=` (T-2470): the Interviews tab's Scheduled (never moved), Rescheduled (Scheduled,
+ * moved at least once) and Not attended (No show). The three do not overlap.
+ */
+export function preAttendanceWhere(
+  value: PreAttendanceStatus,
+): Prisma.InterviewWhereInput {
+  switch (value) {
+    case 'SCHEDULED':
+      return { status: 'SCHEDULED', rescheduleCount: 0 };
+    case 'RESCHEDULED':
+      return { status: 'SCHEDULED', rescheduleCount: { gt: 0 } };
+    case 'NO_SHOW':
+      return { status: 'NO_SHOW' };
+  }
+}
+
 /** The filters `list` takes, without the page. */
 type InterviewFilters = Omit<ListInterviewsQuery, 'page' | 'pageSize'>;
 
@@ -621,6 +682,8 @@ export type InterviewCountCard = keyof Omit<
  * (yesterday, last Monday to Sunday). Each is the query the card's link opens, so its count is that list's total:
  * Today the Today view, This week the week calendar, Upcoming the Upcoming view, Pending the Past view's Pending tab,
  * Selected and No show the Past view's tab narrowed to the week. Upcoming and Pending are counts of now (no previous).
+ * The Today, Upcoming and Pending lists show only rounds before attendance (T-2470), so those counts take
+ * `phase: 'PRE_ATTENDANCE'` too; Selected stays the Completed rounds with that result (its card opens that list).
  */
 export function interviewCountQueries(today: string): {
   current: Record<InterviewCountCard, InterviewFilters>;
@@ -632,15 +695,15 @@ export function interviewCountQueries(today: string): {
   const yesterday = addDays(today, -1);
   return {
     current: {
-      today: { when: 'TODAY' },
+      today: { when: 'TODAY', phase: 'PRE_ATTENDANCE' },
       thisWeek: { ...week },
-      upcoming: { when: 'UPCOMING' },
-      pending: { when: 'PAST', result: 'PENDING' },
+      upcoming: { when: 'UPCOMING', phase: 'PRE_ATTENDANCE' },
+      pending: { when: 'PAST', result: 'PENDING', phase: 'PRE_ATTENDANCE' },
       selected: { when: 'PAST', ...week, result: 'SELECTED' },
       noShow: { when: 'PAST', ...week, status: 'NO_SHOW' },
     },
     previous: {
-      today: { from: yesterday, to: yesterday },
+      today: { from: yesterday, to: yesterday, phase: 'PRE_ATTENDANCE' },
       thisWeek: { ...lastWeek },
       selected: { when: 'PAST', ...lastWeek, result: 'SELECTED' },
       noShow: { when: 'PAST', ...lastWeek, status: 'NO_SHOW' },
@@ -691,9 +754,21 @@ export class InterviewsService {
       }),
       this.prisma.interview.count({ where }),
     ]);
-    const notes = await this.lastNotes(rows.map((row) => row.id));
+    const [notes, postNotes] = await Promise.all([
+      this.lastNotes(rows.map((row) => row.id)),
+      latestPostInterviewNotes(
+        this.prisma,
+        rows.map((row) => row.submission),
+      ),
+    ]);
     return {
-      items: rows.map((row) => toResponse(row, notes.get(row.id) ?? null)),
+      items: rows.map((row) =>
+        toResponse(
+          row,
+          notes.get(row.id) ?? null,
+          postNotes.get(row.submission.id) ?? null,
+        ),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -919,6 +994,15 @@ export class InterviewsService {
     if (query.result) {
       filters.push(interviewResultFilterWhere(query.result, new Date()));
     }
+    if (query.phase) filters.push(interviewPhaseWhere(query.phase));
+    if (query.preAttendance) {
+      filters.push(preAttendanceWhere(query.preAttendance));
+    }
+    if (query.postInterviewStatus) {
+      filters.push({
+        submission: { postInterviewStatus: query.postInterviewStatus },
+      });
+    }
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
     if (query.candidateId) {
       filters.push({ submission: { candidateId: query.candidateId } });
@@ -931,8 +1015,15 @@ export class InterviewsService {
 
   async findOne(caller: Caller, id: string): Promise<InterviewResponse> {
     const row = await this.visible(caller, id);
-    const notes = await this.lastNotes([row.id]);
-    return toResponse(row, notes.get(row.id) ?? null);
+    const [notes, postNotes] = await Promise.all([
+      this.lastNotes([row.id]),
+      latestPostInterviewNotes(this.prisma, [row.submission]),
+    ]);
+    return toResponse(
+      row,
+      notes.get(row.id) ?? null,
+      postNotes.get(row.submission.id) ?? null,
+    );
   }
 
   /**
@@ -1212,6 +1303,21 @@ export class InterviewsService {
         await notifyInterviewResult(tx, caller.id, {
           submissionId: current.submission.id,
           label: INTERVIEW_RESULT_LABEL[result],
+        });
+      }
+      // The post-interview outcome (T-2469, D-22469): from the result, or the round done when completed with none.
+      const outcome = postInterviewOutcome({
+        round: current.round,
+        status,
+        statusChanged,
+        result: resultChanged ? result : undefined,
+      });
+      if (outcome) {
+        await setPostInterviewStatus(tx, {
+          submissionId: current.submission.id,
+          to: outcome,
+          changedById: caller.id,
+          note: `Round ${current.round}: ${POST_INTERVIEW_STATUS_LABEL[outcome]}.`,
         });
       }
       if (resultMove?.kind === 'ASK') {

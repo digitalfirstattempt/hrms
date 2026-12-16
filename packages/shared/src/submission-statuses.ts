@@ -112,3 +112,48 @@ export const SUBMISSION_ORIGIN_LABEL: Record<SubmissionOrigin, string> = {
  */
 export const REPROCESS_DROP_STATUSES = ["NOT_INTERESTED", "REJECTED", "NO_SHOW"] as const satisfies readonly SubmissionStatus[];
 export type ReprocessDropStatus = (typeof REPROCESS_DROP_STATUSES)[number];
+
+/**
+ * Where a candidate stands after an attended interview (T-2469, D-22469, Excel Book1 INTERVIEWS / LINEUPS): kept on the
+ * submission as `postInterviewStatus`, apart from the stage and `SUBMISSION_STATUSES`, so `STAGES` and the stage-bound
+ * statuses do not change. Set from the interview result (`INTERVIEW_RESULT_POST_STATUS`) or a completed round with no
+ * result (`completedRoundPostStatus`), and by hand (`POST /submissions/:id/post-interview-status`). The API's Prisma enum
+ * `PostInterviewStatus` uses this list.
+ */
+export const POST_INTERVIEW_STATUSES = [
+  "INTERVIEW_DONE",
+  "FIRST_ROUND_DONE",
+  "SECOND_ROUND_DONE",
+  "HR_SELECT",
+  "SHORTLISTED",
+  "SHARED_WITH_CLIENT",
+  "SELECTED",
+  "REJECTED",
+] as const;
+export type PostInterviewStatus = (typeof POST_INTERVIEW_STATUSES)[number];
+
+export const POST_INTERVIEW_STATUS_LABEL: Record<PostInterviewStatus, string> = {
+  INTERVIEW_DONE: "Interview done",
+  FIRST_ROUND_DONE: "1st round done",
+  SECOND_ROUND_DONE: "2nd round done",
+  HR_SELECT: "HR select",
+  SHORTLISTED: "Shortlisted",
+  SHARED_WITH_CLIENT: "Shared with client",
+  SELECTED: "Selected",
+  REJECTED: "Rejected",
+};
+
+/** The post-interview status a recorded result sets (D-22469): Hold is Shortlisted, Not interested is Rejected. */
+export const INTERVIEW_RESULT_POST_STATUS: Record<InterviewResult, PostInterviewStatus> = {
+  SELECTED: "SELECTED",
+  REJECTED: "REJECTED",
+  NOT_INTERESTED: "REJECTED",
+  HOLD: "SHORTLISTED",
+};
+
+/** The post-interview status a round completed with no result sets (D-22469): 1st or 2nd round done, else Interview done. */
+export function completedRoundPostStatus(round: number): PostInterviewStatus {
+  if (round === 1) return "FIRST_ROUND_DONE";
+  if (round === 2) return "SECOND_ROUND_DONE";
+  return "INTERVIEW_DONE";
+}

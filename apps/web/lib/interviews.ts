@@ -15,9 +15,13 @@ export const INTERVIEWS = "interviews";
 
 /**
  * What narrows the list besides `when`: a dashboard-donut `outcome` (T-776), a tracker `result` or Pending (T-2332), an
- * interview `status` or a search (T-2377), and an India day range `from` / `to` (a KPI card's week, T-2462).
+ * interview `status` or a search (T-2377), an India day range `from` / `to` (a KPI card's week, T-2462), and the
+ * attendance `phase` with the Interviews tab's `preAttendance` (T-2470) and the submission's `postInterviewStatus` (T-2469).
  */
-export type InterviewListFilter = Pick<ListQuery, "outcome" | "result" | "status" | "q" | "from" | "to">;
+export type InterviewListFilter = Pick<ListQuery, "outcome" | "result" | "status" | "q" | "from" | "to" | "phase" | "preAttendance" | "postInterviewStatus">;
+
+/** A post-interview outcome (T-2469, D-22469), as `GET /interviews?postInterviewStatus=` takes it. */
+export type PostInterviewFilter = NonNullable<ListQuery["postInterviewStatus"]>;
 
 /** The Lineups KPI numbers and the period before (`GET /interviews/counts`, T-2462). */
 export type InterviewCounts = components["schemas"]["InterviewCountsResponse"];
@@ -86,11 +90,19 @@ export function useLineupCounts(filter: LineupFilter, enabled = true) {
   });
 }
 
-/** One page of the line-up sheet (T-1714): `GET /interviews?lineup=&from=&to=`, the rows the counts count. */
-export function useLineupSheet(lineup: Lineup, from: string, to: string, page: number, pageSize: number, enabled = true) {
+/**
+ * One page of the line-up sheet (T-1714): `GET /interviews?lineup=&from=&to=`, the rows the counts count, narrowed to one
+ * post-interview outcome when `postInterviewStatus` is given (T-2469).
+ */
+export function lineupSheetQuery(lineup: Lineup, from: string, to: string, page: number, pageSize: number, postInterviewStatus?: PostInterviewFilter): ListQuery {
+  return { lineup, from, to, page, pageSize, ...(postInterviewStatus ? { postInterviewStatus } : {}) };
+}
+
+export function useLineupSheet(lineup: Lineup, from: string, to: string, page: number, pageSize: number, enabled = true, postInterviewStatus?: PostInterviewFilter) {
+  const query = lineupSheetQuery(lineup, from, to, page, pageSize, postInterviewStatus);
   return useQuery({
-    queryKey: [INTERVIEWS, "list", { lineup, from, to, page, pageSize }],
-    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { lineup, from, to, page, pageSize } } })),
+    queryKey: [INTERVIEWS, "list", query],
+    queryFn: () => unwrap(api.GET("/interviews", { params: { query } })),
     placeholderData: keepPreviousData,
     enabled,
   });
