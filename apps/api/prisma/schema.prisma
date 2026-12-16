@@ -3052,6 +3052,8 @@ model Candidate {
 
   consentEvents   CandidateConsentEvent[]
   privacyRequests CandidatePrivacyRequest[]
+  /// Vendor portal submits that returned this existing candidate instead of a new row (T-2483, D-22483).
+  vendorLinks     VendorCandidateLink[]
 
   owner                 User                   @relation("CandidateOwner", fields: [ownerId], references: [id])
   vendor                Vendor?                @relation(fields: [vendorId], references: [id], onDelete: Restrict)
@@ -3408,24 +3410,24 @@ enum StageRequestStatus {
 /// A Recruiter's request to move a submission to Selected, Joined or Dropped (T-800, D-133). Nothing moves until
 /// the requester's direct line (or the Owner) approves; approving writes the normal `submission_stage_changes` row.
 model StageChangeRequest {
-  id                String             @id @default(uuid())
-  submissionId      String
+  id                  String               @id @default(uuid())
+  submissionId        String
   /// The Recruiter who asked. The approver is their `reportsToId`, or the Owner.
-  requestedById     String
+  requestedById       String
   /// The stage the submission was at when asked; approving is refused when it has moved since.
-  fromStage         Stage
-  toStage           Stage
+  fromStage           Stage
+  toStage             Stage
   /// The status within `toStage` asked for (T-2128, D-2370): Rejected or Not interested with Dropped; set on the submission when approved. A DB CHECK keeps it inside `toStage`.
-  toStatus          SubmissionStatus?
+  toStatus            SubmissionStatus?
   /// The catalog reason asked for a move to Dropped; copied to the submission when approved (T-882).
-  rejectionReasonId String?
+  rejectionReasonId   String?
   /// The post-interview outcome an interview result asked for (T-2479, D-22479): set on the submission by
   /// `setPostInterviewStatus` only when the request is approved; a rejected or cancelled request leaves the outcome alone.
   postInterviewStatus PostInterviewStatus?
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
-  status            StageRequestStatus @default(PENDING)
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  status              StageRequestStatus   @default(PENDING)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   submission      Submission                 @relation(fields: [submissionId], references: [id])
   requestedBy     User                       @relation("StageRequester", fields: [requestedById], references: [id])
@@ -6197,6 +6199,8 @@ model Vendor {
   /// Files kept on the vendor by staff or the vendor itself (T-2461, D-22461).
   files                 VendorFile[]
   fileEvents            VendorFileEvent[]
+  /// Portal submits of this vendor that linked to an existing candidate (T-2483, D-22483).
+  candidateLinks        VendorCandidateLink[]
   /// City and state pairs the vendor works in (T-1905).
   workingLocations      VendorWorkingLocation[]
   /// The registration link this vendor came through, if any (T-1905).
@@ -6558,6 +6562,27 @@ model VendorFile {
   @@map("vendor_files")
 }
 
+/// A vendor portal submit whose phone or email was already the vendor's (or the seat's) own active candidate, so the
+/// portal returned that candidate instead of a new row (T-2483, D-22483, D-22478 line 5). Append only (trigger); an Audit
+/// Center source (`vendor-candidate-link`, no staff actor, agency through the vendor).
+model VendorCandidateLink {
+  id           String   @id @default(uuid())
+  candidateId  String
+  vendorId     String
+  vendorUserId String
+  createdAt    DateTime @default(now())
+
+  candidate  Candidate  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  vendor     Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vendorUser VendorUser @relation(fields: [vendorUserId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId, createdAt])
+  @@index([vendorId, createdAt])
+  @@index([vendorUserId])
+  @@index([createdAt])
+  @@map("vendor_candidate_links")
+}
+
 /// What happened to a vendor file (T-2461, D-22461).
 enum VendorFileEventKind {
   UPLOADED
@@ -6690,6 +6715,8 @@ model VendorUser {
   /// Files this login uploaded in the portal, and their history rows (T-2461, D-22461).
   filesUploaded        VendorFile[]                @relation("VendorFileUploadedByVendorUser")
   fileEvents           VendorFileEvent[]           @relation("VendorFileEventByVendorUser")
+  /// Portal submits by this login that linked to an existing candidate (T-2483, D-22483).
+  candidateLinks       VendorCandidateLink[]
 
   @@unique([vendorId], where: raw("\"isMain\""))
   @@index([vendorId])

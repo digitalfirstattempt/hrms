@@ -1120,7 +1120,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
   });
 
   describe('T-2478 duplicate on conversion (D-22475 line 10)', () => {
-    it('checks the phone and email against the caller read scope inside the transaction', async () => {
+    it('checks the phone and email against the caller write scope inside the transaction (T-2483)', async () => {
       const { service, candidates, tx, caller } = convertSetup({
         ...app,
         email: 'deepa@example.test',
@@ -1130,7 +1130,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
         'a-1',
         '9876543210',
         'deepa@example.test',
-        candidateScope(caller),
+        candidateWriteScope(caller),
         tx,
       );
     });
@@ -1484,15 +1484,149 @@ describe('T-1712: views, notices, resume and conversion', () => {
       expect(candidates.linkableDuplicate).not.toHaveBeenCalled();
     });
 
-    it('a recruiter is checked against its own candidate scope', async () => {
+    it('a recruiter is checked against its own candidate write scope', async () => {
       const { service, candidates, caller } = convertSetup(app, 'RECRUITER');
       await service.convert(caller, 'x');
       expect(candidates.linkableDuplicate.mock.calls[0]?.[3]).toEqual(
-        candidateScope(caller),
+        candidateWriteScope(caller),
       );
       expect(candidates.linkableDuplicate.mock.calls[0]?.[3]).not.toEqual(
-        candidateScope(staff),
+        candidateWriteScope(staff),
       );
+    });
+
+    describe('T-2483 linking needs the write scope (amends D-22478)', () => {
+      const step = {
+        interestedConfirmed: true as const,
+        channel: 'CALL' as const,
+      };
+      const json = (v: unknown) => JSON.stringify(v);
+      /** A candidate the caller reaches only through `scope`: links under it, 409 under any other scope. */
+      function matchOnlyUnder(
+        candidates: { linkableDuplicate: ReturnType<typeof vi.fn> },
+        scope: unknown,
+      ) {
+        candidates.linkableDuplicate.mockImplementation(
+          (_a: string, _p: string, _e: string, given: unknown) =>
+            json(given) === json(scope)
+              ? Promise.resolve('c-old')
+              : Promise.reject(new ConflictException(CANDIDATE_DUPLICATE)),
+        );
+      }
+      // A Manager reads their vendors' candidates (candidateScope) but does not work them (candidateWriteScope); a TL
+      // at record scope AGENCY reads the whole agency but works only the team.
+      const readOnly: [string, string, Record<string, unknown>][] = [
+        ['a Manager reading a vendor candidate', 'MANAGER', {}],
+        ['a TL at record scope AGENCY', 'TL', { recordScope: 'AGENCY' }],
+        [
+          'a Recruiter at record scope AGENCY',
+          'RECRUITER',
+          { recordScope: 'AGENCY' },
+        ],
+      ];
+
+      it.each(readOnly)(
+        'convert: %s gets 409 CANDIDATE_DUPLICATE for a match it may only read, nothing written',
+        async (_case, role, extra) => {
+          const {
+            service,
+            candidates,
+            candidateUpdate,
+            appUpdate,
+            contactCreate,
+            createScreened,
+            webhooks,
+            caller,
+          } = convertSetup(app, role);
+          const who = { ...(caller as object), ...extra } as never;
+          expect(json(candidateScope(who))).not.toBe(
+            json(candidateWriteScope(who)),
+          );
+          matchOnlyUnder(candidates, candidateScope(who));
+          await expect(service.convert(who, 'x')).rejects.toMatchObject({
+            status: 409,
+            message: CANDIDATE_DUPLICATE,
+          });
+          expect(candidates.linkableDuplicate.mock.calls[0]?.[3]).toEqual(
+            candidateWriteScope(who),
+          );
+          expect(candidates.create).not.toHaveBeenCalled();
+          expect(candidateUpdate).not.toHaveBeenCalled();
+          expect(appUpdate).not.toHaveBeenCalled();
+          expect(contactCreate).not.toHaveBeenCalled();
+          expect(createScreened).not.toHaveBeenCalled();
+          expect(webhooks.emit).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each(readOnly)(
+        'convert-and-submit: %s gets 409 before blockReason, the contact and the submission',
+        async (_case, role, extra) => {
+          const {
+            service,
+            candidates,
+            candidateUpdate,
+            appUpdate,
+            contactCreate,
+            createScreened,
+            webhooks,
+            tx,
+            caller,
+          } = convertSetup(app, role);
+          const who = { ...(caller as object), ...extra } as never;
+          matchOnlyUnder(candidates, candidateScope(who));
+          blockReasonMock.mockClear();
+          await expect(service.convert(who, 'x', step)).rejects.toMatchObject({
+            status: 409,
+            message: CANDIDATE_DUPLICATE,
+          });
+          expect(blockReasonMock).not.toHaveBeenCalled();
+          // Only the application row lock ran; the candidate row was never locked.
+          expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+          expect(candidates.create).not.toHaveBeenCalled();
+          expect(candidateUpdate).not.toHaveBeenCalled();
+          expect(appUpdate).not.toHaveBeenCalled();
+          expect(contactCreate).not.toHaveBeenCalled();
+          expect(createScreened).not.toHaveBeenCalled();
+          expect(webhooks.emit).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each([
+        ['MANAGER', {}],
+        ['TL', {}],
+        ['RECRUITER', {}],
+        ['TL', { recordScope: 'AGENCY' }],
+        ['BOSS', {}],
+      ] as [string, Record<string, unknown>][])(
+        'a %s match inside the write scope links (no new candidate) %o',
+        async (role, extra) => {
+          const { service, candidates, appUpdate, webhooks, caller } =
+            convertSetup(app, role);
+          const who = { ...(caller as object), ...extra } as never;
+          matchOnlyUnder(candidates, candidateWriteScope(who));
+          await service.convert(who, 'x');
+          expect(candidates.create).not.toHaveBeenCalled();
+          expect(appUpdate.mock.calls[0]?.[0].data).toMatchObject({
+            candidateId: 'c-old',
+          });
+          expect(webhooks.emit).not.toHaveBeenCalled();
+        },
+      );
+
+      it('convert-and-submit on a match inside the write scope logs the contact and puts forward the existing candidate', async () => {
+        const { service, candidates, contactCreate, createScreened, caller } =
+          convertSetup(app, 'TL');
+        matchOnlyUnder(candidates, candidateWriteScope(caller));
+        blockReasonMock.mockResolvedValue(null);
+        await service.convert(caller, 'x', step);
+        expect(contactCreate.mock.calls[0]?.[0].data).toMatchObject({
+          candidateId: 'c-old',
+        });
+        expect(createScreened.mock.calls[0]?.[1]).toMatchObject({
+          candidateId: 'c-old',
+        });
+      });
     });
   });
 });

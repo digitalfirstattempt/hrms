@@ -140,7 +140,10 @@ describe('VendorPortalService', () => {
   const vendorRow = { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() };
   const agreementTerm = { findFirst: vi.fn() };
   const agreementAcceptance = { findFirst: vi.fn() };
+  // The log of a submit that linked an existing candidate (T-2483).
+  const vendorCandidateLink = { create: vi.fn() };
   const tx = {
+    vendorCandidateLink,
     requirement,
     candidate,
     customField,
@@ -999,6 +1002,7 @@ describe('VendorPortalService', () => {
       expect(res.id).toBe('cand-1');
       expect(create).not.toHaveBeenCalled();
       expect(candidate.update).not.toHaveBeenCalled();
+      expect(vendorCandidateLink.create).toHaveBeenCalledTimes(1);
       // Only `activeOwner` read a person: `submissionOwner` (which picks owner and credited recruiter) never ran.
       expect(user.findFirst).toHaveBeenCalledTimes(1);
       // The answer is read through the vendor's own scope.
@@ -1020,6 +1024,73 @@ describe('VendorPortalService', () => {
       expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
       expect(create).not.toHaveBeenCalled();
       expect(candidate.update).not.toHaveBeenCalled();
+    });
+
+    it('a link writes one vendor link row with the candidate, the vendor and the main login, in the transaction (T-2483)', async () => {
+      linkableDuplicate.mockResolvedValue('cand-1');
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, withEmail);
+      expect(vendorCandidateLink.create).toHaveBeenCalledTimes(1);
+      expect(vendorCandidateLink.create).toHaveBeenCalledWith({
+        data: {
+          candidateId: 'cand-1',
+          vendorId: vendor.id,
+          vendorUserId: vendor.userId,
+        },
+      });
+    });
+
+    it('a seat’s link names the seat, never the main login (T-2483)', async () => {
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      linkableDuplicate.mockResolvedValue('cand-1');
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(seat, dto);
+      expect(vendorCandidateLink.create).toHaveBeenCalledWith({
+        data: {
+          candidateId: 'cand-1',
+          vendorId: vendor.id,
+          vendorUserId: 'login-2',
+        },
+      });
+    });
+
+    it('a new candidate writes no vendor link row (T-2483)', async () => {
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, withEmail);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(vendorCandidateLink.create).not.toHaveBeenCalled();
+    });
+
+    it('ALREADY_IN_DATABASE writes no vendor link row (T-2483)', async () => {
+      linkableDuplicate.mockRejectedValue(
+        new ConflictException(
+          'A candidate with this phone number or email already exists.',
+        ),
+      );
+      await expect(service.submit(vendor, withEmail)).rejects.toThrow(
+        ALREADY_IN_DATABASE,
+      );
+      expect(vendorCandidateLink.create).not.toHaveBeenCalled();
+    });
+
+    it('a failing link write undoes the submit: the error is not rewritten and nothing is returned (T-2483)', async () => {
+      const boom = new Error('db down');
+      linkableDuplicate.mockResolvedValue('cand-1');
+      vendorCandidateLink.create.mockRejectedValueOnce(boom);
+      await expect(service.submit(vendor, withEmail)).rejects.toBe(boom);
+      expect(candidate.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('an unapproved vendor writes no vendor link row (T-2483)', async () => {
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'PENDING',
+      });
+      linkableDuplicate.mockResolvedValue('cand-1');
+      await expect(service.submit(vendor, dto)).rejects.toThrow(
+        VENDOR_NOT_APPROVED_MESSAGE,
+      );
+      expect(vendorCandidateLink.create).not.toHaveBeenCalled();
     });
 
     it('an unrelated error from the check is not rewritten', async () => {

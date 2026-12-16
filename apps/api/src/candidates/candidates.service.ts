@@ -1138,8 +1138,9 @@ export class CandidatesService {
 
   /**
    * The candidate a conversion or a vendor's submission should attach to instead of adding a second row (T-2478,
-   * D-22475 line 10): the one active candidate of the agency with this phone or email, when `scope` (the caller's
-   * read scope) lets the caller see it. `null` when no candidate has either. 409 `CANDIDATE_DUPLICATE` when the
+   * D-22475 line 10): the one active candidate of the agency with this phone or email, when `scope` lets the caller
+   * reach it. `scope` is the caller's write scope (`candidateWriteScope`) for a staff conversion (T-2483, amending
+   * D-22478) and `vendorCandidateScope` plus `archivedAt: null` for the portal. `null` when no candidate has either. 409 `CANDIDATE_DUPLICATE` when the
    * match is outside `scope` or archived, or when the phone and the email belong to two different candidates: the
    * sentence never says which, so nothing about an out-of-scope candidate leaks. Pass `db` inside a transaction.
    */
