@@ -161,6 +161,18 @@ export class ListCandidatesQuery extends PaginationQuery {
   @IsBoolean()
   notInterested?: boolean;
 
+  /**
+   * In pipeline (T-2476, D-22475): `true` keeps candidates with a live submission the caller can see that is not
+   * Dropped or Joined, `false` keeps those without one. Left out is no filter.
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({ message: 'In pipeline must be true or false.' })
+  inPipeline?: boolean;
+
   /** Only candidates whose newest contact has this outcome (T-2458, D-22458); within the caller's scope. */
   @ApiPropertyOptional({ enum: CONTACT_OUTCOMES })
   @IsOptional()

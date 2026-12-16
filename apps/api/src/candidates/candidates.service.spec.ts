@@ -16,6 +16,9 @@ import {
   CANDIDATE_DUPLICATE,
   EMAIL_TAKEN,
   fieldsFor,
+  IN_PIPELINE_SUBMISSION,
+  inPipelineIdsFor,
+  inPipelineWhere,
   PHONE_TAKEN,
 } from './candidates.service.js';
 import {
@@ -872,7 +875,8 @@ describe('CandidatesService.list', () => {
         stage: 'INTERVIEW',
         count: 3,
       });
-      expect(prisma.submission.findMany).toHaveBeenCalledTimes(1);
+      // One read for the latest submission, one for the In pipeline badge (T-2476).
+      expect(prisma.submission.findMany).toHaveBeenCalledTimes(2);
       expect(prisma.submission.findMany).toHaveBeenCalledWith({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -927,6 +931,136 @@ describe('CandidatesService.list', () => {
       await service.list(caller, { page: 9, pageSize: 20 });
       expect(prisma.submission.findMany).not.toHaveBeenCalled();
       expect(prisma.submission.groupBy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('In pipeline (T-2476, D-22475)', () => {
+    const OTHER = '00000000-0000-4000-8000-000000000077';
+    const pipelineRead = (
+      who: Parameters<typeof submissionScope>[0],
+      ids: string[],
+    ) => ({
+      where: {
+        AND: [
+          submissionScope(who),
+          IN_PIPELINE_SUBMISSION,
+          { candidateId: { in: ids } },
+        ],
+      },
+      distinct: ['candidateId'],
+      select: { candidateId: true },
+      take: ids.length,
+    });
+
+    it('counts a live submission not Dropped or Joined, and nothing else', () => {
+      expect(IN_PIPELINE_SUBMISSION).toEqual({
+        AND: [LIVE_SUBMISSION, { stage: { notIn: ['DROPPED', 'JOINED'] } }],
+      });
+    });
+
+    it('marks the page rows with one bounded read inside the submission scope', async () => {
+      prisma.candidate.findMany.mockResolvedValue([
+        candidateRow,
+        { ...candidateRow, id: OTHER, code: 102 },
+      ]);
+      prisma.submission.findMany.mockImplementation(
+        (args: { select: Record<string, unknown> }) =>
+          Promise.resolve(
+            'stage' in args.select ? [] : [{ candidateId: OTHER }],
+          ),
+      );
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items.map((c) => [c.id, c.inPipeline])).toEqual([
+        [id, false],
+        [OTHER, true],
+      ]);
+      expect(prisma.submission.findMany).toHaveBeenCalledWith(
+        pipelineRead(caller, [id, OTHER]),
+      );
+      expect(
+        prisma.submission.findMany.mock.calls.filter(
+          (call) => !('stage' in (call[0] as { select: object }).select),
+        ),
+      ).toHaveLength(1);
+    });
+
+    it.each([
+      ['BOSS' as const],
+      ['MANAGER' as const],
+      ['TL' as const],
+      ['RECRUITER' as const],
+      ['ACCOUNTS' as const],
+    ])('reads the badge in the %s submission scope', async (role) => {
+      const who = { ...caller, role };
+      await service.list(who, { page: 1, pageSize: 20 });
+      expect(prisma.submission.findMany).toHaveBeenCalledWith(
+        pipelineRead(who, [id]),
+      );
+    });
+
+    it('shows no badge and reads nothing for an empty page', async () => {
+      prisma.candidate.findMany.mockResolvedValue([]);
+      prisma.candidate.count.mockResolvedValue(0);
+      const res = await service.list(caller, {
+        page: 9,
+        pageSize: 20,
+        inPipeline: true,
+      });
+      expect(res.items).toEqual([]);
+      expect(prisma.submission.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [true, 'some'],
+      [false, 'none'],
+    ] as const)(
+      'inPipeline=%s keeps candidates with %s such submission in scope, in the count too',
+      async (inPipeline, key) => {
+        await service.list(caller, { page: 1, pageSize: 20, inPipeline });
+        const args = prisma.candidate.findMany.mock.calls[0][0] as {
+          where: { AND: unknown[] };
+        };
+        expect(args.where.AND).toContainEqual({
+          submissions: {
+            [key]: {
+              AND: [submissionScope(caller), IN_PIPELINE_SUBMISSION],
+            },
+          },
+        });
+        expect(prisma.candidate.count).toHaveBeenCalledWith({
+          where: args.where,
+        });
+      },
+    );
+
+    it('adds no pipeline filter when inPipeline is left out', async () => {
+      await service.list(caller, { page: 1, pageSize: 20 });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: Record<string, unknown>[] };
+      };
+      expect(args.where.AND.some((f) => 'submissions' in f)).toBe(false);
+    });
+
+    it('scopes the filter to the role: a Recruiter own submissions, the Owner the agency', async () => {
+      expect(inPipelineWhere(caller, true)).toEqual({
+        submissions: {
+          some: { AND: [{ ownerId: caller.id }, IN_PIPELINE_SUBMISSION] },
+        },
+      });
+      const owner = { ...caller, role: 'BOSS' as const };
+      expect(inPipelineWhere(owner, false)).toEqual({
+        submissions: {
+          none: { AND: [submissionScope(owner), IN_PIPELINE_SUBMISSION] },
+        },
+      });
+    });
+
+    it('inPipelineIdsFor returns an empty set without a read for no ids', async () => {
+      const findMany = vi.fn();
+      await expect(
+        inPipelineIdsFor({ submission: { findMany } } as never, caller, []),
+      ).resolves.toEqual(new Set());
+      expect(findMany).not.toHaveBeenCalled();
     });
   });
 
@@ -1132,8 +1266,11 @@ describe('CandidatesService.list', () => {
       expect(extra.$queryRaw).not.toHaveBeenCalled();
       // The one contact read is the last outcome column (T-2458), not the drops.
       expect(extra.candidateContact.findMany).toHaveBeenCalledTimes(1);
-      // The one submission read and count are the Client / position column (T-2467), not the drops.
-      expect(extra.submission.findMany).toHaveBeenCalledTimes(1);
+      // The submission reads are the Client / position column (T-2467) and the In pipeline badge (T-2476), not the drops.
+      expect(extra.submission.findMany).toHaveBeenCalledTimes(2);
+      expect(extra.submission.findMany.mock.calls[1][0]).toMatchObject({
+        select: { candidateId: true },
+      });
       expect(extra.submission.groupBy).toHaveBeenCalledTimes(1);
       expect(extra.submission.findMany.mock.calls[0][0]).toMatchObject({
         distinct: ['candidateId'],

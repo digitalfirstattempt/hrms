@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchInput } from "@/components/patterns/search-box";
@@ -59,6 +60,15 @@ function ageParam(value: string | null): number | undefined {
 }
 
 const SEARCH_FORM = "candidate-search";
+
+/** The In pipeline filter (T-2476, D-22475) in the URL as `?pipeline=in|out`, and the API's `inPipeline` for it. */
+const PIPELINE_CHOICES = { in: "In pipeline", out: "Not in pipeline" } as const;
+type PipelineChoice = keyof typeof PIPELINE_CHOICES;
+
+/** `?pipeline` as the API's `inPipeline`: `in` is true, `out` false, anything else no filter. */
+function inPipelineParam(value: string | null): boolean | undefined {
+  return value === "in" ? true : value === "out" ? false : undefined;
+}
 
 const NONE = <span className="text-muted-foreground">—</span>;
 
@@ -128,6 +138,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // The newest contact's outcome (T-2458): an unknown value in the URL is no filter.
   const lastOutcome = CONTACT_OUTCOMES.find((o) => o === searchParams.get("outcome"));
   const gender = CANDIDATE_GENDERS.find((g) => g === searchParams.get("gender"));
+  // In pipeline (T-2476): a live submission the caller can see that is not Dropped or Joined.
+  const inPipeline = inPipelineParam(searchParams.get("pipeline"));
   const minAge = ageParam(searchParams.get("ageFrom"));
   const maxAge = ageParam(searchParams.get("ageTo"));
   // An upside-down range from the URL drops the highest age instead of asking the API for a 400.
@@ -200,6 +212,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     source,
     gender,
     lastOutcome,
+    inPipeline,
     ...ageRange,
     ...createdRange,
     ...custom,
@@ -219,7 +232,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   };
   const panelCount = candidatePanelCount({ location, qualification, industry, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
 
-  const filtered = Boolean(q || location || qualification || industry || notice !== undefined || ownerId || stage || lastOutcome || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
+  const filtered = Boolean(q || location || qualification || industry || notice !== undefined || ownerId || stage || lastOutcome || inPipeline !== undefined || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (
     <Link href={candidateNewHref} className={buttonVariants()}>
       <Plus /> Add candidate
@@ -255,6 +268,19 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               {STAGES.map((s) => (
                 <SelectItem key={s} value={s}>
                   {STAGE_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={inPipeline === undefined ? ALL : inPipeline ? "in" : "out"} onValueChange={(v) => setParams({ pipeline: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by pipeline">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>In pipeline or not</SelectItem>
+              {(Object.keys(PIPELINE_CHOICES) as PipelineChoice[]).map((c) => (
+                <SelectItem key={c} value={c}>
+                  {PIPELINE_CHOICES[c]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -481,6 +507,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                         className="rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                       >
                         <span className="block font-medium hover:underline">{candidate.name}</span>
+                        {candidate.inPipeline && (
+                          <span className="mt-0.5 block">
+                            <StatusBadge tone="info">In pipeline</StatusBadge>
+                          </span>
+                        )}
                         <span className="block text-xs text-muted-foreground">
                           <span className="font-mono">{candidateCode(candidate.code)}</span>
                           {candidate.vendor && ` · via ${candidate.vendor.name}${candidate.vendorSeat ? ` (${candidate.vendorSeat.name})` : ""}`}

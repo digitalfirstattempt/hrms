@@ -98,3 +98,30 @@ describe('ListCandidatesQuery.education and sector (T-2467)', () => {
     ]);
   });
 });
+
+describe('ListCandidatesQuery.inPipeline (T-2476)', () => {
+  it.each([
+    ['true', true],
+    ['false', false],
+    [true, true],
+    [false, false],
+  ])('reads %s as %s', async (value, expected) => {
+    const { dto, problems } = await parse({ inPipeline: value });
+    expect(problems).toEqual([]);
+    expect(dto.inPipeline).toBe(expected);
+  });
+
+  it.each(['yes', '1', '', 'TRUE'])(
+    'refuses %j with one sentence',
+    async (value) => {
+      const { problems } = await parse({ inPipeline: value });
+      expect(problems).toEqual(['In pipeline must be true or false.']);
+    },
+  );
+
+  it('is no filter when left out', async () => {
+    const { dto, problems } = await parse({});
+    expect(problems).toEqual([]);
+    expect(dto.inPipeline).toBeUndefined();
+  });
+});

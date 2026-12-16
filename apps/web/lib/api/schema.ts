@@ -17907,6 +17907,7 @@ export interface components {
             drop?: components["schemas"]["CandidateDropResponse"] | null;
             lastContact?: components["schemas"]["CandidateLastContact"] | null;
             latestSubmission?: components["schemas"]["CandidateLatestSubmission"] | null;
+            inPipeline?: boolean;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -38958,6 +38959,7 @@ export interface operations {
                 createdFrom?: string;
                 createdTo?: string;
                 notInterested?: boolean;
+                inPipeline?: boolean;
                 lastOutcome?: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
                 customField?: string;
                 customValue?: string;

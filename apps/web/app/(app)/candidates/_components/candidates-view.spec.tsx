@@ -256,3 +256,43 @@ describe("Sheet columns on the candidates list (T-2467)", () => {
     expect(mocks.params).toHaveBeenLastCalledWith(expect.objectContaining({ education: undefined, sector: undefined }));
   });
 });
+
+describe("In pipeline on the candidates list (T-2476, D-22475)", () => {
+  function show(items: unknown[]) {
+    mocks.role = "RECRUITER";
+    mocks.query = { data: { items, total: items.length, page: 1, pageSize: 20 }, isPending: false, error: null, isFetching: false };
+    render(<CandidatesView />);
+  }
+
+  it("shows the badge only on candidates the API marks in pipeline", () => {
+    show([
+      { ...ROWS[0], inPipeline: true },
+      { ...ROWS[1], inPipeline: false },
+    ]);
+    expect(screen.getAllByText("In pipeline")).toHaveLength(1);
+    const row = screen.getByText("Deepa One").closest("tr");
+    expect(row?.textContent).toContain("In pipeline");
+    expect(screen.getByText("Deepa Two").closest("tr")?.textContent).not.toContain("In pipeline");
+  });
+
+  it("shows no badge when the field is missing", () => {
+    show([ROWS[0]]);
+    expect(screen.queryByText("In pipeline")).toBeNull();
+  });
+
+  it.each([
+    ["pipeline=in", true],
+    ["pipeline=out", false],
+    ["pipeline=maybe", undefined],
+    ["", undefined],
+  ])("asks the API for %j as inPipeline %s", (search, expected) => {
+    mocks.search = search;
+    setup("TL");
+    expect(mocks.params).toHaveBeenLastCalledWith(expect.objectContaining({ inPipeline: expected }));
+  });
+
+  it("offers the pipeline filter to every role", () => {
+    setup("RECRUITER");
+    expect(screen.getByRole("combobox", { name: "Filter by pipeline" })).toBeTruthy();
+  });
+});

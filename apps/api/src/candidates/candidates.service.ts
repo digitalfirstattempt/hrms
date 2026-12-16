@@ -398,6 +398,52 @@ export async function latestSubmissionsFor(
   return out;
 }
 
+/**
+ * A submission that keeps its candidate "In pipeline" (T-2476, D-22475 line 2): live (`LIVE_SUBMISSION`) and still
+ * moving, so not `DROPPED` (out) or `JOINED` (done). Compose it with `submissionScope` of the caller.
+ */
+export const IN_PIPELINE_SUBMISSION: Prisma.SubmissionWhereInput = {
+  AND: [LIVE_SUBMISSION, { stage: { notIn: ['DROPPED', 'JOINED'] } }],
+};
+
+/** The `inPipeline` filter of the list: candidates with (`true`) or without (`false`) such a submission in scope. */
+export function inPipelineWhere(
+  caller: Caller,
+  inPipeline: boolean,
+): Prisma.CandidateWhereInput {
+  const match: Prisma.SubmissionWhereInput = {
+    AND: [submissionScope(caller), IN_PIPELINE_SUBMISSION],
+  };
+  return inPipeline
+    ? { submissions: { some: match } }
+    : { submissions: { none: match } };
+}
+
+/**
+ * Ids of the candidates on one page that are in pipeline for the caller (T-2476): one read bounded by the page's ids,
+ * one row per candidate (`distinct`). A page with no candidates reads nothing.
+ */
+export async function inPipelineIdsFor(
+  prisma: Pick<PrismaService, 'submission'>,
+  caller: Caller,
+  candidateIds: string[],
+): Promise<Set<string>> {
+  if (candidateIds.length === 0) return new Set();
+  const rows = await prisma.submission.findMany({
+    where: {
+      AND: [
+        submissionScope(caller),
+        IN_PIPELINE_SUBMISSION,
+        { candidateId: { in: candidateIds } },
+      ],
+    },
+    distinct: ['candidateId'],
+    select: { candidateId: true },
+    take: candidateIds.length,
+  });
+  return new Set(rows.map((r) => r.candidateId));
+}
+
 const CREATED_ORDER = 'The from date cannot be after the to date.';
 
 const AGE_ORDER = 'The lowest age cannot be above the highest age.';
@@ -470,6 +516,9 @@ export class CandidatesService {
       }
       filters.push({ submissions: { some: { AND: submission } } });
     }
+    if (query.inPipeline !== undefined) {
+      filters.push(inPipelineWhere(caller, query.inPipeline));
+    }
     if (query.q) filters.push(candidateSearch(query.q));
     if (query.notInterested) {
       const calls = await notInterestedCalls(this.prisma, caller.agencyId);
@@ -522,17 +571,20 @@ export class CandidatesService {
         )
       : await this.listNewest(caller, query, where);
     const ids = result.items.map((c) => c.id);
-    const [lastContacts, latestSubmissions, drops] = await Promise.all([
-      lastContactsFor(this.prisma, ids),
-      latestSubmissionsFor(this.prisma, caller, ids),
-      query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
-    ]);
+    const [lastContacts, latestSubmissions, drops, inPipeline] =
+      await Promise.all([
+        lastContactsFor(this.prisma, ids),
+        latestSubmissionsFor(this.prisma, caller, ids),
+        query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
+        inPipelineIdsFor(this.prisma, caller, ids),
+      ]);
     return {
       ...result,
       items: result.items.map((c) => ({
         ...c,
         lastContact: lastContacts.get(c.id) ?? null,
         latestSubmission: latestSubmissions.get(c.id) ?? null,
+        inPipeline: inPipeline.has(c.id),
         ...(drops ? { drop: drops.get(c.id) ?? null } : {}),
       })),
     };
