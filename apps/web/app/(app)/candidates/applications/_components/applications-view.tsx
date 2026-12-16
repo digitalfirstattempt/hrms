@@ -2,21 +2,16 @@
 
 import {
   APPLICATION_CALL_STATUSES,
-  APPLICATION_CALL_STATUS_FILTERS,
   APPLICATION_CALL_STATUS_LABEL,
   APPLICATION_CALL_STATUS_NONE,
   APPLICATION_SOURCES,
   DEFAULT_PAGE_SIZE,
-  JOB_APPLICATION_CALL_NOTE_MAX,
   JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
   JOB_APPLICATION_REMARK_MAX,
   ROLE_LABEL,
-  type ApplicationCallStatus,
-  type ApplicationCallStatusFilter,
   applicationSourceLabel,
   canAccess,
   findNavItem,
-  isApplicationCallStatus,
 } from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
 import Link from "next/link";
@@ -37,7 +32,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
-import { ContactOutcomeBadge } from "../../_components/contact-outcome-badge";
+import { CallCell, CallHistoryList, LogCallForm, callFilterFromParam } from "../../_components/call-status";
 import { useClampPage } from "@/lib/pagination";
 import { useCan } from "@/lib/permissions";
 import { saveBlob } from "@/lib/save-blob";
@@ -60,10 +55,7 @@ import { PutForwardDialog } from "./put-forward-dialog";
 
 const ALL = "all";
 
-/** The call status filter in the URL (`?call=INTERESTED`, `?call=none`); anything else is no filter. */
-export function callFilterFromParam(value: string): ApplicationCallStatusFilter | undefined {
-  return APPLICATION_CALL_STATUS_FILTERS.find((f) => f === value);
-}
+export { callFilterFromParam };
 
 /**
  * Applications inside Candidates (T-1645, FLOW-021, FLOW-022, D-1190): the forms sent through public job links, in the
@@ -256,21 +248,6 @@ function SourceText({ row }: { row: JobApplication }) {
     <span className="block">
       <span className="block">{applicationSourceLabel(row.source)}</span>
       {(row.utmMedium || row.utmCampaign) && <span className="block text-xs text-muted-foreground">{[row.utmMedium, row.utmCampaign].filter(Boolean).join(" · ")}</span>}
-    </span>
-  );
-}
-
-/** Latest call status as a pill with who set it and when (T-2472), and who picked the application (T-2473). */
-function CallCell({ row }: { row: JobApplication }) {
-  return (
-    <span className="block space-y-1">
-      {row.callStatus ? <ContactOutcomeBadge outcome={row.callStatus} /> : <span className="block text-muted-foreground">Not called</span>}
-      {row.callStatus && row.callStatusBy && row.callStatusAt && (
-        <span className="block text-xs text-muted-foreground">
-          {row.callStatusBy.name} · {formatDateTimeWithYear(row.callStatusAt)}
-        </span>
-      )}
-      <span className="block text-xs text-muted-foreground">{row.pickedBy ? `Picked by ${row.pickedBy.name}` : "Not picked"}</span>
     </span>
   );
 }
@@ -505,104 +482,15 @@ function PickSection({ row }: { row: JobApplication }) {
   );
 }
 
-/** Log call (T-2472): the outcome of the call and an optional note; the first call also picks the application. */
+/** Log call (T-2472): the shared form with the job application write; the first call also picks the application. */
 export function CallStatusForm({ row }: { row: JobApplication }) {
   const set = useSetApplicationCallStatus();
-  const [status, setStatus] = useState<ApplicationCallStatus | "">("");
-  const [tried, setTried] = useState(false);
-  // Setting the same status again changes nothing on the API (D-22472), so the form does not send it.
-  const unchanged = status !== "" && status === row.callStatus;
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setTried(true);
-    if (!status || unchanged) return;
-    const form = event.currentTarget;
-    const note = String(new FormData(form).get("note") ?? "").trim();
-    set.mutate(
-      { id: row.id, body: { status, note: note === "" ? null : note } },
-      {
-        onSuccess: () => {
-          toast.success(`Call logged: ${APPLICATION_CALL_STATUS_LABEL[status]}.`);
-          form.reset();
-          setTried(false);
-        },
-      },
-    );
-  };
-  return (
-    <form onSubmit={onSubmit} className="mt-3 grid max-w-xl gap-2" aria-label={`Log call for ${row.name}`}>
-      <label htmlFor={`call-status-${row.id}`} className="text-sm font-medium">
-        Call status
-      </label>
-      <Select value={status} onValueChange={(v) => setStatus(isApplicationCallStatus(v) ? v : "")}>
-        <SelectTrigger id={`call-status-${row.id}`} className="w-full sm:w-56" aria-invalid={tried && !status}>
-          <SelectValue placeholder="Choose" />
-        </SelectTrigger>
-        <SelectContent>
-          {APPLICATION_CALL_STATUSES.map((s) => (
-            <SelectItem key={s} value={s}>
-              {APPLICATION_CALL_STATUS_LABEL[s]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {tried && !status && (
-        <ErrorNote variant="plain" size="xs">
-          Choose a call status.
-        </ErrorNote>
-      )}
-      {tried && unchanged && (
-        <ErrorNote variant="plain" size="xs">
-          The call status is already {APPLICATION_CALL_STATUS_LABEL[status]}. Choose another one.
-        </ErrorNote>
-      )}
-      <label htmlFor={`call-note-${row.id}`} className="text-sm font-medium">
-        Note <span className="font-normal text-muted-foreground">(optional)</span>
-      </label>
-      <Textarea id={`call-note-${row.id}`} name="note" rows={2} maxLength={JOB_APPLICATION_CALL_NOTE_MAX} placeholder="For example: switched off, try after 6pm" />
-      {set.error && (
-        <ErrorNote variant="plain" size="xs">
-          {errorMessage(set.error)}
-        </ErrorNote>
-      )}
-      <div>
-        <Button type="submit" size="sm" disabled={set.isPending}>
-          {set.isPending ? "Saving…" : "Log call"}
-        </Button>
-      </div>
-    </form>
-  );
+  return <LogCallForm id={row.id} name={row.name} current={row.callStatus} set={set} />;
 }
 
-/** The calls logged on an application, newest first (T-2472): who, when, from, to and the note. */
+/** The calls logged on an application, newest first (T-2472). */
 export function CallHistory({ id }: { id: string }) {
   const [page, setPage] = useState(1);
   const log = useApplicationCallLog(id, page);
-  if (log.error) return <LoadError error={log.error} />;
-  if (log.isPending) return <Skeleton className="mt-3 h-10 max-w-xl" />;
-  const { items, total, pageSize } = log.data;
-  return (
-    <section className="mt-3 grid max-w-xl gap-2" aria-label="Call history">
-      <h3 className="text-sm font-medium">Call history</h3>
-      {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No calls logged yet.</p>
-      ) : (
-        <ol className="grid gap-2 text-sm">
-          {items.map((c) => (
-            <li key={c.id} className="rounded-lg border px-3 py-2">
-              <span className="block">
-                {c.fromStatus ? `${APPLICATION_CALL_STATUS_LABEL[c.fromStatus]} → ` : ""}
-                <span className="font-medium">{APPLICATION_CALL_STATUS_LABEL[c.toStatus]}</span>
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {c.changedBy.name} · {formatDateTimeWithYear(c.createdAt)}
-              </span>
-              {c.note && <span className="mt-1 block break-words whitespace-pre-line">{c.note}</span>}
-            </li>
-          ))}
-        </ol>
-      )}
-      {total > pageSize && <Pager page={page} pageSize={pageSize} total={total} onPage={setPage} />}
-    </section>
-  );
+  return <CallHistoryList log={log} page={page} onPage={setPage} />;
 }

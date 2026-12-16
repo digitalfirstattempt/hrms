@@ -1230,6 +1230,16 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `concat_ws(' → ', ${callStatusLabel('"fromStatus"')}, ${callStatusLabel('"toStatus"')})`,
   },
   {
+    // A call status change on a partner application (T-2474, D-22474): from and to by label; the note is not copied here.
+    key: 'submission-call-status',
+    table: 'submission_call_changes',
+    area: 'PIPELINE',
+    actor: ACTOR,
+    action: `'Partner application call status changed'`,
+    subject: candidateOf('submissionId'),
+    detail: `concat_ws(' → ', ${callStatusLabel('"fromStatus"')}, ${callStatusLabel('"toStatus"')})`,
+  },
+  {
     // A read of personal or pay data (T-2154, NEW-058, D-22154b) or a file download (T-2211f, D-22211f): whose, never the
     // value read.
     key: 'sensitive-read',

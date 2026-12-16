@@ -64,6 +64,11 @@ export async function eraseCandidate(
     where: { candidateId, note: { not: null } },
     data: { note: null },
   });
+  // Calls logged on this person's partner applications (T-2474, D-22474) may hold what they said.
+  await tx.submissionCallChange.updateMany({
+    where: { submission: { candidateId }, note: { not: null } },
+    data: { note: null },
+  });
   // Public job forms converted into this person, or moved onto them by a merge, carry what the applicant typed
   // (T-2096, D-2242). Their resume moved to the candidate on conversion, so none is left here. The row stays for
   // the job's counts and the conversion record.

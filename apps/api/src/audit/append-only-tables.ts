@@ -135,4 +135,6 @@ export const MUTABLE_AUDIT_SOURCES: Record<string, string> = {
     'Erasure blanks the remark text of an erased applicant (T-2096).',
   job_application_call_changes:
     'Erasure blanks the call note of an erased applicant (T-2472, like T-2096).',
+  submission_call_changes:
+    "Erasure blanks the call note on an erased candidate's partner applications (T-2474, like T-2472).",
 };
