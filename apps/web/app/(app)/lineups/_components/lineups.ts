@@ -64,6 +64,15 @@ export function lineupLabels(row: Pick<LineupRow, "billed" | "replacement">): st
   return labels;
 }
 
+/**
+ * Which badges the Outcome cell shows: the post-interview outcome when set, and the stage when there is no outcome or
+ * the stage is final (Joined, Dropped). A hand-set outcome never hides that the candidate joined or dropped.
+ */
+export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stage">): { outcome: boolean; stage: boolean } {
+  const outcome = row.postInterviewStatus != null;
+  return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" };
+}
+
 /** The table's columns for a role: the Client fee column only for the Owner and Managers (the API sends it to them only). */
 export type LineupColumn =
   | "candidate"

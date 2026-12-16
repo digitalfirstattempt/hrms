@@ -9,6 +9,7 @@ import {
   lineupCells,
   lineupColumns,
   lineupLabels,
+  outcomeBadges,
   moneyText,
   referenceOf,
   type LineupRow,
@@ -149,5 +150,19 @@ describe("row actions", () => {
     expect(lineupActions(row(), { id: OTHER, role: "MANAGER" }).managerRemark).toBe(true);
     expect(lineupActions(row(), { id: ME, role: "TL" }).managerRemark).toBe(false);
     expect(lineupActions(row(), { id: ME, role: "RECRUITER" }).managerRemark).toBe(false);
+  });
+
+  describe("outcomeBadges", () => {
+    it("shows the stage when no outcome is set", () => {
+      expect(outcomeBadges(row({ postInterviewStatus: null, stage: "SELECTED" }))).toEqual({ outcome: false, stage: true });
+    });
+    it("shows only the outcome while the stage is not final", () => {
+      expect(outcomeBadges(row({ postInterviewStatus: "HR_SELECT", stage: "INTERVIEW_COMPLETED" }))).toEqual({ outcome: true, stage: false });
+      expect(outcomeBadges(row({ postInterviewStatus: "SELECTED", stage: "SELECTED" }))).toEqual({ outcome: true, stage: false });
+    });
+    it("keeps Joined and Dropped visible next to a hand-set outcome", () => {
+      expect(outcomeBadges(row({ postInterviewStatus: "HR_SELECT", stage: "JOINED" }))).toEqual({ outcome: true, stage: true });
+      expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "DROPPED" }))).toEqual({ outcome: true, stage: true });
+    });
   });
 });

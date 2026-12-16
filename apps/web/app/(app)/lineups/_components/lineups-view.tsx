@@ -37,7 +37,7 @@ import { useClampPage } from "@/lib/pagination";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
-import { feeTotalText, lineupActions, lineupCells, lineupColumns, lineupLabels, type LineupPage, type LineupRow } from "./lineups";
+import { feeTotalText, lineupActions, lineupCells, lineupColumns, lineupLabels, outcomeBadges, type LineupPage, type LineupRow } from "./lineups";
 import { useLineups, useSetManagerRemark, useSetPostInterviewStatus, useSetReferenceRemark } from "./queries";
 
 const ALL_OUTCOMES = "all";
@@ -150,7 +150,13 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             const cells = lineupCells(row);
             const labels = lineupLabels(row);
             const actions = lineupActions(row, me);
-            const outcome = row.postInterviewStatus ? <PostInterviewStatusBadge status={row.postInterviewStatus} /> : <StatusBadge>{stageName(row.stage)}</StatusBadge>;
+            const shown = outcomeBadges(row);
+            const outcome = (
+              <span className="inline-flex flex-wrap gap-1">
+                {shown.stage && <StatusBadge>{stageName(row.stage)}</StatusBadge>}
+                {shown.outcome && row.postInterviewStatus && <PostInterviewStatusBadge status={row.postInterviewStatus} />}
+              </span>
+            );
             return (
               <TableRow key={row.id} className="group">
                 <TableCell className="whitespace-normal sm:whitespace-nowrap">
