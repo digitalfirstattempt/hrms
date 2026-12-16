@@ -10,6 +10,7 @@ import {
   CUSTOM_STAGE_BASE,
   CLIENT_CUSTOM_FIELDS_MAX,
   APPLICATION_CALL_STATUS_NONE,
+  clientFieldAnswerProblems,
   isApplicationCallStatus,
   missingSubmissionFields,
   missingSubmissionFieldSentence,
@@ -71,7 +72,11 @@ import {
   assertStatusFits,
   changeStage,
 } from './change-stage.js';
-import { interviewTime, scheduleRound } from '../interviews/schedule-round.js';
+import {
+  clientFormRequired,
+  interviewTime,
+  scheduleRound,
+} from '../interviews/schedule-round.js';
 import {
   CUSTOM_STAGE_GONE,
   CUSTOM_STAGE_OTHER_STAGE,
@@ -1089,6 +1094,7 @@ export class SubmissionsService {
           dto.requirementId,
           submission.id,
           dto.clientFieldAnswers ?? {},
+          Boolean(interviewAt),
         );
         submission = { ...submission, clientFieldAnswers: answers ?? [] };
       }
@@ -1117,16 +1123,23 @@ export class SubmissionsService {
   /**
    * Checks the answers to the requirement's client's live submission fields and stores them on the new submission with
    * a label snapshot (T-2457, D-22457). 400 `CLIENT_FIELDS_MISSING` / `CLIENT_FIELDS_INVALID` roll the whole put-forward
-   * back. A client with no live fields stores nothing.
+   * back. With round 1 booked in the same request (`booking`), a missing required answer is the booking's 409
+   * `CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW` with `fieldIds` instead (T-2479, D-22479), the same refusal as POST /interviews.
+   * A client with no live fields stores nothing.
    */
   private async recordClientFieldAnswers(
     tx: Prisma.TransactionClient,
     requirementId: string,
     submissionId: string,
     answers: Record<string, string>,
+    booking: boolean,
   ): Promise<ClientFieldAnswerSnapshot[] | null> {
     const fields = await this.clientFields(tx, requirementId);
     if (fields.length === 0) return null;
+    if (booking) {
+      const { missing } = clientFieldAnswerProblems(fields, answers);
+      if (missing.length > 0) throw clientFormRequired(fields, missing);
+    }
     const stored = clientFieldAnswerSnapshots(fields, answers);
     if (stored) {
       await tx.submission.update({
