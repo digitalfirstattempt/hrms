@@ -11,6 +11,7 @@ import {
   JOINING_DOCUMENT_TYPES,
   type CommercialTerms,
   joiningStatusOf,
+  RECRUITING_ROLES,
   VENDOR_PAYOUT_READ_ROLES,
   type JoiningStatus,
   type Role,
@@ -407,6 +408,7 @@ export const PAYOUT_VENDOR_SELECT = {
  */
 export function joiningSelect(caller: Pick<Caller, 'role'>) {
   const days = canSeeReplacementDays(caller.role);
+  const contact = seesJoinerContact(caller.role);
   return {
     id: true,
     joiningDate: true,
@@ -467,9 +469,15 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
             code: true,
             name: true,
             currentCompany: true,
+            /** The number and location (T-2482): only for `seesJoinerContact`, never selected for anyone else. */
+            phone: contact,
+            currentLocation: contact,
             vendor: { select: { id: true, code: true, name: true } },
           },
         },
+        /** The remark by reference and the manager's remark (T-2471), shown on the joinings list (T-2482). */
+        referenceRemark: true,
+        managerRemark: true,
         /** The latest move to Selected: its note is the recruiter's preliminary remark (T-2157, D-22157b). */
         stageChanges: {
           where: { toStage: 'SELECTED' },
@@ -556,6 +564,14 @@ export function payoutHoldOf(
   };
 }
 
+/**
+ * Whether this role reads the joiner's phone number and location on the joinings list (T-2482, D-22482): the roles that
+ * open Lineups, where both are shown (`RECRUITING_ROLES`). Accounts does not.
+ */
+export function seesJoinerContact(role: Role): boolean {
+  return RECRUITING_ROLES.some((r) => r === role);
+}
+
 /** Whether this role reads vendor payouts (`VENDOR_PAYOUT_READ_ROLES`), so the Joined tab's payout status (T-2361, D-22361). */
 export function readsPayoutStatus(role: Role): boolean {
   return VENDOR_PAYOUT_READ_ROLES.some((r) => r === role);
@@ -586,9 +602,12 @@ function toResponse(
     _count: moves,
     candidate,
     rejectionReason,
+    referenceRemark,
+    managerRemark,
     ...brief
   } = submission;
-  const { vendor, ...candidateBrief } = candidate;
+  const { vendor, phone, currentLocation, ...candidateBrief } = candidate;
+  const contact = seesJoinerContact(caller.role);
   const activeSince = fromDbDate(row.activeSince);
   const everJoined = moves.stageChanges > 0;
   const selected = stageChanges.at(0) ?? null;
@@ -652,6 +671,14 @@ function toResponse(
       ? { by: confirmation.by, at: confirmation.at.toISOString() }
       : null,
     status: joiningStatusOf(brief.stage, activeSince, everJoined),
+    ...(contact
+      ? {
+          candidatePhone: phone,
+          candidateLocation: currentLocation ?? null,
+        }
+      : {}),
+    referenceRemark,
+    managerRemark,
     preliminaryRemark: selected?.note ?? null,
     preliminaryRemarkChangeId: selected?.id ?? null,
     finalRemarkAt: row.finalRemarkAt?.toISOString() ?? null,

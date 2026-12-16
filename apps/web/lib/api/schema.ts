@@ -21076,6 +21076,10 @@ export interface components {
             vendor: components["schemas"]["JoiningVendorSummary"] | null;
             decidesOutcome: boolean;
             confirmsJoined: boolean;
+            candidatePhone?: string;
+            candidateLocation?: string | null;
+            referenceRemark: string | null;
+            managerRemark: string | null;
             droppedAfterJoining: boolean;
             preliminaryRemark: string | null;
             /** Format: uuid */

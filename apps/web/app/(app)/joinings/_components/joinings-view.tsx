@@ -44,6 +44,7 @@ import {
   invoiceAction,
   joinedAmounts,
   joinedRow,
+  showsJoinerContact,
   joiningView,
   joiningsFilter,
   joiningsKpiHref,
@@ -110,6 +111,8 @@ export function JoiningsView() {
   const hasActions = canSchedule || opensInvoices(me.role);
   // The money columns of the Joined tab come only for the roles the API sends `amounts` to (T-2464).
   const showAmounts = data?.items.some((j) => j.amounts !== undefined) ?? false;
+  // Number and location come only for the roles that open Lineups (T-2482).
+  const showContact = showsJoinerContact(data?.items ?? []);
 
   const setPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
   // A cleared month input keeps the month in the URL; only the page resets.
@@ -232,7 +235,14 @@ export function JoiningsView() {
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Client</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">JD</TableHead>
+                  {showContact && (
+                    <>
+                      <TableHead className="hidden text-overline uppercase lg:table-cell">Number</TableHead>
+                      <TableHead className="hidden text-overline uppercase xl:table-cell">Location</TableHead>
+                    </>
+                  )}
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Recruiter / Vendor</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Reference remark</TableHead>
                   <TableHead className="text-overline uppercase">Joining date</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">LWD</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">EMP ID</TableHead>
@@ -248,6 +258,7 @@ export function JoiningsView() {
                   <TableHead className="hidden text-overline uppercase xl:table-cell">Replacement period</TableHead>
                   <TableHead className="hidden text-overline uppercase xl:table-cell">Payout status</TableHead>
                   <TableHead className="hidden text-overline uppercase xl:table-cell">Joining confirmation</TableHead>
+                  <TableHead className="hidden text-overline uppercase xl:table-cell">Manager remark</TableHead>
                   {hasActions && (
                     <TableHead className="w-28">
                       <span className="sr-only">Actions</span>
@@ -274,10 +285,22 @@ export function JoiningsView() {
                         <p className="text-xs whitespace-normal text-muted-foreground md:hidden">
                           EMP ID <span className="font-mono">{row.employeeCode}</span> · CTC {row.ctc}
                         </p>
+                        {showContact && (
+                          <p className="text-xs whitespace-normal text-muted-foreground lg:hidden">
+                            <span className="tabular">{row.phone}</span> · {row.location}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell className="hidden whitespace-normal md:table-cell">{row.client}</TableCell>
                       <TableCell className="hidden whitespace-normal lg:table-cell">{row.jd}</TableCell>
+                      {showContact && (
+                        <>
+                          <TableCell className="hidden whitespace-nowrap tabular lg:table-cell">{row.phone}</TableCell>
+                          <TableCell className="hidden whitespace-normal xl:table-cell">{row.location}</TableCell>
+                        </>
+                      )}
                       <TableCell className="hidden text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
+                      <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.referenceRemark}</TableCell>
                       <TableCell className="whitespace-nowrap tabular">{row.joiningDate}</TableCell>
                       <TableCell className="hidden whitespace-nowrap tabular lg:table-cell">{row.lastWorkingDay}</TableCell>
                       <TableCell className="hidden font-mono md:table-cell">{row.employeeCode}</TableCell>
@@ -293,6 +316,7 @@ export function JoiningsView() {
                       <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{row.replacementPeriod}</TableCell>
                       <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.payoutStatus}</TableCell>
                       <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.confirmation}</TableCell>
+                      <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.managerRemark}</TableCell>
                       {hasActions && <RowActions joining={joining} canEdit={canSchedule} onEdit={() => setSheet({ joining })} />}
                     </TableRow>
                   );

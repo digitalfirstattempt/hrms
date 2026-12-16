@@ -508,7 +508,7 @@ export class RequirementsService {
     if (items.length === 0) return items;
     const ids = items.map((i) => i.id);
     const groups = await this.prisma.submission.groupBy({
-      by: ['requirementId', 'stage'],
+      by: ['requirementId', 'stage', 'postInterviewStatus'],
       where: {
         AND: [
           { requirementId: { in: ids } },
@@ -517,7 +517,11 @@ export class RequirementsService {
         ],
       },
       _count: { _all: true },
-      orderBy: [{ requirementId: 'asc' }, { stage: 'asc' }],
+      orderBy: [
+        { requirementId: 'asc' },
+        { stage: 'asc' },
+        { postInterviewStatus: 'asc' },
+      ],
     });
     const counts = positionCountsByRequirement(ids, groups);
     return items.map((item) => ({ ...item, counts: counts.get(item.id) }));

@@ -189,6 +189,25 @@ export class JoiningResponse {
   @ApiProperty()
   confirmsJoined: boolean;
 
+  /**
+   * The joiner's phone number, 10 digits (T-2482, D-22482). Left out (never null) for a role that does not open Lineups
+   * (`seesJoinerContact`: Accounts).
+   */
+  @ApiPropertyOptional()
+  candidatePhone?: string;
+
+  /** The joiner's current location (T-2482); null when not entered. Left out like `candidatePhone`. */
+  @ApiPropertyOptional({ type: String, nullable: true })
+  candidateLocation?: string | null;
+
+  /** The remark by reference on the submission, written on Lineups by its owner (T-2471); null when none. */
+  @ApiProperty({ type: String, nullable: true })
+  referenceRemark: string | null;
+
+  /** The manager's remark on the submission, written on Lineups by the Owner or a Manager (T-2471); null when none. */
+  @ApiProperty({ type: String, nullable: true })
+  managerRemark: string | null;
+
   /** True when the candidate was moved to Joined and then to Dropped. */
   @ApiProperty()
   droppedAfterJoining: boolean;

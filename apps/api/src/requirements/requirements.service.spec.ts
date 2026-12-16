@@ -2208,8 +2208,40 @@ describe('RequirementsService more rules (r2-01)', () => {
     });
 
     describe('per-position counts (T-2466, D-22466)', () => {
+      const g = (
+        requirementId: string,
+        stage: string,
+        postInterviewStatus: string | null,
+        n: number,
+      ) => ({ requirementId, stage, postInterviewStatus, _count: { _all: n } });
+
+      it('a post-interview Rejected or Selected outcome counts as rejected or selected, joined and dropped win (T-2482)', async () => {
+        const { prisma, service } = build();
+        prisma.requirement.findMany.mockResolvedValue([baseRow]);
+        prisma.submission.groupBy.mockResolvedValue([
+          g(REQ, 'INTERVIEW_COMPLETED', 'REJECTED', 2),
+          g(REQ, 'INTERVIEW_COMPLETED', 'SELECTED', 3),
+          g(REQ, 'JOINED', 'SELECTED', 1),
+          g(REQ, 'DROPPED', 'SELECTED', 1),
+          g(REQ, 'DROPPED', 'REJECTED', 1),
+          g(REQ, 'SELECTED', 'SELECTED', 1),
+          g(REQ, 'SCREENING', 'SHORTLISTED', 4),
+        ]);
+        const page = await service.list(caller('BOSS'), {
+          page: 1,
+          pageSize: 20,
+        });
+        expect(prisma.submission.groupBy).toHaveBeenCalledTimes(1);
+        expect(page.items[0].counts).toEqual({
+          aligned: 13,
+          selected: 4,
+          rejected: 4,
+          joined: 1,
+        });
+      });
+
       const groupArgs = (role: Role, ids: string[]) => ({
-        by: ['requirementId', 'stage'],
+        by: ['requirementId', 'stage', 'postInterviewStatus'],
         where: {
           AND: [
             { requirementId: { in: ids } },
@@ -2218,7 +2250,11 @@ describe('RequirementsService more rules (r2-01)', () => {
           ],
         },
         _count: { _all: true },
-        orderBy: [{ requirementId: 'asc' }, { stage: 'asc' }],
+        orderBy: [
+          { requirementId: 'asc' },
+          { stage: 'asc' },
+          { postInterviewStatus: 'asc' },
+        ],
       });
 
       it.each<Role>([...ROLES])(
@@ -2228,10 +2264,10 @@ describe('RequirementsService more rules (r2-01)', () => {
           const other = { ...baseRow, id: id(21) };
           prisma.requirement.findMany.mockResolvedValue([baseRow, other]);
           prisma.submission.groupBy.mockResolvedValue([
-            { requirementId: REQ, stage: 'SCREENING', _count: { _all: 3 } },
-            { requirementId: REQ, stage: 'SELECTED', _count: { _all: 2 } },
-            { requirementId: REQ, stage: 'DROPPED', _count: { _all: 1 } },
-            { requirementId: REQ, stage: 'JOINED', _count: { _all: 1 } },
+            g(REQ, 'SCREENING', null, 3),
+            g(REQ, 'SELECTED', null, 2),
+            g(REQ, 'DROPPED', null, 1),
+            g(REQ, 'JOINED', null, 1),
           ]);
           const page = await service.list(caller(role), {
             page: 1,
@@ -2276,7 +2312,7 @@ describe('RequirementsService more rules (r2-01)', () => {
         const { prisma, service } = build();
         prisma.requirement.findFirst.mockResolvedValue(baseRow);
         prisma.submission.groupBy.mockResolvedValue([
-          { requirementId: REQ, stage: 'JOINED', _count: { _all: 2 } },
+          g(REQ, 'JOINED', null, 2),
         ]);
         const one = await service.findOne(caller('RECRUITER'), REQ);
         expect(prisma.submission.groupBy).toHaveBeenCalledWith(
