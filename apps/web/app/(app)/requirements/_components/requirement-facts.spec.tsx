@@ -191,20 +191,22 @@ describe("RequirementFacts fee line (T-2448, CH-22)", () => {
   });
 });
 
-describe("RequirementFacts replacement days", () => {
-  it("shows them to a Team Lead, who asks to change them (D-2360)", () => {
-    show(bare({ replacementDays: 30 }), "TL");
+const ALL_ROLES = ["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const;
+
+describe("RequirementFacts replacement days (T-2477, D-22475)", () => {
+  it.each(ALL_ROLES)("shows them to %s", (role) => {
+    show(bare({ replacementDays: 30 }), role);
     expect(valueOf("Replacement")).toBe("30 days");
   });
 
-  it("hides them from a Recruiter", () => {
-    show(bare({ replacementDays: 30 }), "RECRUITER");
-    expect(screen.queryByText("Replacement", { selector: "dt" })).toBeNull();
+  it.each(ALL_ROLES)("shows zero days as a fact to %s", (role) => {
+    show(bare({ replacementDays: 0 }), role);
+    expect(valueOf("Replacement")).toBe("0 days");
   });
 
-  it("shows zero days as a fact", () => {
-    show(bare({ replacementDays: 0 }));
-    expect(valueOf("Replacement")).toBe("0 days");
+  it("leaves the fact out when the job has none", () => {
+    show(bare({ replacementDays: null }), "RECRUITER");
+    expect(screen.queryByText("Replacement", { selector: "dt" })).toBeNull();
   });
 });
 
@@ -253,24 +255,32 @@ describe("RequirementFacts position counts (T-2466, D-22466)", () => {
   });
 });
 
-describe("RequirementFacts payment terms (T-2466)", () => {
-  it.each(["BOSS", "MANAGER", "ACCOUNTS"] as const)("shows the job's own payment days to %s", (role) => {
+describe("RequirementFacts payment terms (T-2466, T-2477)", () => {
+  it.each(ALL_ROLES)("shows the job's own payment days to %s", (role) => {
     show(bare({ paymentTermsDays: 45 }, { creditDays: 30 }), role);
     expect(valueOf("Payment terms")).toBe("45 days");
   });
 
-  it("falls back to the client's credit days", () => {
-    show(bare({ paymentTermsDays: null }, { creditDays: 30 }));
+  it.each(ALL_ROLES)("falls back to the client's credit days for %s", (role) => {
+    show(bare({ paymentTermsDays: null }, { creditDays: 30 }), role);
     expect(valueOf("Payment terms")).toBe("30 days (client's)");
   });
 
-  it("leaves the fact out when neither is set", () => {
-    show(bare({ paymentTermsDays: null }, { creditDays: null }));
+  it.each(ALL_ROLES)("leaves the fact out for %s when neither is set", (role) => {
+    show(bare({ paymentTermsDays: null }, { creditDays: null }), role);
     expect(screen.queryByText("Payment terms", { selector: "dt" })).toBeNull();
   });
 
-  it.each(["TL", "RECRUITER"] as const)("hides it from %s, even when the keys are present", (role) => {
-    show(bare({ paymentTermsDays: 45 }, { creditDays: 30 }), role);
-    expect(screen.queryByText("Payment terms", { selector: "dt" })).toBeNull();
+  it.each(["TL", "RECRUITER"] as const)("%s sees the terms but no Fee row", (role) => {
+    show(bare({ paymentTermsDays: 45, replacementDays: 30, feePaise: 5_000_000 }, { creditDays: 30 }), role);
+    expect(valueOf("Payment terms")).toBe("45 days");
+    expect(valueOf("Replacement")).toBe("30 days");
+    expect(screen.queryByText("Fee", { selector: "dt" })).toBeNull();
+  });
+
+  it.each(["BOSS", "MANAGER", "ACCOUNTS"] as const)("%s sees the terms and the Fee row", (role) => {
+    show(bare({ paymentTermsDays: 45, replacementDays: 30 }, { creditDays: 30 }), role);
+    expect(valueOf("Payment terms")).toBe("45 days");
+    expect(screen.getByText("Fee", { selector: "dt" })).toBeTruthy();
   });
 });

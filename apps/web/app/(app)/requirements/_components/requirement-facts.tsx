@@ -1,6 +1,6 @@
 import {
-  canSeeReplacementDays,
   canSeeRequirementFee,
+  canSeeRequirementTerms,
   REQUIREMENT_GENDER_LABEL,
   REQUIREMENT_SALARY_BASIS_LABEL,
   requirementFeeBasisOptionLabel,
@@ -54,17 +54,20 @@ export function RequirementFeeLine({ requirement: req }: { requirement: Requirem
 /**
  * The requirement's facts in short titled sections (T-2448, CH-22). A fact with no value is left out, and so is a
  * section left with no facts, so the sheet never shows a column of dashes. "Any" gender is no preference, so it is
- * left out too. Fee and replacement rows follow the same role rules as before (D-022, D-2360).
+ * left out too. The fee row is for fee roles only (D-022); payment terms and replacement days are for every role that
+ * reads the requirement (T-2477, D-22475 line 8).
  */
 export function requirementFactSections(req: Requirement, role: Role): FactSection[] {
   const pay: Fact[] = [{ label: "Salary", value: salaryRangeText(req) }];
   if (canSeeRequirementFee(role)) {
     pay.push({ label: "Fee", value: <RequirementFeeLine requirement={req} /> });
-    // The job's payment days, else the client's credit days (T-2466): fee roles only, like the fee (D-022).
+  }
+  // The requirement's terms (T-2477, D-22475): the job's payment days, else the client's credit days (T-2466), and the
+  // replacement days, for every role that reads the requirement. The fee above stays with fee roles.
+  if (canSeeRequirementTerms(role)) {
     pay.push({ label: "Payment terms", value: paymentTermsText(req) });
   }
-  // A Team Lead reads the replacement days too: they ask to change them (T-1746, D-2360).
-  if (canSeeReplacementDays(role) && req.replacementDays != null) {
+  if (canSeeRequirementTerms(role) && req.replacementDays != null) {
     pay.push({ label: "Replacement", value: <span className="tabular">{replacementDaysText(req.replacementDays)}</span> });
   }
   const sections: FactSection[] = [
