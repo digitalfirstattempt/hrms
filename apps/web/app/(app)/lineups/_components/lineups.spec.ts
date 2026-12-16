@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DASH,
+  FEE_TOTAL_CAPPED,
   clientPosition,
   dash,
   daysText,
@@ -9,9 +10,13 @@ import {
   lineupCells,
   lineupColumns,
   lineupLabels,
+  lineupsQuery,
   outcomeBadges,
   moneyText,
   referenceOf,
+  srNo,
+  vendorRemarkText,
+  type LineupFilters,
   type LineupRow,
 } from "./lineups";
 
@@ -33,6 +38,7 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   employeeCode: null,
   lastWorkingDay: null,
   referenceRemark: null,
+  vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
   paymentTermsDays: null,
@@ -53,6 +59,8 @@ describe("cells", () => {
       payout: DASH,
       paymentDays: DASH,
       clientFee: DASH,
+      vendorPayout: DASH,
+      vendorRemark: null,
     });
     expect(dash("   ")).toBe(DASH);
     expect(dash(undefined)).toBe(DASH);
@@ -92,6 +100,30 @@ describe("cells", () => {
     expect(moneyText(undefined)).toBe(DASH);
   });
 
+  it("shows the vendor payout as money, a zero payout as ₹0 (T-2480)", () => {
+    expect(lineupCells(row({ vendorPayoutPaise: 1000000 })).vendorPayout).toBe("₹10,000");
+    expect(lineupCells(row({ vendorPayoutPaise: 0 })).vendorPayout).toBe("₹0");
+    expect(lineupCells(row({ vendorPayoutPaise: null })).vendorPayout).toBe(DASH);
+  });
+
+  it("shows the vendor remark apart from the reference remark, only for a vendor row or a set remark (T-2480)", () => {
+    const vendor = { id: "v", name: "Deepa Staffing" };
+    expect(vendorRemarkText(row())).toBeNull();
+    expect(vendorRemarkText(row({ vendorRemark: "   " }))).toBeNull();
+    expect(vendorRemarkText(row({ vendor }))).toBe(DASH);
+    expect(vendorRemarkText(row({ vendor, vendorRemark: "DOJ confirmed" }))).toBe("DOJ confirmed");
+    const cells = lineupCells(row({ vendor, referenceRemark: "Called her", vendorRemark: "DOJ confirmed" }));
+    expect(cells.referenceRemark).toBe("Called her");
+    expect(cells.vendorRemark).toBe("DOJ confirmed");
+  });
+
+  it("numbers rows across pages (T-2480)", () => {
+    expect(srNo(1, 25, 0)).toBe(1);
+    expect(srNo(1, 25, 24)).toBe(25);
+    expect(srNo(2, 25, 0)).toBe(26);
+    expect(srNo(3, 10, 4)).toBe(25);
+  });
+
   it("names the vendor as the reference, else the owning recruiter", () => {
     expect(referenceOf(row())).toBe("Deepa Rao");
     expect(referenceOf(row({ vendor: { id: "v", name: "Deepa Staffing" } }))).toBe("Deepa Staffing");
@@ -111,20 +143,30 @@ describe("labels", () => {
     expect(feeTotalText({ clientFeeTotalPaise: 0 })).toBe("Client fee for this filter: ₹0");
     expect(feeTotalText({})).toBeNull();
   });
+
+  it("says to narrow the filter, never a partial sum, when the API capped the total (T-2480)", () => {
+    expect(feeTotalText({ clientFeeTotalCapped: true })).toBe(FEE_TOTAL_CAPPED);
+    expect(feeTotalText({ clientFeeTotalCapped: false, clientFeeTotalPaise: 100 })).toBe("Client fee for this filter: ₹1");
+  });
 });
 
 describe("columns by role", () => {
-  it("adds the client fee for the Owner and Managers only", () => {
-    expect(lineupColumns("BOSS")).toContain("clientFee");
-    expect(lineupColumns("MANAGER")).toContain("clientFee");
-    expect(lineupColumns("TL")).not.toContain("clientFee");
-    expect(lineupColumns("RECRUITER")).not.toContain("clientFee");
+  it("adds the client fee and vendor payout for the Owner and Managers only", () => {
+    for (const role of ["BOSS", "MANAGER"] as const) {
+      expect(lineupColumns(role)).toContain("clientFee");
+      expect(lineupColumns(role)).toContain("vendorPayout");
+    }
+    for (const role of ["TL", "RECRUITER"] as const) {
+      expect(lineupColumns(role)).not.toContain("clientFee");
+      expect(lineupColumns(role)).not.toContain("vendorPayout");
+    }
   });
 
   it("keeps the actions last and the payout for everyone", () => {
     for (const role of ["BOSS", "MANAGER", "TL", "RECRUITER"] as const) {
       const columns = lineupColumns(role);
-      expect(columns[0]).toBe("candidate");
+      expect(columns[0]).toBe("srNo");
+      expect(columns[1]).toBe("candidate");
       expect(columns.at(-1)).toBe("actions");
       expect(columns).toContain("payout");
       expect(columns).toContain("remarks");
@@ -164,5 +206,51 @@ describe("row actions", () => {
       expect(outcomeBadges(row({ postInterviewStatus: "HR_SELECT", stage: "JOINED" }))).toEqual({ outcome: true, stage: true });
       expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "DROPPED" }))).toEqual({ outcome: true, stage: true });
     });
+  });
+});
+
+describe("lineupsQuery (T-2480)", () => {
+  const filters = (over: Partial<LineupFilters> = {}): LineupFilters => ({ q: "", outcome: null, client: null, stage: null, billed: null, page: 1, pageSize: 25, ...over });
+
+  it("sends only the page with no filter", () => {
+    expect(lineupsQuery(filters(), "RECRUITER")).toEqual({
+      q: undefined,
+      postInterviewStatus: undefined,
+      clientId: undefined,
+      stage: undefined,
+      billed: undefined,
+      page: 1,
+      pageSize: 25,
+    });
+  });
+
+  it("passes the search, client, outcome and a Lineups stage", () => {
+    expect(lineupsQuery(filters({ q: "Deepa", client: "cli-1", outcome: "HR_SELECT", stage: "JOINED", page: 3 }), "TL")).toMatchObject({
+      q: "Deepa",
+      clientId: "cli-1",
+      postInterviewStatus: "HR_SELECT",
+      stage: "JOINED",
+      page: 3,
+    });
+  });
+
+  it("drops an outcome or a stage outside its list", () => {
+    const query = lineupsQuery(filters({ outcome: "NOPE", stage: "SOURCED" }), "BOSS");
+    expect(query.postInterviewStatus).toBeUndefined();
+    expect(query.stage).toBeUndefined();
+  });
+
+  it("sends Billed as a boolean for the Owner and Managers", () => {
+    for (const role of ["BOSS", "MANAGER"] as const) {
+      expect(lineupsQuery(filters({ billed: "true" }), role).billed).toBe(true);
+      expect(lineupsQuery(filters({ billed: "false" }), role).billed).toBe(false);
+      expect(lineupsQuery(filters({ billed: "yes" }), role).billed).toBeUndefined();
+    }
+  });
+
+  it("never sends Billed for a TL or Recruiter", () => {
+    for (const role of ["TL", "RECRUITER"] as const) {
+      expect(lineupsQuery(filters({ billed: "true" }), role).billed).toBeUndefined();
+    }
   });
 });

@@ -653,7 +653,10 @@ export function usePortalLineups(params: VendorLineupParams) {
   });
 }
 
-/** The vendor's remark by reference on one of its submissions (`PATCH /vendor-portal/submissions/:id/reference-remark`). */
+/**
+ * The vendor's own remark on one of its submissions (`PATCH /vendor-portal/submissions/:id/reference-remark`); the API
+ * writes it to `vendorRemark`, apart from the staff owner's remark (T-2480).
+ */
 export function useSetPortalReferenceRemark() {
   const queryClient = useQueryClient();
   return useMutation({

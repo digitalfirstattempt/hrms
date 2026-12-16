@@ -1,11 +1,12 @@
-import { canSeeLineupMoney, canWriteManagerRemark, type Role } from "@fa/shared";
-import type { components } from "@/lib/api/schema";
+import { LINEUP_STAGES, POST_INTERVIEW_STATUSES, canSeeLineupMoney, canWriteManagerRemark, type Role } from "@fa/shared";
+import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
 export type LineupPage = components["schemas"]["LineupPage"];
+type LineupsQuery = NonNullable<operations["SubmissionsController_lineups"]["parameters"]["query"]>;
 
 /** The dash every empty Lineups cell shows (design system: a missing value is "—", never blank or 0). */
 export const DASH = "—";
@@ -24,6 +25,20 @@ export function clientPosition(row: Pick<LineupRow, "requirement">): string {
 /** The reference: the vendor the candidate came from, else the recruiter who owns the row (D-22468 `referenceOf`). */
 export function referenceOf(row: Pick<LineupRow, "vendor" | "owner">): string {
   return row.vendor ? row.vendor.name : row.owner.name;
+}
+
+/**
+ * The vendor's own remark (T-2480), shown under the reference remark: null when the row has no vendor and no vendor
+ * remark (a staff candidate has nothing to show), else the remark or a dash.
+ */
+export function vendorRemarkText(row: Pick<LineupRow, "vendor" | "vendorRemark">): string | null {
+  if (!row.vendor && !row.vendorRemark?.trim()) return null;
+  return dash(row.vendorRemark);
+}
+
+/** The Sr no of a row: its place across pages, `(page - 1) * pageSize + index + 1` (the Pager's own count, T-2480). */
+export function srNo(page: number, pageSize: number, index: number): number {
+  return (page - 1) * pageSize + index + 1;
 }
 
 /** Paise as rupees, or a dash for no amount; an amount of 0 is shown as ₹0 (it is a real amount). */
@@ -49,10 +64,12 @@ export function lineupCells(row: LineupRow) {
     employeeCode: dash(row.employeeCode),
     lastWorkingDay: formatBusinessDate(row.lastWorkingDay),
     referenceRemark: dash(row.referenceRemark),
+    vendorRemark: vendorRemarkText(row),
     managerRemark: dash(row.managerRemark),
     payout: moneyText(row.payoutPaise),
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),
+    vendorPayout: moneyText(row.vendorPayoutPaise),
   };
 }
 
@@ -73,8 +90,12 @@ export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stag
   return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" };
 }
 
-/** The table's columns for a role: the Client fee column only for the Owner and Managers (the API sends it to them only). */
+/**
+ * The table's columns for a role: Sr no first; the Client fee and Vendor payout columns only for the Owner and Managers
+ * (the API sends them to them only).
+ */
 export type LineupColumn =
+  | "srNo"
   | "candidate"
   | "clientPosition"
   | "reference"
@@ -83,11 +104,12 @@ export type LineupColumn =
   | "remarks"
   | "payout"
   | "clientFee"
+  | "vendorPayout"
   | "actions";
 
 export function lineupColumns(role: Role): LineupColumn[] {
-  const columns: LineupColumn[] = ["candidate", "clientPosition", "reference", "outcome", "joining", "remarks", "payout"];
-  if (canSeeLineupMoney(role)) columns.push("clientFee");
+  const columns: LineupColumn[] = ["srNo", "candidate", "clientPosition", "reference", "outcome", "joining", "remarks", "payout"];
+  if (canSeeLineupMoney(role)) columns.push("clientFee", "vendorPayout");
   columns.push("actions");
   return columns;
 }
@@ -105,7 +127,40 @@ export function lineupActions(row: Pick<LineupRow, "owner">, me: { id: string; r
   };
 }
 
-/** The client fee total over the filter for the Owner and Managers; null when the API did not send one. */
-export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise">): string | null {
+/** What `feeTotalText` says when the filter matches too many joinings to total (T-2480): never a partial sum. */
+export const FEE_TOTAL_CAPPED = "Too many rows to total the client fee. Narrow the filter.";
+
+/**
+ * The client fee total over the filter for the Owner and Managers; the capped sentence when the API had too many rows
+ * to total; null when the API sent neither (every other role).
+ */
+export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise" | "clientFeeTotalCapped">): string | null {
+  if (page.clientFeeTotalCapped === true) return FEE_TOTAL_CAPPED;
   return page.clientFeeTotalPaise === undefined ? null : `Client fee for this filter: ${formatPaise(page.clientFeeTotalPaise)}`;
+}
+
+/** The Billed filter's URL values (T-2480): `billed=true` or `billed=false`, nothing for all. */
+export const BILLED_FILTERS = ["true", "false"] as const;
+export type BilledFilter = (typeof BILLED_FILTERS)[number];
+
+/** The filters read from the URL; anything not in its allowed list is dropped. */
+export type LineupFilters = { q: string; outcome: string | null; client: string | null; stage: string | null; billed: string | null; page: number; pageSize: number };
+
+/**
+ * The `GET /submissions/lineups` query for the URL's filters (T-2471, T-2480): an outcome or stage outside its list is
+ * left out, and Billed is sent only for the Owner and Managers (the API ignores it for anyone else; the page hides it).
+ */
+export function lineupsQuery(filters: LineupFilters, role: Role): LineupsQuery {
+  const outcome = POST_INTERVIEW_STATUSES.find((s) => s === filters.outcome);
+  const stage = LINEUP_STAGES.find((s) => s === filters.stage);
+  const billed = canSeeLineupMoney(role) ? BILLED_FILTERS.find((b) => b === filters.billed) : undefined;
+  return {
+    q: filters.q || undefined,
+    postInterviewStatus: outcome,
+    clientId: filters.client || undefined,
+    stage,
+    billed: billed === undefined ? undefined : billed === "true",
+    page: filters.page,
+    pageSize: filters.pageSize,
+  };
 }

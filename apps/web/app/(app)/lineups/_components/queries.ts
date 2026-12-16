@@ -3,7 +3,7 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
 
-/** The Lineups filters (T-2471): search, page, and the API's optional client, job, outcome and stage filters. */
+/** The Lineups filters (T-2471, T-2480): search, page, and the API's optional client, job, outcome, stage and Billed filters. */
 export type LineupsParams = NonNullable<operations["SubmissionsController_lineups"]["parameters"]["query"]>;
 export type SetPostInterviewStatusBody = components["schemas"]["SetPostInterviewStatusDto"];
 export type SetLineupRemarkBody = components["schemas"]["SetLineupRemarkDto"];

@@ -13,7 +13,8 @@ export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
     job: row.job ? `${row.job.clientName ?? "Confidential client"} · ${requirementCode(row.job.code)} ${row.job.title}` : DASH,
     outcome: row.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus] : row.stageLabel,
     joiningDate: formatBusinessDate(row.joiningDate),
-    referenceRemark: row.referenceRemark?.trim() ? row.referenceRemark : DASH,
+    // The vendor's own remark, its own column (T-2480): staff never overwrite it.
+    vendorRemark: row.vendorRemark?.trim() ? row.vendorRemark : DASH,
     managerRemark: row.managerRemark?.trim() ? row.managerRemark : DASH,
     // A recruiter seat never gets the payout (D-22375): the column says so instead of a dash.
     payout: isMain ? (row.payoutPaise === null ? DASH : formatPaise(row.payoutPaise)) : null,
