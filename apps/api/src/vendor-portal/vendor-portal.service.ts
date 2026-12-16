@@ -245,7 +245,7 @@ const LINEUP_SELECT = {
   id: true,
   stage: true,
   postInterviewStatus: true,
-  referenceRemark: true,
+  vendorRemark: true,
   managerRemark: true,
   candidate: {
     select: {
@@ -1082,7 +1082,7 @@ export class VendorPortalService {
         stageLabel: stageName(rules, row.stage),
         postInterviewStatus: row.postInterviewStatus,
         joiningDate: vendorJoiningDate(row),
-        referenceRemark: row.referenceRemark,
+        vendorRemark: row.vendorRemark,
         managerRemark: row.managerRemark,
         payoutPaise:
           vendor.isMain && row.joining
@@ -1101,6 +1101,7 @@ export class VendorPortalService {
   /**
    * `PATCH /vendor-portal/submissions/:id/reference-remark` (T-2471): the vendor's remark by reference on one of its
    * own live submissions (`vendorCandidateScope`; another vendor's, or one staff added, is 404). Trimmed; null clears.
+   * Writes only `vendorRemark` (T-2480, D-22480), so the staff owner's `referenceRemark` is never overwritten.
    */
   async setReferenceRemark(
     vendor: VendorSession,
@@ -1120,7 +1121,7 @@ export class VendorPortalService {
     if (!own) throw new NotFoundException(NOT_FOUND);
     await this.prisma.submission.update({
       where: { id },
-      data: { referenceRemark: dto.remark ?? null },
+      data: { vendorRemark: dto.remark ?? null },
     });
   }
 

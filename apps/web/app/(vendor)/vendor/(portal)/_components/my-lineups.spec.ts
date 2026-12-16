@@ -14,7 +14,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   stageLabel: "Selected",
   postInterviewStatus: null,
   joiningDate: null,
-  referenceRemark: null,
+  vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
   paymentDays: null,
@@ -28,7 +28,7 @@ describe("vendorLineupCells (T-2471)", () => {
       job: "—",
       outcome: "Selected",
       joiningDate: "—",
-      referenceRemark: "—",
+      vendorRemark: "—",
       managerRemark: "—",
       payout: "—",
       paymentDays: "—",
@@ -57,6 +57,11 @@ describe("vendorLineupCells (T-2471)", () => {
     });
     expect(vendorLineupCells(row({ paymentDays: 0, payoutPaise: 0 }), true)).toMatchObject({ payout: "₹0", paymentDays: "0 days" });
     expect(vendorLineupCells(row({ paymentDays: 1 }), true).paymentDays).toBe("1 day");
+  });
+
+  it("shows the vendor's own remark (T-2480)", () => {
+    expect(vendorLineupCells(row({ vendorRemark: "DOJ confirmed" }), true).vendorRemark).toBe("DOJ confirmed");
+    expect(vendorLineupCells(row({ vendorRemark: "  " }), true).vendorRemark).toBe("—");
   });
 
   it("gives a recruiter seat no payout or payment days", () => {

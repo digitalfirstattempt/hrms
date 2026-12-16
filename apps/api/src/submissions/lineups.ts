@@ -13,11 +13,12 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { shapeJoiningAmounts } from '../joinings/joining-payouts.js';
+import { IN_FORCE_INVOICE_LINE } from '../joinings/joinings.service.js';
 import type { LineupsQuery } from './dto/lineups.query.js';
 
-/** 403 when someone other than the submission's owner writes the remark by reference (T-2471). */
+/** 403 when someone other than the submission's owner writes the remark by reference (T-2471; the vendor has its own, T-2480). */
 export const NOT_REFERENCE_WRITER =
-  'Only the recruiter who owns this candidate, or their vendor, can write the remark by reference.';
+  'Only the recruiter who owns this candidate can write the remark by reference.';
 
 /** 403 when a role other than the Owner or a Manager writes the remark by manager (T-2471). */
 export const NOT_MANAGER_REMARK_WRITER =
@@ -35,15 +36,32 @@ export const LINEUP_ROW: Prisma.SubmissionWhereInput = {
 };
 
 /**
+ * A billed Lineups row (T-2480, D-22475 line 6): an invoice line in force on the submission or on its joining, the
+ * same rule as the row's Billed label (`SubmissionsService.billedOf`). Holds no scope builder, so `OR` is safe here.
+ */
+export const BILLED_LINEUP: Prisma.SubmissionWhereInput = {
+  OR: [
+    { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
+    { joining: { invoiceLines: { some: IN_FORCE_INVOICE_LINE } } },
+  ],
+};
+
+/**
  * The `where` of `GET /submissions/lineups` (T-2471): the caller's `submissionScope` (a Recruiter their own, a TL
  * their team's, a Manager their clients'), live (`LIVE_SUBMISSION`), on Lineups (`LINEUP_ROW`), plus the filters.
- * The list and its count use the same `where`.
+ * `billed` (T-2480) applies only for `canSeeLineupMoney` roles, who see the label; any other role's value is ignored,
+ * so a Recruiter cannot learn which rows are billed by filtering. The list and its count use the same `where`.
  */
 export function lineupsWhere(
   caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
   query: Pick<
     LineupsQuery,
-    'q' | 'clientId' | 'requirementId' | 'postInterviewStatus' | 'stage'
+    | 'q'
+    | 'clientId'
+    | 'requirementId'
+    | 'postInterviewStatus'
+    | 'stage'
+    | 'billed'
   >,
 ): Prisma.SubmissionWhereInput {
   const filters: Prisma.SubmissionWhereInput[] = [
@@ -58,6 +76,9 @@ export function lineupsWhere(
     filters.push({ postInterviewStatus: query.postInterviewStatus });
   if (query.stage) filters.push({ stage: query.stage });
   if (query.q) filters.push(submissionSearch(query.q));
+  if (query.billed !== undefined && canSeeLineupMoney(caller.role)) {
+    filters.push(query.billed ? BILLED_LINEUP : { NOT: BILLED_LINEUP });
+  }
   return { AND: filters };
 }
 

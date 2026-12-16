@@ -3,16 +3,19 @@
 import {
   DEFAULT_PAGE_SIZE,
   LINEUP_REMARK_MAX,
+  LINEUP_STAGES,
   POST_INTERVIEW_STATUSES,
   POST_INTERVIEW_STATUS_LABEL,
   ROLE_LABEL,
   canAccess,
+  canSeeLineupMoney,
   findNavItem,
   type PostInterviewStatus,
 } from "@fa/shared";
 import { ClipboardList, Lock, MessageSquare, MoreVertical, Target } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { EntityCell } from "@/components/patterns/entity-cell";
 import { Field } from "@/components/patterns/field";
@@ -34,19 +37,37 @@ import { Textarea } from "@/components/ui/textarea";
 import { candidateCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
-import { feeTotalText, lineupActions, lineupCells, lineupColumns, lineupLabels, outcomeBadges, outcomeChoices, type LineupPage, type LineupRow } from "./lineups";
+import {
+  BILLED_FILTERS,
+  feeTotalText,
+  lineupActions,
+  lineupCells,
+  lineupColumns,
+  lineupLabels,
+  lineupsQuery,
+  outcomeBadges,
+  outcomeChoices,
+  srNo,
+  type LineupPage,
+  type LineupRow,
+} from "./lineups";
 import { useLineups, useSetManagerRemark, useSetPostInterviewStatus, useSetReferenceRemark } from "./queries";
 
 const ALL_OUTCOMES = "all";
+const ALL_STAGES = "all";
+const ALL_BILLED = "all";
+const BILLED_LABEL = { true: "Billed", false: "Not billed" } as const;
 
 /**
  * Lineups (T-2471, D-22475 line 11, Book1 LINEUPS): every candidate after the interview (an outcome, or Selected,
  * Joined or Dropped) in the caller's scope, with the joining day, emp ID, last working day, both remarks and the
- * caller's own payout. The Owner and Managers also see the client fee, Billed and Replacement. Row actions: Set outcome
- * (T-2469a) and the remark each side may write. Search, outcome and page live in the URL.
+ * caller's own payout. The Owner and Managers also see the client fee, the vendor payout, Billed and Replacement. Row
+ * actions: Set outcome (T-2469a) and the remark each side may write. Search, client, outcome, stage, Billed (Owner and
+ * Managers, T-2480) and page live in the URL.
  */
 export function LineupsView() {
   const me = useCurrentUser();
@@ -64,14 +85,21 @@ type Dialogs = { kind: "outcome"; row: LineupRow } | { kind: "reference"; row: L
 function LineupsBody() {
   const me = useCurrentUser();
   const { get, page, setParams } = useListParams();
-  const q = get("q");
-  const outcome = POST_INTERVIEW_STATUSES.find((s) => s === get("outcome"));
+  const stageName = useStageName();
+  // A role that can't read clients (`GET /clients` is 403) gets no client filter, like the candidates list.
+  const canFilterClient = useCan("clients", "view");
+  const money = canSeeLineupMoney(me.role);
+  const params = lineupsQuery(
+    { q: get("q"), outcome: get("outcome"), client: canFilterClient ? get("client") : null, stage: get("stage"), billed: get("billed"), page, pageSize: DEFAULT_PAGE_SIZE },
+    me.role,
+  );
+  const { q, postInterviewStatus: outcome, clientId, stage, billed } = params;
   const [open, setOpen] = useState<Dialogs>(null);
 
-  const { data, isPending, error, isFetching } = useLineups({ q: q || undefined, postInterviewStatus: outcome, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useLineups(params);
   const onPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
   useClampPage(data, onPage);
-  const filtered = Boolean(q || outcome);
+  const filtered = Boolean(q || outcome || clientId || stage || billed !== undefined);
 
   return (
     <>
@@ -83,7 +111,7 @@ function LineupsBody() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
-            <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search lineups" />
+            <SearchBox value={q ?? ""} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search lineups" />
           </div>
           <Select value={outcome ?? ALL_OUTCOMES} onValueChange={(v) => setParams({ outcome: v === ALL_OUTCOMES ? null : v, page: null })}>
             <SelectTrigger aria-label="Post-interview status" className="w-48">
@@ -98,6 +126,39 @@ function LineupsBody() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={stage ?? ALL_STAGES} onValueChange={(v) => setParams({ stage: v === ALL_STAGES ? null : v, page: null })}>
+            <SelectTrigger aria-label="Stage" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_STAGES}>All stages</SelectItem>
+              {LINEUP_STAGES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {stageName(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {money && (
+            <Select value={billed === undefined ? ALL_BILLED : String(billed)} onValueChange={(v) => setParams({ billed: v === ALL_BILLED ? null : v, page: null })}>
+              <SelectTrigger aria-label="Billed" className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_BILLED}>Billed or not</SelectItem>
+                {BILLED_FILTERS.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {BILLED_LABEL[b]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {canFilterClient && (
+            <div className="w-full sm:w-56">
+              <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />
+            </div>
+          )}
         </div>
         {error ? (
           <LoadError error={error} />
@@ -111,7 +172,7 @@ function LineupsBody() {
           <EmptyState
             icon={ClipboardList}
             title={filtered ? "No matches" : "No lineups yet"}
-            hint={filtered ? "Nothing matches. Clear the search or the outcome." : "Candidates show up here once a round is attended, or when they are selected, join or drop."}
+            hint={filtered ? "Nothing matches. Clear the search or a filter." : "Candidates show up here once a round is attended, or when they are selected, join or drop."}
           />
         ) : (
           <LineupTable data={data} isFetching={isFetching} onPage={onPage} onAction={setOpen} />
@@ -134,6 +195,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
       <Table aria-busy={isFetching}>
         <TableHeader>
           <TableRow>
+            <TableHead className="hidden w-12 text-overline uppercase sm:table-cell">Sr no</TableHead>
             <TableHead className="text-overline uppercase">Candidate</TableHead>
             <TableHead className="hidden text-overline uppercase md:table-cell">Client / position</TableHead>
             <TableHead className="hidden text-overline uppercase lg:table-cell">Reference</TableHead>
@@ -142,11 +204,12 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             <TableHead className="hidden text-overline uppercase lg:table-cell">Remarks</TableHead>
             <TableHead className="hidden text-overline uppercase sm:table-cell">Payout</TableHead>
             {columns.has("clientFee") && <TableHead className="hidden text-overline uppercase md:table-cell">Client fee</TableHead>}
+            {columns.has("vendorPayout") && <TableHead className="hidden text-overline uppercase md:table-cell">Vendor payout</TableHead>}
             <TableHead className={`text-right text-overline uppercase ${STICKY_ACTION}`}>Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {data.items.map((row) => {
+          {data.items.map((row, index) => {
             const cells = lineupCells(row);
             const labels = lineupLabels(row);
             const actions = lineupActions(row, me);
@@ -159,6 +222,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             );
             return (
               <TableRow key={row.id} className="group">
+                <TableCell className="hidden tabular text-muted-foreground sm:table-cell">{srNo(data.page, data.pageSize, index)}</TableCell>
                 <TableCell className="whitespace-normal sm:whitespace-nowrap">
                   <EntityCell
                     name={row.candidate.name}
@@ -203,6 +267,12 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                     <span className="text-muted-foreground">Reference: </span>
                     {cells.referenceRemark}
                   </span>
+                  {cells.vendorRemark !== null && (
+                    <span className="block">
+                      <span className="text-muted-foreground">Vendor: </span>
+                      {cells.vendorRemark}
+                    </span>
+                  )}
                   <span className="block">
                     <span className="text-muted-foreground">Manager: </span>
                     {cells.managerRemark}
@@ -213,6 +283,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                   <span className="block text-xs text-muted-foreground">Payment {cells.paymentDays}</span>
                 </TableCell>
                 {columns.has("clientFee") && <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.clientFee}</TableCell>}
+                {columns.has("vendorPayout") && <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.vendorPayout}</TableCell>}
                 <TableCell className={`text-right ${STICKY_ACTION}`}>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

@@ -83,7 +83,7 @@ export function MyLineups() {
                       <TableCell className="hidden max-w-64 whitespace-normal text-sm lg:table-cell">
                         <span className="block">
                           <span className="text-muted-foreground">Yours: </span>
-                          {cells.referenceRemark}
+                          {cells.vendorRemark}
                         </span>
                         <span className="block">
                           <span className="text-muted-foreground">Manager: </span>
@@ -121,7 +121,7 @@ export function MyLineups() {
 
 function RemarkForm({ row, onDone }: { row: VendorLineupRow; onDone: () => void }) {
   const save = useSetPortalReferenceRemark();
-  const current = row.referenceRemark ?? "";
+  const current = row.vendorRemark ?? "";
   const [text, setText] = useState(current);
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

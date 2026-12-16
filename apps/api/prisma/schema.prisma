@@ -3230,9 +3230,12 @@ model Submission {
   /// The post-interview outcome (T-2469, D-22469), null until a round is attended. Written only by
   /// `setPostInterviewStatus` (`src/submissions/post-interview-status.ts`), which logs a `submission_post_interview_changes` row.
   postInterviewStatus PostInterviewStatus?
-  /// Lineups "remark by reference" (T-2471, D-22471): written only by the submission owner (staff) or the candidate's
-  /// vendor (portal). At most 500 characters (CHECK), trimmed, null when cleared.
+  /// Lineups "remark by reference" (T-2471, D-22471): written only by the submission owner (staff; T-2480 the vendor
+  /// writes `vendorRemark` instead). At most 500 characters (CHECK), trimmed, null when cleared.
   referenceRemark     String?
+  /// The candidate's vendor's own Lineups remark (T-2480, D-22480): written only from the vendor portal, never by
+  /// staff, so it never overwrites `referenceRemark`. At most 500 characters (CHECK), trimmed, null when cleared.
+  vendorRemark        String?
   /// Lineups "remark by manager" (T-2471, D-22471): written only by the Owner or a Manager in scope. At most 500
   /// characters (CHECK), trimmed, null when cleared.
   managerRemark       String?

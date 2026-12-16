@@ -18410,6 +18410,14 @@
                 "DROPPED"
               ]
             }
+          },
+          {
+            "name": "billed",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -70455,6 +70463,10 @@
             "type": "string",
             "nullable": true
           },
+          "vendorRemark": {
+            "type": "string",
+            "nullable": true
+          },
           "managerRemark": {
             "type": "string",
             "nullable": true
@@ -70497,6 +70509,7 @@
           "employeeCode",
           "lastWorkingDay",
           "referenceRemark",
+          "vendorRemark",
           "managerRemark",
           "payoutPaise",
           "paymentTermsDays"
@@ -70522,6 +70535,9 @@
           },
           "clientFeeTotalPaise": {
             "type": "number"
+          },
+          "clientFeeTotalCapped": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -92903,7 +92919,7 @@
             "nullable": true,
             "example": "2026-12-03"
           },
-          "referenceRemark": {
+          "vendorRemark": {
             "type": "string",
             "nullable": true
           },
@@ -92932,7 +92948,7 @@
           "stageLabel",
           "postInterviewStatus",
           "joiningDate",
-          "referenceRemark",
+          "vendorRemark",
           "managerRemark",
           "payoutPaise",
           "paymentDays"
