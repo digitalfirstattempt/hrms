@@ -260,11 +260,16 @@ function SourceText({ row }: { row: JobApplication }) {
   );
 }
 
-/** Latest call status as a pill with who set it (T-2472), and who picked the application (T-2473). */
+/** Latest call status as a pill with who set it and when (T-2472), and who picked the application (T-2473). */
 function CallCell({ row }: { row: JobApplication }) {
   return (
     <span className="block space-y-1">
       {row.callStatus ? <ContactOutcomeBadge outcome={row.callStatus} /> : <span className="block text-muted-foreground">Not called</span>}
+      {row.callStatus && row.callStatusBy && row.callStatusAt && (
+        <span className="block text-xs text-muted-foreground">
+          {row.callStatusBy.name} · {formatDateTimeWithYear(row.callStatusAt)}
+        </span>
+      )}
       <span className="block text-xs text-muted-foreground">{row.pickedBy ? `Picked by ${row.pickedBy.name}` : "Not picked"}</span>
     </span>
   );
@@ -503,12 +508,14 @@ function PickSection({ row }: { row: JobApplication }) {
 /** Log call (T-2472): the outcome of the call and an optional note; the first call also picks the application. */
 export function CallStatusForm({ row }: { row: JobApplication }) {
   const set = useSetApplicationCallStatus();
-  const [status, setStatus] = useState<ApplicationCallStatus | "">(row.callStatus ?? "");
+  const [status, setStatus] = useState<ApplicationCallStatus | "">("");
   const [tried, setTried] = useState(false);
+  // Setting the same status again changes nothing on the API (D-22472), so the form does not send it.
+  const unchanged = status !== "" && status === row.callStatus;
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setTried(true);
-    if (!status) return;
+    if (!status || unchanged) return;
     const form = event.currentTarget;
     const note = String(new FormData(form).get("note") ?? "").trim();
     set.mutate(
@@ -542,6 +549,11 @@ export function CallStatusForm({ row }: { row: JobApplication }) {
       {tried && !status && (
         <ErrorNote variant="plain" size="xs">
           Choose a call status.
+        </ErrorNote>
+      )}
+      {tried && unchanged && (
+        <ErrorNote variant="plain" size="xs">
+          The call status is already {APPLICATION_CALL_STATUS_LABEL[status]}. Choose another one.
         </ErrorNote>
       )}
       <label htmlFor={`call-note-${row.id}`} className="text-sm font-medium">

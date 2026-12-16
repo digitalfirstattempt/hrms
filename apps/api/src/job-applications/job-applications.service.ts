@@ -607,8 +607,8 @@ export class JobApplicationsService {
 
   /**
    * Logs a call on an application (T-2472, D-22472): the latest status with who and when, and one row per call (who,
-   * when, from, to, note). The same status with no note changes nothing; the same status with a note logs the call
-   * again. The first call also picks the application for the caller when nobody has (T-2473).
+   * when, from, to, note). Setting the same status again changes nothing and writes no history row, whatever the
+   * note. The first call also picks the application for the caller when nobody has (T-2473).
    */
   async setCallStatus(
     caller: Caller,
@@ -623,8 +623,7 @@ export class JobApplicationsService {
         where: { id },
         select: { callStatus: true, pickedById: true },
       });
-      const note = dto.note ?? null;
-      if (before.callStatus === dto.status && note === null) return;
+      if (before.callStatus === dto.status) return;
       const now = new Date();
       await tx.jobApplication.update({
         where: { id },
@@ -643,7 +642,7 @@ export class JobApplicationsService {
           applicationId: id,
           fromStatus: before.callStatus,
           toStatus: dto.status,
-          note,
+          note: dto.note ?? null,
           changedById: caller.id,
         },
       });

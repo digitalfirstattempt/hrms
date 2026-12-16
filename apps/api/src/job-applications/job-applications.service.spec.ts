@@ -1609,21 +1609,27 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       expect(changeCreate).not.toHaveBeenCalled();
     });
 
-    it('the same status with a note logs the call again (from equals to)', async () => {
+    it('the same status with a note also writes and logs nothing', async () => {
       const { service, update, changeCreate } = callSetup({
         callStatus: 'NOT_CONNECTED',
-        pickedById: 'u-1',
+        pickedById: null,
       });
-      await service.setCallStatus(staff, 'x', {
+      const res = await service.setCallStatus(staff, 'x', {
         status: 'NOT_CONNECTED',
         note: 'Switched off again',
       });
-      expect(update).toHaveBeenCalledOnce();
-      expect(changeCreate.mock.calls[0]?.[0].data).toMatchObject({
-        fromStatus: 'NOT_CONNECTED',
-        toStatus: 'NOT_CONNECTED',
-        note: 'Switched off again',
+      expect(update).not.toHaveBeenCalled();
+      expect(changeCreate).not.toHaveBeenCalled();
+      expect(res.callStatus).toBe('NOT_CONNECTED');
+    });
+
+    it('the same status with no note field at all writes and logs nothing', async () => {
+      const { service, update, changeCreate } = callSetup({
+        callStatus: 'CONTACTED',
       });
+      await service.setCallStatus(staff, 'x', { status: 'CONTACTED' });
+      expect(update).not.toHaveBeenCalled();
+      expect(changeCreate).not.toHaveBeenCalled();
     });
 
     it.each(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(

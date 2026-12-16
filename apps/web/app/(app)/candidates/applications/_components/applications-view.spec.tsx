@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
+import { formatDateTimeWithYear } from "@/lib/datetime";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import type { ApplicationCallChange, JobApplication } from "../../_components/queries";
 
@@ -136,7 +137,13 @@ describe("Applications list call status (T-2472, T-2473)", () => {
 
   it("shows the status badge, who picked it and the aligned client on each row", () => {
     loaded([
-      application({ callStatus: "CONTACTED", pickedBy: { id: "u2", name: "Deepa Recruiter" }, pickedAt: "2026-11-15T10:00:00.000Z" }),
+      application({
+        callStatus: "CONTACTED",
+        callStatusBy: { id: "u3", name: "Deepa Caller" },
+        callStatusAt: "2026-11-16T10:00:00.000Z",
+        pickedBy: { id: "u2", name: "Deepa Recruiter" },
+        pickedAt: "2026-11-15T10:00:00.000Z",
+      }),
       application({
         id: "a2",
         name: "Deepa Two",
@@ -147,11 +154,13 @@ describe("Applications list call status (T-2472, T-2473)", () => {
     const rows = screen.getAllByRole("row");
     const first = within(rows[1] as HTMLElement);
     expect(first.getAllByText("Connected").length).toBeGreaterThan(0);
+    expect(first.getAllByText(`Deepa Caller · ${formatDateTimeWithYear("2026-11-16T10:00:00.000Z")}`).length).toBeGreaterThan(0);
     expect(first.getAllByText("Picked by Deepa Recruiter").length).toBeGreaterThan(0);
     expect(first.getAllByText("Deepa Textiles").length).toBeGreaterThan(0);
     const second = within(rows[2] as HTMLElement);
     expect(second.getAllByText("Not called").length).toBeGreaterThan(0);
     expect(second.getAllByText("Not picked").length).toBeGreaterThan(0);
+    expect(rows[2]?.textContent).not.toContain(" · 2026");
     expect(second.getAllByText("Deepa Foods").length).toBeGreaterThan(0);
     expect(second.getAllByText("REQ-0008 · Accountant").length).toBeGreaterThan(0);
   });
@@ -203,11 +212,32 @@ describe("Log call form (T-2472)", () => {
     expect(mocks.setCall.mock.calls[0]?.[0]).toEqual({ id: "a1", body: { status: "INTERESTED", note: "Wants Pune" } });
   });
 
-  it("starts at the current status and sends an empty note as null", async () => {
+  it("starts with no status chosen and asks for one", async () => {
     const user = userEvent.setup();
     render(<CallStatusForm row={application({ callStatus: "NOT_CONNECTED" })} />);
     await user.click(screen.getByRole("button", { name: "Log call" }));
-    expect(mocks.setCall.mock.calls[0]?.[0]).toEqual({ id: "a1", body: { status: "NOT_CONNECTED", note: null } });
+    expect(screen.getByText("Choose a call status.")).toBeTruthy();
+    expect(mocks.setCall).not.toHaveBeenCalled();
+  });
+
+  it("does not send the status the application already has", async () => {
+    const user = userEvent.setup();
+    render(<CallStatusForm row={application({ callStatus: "NOT_CONNECTED" })} />);
+    await user.click(screen.getByRole("combobox", { name: "Call status" }));
+    await user.click(await screen.findByRole("option", { name: "Not connected" }));
+    await user.type(screen.getByLabelText(/Note/), "Switched off again");
+    await user.click(screen.getByRole("button", { name: "Log call" }));
+    expect(screen.getByText("The call status is already Not connected. Choose another one.")).toBeTruthy();
+    expect(mocks.setCall).not.toHaveBeenCalled();
+  });
+
+  it("sends a new status with an empty note as null", async () => {
+    const user = userEvent.setup();
+    render(<CallStatusForm row={application({ callStatus: "NOT_CONNECTED" })} />);
+    await user.click(screen.getByRole("combobox", { name: "Call status" }));
+    await user.click(await screen.findByRole("option", { name: "Connected" }));
+    await user.click(screen.getByRole("button", { name: "Log call" }));
+    expect(mocks.setCall.mock.calls[0]?.[0]).toEqual({ id: "a1", body: { status: "CONTACTED", note: null } });
   });
 
   it("shows the API's sentence when the call is refused", () => {
