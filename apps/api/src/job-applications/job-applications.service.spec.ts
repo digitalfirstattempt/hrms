@@ -7,7 +7,8 @@ import {
 import { PlanLimitException } from '../limits/limits.service.js';
 import { describe, expect, it, vi } from 'vitest';
 import { InternalServerErrorException } from '@nestjs/common';
-import { requirementScope } from '../common/data-scope.js';
+import { candidateScope, requirementScope } from '../common/data-scope.js';
+import { CANDIDATE_DUPLICATE } from '../candidates/candidates.service.js';
 import {
   ALREADY_CONVERTED,
   APPLICATION_NOT_FOUND,
@@ -28,6 +29,7 @@ type Deps = {
   storage?: object;
   limits?: object;
   submissions?: object;
+  webhooks?: object;
 };
 
 function build(prisma: object, deps: Deps = {}) {
@@ -36,7 +38,7 @@ function build(prisma: object, deps: Deps = {}) {
     (deps.candidates ?? {}) as never,
     (deps.storage ?? {}) as never,
     (deps.limits ?? {}) as never,
-    { emit: vi.fn().mockResolvedValue(undefined) } as never,
+    (deps.webhooks ?? { emit: vi.fn().mockResolvedValue(undefined) }) as never,
     (deps.submissions ?? {}) as never,
   );
 }
@@ -727,16 +729,20 @@ describe('T-1712: views, notices, resume and conversion', () => {
   ) {
     const created = { id: 'c-1' };
     const contactCreate = vi.fn().mockResolvedValue({});
-    const candidates = { create: vi.fn().mockResolvedValue(created) };
-    const candidateUpdate = vi.fn().mockResolvedValue({});
+    const candidates = {
+      create: vi.fn().mockResolvedValue(created),
+      linkableDuplicate: vi.fn().mockResolvedValue(null),
+    };
+    const candidateUpdate = vi.fn().mockResolvedValue({ count: 1 });
     const appUpdate = vi.fn().mockResolvedValue({});
+    const webhooks = { emit: vi.fn().mockResolvedValue(undefined) };
     const tx = {
       $executeRaw: vi.fn().mockResolvedValue(1),
       jobApplication: {
         findUniqueOrThrow: vi.fn().mockResolvedValue(app),
         update: appUpdate,
       },
-      candidate: { update: candidateUpdate },
+      candidate: { updateMany: candidateUpdate },
       candidateContact: { create: contactCreate },
       requirement: {
         findFirst: vi
@@ -778,11 +784,13 @@ describe('T-1712: views, notices, resume and conversion', () => {
     const service = build(prisma, {
       candidates,
       submissions: { createScreened },
+      webhooks,
     });
     const caller = { ...(staff as object), role } as never;
     return {
       service,
       candidates,
+      webhooks,
       candidateUpdate,
       appUpdate,
       contactCreate,
@@ -1045,6 +1053,195 @@ describe('T-1712: views, notices, resume and conversion', () => {
     await expect(service.convert(caller, 'x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('T-2478 duplicate on conversion (D-22475 line 10)', () => {
+    it('checks the phone and email against the caller read scope inside the transaction', async () => {
+      const { service, candidates, tx, caller } = convertSetup({
+        ...app,
+        email: 'deepa@example.test',
+      });
+      await service.convert(caller, 'x');
+      expect(candidates.linkableDuplicate).toHaveBeenCalledWith(
+        'a-1',
+        '9876543210',
+        'deepa@example.test',
+        candidateScope(caller),
+        tx,
+      );
+    });
+
+    it('no match: a new candidate is still created and announced', async () => {
+      const { service, candidates, webhooks, caller } = convertSetup(app);
+      await service.convert(caller, 'x');
+      expect(candidates.create).toHaveBeenCalledTimes(1);
+      expect(webhooks.emit).toHaveBeenCalledWith(
+        'candidate.created',
+        { candidateId: 'c-1' },
+        'a-1',
+      );
+    });
+
+    it('an in-scope match is linked: no second candidate, the application points at it, no webhook', async () => {
+      const { service, candidates, webhooks, appUpdate, caller } =
+        convertSetup(app);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await service.convert(caller, 'x');
+      expect(candidates.create).not.toHaveBeenCalled();
+      expect(appUpdate.mock.calls[0]?.[0]).toMatchObject({
+        where: { id: 'x' },
+        data: { candidateId: 'c-old', convertedById: 'u-1' },
+      });
+      expect(webhooks.emit).not.toHaveBeenCalled();
+    });
+
+    it('a linked candidate keeps its owner, vendor and source: only the resume columns may be written, and only when empty', async () => {
+      const { service, candidates, candidateUpdate, appUpdate, caller } =
+        convertSetup(app);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await service.convert(caller, 'x');
+      expect(candidateUpdate).toHaveBeenCalledTimes(1);
+      const call = candidateUpdate.mock.calls[0]?.[0];
+      expect(call.where).toEqual({ id: 'c-old', resumeKey: null });
+      expect(Object.keys(call.data).sort()).toEqual([
+        'resumeFileName',
+        'resumeKey',
+        'resumeMimeType',
+        'resumeSizeBytes',
+        'resumeUploadedAt',
+      ]);
+      // Moved, so the application lets go of the file.
+      expect(appUpdate.mock.calls[0]?.[0].data).toMatchObject({
+        resumeKey: null,
+        resumeFileName: null,
+      });
+    });
+
+    it('a linked candidate that already has a resume keeps it, and the application keeps its own file', async () => {
+      const { service, candidates, candidateUpdate, appUpdate, caller } =
+        convertSetup(app);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      candidateUpdate.mockResolvedValue({ count: 0 });
+      await service.convert(caller, 'x');
+      const data = appUpdate.mock.calls[0]?.[0].data;
+      expect(data).toMatchObject({ candidateId: 'c-old' });
+      expect(data).not.toHaveProperty('resumeKey');
+      expect(data).not.toHaveProperty('resumeFileName');
+    });
+
+    it('an application without a resume writes nothing on a linked candidate', async () => {
+      const { service, candidates, candidateUpdate, caller } = convertSetup({
+        ...app,
+        resumeKey: null,
+        resumeFileName: null,
+        resumeMimeType: null,
+        resumeSizeBytes: null,
+      });
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await service.convert(caller, 'x');
+      expect(candidateUpdate).not.toHaveBeenCalled();
+    });
+
+    it('a match outside the scope is 409 CANDIDATE_DUPLICATE with nothing written', async () => {
+      const {
+        service,
+        candidates,
+        candidateUpdate,
+        appUpdate,
+        contactCreate,
+        createScreened,
+        webhooks,
+        caller,
+      } = convertSetup(app);
+      candidates.linkableDuplicate.mockRejectedValue(
+        new ConflictException(CANDIDATE_DUPLICATE),
+      );
+      const done = service.convert(caller, 'x', {
+        interestedConfirmed: true,
+        channel: 'CALL',
+      });
+      await expect(done).rejects.toMatchObject({
+        status: 409,
+        message: CANDIDATE_DUPLICATE,
+      });
+      expect(candidates.create).not.toHaveBeenCalled();
+      expect(candidateUpdate).not.toHaveBeenCalled();
+      expect(appUpdate).not.toHaveBeenCalled();
+      expect(contactCreate).not.toHaveBeenCalled();
+      expect(createScreened).not.toHaveBeenCalled();
+      expect(webhooks.emit).not.toHaveBeenCalled();
+    });
+
+    it('put forward on a linked candidate logs the contact and makes the submission on the existing candidate', async () => {
+      const { service, candidates, contactCreate, createScreened, tx, caller } =
+        convertSetup(app);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await service.convert(caller, 'x', {
+        interestedConfirmed: true,
+        channel: 'CALL',
+      });
+      expect(contactCreate.mock.calls[0]?.[0].data).toMatchObject({
+        candidateId: 'c-old',
+        outcome: 'INTERESTED',
+      });
+      expect(createScreened).toHaveBeenCalledWith(
+        caller,
+        { candidateId: 'c-old', requirementId: 'r-1', answers: undefined },
+        expect.objectContaining({ db: tx, requireInterested: true }),
+      );
+    });
+
+    it('custom fields sent with the step are not written on a linked candidate (it keeps its own values)', async () => {
+      const { service, candidates, caller } = convertSetup(app);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await service.convert(caller, 'x', {
+        interestedConfirmed: true,
+        channel: 'CALL',
+        customFields: { 'f-1': 'B.Com' },
+      });
+      expect(candidates.create).not.toHaveBeenCalled();
+    });
+
+    it('a linked candidate already on the job keeps the 409 ALREADY_SUBMITTED refusal and nothing commits', async () => {
+      const refusal = new ConflictException(
+        'This candidate is already submitted to this requirement.',
+      );
+      const { service, candidates, webhooks, caller } = convertSetup(
+        app,
+        'MANAGER',
+        vi.fn().mockRejectedValue(refusal),
+      );
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await expect(
+        service.convert(caller, 'x', {
+          interestedConfirmed: true,
+          channel: 'CALL',
+        }),
+      ).rejects.toBe(refusal);
+      expect(webhooks.emit).not.toHaveBeenCalled();
+    });
+
+    it('a second conversion is refused before the duplicate check', async () => {
+      const { service, candidates, caller } = convertSetup({
+        ...app,
+        candidateId: 'c-0',
+      });
+      await expect(service.convert(caller, 'x')).rejects.toThrow(
+        new ConflictException(ALREADY_CONVERTED),
+      );
+      expect(candidates.linkableDuplicate).not.toHaveBeenCalled();
+    });
+
+    it('a recruiter is checked against its own candidate scope', async () => {
+      const { service, candidates, caller } = convertSetup(app, 'RECRUITER');
+      await service.convert(caller, 'x');
+      expect(candidates.linkableDuplicate.mock.calls[0]?.[3]).toEqual(
+        candidateScope(caller),
+      );
+      expect(candidates.linkableDuplicate.mock.calls[0]?.[3]).not.toEqual(
+        candidateScope(staff),
+      );
+    });
   });
 });
 
@@ -1386,7 +1583,10 @@ describe('round 2: public page, resume writes, staff link, resume download', () 
 
   it('convert without a resume leaves the candidate resume alone', async () => {
     // Uses the conversion harness of the T-1712 block through a minimal copy.
-    const candidates = { create: vi.fn().mockResolvedValue({ id: 'c-1' }) };
+    const candidates = {
+      create: vi.fn().mockResolvedValue({ id: 'c-1' }),
+      linkableDuplicate: vi.fn().mockResolvedValue(null),
+    };
     const candidateUpdate = vi.fn();
     const tx = {
       $executeRaw: vi.fn().mockResolvedValue(1),
@@ -1411,7 +1611,7 @@ describe('round 2: public page, resume writes, staff link, resume download', () 
         }),
         update: vi.fn().mockResolvedValue({}),
       },
-      candidate: { update: candidateUpdate },
+      candidate: { updateMany: candidateUpdate },
     };
     const prisma = {
       jobApplication: {
@@ -1450,8 +1650,11 @@ describe('round 2: public page, resume writes, staff link, resume download', () 
     expect(candidateUpdate).not.toHaveBeenCalled();
     expect(tx.jobApplication.update.mock.calls[0]?.[0].data).toMatchObject({
       candidateId: 'c-1',
-      resumeKey: null,
     });
+    // Nothing moved, so the application's own (already empty) resume columns are not written.
+    expect(tx.jobApplication.update.mock.calls[0]?.[0].data).not.toHaveProperty(
+      'resumeKey',
+    );
   });
 });
 

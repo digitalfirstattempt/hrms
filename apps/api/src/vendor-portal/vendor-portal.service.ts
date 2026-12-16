@@ -115,6 +115,21 @@ export const ALREADY_IN_DATABASE =
   'We already have this candidate, so it cannot be submitted again.';
 
 /**
+ * Runs a duplicate check or candidate write and turns its 409 into `ALREADY_IN_DATABASE`. Wrap only those calls, so
+ * an unrelated 409 is never rewritten.
+ */
+async function vendorSafe<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof ConflictException) {
+      throw new ConflictException(ALREADY_IN_DATABASE);
+    }
+    throw error;
+  }
+}
+
+/**
  * What a vendor is told when the staff member who manages it is archived or no longer an Owner or
  * Manager (T-711). It says nothing about who or why: staff data never reaches the portal.
  */
@@ -542,8 +557,12 @@ export class VendorPortalService {
   }
 
   /**
-   * Adds a candidate for the vendor. A taken phone or email is a 409 with a vendor-safe sentence.
-   * The candidate has no pipeline entry yet: `submitToRequirement` puts it forward (T-881, D-180).
+   * Adds a candidate for the vendor. The candidate has no pipeline entry yet: `submitToRequirement` puts it forward
+   * (T-881, D-180). A phone or email that already belongs to one of the caller's own active candidates
+   * (`vendorCandidateScope`: the vendor's for the main login, the seat's own for a seat) returns that candidate instead
+   * of a second row (T-2478, D-22475 line 10); nothing on it is changed (vendor, seat, credited recruiter, owner and
+   * fields stay as they are). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
+   * an archived one) is a 409 with the vendor-safe sentence.
    */
   async submit(
     vendor: VendorSession,
@@ -556,6 +575,16 @@ export class VendorPortalService {
       // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
       await assertVendorApproved(tx, vendor.id);
       await assertVendorAgreementCurrent(tx, vendor.id);
+      const existingId = await vendorSafe(() =>
+        this.candidates.linkableDuplicate(
+          vendor.agencyId,
+          candidate.phone,
+          candidate.email,
+          { AND: [vendorCandidateScope(vendor), { archivedAt: null }] },
+          tx,
+        ),
+      );
+      if (existingId) return { id: existingId };
       // No job yet, so the tree is the vendor's own Manager's (T-2338, D-22338). The recruiter the vendor is mapped
       // to right now is credited for good, whoever owns the candidate (T-1902, D-1735).
       const { owner: candidateOwner, recruiterId } = await this.submissionOwner(
@@ -564,20 +593,14 @@ export class VendorPortalService {
         manager,
         vendor.ownerId,
       );
-      try {
-        return await this.candidates.create(candidateOwner, candidate, tx, {
+      return vendorSafe(() =>
+        this.candidates.create(candidateOwner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
           submittedByVendorUserId: vendor.userId,
           vendorRecruiterId: recruiterId,
-        });
-      } catch (error) {
-        // Only the duplicate check is translated, so an unrelated 409 is never rewritten.
-        if (error instanceof ConflictException) {
-          throw new ConflictException(ALREADY_IN_DATABASE);
-        }
-        throw error;
-      }
+        }),
+      );
     });
     return this.findOwn(vendor, created.id);
   }

@@ -8,10 +8,13 @@ import {
   FIELD_GONE,
   missingRequiredSentence,
 } from '../custom-fields/custom-fields.js';
-import type { CandidatesService } from '../candidates/candidates.service.js';
+import { CandidatesService } from '../candidates/candidates.service.js';
 import type { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import type { SubmissionsService } from '../submissions/submissions.service.js';
+import {
+  ALREADY_SUBMITTED,
+  type SubmissionsService,
+} from '../submissions/submissions.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
@@ -29,6 +32,7 @@ import {
 import {
   VENDOR_AGREEMENT_DEFAULT_BODY,
   VENDOR_AGREEMENT_REQUIRED,
+  VENDOR_NOT_APPROVED_MESSAGE,
   VENDOR_VERIFICATION_STEPS,
 } from '@fa/shared';
 import { candidateWriteScope, peopleScope } from '../common/data-scope.js';
@@ -175,7 +179,13 @@ describe('VendorPortalService', () => {
   } as unknown as PrismaService;
   const create = vi.fn();
   const storeResume = vi.fn();
-  const candidates = { create, storeResume } as unknown as CandidatesService;
+  // The duplicate link check (T-2478): no match unless a test says otherwise.
+  const linkableDuplicate = vi.fn();
+  const candidates = {
+    create,
+    storeResume,
+    linkableDuplicate,
+  } as unknown as CandidatesService;
   const createScreened = vi.fn();
   const submissions = {
     createScreened,
@@ -207,6 +217,8 @@ describe('VendorPortalService', () => {
     agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
     vendorRow.findUnique.mockReset();
     vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
+    linkableDuplicate.mockReset();
+    linkableDuplicate.mockResolvedValue(null);
     vendorPayout.findMany.mockReset();
     vendorPayout.findMany.mockResolvedValue([]);
     requirement.findMany.mockReset();
@@ -950,6 +962,144 @@ describe('VendorPortalService', () => {
     expect(ALREADY_IN_DATABASE).not.toMatch(/phone|email/i);
   });
 
+  describe('a duplicate links the vendor’s own candidate (T-2478, D-22475 line 10)', () => {
+    const withEmail = { ...dto, email: 'deepa@example.test' };
+
+    it('checks the phone and email against the caller’s own active candidates, in the transaction', async () => {
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, withEmail);
+      expect(linkableDuplicate).toHaveBeenCalledWith(
+        vendor.agencyId,
+        '9876543210',
+        'deepa@example.test',
+        { AND: [{ vendorId: vendor.id }, { archivedAt: null }] },
+        tx,
+      );
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it('a seat is checked against only the candidates it added itself', async () => {
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(seat, dto);
+      expect(linkableDuplicate.mock.calls[0]?.[3]).toEqual({
+        AND: [
+          { vendorId: vendor.id, submittedByVendorUserId: 'login-2' },
+          { archivedAt: null },
+        ],
+      });
+    });
+
+    it('the vendor’s own candidate is returned: no second row, nothing on it rewritten, no owner looked up', async () => {
+      linkableDuplicate.mockResolvedValue('cand-1');
+      candidate.findFirst.mockResolvedValue(row);
+      const res = await service.submit(vendor, withEmail);
+      expect(res.id).toBe('cand-1');
+      expect(create).not.toHaveBeenCalled();
+      expect(candidate.update).not.toHaveBeenCalled();
+      // Only `activeOwner` read a person: `submissionOwner` (which picks owner and credited recruiter) never ran.
+      expect(user.findFirst).toHaveBeenCalledTimes(1);
+      // The answer is read through the vendor's own scope.
+      expect(candidate.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: 'cand-1' }, { vendorId: vendor.id }, { archivedAt: null }],
+      });
+    });
+
+    it('a staff candidate, another vendor’s or another seat’s (refused by the check) is the vendor-safe 409, with nothing written', async () => {
+      linkableDuplicate.mockRejectedValue(
+        new ConflictException(
+          'A candidate with this phone number or email already exists.',
+        ),
+      );
+      const error = await service
+        .submit(vendor, withEmail)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
+      expect(create).not.toHaveBeenCalled();
+      expect(candidate.update).not.toHaveBeenCalled();
+    });
+
+    it('an unrelated error from the check is not rewritten', async () => {
+      const boom = new Error('db down');
+      linkableDuplicate.mockRejectedValue(boom);
+      await expect(service.submit(vendor, dto)).rejects.toBe(boom);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('an unapproved vendor is refused before the duplicate check, so a match is never linked', async () => {
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'PENDING',
+      });
+      linkableDuplicate.mockResolvedValue('cand-1');
+      await expect(service.submit(vendor, dto)).rejects.toThrow(
+        VENDOR_NOT_APPROVED_MESSAGE,
+      );
+      expect(linkableDuplicate).not.toHaveBeenCalled();
+    });
+
+    it('with the real check: a match outside the seat’s own candidates is the vendor-safe 409', async () => {
+      const real = new CandidatesService(prisma, {} as never, {} as never);
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      linkableDuplicate.mockImplementation(
+        (...args: Parameters<CandidatesService['linkableDuplicate']>) =>
+          real.linkableDuplicate(...args),
+      );
+      // The agency has the phone (another seat's candidate), but the seat's scope finds nothing.
+      candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'cand-other-seat', phone: '9876543210', email: null },
+        ])
+        .mockResolvedValueOnce([]);
+      const error = await service.submit(seat, dto).catch((e: unknown) => e);
+      expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
+      expect(candidate.findMany.mock.calls[0][0].where).toEqual({
+        AND: [{ OR: [{ phone: '9876543210' }] }, { agencyId: vendor.agencyId }],
+      });
+      expect(candidate.findMany.mock.calls[1][0].where).toEqual({
+        AND: [
+          { id: { in: ['cand-other-seat'] } },
+          {
+            AND: [
+              { vendorId: vendor.id, submittedByVendorUserId: 'login-2' },
+              { archivedAt: null },
+            ],
+          },
+        ],
+      });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('with the real check: the seat’s own active candidate is linked', async () => {
+      const real = new CandidatesService(prisma, {} as never, {} as never);
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      linkableDuplicate.mockImplementation(
+        (...args: Parameters<CandidatesService['linkableDuplicate']>) =>
+          real.linkableDuplicate(...args),
+      );
+      candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'cand-1', phone: '9876543210', email: null },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'cand-1',
+            code: 1,
+            name: 'Deepa',
+            phone: '9876543210',
+            email: null,
+            archivedAt: null,
+          },
+        ]);
+      candidate.findFirst.mockResolvedValue(row);
+      const res = await service.submit(seat, dto);
+      expect(res.id).toBe('cand-1');
+      expect(create).not.toHaveBeenCalled();
+    });
+  });
+
   it('submit leaves another 400 from the candidate create unchanged when no requirement was chosen', async () => {
     const bad = new BadRequestException('Invalid.');
     create.mockRejectedValueOnce(bad);
@@ -1289,6 +1439,16 @@ describe('VendorPortalService', () => {
           requirementChecked: false,
         },
       );
+    });
+
+    it('a candidate already in this requirement’s pipeline keeps its 409 refusal (T-2478)', async () => {
+      ready();
+      const refusal = new ConflictException(ALREADY_SUBMITTED);
+      createScreened.mockReset().mockRejectedValue(refusal);
+      await expect(
+        service.submitToRequirement(vendor, 'cand-1', body),
+      ).rejects.toBe(refusal);
+      expect(create).not.toHaveBeenCalled();
     });
 
     it('puts an assigned job’s entry under the mapped recruiter who can work the candidate, skipping only the job scope (T-2338)', async () => {

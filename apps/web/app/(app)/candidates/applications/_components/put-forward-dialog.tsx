@@ -86,7 +86,7 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
       },
       {
         onSuccess: (done) => {
-          toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} added to ${jobTitle}. You own it.`);
+          toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} put forward to ${jobTitle}.`);
           onDone();
         },
       },

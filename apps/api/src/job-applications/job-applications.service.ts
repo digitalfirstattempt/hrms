@@ -29,7 +29,7 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { LimitsService, PlanLimitException } from '../limits/limits.service.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
-import { requirementScope } from '../common/data-scope.js';
+import { candidateScope, requirementScope } from '../common/data-scope.js';
 import { type PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -829,15 +829,21 @@ export class JobApplicationsService {
 
   /**
    * Turns an application into a candidate owned by the caller (T-1712), like a lead conversion (D-031): the row is
-   * locked, a second conversion is 409, and `CandidatesService.create` runs the phone and email duplicate check (409
-   * with its sentence, nothing written). The resume moves to the candidate, so the file is kept and counted once.
+   * locked and a second conversion is 409. The resume moves to the candidate, so the file is kept and counted once.
    * Source is Website (T-2084). Who and when stay on the application.
+   *
+   * A phone or email that already belongs to a candidate (T-2478, D-22475 line 10): when that candidate is active and
+   * in the caller's read scope (`candidateScope`) the application links to it instead of adding a second row. Its
+   * owner, vendor and source are never changed; the application's resume moves only when the candidate has none; no
+   * `candidate.created` webhook goes out. A match outside the scope, an archived one, or a phone and email that belong
+   * to two different candidates is 409 `CANDIDATE_DUPLICATE` with nothing written.
    *
    * With `putForward` (T-2095, D-2310) the same transaction also logs the Interested contact the caller confirmed
    * and puts the candidate forward on the application's job through `SubmissionsService.createScreened` with the
    * Interested gate on (D-2241), so the job's pre-screening, required fields and open-job checks all apply. Any
-   * refusal there undoes the conversion too. Its `customFields` (T-2406, D-22406) go on the new candidate through
-   * `CandidatesService.create`, so the required-at-submission fields can be filled in the same step.
+   * refusal there (a linked candidate already on the job is 409 `ALREADY_SUBMITTED`) undoes the conversion too. Its
+   * `customFields` (T-2406, D-22406) go on a new candidate through `CandidatesService.create`, so the
+   * required-at-submission fields can be filled in the same step; a linked candidate keeps its own values.
    */
   async convert(
     caller: Caller,
@@ -845,7 +851,7 @@ export class JobApplicationsService {
     putForward?: ConvertAndSubmitDto,
   ): Promise<JobApplicationResponse> {
     await this.inScope(caller, id);
-    const candidateId = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "job_applications" WHERE "id" = ${id} FOR UPDATE`;
       const app = await tx.jobApplication.findUniqueOrThrow({
         where: { id },
@@ -869,19 +875,31 @@ export class JobApplicationsService {
         },
       });
       if (app.candidateId) throw new ConflictException(ALREADY_CONVERTED);
-      const candidate = await this.candidates.create(
-        caller,
-        putForward?.customFields
-          ? {
-              ...candidateFromApplication(app),
-              customFields: putForward.customFields,
-            }
-          : candidateFromApplication(app),
+      // The same person already on file and visible to the caller: attach to that candidate (T-2478, D-22475 line 10).
+      const existingId = await this.candidates.linkableDuplicate(
+        caller.agencyId,
+        app.phone,
+        app.email,
+        candidateScope(caller),
         tx,
       );
+      const candidate = existingId
+        ? { id: existingId }
+        : await this.candidates.create(
+            caller,
+            putForward?.customFields
+              ? {
+                  ...candidateFromApplication(app),
+                  customFields: putForward.customFields,
+                }
+              : candidateFromApplication(app),
+            tx,
+          );
+      // The file moves only to a candidate without one: a linked candidate keeps its own resume (a new one has none).
+      let moveResume = false;
       if (app.resumeKey) {
-        await tx.candidate.update({
-          where: { id: candidate.id },
+        const { count } = await tx.candidate.updateMany({
+          where: { id: candidate.id, resumeKey: null },
           data: {
             resumeKey: app.resumeKey,
             resumeFileName: app.resumeFileName,
@@ -890,6 +908,7 @@ export class JobApplicationsService {
             resumeUploadedAt: app.createdAt,
           },
         });
+        moveResume = count > 0;
       }
       await tx.jobApplication.update({
         where: { id },
@@ -897,10 +916,12 @@ export class JobApplicationsService {
           candidateId: candidate.id,
           convertedAt: new Date(),
           convertedById: caller.id,
-          resumeKey: null,
-          resumeFileName: null,
-          resumeMimeType: null,
-          resumeSizeBytes: null,
+          ...(moveResume && {
+            resumeKey: null,
+            resumeFileName: null,
+            resumeMimeType: null,
+            resumeSizeBytes: null,
+          }),
         },
       });
       if (putForward) {
@@ -940,14 +961,16 @@ export class JobApplicationsService {
           },
         );
       }
-      return candidate.id;
+      return { candidateId: candidate.id, created: !existingId };
     });
-    // After the commit (T-989): a failed queue never undoes the conversion.
-    await this.webhooks.emit(
-      'candidate.created',
-      { candidateId },
-      caller.agencyId,
-    );
+    // After the commit (T-989): a failed queue never undoes the conversion. A linked candidate is not new.
+    if (outcome.created) {
+      await this.webhooks.emit(
+        'candidate.created',
+        { candidateId: outcome.candidateId },
+        caller.agencyId,
+      );
+    }
     const row = await this.prisma.jobApplication.findUniqueOrThrow({
       where: { id },
       select: SELECT,

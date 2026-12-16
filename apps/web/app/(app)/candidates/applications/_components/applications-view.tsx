@@ -401,7 +401,7 @@ function ConvertSection({ row }: { row: JobApplication }) {
           type="button"
           size="sm"
           disabled={convert.isPending}
-          onClick={() => convert.mutate(row.id, { onSuccess: (done) => toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} added. You own it.`) })}
+          onClick={() => convert.mutate(row.id, { onSuccess: (done) => toast.success(`Application saved to candidate ${done.candidate ? candidateCode(done.candidate.code) : ""}.`) })}
         >
           {convert.isPending ? "Making candidate…" : "Make candidate"}
         </Button>

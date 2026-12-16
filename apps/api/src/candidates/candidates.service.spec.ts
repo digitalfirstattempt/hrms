@@ -2216,6 +2216,167 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
     });
   });
 
+  describe('linkableDuplicate (T-2478, D-22475 line 10)', () => {
+    const SCOPE = candidateScope(caller);
+    const match = (over: Record<string, unknown> = {}) => ({
+      id: 'existing',
+      code: 7,
+      name: 'Deepa',
+      phone: PHONE,
+      email: 'deepa@example.test',
+      archivedAt: null,
+      ...over,
+    });
+
+    it('returns null and looks no further when no candidate has the phone or email', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValueOnce([]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).resolves.toBeNull();
+      expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.candidate.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { OR: [{ phone: PHONE }, { email: 'deepa@example.test' }] },
+            { agencyId: caller.agencyId },
+          ],
+        },
+        select: { id: true, phone: true, email: true },
+        take: 2,
+      });
+    });
+
+    it('returns null and queries nothing with neither phone nor email', async () => {
+      const { prisma, service } = build();
+      await expect(
+        service.linkableDuplicate(caller.agencyId, undefined, null, SCOPE),
+      ).resolves.toBeNull();
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('returns the one active match inside the scope, read with the scope ANDed to the id', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'existing', phone: PHONE, email: 'deepa@example.test' },
+        ])
+        .mockResolvedValueOnce([match()]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).resolves.toBe('existing');
+      expect(prisma.candidate.findMany).toHaveBeenNthCalledWith(2, {
+        where: { AND: [{ id: { in: ['existing'] } }, SCOPE] },
+        select: expect.objectContaining({ id: true, archivedAt: true }),
+        orderBy: { code: 'asc' },
+      });
+    });
+
+    it('matches on the email alone when only the email is sent', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'existing', phone: PHONE, email: 'deepa@example.test' },
+        ])
+        .mockResolvedValueOnce([match()]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          undefined,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).resolves.toBe('existing');
+      expect(prisma.candidate.findMany.mock.calls[0]?.[0]).toMatchObject({
+        where: {
+          AND: [
+            { OR: [{ email: 'deepa@example.test' }] },
+            { agencyId: caller.agencyId },
+          ],
+        },
+      });
+    });
+
+    it('is 409 CANDIDATE_DUPLICATE when the match is outside the scope', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([{ id: 'theirs', phone: PHONE, email: null }])
+        .mockResolvedValueOnce([]);
+      const out = service.linkableDuplicate(
+        caller.agencyId,
+        PHONE,
+        null,
+        SCOPE,
+      );
+      await expect(out).rejects.toThrow(ConflictException);
+      await expect(out).rejects.toThrow(CANDIDATE_DUPLICATE);
+    });
+
+    it('is 409 CANDIDATE_DUPLICATE when the match in scope is archived', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([{ id: 'existing', phone: PHONE, email: null }])
+        .mockResolvedValueOnce([
+          match({ archivedAt: new Date('2026-11-01T00:00:00Z') }),
+        ]);
+      await expect(
+        service.linkableDuplicate(caller.agencyId, PHONE, null, SCOPE),
+      ).rejects.toThrow(CANDIDATE_DUPLICATE);
+    });
+
+    it('is 409 CANDIDATE_DUPLICATE when the phone and the email belong to two candidates, without a scope read', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValueOnce([
+        { id: 'a', phone: PHONE, email: null },
+        { id: 'b', phone: '9000000000', email: 'deepa@example.test' },
+      ]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).rejects.toThrow(CANDIDATE_DUPLICATE);
+      expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads on the transaction client it is given', async () => {
+      const { prisma, service } = build();
+      const db = {
+        candidate: {
+          findMany: vi
+            .fn()
+            .mockResolvedValueOnce([
+              { id: 'existing', phone: PHONE, email: null },
+            ])
+            .mockResolvedValueOnce([match()]),
+        },
+      };
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          null,
+          SCOPE,
+          db as never,
+        ),
+      ).resolves.toBe('existing');
+      expect(db.candidate.findMany).toHaveBeenCalledTimes(2);
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('update rules', () => {
     it('refuses a vendor remark on a candidate with no vendor, and writes nothing', async () => {
       const { prisma, service } = build();
