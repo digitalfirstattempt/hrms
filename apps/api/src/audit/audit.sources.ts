@@ -22,7 +22,8 @@ type AuditSource = {
   key: string;
   table: string;
   area: AuditArea;
-  actor: string;
+  /** The column naming who did it; `null` when no staff user acts (a vendor portal step), and then `agency` is set. */
+  actor: string | null;
   action: string;
   /** Whose record it touched, as a name or code. Never a pay, tax or identity value. */
   subject: string | null;
@@ -736,6 +737,18 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `(SELECT f."title" FROM "vendor_files" f WHERE f."id" = t."fileId")`,
   },
   {
+    // T-2483 (D-22483): a vendor portal submit that returned the vendor's own existing candidate instead of a new row. The
+    // vendor's login acted, not staff, so there is no actor and the row is listed under the vendor's agency.
+    key: 'vendor-candidate-link',
+    table: 'vendor_candidate_links',
+    area: 'VENDORS',
+    actor: null,
+    agency: lookup('vendors', 'vendorId', 'agencyId'),
+    action: `'Vendor submit linked to existing candidate'`,
+    subject: `(SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId")`,
+    detail: lookup('vendors', 'vendorId'),
+  },
+  {
     key: 'candidate-consent',
     table: 'candidate_consent_events',
     area: 'PIPELINE',
@@ -1281,6 +1294,6 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
 export const AUDIT_UNION = Prisma.raw(
   AUDIT_SOURCES.map(
     (s) =>
-      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.approval ? 'TRUE' : 'FALSE'} AS "approval", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.agency ?? 'NULL::text'} AS "agencyId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
+      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.approval ? 'TRUE' : 'FALSE'} AS "approval", ${s.action} AS "action", ${s.actor === null ? 'NULL::text' : `t.${s.actor}`} AS "actorId", ${s.agency ?? 'NULL::text'} AS "agencyId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
   ).join('\nUNION ALL\n'),
 );

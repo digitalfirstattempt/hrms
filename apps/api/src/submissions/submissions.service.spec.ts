@@ -413,6 +413,14 @@ describe('SubmissionsService', () => {
     describe('vendor submissions (Partner applications, T-2359)', () => {
       const VENDOR = { candidate: { vendorId: { not: null } } };
       const VENDOR_ID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
+      // A TL or Recruiter also reads the partner rows of a job they are put on (T-2483, D-22483).
+      const ASSIGNED = {
+        requirement: {
+          assignments: { some: { userId: ME } },
+          client: { agencyId: as('RECRUITER').agencyId },
+        },
+      };
+      const RECRUITER_PARTNER = { OR: [{ ownerId: ME }, ASSIGNED] };
       const listVendor = (role: Role, extra: object = {}) =>
         service.list(as(role), {
           origin: 'VENDOR',
@@ -426,18 +434,25 @@ describe('SubmissionsService', () => {
 
       it('a Recruiter lists only the vendor submissions they own, the same where for rows and count', async () => {
         const page = await listVendor('RECRUITER');
-        const where = { AND: [{ ownerId: ME }, ACTIVE, VENDOR] };
+        const where = { AND: [RECRUITER_PARTNER, ACTIVE, VENDOR] };
         expect(whereOf()).toEqual(where);
         expect(prisma.submission.count).toHaveBeenCalledWith({ where });
         expect(page.page).toBe(1);
         expect(page.pageSize).toBe(20);
       });
 
-      it('a TL lists their team’s vendor submissions', async () => {
+      it('a TL lists their team’s vendor submissions and those of the jobs they are put on (T-2483)', async () => {
         await listVendor('TL');
         const scope = submissionScope(as('TL'));
         expect(scope).toHaveProperty('owner');
-        expect(whereOf()).toEqual({ AND: [scope, ACTIVE, VENDOR] });
+        expect(whereOf()).toEqual({
+          AND: [{ OR: [scope, ASSIGNED] }, ACTIVE, VENDOR],
+        });
+      });
+
+      it('the plain list (no origin) keeps the Recruiter on their own rows, with no assignment term (T-2483)', async () => {
+        await service.list(as('RECRUITER'), { page: 1, pageSize: 20 });
+        expect(whereOf()).toEqual({ AND: [{ ownerId: ME }, ACTIVE] });
       });
 
       it('the Owner lists every vendor submission of the agency', async () => {
@@ -499,7 +514,7 @@ describe('SubmissionsService', () => {
           async (callStatus) => {
             await listVendor('RECRUITER', { callStatus });
             const where = {
-              AND: [{ ownerId: ME }, ACTIVE, VENDOR, { callStatus }],
+              AND: [RECRUITER_PARTNER, ACTIVE, VENDOR, { callStatus }],
             };
             expect(whereOf()).toEqual(where);
             expect(prisma.submission.count).toHaveBeenCalledWith({ where });
@@ -751,7 +766,7 @@ describe('SubmissionsService', () => {
           expect.objectContaining({
             where: {
               AND: [
-                { ownerId: ME },
+                RECRUITER_PARTNER,
                 ACTIVE,
                 { stage: 'SCREENING' },
                 { status: 'TELEPHONIC_DONE' },

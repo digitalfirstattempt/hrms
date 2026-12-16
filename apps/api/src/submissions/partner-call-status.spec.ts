@@ -632,4 +632,182 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
     ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
     expect(prisma.submissionCallChange.findMany).not.toHaveBeenCalled();
   });
+
+  describe('the assigned recruiter reads the row (T-2483, D-22483)', () => {
+    /** A tiny Prisma `where` evaluator over one stored row: AND, OR, `some`, `not`, relations and plain equality. */
+    function matches(where: unknown, rec: unknown): boolean {
+      if (where === null || typeof where !== 'object') return where === rec;
+      if (rec === null || rec === undefined) return false;
+      const r = rec as Record<string, unknown>;
+      return Object.entries(where as Record<string, unknown>).every(
+        ([key, cond]) => {
+          if (key === 'AND')
+            return (cond as unknown[]).every((w) => matches(w, rec));
+          if (key === 'OR')
+            return (cond as unknown[]).some((w) => matches(w, rec));
+          if (key === 'not') return r !== cond;
+          const value = r[key];
+          if (cond !== null && typeof cond === 'object' && 'some' in cond) {
+            return (value as unknown[]).some((v) =>
+              matches((cond as { some: unknown }).some, v),
+            );
+          }
+          if (cond !== null && typeof cond === 'object' && 'not' in cond) {
+            return value !== (cond as { not: unknown }).not;
+          }
+          return matches(cond, value);
+        },
+      );
+    }
+
+    /** The stored submission: a vendor's candidate on OTHER's client, owned by `ownerId`, with these people on the job. */
+    const stored = (
+      opts: {
+        ownerId?: string;
+        assigned?: string[];
+        agencyId?: string;
+        vendorId?: string | null;
+      } = {},
+    ) => ({
+      id: SUBMISSION,
+      archivedAt: null,
+      ownerId: opts.ownerId ?? OTHER,
+      owner: { id: opts.ownerId ?? OTHER, reportsToId: null },
+      candidate: {
+        archivedAt: null,
+        vendorId: opts.vendorId === undefined ? VENDOR_ID : opts.vendorId,
+        vendor: { ownerId: OTHER },
+      },
+      requirement: {
+        archivedAt: null,
+        assignments: (opts.assigned ?? []).map((userId) => ({ userId })),
+        client: { agencyId: opts.agencyId ?? AGENCY, managerId: OTHER },
+      },
+    });
+
+    /** `setup`, with the row lookup answering only when the real `where` matches the stored row. */
+    function scoped(
+      opts: {
+        ownerId?: string;
+        assigned?: string[];
+        agencyId?: string;
+        vendorId?: string | null;
+      } = {},
+    ) {
+      const ctx = setup({
+        ownerId: opts.ownerId,
+        // The rights read answers the caller's own assignments on the job.
+        assigned: (opts.assigned ?? []).includes(ME) ? [REQUIREMENT] : [],
+      });
+      const db = stored(opts);
+      ctx.prisma.submission.findFirst
+        .mockReset()
+        .mockImplementation((args: { where: unknown }) =>
+          Promise.resolve(
+            matches(args.where, db)
+              ? row({ ownerId: opts.ownerId, callStatus: null })
+              : null,
+          ),
+        );
+      return ctx;
+    }
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s put on the job who does not own the row finds it and logs a call',
+      async (role) => {
+        const { prisma, tx, service } = scoped({ assigned: [ME] });
+        const res = await service.setCallStatus(as(role), SUBMISSION, {
+          status: 'CONTACTED',
+        });
+        expect(prisma.submission.findFirst.mock.calls[0]?.[0].where).toEqual(
+          whereFor(role),
+        );
+        expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+        expect(res.canLogCall).toBe(true);
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s put on the job reads its call log',
+      async (role) => {
+        const { prisma, service } = scoped({ assigned: [ME] });
+        await service.callLog(as(role), SUBMISSION, { page: 1, pageSize: 20 });
+        expect(prisma.submissionCallChange.findMany).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s neither owning the row nor on the job gets 404 on both routes, nothing written',
+      async (role) => {
+        const { prisma, tx, service } = scoped({ assigned: [OTHER] });
+        await expect(
+          service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        await expect(
+          service.callLog(as(role), SUBMISSION, { page: 1, pageSize: 20 }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+        expect(prisma.submissionCallChange.findMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'the %s who owns the row still finds it and logs, without being on the job',
+      async (role) => {
+        const { tx, service } = scoped({ ownerId: ME });
+        await service.setCallStatus(as(role), SUBMISSION, {
+          status: 'CONTACTED',
+        });
+        expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on a job of another agency gets 404 (the term is agency-bound)',
+      async (role) => {
+        const { tx, service } = scoped({
+          assigned: [ME],
+          agencyId: '00000000-0000-4000-8000-000000000002',
+        });
+        await expect(
+          service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on the job still gets 404 for a staff submission (vendor origin only)',
+      async (role) => {
+        const { tx, service } = scoped({ assigned: [ME], vendorId: null });
+        await expect(
+          service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('the Owner still finds any partner row of the agency and logs', async () => {
+      const { tx, service } = scoped();
+      await service.setCallStatus(as('BOSS'), SUBMISSION, {
+        status: 'CONTACTED',
+      });
+      expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('a Manager is unchanged: the client’s Manager finds it, another Manager on the job does not', async () => {
+      const own = scoped();
+      await own.service.setCallStatus(as('MANAGER', OTHER), SUBMISSION, {
+        status: 'CONTACTED',
+      });
+      expect(own.tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+      // Being put on the job is not a Manager term.
+      const other = scoped({ assigned: [ME] });
+      await expect(
+        other.service.setCallStatus(as('MANAGER'), SUBMISSION, {
+          status: 'CONTACTED',
+        }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    });
+  });
 });

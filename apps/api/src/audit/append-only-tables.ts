@@ -105,6 +105,7 @@ export const APPEND_ONLY_TABLES = [
   'vendor_recruiter_changes',
   'sensitive_reads',
   'job_application_picks',
+  'vendor_candidate_links',
 ] as const;
 
 /**

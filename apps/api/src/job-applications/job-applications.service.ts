@@ -30,11 +30,7 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { LimitsService, PlanLimitException } from '../limits/limits.service.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
-import {
-  candidateScope,
-  candidateWriteScope,
-  requirementScope,
-} from '../common/data-scope.js';
+import { candidateWriteScope, requirementScope } from '../common/data-scope.js';
 import { type PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -870,7 +866,8 @@ export class JobApplicationsService {
    * Source is Website (T-2084). Who and when stay on the application.
    *
    * A phone or email that already belongs to a candidate (T-2478, D-22475 line 10): when that candidate is active and
-   * in the caller's read scope (`candidateScope`) the application links to it instead of adding a second row. Its
+   * in the caller's write scope (`candidateWriteScope`, T-2483 amending D-22478) the application links to it instead of
+   * adding a second row. A match the caller may only read is 409 like one outside the scope, before any write. Its
    * owner, vendor and source are never changed; the application's resume moves only when the candidate has none; no
    * `candidate.created` webhook goes out. A match outside the scope, an archived one, or a phone and email that belong
    * to two different candidates is 409 `CANDIDATE_DUPLICATE` with nothing written.
@@ -883,7 +880,8 @@ export class JobApplicationsService {
    * required-at-submission fields can be filled in the same step; a linked candidate keeps its own values.
    *
    * T-2481: a linked candidate put forward first passes `blockReason` (409 with its sentence, nothing written); the
-   * resume moves onto a linked candidate only inside `candidateWriteScope`; the optional profile the applicant typed
+   * resume moves onto a linked candidate only inside `candidateWriteScope` (always true since T-2483, kept as a guard);
+   * the optional profile the applicant typed
    * goes only to a new candidate.
    */
   async convert(
@@ -921,12 +919,14 @@ export class JobApplicationsService {
         },
       });
       if (app.candidateId) throw new ConflictException(ALREADY_CONVERTED);
-      // The same person already on file and visible to the caller: attach to that candidate (T-2478, D-22475 line 10).
+      // The same person already on file and workable by the caller: attach to that candidate (T-2478, D-22475 line 10).
+      // Write scope, not read scope (T-2483): the contact and put forward below write on the candidate, so a match the
+      // caller may only read is 409 `CANDIDATE_DUPLICATE` here, before anything is written.
       const existingId = await this.candidates.linkableDuplicate(
         caller.agencyId,
         app.phone,
         app.email,
-        candidateScope(caller),
+        candidateWriteScope(caller),
         tx,
       );
       // A linked candidate is approached under the re-engagement rules (T-2481, D-184, D-185): the same refusal as

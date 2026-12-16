@@ -562,7 +562,8 @@ export class VendorPortalService {
    * (`vendorCandidateScope`: the vendor's for the main login, the seat's own for a seat) returns that candidate instead
    * of a second row (T-2478, D-22475 line 10); nothing on it is changed (vendor, seat, credited recruiter, owner and
    * fields stay as they are). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
-   * an archived one) is a 409 with the vendor-safe sentence.
+   * an archived one) is a 409 with the vendor-safe sentence. A link writes one append-only `vendor_candidate_links` row
+   * (candidate, vendor, the login that submitted) in the same transaction, listed in the Audit Center (T-2483, D-22483).
    */
   async submit(
     vendor: VendorSession,
@@ -584,7 +585,17 @@ export class VendorPortalService {
           tx,
         ),
       );
-      if (existingId) return { id: existingId };
+      if (existingId) {
+        // The link is the only trace of this submit (nothing on the candidate changes), so it is logged (T-2483).
+        await tx.vendorCandidateLink.create({
+          data: {
+            candidateId: existingId,
+            vendorId: vendor.id,
+            vendorUserId: vendor.userId,
+          },
+        });
+        return { id: existingId };
+      }
       // No job yet, so the tree is the vendor's own Manager's (T-2338, D-22338). The recruiter the vendor is mapped
       // to right now is credited for good, whoever owns the candidate (T-1902, D-1735).
       const { owner: candidateOwner, recruiterId } = await this.submissionOwner(

@@ -76,6 +76,39 @@ describe('AUDIT_SOURCES', () => {
     expect(source?.detail).toContain('"toCode"');
   });
 
+  it('reads a vendor portal link to an existing candidate under Vendors, with no actor and the vendor agency (T-2483)', () => {
+    const source = AUDIT_SOURCES.find((s) => s.key === 'vendor-candidate-link');
+    expect(source).toMatchObject({
+      table: 'vendor_candidate_links',
+      area: 'VENDORS',
+      actor: null,
+      action: `'Vendor submit linked to existing candidate'`,
+    });
+    expect(source?.agency).toBe(
+      `(SELECT "agencyId" FROM "vendors" WHERE "id" = t."vendorId")`,
+    );
+    expect(source?.subject).toContain('t."candidateId"');
+    expect(source?.detail).toContain('t."vendorId"');
+    expect(AUDIT_UNION.sql).toContain(
+      `'Vendor submit linked to existing candidate' AS "action", NULL::text AS "actorId", (SELECT "agencyId" FROM "vendors" WHERE "id" = t."vendorId") AS "agencyId"`,
+    );
+  });
+
+  it('a source with an actor column reads it from the row, and names no agency of its own', () => {
+    const source = AUDIT_SOURCES.find((s) => s.key === 'job-application-pick');
+    expect(source?.actor).toBe('"pickedById"');
+    expect(source?.agency).toBeUndefined();
+    expect(AUDIT_UNION.sql).toContain(
+      `'Application picked' AS "action", t."pickedById" AS "actorId", NULL::text AS "agencyId"`,
+    );
+  });
+
+  it('every source without an actor names its agency, so its rows stay in one tenant', () => {
+    for (const s of AUDIT_SOURCES.filter((x) => x.actor === null)) {
+      expect(s.agency).toBeTruthy();
+    }
+  });
+
   it('only reads: no write keyword reaches the SQL', () => {
     expect(AUDIT_UNION.sql).not.toMatch(/\b(INSERT|UPDATE|DELETE|DROP)\b/i);
   });

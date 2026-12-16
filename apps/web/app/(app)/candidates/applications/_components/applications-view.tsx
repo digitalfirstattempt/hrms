@@ -450,7 +450,7 @@ function ConvertSection({ row }: { row: JobApplication }) {
           Make candidate and add to job
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">A new candidate is yours and gets the resume. If the phone or email is already a candidate you can see, the application joins that candidate and its owner stays; one you cannot see is refused.</p>
+      <p className="text-xs text-muted-foreground">A new candidate is yours and gets the resume. If the phone or email is already a candidate you can work on (edit), the application joins that candidate and its owner stays; any other match is refused.</p>
       <PutForwardDialog row={row} open={putting} onOpenChange={setPutting} />
       {convert.error && (
         <ErrorNote variant="plain" size="xs">
