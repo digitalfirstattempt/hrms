@@ -21,6 +21,19 @@ vi.mock("../../_components/queries", () => ({
 vi.mock("@/lib/candidate-fields", () => ({
   useCandidateFields: () => ({ data: { items: mocks.fields }, isPending: false }),
 }));
+// The requirement picker is covered in its own spec: here it offers one other job and the job applied for.
+vi.mock("@/components/patterns/requirement-picker", () => ({
+  RequirementPicker: ({ onSelect }: { onSelect: (o: { id: string; title: string; detail: string }) => void }) => (
+    <div>
+      <button type="button" onClick={() => onSelect({ id: "r-2", title: "Accountant", detail: "REQ-0008 · Deepa Foods" })}>
+        Choose Accountant
+      </button>
+      <button type="button" onClick={() => onSelect({ id: "r-1", title: "Telecaller", detail: "REQ-0003 · Deepa Textiles" })}>
+        Choose Telecaller
+      </button>
+    </div>
+  ),
+}));
 // No pre-screening questions on this job: the questions themselves are covered in prescreen-answers.
 vi.mock("@/components/patterns/prescreen-answers", () => ({
   usePrescreenQuestions: () => ({ data: { items: [] } }),
@@ -111,5 +124,41 @@ describe("Make candidate and add to job (T-2406)", () => {
     mocks.error = new ApiError(400, ["Enter text for Qualification."], undefined, { "customFields.f-qual": ["Enter text for Qualification."] });
     render(<PutForwardDialog row={row} open onOpenChange={() => {}} />);
     expect(screen.getAllByText("Enter text for Qualification.")).toHaveLength(1);
+  });
+});
+
+describe("put forward to another job (T-2473)", () => {
+  it("shows the job applied for and no picker until asked", () => {
+    render(<PutForwardDialog row={row} open onOpenChange={() => {}} />);
+    expect(screen.getByText("REQ-0003 · Telecaller (applied for)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Choose Accountant" })).toBeNull();
+  });
+
+  it("sends another chosen job as requirementId", async () => {
+    await fillAndSend(async (user) => {
+      await user.click(screen.getByRole("button", { name: "Put forward to another job" }));
+      await user.click(screen.getByRole("button", { name: "Choose Accountant" }));
+    });
+    expect(mocks.mutate.mock.calls[0]?.[0]).toEqual({
+      id: "app-1",
+      body: { interestedConfirmed: true, channel: "CALL", answers: [], requirementId: "r-2" },
+    });
+  });
+
+  it("choosing the job applied for in the picker sends no requirementId", async () => {
+    await fillAndSend(async (user) => {
+      await user.click(screen.getByRole("button", { name: "Put forward to another job" }));
+      await user.click(screen.getByRole("button", { name: "Choose Telecaller" }));
+    });
+    expect(mocks.mutate.mock.calls[0]?.[0].body).not.toHaveProperty("requirementId");
+  });
+
+  it("going back to the job applied for drops the other job", async () => {
+    await fillAndSend(async (user) => {
+      await user.click(screen.getByRole("button", { name: "Put forward to another job" }));
+      await user.click(screen.getByRole("button", { name: "Choose Accountant" }));
+      await user.click(screen.getByRole("button", { name: "Use the job applied for" }));
+    });
+    expect(mocks.mutate.mock.calls[0]?.[0].body).not.toHaveProperty("requirementId");
   });
 });

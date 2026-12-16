@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { applicationSourceLabel, applyLinkPath, canManageJobApplications, cleanApplicationSource } from "./job-applications.js";
+import {
+  APPLICATION_CALL_STATUSES,
+  APPLICATION_CALL_STATUS_FILTERS,
+  APPLICATION_CALL_STATUS_LABEL,
+  JOB_APPLICATION_CALL_NOTE_MAX,
+  JOB_APPLICATION_REMARK_MAX,
+  applicationSourceLabel,
+  applyLinkPath,
+  canManageJobApplications,
+  cleanApplicationSource,
+  isApplicationCallStatus,
+} from "./job-applications.js";
+import { CONTACT_OUTCOMES } from "./reengagement.js";
 
 describe("cleanApplicationSource", () => {
   it("keeps a tidy tag in lower case", () => {
@@ -51,5 +63,36 @@ describe("canManageJobApplications", () => {
     expect(canManageJobApplications("TL")).toBe(false);
     expect(canManageJobApplications("RECRUITER")).toBe(false);
     expect(canManageJobApplications("ACCOUNTS")).toBe(false);
+  });
+});
+
+describe("application call status (T-2472)", () => {
+  it("is the four Book1 statuses, all contact outcomes", () => {
+    expect(APPLICATION_CALL_STATUSES).toEqual(["NOT_CONNECTED", "CONTACTED", "INTERESTED", "NOT_INTERESTED"]);
+    for (const s of APPLICATION_CALL_STATUSES) expect(CONTACT_OUTCOMES).toContain(s);
+  });
+  it("labels CONTACTED as Connected, like the contact log", () => {
+    expect(APPLICATION_CALL_STATUS_LABEL).toEqual({
+      NOT_CONNECTED: "Not connected",
+      CONTACTED: "Connected",
+      INTERESTED: "Interested",
+      NOT_INTERESTED: "Not interested",
+    });
+  });
+  it("guards only the four statuses", () => {
+    expect(isApplicationCallStatus("INTERESTED")).toBe(true);
+    expect(isApplicationCallStatus("CONTACTED")).toBe(true);
+    expect(isApplicationCallStatus("CALL_BACK_LATER")).toBe(false);
+    expect(isApplicationCallStatus("DO_NOT_CONTACT")).toBe(false);
+    expect(isApplicationCallStatus("interested")).toBe(false);
+    expect(isApplicationCallStatus("")).toBe(false);
+    expect(isApplicationCallStatus(null)).toBe(false);
+    expect(isApplicationCallStatus(undefined)).toBe(false);
+  });
+  it("filters by a status or none", () => {
+    expect(APPLICATION_CALL_STATUS_FILTERS).toEqual([...APPLICATION_CALL_STATUSES, "none"]);
+  });
+  it("caps the note like the remark", () => {
+    expect(JOB_APPLICATION_CALL_NOTE_MAX).toBe(JOB_APPLICATION_REMARK_MAX);
   });
 });

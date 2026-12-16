@@ -1,5 +1,10 @@
 import {
+  APPLICATION_CALL_STATUSES,
+  APPLICATION_CALL_STATUS_FILTERS,
+  type ApplicationCallStatus,
+  type ApplicationCallStatusFilter,
   CONTACT_CHANNELS,
+  JOB_APPLICATION_CALL_NOTE_MAX,
   MAX_PRESCREEN_QUESTIONS,
   type ContactChannel,
   JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
@@ -229,6 +234,37 @@ export class ListJobApplicationsQuery extends PaginationQuery {
   @IsOptional()
   @IsBoolean()
   unviewed?: boolean;
+
+  @ApiPropertyOptional({
+    enum: APPLICATION_CALL_STATUS_FILTERS,
+    description:
+      'Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472).',
+  })
+  @IsOptional()
+  @IsIn(APPLICATION_CALL_STATUS_FILTERS, {
+    message: 'Choose a call status to filter by.',
+  })
+  callStatus?: ApplicationCallStatusFilter;
+}
+
+/** One call status change on an application (T-2472, D-22472): the outcome and an optional note. */
+export class SetCallStatusDto {
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES })
+  @IsIn(APPLICATION_CALL_STATUSES, { message: 'Choose a call status.' })
+  status: ApplicationCallStatus;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: JOB_APPLICATION_CALL_NOTE_MAX,
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(JOB_APPLICATION_CALL_NOTE_MAX, {
+    message: `Keep the note under ${JOB_APPLICATION_CALL_NOTE_MAX} characters.`,
+  })
+  note?: string | null;
 }
 
 /** Staff remark on an application (T-1737, FLOW-021); `null` or empty clears it. */
@@ -277,6 +313,15 @@ export class ConvertAndSubmitDto {
   @ValidateNested({ each: true })
   @Type(() => PrescreenAnswerDto)
   answers?: PrescreenAnswerDto[];
+
+  /**
+   * Put the applicant forward to this job instead of the one they applied for (T-2473); it must be in the caller's
+   * scope. The application then shows this job's client as "Aligned for".
+   */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  requirementId?: string;
 
   /**
    * Values for the agency's custom fields required at submission (T-2406, D-22406), field id to value, checked and

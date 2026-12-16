@@ -24351,6 +24351,22 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "callStatus",
+            "required": false,
+            "in": "query",
+            "description": "Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_CONNECTED",
+                "CONTACTED",
+                "INTERESTED",
+                "NOT_INTERESTED",
+                "none"
+              ]
+            }
           }
         ],
         "responses": {
@@ -24464,6 +24480,152 @@
           },
           "404": {
             "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/call-status": {
+      "put": {
+        "operationId": "JobApplicationsController_callStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCallStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one of the four call statuses, or the note is too long."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/call-log": {
+      "get": {
+        "operationId": "JobApplicationsController_callLog",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationCallChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/pick": {
+      "post": {
+        "operationId": "JobApplicationsController_pick",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Somebody else already picked it."
           }
         },
         "tags": [
@@ -75625,6 +75787,37 @@
           "title"
         ]
       },
+      "JobApplicationClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "JobApplicationAlignedFor": {
+        "type": "object",
+        "properties": {
+          "requirement": {
+            "$ref": "#/components/schemas/JobApplicationRequirement"
+          },
+          "client": {
+            "$ref": "#/components/schemas/JobApplicationClient"
+          }
+        },
+        "required": [
+          "requirement",
+          "client"
+        ]
+      },
       "JobApplicationResponse": {
         "type": "object",
         "properties": {
@@ -75738,6 +75931,47 @@
           },
           "requirement": {
             "$ref": "#/components/schemas/JobApplicationRequirement"
+          },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "callStatusAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "callStatusBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
+          "pickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
+          "pickedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "alignedFor": {
+            "$ref": "#/components/schemas/JobApplicationAlignedFor"
           }
         },
         "required": [
@@ -75762,7 +75996,13 @@
           "convertedAt",
           "convertedBy",
           "createdAt",
-          "requirement"
+          "requirement",
+          "callStatus",
+          "callStatusAt",
+          "callStatusBy",
+          "pickedBy",
+          "pickedAt",
+          "alignedFor"
         ]
       },
       "JobApplicationPage": {
@@ -75839,6 +76079,101 @@
           "remark"
         ]
       },
+      "SetCallStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "JobApplicationCallChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/JobApplicationViewer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "JobApplicationCallChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobApplicationCallChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "ConvertAndSubmitDto": {
         "type": "object",
         "properties": {
@@ -75860,6 +76195,10 @@
             "items": {
               "$ref": "#/components/schemas/PrescreenAnswerDto"
             }
+          },
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
           },
           "customFields": {
             "type": "object",
