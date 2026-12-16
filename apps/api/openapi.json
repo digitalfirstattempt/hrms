@@ -78885,6 +78885,21 @@
           "confirmsJoined": {
             "type": "boolean"
           },
+          "candidatePhone": {
+            "type": "string"
+          },
+          "candidateLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerRemark": {
+            "type": "string",
+            "nullable": true
+          },
           "droppedAfterJoining": {
             "type": "boolean"
           },
@@ -79009,6 +79024,8 @@
           "vendor",
           "decidesOutcome",
           "confirmsJoined",
+          "referenceRemark",
+          "managerRemark",
           "droppedAfterJoining",
           "preliminaryRemark",
           "preliminaryRemarkChangeId",

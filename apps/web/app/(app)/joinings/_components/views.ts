@@ -118,6 +118,11 @@ export type JoinedRow = {
   replacementPeriod: string;
   payoutStatus: string;
   confirmation: string;
+  /** The joiner's number (T-2482); a dash when the API leaves it out for the caller's role. */
+  phone: string;
+  location: string;
+  referenceRemark: string;
+  managerRemark: string;
 };
 
 /**
@@ -138,7 +143,19 @@ export function joinedRow(joining: Joining): JoinedRow {
     replacementPeriod: replacementDays === null ? "—" : `${replacementDays} ${replacementDays === 1 ? "day" : "days"}`,
     payoutStatus: joining.payoutStatus === undefined ? "—" : joining.payoutStatus === null ? "No payout" : VENDOR_PAYOUT_STATUS_LABEL[joining.payoutStatus],
     confirmation: joinedConfirmation ? `${joinedConfirmation.by.name}, ${formatDateTimeWithYear(joinedConfirmation.at)}` : "—",
+    phone: joining.candidatePhone ?? "—",
+    location: joining.candidateLocation ?? "—",
+    referenceRemark: joining.referenceRemark ?? "—",
+    managerRemark: joining.managerRemark ?? "—",
   };
+}
+
+/**
+ * Whether the Joined tab shows the Number and Location columns (T-2482, D-22482): the API sends `candidatePhone` only
+ * to the roles that open Lineups, so a page with the key on any row has them; a missing key is never shown as empty.
+ */
+export function showsJoinerContact(items: readonly Joining[]): boolean {
+  return items.some((j) => j.candidatePhone !== undefined);
 }
 
 /** The ten cells of one row of the Dropped tab (T-2362), as text; a missing value is a dash. */

@@ -39,6 +39,7 @@ import {
   dateFilter,
   JoiningsService,
   joiningSelect,
+  seesJoinerContact,
   joiningsReach,
   joiningRatio,
   joiningsWhere,
@@ -169,8 +170,12 @@ const joiningRow = (
       code: 1,
       name: 'Deepa',
       currentCompany: null,
+      phone: '9876543210' as string | undefined,
+      currentLocation: 'Pune' as string | null | undefined,
       vendor: null,
     },
+    referenceRemark: null as string | null,
+    managerRemark: null as string | null,
     stageChanges: [],
     _count: { stageChanges: 0 },
   },
@@ -3370,5 +3375,109 @@ describe('joiningFeeTotal (T-2471, T-2480: the Lineups fee total over the filter
     const f = revisions();
     await total(prisma, f);
     expect(f.applyInForce.mock.calls[0]?.[1]).toBe('2027-01-01');
+  });
+});
+
+describe('JoiningsService.list: number, location and remarks (T-2482, D-22482)', () => {
+  const query = () => ({ page: 1, pageSize: 20 }) as ListJoiningsQuery;
+  const remarked = () => {
+    const row = joiningRow();
+    row.submission.referenceRemark = 'Deepa referred by a friend';
+    row.submission.managerRemark = 'Joined on time';
+    return row;
+  };
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'a %s (a Lineups role) gets the number and location: selected and returned',
+    async (role) => {
+      expect(seesJoinerContact(role)).toBe(true);
+      const select = joiningSelect(caller(role)).submission.select;
+      expect(select.candidate.select.phone).toBe(true);
+      expect(select.candidate.select.currentLocation).toBe(true);
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([remarked()]);
+      const page = await service(prisma).list(caller(role), query());
+      expect(page.items[0]).toMatchObject({
+        candidatePhone: '9876543210',
+        candidateLocation: 'Pune',
+        referenceRemark: 'Deepa referred by a friend',
+        managerRemark: 'Joined on time',
+      });
+    },
+  );
+
+  it('Accounts never has the number or location selected and the keys are absent', async () => {
+    expect(seesJoinerContact('ACCOUNTS')).toBe(false);
+    const select = joiningSelect(caller('ACCOUNTS')).submission.select;
+    expect(select.candidate.select.phone).toBe(false);
+    expect(select.candidate.select.currentLocation).toBe(false);
+    const { prisma } = mock();
+    const row = remarked();
+    // What Prisma returns when the column is not selected.
+    row.submission.candidate.phone = undefined;
+    row.submission.candidate.currentLocation = undefined;
+    prisma.joining.findMany.mockResolvedValue([row]);
+    const page = await service(prisma).list(caller('ACCOUNTS'), query());
+    expect(prisma.joining.findMany.mock.calls[0]?.[0].select).toEqual(
+      joiningSelect(caller('ACCOUNTS')),
+    );
+    expect(page.items[0]).not.toHaveProperty('candidatePhone');
+    expect(page.items[0]).not.toHaveProperty('candidateLocation');
+    expect(page.items[0].referenceRemark).toBe('Deepa referred by a friend');
+    expect(page.items[0].managerRemark).toBe('Joined on time');
+  });
+
+  it('a candidate with no location and no remarks gives nulls', async () => {
+    const { prisma } = mock();
+    const row = joiningRow();
+    row.submission.candidate.currentLocation = null;
+    prisma.joining.findMany.mockResolvedValue([row]);
+    const page = await service(prisma).list(caller('TL'), query());
+    expect(page.items[0]).toMatchObject({
+      candidatePhone: '9876543210',
+      candidateLocation: null,
+      referenceRemark: null,
+      managerRemark: null,
+    });
+  });
+
+  it('the remarks are selected for every role and kept off the nested submission and candidate', async () => {
+    for (const role of [
+      'BOSS',
+      'MANAGER',
+      'TL',
+      'RECRUITER',
+      'ACCOUNTS',
+    ] as const) {
+      const select = joiningSelect(caller(role)).submission.select;
+      expect(select.referenceRemark).toBe(true);
+      expect(select.managerRemark).toBe(true);
+    }
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([remarked()]);
+    const page = await service(prisma).list(caller('BOSS'), query());
+    expect(page.items[0].submission).not.toHaveProperty('referenceRemark');
+    expect(page.items[0].submission).not.toHaveProperty('managerRemark');
+    expect(page.items[0].submission.candidate).not.toHaveProperty('phone');
+    expect(page.items[0].submission.candidate).not.toHaveProperty(
+      'currentLocation',
+    );
+  });
+
+  it('reads the columns in the one page query: no query per row', async () => {
+    const { prisma } = mock();
+    const other = remarked();
+    other.id = 'j2';
+    prisma.joining.findMany.mockResolvedValue([remarked(), other]);
+    prisma.joining.count.mockResolvedValue(2);
+    const page = await service(prisma).list(caller('MANAGER'), query());
+    expect(page.items.map((i) => i.candidatePhone)).toEqual([
+      '9876543210',
+      '9876543210',
+    ]);
+    // The page query itself carries the columns, so the rows need no read of their own.
+    const select = prisma.joining.findMany.mock.calls[0]?.[0].select;
+    expect(select.submission.select.candidate.select.phone).toBe(true);
+    expect(select.submission.select.referenceRemark).toBe(true);
   });
 });

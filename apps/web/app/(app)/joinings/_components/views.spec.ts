@@ -16,6 +16,7 @@ import {
   joiningsKpiHref,
   opensInvoices,
   replacementDaysLabel,
+  showsJoinerContact,
 } from "./views";
 
 afterEach(() => {
@@ -133,8 +134,38 @@ describe("the Joined tab (T-2361)", () => {
       },
       recruiter: { id: "u2", name: "Deepa R" },
       vendor: { id: "v", code: 1, name: "Deepa Staffing" },
+      candidatePhone: "9876543210",
+      candidateLocation: "Pune",
+      referenceRemark: "Referred by Deepa",
+      managerRemark: "On time",
       ...over,
     }) as Joining;
+
+  // A row as the API sends it to Accounts: no number or location keys at all.
+  const withoutContact = (): Joining => {
+    const j = joining();
+    delete j.candidatePhone;
+    delete j.candidateLocation;
+    return j;
+  };
+
+  it("maps the number, location and both remarks (T-2482)", () => {
+    expect(joinedRow(joining())).toMatchObject({ phone: "9876543210", location: "Pune", referenceRemark: "Referred by Deepa", managerRemark: "On time" });
+  });
+
+  it("shows a dash for a missing location or remark and for a number the API left out (T-2482)", () => {
+    const row = joinedRow({ ...withoutContact(), referenceRemark: null, managerRemark: null });
+    expect(row).toMatchObject({ phone: "—", location: "—", referenceRemark: "—", managerRemark: "—" });
+    expect(joinedRow(joining({ candidateLocation: null })).location).toBe("—");
+  });
+
+  it("shows the number columns only when a row on the page carries the number (T-2482)", () => {
+    const accounts = withoutContact();
+    expect(showsJoinerContact([])).toBe(false);
+    expect(showsJoinerContact([accounts, accounts])).toBe(false);
+    expect(showsJoinerContact([accounts, joining()])).toBe(true);
+    expect(showsJoinerContact([joining()])).toBe(true);
+  });
 
   it("maps all ten columns", () => {
     expect(joinedRow(joining())).toEqual({
@@ -149,6 +180,10 @@ describe("the Joined tab (T-2361)", () => {
       replacementPeriod: "90 days",
       payoutStatus: "Due",
       confirmation: "Deepa TL, 2 Nov 2026, 12:00 pm",
+      phone: "9876543210",
+      location: "Pune",
+      referenceRemark: "Referred by Deepa",
+      managerRemark: "On time",
     });
   });
 
