@@ -36,6 +36,7 @@ import {
   type UploadedResume,
 } from '../candidates/resume-file.js';
 import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { ApplyResumeInterceptor } from './apply-resume.interceptor.js';
@@ -45,12 +46,14 @@ import {
   ApplyDto,
   ConvertAndSubmitDto,
   ListJobApplicationsQuery,
+  SetCallStatusDto,
   SetRemarkDto,
 } from './dto/job-applications.dto.js';
 import {
   ApplicationSourceCountsResponse,
   ApplyLinkResponse,
   ApplyReceiptResponse,
+  JobApplicationCallChangePage,
   JobApplicationPage,
   JobApplicationResponse,
   PublicJobResponse,
@@ -137,6 +140,46 @@ export class JobApplicationsController {
     @Body() body: SetRemarkDto,
   ): Promise<JobApplicationResponse> {
     return this.applications.setRemark(user, id, body);
+  }
+
+  /** Logs a call on the application (T-2472, D-22472); the first call also picks it for the caller (T-2473). */
+  @Put('job-applications/:id/call-status')
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiOkResponse({ type: JobApplicationResponse })
+  @ApiBadRequestResponse({
+    description: 'Not one of the four call statuses, or the note is too long.',
+  })
+  callStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetCallStatusDto,
+  ): Promise<JobApplicationResponse> {
+    return this.applications.setCallStatus(user, id, body);
+  }
+
+  /** The calls logged on the application, newest first (T-2472). */
+  @Get('job-applications/:id/call-log')
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiOkResponse({ type: JobApplicationCallChangePage })
+  callLog(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<JobApplicationCallChangePage> {
+    return this.applications.callLog(user, id, query);
+  }
+
+  /** Picks the application for the caller (T-2473): set once, 409 when somebody else picked it. */
+  @Post('job-applications/:id/pick')
+  @HttpCode(200)
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiOkResponse({ type: JobApplicationResponse })
+  @ApiConflictResponse({ description: 'Somebody else already picked it.' })
+  pick(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<JobApplicationResponse> {
+    return this.applications.pick(user, id);
   }
 
   /** Turns the application into a candidate owned by the caller (T-1712). */

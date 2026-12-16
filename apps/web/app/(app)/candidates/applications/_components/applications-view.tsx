@@ -1,6 +1,23 @@
 "use client";
 
-import { APPLICATION_SOURCES, DEFAULT_PAGE_SIZE, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_REMARK_MAX, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
+import {
+  APPLICATION_CALL_STATUSES,
+  APPLICATION_CALL_STATUS_FILTERS,
+  APPLICATION_CALL_STATUS_LABEL,
+  APPLICATION_CALL_STATUS_NONE,
+  APPLICATION_SOURCES,
+  DEFAULT_PAGE_SIZE,
+  JOB_APPLICATION_CALL_NOTE_MAX,
+  JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
+  JOB_APPLICATION_REMARK_MAX,
+  ROLE_LABEL,
+  type ApplicationCallStatus,
+  type ApplicationCallStatusFilter,
+  applicationSourceLabel,
+  canAccess,
+  findNavItem,
+  isApplicationCallStatus,
+} from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,6 +37,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
+import { ContactOutcomeBadge } from "../../_components/contact-outcome-badge";
 import { useClampPage } from "@/lib/pagination";
 import { useCan } from "@/lib/permissions";
 import { saveBlob } from "@/lib/save-blob";
@@ -27,10 +45,13 @@ import { useCurrentUser } from "@/lib/session";
 import { errorMessage } from "@/lib/api/errors";
 import {
   useApplicationJobOptions,
+  useApplicationCallLog,
   useApplicationSourceCounts,
   useConvertApplication,
   useDownloadApplicationResume,
   useJobApplications,
+  usePickApplication,
+  useSetApplicationCallStatus,
   useSetApplicationRemark,
   useViewJobApplication,
   type JobApplication,
@@ -38,6 +59,11 @@ import {
 import { PutForwardDialog } from "./put-forward-dialog";
 
 const ALL = "all";
+
+/** The call status filter in the URL (`?call=INTERESTED`, `?call=none`); anything else is no filter. */
+export function callFilterFromParam(value: string): ApplicationCallStatusFilter | undefined {
+  return APPLICATION_CALL_STATUS_FILTERS.find((f) => f === value);
+}
 
 /**
  * Applications inside Candidates (T-1645, FLOW-021, FLOW-022, D-1190): the forms sent through public job links, in the
@@ -65,6 +91,7 @@ function ApplicationsBody() {
   const createdTo = get("to");
   const expFrom = get("expFrom");
   const expTo = get("expTo");
+  const callStatus = callFilterFromParam(get("call"));
   const jobs = useApplicationJobOptions();
   const [openId, setOpenId] = useState<string | null>(null);
   const view = useViewJobApplication();
@@ -79,6 +106,7 @@ function ApplicationsBody() {
     createdTo: createdTo || undefined,
     experienceMin: expFrom ? Number(expFrom) : undefined,
     experienceMax: expTo ? Number(expTo) : undefined,
+    callStatus,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
@@ -91,7 +119,7 @@ function ApplicationsBody() {
     const form = new FormData(event.currentTarget);
     setParams({ q: String(form.get("q") ?? "").trim(), skill: String(form.get("skill") ?? "").trim(), source: String(form.get("source") ?? "").trim().toLowerCase(), from: String(form.get("from") ?? ""), to: String(form.get("to") ?? ""), expFrom: wholeYears(form.get("expFrom")), expTo: wholeYears(form.get("expTo")), page: null });
   };
-  const filtered = Boolean(q || skill || source || unviewed || requirementId || createdFrom || createdTo || expFrom || expTo);
+  const filtered = Boolean(q || skill || source || unviewed || requirementId || createdFrom || createdTo || expFrom || expTo || callStatus);
 
   const toggle = (row: JobApplication) => {
     if (openId === row.id) {
@@ -144,6 +172,20 @@ function ApplicationsBody() {
               <SelectItem value="unviewed">Not opened yet</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={callStatus ?? ALL} onValueChange={(v) => setParams({ call: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by call status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any call status</SelectItem>
+              {APPLICATION_CALL_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {APPLICATION_CALL_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+              <SelectItem value={APPLICATION_CALL_STATUS_NONE}>Not called yet</SelectItem>
+            </SelectContent>
+          </Select>
           <button type="submit" className="sr-only">
             Search
           </button>
@@ -180,6 +222,8 @@ function ApplicationsBody() {
                   <TableHead className="text-overline uppercase">Applicant</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Job</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Source</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Call status</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Aligned for</TableHead>
                   <TableHead className="w-0 text-overline text-right uppercase">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -216,6 +260,31 @@ function SourceText({ row }: { row: JobApplication }) {
   );
 }
 
+/** Latest call status as a pill with who set it (T-2472), and who picked the application (T-2473). */
+function CallCell({ row }: { row: JobApplication }) {
+  return (
+    <span className="block space-y-1">
+      {row.callStatus ? <ContactOutcomeBadge outcome={row.callStatus} /> : <span className="block text-muted-foreground">Not called</span>}
+      <span className="block text-xs text-muted-foreground">{row.pickedBy ? `Picked by ${row.pickedBy.name}` : "Not picked"}</span>
+    </span>
+  );
+}
+
+/** Where the applicant is aligned (T-2473): the client, and the job when it is not the one applied for. */
+function AlignedText({ row }: { row: JobApplication }) {
+  const other = row.alignedFor.requirement.id !== row.requirement.id;
+  return (
+    <span className="block">
+      <span className="block">{row.alignedFor.client.name}</span>
+      {other && (
+        <span className="block text-xs text-muted-foreground">
+          {requirementCode(row.alignedFor.requirement.code)} · {row.alignedFor.requirement.title}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: boolean; onToggle: () => void }) {
   const jobText = `${requirementCode(row.requirement.code)} · ${row.requirement.title}`;
   return (
@@ -246,10 +315,22 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
             <span className="block">{jobText}</span>
             <SourceText row={row} />
           </div>
+          <div className="mt-2 space-y-1 text-xs md:hidden">
+            <CallCell row={row} />
+            <span className="block">
+              Aligned for <AlignedText row={row} />
+            </span>
+          </div>
         </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">{jobText}</TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">
           <SourceText row={row} />
+        </TableCell>
+        <TableCell className="hidden whitespace-normal md:table-cell">
+          <CallCell row={row} />
+        </TableCell>
+        <TableCell className="hidden whitespace-normal md:table-cell">
+          <AlignedText row={row} />
         </TableCell>
         <TableCell className="text-right whitespace-nowrap">
           <Button variant="outline" size="sm" onClick={onToggle} aria-expanded={open} aria-label={`${open ? "Hide" : "Open"} application of ${row.name}`}>
@@ -259,7 +340,7 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
       </TableRow>
       {open && (
         <TableRow>
-          <TableCell colSpan={4} className="whitespace-normal">
+          <TableCell colSpan={6} className="whitespace-normal">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Skills</dt>
               <dd className="break-words">{row.skills ?? "—"}</dd>
@@ -274,6 +355,9 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
                 <ResumeLink row={row} />
               </dd>
             </dl>
+            <PickSection row={row} />
+            <CallStatusForm row={row} />
+            <CallHistory id={row.id} />
             <ConvertSection row={row} />
             <RemarkForm row={row} />
           </TableCell>
@@ -386,5 +470,127 @@ function RemarkForm({ row }: { row: JobApplication }) {
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Picked by (T-2473): who claimed the application; "Pick" claims it for you while nobody has. */
+function PickSection({ row }: { row: JobApplication }) {
+  const pick = usePickApplication();
+  return (
+    <div className="mt-3 grid max-w-xl gap-1 text-sm">
+      {row.pickedBy ? (
+        <p>
+          Picked by {row.pickedBy.name}
+          {row.pickedAt ? ` on ${formatDateTimeWithYear(row.pickedAt)}` : ""}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">Nobody has picked this yet.</span>
+          <Button type="button" size="sm" variant="outline" disabled={pick.isPending} onClick={() => pick.mutate(row.id, { onSuccess: () => toast.success("Picked. It shows your name now.") })}>
+            {pick.isPending ? "Picking…" : "Pick"}
+          </Button>
+        </div>
+      )}
+      {pick.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(pick.error)}
+        </ErrorNote>
+      )}
+    </div>
+  );
+}
+
+/** Log call (T-2472): the outcome of the call and an optional note; the first call also picks the application. */
+export function CallStatusForm({ row }: { row: JobApplication }) {
+  const set = useSetApplicationCallStatus();
+  const [status, setStatus] = useState<ApplicationCallStatus | "">(row.callStatus ?? "");
+  const [tried, setTried] = useState(false);
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTried(true);
+    if (!status) return;
+    const form = event.currentTarget;
+    const note = String(new FormData(form).get("note") ?? "").trim();
+    set.mutate(
+      { id: row.id, body: { status, note: note === "" ? null : note } },
+      {
+        onSuccess: () => {
+          toast.success(`Call logged: ${APPLICATION_CALL_STATUS_LABEL[status]}.`);
+          form.reset();
+          setTried(false);
+        },
+      },
+    );
+  };
+  return (
+    <form onSubmit={onSubmit} className="mt-3 grid max-w-xl gap-2" aria-label={`Log call for ${row.name}`}>
+      <label htmlFor={`call-status-${row.id}`} className="text-sm font-medium">
+        Call status
+      </label>
+      <Select value={status} onValueChange={(v) => setStatus(isApplicationCallStatus(v) ? v : "")}>
+        <SelectTrigger id={`call-status-${row.id}`} className="w-full sm:w-56" aria-invalid={tried && !status}>
+          <SelectValue placeholder="Choose" />
+        </SelectTrigger>
+        <SelectContent>
+          {APPLICATION_CALL_STATUSES.map((s) => (
+            <SelectItem key={s} value={s}>
+              {APPLICATION_CALL_STATUS_LABEL[s]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {tried && !status && (
+        <ErrorNote variant="plain" size="xs">
+          Choose a call status.
+        </ErrorNote>
+      )}
+      <label htmlFor={`call-note-${row.id}`} className="text-sm font-medium">
+        Note <span className="font-normal text-muted-foreground">(optional)</span>
+      </label>
+      <Textarea id={`call-note-${row.id}`} name="note" rows={2} maxLength={JOB_APPLICATION_CALL_NOTE_MAX} placeholder="For example: switched off, try after 6pm" />
+      {set.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(set.error)}
+        </ErrorNote>
+      )}
+      <div>
+        <Button type="submit" size="sm" disabled={set.isPending}>
+          {set.isPending ? "Saving…" : "Log call"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The calls logged on an application, newest first (T-2472): who, when, from, to and the note. */
+export function CallHistory({ id }: { id: string }) {
+  const [page, setPage] = useState(1);
+  const log = useApplicationCallLog(id, page);
+  if (log.error) return <LoadError error={log.error} />;
+  if (log.isPending) return <Skeleton className="mt-3 h-10 max-w-xl" />;
+  const { items, total, pageSize } = log.data;
+  return (
+    <section className="mt-3 grid max-w-xl gap-2" aria-label="Call history">
+      <h3 className="text-sm font-medium">Call history</h3>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No calls logged yet.</p>
+      ) : (
+        <ol className="grid gap-2 text-sm">
+          {items.map((c) => (
+            <li key={c.id} className="rounded-lg border px-3 py-2">
+              <span className="block">
+                {c.fromStatus ? `${APPLICATION_CALL_STATUS_LABEL[c.fromStatus]} → ` : ""}
+                <span className="font-medium">{APPLICATION_CALL_STATUS_LABEL[c.toStatus]}</span>
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {c.changedBy.name} · {formatDateTimeWithYear(c.createdAt)}
+              </span>
+              {c.note && <span className="mt-1 block break-words whitespace-pre-line">{c.note}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {total > pageSize && <Pager page={page} pageSize={pageSize} total={total} onPage={setPage} />}
+    </section>
   );
 }

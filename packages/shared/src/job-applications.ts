@@ -1,3 +1,4 @@
+import { CONTACT_OUTCOME_LABEL, type ContactOutcome } from "./reengagement.js";
 import type { Role } from "./roles.js";
 
 /**
@@ -75,3 +76,26 @@ export function cleanApplicationSource(value: string | null | undefined): string
 export function applyLinkPath(token: string, source?: string): string {
   return source ? `/apply/${token}?source=${encodeURIComponent(source)}` : `/apply/${token}`;
 }
+
+/**
+ * Call status of an application (T-2472, Book1 Application sheet, D-22472): the four outcomes the team logs after calling
+ * an applicant, a subset of the contact outcomes (`CONTACTED` reads Connected), so one Postgres enum and one label map
+ * serve both. Each change is a row with who, when, from and to.
+ */
+export const APPLICATION_CALL_STATUSES = ["NOT_CONNECTED", "CONTACTED", "INTERESTED", "NOT_INTERESTED"] as const satisfies readonly ContactOutcome[];
+export type ApplicationCallStatus = (typeof APPLICATION_CALL_STATUSES)[number];
+export const APPLICATION_CALL_STATUS_LABEL: Record<ApplicationCallStatus, string> = {
+  NOT_CONNECTED: CONTACT_OUTCOME_LABEL.NOT_CONNECTED,
+  CONTACTED: CONTACT_OUTCOME_LABEL.CONTACTED,
+  INTERESTED: CONTACT_OUTCOME_LABEL.INTERESTED,
+  NOT_INTERESTED: CONTACT_OUTCOME_LABEL.NOT_INTERESTED,
+};
+export function isApplicationCallStatus(value: unknown): value is ApplicationCallStatus {
+  return APPLICATION_CALL_STATUSES.some((s) => s === value);
+}
+/** The list filter: one of the statuses, or `none` for applications nobody has called yet. */
+export const APPLICATION_CALL_STATUS_NONE = "none";
+export const APPLICATION_CALL_STATUS_FILTERS = [...APPLICATION_CALL_STATUSES, APPLICATION_CALL_STATUS_NONE] as const;
+export type ApplicationCallStatusFilter = (typeof APPLICATION_CALL_STATUS_FILTERS)[number];
+/** Longest note on one call status change (same as the remark). */
+export const JOB_APPLICATION_CALL_NOTE_MAX = JOB_APPLICATION_REMARK_MAX;

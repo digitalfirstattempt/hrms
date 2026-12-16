@@ -1245,6 +1245,9 @@ model User {
   jobApplicationsRemarked               JobApplication[]                      @relation("JobApplicationRemarkedBy")
   jobApplicationRemarkChanges           JobApplicationRemarkChange[]          @relation("JobApplicationRemarkChangedBy")
   jobApplicationsConverted              JobApplication[]                      @relation("JobApplicationConvertedBy")
+  jobApplicationsCallStatus             JobApplication[]                      @relation("JobApplicationCallStatusBy")
+  jobApplicationsPicked                 JobApplication[]                      @relation("JobApplicationPickedBy")
+  jobApplicationCallChanges             JobApplicationCallChange[]            @relation("JobApplicationCallChangedBy")
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
   /// Vendors mapped to this recruiter (T-1902, D-1735).
@@ -2620,6 +2623,7 @@ model Requirement {
   prescreenQuestions       PrescreenQuestion[]
   /// Forms sent through the public apply link (T-1645, D-1190).
   jobApplications          JobApplication[]
+  jobApplicationsAligned   JobApplication[]                     @relation("JobApplicationAlignedRequirement")
 
   /// Values of the agency's REQUIREMENT custom fields (T-2422, D-22407): `{ [custom_fields.id]: value }`. Written only
   /// through `RequirementsService` after it checked each value against its field; CHECK it is an object.
@@ -10952,47 +10956,60 @@ model VendorAgreementAcceptance {
 
 /// A form sent through a requirement's public apply link (T-1645, FLOW-018 to FLOW-022, D-1190). Not a candidate: staff read it first.
 model JobApplication {
-  id              String    @id @default(uuid())
+  id                   String          @id @default(uuid())
   /// Human code, shown as APP-0001.
-  code            Int       @unique @default(autoincrement())
-  requirementId   String
-  name            String
+  code                 Int             @unique @default(autoincrement())
+  requirementId        String
+  name                 String
   /// 10 digits (normalizePhone). Not verified, so up to 3 forms per phone per requirement (T-1716, D-1707).
-  phone           String
-  email           String?
+  phone                String
+  email                String?
   /// Free text the applicant typed; searched with contains.
-  skills          String?
-  note            String?
+  skills               String?
+  note                 String?
   /// Where the link was shared: `source` or `utm_source` of the link, `direct` when none.
-  source          String    @default("direct")
-  utmMedium       String?
-  utmCampaign     String?
+  source               String          @default("direct")
+  utmMedium            String?
+  utmCampaign          String?
   /// First time a member of staff opened it in the Applications tab, and who.
-  viewedAt        DateTime?
-  viewedById      String?
+  viewedAt             DateTime?
+  viewedById           String?
   /// Years of experience the applicant typed on the public form, 0 to 60 (T-1738, FLOW-022).
-  experienceYears Int?
+  experienceYears      Int?
   /// Staff remark on this application (T-1737, FLOW-021): the latest text, who wrote it and when. Each change is a row in `job_application_remark_changes`.
-  remark          String?
-  remarkedAt      DateTime?
-  remarkedById    String?
+  remark               String?
+  remarkedAt           DateTime?
+  remarkedById         String?
   /// Resume sent with the form (T-1712): all four set or all null (CHECK job_applications_resume_complete). Moved to the candidate on conversion.
-  resumeKey       String?
-  resumeFileName  String?
-  resumeMimeType  String?
-  resumeSizeBytes Int?
+  resumeKey            String?
+  resumeFileName       String?
+  resumeMimeType       String?
+  resumeSizeBytes      Int?
   /// The candidate this application was turned into, who did it and when (T-1712). Set once; a second conversion is 409.
-  candidateId     String?
-  convertedAt     DateTime?
-  convertedById   String?
-  createdAt       DateTime  @default(now())
+  candidateId          String?
+  convertedAt          DateTime?
+  convertedById        String?
+  /// Latest call status (T-2472, D-22472): one of APPLICATION_CALL_STATUSES (CHECK), who set it and when; all three set or all null (CHECK). Each change is a row in `job_application_call_changes`.
+  callStatus           ContactOutcome?
+  callStatusAt         DateTime?
+  callStatusById       String?
+  /// The staff member who claimed the application (T-2473, D-22472): set once, by the first call status or the Pick action. Both set or both null (CHECK).
+  pickedById           String?
+  pickedAt             DateTime?
+  /// The job the applicant was put forward to when it is not the one they applied for (T-2473); "Aligned for" reads its client.
+  alignedRequirementId String?
+  createdAt            DateTime        @default(now())
 
-  requirement   Requirement                  @relation(fields: [requirementId], references: [id])
-  viewedBy      User?                        @relation("JobApplicationViewedBy", fields: [viewedById], references: [id])
-  remarkedBy    User?                        @relation("JobApplicationRemarkedBy", fields: [remarkedById], references: [id])
-  candidate     Candidate?                   @relation(fields: [candidateId], references: [id], onDelete: Restrict)
-  convertedBy   User?                        @relation("JobApplicationConvertedBy", fields: [convertedById], references: [id], onDelete: Restrict)
-  remarkChanges JobApplicationRemarkChange[]
+  requirement        Requirement                  @relation(fields: [requirementId], references: [id])
+  alignedRequirement Requirement?                 @relation("JobApplicationAlignedRequirement", fields: [alignedRequirementId], references: [id], onDelete: Restrict)
+  callStatusBy       User?                        @relation("JobApplicationCallStatusBy", fields: [callStatusById], references: [id], onDelete: Restrict)
+  pickedBy           User?                        @relation("JobApplicationPickedBy", fields: [pickedById], references: [id], onDelete: Restrict)
+  callChanges        JobApplicationCallChange[]
+  viewedBy           User?                        @relation("JobApplicationViewedBy", fields: [viewedById], references: [id])
+  remarkedBy         User?                        @relation("JobApplicationRemarkedBy", fields: [remarkedById], references: [id])
+  candidate          Candidate?                   @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  convertedBy        User?                        @relation("JobApplicationConvertedBy", fields: [convertedById], references: [id], onDelete: Restrict)
+  remarkChanges      JobApplicationRemarkChange[]
 
   @@index([requirementId, phone])
   @@index([requirementId, createdAt])
@@ -11001,7 +11018,29 @@ model JobApplication {
   @@index([requirementId, experienceYears])
   @@index([candidateId])
   @@index([convertedById])
+  @@index([requirementId, callStatus])
+  @@index([callStatusById])
+  @@index([pickedById])
+  @@index([alignedRequirementId])
   @@map("job_applications")
+}
+
+/// One call status change on an application: who, when, from, to and an optional note (T-2472, D-22472). Never updated or deleted; candidate erasure blanks the note.
+model JobApplicationCallChange {
+  id            String          @id @default(uuid())
+  applicationId String
+  fromStatus    ContactOutcome?
+  toStatus      ContactOutcome
+  note          String?
+  changedById   String
+  createdAt     DateTime        @default(now())
+
+  application JobApplication @relation(fields: [applicationId], references: [id])
+  changedBy   User           @relation("JobApplicationCallChangedBy", fields: [changedById], references: [id])
+
+  @@index([applicationId, createdAt])
+  @@index([changedById])
+  @@map("job_application_call_changes")
 }
 
 /// One edit of an application remark: who, when, from and to (T-1737). Never updated or deleted.

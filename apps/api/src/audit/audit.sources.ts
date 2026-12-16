@@ -1,4 +1,6 @@
 import {
+  APPLICATION_CALL_STATUSES,
+  APPLICATION_CALL_STATUS_LABEL,
   CLIENT_DOCUMENT_KINDS,
   CLIENT_DOCUMENT_KIND_LABEL,
   RETENTION_CLASSES,
@@ -55,6 +57,9 @@ const words = (column: string) => `initcap(replace(${column}::text, '_', ' '))`;
 /** `from → to`; a missing `from` leaves just `to`. */
 const move = (from: string, to: string) =>
   `concat_ws(' → ', ${words(from)}, ${words(to)})`;
+/** An application call status (T-2472) by its label; null stays null. */
+const callStatusLabel = (column: string) =>
+  `CASE t.${column} ${APPLICATION_CALL_STATUSES.map((v) => `WHEN '${v}' THEN '${APPLICATION_CALL_STATUS_LABEL[v]}'`).join(' ')} END`;
 const verb = (prefix: string, column: string) =>
   `'${prefix} ' || lower(replace(${column}::text, '_', ' '))`;
 
@@ -1212,6 +1217,17 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `'Application remark changed'`,
     subject: null,
     detail: null,
+  },
+  {
+    // A call status change on a job application (T-2472, D-22472): from and to by label (Connected, not Contacted); the
+    // note is not copied here.
+    key: 'job-application-call-status',
+    table: 'job_application_call_changes',
+    area: 'PIPELINE',
+    actor: ACTOR,
+    action: `'Application call status changed'`,
+    subject: `(SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE a."id" = t."applicationId")`,
+    detail: `concat_ws(' → ', ${callStatusLabel('"fromStatus"')}, ${callStatusLabel('"toStatus"')})`,
   },
   {
     // A read of personal or pay data (T-2154, NEW-058, D-22154b) or a file download (T-2211f, D-22211f): whose, never the

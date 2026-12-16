@@ -7,7 +7,9 @@ import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import type { PickerOption } from "@/components/patterns/option-picker";
 import { PrescreenAnswers, firstUnanswered, usePrescreenQuestions } from "@/components/patterns/prescreen-answers";
+import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -27,7 +29,7 @@ export function PutForwardDialog({ row, open, onOpenChange }: { row: JobApplicat
         <DialogHeader>
           <DialogTitle>Make candidate and add to job</DialogTitle>
           <DialogDescription>
-            {row.name} becomes your candidate and starts at Interested on {requirementCode(row.requirement.code)} · {row.requirement.title}.
+            {row.name} becomes your candidate and starts at Interested on the job you choose: the one they applied for, or another open job.
           </DialogDescription>
         </DialogHeader>
         {open && <PutForwardForm row={row} onDone={() => onOpenChange(false)} />}
@@ -42,7 +44,18 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
   const [confirmed, setConfirmed] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
-  const questions = usePrescreenQuestions(row.requirement.id);
+  // T-2473: the job applied for by default, or another job in the caller's scope; the API checks scope and openness.
+  const [choosing, setChoosing] = useState(false);
+  const [other, setOther] = useState<PickerOption | null>(null);
+  const target = other && other.id !== row.requirement.id ? other : null;
+  const jobId = target?.id ?? row.requirement.id;
+  const jobTitle = target?.title ?? row.requirement.title;
+  const backToAppliedJob = () => {
+    setChoosing(false);
+    setOther(null);
+    setAnswers({});
+  };
+  const questions = usePrescreenQuestions(jobId);
   // The agency's fields required at submission are filled here too, so the new candidate can be put forward (T-2406).
   const fieldList = useCandidateFields();
   const required = (fieldList.data?.items ?? []).filter((f) => f.requiredAtSubmission);
@@ -68,11 +81,12 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
             .filter(([questionId, answer]) => ids.has(questionId) && answer.trim())
             .map(([questionId, answer]) => ({ questionId, answer })),
           ...(required.length > 0 && { customFields: custom.body }),
+          ...(target && { requirementId: target.id }),
         },
       },
       {
         onSuccess: (done) => {
-          toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} added to ${row.requirement.title}. You own it.`);
+          toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} added to ${jobTitle}. You own it.`);
           onDone();
         },
       },
@@ -81,6 +95,34 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
 
   return (
     <Form onSubmit={onSubmit} error={send.error} className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      {choosing ? (
+        <div className="grid gap-2">
+          <RequirementPicker
+            selected={other}
+            onSelect={(option) => {
+              setOther(option);
+              setAnswers({});
+            }}
+          />
+          <div>
+            <Button type="button" variant="ghost" size="sm" onClick={backToAppliedJob}>
+              Use the job applied for
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-1 text-sm">
+          <span className="font-medium">Job</span>
+          <span>
+            {requirementCode(row.requirement.code)} · {row.requirement.title} (applied for)
+          </span>
+          <div>
+            <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setChoosing(true)}>
+              Put forward to another job
+            </Button>
+          </div>
+        </div>
+      )}
       <Field id="put-forward-channel" name="channel" label="How you reached them" required error={tried && !channel ? "Choose how you reached the applicant." : null}>
         <Select value={channel} onValueChange={(v) => setChannel(v as ContactChannel)}>
           <SelectTrigger id="put-forward-channel" className="w-full">
@@ -107,7 +149,7 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
           </ErrorNote>
         )}
       </div>
-      <PrescreenAnswers requirementId={row.requirement.id} answers={answers} onChange={setAnswers} showErrors={tried} />
+      <PrescreenAnswers requirementId={jobId} answers={answers} onChange={setAnswers} showErrors={tried} />
       <CustomFieldInputs
         fields={required}
         texts={texts}

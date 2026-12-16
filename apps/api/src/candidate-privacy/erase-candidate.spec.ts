@@ -33,6 +33,9 @@ function tx(
     jobApplicationRemarkChange: {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    jobApplicationCallChange: {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     $executeRaw: vi.fn().mockResolvedValue(0),
   };
   return t;
@@ -156,6 +159,7 @@ describe('eraseCandidate', () => {
     });
     expect(t.jobApplication.updateMany).not.toHaveBeenCalled();
     expect(t.jobApplicationRemarkChange.updateMany).not.toHaveBeenCalled();
+    expect(t.jobApplicationCallChange.updateMany).not.toHaveBeenCalled();
   });
 
   it('blanks converted forms and their remark history', async () => {
@@ -177,6 +181,11 @@ describe('eraseCandidate', () => {
     expect(t.jobApplicationRemarkChange.updateMany).toHaveBeenCalledWith({
       where: { applicationId: { in: ['a', 'b'] } },
       data: { fromRemark: null, toRemark: null },
+    });
+    // The call notes (T-2472) may hold what the applicant said.
+    expect(t.jobApplicationCallChange.updateMany).toHaveBeenCalledWith({
+      where: { applicationId: { in: ['a', 'b'] } },
+      data: { note: null },
     });
   });
 
@@ -201,6 +210,7 @@ describe('eraseCandidate', () => {
       id: { in: ['g1'] },
     });
     expect(t.jobApplicationRemarkChange.updateMany).toHaveBeenCalledTimes(2);
+    expect(t.jobApplicationCallChange.updateMany).toHaveBeenCalledTimes(2);
   });
 
   it('stops after a page that is exactly full and the next is empty', async () => {
@@ -264,6 +274,7 @@ describe('eraseMatchingApplications', () => {
     ).resolves.toEqual([]);
     expect(t.jobApplication.updateMany).not.toHaveBeenCalled();
     expect(t.jobApplicationRemarkChange.updateMany).not.toHaveBeenCalled();
+    expect(t.jobApplicationCallChange.updateMany).not.toHaveBeenCalled();
   });
 
   it('matches unconverted forms by phone or email inside the person’s agency', async () => {
@@ -326,6 +337,11 @@ describe('eraseMatchingApplications', () => {
       where: { applicationId: { in: ['a', 'b'] } },
       data: { fromRemark: null, toRemark: null },
     });
+    // The call notes (T-2472) may hold what the applicant said.
+    expect(t.jobApplicationCallChange.updateMany).toHaveBeenCalledWith({
+      where: { applicationId: { in: ['a', 'b'] } },
+      data: { note: null },
+    });
     expect(keys).toEqual(['r1.pdf']);
   });
 
@@ -346,9 +362,9 @@ describe('eraseMatchingApplications', () => {
       take: ERASE_FORMS_PAGE_SIZE,
     });
     expect(t.jobApplication.updateMany).toHaveBeenCalledTimes(2);
-    expect(t.jobApplication.updateMany.mock.calls[0]?.[0].where.id.in).toHaveLength(
-      ERASE_FORMS_PAGE_SIZE,
-    );
+    expect(
+      t.jobApplication.updateMany.mock.calls[0]?.[0].where.id.in,
+    ).toHaveLength(ERASE_FORMS_PAGE_SIZE);
     expect(keys).toEqual(['first.pdf', 'last.pdf']);
   });
 });

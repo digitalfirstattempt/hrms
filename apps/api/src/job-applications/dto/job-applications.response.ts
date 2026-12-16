@@ -1,4 +1,6 @@
 import {
+  APPLICATION_CALL_STATUSES,
+  type ApplicationCallStatus,
   REQUIREMENT_SALARY_BASES,
   type Page,
   type RequirementSalaryBasis,
@@ -92,6 +94,26 @@ export class JobApplicationViewer {
   name: string;
 }
 
+export class JobApplicationClient {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/**
+ * Where the applicant is aligned (T-2473): the job they were put forward to when it is another one, else the job they
+ * applied for, and its client. Shown to every role that reads the application.
+ */
+export class JobApplicationAlignedFor {
+  @ApiProperty({ type: JobApplicationRequirement })
+  requirement: JobApplicationRequirement;
+
+  @ApiProperty({ type: JobApplicationClient })
+  client: JobApplicationClient;
+}
+
 /** The resume sent with the form (T-1712). */
 export class JobApplicationResume {
   @ApiProperty()
@@ -176,6 +198,61 @@ export class JobApplicationResponse {
 
   @ApiProperty({ type: JobApplicationRequirement })
   requirement: JobApplicationRequirement;
+
+  /** Latest call status (T-2472); null until someone logs a call. */
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  callStatus: ApplicationCallStatus | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  callStatusAt: string | null;
+
+  @ApiProperty({ type: JobApplicationViewer, nullable: true })
+  callStatusBy: JobApplicationViewer | null;
+
+  /** Who claimed the application (T-2473): the first call status or the Pick action; null while nobody has. */
+  @ApiProperty({ type: JobApplicationViewer, nullable: true })
+  pickedBy: JobApplicationViewer | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  pickedAt: string | null;
+
+  @ApiProperty({ type: JobApplicationAlignedFor })
+  alignedFor: JobApplicationAlignedFor;
+}
+
+/** One call status change (T-2472, D-22472): who, when, from, to and the note. */
+export class JobApplicationCallChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  fromStatus: ApplicationCallStatus | null;
+
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES })
+  toStatus: ApplicationCallStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: JobApplicationViewer })
+  changedBy: JobApplicationViewer;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class JobApplicationCallChangePage implements Page<JobApplicationCallChangeResponse> {
+  @ApiProperty({ type: [JobApplicationCallChangeResponse] })
+  items: JobApplicationCallChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }
 
 export class JobApplicationPage implements Page<JobApplicationResponse> {

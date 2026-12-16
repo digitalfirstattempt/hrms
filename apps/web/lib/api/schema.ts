@@ -6500,6 +6500,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/job-applications/{id}/call-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["JobApplicationsController_callStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications/{id}/call-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JobApplicationsController_callLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications/{id}/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobApplicationsController_pick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/job-applications/{id}/convert": {
         parameters: {
             query?: never;
@@ -20269,6 +20317,15 @@ export interface components {
             code: number;
             title: string;
         };
+        JobApplicationClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        JobApplicationAlignedFor: {
+            requirement: components["schemas"]["JobApplicationRequirement"];
+            client: components["schemas"]["JobApplicationClient"];
+        };
         JobApplicationResponse: {
             /** Format: uuid */
             id: string;
@@ -20297,6 +20354,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             requirement: components["schemas"]["JobApplicationRequirement"];
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** Format: date-time */
+            callStatusAt: string | null;
+            callStatusBy: components["schemas"]["JobApplicationViewer"] | null;
+            pickedBy: components["schemas"]["JobApplicationViewer"] | null;
+            /** Format: date-time */
+            pickedAt: string | null;
+            alignedFor: components["schemas"]["JobApplicationAlignedFor"];
         };
         JobApplicationPage: {
             items: components["schemas"]["JobApplicationResponse"][];
@@ -20317,12 +20383,37 @@ export interface components {
         SetRemarkDto: {
             remark: string | null;
         };
+        SetCallStatusDto: {
+            /** @enum {string} */
+            status: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note?: string | null;
+        };
+        JobApplicationCallChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** @enum {string} */
+            toStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note: string | null;
+            changedBy: components["schemas"]["JobApplicationViewer"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        JobApplicationCallChangePage: {
+            items: components["schemas"]["JobApplicationCallChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         ConvertAndSubmitDto: {
             /** @example true */
             interestedConfirmed: boolean;
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             answers?: components["schemas"]["PrescreenAnswerDto"][];
+            /** Format: uuid */
+            requirementId?: string;
             customFields?: {
                 [key: string]: (string | number | boolean | string[]) | null;
             };
@@ -45157,6 +45248,8 @@ export interface operations {
                 experienceMax?: number;
                 /** @description Only applications nobody has opened yet. */
                 unviewed?: boolean;
+                /** @description Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472). */
+                callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
             header?: never;
             path?: never;
@@ -45239,6 +45332,113 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_callStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCallStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationResponse"];
+                };
+            };
+            /** @description Not one of the four call statuses, or the note is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_callLog: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationCallChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_pick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Somebody else already picked it. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

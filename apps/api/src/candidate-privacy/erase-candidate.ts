@@ -93,6 +93,10 @@ export async function eraseCandidate(
       where: { applicationId: { in: ids } },
       data: { fromRemark: null, toRemark: null },
     });
+    await tx.jobApplicationCallChange.updateMany({
+      where: { applicationId: { in: ids } },
+      data: { note: null },
+    });
     if (applications.length < ERASE_FORMS_PAGE_SIZE) break;
     after = ids[ids.length - 1];
   }
@@ -182,6 +186,10 @@ export async function eraseMatchingApplications(
     await tx.jobApplicationRemarkChange.updateMany({
       where: { applicationId: { in: ids } },
       data: { fromRemark: null, toRemark: null },
+    });
+    await tx.jobApplicationCallChange.updateMany({
+      where: { applicationId: { in: ids } },
+      data: { note: null },
     });
     for (const a of applications) if (a.resumeKey) keys.push(a.resumeKey);
     if (applications.length < ERASE_FORMS_PAGE_SIZE) break;
