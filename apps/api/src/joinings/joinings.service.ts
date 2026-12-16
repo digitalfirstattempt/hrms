@@ -9,6 +9,7 @@ import {
   canSeeAllJoiningPayouts,
   canSeeReplacementDays,
   JOINING_DOCUMENT_TYPES,
+  type CommercialTerms,
   joiningStatusOf,
   VENDOR_PAYOUT_READ_ROLES,
   type JoiningStatus,
@@ -143,6 +144,148 @@ export function payoutVendorScope(
   return caller.role === 'MANAGER'
     ? { vendor: inAgency(caller) }
     : vendorPayoutScope(caller);
+}
+
+/**
+ * The money of a page of joinings (T-2464, D-22464a; also the Lineups page, T-2471), for `canSeeAllJoiningPayouts`
+ * only (null otherwise, so the key is left out). Three reads bounded by the page ids, never one per row: the fee
+ * columns, the latest vendor payout not cancelled (`payoutVendorScope`) and the sum of the live incentives
+ * (`payoutIncentiveScope`); the client terms in force today are read once per distinct client. The ids must come from
+ * rows the caller already read in scope.
+ */
+export async function joiningAmountsOf(
+  prisma: PrismaService,
+  revisions: FeeRevisionsService,
+  caller: Caller,
+  ids: readonly string[],
+): Promise<Map<string, JoiningAmounts> | null> {
+  if (!canSeeAllJoiningPayouts(caller.role)) return null;
+  if (ids.length === 0) return new Map();
+  const [feeRows, vendorPayouts, incentives] = await Promise.all([
+    prisma.joining.findMany({
+      where: { id: { in: [...ids] } },
+      select: AMOUNTS_FEE_SELECT,
+    }),
+    prisma.vendorPayout.findMany({
+      where: {
+        AND: [
+          { joiningId: { in: [...ids] } },
+          { status: { not: 'CANCELLED' } },
+          payoutVendorScope(caller),
+        ],
+      },
+      distinct: ['joiningId'],
+      orderBy: [{ joiningId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { joiningId: true, amountPaise: true, adjustmentPaise: true },
+    }),
+    prisma.incentive.groupBy({
+      by: ['joiningId'],
+      where: {
+        AND: [
+          { joiningId: { in: [...ids] } },
+          { status: { in: [...LIVE_INCENTIVE_STATUSES] } },
+          payoutIncentiveScope(caller),
+        ],
+      },
+      _sum: { amountPaise: true },
+    }),
+  ]);
+  const terms = await revisions.applyInForce(
+    feeRows.map((row) => row.submission.requirement.client),
+    indiaDay(new Date()),
+  );
+  const payouts = new Map(vendorPayouts.map((p) => [p.joiningId, p]));
+  const sums = new Map(
+    incentives.map((i) => [i.joiningId, i._sum.amountPaise ?? 0]),
+  );
+  return new Map(
+    feeRows.map((row) => {
+      const { client } = row.submission.requirement;
+      const input = joiningFeeInput(row, terms.get(client.id) ?? null);
+      return [
+        row.id,
+        shapeJoiningAmounts({
+          clientFeePaise: expectedAmount(input).amountPaise,
+          paymentTermsDays: input.paymentTermsDays,
+          clientCreditDays: client.creditDays,
+          vendorPayout: payouts.get(row.id) ?? null,
+          incentivePaise: sums.get(row.id) ?? 0,
+        }),
+      ];
+    }),
+  );
+}
+
+/** How many joinings `joiningFeeTotal` prices per read. */
+export const FEE_TOTAL_BATCH = 500;
+
+/**
+ * The total client fee, in paise, of every joining matching `where` (T-2471: the Lineups total over the page's filter),
+ * priced as `joiningAmountsOf` prices one row, for `canSeeAllJoiningPayouts` only (null otherwise). Reads the joinings
+ * in id order, `FEE_TOTAL_BATCH` at a time, so no read is unbounded; each client's terms are read once for the whole
+ * total. A joining whose fee cannot be priced adds nothing.
+ */
+export async function joiningFeeTotal(
+  prisma: PrismaService,
+  revisions: FeeRevisionsService,
+  caller: Caller,
+  where: Prisma.JoiningWhereInput,
+): Promise<number | null> {
+  if (!canSeeAllJoiningPayouts(caller.role)) return null;
+  const day = indiaDay(new Date());
+  const priced = new Map<
+    string,
+    { terms: CommercialTerms | null; feePaise: number | null }
+  >();
+  let total = 0;
+  let after: string | null = null;
+  for (;;) {
+    const batch: Prisma.JoiningGetPayload<{
+      select: typeof AMOUNTS_FEE_SELECT;
+    }>[] = await prisma.joining.findMany({
+      where: after === null ? where : { AND: [where, { id: { gt: after } }] },
+      select: AMOUNTS_FEE_SELECT,
+      orderBy: { id: 'asc' },
+      take: FEE_TOTAL_BATCH,
+    });
+    const fresh = new Map<string, { id: string; feePaise: number | null }>();
+    for (const row of batch) {
+      const { client } = row.submission.requirement;
+      if (!priced.has(client.id) && !fresh.has(client.id)) {
+        fresh.set(client.id, { id: client.id, feePaise: client.feePaise });
+      }
+    }
+    if (fresh.size > 0) {
+      const clients = [...fresh.values()];
+      // `applyInForce` sets each client's fee in force on the day.
+      const terms = await revisions.applyInForce(clients, day);
+      for (const client of clients) {
+        priced.set(client.id, {
+          terms: terms.get(client.id) ?? null,
+          feePaise: client.feePaise,
+        });
+      }
+    }
+    for (const row of batch) {
+      const { client } = row.submission.requirement;
+      const known = priced.get(client.id);
+      const input = joiningFeeInput(
+        {
+          ...row,
+          submission: {
+            requirement: {
+              ...row.submission.requirement,
+              client: { ...client, feePaise: known?.feePaise ?? null },
+            },
+          },
+        },
+        known?.terms ?? null,
+      );
+      total += expectedAmount(input).amountPaise ?? 0;
+    }
+    if (batch.length < FEE_TOTAL_BATCH) return total;
+    after = batch[batch.length - 1].id;
+  }
 }
 
 const NOT_FOUND = 'This joining was not found.';
@@ -910,69 +1053,17 @@ export class JoiningsService {
 
   /**
    * The money of a page of joinings (T-2464, D-22464a), the numbers `GET /joinings/:id/payouts` gives, for
-   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). Three reads bounded by the page ids, never
-   * one per row: the fee columns, the latest vendor payout not cancelled (`payoutVendorScope`) and the sum of the live
-   * incentives (`payoutIncentiveScope`); the client terms in force today are read once per distinct client.
+   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). See `joiningAmountsOf`.
    */
-  private async amounts(
+  private amounts(
     caller: Caller,
     rows: JoiningRow[],
   ): Promise<Map<string, JoiningAmounts> | null> {
-    if (!canSeeAllJoiningPayouts(caller.role)) return null;
-    if (rows.length === 0) return new Map();
-    const ids = rows.map((row) => row.id);
-    const [feeRows, vendorPayouts, incentives] = await Promise.all([
-      this.prisma.joining.findMany({
-        where: { id: { in: ids } },
-        select: AMOUNTS_FEE_SELECT,
-      }),
-      this.prisma.vendorPayout.findMany({
-        where: {
-          AND: [
-            { joiningId: { in: ids } },
-            { status: { not: 'CANCELLED' } },
-            payoutVendorScope(caller),
-          ],
-        },
-        distinct: ['joiningId'],
-        orderBy: [{ joiningId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
-        select: { joiningId: true, amountPaise: true, adjustmentPaise: true },
-      }),
-      this.prisma.incentive.groupBy({
-        by: ['joiningId'],
-        where: {
-          AND: [
-            { joiningId: { in: ids } },
-            { status: { in: [...LIVE_INCENTIVE_STATUSES] } },
-            payoutIncentiveScope(caller),
-          ],
-        },
-        _sum: { amountPaise: true },
-      }),
-    ]);
-    const terms = await this.revisions.applyInForce(
-      feeRows.map((row) => row.submission.requirement.client),
-      indiaDay(new Date()),
-    );
-    const payouts = new Map(vendorPayouts.map((p) => [p.joiningId, p]));
-    const sums = new Map(
-      incentives.map((i) => [i.joiningId, i._sum.amountPaise ?? 0]),
-    );
-    return new Map(
-      feeRows.map((row) => {
-        const { client } = row.submission.requirement;
-        const input = joiningFeeInput(row, terms.get(client.id) ?? null);
-        return [
-          row.id,
-          shapeJoiningAmounts({
-            clientFeePaise: expectedAmount(input).amountPaise,
-            paymentTermsDays: input.paymentTermsDays,
-            clientCreditDays: client.creditDays,
-            vendorPayout: payouts.get(row.id) ?? null,
-            incentivePaise: sums.get(row.id) ?? 0,
-          }),
-        ];
-      }),
+    return joiningAmountsOf(
+      this.prisma,
+      this.revisions,
+      caller,
+      rows.map((row) => row.id),
     );
   }
 

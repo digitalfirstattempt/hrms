@@ -124,8 +124,8 @@ describe("canAccess", () => {
 describe("navForRole", () => {
   const CLIENTS_ALL = "clients[clients clients/prospects clients/onboarding clients/renewals]";
   const CLIENTS_READ = "clients[clients clients/prospects clients/renewals]";
-  const LINEUPS = "interviews[interviews interviews?when=LINEUP candidates/selected joinings]";
-  const LINEUPS_RECRUITER = "interviews[interviews interviews?when=LINEUP candidates/selected]";
+  const LINEUPS = "interviews[interviews interviews?when=LINEUP lineups candidates/selected joinings]";
+  const LINEUPS_RECRUITER = "interviews[interviews interviews?when=LINEUP lineups candidates/selected]";
   const SOURCING = "leads[leads leads/channels leads/data-log]";
   const VENDORS_ALL = "vendors[vendors vendors/onboarding vendors/registration-links vendors/performance vendors/statement vendors/tickets vendors/broadcasts]";
   const VENDORS_ACCOUNTS = "vendors[vendors vendors/performance vendors/statement vendors/tickets]";
@@ -498,7 +498,9 @@ describe("findNavItem", () => {
     expect(findNavItem("invoices/drafts")?.title).toBe("Drafts");
     expect(findNavItem("invoices/staffing/bulk")?.title).toBe("All clients");
     expect(findNavItem("joinings")?.title).toBe("Joinings");
-    expect(findNavItem("interviews?when=LINEUP")?.title).toBe("Line-up sheet");
+    expect(findNavItem("interviews?when=LINEUP")?.title).toBe("Day sheet");
+    expect(findNavItem("lineups")?.title).toBe("Lineups");
+    expect(findNavItem("lineups")?.roles).toEqual(["BOSS", "MANAGER", "TL", "RECRUITER"]);
   });
 
   it("returns the module, not its first child, for a slug they share", () => {
@@ -648,9 +650,10 @@ describe("navTrail", () => {
 
   it("matches a query child only when its query is present", () => {
     expect(titles("/interviews")).toEqual(["Lineups", "Interviews"]);
-    expect(titles("/interviews", "when=LINEUP")).toEqual(["Lineups", "Line-up sheet"]);
-    expect(titles("/interviews", "when=LINEUP&from=2026-11-01")).toEqual(["Lineups", "Line-up sheet"]);
+    expect(titles("/interviews", "when=LINEUP")).toEqual(["Lineups", "Day sheet"]);
+    expect(titles("/interviews", "when=LINEUP&from=2026-11-01")).toEqual(["Lineups", "Day sheet"]);
     expect(titles("/interviews", "when=WEEK")).toEqual(["Lineups", "Interviews"]);
+    expect(titles("/lineups")).toEqual(["Lineups", "Lineups"]);
   });
 
   it("matches a detail page below an entry and keeps sibling slugs apart", () => {
@@ -730,6 +733,6 @@ describe("navTabs", () => {
 describe("navHref", () => {
   it("links to the slug, keeping a child's query", () => {
     expect(navHref({ slug: "invoices/drafts", title: "Drafts", icon: "FileText", purpose: "Test." })).toBe("/invoices/drafts");
-    expect(navHref({ slug: "interviews?when=LINEUP", title: "Line-up sheet", icon: "CalendarDays", purpose: "Test." })).toBe("/interviews?when=LINEUP");
+    expect(navHref({ slug: "interviews?when=LINEUP", title: "Day sheet", icon: "CalendarDays", purpose: "Test." })).toBe("/interviews?when=LINEUP");
   });
 });

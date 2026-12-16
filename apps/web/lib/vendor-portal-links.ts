@@ -1,4 +1,4 @@
-import { Briefcase, FileText, Inbox, LayoutDashboard, LifeBuoy, ListChecks, Megaphone, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { Briefcase, ClipboardList, FileText, Inbox, LayoutDashboard, LifeBuoy, ListChecks, Megaphone, UserRound, Wallet, type LucideIcon } from "lucide-react";
 
 /** One page of the vendor portal (T-2372, D-22372). `mainOnly`: a recruiter seat (T-886, D-369) does not get it; the API answers 403. */
 export interface VendorPortalLink {
@@ -17,6 +17,8 @@ export const VENDOR_PORTAL_LINKS: readonly VendorPortalLink[] = [
   { href: "/vendor/jobs", title: "Jobs", icon: Briefcase, mainOnly: false },
   { href: "/vendor/submit", title: "Submit candidate", icon: Inbox, mainOnly: false },
   { href: "/vendor/submissions", title: "My submissions", icon: ListChecks, mainOnly: false },
+  // Book1 LINEUPS vendor view (T-2471, D-22471): a seat gets its own rows and remark; the payout stays with the main login.
+  { href: "/vendor/lineups", title: "Lineups", icon: ClipboardList, mainOnly: false },
   { href: "/vendor/payouts", title: "Payouts", icon: Wallet, mainOnly: true },
   { href: "/vendor/notices", title: "Notices", icon: Megaphone, mainOnly: true },
   { href: "/vendor/support", title: "Support", icon: LifeBuoy, mainOnly: true },

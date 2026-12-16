@@ -146,10 +146,20 @@ describe('VendorPortalService', () => {
     vendorAgreementTerm: agreementTerm,
     vendorAgreementAcceptance: agreementAcceptance,
   };
+  // The vendor's Lineups (T-2471): its submissions and its agreement versions.
+  const lineupSubmission = {
+    findMany: vi.fn(),
+    count: vi.fn(),
+    findFirst: vi.fn(),
+    update: vi.fn(),
+  };
+  const commercialAgreement = { findMany: vi.fn() };
   // No agency has renamed a stage here, so every stage prints its default name (T-836a).
   const pipelineStageRule = { findMany: vi.fn().mockResolvedValue([]) };
   const prisma = {
     candidate,
+    submission: lineupSubmission,
+    vendorCommercialAgreement: commercialAgreement,
     vendorPayout,
     requirement,
     user,
@@ -2423,6 +2433,228 @@ describe('VendorPortalService', () => {
       vi.mocked(vendorCaps).mockResolvedValue(caps as never);
       await expect(service.limits(vendor)).resolves.toBe(caps);
       expect(vendorCaps).toHaveBeenCalledWith(prisma, vendor.id);
+    });
+  });
+  describe('Lineups (T-2471, D-22471)', () => {
+    const SUB = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+    const NOW = new Date('2026-12-16T06:00:00Z');
+    const lineup = (extra: Record<string, unknown> = {}) => ({
+      id: SUB,
+      stage: 'JOINED',
+      postInterviewStatus: 'SELECTED',
+      referenceRemark: 'Joined on time',
+      managerRemark: 'Billed',
+      candidate: {
+        id: 'cand-1',
+        name: 'Deepa',
+        phone: '9876543210',
+        currentLocation: 'Pune',
+        vendor: { payoutDays: 60 },
+      },
+      requirement: {
+        id: 'req-1',
+        title: 'Telecaller',
+        code: 12,
+        showClientName: false,
+        client: { name: 'Deepa Textiles' },
+      },
+      joining: { id: 'join-1', joiningDate: new Date('2026-12-01T00:00:00Z') },
+      interviews: [{ scheduledAt: new Date('2026-11-20T05:00:00Z') }],
+      ...extra,
+    });
+
+    beforeEach(() => {
+      lineupSubmission.findMany.mockReset();
+      lineupSubmission.findMany.mockResolvedValue([lineup()]);
+      lineupSubmission.count.mockReset();
+      lineupSubmission.count.mockResolvedValue(1);
+      lineupSubmission.findFirst.mockReset();
+      lineupSubmission.update.mockReset();
+      commercialAgreement.findMany.mockReset();
+      commercialAgreement.findMany.mockResolvedValue([]);
+      vendorPayout.findMany.mockResolvedValue([
+        { joiningId: 'join-1', amountPaise: 900_000, adjustmentPaise: 100_000 },
+      ]);
+    });
+
+    it('lists only this vendor’s candidates’ live lineup rows, the same where for the count', async () => {
+      await service.lineups(vendor, { page: 1, pageSize: 20, q: 'Dee' }, NOW);
+      const args = lineupSubmission.findMany.mock.calls[0][0];
+      expect(args.where).toEqual({
+        AND: [
+          { candidate: { vendorId: vendor.id } },
+          {
+            archivedAt: null,
+            candidate: { archivedAt: null },
+            requirement: { archivedAt: null },
+          },
+          {
+            OR: [
+              { postInterviewStatus: { not: null } },
+              { stage: { in: ['SELECTED', 'JOINED', 'DROPPED'] } },
+            ],
+          },
+          { candidate: { name: { contains: 'Dee', mode: 'insensitive' } } },
+        ],
+      });
+      expect(lineupSubmission.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+      // Never a staff, fee, billing, EMP ID or last-day column.
+      const selected = JSON.stringify(args.select);
+      for (const key of [
+        'owner',
+        'feePaise',
+        'invoiceLines',
+        'employeeCode',
+        'lastWorkingDay',
+        'creditDays',
+      ])
+        expect(selected).not.toContain(key);
+    });
+
+    it('gives the main login its own payout and payment days, and no client or fee field', async () => {
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(vendorPayout.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { vendorId: vendor.id },
+              { joiningId: { in: ['join-1'] } },
+              { status: { not: 'CANCELLED' } },
+            ],
+          },
+        }),
+      );
+      expect(commercialAgreement.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { vendorId: vendor.id, voidedAt: null },
+        }),
+      );
+      expect(page.items[0]).toEqual({
+        id: SUB,
+        candidateId: 'cand-1',
+        name: 'Deepa',
+        phone: '9876543210',
+        currentLocation: 'Pune',
+        interviewAt: '2026-11-20T05:00:00.000Z',
+        // A confidential client's name never leaves the API.
+        job: { title: 'Telecaller', code: 12, clientName: null },
+        stage: 'JOINED',
+        stageLabel: 'Joined',
+        postInterviewStatus: 'SELECTED',
+        joiningDate: '2026-12-01',
+        referenceRemark: 'Joined on time',
+        managerRemark: 'Billed',
+        payoutPaise: 1_000_000,
+        paymentDays: 60,
+      });
+      for (const key of ['clientFeePaise', 'billed', 'replacement', 'owner'])
+        expect(key in page.items[0]).toBe(false);
+    });
+
+    it('takes the payment days from the agreement version in force on the joining day', async () => {
+      commercialAgreement.findMany.mockResolvedValue([
+        { effectiveFrom: new Date('2026-11-01T00:00:00Z'), payoutDays: 30 },
+        { effectiveFrom: new Date('2026-12-05T00:00:00Z'), payoutDays: 15 },
+      ]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items[0].paymentDays).toBe(30);
+    });
+
+    it('has no payout before a joining, hides the job it may not see and the DOJ before Joined', async () => {
+      lineupSubmission.findMany.mockResolvedValue([
+        lineup({ stage: 'SELECTED', joining: null, interviews: [] }),
+      ]);
+      requirement.findMany.mockResolvedValue([]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items[0]).toMatchObject({
+        job: null,
+        joiningDate: null,
+        interviewAt: null,
+        payoutPaise: null,
+        paymentDays: 60,
+      });
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+    });
+
+    it('gives a recruiter seat only what it added, and reads no payout or terms for it', async () => {
+      const seat = { ...vendor, isMain: false, userId: 'seat-1' };
+      const page = await service.lineups(seat, { page: 1, pageSize: 20 }, NOW);
+      expect(lineupSubmission.findMany.mock.calls[0][0].where.AND[0]).toEqual({
+        candidate: { vendorId: vendor.id, submittedByVendorUserId: 'seat-1' },
+      });
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+      expect(commercialAgreement.findMany).not.toHaveBeenCalled();
+      expect(page.items[0]).toMatchObject({
+        payoutPaise: null,
+        paymentDays: null,
+      });
+    });
+
+    it('returns an empty page without reading money', async () => {
+      lineupSubmission.findMany.mockResolvedValue([]);
+      lineupSubmission.count.mockResolvedValue(0);
+      const page = await service.lineups(
+        vendor,
+        { page: 3, pageSize: 20 },
+        NOW,
+      );
+      expect(page).toEqual({ items: [], total: 0, page: 3, pageSize: 20 });
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+      expect(commercialAgreement.findMany).not.toHaveBeenCalled();
+    });
+
+    it('writes the remark by reference on its own live submission', async () => {
+      lineupSubmission.findFirst.mockResolvedValue({ id: SUB });
+      await service.setReferenceRemark(vendor, SUB, { remark: 'Joined' });
+      expect(lineupSubmission.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: SUB },
+            { candidate: { vendorId: vendor.id } },
+            {
+              archivedAt: null,
+              candidate: { archivedAt: null },
+              requirement: { archivedAt: null },
+            },
+          ],
+        },
+        select: { id: true },
+      });
+      expect(lineupSubmission.update).toHaveBeenCalledWith({
+        where: { id: SUB },
+        data: { referenceRemark: 'Joined' },
+      });
+    });
+
+    it('clears the remark with null', async () => {
+      lineupSubmission.findFirst.mockResolvedValue({ id: SUB });
+      await service.setReferenceRemark(vendor, SUB, { remark: null });
+      expect(lineupSubmission.update).toHaveBeenCalledWith({
+        where: { id: SUB },
+        data: { referenceRemark: null },
+      });
+    });
+
+    it('answers 404 for another vendor’s submission and writes nothing', async () => {
+      lineupSubmission.findFirst.mockResolvedValue(null);
+      await expect(
+        service.setReferenceRemark(vendor, SUB, { remark: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(lineupSubmission.update).not.toHaveBeenCalled();
     });
   });
 });

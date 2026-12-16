@@ -10,6 +10,7 @@ describe("VENDOR_PORTAL_LINKS (T-2372)", () => {
       "/vendor/jobs",
       "/vendor/submit",
       "/vendor/submissions",
+      "/vendor/lineups",
       "/vendor/payouts",
       "/vendor/notices",
       "/vendor/support",
@@ -32,8 +33,8 @@ describe("vendorPortalLinks", () => {
     expect(vendorPortalLinks(true)).toEqual([...VENDOR_PORTAL_LINKS]);
   });
 
-  it("gives a recruiter seat only the dashboard, jobs, submit and its submissions", () => {
-    expect(hrefs(vendorPortalLinks(false))).toEqual(["/vendor", "/vendor/jobs", "/vendor/submit", "/vendor/submissions"]);
+  it("gives a recruiter seat only the dashboard, jobs, submit, its submissions and its lineups", () => {
+    expect(hrefs(vendorPortalLinks(false))).toEqual(["/vendor", "/vendor/jobs", "/vendor/submit", "/vendor/submissions", "/vendor/lineups"]);
   });
 
   it("never gives a seat a main-login page", () => {

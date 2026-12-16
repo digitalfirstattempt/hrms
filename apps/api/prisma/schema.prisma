@@ -3227,6 +3227,12 @@ model Submission {
   /// The post-interview outcome (T-2469, D-22469), null until a round is attended. Written only by
   /// `setPostInterviewStatus` (`src/submissions/post-interview-status.ts`), which logs a `submission_post_interview_changes` row.
   postInterviewStatus PostInterviewStatus?
+  /// Lineups "remark by reference" (T-2471, D-22471): written only by the submission owner (staff) or the candidate's
+  /// vendor (portal). At most 500 characters (CHECK), trimmed, null when cleared.
+  referenceRemark     String?
+  /// Lineups "remark by manager" (T-2471, D-22471): written only by the Owner or a Manager in scope. At most 500
+  /// characters (CHECK), trimmed, null when cleared.
+  managerRemark       String?
   /// Why it was dropped, from the catalog (T-882, F-149); set only while `stage` is DROPPED (CHECK), never required.
   rejectionReasonId   String?
   /// Answers to the client's own submission fields when it was put forward (T-2457, D-22457): a list of

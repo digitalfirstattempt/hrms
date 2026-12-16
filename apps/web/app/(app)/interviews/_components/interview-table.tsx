@@ -20,7 +20,7 @@ export const referenceOf = (interview: Interview) => interview.submission.candid
 const candidateHref = (interview: Interview) => `/candidates/pipeline?candidate=${interview.submission.candidate.id}`;
 
 /**
- * One page of interview rounds: the Today, Upcoming and Past lists, a status tab and the Line-up sheet (T-1714). Rows
+ * One page of interview rounds: the Today, Upcoming and Past lists, a status tab and the Day sheet (T-1714). Rows
  * follow the list kit (PT-6, T-2377): the candidate as an entity cell first, the client over the opening, and an Edit
  * icon at the end that opens the round. The Status cell has a quick edit popover for status, result and remark (T-2436),
  * and the latest change's note under the badge (Reason of status). Number, Location and Reference follow the Excel

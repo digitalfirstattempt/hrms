@@ -14,7 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 /**
- * The crumbs for the page: `[module, child]` on a child page other than the module's first ("Lineups › Line-up sheet",
+ * The crumbs for the page: `[module, child]` on a child page other than the module's first ("Lineups › Day sheet",
  * "Payroll › Cost sheet"), else the one entry the page sits under (T-2370, D-22370). A tab page other than its
  * sub-area's first adds the tab ("Invoices › Collections › Receivables aging", "Invoices › Drafts"; T-2393). Every
  * crumb but the last links to its page.

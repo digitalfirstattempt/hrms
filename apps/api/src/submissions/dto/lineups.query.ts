@@ -1,0 +1,38 @@
+import {
+  POST_INTERVIEW_STATUSES,
+  STAGES,
+  type PostInterviewStatus,
+  type Stage,
+} from '@fa/shared';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { PaginationQuery } from '../../common/pagination.query.js';
+
+/**
+ * `GET /submissions/lineups` (T-2471, D-22475 line 11): the rows after the interview (a post-interview outcome, or
+ * Selected, Joined or Dropped) in the caller's scope. `q` matches the candidate's name, the job title or the client's
+ * name. Most recently changed first.
+ */
+export class LineupsQuery extends PaginationQuery {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid client.' })
+  clientId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid requirement.' })
+  requirementId?: string;
+
+  @ApiPropertyOptional({ enum: POST_INTERVIEW_STATUSES })
+  @IsOptional()
+  @IsIn(POST_INTERVIEW_STATUSES, {
+    message: 'Choose a valid post-interview status.',
+  })
+  postInterviewStatus?: PostInterviewStatus;
+
+  @ApiPropertyOptional({ enum: STAGES })
+  @IsOptional()
+  @IsIn(STAGES, { message: 'Choose a valid stage.' })
+  stage?: Stage;
+}

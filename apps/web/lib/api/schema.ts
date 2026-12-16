@@ -4836,6 +4836,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/lineups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_lineups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}": {
         parameters: {
             query?: never;
@@ -4962,6 +4978,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/reference-remark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SubmissionsController_setReferenceRemark"];
+        trace?: never;
+    };
+    "/submissions/{id}/manager-remark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SubmissionsController_setManagerRemark"];
         trace?: never;
     };
     "/submissions/{id}/post-interview-status": {
@@ -9698,6 +9746,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/lineups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalController_lineups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/{id}/reference-remark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["VendorPortalController_setReferenceRemark"];
         trace?: never;
     };
     "/vendor-portal/submissions/limits": {
@@ -18737,6 +18817,68 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        LineupCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            phone: string;
+            currentLocation: string | null;
+        };
+        LineupClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LineupRequirement: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+            client: components["schemas"]["LineupClient"];
+        };
+        LineupRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LineupRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            interviewAt: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+            candidate: components["schemas"]["LineupCandidate"];
+            requirement: components["schemas"]["LineupRequirement"];
+            owner: components["schemas"]["LineupRef"];
+            vendor: components["schemas"]["LineupRef"] | null;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            postInterviewNote: string | null;
+            /** @description YYYY-MM-DD */
+            joiningDate: string | null;
+            employeeCode: string | null;
+            /** @description YYYY-MM-DD */
+            lastWorkingDay: string | null;
+            referenceRemark: string | null;
+            managerRemark: string | null;
+            payoutPaise: number | null;
+            paymentTermsDays: number | null;
+            clientFeePaise?: number | null;
+            vendorPayoutPaise?: number | null;
+            billed?: boolean;
+            replacement?: boolean;
+        };
+        LineupPage: {
+            items: components["schemas"]["LineupRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            clientFeeTotalPaise?: number;
+        };
         StageChangeResponse: {
             /** Format: uuid */
             id: string;
@@ -18871,6 +19013,9 @@ export interface components {
             clientFieldAnswers?: {
                 [key: string]: string;
             };
+        };
+        SetLineupRemarkDto: {
+            remark: string | null;
         };
         SetPostInterviewStatusDto: {
             /** @enum {string} */
@@ -24513,6 +24658,36 @@ export interface components {
             page: number;
             pageSize: number;
             counts: components["schemas"]["VendorSubmissionCounts"];
+        };
+        VendorLineupRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            candidateId: string;
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            currentLocation: string | null;
+            /** Format: date-time */
+            interviewAt: string | null;
+            job: components["schemas"]["VendorSubmissionJob"] | null;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            stageLabel: string;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** @example 2026-12-03 */
+            joiningDate: string | null;
+            referenceRemark: string | null;
+            managerRemark: string | null;
+            payoutPaise: number | null;
+            paymentDays: number | null;
+        };
+        VendorLineupPage: {
+            items: components["schemas"]["VendorLineupRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         VendorStatusStep: {
             /** @enum {string} */
@@ -41063,6 +41238,41 @@ export interface operations {
             };
         };
     };
+    SubmissionsController_lineups: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                requirementId?: string;
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
+                stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineupPage"];
+                };
+            };
+            /** @description An invalid filter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SubmissionsController_findOne: {
         parameters: {
             query?: never;
@@ -41321,6 +41531,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SubmissionPrescreenResponse"];
                 };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setReferenceRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLineupRemarkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description The remark is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not own this candidate. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setManagerRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLineupRemarkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description The remark is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a Manager or the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your scope. */
             404: {
@@ -54117,6 +54419,81 @@ export interface operations {
             };
             /** @description We already have a candidate with this phone number or email, or submissions are not available right now. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_lineups: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorLineupPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_setReferenceRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLineupRemarkDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The remark is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not your submission. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

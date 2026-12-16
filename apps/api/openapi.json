@@ -18306,6 +18306,116 @@
         ]
       }
     },
+    "/submissions/lineups": {
+      "get": {
+        "operationId": "SubmissionsController_lineups",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineupPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid filter."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
     "/submissions/{id}": {
       "get": {
         "operationId": "SubmissionsController_findOne",
@@ -18726,6 +18836,104 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/reference-remark": {
+      "patch": {
+        "operationId": "SubmissionsController_setReferenceRemark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLineupRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The remark is too long."
+          },
+          "403": {
+            "description": "You do not own this candidate."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/manager-remark": {
+      "patch": {
+        "operationId": "SubmissionsController_setManagerRemark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLineupRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The remark is too long."
+          },
+          "403": {
+            "description": "Not a Manager or the Owner."
           },
           "404": {
             "description": "Not found or outside your scope."
@@ -36693,6 +36901,104 @@
           },
           "409": {
             "description": "We already have a candidate with this phone number or email, or submissions are not available right now."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
+    "/vendor-portal/submissions/lineups": {
+      "get": {
+        "operationId": "VendorPortalController_lineups",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLineupPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
+    "/vendor-portal/submissions/{id}/reference-remark": {
+      "patch": {
+        "operationId": "VendorPortalController_setReferenceRemark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLineupRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The remark is too long."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found or not your submission."
           }
         },
         "tags": [
@@ -69802,6 +70108,250 @@
           "pageSize"
         ]
       },
+      "LineupCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "currentLocation"
+        ]
+      },
+      "LineupClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LineupRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "#/components/schemas/LineupClient"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "client"
+        ]
+      },
+      "LineupRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LineupRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/LineupCandidate"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/LineupRequirement"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/LineupRef"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LineupRef"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "postInterviewNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "referenceRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "payoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentTermsDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "clientFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "vendorPayoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "billed": {
+            "type": "boolean"
+          },
+          "replacement": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "interviewAt",
+          "updatedAt",
+          "candidate",
+          "requirement",
+          "owner",
+          "vendor",
+          "stage",
+          "postInterviewStatus",
+          "postInterviewNote",
+          "joiningDate",
+          "employeeCode",
+          "lastWorkingDay",
+          "referenceRemark",
+          "managerRemark",
+          "payoutPaise",
+          "paymentTermsDays"
+        ]
+      },
+      "LineupPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineupRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "clientFeeTotalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "StageChangeResponse": {
         "type": "object",
         "properties": {
@@ -70369,6 +70919,19 @@
         "required": [
           "candidateId",
           "requirementId"
+        ]
+      },
+      "SetLineupRemarkDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "remark"
         ]
       },
       "SetPostInterviewStatusDto": {
@@ -91978,6 +92541,138 @@
           "page",
           "pageSize",
           "counts"
+        ]
+      },
+      "VendorLineupRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "job": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorSubmissionJob"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "stageLabel": {
+            "type": "string"
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
+          "referenceRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "payoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentDays": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "candidateId",
+          "name",
+          "phone",
+          "currentLocation",
+          "interviewAt",
+          "job",
+          "stage",
+          "stageLabel",
+          "postInterviewStatus",
+          "joiningDate",
+          "referenceRemark",
+          "managerRemark",
+          "payoutPaise",
+          "paymentDays"
+        ]
+      },
+      "VendorLineupPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorLineupRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "VendorStatusStep": {

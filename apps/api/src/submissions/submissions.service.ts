@@ -15,6 +15,7 @@ import {
   needsStageApproval,
   POST_INTERVIEW_STATUS_LABEL,
   STAGE_LABEL,
+  canSeeLineupMoney,
   SUBMISSION_STATUS_LABEL,
   type Stage,
   type SubmissionOrigin,
@@ -106,6 +107,23 @@ import type { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js'
 import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import type { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
+import type { LineupsQuery } from './dto/lineups.query.js';
+import type { LineupPage, LineupRow } from './dto/lineups.response.js';
+import type { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
+import {
+  assertManagerRemarkWriter,
+  assertReferenceRemarkWriter,
+  lineupsWhere,
+  shapeLineupMoney,
+} from './lineups.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import {
+  IN_FORCE_INVOICE_LINE,
+  joiningAmountsOf,
+  joiningFeeTotal,
+  payoutIncentiveScope,
+} from '../joinings/joinings.service.js';
+import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
 import {
   latestPostInterviewNotes,
   setPostInterviewStatus,
@@ -126,6 +144,11 @@ import type {
 } from './dto/submission.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+/** The Lineups reader (T-2471): the payout scopes also read the reporting line. */
+type LineupCaller = Pick<
+  SessionUser,
+  'id' | 'role' | 'agencyId' | 'reportsToId'
+>;
 
 export const NO_STAGE_CHANGE = 'That stage-log entry was not found.';
 export const NO_CANDIDATE = 'Choose one of your candidates.';
@@ -329,6 +352,86 @@ export function toTrackerRow(
   };
 }
 
+/** A Lineups row (T-2471): the candidate, job, reference, outcome, joining and both remarks. Money is read apart. */
+const LINEUP_SELECT = {
+  id: true,
+  stage: true,
+  postInterviewStatus: true,
+  updatedAt: true,
+  referenceRemark: true,
+  managerRemark: true,
+  owner: PERSON,
+  candidate: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      phone: true,
+      currentLocation: true,
+      vendor: { select: { id: true, name: true } },
+    },
+  },
+  requirement: {
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      // The job's payment days and the client's credit days: every reader of the job (D-22475 line 8).
+      paymentTermsDays: true,
+      client: { select: { id: true, name: true, creditDays: true } },
+    },
+  },
+  joining: {
+    select: {
+      id: true,
+      joiningDate: true,
+      employeeCode: true,
+      lastWorkingDay: true,
+    },
+  },
+  interviews: {
+    select: { scheduledAt: true },
+    orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+  },
+} satisfies Prisma.SubmissionSelect;
+
+type LineupRead = Prisma.SubmissionGetPayload<{
+  select: typeof LINEUP_SELECT;
+}>;
+
+/** One Lineups row without its money (`shapeLineupMoney` adds it). */
+export function toLineupRow(
+  row: LineupRead,
+  note: string | null,
+): Omit<LineupRow, 'payoutPaise' | 'paymentTermsDays'> {
+  const { vendor, ...candidate } = row.candidate;
+  const { requirement } = row;
+  const at = row.interviews[0]?.scheduledAt ?? null;
+  return {
+    id: row.id,
+    interviewAt: at ? at.toISOString() : null,
+    updatedAt: row.updatedAt.toISOString(),
+    candidate,
+    requirement: {
+      id: requirement.id,
+      code: requirement.code,
+      title: requirement.title,
+      client: { id: requirement.client.id, name: requirement.client.name },
+    },
+    owner: row.owner,
+    vendor,
+    stage: row.stage,
+    postInterviewStatus: row.postInterviewStatus,
+    postInterviewNote: note,
+    joiningDate: row.joining ? fromDbDate(row.joining.joiningDate) : null,
+    employeeCode: row.joining?.employeeCode ?? null,
+    lastWorkingDay: fromDbDate(row.joining?.lastWorkingDay ?? null),
+    referenceRemark: row.referenceRemark,
+    managerRemark: row.managerRemark,
+  };
+}
+
 /** Vendor-sent submissions (the candidate came from a vendor, T-2338) or staff ones (T-2339, D-22339). */
 function originFilter(origin: SubmissionOrigin): Prisma.SubmissionWhereInput {
   return origin === 'VENDOR'
@@ -346,6 +449,7 @@ export class SubmissionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly prescreening: PrescreeningService,
+    private readonly revisions: FeeRevisionsService,
   ) {}
 
   async list(
@@ -476,6 +580,199 @@ export class SubmissionsService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * `GET /submissions/lineups` (T-2471, D-22475 lines 6 and 11): the rows after the interview in the caller's
+   * `submissionScope` (`lineupsWhere`), most recently changed first. Every reader gets the joining's DOJ, emp ID and
+   * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) and the payment days; the Owner
+   * and Managers also get the client fee, the vendor payout, Billed and Replacement (`joiningAmountsOf`, T-2464) and
+   * the fee total over the whole filter (`joiningFeeTotal`, read in bounded batches). Every per-row money read is
+   * bounded by the page's ids.
+   */
+  async lineups(
+    caller: LineupCaller,
+    query: LineupsQuery,
+  ): Promise<LineupPage> {
+    const where = lineupsWhere(caller, query);
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.submission.findMany({
+        where,
+        select: LINEUP_SELECT,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.submission.count({ where }),
+    ]);
+    const joiningIds = rows.flatMap((row) =>
+      row.joining ? [row.joining.id] : [],
+    );
+    const money = canSeeLineupMoney(caller.role);
+    const [notes, amounts, sums, billed, replaced, feeTotal] =
+      await Promise.all([
+        latestPostInterviewNotes(this.prisma, rows),
+        money
+          ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
+          : Promise.resolve(null),
+        money
+          ? Promise.resolve(new Map<string, number>())
+          : this.ownPayouts(caller, joiningIds),
+        money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
+        money
+          ? this.replacedOf(joiningIds)
+          : Promise.resolve(new Set<string>()),
+        // The fee total runs over the whole filter, not only this page (T-2471).
+        money
+          ? joiningFeeTotal(this.prisma, this.revisions, caller, {
+              submission: where,
+            })
+          : Promise.resolve(null),
+      ]);
+    const items = rows.map((row): LineupRow => {
+      const jid = row.joining?.id ?? null;
+      const a = jid ? amounts?.get(jid) : undefined;
+      return {
+        ...toLineupRow(row, notes.get(row.id) ?? null),
+        ...shapeLineupMoney(caller.role, {
+          hasJoining: jid !== null,
+          incentivePaise: a
+            ? a.incentivePaise
+            : ((jid ? sums.get(jid) : 0) ?? 0),
+          paymentTermsDays: row.requirement.paymentTermsDays,
+          clientCreditDays: row.requirement.client.creditDays,
+          clientFeePaise: a?.clientFeePaise ?? null,
+          vendorPayout:
+            a && a.vendorPayoutPaise !== null
+              ? { amountPaise: a.vendorPayoutPaise, adjustmentPaise: 0 }
+              : null,
+          billed: billed.has(row.id),
+          replacement: jid !== null && replaced.has(jid),
+        }),
+      };
+    });
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      ...(feeTotal === null ? {} : { clientFeeTotalPaise: feeTotal }),
+    };
+  }
+
+  /** The live incentives of these joinings in the caller's payout scope, summed per joining (T-2471: own payout). */
+  private async ownPayouts(
+    caller: LineupCaller,
+    joiningIds: readonly string[],
+  ): Promise<Map<string, number>> {
+    if (joiningIds.length === 0) return new Map();
+    const groups = await this.prisma.incentive.groupBy({
+      by: ['joiningId'],
+      where: {
+        AND: [
+          { joiningId: { in: [...joiningIds] } },
+          { status: { in: [...LIVE_INCENTIVE_STATUSES] } },
+          payoutIncentiveScope(caller),
+        ],
+      },
+      _sum: { amountPaise: true },
+    });
+    return new Map(
+      groups.flatMap((g) =>
+        g.joiningId === null
+          ? []
+          : [[g.joiningId, g._sum.amountPaise ?? 0] as const],
+      ),
+    );
+  }
+
+  /**
+   * The submission ids of these rows that are billed (T-2471, D-22475 line 6): an invoice line in force on the
+   * selection or on its joining. At most one line is in force per submission and per joining (partial unique index).
+   */
+  private async billedOf(rows: readonly LineupRead[]): Promise<Set<string>> {
+    if (rows.length === 0) return new Set();
+    const bySubmission = new Map<string, string>();
+    for (const row of rows) {
+      if (row.joining) bySubmission.set(row.joining.id, row.id);
+    }
+    const lines = await this.prisma.invoiceLine.findMany({
+      where: {
+        AND: [
+          IN_FORCE_INVOICE_LINE,
+          {
+            OR: [
+              { submissionId: { in: rows.map((row) => row.id) } },
+              { joiningId: { in: [...bySubmission.keys()] } },
+            ],
+          },
+        ],
+      },
+      select: { submissionId: true, joiningId: true },
+      take: rows.length * 2,
+    });
+    const billed = new Set<string>();
+    for (const line of lines) {
+      if (line.submissionId) billed.add(line.submissionId);
+      const viaJoining = line.joiningId
+        ? bySubmission.get(line.joiningId)
+        : undefined;
+      if (viaJoining) billed.add(viaJoining);
+    }
+    return billed;
+  }
+
+  /** The joinings that are the original of a replacement case that is not cancelled (T-2471, D-22475 line 6). */
+  private async replacedOf(
+    joiningIds: readonly string[],
+  ): Promise<Set<string>> {
+    if (joiningIds.length === 0) return new Set();
+    const cases = await this.prisma.replacementCase.findMany({
+      where: {
+        originalJoiningId: { in: [...joiningIds] },
+        status: { not: 'CANCELLED' },
+      },
+      select: { originalJoiningId: true },
+      take: joiningIds.length,
+    });
+    return new Set(cases.map((c) => c.originalJoiningId));
+  }
+
+  /**
+   * `PATCH /submissions/:id/reference-remark` (T-2471): the Lineups remark by reference. Held to
+   * `submissionWriteScope` (404 outside it); only the submission's owner may write it (403), so a TL or Manager who
+   * can edit the row still cannot. Trimmed; null clears it.
+   */
+  async setReferenceRemark(
+    caller: Caller,
+    id: string,
+    dto: SetLineupRemarkDto,
+  ): Promise<SubmissionResponse> {
+    const current = await this.visible(caller, id, true);
+    assertReferenceRemarkWriter(caller, current.owner.id);
+    await this.prisma.submission.update({
+      where: { id },
+      data: { referenceRemark: dto.remark ?? null },
+    });
+    return this.findOne(caller, id);
+  }
+
+  /**
+   * `PATCH /submissions/:id/manager-remark` (T-2471): the Lineups remark by manager, Owner and Managers only (403 for
+   * anyone else, also checked here behind `@Roles`). Held to `submissionWriteScope` (a Manager their clients' rows; 404
+   * outside it). Trimmed; null clears it.
+   */
+  async setManagerRemark(
+    caller: Caller,
+    id: string,
+    dto: SetLineupRemarkDto,
+  ): Promise<SubmissionResponse> {
+    assertManagerRemarkWriter(caller);
+    await this.visible(caller, id, true);
+    await this.prisma.submission.update({
+      where: { id },
+      data: { managerRemark: dto.remark ?? null },
+    });
+    return this.findOne(caller, id);
   }
 
   /**

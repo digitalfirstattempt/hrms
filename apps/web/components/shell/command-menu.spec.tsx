@@ -97,8 +97,13 @@ describe("paletteEntries", () => {
   });
 
   it("keeps a query child's slug for its link", () => {
-    const entry = paletteEntries(sectionItems("Hiring")).find((e) => e.title === "Lineups: Line-up sheet");
+    const entry = paletteEntries(sectionItems("Hiring")).find((e) => e.title === "Lineups: Day sheet");
     expect(entry?.item.slug).toBe("interviews?when=LINEUP");
+  });
+
+  it("lists the Lineups page (T-2471), a child with the module's title but its own page", () => {
+    const entry = paletteEntries(sectionItems("Hiring")).find((e) => e.item.slug === "lineups");
+    expect(entry?.title).toBe("Lineups: Lineups");
   });
 });
 
@@ -162,7 +167,7 @@ describe("CommandMenu", () => {
     const user = userEvent.setup();
     render(<CommandMenu sections={navForRole("RECRUITER").sections} />);
     await user.click(screen.getByRole("button", { name: "Search" }));
-    await user.click(await screen.findByText("Lineups: Line-up sheet"));
+    await user.click(await screen.findByText("Lineups: Day sheet"));
     expect(mocks.push).toHaveBeenCalledWith("/interviews?when=LINEUP");
   });
 

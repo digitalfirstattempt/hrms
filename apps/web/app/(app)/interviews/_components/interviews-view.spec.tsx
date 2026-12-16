@@ -251,7 +251,7 @@ describe("InterviewsView: URL state", () => {
 
   it.each([
     ["Week view", "/interviews?when=WEEK"],
-    ["Line-up sheet", "/interviews?when=LINEUP"],
+    ["Day sheet", "/interviews?when=LINEUP"],
   ])("opens the %s from the same select with the old ?when value, clearing the list's filters", async (name, url) => {
     const user = setup({ search: "when=PAST&status=SELECTED&q=deepa&page=2" });
     await choose(user, name);
@@ -286,11 +286,11 @@ describe("InterviewsView: the time choice in the header", () => {
     expect(whenSelect().textContent).toContain("Past");
   });
 
-  it("lists Today, Upcoming, Past, then the Week view and the Line-up sheet", async () => {
+  it("lists Today, Upcoming, Past, then the Week view and the Day sheet", async () => {
     const user = setup();
     expect(whenSelect().textContent).toContain("Upcoming");
     await user.click(whenSelect());
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Today", "Upcoming", "Past", "Week view", "Line-up sheet"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Today", "Upcoming", "Past", "Week view", "Day sheet"]);
   });
 });
 
@@ -378,7 +378,7 @@ describe("InterviewsView: other views and states", () => {
     expect(hooks.useInterviews.mock.calls.at(-1)![3]).toBe(false);
     expect(hooks.useInterviewTotals.mock.calls.at(-1)![1]).toBe(false);
     expect(hooks.useInterviewCounts.mock.calls.at(-1)![0]).toBe(false);
-    expect(whenSelect().textContent).toContain(search === "when=WEEK" ? "Week view" : "Line-up sheet");
+    expect(whenSelect().textContent).toContain(search === "when=WEEK" ? "Week view" : "Day sheet");
   });
 
   it.each([

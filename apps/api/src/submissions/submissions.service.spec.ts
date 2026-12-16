@@ -23,6 +23,7 @@ import {
 } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { MAIL_SEND_FAILED } from '../mail/mail.service.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import {
@@ -285,6 +286,7 @@ describe('SubmissionsService', () => {
     service = new SubmissionsService(
       prisma as unknown as PrismaService,
       { assertNoRequiredQuestions: vi.fn() } as unknown as PrescreeningService,
+      {} as FeeRevisionsService,
     );
   });
 
@@ -880,6 +882,7 @@ describe('SubmissionsService', () => {
           assertNoRequiredQuestions: vi.fn(),
           recordAnswers,
         } as unknown as PrescreeningService,
+        {} as FeeRevisionsService,
       );
     });
 
@@ -1147,6 +1150,7 @@ describe('SubmissionsService', () => {
           assertNoRequiredQuestions: vi.fn(),
           recordAnswers: vi.fn().mockResolvedValue(undefined),
         } as unknown as PrescreeningService,
+        {} as FeeRevisionsService,
       );
     });
 

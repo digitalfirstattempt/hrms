@@ -637,3 +637,28 @@ export function useUpdatePortalIdentity() {
     onError: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "identity"] }),
   });
 }
+
+export type VendorLineupRow = components["schemas"]["VendorLineupRow"];
+export type VendorLineupParams = NonNullable<operations["VendorPortalController_lineups"]["parameters"]["query"]>;
+
+/** Every vendor Lineups key starts with the portal slug (T-2471), so signing out clears it with the rest. */
+const LINEUPS = [VENDOR_PORTAL, "lineups"] as const;
+
+/** One page of the vendor's own candidates after the interview (`GET /vendor-portal/submissions/lineups`, T-2471). */
+export function usePortalLineups(params: VendorLineupParams) {
+  return useQuery({
+    queryKey: [...LINEUPS, params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/submissions/lineups", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The vendor's remark by reference on one of its submissions (`PATCH /vendor-portal/submissions/:id/reference-remark`). */
+export function useSetPortalReferenceRemark() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, remark }: { id: string; remark: string | null }) =>
+      unwrap(api.PATCH("/vendor-portal/submissions/{id}/reference-remark", { params: { path: { id } }, body: { remark } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: LINEUPS }),
+  });
+}

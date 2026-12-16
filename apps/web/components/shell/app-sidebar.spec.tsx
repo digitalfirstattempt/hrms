@@ -128,12 +128,20 @@ describe("AppSidebar children", () => {
   it("marks only Interviews on /interviews and only the line-up sheet on ?when=LINEUP", () => {
     show("RECRUITER", "/interviews");
     expect(isActive("Interviews")).toBe(true);
-    expect(isActive("Line-up sheet")).toBe(false);
+    expect(isActive("Day sheet")).toBe(false);
     cleanup();
     show("RECRUITER", "/interviews", "when=LINEUP");
-    expect(isActive("Line-up sheet")).toBe(true);
+    expect(isActive("Day sheet")).toBe(true);
     expect(isActive("Interviews")).toBe(false);
-    expect(link("Line-up sheet").getAttribute("href")).toBe("/interviews?when=LINEUP");
+    expect(link("Day sheet").getAttribute("href")).toBe("/interviews?when=LINEUP");
+  });
+
+  it("links the Lineups page under the Lineups module and marks it on /lineups (T-2471)", () => {
+    show("RECRUITER", "/lineups");
+    const links = screen.getAllByRole("link", { name: "Lineups" });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(expect.arrayContaining(["/interviews", "/lineups"]));
+    expect(isActive("Day sheet")).toBe(false);
+    expect(isActive("Interviews")).toBe(false);
   });
 
   it("does not mark the module itself while a child is marked", () => {

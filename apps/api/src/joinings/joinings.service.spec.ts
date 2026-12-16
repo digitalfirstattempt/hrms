@@ -31,7 +31,9 @@ import {
   DROP_DATE_NOT_DROPPED,
   STATUS_DAY_IN_FUTURE,
   AMOUNTS_FEE_SELECT,
+  FEE_TOTAL_BATCH,
   IN_FORCE_INVOICE_LINE,
+  joiningFeeTotal,
   payoutIncentiveScope,
   payoutVendorScope,
   dateFilter,
@@ -3181,5 +3183,174 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       id: { in: [JOINING] },
     });
     expect(res.amounts).toMatchObject({ clientFeePaise: 5_000_000 });
+  });
+});
+
+describe('joiningFeeTotal (T-2471: the Lineups fee total over the filter)', () => {
+  const WHERE = { submission: { ownerId: 'deepa' } };
+  /** A joining priced from its client's flat fee, no JD fee and no snapshot. */
+  const feeRow = (
+    id: string,
+    clientId = 'cl-1',
+    feePaise: number | null = 100,
+  ) => ({
+    id,
+    annualCtcPaise: null,
+    monthlyTakeHomePaise: null,
+    rateSnapshotAt: null,
+    rateFeePaise: null,
+    rateFeePercentBp: null,
+    rateReplacementDays: null,
+    rateFeeCtcBasis: null,
+    rateMonthlyTakeHomePaise: null,
+    rateFeeSlabs: null,
+    ratePaymentTermsDays: null,
+    submission: {
+      requirement: {
+        approvalStatus: 'APPROVED',
+        commercialStatus: 'APPROVED',
+        feePaise: null,
+        feePercentBp: null,
+        replacementDays: 90,
+        feeCtcBasis: null,
+        feeSlabs: null,
+        paymentTermsDays: null,
+        client: {
+          id: clientId,
+          feePaise,
+          serviceType: 'RECRUITMENT',
+          sourcingFeePaise: null,
+          sourcingFeeBasisPoints: null,
+          sourcingFeeCtcBasis: null,
+          feeCtcBasis: null,
+          creditDays: 30,
+        },
+      },
+    },
+  });
+  const ids = (n: number) =>
+    Array.from({ length: n }, (_, i) => `j-${String(i).padStart(4, '0')}`);
+  const total = (
+    prisma: ReturnType<typeof mock>['prisma'],
+    f: ReturnType<typeof revisions>,
+    role: Role = 'BOSS',
+  ) =>
+    joiningFeeTotal(
+      prisma as unknown as PrismaService,
+      f as unknown as FeeRevisionsService,
+      caller(role),
+      WHERE,
+    );
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'a %s gets null and nothing is read',
+    async (role) => {
+      const { prisma } = mock();
+      const f = revisions();
+      expect(await total(prisma, f, role)).toBeNull();
+      expect(prisma.joining.findMany).not.toHaveBeenCalled();
+      expect(f.applyInForce).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'a %s gets 0 for a filter with no joining, after one read and no terms read',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([]);
+      const f = revisions();
+      expect(await total(prisma, f, role)).toBe(0);
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+      expect(f.applyInForce).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reads the filter in id order, one bounded batch, and adds each fee; an unpriced one adds nothing', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([
+      feeRow('j-1', 'cl-1', 5_000_000),
+      feeRow('j-2', 'cl-2', null),
+      feeRow('j-3', 'cl-1', 5_000_000),
+    ]);
+    const f = revisions();
+    expect(await total(prisma, f)).toBe(10_000_000);
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.joining.findMany).toHaveBeenCalledWith({
+      where: WHERE,
+      select: AMOUNTS_FEE_SELECT,
+      orderBy: { id: 'asc' },
+      take: FEE_TOTAL_BATCH,
+    });
+    // Each client once, in first-seen order.
+    expect(f.applyInForce).toHaveBeenCalledTimes(1);
+    expect(f.applyInForce.mock.calls[0]?.[0]).toEqual([
+      { id: 'cl-1', feePaise: 5_000_000 },
+      { id: 'cl-2', feePaise: null },
+    ]);
+  });
+
+  it('pages past a full batch after the last id and reads each client terms once for the whole total', async () => {
+    const { prisma } = mock();
+    const first = ids(FEE_TOTAL_BATCH).map((id) => feeRow(id, 'cl-1', 100));
+    prisma.joining.findMany
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce([
+        feeRow('j-9999', 'cl-1', 100),
+        feeRow('k-1', 'cl-2', 7),
+      ]);
+    const f = revisions();
+    expect(await total(prisma, f)).toBe((FEE_TOTAL_BATCH + 1) * 100 + 7);
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.joining.findMany.mock.calls[1]?.[0]).toEqual({
+      where: { AND: [WHERE, { id: { gt: first[first.length - 1].id } }] },
+      select: AMOUNTS_FEE_SELECT,
+      orderBy: { id: 'asc' },
+      take: FEE_TOTAL_BATCH,
+    });
+    expect(f.applyInForce).toHaveBeenCalledTimes(2);
+    expect(f.applyInForce.mock.calls[1]?.[0]).toEqual([
+      { id: 'cl-2', feePaise: 7 },
+    ]);
+  });
+
+  it('stops after a full batch when the next read is empty', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany
+      .mockResolvedValueOnce(ids(FEE_TOTAL_BATCH).map((id) => feeRow(id)))
+      .mockResolvedValueOnce([]);
+    expect(await total(prisma, revisions())).toBe(FEE_TOTAL_BATCH * 100);
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('prices on the fee in force that applyInForce sets, also for the client in later batches', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany
+      .mockResolvedValueOnce(
+        ids(FEE_TOTAL_BATCH).map((id) => feeRow(id, 'cl-1', 100)),
+      )
+      .mockResolvedValueOnce([feeRow('z-1', 'cl-1', 100)]);
+    const f = revisions();
+    f.applyInForce.mockImplementation(
+      async (clients: { id: string; feePaise: number | null }[]) => {
+        for (const c of clients) c.feePaise = 300;
+        return new Map();
+      },
+    );
+    expect(await total(prisma, f)).toBe((FEE_TOTAL_BATCH + 1) * 300);
+    expect(f.applyInForce).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the client terms on the India day, not the UTC day', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T20:00:00.000Z'));
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([feeRow('j-1')]);
+    const f = revisions();
+    await total(prisma, f);
+    expect(f.applyInForce.mock.calls[0]?.[1]).toBe('2027-01-01');
   });
 });
