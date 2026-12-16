@@ -18135,6 +18135,22 @@
                 "STAFF"
               ]
             }
+          },
+          {
+            "name": "callStatus",
+            "required": false,
+            "in": "query",
+            "description": "Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_CONNECTED",
+                "CONTACTED",
+                "INTERESTED",
+                "NOT_INTERESTED",
+                "none"
+              ]
+            }
           }
         ],
         "responses": {
@@ -18332,6 +18348,119 @@
           },
           "404": {
             "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/call-log": {
+      "get": {
+        "operationId": "SubmissionsController_callLog",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionCallChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a partner application, or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/call-status": {
+      "put": {
+        "operationId": "SubmissionsController_setCallStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPartnerCallStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one of the call statuses."
+          },
+          "403": {
+            "description": "Not its recruiter, not on its job and not the Owner or a Manager."
+          },
+          "404": {
+            "description": "Not a partner application, or outside your scope."
           }
         },
         "tags": [
@@ -69485,6 +69614,47 @@
             "items": {
               "$ref": "#/components/schemas/ClientCustomFieldResponse"
             }
+          },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "callStatusAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "callStatusBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "pickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "pickedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canLogCall": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -69504,7 +69674,13 @@
           "joiningConfirmer",
           "confirmsJoined",
           "clientFieldAnswers",
-          "clientFields"
+          "clientFields",
+          "callStatus",
+          "callStatusAt",
+          "callStatusBy",
+          "pickedBy",
+          "pickedAt",
+          "canLogCall"
         ]
       },
       "SubmissionPage": {
@@ -69800,6 +69976,101 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "SubmissionCallChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "SubmissionCallChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionCallChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SetPartnerCallStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "StageChangeResponse": {

@@ -7,12 +7,14 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
@@ -31,12 +33,14 @@ import { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
+import { SetPartnerCallStatusDto } from './dto/set-partner-call-status.dto.js';
 import {
   JoiningEmailPage,
   StageChangePage,
   EarlierAttemptPage,
   StageChangeResponse,
   StageRemarkEditPage,
+  SubmissionCallChangePage,
   SubmissionPage,
   SubmissionResponse,
 } from './dto/submission.response.js';
@@ -101,6 +105,39 @@ export class SubmissionsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<SubmissionResponse> {
     return this.submissions.findOne(user, id);
+  }
+
+  /** The calls logged on a partner application, newest first (T-2474). Partner applications tab scope. */
+  @Get(':id/call-log')
+  @ApiOkResponse({ type: SubmissionCallChangePage })
+  @ApiNotFoundResponse({
+    description: 'Not a partner application, or outside your scope.',
+  })
+  callLog(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<SubmissionCallChangePage> {
+    return this.submissions.callLog(user, id, query);
+  }
+
+  /** Logs a call on a partner application (T-2474, D-22474); the same status again changes nothing. */
+  @Put(':id/call-status')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({ description: 'Not one of the call statuses.' })
+  @ApiForbiddenResponse({
+    description:
+      'Not its recruiter, not on its job and not the Owner or a Manager.',
+  })
+  @ApiNotFoundResponse({
+    description: 'Not a partner application, or outside your scope.',
+  })
+  setCallStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetPartnerCallStatusDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setCallStatus(user, id, body);
   }
 
   @Get(':id/stage-changes')

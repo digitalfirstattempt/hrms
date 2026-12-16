@@ -26,6 +26,9 @@ function tx(
     candidateConsentEvent: {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    submissionCallChange: {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     jobApplication: {
       findMany: vi.fn().mockResolvedValue(over.forms ?? []),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -144,6 +147,15 @@ describe('eraseCandidate', () => {
     });
     expect(t.candidateConsentEvent.updateMany).toHaveBeenCalledWith({
       where: { candidateId: CANDIDATE, note: { not: null } },
+      data: { note: null },
+    });
+  });
+
+  it("blanks the call notes on the candidate's partner applications (T-2474)", async () => {
+    const t = before();
+    await eraseCandidate(asTx(t), CANDIDATE, ME);
+    expect(t.submissionCallChange.updateMany).toHaveBeenCalledWith({
+      where: { submission: { candidateId: CANDIDATE }, note: { not: null } },
       data: { note: null },
     });
   });

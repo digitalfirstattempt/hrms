@@ -9,6 +9,8 @@ import {
   CANDIDATE_FIELDS_MAX,
   CUSTOM_STAGE_BASE,
   CLIENT_CUSTOM_FIELDS_MAX,
+  APPLICATION_CALL_STATUS_NONE,
+  isApplicationCallStatus,
   missingSubmissionFields,
   missingSubmissionFieldSentence,
   needsApprovalMessage,
@@ -106,6 +108,16 @@ import type { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js'
 import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import type { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
+import type { SetPartnerCallStatusDto } from './dto/set-partner-call-status.dto.js';
+import {
+  NO_CALL_EXTRAS,
+  PARTNER_CALL_FORBIDDEN,
+  partnerCallLog,
+  partnerCallPeople,
+  partnerCallRights,
+  setPartnerCallStatus,
+  type PartnerCallExtras,
+} from './partner-call-status.js';
 import {
   latestPostInterviewNotes,
   setPostInterviewStatus,
@@ -121,6 +133,7 @@ import type {
   EarlierAttemptPage,
   StageChangeResponse,
   StageRemarkEditPage,
+  SubmissionCallChangePage,
   SubmissionPage,
   SubmissionResponse,
 } from './dto/submission.response.js';
@@ -214,6 +227,11 @@ const SUBMISSION_SELECT = {
   customStage: CUSTOM_STAGE_REF,
   createdAt: true,
   owner: PERSON,
+  // A partner application's call status and when it was picked (T-2474, D-22474). Who set it and who picked it are
+  // read apart (`partnerCallPeople`): two more user relations here ran the API typecheck out of heap.
+  callStatus: true,
+  callStatusAt: true,
+  pickedAt: true,
   rejectionReason: { select: { id: true, label: true } },
   clientFieldAnswers: true,
   stageChanges: {
@@ -242,6 +260,7 @@ function toResponse(
   caller: Caller,
   row: SubmissionRow,
   postInterviewNote: string | null,
+  call: PartnerCallExtras = NO_CALL_EXTRAS,
 ): SubmissionResponse {
   const {
     stageChanges,
@@ -249,6 +268,9 @@ function toResponse(
     createdAt,
     requirement,
     clientFieldAnswers,
+    callStatus,
+    callStatusAt,
+    pickedAt,
     ...fields
   } = row;
   const { client } = requirement;
@@ -273,6 +295,16 @@ function toResponse(
     pendingRequest: pending
       ? { ...pending, createdAt: pending.createdAt.toISOString() }
       : null,
+    // The CHECK keeps the column to the four call statuses; the guard only narrows the enum type.
+    callStatus:
+      callStatus != null && isApplicationCallStatus(callStatus)
+        ? callStatus
+        : null,
+    callStatusAt: callStatusAt ? callStatusAt.toISOString() : null,
+    callStatusBy: call.people?.callStatusBy ?? null,
+    pickedBy: call.people?.pickedBy ?? null,
+    pickedAt: pickedAt ? pickedAt.toISOString() : null,
+    canLogCall: call.canLogCall,
   };
 }
 
@@ -377,6 +409,15 @@ export class SubmissionsService {
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
     if (query.origin) filters.push(originFilter(query.origin));
+    // The call status belongs to partner applications only (T-2474).
+    if (query.origin === 'VENDOR' && query.callStatus) {
+      filters.push({
+        callStatus:
+          query.callStatus === APPLICATION_CALL_STATUS_NONE
+            ? null
+            : query.callStatus,
+      });
+    }
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
@@ -388,11 +429,8 @@ export class SubmissionsService {
       }),
       this.prisma.submission.count({ where }),
     ]);
-    const postNotes = await latestPostInterviewNotes(this.prisma, rows);
     return {
-      items: rows.map((row) =>
-        toResponse(caller, row, postNotes.get(row.id) ?? null),
-      ),
+      items: await this.respond(caller, rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -401,8 +439,80 @@ export class SubmissionsService {
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
     const row = await this.visible(caller, id);
-    const postNotes = await latestPostInterviewNotes(this.prisma, [row]);
-    return toResponse(caller, row, postNotes.get(row.id) ?? null);
+    const [response] = await this.respond(caller, [row]);
+    if (!response) throw new NotFoundException(NO_SUBMISSION);
+    return response;
+  }
+
+  /** Rows read in scope as responses: the latest post-interview note and whether the caller may log a call (T-2474). */
+  private async respond(
+    caller: Caller,
+    rows: SubmissionRow[],
+  ): Promise<SubmissionResponse[]> {
+    const [postNotes, callRights, callPeople] = await Promise.all([
+      latestPostInterviewNotes(this.prisma, rows),
+      partnerCallRights(this.prisma, caller, rows),
+      partnerCallPeople(this.prisma, rows),
+    ]);
+    return rows.map((row) =>
+      toResponse(caller, row, postNotes.get(row.id) ?? null, {
+        canLogCall: callRights.has(row.id),
+        people: callPeople.get(row.id),
+      }),
+    );
+  }
+
+  /**
+   * Logs a call on a partner application (T-2474, D-22474, D-22472 pattern). The row is looked up in the partner tab's
+   * scope (`partnerSubmissionScope` and vendor origin, 404 outside it, a staff submission included); then only its owner,
+   * a person on its requirement, the Owner or a Manager may log (403). The same status again changes nothing.
+   */
+  async setCallStatus(
+    caller: Caller,
+    id: string,
+    dto: SetPartnerCallStatusDto,
+  ): Promise<SubmissionResponse> {
+    const row = await this.partnerRow(caller, id);
+    const rights = await partnerCallRights(this.prisma, caller, [row]);
+    if (!rights.has(id)) throw new ForbiddenException(PARTNER_CALL_FORBIDDEN);
+    await setPartnerCallStatus(this.prisma, {
+      submissionId: id,
+      to: dto.status,
+      changedById: caller.id,
+      note: dto.note ?? null,
+    });
+    const [response] = await this.respond(caller, [
+      await this.partnerRow(caller, id),
+    ]);
+    if (!response) throw new NotFoundException(NO_SUBMISSION);
+    return response;
+  }
+
+  /** The calls logged on a partner application in the partner tab's scope (T-2474), newest first. */
+  async callLog(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<SubmissionCallChangePage> {
+    await this.partnerRow(caller, id);
+    return partnerCallLog(this.prisma, id, query);
+  }
+
+  /** A live vendor-sent submission in the caller's `partnerSubmissionScope` (T-2474), else 404. */
+  private async partnerRow(caller: Caller, id: string): Promise<SubmissionRow> {
+    const row = await this.prisma.submission.findFirst({
+      where: {
+        AND: [
+          { id },
+          partnerSubmissionScope(caller),
+          originFilter('VENDOR'),
+          LIVE_SUBMISSION,
+        ],
+      },
+      select: SUBMISSION_SELECT,
+    });
+    if (!row) throw new NotFoundException(NO_SUBMISSION);
+    return row;
   }
 
   /**

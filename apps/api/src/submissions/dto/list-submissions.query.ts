@@ -1,4 +1,6 @@
 import {
+  APPLICATION_CALL_STATUS_FILTERS,
+  type ApplicationCallStatusFilter,
   CUSTOM_STAGE_BASE,
   POST_INTERVIEW_STATUSES,
   STAGES,
@@ -17,6 +19,8 @@ import { PaginationQuery } from '../../common/pagination.query.js';
  * `q` matches the candidate's name, the requirement's title or the client's name (any case).
  * `stage` gives one board column (`customStageId` one of its columns, `none` the base one, T-2456); `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038), `clientId` one client's and `requirementId` one job's (T-2465).
  * `origin` keeps vendor-sent (`VENDOR`: the candidate has a vendor) or staff (`STAFF`) submissions (T-2339, D-22339).
+ * `callStatus` keeps partner applications with that latest call status, `none` the ones nobody has called (T-2474); it
+ * applies only with `origin=VENDOR`.
  * Most recently changed first.
  */
 export class ListSubmissionsQuery extends PaginationQuery {
@@ -69,4 +73,16 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(SUBMISSION_ORIGINS, { message: 'Choose a valid source.' })
   origin?: SubmissionOrigin;
+
+  /** The latest call status of a partner application (T-2474, D-22474); only read with `origin=VENDOR`. */
+  @ApiPropertyOptional({
+    enum: APPLICATION_CALL_STATUS_FILTERS,
+    description:
+      'Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`.',
+  })
+  @IsOptional()
+  @IsIn(APPLICATION_CALL_STATUS_FILTERS, {
+    message: 'Choose a call status to filter by.',
+  })
+  callStatus?: ApplicationCallStatusFilter;
 }

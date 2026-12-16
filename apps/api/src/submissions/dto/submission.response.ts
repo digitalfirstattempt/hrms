@@ -1,4 +1,6 @@
 import {
+  APPLICATION_CALL_STATUSES,
+  type ApplicationCallStatus,
   CLIENT_CUSTOM_FIELD_TYPES,
   type ClientCustomFieldType,
   POST_INTERVIEW_STATUSES,
@@ -189,6 +191,65 @@ export class SubmissionResponse {
    */
   @ApiProperty({ type: [ClientCustomFieldResponse] })
   clientFields: ClientCustomFieldResponse[];
+
+  /** Latest call status of a partner application (T-2474, D-22474); null until someone logs a call. */
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  callStatus: ApplicationCallStatus | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  callStatusAt: string | null;
+
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  callStatusBy: SubmissionPerson | null;
+
+  /** Who picked the partner application: whoever logged its first call (T-2474); null while nobody has. */
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  pickedBy: SubmissionPerson | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  pickedAt: string | null;
+
+  /**
+   * The caller may log a call on it (T-2474, D-22475 line 4): a partner application whose owner or requirement assignee
+   * the caller is, or any in-scope one for the Owner or a Manager. Always false on a staff submission.
+   */
+  @ApiProperty()
+  canLogCall: boolean;
+}
+
+/** One call logged on a partner application (T-2474, D-22474): who, when, from, to and the note. */
+export class SubmissionCallChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  fromStatus: ApplicationCallStatus | null;
+
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES })
+  toStatus: ApplicationCallStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: SubmissionPerson })
+  changedBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class SubmissionCallChangePage implements Page<SubmissionCallChangeResponse> {
+  @ApiProperty({ type: [SubmissionCallChangeResponse] })
+  items: SubmissionCallChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }
 
 export class SubmissionPage implements Page<SubmissionResponse> {

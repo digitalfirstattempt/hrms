@@ -100,3 +100,31 @@ describe('ListSubmissionsQuery client and requirement (T-2465)', () => {
     },
   );
 });
+
+describe('ListSubmissionsQuery callStatus (T-2474)', () => {
+  it('leaves the call status out by default', async () => {
+    const { dto, errors } = await check({ origin: 'VENDOR' });
+    expect(errors).toEqual([]);
+    expect(dto.callStatus).toBeUndefined();
+  });
+
+  it.each([
+    'NOT_CONNECTED',
+    'CONTACTED',
+    'INTERESTED',
+    'NOT_INTERESTED',
+    'none',
+  ])('accepts callStatus %s', async (callStatus) => {
+    const { dto, errors } = await check({ origin: 'VENDOR', callStatus });
+    expect(errors).toEqual([]);
+    expect(dto.callStatus).toBe(callStatus);
+  });
+
+  it.each(['WRONG_NUMBER', 'NONE', '', 'contacted'])(
+    'refuses callStatus %j with one sentence',
+    async (callStatus) => {
+      const { messages } = await check({ callStatus });
+      expect(messages).toEqual(['Choose a call status to filter by.']);
+    },
+  );
+});

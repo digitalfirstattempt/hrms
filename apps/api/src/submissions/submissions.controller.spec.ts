@@ -70,3 +70,50 @@ describe('SubmissionsController client tracker and client answers (T-2465)', () 
     expect(service.updateClientAnswers).toHaveBeenCalledWith(user, ID, body);
   });
 });
+
+describe('SubmissionsController partner call status (T-2474)', () => {
+  const ALLOWED: Role[] = ['BOSS', 'MANAGER', 'TL', 'RECRUITER'];
+
+  it.each(['setCallStatus', 'callLog'])(
+    '%s is open to the recruiting roles only (Accounts gets 403)',
+    (name) => {
+      expect(rolesOf(name)).toEqual(ALLOWED);
+      expect(rolesOf(name)).not.toContain('ACCOUNTS');
+    },
+  );
+
+  it('wires PUT :id/call-status and GET :id/call-log', () => {
+    expect(Reflect.getMetadata('path', handler('setCallStatus'))).toBe(
+      ':id/call-status',
+    );
+    // RequestMethod.PUT = 2, RequestMethod.GET = 0.
+    expect(Reflect.getMetadata('method', handler('setCallStatus'))).toBe(2);
+    expect(Reflect.getMetadata('path', handler('callLog'))).toBe(
+      ':id/call-log',
+    );
+    expect(Reflect.getMetadata('method', handler('callLog'))).toBe(0);
+  });
+
+  it('passes the caller, the id, the body and the page to the service', async () => {
+    const service = {
+      setCallStatus: vi.fn().mockResolvedValue({ id: ID }),
+      callLog: vi.fn().mockResolvedValue({ items: [] }),
+    };
+    const ctrl = new SubmissionsController(
+      service as unknown as SubmissionsService,
+      {} as WebhookDeliveryService,
+      {} as JoiningConfirmationService,
+      {} as SelectedConfirmationService,
+    );
+    await ctrl.setCallStatus(user, ID, { status: 'CONTACTED', note: 'ok' });
+    expect(service.setCallStatus).toHaveBeenCalledWith(user, ID, {
+      status: 'CONTACTED',
+      note: 'ok',
+    });
+    await ctrl.callLog(user, ID, { page: 2, pageSize: 10 });
+    expect(service.callLog).toHaveBeenCalledWith(user, ID, {
+      page: 2,
+      pageSize: 10,
+    });
+  });
+});
