@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
 const mocks = vi.hoisted(() => ({
   submission: undefined as unknown,
   useSubmission: vi.fn(),
-  schedule: { mutate: vi.fn(), isPending: false, isError: false, error: null },
+  schedule: { mutate: vi.fn(), isPending: false, isError: false, error: null as unknown },
   update: { mutate: vi.fn(), isPending: false, isError: false, error: null },
   answers: { mutate: vi.fn(), isPending: false, isError: false, error: null },
 }));
@@ -57,6 +58,8 @@ describe("InterviewSheet client form prompt (T-2465)", () => {
     vi.clearAllMocks();
     mocks.submission = sub();
     mocks.useSubmission.mockImplementation(() => ({ data: mocks.submission }));
+    mocks.schedule.error = null;
+    mocks.schedule.isError = false;
   });
   afterEach(cleanup);
 
@@ -66,7 +69,7 @@ describe("InterviewSheet client form prompt (T-2465)", () => {
     expect(prompt()).toBeNull();
   });
 
-  it("names the missing required fields once a candidate is picked, and still schedules", () => {
+  it("names the missing required fields once a candidate is picked, and sends the booking for the API to decide", () => {
     mocks.submission = sub({ clientFieldAnswers: [answer("f1", "Qualification", "B.Com")] });
     openNew();
     pick();
@@ -90,6 +93,38 @@ describe("InterviewSheet client form prompt (T-2465)", () => {
     expect(mocks.answers.mutate).toHaveBeenCalledTimes(1);
     expect(mocks.answers.mutate.mock.calls[0][0]).toMatchObject({ id: "s1" });
     expect(mocks.schedule.mutate).not.toHaveBeenCalled();
+  });
+
+  it("shows the API sentence and the client form prompt when the booking is refused for missing answers (T-2479)", () => {
+    const sentence = 'This client needs "DOB" before an interview can be booked. Fill in the client form.';
+    mocks.schedule.error = new ApiError(409, [sentence], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW");
+    mocks.schedule.isError = true;
+    mocks.submission = sub({ clientFieldAnswers: [answer("f1", "Qualification", "B.Com")] });
+    openNew();
+    pick();
+    expect(screen.getByText(sentence)).toBeTruthy();
+    expect(screen.getByText(/The client form is missing DOB\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fill client form" }));
+    expect(screen.getByRole("heading", { name: "Fill client form" })).toBeTruthy();
+  });
+
+  it("keeps the prompt after a refusal even when the loaded answers look complete", () => {
+    mocks.schedule.error = new ApiError(409, ["This client needs more."], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW");
+    mocks.schedule.isError = true;
+    mocks.submission = sub({ clientFieldAnswers: [answer("f1", "Qualification", "B.Com"), answer("f3", "DOB", "2000-01-01")] });
+    openNew();
+    pick();
+    expect(screen.getByText(/The client form has required questions with no answer\./)).toBeTruthy();
+  });
+
+  it("shows no prompt for another refusal when the answers are complete", () => {
+    mocks.schedule.error = new ApiError(409, ["Round 1 already exists."]);
+    mocks.schedule.isError = true;
+    mocks.submission = sub({ clientFieldAnswers: [answer("f1", "Qualification", "B.Com"), answer("f3", "DOB", "2000-01-01")] });
+    openNew();
+    pick();
+    expect(prompt()).toBeNull();
+    expect(screen.queryByText(/required questions with no answer/)).toBeNull();
   });
 
   it("does not prompt when every required field is answered", () => {

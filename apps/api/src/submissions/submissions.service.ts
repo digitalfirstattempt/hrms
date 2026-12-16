@@ -10,14 +10,18 @@ import {
   CUSTOM_STAGE_BASE,
   CLIENT_CUSTOM_FIELDS_MAX,
   APPLICATION_CALL_STATUS_NONE,
+  clientFieldAnswerProblems,
   isApplicationCallStatus,
   missingSubmissionFields,
   missingSubmissionFieldSentence,
   needsApprovalMessage,
   needsStageApproval,
+  POST_INTERVIEW_NEEDS_APPROVAL,
+  POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
   POST_INTERVIEW_STATUS_LABEL,
   STAGE_LABEL,
   canSeeLineupMoney,
+  canSetPostInterviewStatus,
   SUBMISSION_STATUS_LABEL,
   type Stage,
   type SubmissionOrigin,
@@ -68,7 +72,11 @@ import {
   assertStatusFits,
   changeStage,
 } from './change-stage.js';
-import { interviewTime, scheduleRound } from '../interviews/schedule-round.js';
+import {
+  clientFormRequired,
+  interviewTime,
+  scheduleRound,
+} from '../interviews/schedule-round.js';
 import {
   CUSTOM_STAGE_GONE,
   CUSTOM_STAGE_OTHER_STAGE,
@@ -1086,6 +1094,7 @@ export class SubmissionsService {
           dto.requirementId,
           submission.id,
           dto.clientFieldAnswers ?? {},
+          Boolean(interviewAt),
         );
         submission = { ...submission, clientFieldAnswers: answers ?? [] };
       }
@@ -1114,16 +1123,23 @@ export class SubmissionsService {
   /**
    * Checks the answers to the requirement's client's live submission fields and stores them on the new submission with
    * a label snapshot (T-2457, D-22457). 400 `CLIENT_FIELDS_MISSING` / `CLIENT_FIELDS_INVALID` roll the whole put-forward
-   * back. A client with no live fields stores nothing.
+   * back. With round 1 booked in the same request (`booking`), a missing required answer is the booking's 409
+   * `CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW` with `fieldIds` instead (T-2479, D-22479), the same refusal as POST /interviews.
+   * A client with no live fields stores nothing.
    */
   private async recordClientFieldAnswers(
     tx: Prisma.TransactionClient,
     requirementId: string,
     submissionId: string,
     answers: Record<string, string>,
+    booking: boolean,
   ): Promise<ClientFieldAnswerSnapshot[] | null> {
     const fields = await this.clientFields(tx, requirementId);
     if (fields.length === 0) return null;
+    if (booking) {
+      const { missing } = clientFieldAnswerProblems(fields, answers);
+      if (missing.length > 0) throw clientFormRequired(fields, missing);
+    }
     const stored = clientFieldAnswerSnapshots(fields, answers);
     if (stored) {
       await tx.submission.update({
@@ -1472,7 +1488,9 @@ export class SubmissionsService {
   /**
    * Sets the post-interview outcome by hand (T-2469, D-22469): HR select, Shortlisted, Shared with client, or any
    * other outcome as a correction. Held to `submissionWriteScope` (404 outside it); the same outcome again is a 400.
-   * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note.
+   * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note. Selected and
+   * Rejected need a role that moves to Selected without approval: a Recruiter gets 403 `POST_INTERVIEW_NEEDS_APPROVAL`
+   * (T-2479, D-22479).
    */
   async setPostInterview(
     caller: Caller,
@@ -1480,6 +1498,15 @@ export class SubmissionsService {
     dto: SetPostInterviewStatusDto,
   ): Promise<SubmissionResponse> {
     const current = await this.visible(caller, id, true);
+    // Selected and Rejected stand for the stage move, which a Recruiter asks for (T-2479, D-22479).
+    if (!canSetPostInterviewStatus(caller.role, dto.status)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+        error: 'Forbidden',
+        code: POST_INTERVIEW_NEEDS_APPROVAL,
+      });
+    }
     if (current.postInterviewStatus === dto.status) {
       throw new BadRequestException(
         `This candidate is already at ${POST_INTERVIEW_STATUS_LABEL[dto.status]}.`,

@@ -46,7 +46,10 @@ import {
   NOT_OUTCOME_DECIDER,
   notJoiningConfirmer,
 } from './submission-messages.js';
-import { scheduleRound } from '../interviews/schedule-round.js';
+import {
+  clientFormRequired,
+  scheduleRound,
+} from '../interviews/schedule-round.js';
 import { CUSTOM_STAGE_GONE, CUSTOM_STAGE_OTHER_STAGE } from './stage-move.js';
 import { CUSTOM_STAGE_NOT_FOUND } from '../pipeline-config/custom-stages.service.js';
 import { CLIENT_CUSTOM_FIELD_SELECT } from '../clients/client-custom-field-select.js';
@@ -1320,6 +1323,91 @@ describe('SubmissionsService', () => {
     });
 
     const ask = { requireInterested: true, askClientFields: true };
+
+    it('stores the answers before booking round 1 in the same transaction, so the client form gate reads them (T-2479)', async () => {
+      withFields(fields);
+      vi.mocked(scheduleRound).mockClear();
+      await screened
+        .createScreened(
+          as('RECRUITER'),
+          {
+            ...body,
+            interviewAt: '2026-12-20',
+            clientFieldAnswers: { [F_CHOICE]: 'Day', [F_TEXT]: 'Yes' },
+          },
+          ask,
+        )
+        .catch(() => undefined);
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(scheduleRound).toHaveBeenCalledWith(
+        prisma,
+        expect.objectContaining({ submissionId: SUBMISSION }),
+      );
+      expect(update.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(scheduleRound).mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('refuses round 1 with 409 CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW and the missing field ids, booking nothing (T-2479)', async () => {
+      withFields(fields);
+      vi.mocked(scheduleRound).mockClear();
+      const err = await screened
+        .createScreened(
+          as('RECRUITER'),
+          {
+            ...body,
+            interviewAt: '2026-12-20',
+            clientFieldAnswers: { [F_TEXT]: ' ', [F_NUM]: 'ten' },
+          },
+          ask,
+        )
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ConflictException);
+      expect((err as ConflictException).getStatus()).toBe(409);
+      expect((err as ConflictException).getResponse()).toMatchObject({
+        statusCode: 409,
+        code: 'CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW',
+        fieldIds: [F_TEXT, F_CHOICE],
+      });
+      expect(update).not.toHaveBeenCalled();
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('with round 1 and every required answer, a bad optional answer is still 400 CLIENT_FIELDS_INVALID', async () => {
+      withFields(fields);
+      vi.mocked(scheduleRound).mockClear();
+      const err = await screened
+        .createScreened(
+          as('TL'),
+          {
+            ...body,
+            interviewAt: '2026-12-20',
+            clientFieldAnswers: {
+              [F_TEXT]: 'Yes',
+              [F_CHOICE]: 'Day',
+              [F_NUM]: 'ten',
+            },
+          },
+          ask,
+        )
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        code: 'CLIENT_FIELDS_INVALID',
+        fieldIds: [F_NUM],
+      });
+      expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('with round 1 and a client with no live fields books without asking', async () => {
+      withFields([]);
+      vi.mocked(scheduleRound).mockClear();
+      await screened
+        .createScreened(as('BOSS'), { ...body, interviewAt: '2026-12-20' }, ask)
+        .catch(() => undefined);
+      expect(update).not.toHaveBeenCalled();
+      expect(scheduleRound).toHaveBeenCalledTimes(1);
+    });
 
     it('stores the answers in form order with a label and type snapshot and answers with them', async () => {
       withFields(fields);
@@ -3160,6 +3248,29 @@ describe('SubmissionsService', () => {
           interviewAt: '2026-12-20T10:30:00+05:30',
         }),
       ).rejects.toBe(refusal);
+      expect(prisma.submission.findFirst).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the client form gate refuse Proceed for interview with its 409, so the stage change rolls back (T-2479)', async () => {
+      prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+      const refusal = clientFormRequired(
+        [{ id: 'f1', label: 'Shift' }],
+        ['f1'],
+      );
+      vi.mocked(scheduleRound).mockRejectedValueOnce(refusal);
+      const error = await service
+        .move(as('TL'), SUBMISSION, {
+          stage: 'INTERVIEW_SCHEDULED',
+          status: 'PROCEED_FOR_INTERVIEW',
+          interviewAt: '2026-12-20',
+        })
+        .catch((e: unknown) => e);
+      expect(error).toBe(refusal);
+      expect((error as ConflictException).getStatus()).toBe(409);
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        code: 'CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW',
+        fieldIds: ['f1'],
+      });
       expect(prisma.submission.findFirst).toHaveBeenCalledTimes(1);
     });
 

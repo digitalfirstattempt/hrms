@@ -19687,6 +19687,8 @@ export interface components {
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string|null} */
             toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
             requestedBy: components["schemas"]["PersonSummary"];
@@ -41233,7 +41235,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested. */
+            /** @description The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41808,6 +41810,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description POST_INTERVIEW_NEEDS_APPROVAL: Selected and Rejected by a role that needs stage approval (Recruiter). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not found or outside your scope. */
             404: {
                 headers: {
@@ -41861,7 +41870,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Someone else moved it meanwhile. */
+            /** @description Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46397,7 +46406,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description That round already exists. */
+            /** @description That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them). */
             409: {
                 headers: {
                     [name: string]: unknown;

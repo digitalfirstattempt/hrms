@@ -11,6 +11,9 @@ import {
   clientFieldAnswerProblems,
   clientFieldInvalidSentence,
   clientFieldMissingSentence,
+  clientFieldsRequiredForInterviewSentence,
+  CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
+  missingRequiredClientAnswers,
   type ClientCustomFieldRule,
 } from "./client-custom-fields.js";
 
@@ -136,5 +139,45 @@ describe("sentences", () => {
     expect(clientFieldInvalidSentence(fields, ["c"])).toBe('Choose one of the options for "Shift".');
     expect(clientFieldInvalidSentence(fields, ["t"])).toBe(`Keep "Notes" to ${CLIENT_CUSTOM_FIELD_ANSWER_MAX} characters.`);
     expect(clientFieldInvalidSentence(fields, [])).toBeNull();
+  });
+});
+
+describe("missingRequiredClientAnswers (T-2479, D-22479)", () => {
+  const stored = (fieldId: string, value: string) => ({ fieldId, value });
+
+  it("lists required fields with no stored answer, in field order", () => {
+    const fields = [field({ id: "b", required: true }), field({ id: "a", required: true })];
+    expect(missingRequiredClientAnswers(fields, [])).toEqual(["b", "a"]);
+  });
+
+  it("counts a blank stored answer as missing", () => {
+    expect(missingRequiredClientAnswers([field({ id: "a", required: true })], [stored("a", "   ")])).toEqual(["a"]);
+  });
+
+  it("is clean when every required field is answered", () => {
+    const fields = [field({ id: "a", required: true }), field({ id: "b" })];
+    expect(missingRequiredClientAnswers(fields, [stored("a", "Day")])).toEqual([]);
+  });
+
+  it("never counts optional fields", () => {
+    expect(missingRequiredClientAnswers([field({ id: "a" }), field({ id: "b" })], [])).toEqual([]);
+  });
+
+  it("ignores archived fields and answers to unknown ids", () => {
+    const fields = [{ ...field({ id: "a", required: true }), archivedAt: new Date() }, field({ id: "b", required: true })];
+    expect(missingRequiredClientAnswers(fields, [stored("x", "1")])).toEqual(["b"]);
+  });
+
+  it("is clean with no fields", () => {
+    expect(missingRequiredClientAnswers([], [])).toEqual([]);
+  });
+
+  it("names the first missing field in the booking sentence", () => {
+    const fields = [field({ id: "a", label: "Shift" }), field({ id: "b", label: "Notice" })];
+    expect(clientFieldsRequiredForInterviewSentence(fields, ["b", "a"])).toBe(
+      'This client needs "Notice" before an interview can be booked. Fill in the client form.',
+    );
+    expect(clientFieldsRequiredForInterviewSentence(fields, [])).toBeNull();
+    expect(CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW).toBe("CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW");
   });
 });

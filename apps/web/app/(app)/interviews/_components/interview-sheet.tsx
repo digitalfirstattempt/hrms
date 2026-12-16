@@ -33,6 +33,7 @@ import { NO_SHOW_HINT, noShowEffect } from "./no-show-hint";
 import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, RESULT_HINT, isOutcomeChange, newResultOf, reasonRequired as needsReason, resultAsksApproval, textDiffers } from "./interview-update";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 import { ClientAnswersDialog } from "@/app/(app)/candidates/pipeline/_components/client-answers-dialog";
+import { isClientFormRequired } from "@/app/(app)/candidates/pipeline/_components/interested-flow";
 import type { Submission } from "@/app/(app)/candidates/pipeline/_components/queries";
 import { ClientFormPrompt } from "./client-form-prompt";
 
@@ -61,7 +62,8 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const [submissionId, setSubmissionId] = useState("");
   const [status, setStatus] = useState<InterviewStatus>(interview?.status ?? "SCHEDULED");
   const [pickError, setPickError] = useState<string | null>(null);
-  // A new booking prompts to fill missing required client form answers without blocking it (T-2465).
+  // A new booking prompts to fill missing required client form answers (T-2465); the API refuses it until they are
+  // stored (409, T-2479), and the Form shows that sentence above the prompt.
   const [filling, setFilling] = useState<Submission | null>(null);
   // The date is required and the time is not (T-2157, FLOW-031): a day-only interview has an empty time field.
   const stored = interview ? isoToKolkataLocal(interview.scheduledAt) : null;
@@ -163,7 +165,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             />
           </Field>
         )}
-        {!interview && submissionId && <ClientFormPrompt submissionId={submissionId} onFill={setFilling} />}
+        {!interview && submissionId && <ClientFormPrompt submissionId={submissionId} onFill={setFilling} refused={isClientFormRequired(schedule.error)} />}
         <div className="grid grid-cols-2 gap-3">
           <Field id="scheduledAt" label="Date" required>
             <Input id="scheduledAt" name="scheduledAt" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />

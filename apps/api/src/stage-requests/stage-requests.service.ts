@@ -8,8 +8,10 @@ import {
 import {
   isOwner,
   isRecruiter,
+  POST_INTERVIEW_STATUS_LABEL,
   STAGE_LABEL,
   STAGE_REQUEST_STATUS_LABEL,
+  type PostInterviewStatus,
   type Stage,
   type StageRequestStatus,
 } from '@fa/shared';
@@ -40,6 +42,7 @@ import {
 } from '../submissions/change-stage.js';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
 import {
   JOINING_CONFIRMER_CLIENT,
   confirmsJoined,
@@ -99,6 +102,7 @@ const STAGE_REQUEST_SELECT = {
   fromStage: true,
   toStage: true,
   toStatus: true,
+  postInterviewStatus: true,
   rejectionReason: { select: { id: true, label: true } },
   status: true,
   createdAt: true,
@@ -187,6 +191,14 @@ export function approvedMoveNote(
   return note
     ? `Approved request from ${requester}: ${note}`
     : `Approved request from ${requester}`;
+}
+
+/** The outcome-log note when an approval sets the outcome a result asked for (T-2479): the request's own note. */
+export function approvedOutcomeNote(
+  to: PostInterviewStatus,
+  note: string | null,
+): string {
+  return `Approved: ${note ?? POST_INTERVIEW_STATUS_LABEL[to]}`;
 }
 
 function toResponse(caller: Caller, row: RequestRow): StageRequestResponse {
@@ -409,6 +421,19 @@ export class StageRequestsService {
             request.statusChanges[0]?.note ?? null,
           ),
         });
+        // The outcome an interview result asked for is set only now (T-2479, D-22479); a rejected or cancelled
+        // request leaves the submission's outcome as it was.
+        if (request.postInterviewStatus) {
+          await setPostInterviewStatus(tx, {
+            submissionId: request.submission.id,
+            to: request.postInterviewStatus,
+            changedById: caller.id,
+            note: approvedOutcomeNote(
+              request.postInterviewStatus,
+              request.statusChanges[0]?.note ?? null,
+            ),
+          });
+        }
       }
       await createNotifications(tx, [
         {

@@ -37,7 +37,7 @@ import { useClampPage } from "@/lib/pagination";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
-import { feeTotalText, lineupActions, lineupCells, lineupColumns, lineupLabels, outcomeBadges, type LineupPage, type LineupRow } from "./lineups";
+import { feeTotalText, lineupActions, lineupCells, lineupColumns, lineupLabels, outcomeBadges, outcomeChoices, type LineupPage, type LineupRow } from "./lineups";
 import { useLineups, useSetManagerRemark, useSetPostInterviewStatus, useSetReferenceRemark } from "./queries";
 
 const ALL_OUTCOMES = "all";
@@ -262,7 +262,10 @@ function OutcomeDialog({ row, onClose }: { row: LineupRow | null; onClose: () =>
 
 function OutcomeForm({ row, onDone }: { row: LineupRow; onDone: () => void }) {
   const set = useSetPostInterviewStatus();
-  const [status, setStatus] = useState<PostInterviewStatus>(row.postInterviewStatus ?? "HR_SELECT");
+  const me = useCurrentUser();
+  // A Recruiter does not get Selected or Rejected: they need the line's approval through a stage move (T-2479).
+  const { choices, initial } = outcomeChoices(me.role, row.postInterviewStatus);
+  const [status, setStatus] = useState<PostInterviewStatus>(initial);
   const [note, setNote] = useState("");
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -280,15 +283,18 @@ function OutcomeForm({ row, onDone }: { row: LineupRow; onDone: () => void }) {
     <Form onSubmit={onSubmit} error={set.error} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>Set outcome</DialogTitle>
-        <DialogDescription>Where {row.candidate.name} stands after the interview. The stage does not change.</DialogDescription>
+        <DialogDescription>
+          Where {row.candidate.name} stands after the interview. The stage does not change.
+          {choices.length < POST_INTERVIEW_STATUSES.length && " Selected and Rejected need your manager's approval: move the candidate's stage instead."}
+        </DialogDescription>
       </DialogHeader>
       <Field id="lineup-outcome" name="status" label="Outcome" required>
-        <Select value={status} onValueChange={(v) => setStatus(POST_INTERVIEW_STATUSES.find((s) => s === v) ?? status)}>
+        <Select value={status} onValueChange={(v) => setStatus(choices.find((s) => s === v) ?? status)}>
           <SelectTrigger id="lineup-outcome" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {POST_INTERVIEW_STATUSES.map((s) => (
+            {choices.map((s) => (
               <SelectItem key={s} value={s}>
                 {POST_INTERVIEW_STATUS_LABEL[s]}
               </SelectItem>

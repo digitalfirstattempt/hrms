@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { ROLES, STAGES, STAGE_LABEL, defaultStageRule, type PipelineStageRule, type Stage } from "@fa/shared";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
 const mocks = vi.hoisted(() => ({
@@ -179,7 +181,7 @@ describe("MoveDialog client form prompt (T-2465)", () => {
   });
   afterEach(cleanup);
 
-  it("names the required fields the stored answers lack when an interview is booked, and still moves", () => {
+  it("names the required fields the stored answers lack when an interview is booked, and sends the move for the API to decide", () => {
     open({
       submission: sub("INTERVIEW_SCHEDULED", { clientFields: fields, clientFieldAnswers: [answer("f1", "Qualification", "B.Com")] }),
       to: "INTERVIEW_SCHEDULED",
@@ -211,6 +213,28 @@ describe("MoveDialog client form prompt (T-2465)", () => {
     cleanup();
     open({ submission: sub("INTERVIEW_SCHEDULED", { clientFields: [], clientFieldAnswers: [] }), to: "INTERVIEW_SCHEDULED" });
     expect(screen.queryByText(/The client form is missing/)).toBeNull();
+  });
+
+  it("opens the client form when the API refuses the booking for missing answers, with the API sentence (T-2479)", () => {
+    open({
+      submission: sub("INTERVIEW_SCHEDULED", { clientFields: fields, clientFieldAnswers: [answer("f1", "Qualification", "B.Com")] }),
+      to: "INTERVIEW_SCHEDULED",
+    });
+    submit("Change status");
+    const sentence = 'This client needs "DOB" before an interview can be booked. Fill in the client form.';
+    const { onError } = mocks.move.mutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    act(() => onError(new ApiError(409, [sentence], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW")));
+    expect(toast.error).toHaveBeenCalledWith(sentence);
+    expect(screen.getByRole("heading", { name: "Fill client form" })).toBeTruthy();
+  });
+
+  it("only toasts any other refusal", () => {
+    open({ submission: sub("INTERVIEW_SCHEDULED", { clientFields: fields, clientFieldAnswers: [] }), to: "INTERVIEW_SCHEDULED" });
+    submit("Change status");
+    const { onError } = mocks.move.mutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    act(() => onError(new ApiError(409, ["Someone else moved it."])));
+    expect(toast.error).toHaveBeenCalledWith("Someone else moved it.");
+    expect(screen.queryByRole("heading", { name: "Fill client form" })).toBeNull();
   });
 
   it("does not prompt on a move that books no interview", () => {
