@@ -110,8 +110,13 @@ export class LineupRow {
   @ApiProperty({ type: String, nullable: true, description: 'YYYY-MM-DD' })
   lastWorkingDay: string | null;
 
+  /** The submission owner's remark by reference (staff). */
   @ApiProperty({ type: String, nullable: true })
   referenceRemark: string | null;
+
+  /** The candidate's vendor's own remark, written from the vendor portal (T-2480); null for a staff candidate. */
+  @ApiProperty({ type: String, nullable: true })
+  vendorRemark: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   managerRemark: string | null;
@@ -138,7 +143,10 @@ export class LineupRow {
   replacement?: boolean;
 }
 
-/** A page of Lineups. `clientFeeTotalPaise` (every row of the filter, not only this page) is sent to the Owner and Managers only. */
+/**
+ * A page of Lineups. `clientFeeTotalPaise` (every row of the filter, not only this page) and `clientFeeTotalCapped`
+ * are sent to the Owner and Managers only.
+ */
 export class LineupPage implements Page<LineupRow> {
   @ApiProperty({ type: [LineupRow] })
   items: LineupRow[];
@@ -152,6 +160,11 @@ export class LineupPage implements Page<LineupRow> {
   @ApiProperty()
   pageSize: number;
 
+  /** Left out when more than `FEE_TOTAL_CAP` joinings match the filter (then `clientFeeTotalCapped` is true). */
   @ApiPropertyOptional()
   clientFeeTotalPaise?: number;
+
+  /** True when the filter matches too many joinings to total (T-2480); sent to the Owner and Managers only. */
+  @ApiPropertyOptional()
+  clientFeeTotalCapped?: boolean;
 }

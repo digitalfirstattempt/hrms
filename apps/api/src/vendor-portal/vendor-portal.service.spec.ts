@@ -2602,7 +2602,7 @@ describe('VendorPortalService', () => {
       id: SUB,
       stage: 'JOINED',
       postInterviewStatus: 'SELECTED',
-      referenceRemark: 'Joined on time',
+      vendorRemark: 'Joined on time',
       managerRemark: 'Billed',
       candidate: {
         id: 'cand-1',
@@ -2669,8 +2669,14 @@ describe('VendorPortalService', () => {
         'employeeCode',
         'lastWorkingDay',
         'creditDays',
+        // The staff owner's remark by reference is internal (T-2480).
+        'referenceRemark',
       ])
         expect(selected).not.toContain(key);
+      expect(args.select).toMatchObject({
+        vendorRemark: true,
+        managerRemark: true,
+      });
     });
 
     it('gives the main login its own payout and payment days, and no client or fee field', async () => {
@@ -2708,12 +2714,18 @@ describe('VendorPortalService', () => {
         stageLabel: 'Joined',
         postInterviewStatus: 'SELECTED',
         joiningDate: '2026-12-01',
-        referenceRemark: 'Joined on time',
+        vendorRemark: 'Joined on time',
         managerRemark: 'Billed',
         payoutPaise: 1_000_000,
         paymentDays: 60,
       });
-      for (const key of ['clientFeePaise', 'billed', 'replacement', 'owner'])
+      for (const key of [
+        'clientFeePaise',
+        'billed',
+        'replacement',
+        'owner',
+        'referenceRemark',
+      ])
         expect(key in page.items[0]).toBe(false);
     });
 
@@ -2777,7 +2789,7 @@ describe('VendorPortalService', () => {
       expect(commercialAgreement.findMany).not.toHaveBeenCalled();
     });
 
-    it('writes the remark by reference on its own live submission', async () => {
+    it('writes only its own vendorRemark on its own live submission, never the staff remark (T-2480)', async () => {
       lineupSubmission.findFirst.mockResolvedValue({ id: SUB });
       await service.setReferenceRemark(vendor, SUB, { remark: 'Joined' });
       expect(lineupSubmission.findFirst).toHaveBeenCalledWith({
@@ -2796,7 +2808,7 @@ describe('VendorPortalService', () => {
       });
       expect(lineupSubmission.update).toHaveBeenCalledWith({
         where: { id: SUB },
-        data: { referenceRemark: 'Joined' },
+        data: { vendorRemark: 'Joined' },
       });
     });
 
@@ -2805,7 +2817,7 @@ describe('VendorPortalService', () => {
       await service.setReferenceRemark(vendor, SUB, { remark: null });
       expect(lineupSubmission.update).toHaveBeenCalledWith({
         where: { id: SUB },
-        data: { referenceRemark: null },
+        data: { vendorRemark: null },
       });
     });
 

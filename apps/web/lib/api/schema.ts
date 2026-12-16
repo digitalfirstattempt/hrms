@@ -18905,6 +18905,7 @@ export interface components {
             /** @description YYYY-MM-DD */
             lastWorkingDay: string | null;
             referenceRemark: string | null;
+            vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
             paymentTermsDays: number | null;
@@ -18919,6 +18920,7 @@ export interface components {
             page: number;
             pageSize: number;
             clientFeeTotalPaise?: number;
+            clientFeeTotalCapped?: boolean;
         };
         SubmissionCallChangeResponse: {
             /** Format: uuid */
@@ -24742,7 +24744,7 @@ export interface components {
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** @example 2026-12-03 */
             joiningDate: string | null;
-            referenceRemark: string | null;
+            vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
             paymentDays: number | null;
@@ -41315,6 +41317,7 @@ export interface operations {
                 requirementId?: string;
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                billed?: boolean;
             };
             header?: never;
             path?: never;

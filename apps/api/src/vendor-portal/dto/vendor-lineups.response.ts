@@ -52,9 +52,9 @@ export class VendorLineupRow {
   @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
   joiningDate: string | null;
 
-  /** The vendor's own remark (editable). */
+  /** The vendor's own remark (editable; T-2480, its own column, never the staff owner's remark). */
   @ApiProperty({ type: String, nullable: true })
-  referenceRemark: string | null;
+  vendorRemark: string | null;
 
   /** The agency Manager's remark (read only). */
   @ApiProperty({ type: String, nullable: true })

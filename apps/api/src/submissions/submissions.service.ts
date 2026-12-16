@@ -391,6 +391,7 @@ const LINEUP_SELECT = {
   postInterviewStatus: true,
   updatedAt: true,
   referenceRemark: true,
+  vendorRemark: true,
   managerRemark: true,
   owner: PERSON,
   candidate: {
@@ -460,6 +461,7 @@ export function toLineupRow(
     employeeCode: row.joining?.employeeCode ?? null,
     lastWorkingDay: fromDbDate(row.joining?.lastWorkingDay ?? null),
     referenceRemark: row.referenceRemark,
+    vendorRemark: row.vendorRemark,
     managerRemark: row.managerRemark,
   };
 }
@@ -697,7 +699,8 @@ export class SubmissionsService {
    * `submissionScope` (`lineupsWhere`), most recently changed first. Every reader gets the joining's DOJ, emp ID and
    * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) and the payment days; the Owner
    * and Managers also get the client fee, the vendor payout, Billed and Replacement (`joiningAmountsOf`, T-2464) and
-   * the fee total over the whole filter (`joiningFeeTotal`, read in bounded batches). Every per-row money read is
+   * the fee total over the whole filter (`joiningFeeTotal`, one read capped at `FEE_TOTAL_CAP`; over it no total and
+   * `clientFeeTotalCapped`, T-2480). Every per-row money read is
    * bounded by the page's ids.
    */
   async lineups(
@@ -765,7 +768,14 @@ export class SubmissionsService {
       total,
       page: query.page,
       pageSize: query.pageSize,
-      ...(feeTotal === null ? {} : { clientFeeTotalPaise: feeTotal }),
+      ...(feeTotal === null
+        ? {}
+        : feeTotal.capped
+          ? { clientFeeTotalCapped: true }
+          : {
+              clientFeeTotalPaise: feeTotal.totalPaise,
+              clientFeeTotalCapped: false,
+            }),
     };
   }
 

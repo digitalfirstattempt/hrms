@@ -5,13 +5,18 @@ import {
   type Stage,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
+
+const toBoolean = ({ value }: { value: unknown }) =>
+  value === 'true' ? true : value === 'false' ? false : value;
 
 /**
  * `GET /submissions/lineups` (T-2471, D-22475 line 11): the rows after the interview (a post-interview outcome, or
  * Selected, Joined or Dropped) in the caller's scope. `q` matches the candidate's name, the job title or the client's
- * name. Most recently changed first.
+ * name. Most recently changed first. `billed` (T-2480) keeps billed (`true`) or not billed (`false`) rows; it applies
+ * for the Owner and Managers only and is ignored for every other role.
  */
 export class LineupsQuery extends PaginationQuery {
   @ApiPropertyOptional({ format: 'uuid' })
@@ -35,4 +40,10 @@ export class LineupsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(STAGES, { message: 'Choose a valid stage.' })
   stage?: Stage;
+
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean({ message: 'billed must be true or false.' })
+  billed?: boolean;
 }

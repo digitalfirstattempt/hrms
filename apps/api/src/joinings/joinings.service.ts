@@ -9,7 +9,6 @@ import {
   canSeeAllJoiningPayouts,
   canSeeReplacementDays,
   JOINING_DOCUMENT_TYPES,
-  type CommercialTerms,
   joiningStatusOf,
   VENDOR_PAYOUT_READ_ROLES,
   type JoiningStatus,
@@ -216,76 +215,49 @@ export async function joiningAmountsOf(
   );
 }
 
-/** How many joinings `joiningFeeTotal` prices per read. */
-export const FEE_TOTAL_BATCH = 500;
+/**
+ * The most joinings `joiningFeeTotal` prices in one total (T-2480, D-22480). Exact pricing (fee snapshots, slabs, the
+ * terms in force) cannot run inside a SQL SUM, so the total is one bounded read; a wider filter gets no total.
+ */
+export const FEE_TOTAL_CAP = 2_000;
+
+/** The Lineups fee total: the sum in paise, or `capped` with no sum when more than `FEE_TOTAL_CAP` joinings match. */
+export type FeeTotal =
+  { totalPaise: number; capped: false } | { totalPaise: null; capped: true };
 
 /**
  * The total client fee, in paise, of every joining matching `where` (T-2471: the Lineups total over the page's filter),
- * priced as `joiningAmountsOf` prices one row, for `canSeeAllJoiningPayouts` only (null otherwise). Reads the joinings
- * in id order, `FEE_TOTAL_BATCH` at a time, so no read is unbounded; each client's terms are read once for the whole
- * total. A joining whose fee cannot be priced adds nothing.
+ * priced as `joiningAmountsOf` prices one row, for `canSeeAllJoiningPayouts` only (null otherwise). One read of at most
+ * `FEE_TOTAL_CAP + 1` rows (T-2480): over the cap it answers `capped` with no total, never a partial sum. Each client's
+ * terms are read once. A joining whose fee cannot be priced adds nothing.
  */
 export async function joiningFeeTotal(
   prisma: PrismaService,
   revisions: FeeRevisionsService,
   caller: Caller,
   where: Prisma.JoiningWhereInput,
-): Promise<number | null> {
+): Promise<FeeTotal | null> {
   if (!canSeeAllJoiningPayouts(caller.role)) return null;
-  const day = indiaDay(new Date());
-  const priced = new Map<
-    string,
-    { terms: CommercialTerms | null; feePaise: number | null }
-  >();
+  const rows = await prisma.joining.findMany({
+    where,
+    select: AMOUNTS_FEE_SELECT,
+    orderBy: { id: 'asc' },
+    take: FEE_TOTAL_CAP + 1,
+  });
+  if (rows.length > FEE_TOTAL_CAP) return { totalPaise: null, capped: true };
+  if (rows.length === 0) return { totalPaise: 0, capped: false };
+  // `applyInForce` sets each row's client fee in force today, like `joiningAmountsOf`.
+  const terms = await revisions.applyInForce(
+    rows.map((row) => row.submission.requirement.client),
+    indiaDay(new Date()),
+  );
   let total = 0;
-  let after: string | null = null;
-  for (;;) {
-    const batch: Prisma.JoiningGetPayload<{
-      select: typeof AMOUNTS_FEE_SELECT;
-    }>[] = await prisma.joining.findMany({
-      where: after === null ? where : { AND: [where, { id: { gt: after } }] },
-      select: AMOUNTS_FEE_SELECT,
-      orderBy: { id: 'asc' },
-      take: FEE_TOTAL_BATCH,
-    });
-    const fresh = new Map<string, { id: string; feePaise: number | null }>();
-    for (const row of batch) {
-      const { client } = row.submission.requirement;
-      if (!priced.has(client.id) && !fresh.has(client.id)) {
-        fresh.set(client.id, { id: client.id, feePaise: client.feePaise });
-      }
-    }
-    if (fresh.size > 0) {
-      const clients = [...fresh.values()];
-      // `applyInForce` sets each client's fee in force on the day.
-      const terms = await revisions.applyInForce(clients, day);
-      for (const client of clients) {
-        priced.set(client.id, {
-          terms: terms.get(client.id) ?? null,
-          feePaise: client.feePaise,
-        });
-      }
-    }
-    for (const row of batch) {
-      const { client } = row.submission.requirement;
-      const known = priced.get(client.id);
-      const input = joiningFeeInput(
-        {
-          ...row,
-          submission: {
-            requirement: {
-              ...row.submission.requirement,
-              client: { ...client, feePaise: known?.feePaise ?? null },
-            },
-          },
-        },
-        known?.terms ?? null,
-      );
-      total += expectedAmount(input).amountPaise ?? 0;
-    }
-    if (batch.length < FEE_TOTAL_BATCH) return total;
-    after = batch[batch.length - 1].id;
+  for (const row of rows) {
+    const { client } = row.submission.requirement;
+    const input = joiningFeeInput(row, terms.get(client.id) ?? null);
+    total += expectedAmount(input).amountPaise ?? 0;
   }
+  return { totalPaise: total, capped: false };
 }
 
 const NOT_FOUND = 'This joining was not found.';
