@@ -4,6 +4,7 @@ import { partnerSubmissionScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import {
   mayLogPartnerCall,
@@ -488,6 +489,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
     const service = new SubmissionsService(
       prisma as unknown as PrismaService,
       {} as PrescreeningService,
+      {} as FeeRevisionsService,
     );
     return { prisma, tx, service };
   }
