@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client.js';
 import type { Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -10,6 +12,7 @@ import {
   invitedMessage,
   MeetingsService,
   otherAttendees,
+  removedMessage,
   rescheduledMessage,
 } from './meetings.service.js';
 
@@ -99,7 +102,10 @@ describe('MeetingsService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
-    meeting: Record<'create' | 'update', ReturnType<typeof vi.fn>>;
+    meeting: Record<
+      'create' | 'update' | 'updateMany' | 'findUniqueOrThrow',
+      ReturnType<typeof vi.fn>
+    >;
     meetingAttendee: { deleteMany: ReturnType<typeof vi.fn> };
     notification: { createMany: ReturnType<typeof vi.fn> };
     platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
@@ -127,6 +133,8 @@ describe('MeetingsService', () => {
       meeting: {
         create: vi.fn().mockResolvedValue(row()),
         update: vi.fn().mockResolvedValue(row()),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(row()),
       },
       meetingAttendee: { deleteMany: vi.fn() },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
@@ -300,6 +308,50 @@ describe('MeetingsService', () => {
   });
 
   describe('update', () => {
+    it('tells people taken off the meeting that they were removed', async () => {
+      existing(ME, [A, B]);
+      await service.update(as('TL'), MEETING, { attendeeIds: [A] });
+      expect(tx.meetingAttendee.deleteMany).toHaveBeenCalledWith({
+        where: { meetingId: MEETING, userId: { in: [B] } },
+      });
+      expect(tx.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: B,
+            kind: 'MEETING_CANCELLED',
+            message: removedMessage('Deepa', 'Weekly review', new Date(START)),
+            meetingId: MEETING,
+          },
+        ],
+      });
+    });
+
+    it('a concurrent add of the same attendee is a plain 409', async () => {
+      existing(ME, [A]);
+      prisma.user.count.mockResolvedValueOnce(1);
+      tx.meeting.update.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(
+        service.update(as('TL'), MEETING, { attendeeIds: [A, B] }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'Someone changed this meeting at the same time. Reload it and try again.',
+        ),
+      );
+    });
+
+    it('rethrows errors that are not unique violations', async () => {
+      existing();
+      tx.meeting.update.mockRejectedValueOnce(new Error('boom'));
+      await expect(
+        service.update(as('TL'), MEETING, { title: 'Deepa sync' }),
+      ).rejects.toThrow('boom');
+    });
+
     it('a meeting outside the scope is a 404', async () => {
       prisma.meeting.findFirst.mockResolvedValueOnce(null);
       await expect(
@@ -445,6 +497,7 @@ describe('MeetingsService', () => {
       );
       expect(calls).toEqual([
         [expect.objectContaining({ userId: C, kind: 'MEETING_INVITED' })],
+        [expect.objectContaining({ userId: B, kind: 'MEETING_CANCELLED' })],
         [expect.objectContaining({ userId: A, kind: 'MEETING_RESCHEDULED' })],
       ]);
     });
@@ -583,13 +636,20 @@ describe('MeetingsService', () => {
     it("archives the organiser's meeting", async () => {
       existing();
       const res = await service.archive(as('TL'), MEETING);
-      expect(tx.meeting.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: MEETING },
-          data: { archivedAt: NOW },
-        }),
-      );
+      expect(tx.meeting.updateMany).toHaveBeenCalledWith({
+        where: { id: MEETING, archivedAt: null },
+        data: { archivedAt: NOW },
+      });
       expect(res.id).toBe(MEETING);
+    });
+
+    it('a second cancel that lost the race is a 404 and sends no notice', async () => {
+      existing();
+      tx.meeting.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(service.archive(as('TL'), MEETING)).rejects.toThrow(
+        new NotFoundException('This meeting was not found.'),
+      );
+      expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
     it('tells every attendee except the caller that it is cancelled (T-411)', async () => {
@@ -633,7 +693,7 @@ describe('MeetingsService', () => {
       await expect(service.archive(as('TL'), MEETING)).rejects.toThrow(
         ForbiddenException,
       );
-      expect(tx.meeting.update).not.toHaveBeenCalled();
+      expect(tx.meeting.updateMany).not.toHaveBeenCalled();
       expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
 
@@ -642,7 +702,7 @@ describe('MeetingsService', () => {
       await expect(service.archive(as('TL'), MEETING)).rejects.toThrow(
         NotFoundException,
       );
-      expect(tx.meeting.update).not.toHaveBeenCalled();
+      expect(tx.meeting.updateMany).not.toHaveBeenCalled();
     });
   });
 });

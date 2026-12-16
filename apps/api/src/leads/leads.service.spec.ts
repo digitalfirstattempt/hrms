@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { ListLeadsQuery } from './dto/list-leads.query.js';
@@ -205,6 +206,36 @@ describe('LeadsService', () => {
       expect(webhooks.emit).toHaveBeenCalledTimes(1);
     });
 
+    it('still returns the converted lead and logs the error name when the webhook emit throws', async () => {
+      tx.lead.findUniqueOrThrow
+        .mockResolvedValueOnce(lead)
+        .mockResolvedValueOnce(row);
+      webhooks.emit.mockRejectedValue(new TypeError('secret detail'));
+      const error = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      const res = await service.convert(caller, id);
+      expect(res.candidate).toEqual({ id: candidateId, code: 12 });
+      expect(error).toHaveBeenCalledTimes(1);
+      const line = String(error.mock.calls[0]?.[0]);
+      expect(line).toContain('TypeError');
+      expect(line).not.toContain('secret detail');
+      error.mockRestore();
+    });
+
+    it('logs an unknown error name when a non-Error is thrown', async () => {
+      tx.lead.findUniqueOrThrow
+        .mockResolvedValueOnce(lead)
+        .mockResolvedValueOnce(row);
+      webhooks.emit.mockRejectedValue('boom');
+      const error = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      await service.convert(caller, id);
+      expect(String(error.mock.calls[0]?.[0])).toContain('unknown error');
+      error.mockRestore();
+    });
+
     it('is 404 outside the scope, before any write', async () => {
       prisma.lead.findFirst.mockResolvedValue(null);
       await expect(service.convert(caller, id)).rejects.toThrow(
@@ -269,6 +300,20 @@ describe('LeadsService', () => {
         tx,
         ASSIGNED_FROM_LEAD,
       );
+    });
+
+    it('still returns the result when the webhook emit throws after the commit', async () => {
+      tx.lead.findUniqueOrThrow
+        .mockResolvedValueOnce(lead)
+        .mockResolvedValueOnce(row);
+      webhooks.emit.mockRejectedValue(new TypeError('queue down'));
+      const error = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      const res = await service.assign(caller, id, { requirementId });
+      expect(res.submission).toEqual({ id: 'submission-1' });
+      expect(error).toHaveBeenCalledTimes(1);
+      error.mockRestore();
     });
 
     it('is 404 outside the scope, before the transaction', async () => {

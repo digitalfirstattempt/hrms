@@ -14,6 +14,8 @@ export const FEE_REVISION_SYNC_TICK_MS = 60 * 60_000;
 export class FeeRevisionSyncRunner implements OnModuleDestroy {
   private readonly logger = new Logger(FeeRevisionSyncRunner.name);
   private timer: NodeJS.Timeout | undefined;
+  /** A slow tick is not overlapped by the next one. */
+  private running = false;
   private lastFullDay: string | undefined;
 
   constructor(private readonly revisions: FeeRevisionsService) {}
@@ -31,6 +33,8 @@ export class FeeRevisionSyncRunner implements OnModuleDestroy {
   }
 
   private async tick(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
     try {
       // The catch-up window every tick; one full pass on the first tick of each India day (and at start).
       const now = new Date();
@@ -42,6 +46,8 @@ export class FeeRevisionSyncRunner implements OnModuleDestroy {
       this.logger.error(
         `Fee revision sync tick failed: ${error instanceof Error ? error.name : 'unknown error'}`,
       );
+    } finally {
+      this.running = false;
     }
   }
 }

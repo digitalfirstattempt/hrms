@@ -35,16 +35,23 @@ const savedRow = (over: Record<string, unknown> = {}) => ({
 });
 
 function setup() {
+  const reads = {
+    count: vi.fn().mockResolvedValue(0),
+    findFirst: vi.fn().mockResolvedValue(null),
+    create: vi.fn().mockResolvedValue(savedRow()),
+  };
   const tx = {
-    savedBuilderReport: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    savedBuilderReport: {
+      ...reads,
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     scheduledReport: { updateMany: vi.fn().mockResolvedValue({ count: 2 }) },
   };
   const prisma = {
     savedBuilderReport: {
       findMany: vi.fn().mockResolvedValue([]),
-      count: vi.fn().mockResolvedValue(0),
-      findFirst: vi.fn().mockResolvedValue(null),
-      create: vi.fn().mockResolvedValue(savedRow()),
+      ...reads,
     },
     $transaction: vi.fn(async (arg: unknown) =>
       typeof arg === 'function'
@@ -216,6 +223,28 @@ describe('SavedBuilderReportsService.create', () => {
     expect(prisma.savedBuilderReport.count).toHaveBeenCalledWith({
       where: mine,
     });
+  });
+
+  it('takes a per-owner advisory lock inside one transaction before the checks and the write', async () => {
+    const { service, prisma, tx } = setup();
+    const order: string[] = [];
+    tx.$executeRaw.mockImplementation(() => {
+      order.push('lock');
+      return Promise.resolve(1);
+    });
+    tx.savedBuilderReport.findFirst.mockImplementation(() => {
+      order.push('check');
+      return Promise.resolve(null);
+    });
+    tx.savedBuilderReport.create.mockImplementation(() => {
+      order.push('write');
+      return Promise.resolve(savedRow());
+    });
+    await service.create(owner, dto);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['lock', 'check', 'write']);
+    const call = tx.$executeRaw.mock.calls[0] as unknown[];
+    expect(call[1]).toBe(`saved-builder-report:${AGENCY}:${ME}`);
   });
 
   it('refuses a duplicate name with a 409 and creates nothing', async () => {

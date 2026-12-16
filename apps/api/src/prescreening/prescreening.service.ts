@@ -158,7 +158,8 @@ export class PrescreeningService {
     await this.requirement(caller, requirementId, false);
     await this.liveQuestion(requirementId, questionId);
     return this.prisma.prescreenQuestion.update({
-      where: { id: questionId },
+      // Still live: a question archived since the read above keeps its first archivedAt (P2025, a 404).
+      where: { id: questionId, archivedAt: null },
       data: { archivedAt: new Date() },
       select: questionSelect(caller),
     });

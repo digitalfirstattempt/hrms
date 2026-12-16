@@ -24,10 +24,20 @@ type IncentiveTerms = {
   ratePaise: number | null;
   feePaise: number | null;
   joiningCount: number | null;
+  /** 0 on a slab month's first row; above 0 on a top-up raised when a late joining lifted the tier (D-22464). */
+  topUpSeq?: number;
 };
 
-/** How an incentive was worked out, in words: "₹5,000 per joining", "10% of ₹50,000" or "3 joinings × ₹1,500". */
-export function describeIncentive({ kind, basisPoints, ratePaise, feePaise, joiningCount }: IncentiveTerms): string {
+/**
+ * How an incentive was worked out, in words: "₹5,000 per joining", "10% of ₹50,000" or "3 joinings × ₹1,500". A slab
+ * top-up row pays only the difference, so it reads "Top-up to 4 joinings × ₹2,000".
+ */
+export function describeIncentive(terms: IncentiveTerms): string {
+  const text = describeTerms(terms);
+  return terms.topUpSeq ? `Top-up to ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
+}
+
+function describeTerms({ kind, basisPoints, ratePaise, feePaise, joiningCount }: IncentiveTerms): string {
   if (kind === "SLAB") return joiningCount !== null && ratePaise !== null ? `${joiningCount} joinings × ${formatPaise(ratePaise)}` : INCENTIVE_RULE_KIND_LABEL[kind];
   if (kind === "PERCENT_OF_FEE") {
     if (basisPoints === null) return INCENTIVE_RULE_KIND_LABEL[kind];

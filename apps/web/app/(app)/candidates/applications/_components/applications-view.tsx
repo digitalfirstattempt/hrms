@@ -1,6 +1,18 @@
 "use client";
 
-import { APPLICATION_SOURCES, DEFAULT_PAGE_SIZE, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_REMARK_MAX, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
+import {
+  APPLICATION_CALL_STATUSES,
+  APPLICATION_CALL_STATUS_LABEL,
+  APPLICATION_CALL_STATUS_NONE,
+  APPLICATION_SOURCES,
+  DEFAULT_PAGE_SIZE,
+  JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
+  JOB_APPLICATION_REMARK_MAX,
+  ROLE_LABEL,
+  applicationSourceLabel,
+  canAccess,
+  findNavItem,
+} from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -19,7 +31,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
 import { useListParams } from "@/lib/list-params";
+import { CallCell, CallHistoryList, LogCallForm, callFilterFromParam } from "../../_components/call-status";
 import { useClampPage } from "@/lib/pagination";
 import { useCan } from "@/lib/permissions";
 import { saveBlob } from "@/lib/save-blob";
@@ -27,10 +41,13 @@ import { useCurrentUser } from "@/lib/session";
 import { errorMessage } from "@/lib/api/errors";
 import {
   useApplicationJobOptions,
+  useApplicationCallLog,
   useApplicationSourceCounts,
   useConvertApplication,
   useDownloadApplicationResume,
   useJobApplications,
+  usePickApplication,
+  useSetApplicationCallStatus,
   useSetApplicationRemark,
   useViewJobApplication,
   type JobApplication,
@@ -38,6 +55,8 @@ import {
 import { PutForwardDialog } from "./put-forward-dialog";
 
 const ALL = "all";
+
+export { callFilterFromParam };
 
 /**
  * Applications inside Candidates (T-1645, FLOW-021, FLOW-022, D-1190): the forms sent through public job links, in the
@@ -65,6 +84,7 @@ function ApplicationsBody() {
   const createdTo = get("to");
   const expFrom = get("expFrom");
   const expTo = get("expTo");
+  const callStatus = callFilterFromParam(get("call"));
   const jobs = useApplicationJobOptions();
   const [openId, setOpenId] = useState<string | null>(null);
   const view = useViewJobApplication();
@@ -79,6 +99,7 @@ function ApplicationsBody() {
     createdTo: createdTo || undefined,
     experienceMin: expFrom ? Number(expFrom) : undefined,
     experienceMax: expTo ? Number(expTo) : undefined,
+    callStatus,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
@@ -91,7 +112,7 @@ function ApplicationsBody() {
     const form = new FormData(event.currentTarget);
     setParams({ q: String(form.get("q") ?? "").trim(), skill: String(form.get("skill") ?? "").trim(), source: String(form.get("source") ?? "").trim().toLowerCase(), from: String(form.get("from") ?? ""), to: String(form.get("to") ?? ""), expFrom: wholeYears(form.get("expFrom")), expTo: wholeYears(form.get("expTo")), page: null });
   };
-  const filtered = Boolean(q || skill || source || unviewed || requirementId || createdFrom || createdTo || expFrom || expTo);
+  const filtered = Boolean(q || skill || source || unviewed || requirementId || createdFrom || createdTo || expFrom || expTo || callStatus);
 
   const toggle = (row: JobApplication) => {
     if (openId === row.id) {
@@ -144,6 +165,20 @@ function ApplicationsBody() {
               <SelectItem value="unviewed">Not opened yet</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={callStatus ?? ALL} onValueChange={(v) => setParams({ call: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by call status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any call status</SelectItem>
+              {APPLICATION_CALL_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {APPLICATION_CALL_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+              <SelectItem value={APPLICATION_CALL_STATUS_NONE}>Not called yet</SelectItem>
+            </SelectContent>
+          </Select>
           <button type="submit" className="sr-only">
             Search
           </button>
@@ -179,7 +214,10 @@ function ApplicationsBody() {
                 <TableRow>
                   <TableHead className="text-overline uppercase">Applicant</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Job</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Profile</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Source</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Call status</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Aligned for</TableHead>
                   <TableHead className="w-0 text-overline text-right uppercase">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -216,6 +254,42 @@ function SourceText({ row }: { row: JobApplication }) {
   );
 }
 
+/** Where the applicant is aligned (T-2473): the client, and the job when it is not the one applied for. */
+function AlignedText({ row }: { row: JobApplication }) {
+  const other = row.alignedFor.requirement.id !== row.requirement.id;
+  return (
+    <span className="block">
+      <span className="block">{row.alignedFor.client.name}</span>
+      {other && (
+        <span className="block text-xs text-muted-foreground">
+          {requirementCode(row.alignedFor.requirement.code)} · {row.alignedFor.requirement.title}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** What the applicant typed about themselves (T-2481): place, qualification and industry, then company and CTC. */
+function profileLines(row: JobApplication): string[] {
+  const about = [row.location, row.qualification, row.industry].filter(Boolean).join(" · ");
+  const work = [row.currentCompany, row.currentCtcPaise === null ? null : `CTC ${formatPaise(row.currentCtcPaise)}`].filter(Boolean).join(" · ");
+  return [about, work].filter((line) => line !== "");
+}
+
+function ProfileText({ row }: { row: JobApplication }) {
+  const lines = profileLines(row);
+  if (lines.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="block">
+      {lines.map((line) => (
+        <span key={line} className="block break-words">
+          {line}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: boolean; onToggle: () => void }) {
   const jobText = `${requirementCode(row.requirement.code)} · ${row.requirement.title}`;
   return (
@@ -236,6 +310,11 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
           </span>
           <span className="block text-xs text-muted-foreground">Sent {formatDateTimeWithYear(row.createdAt)}</span>
           {row.experienceYears !== null && <span className="block text-xs text-muted-foreground">{row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} ${row.experienceYears === 1 ? "year" : "years"} experience`}</span>}
+          {profileLines(row).length > 0 && (
+            <span className="block text-xs text-muted-foreground lg:hidden">
+              <ProfileText row={row} />
+            </span>
+          )}
           {row.remark && <span className="mt-1 block text-xs break-words">Remark: {row.remark}</span>}
           {row.candidate && (
             <span className="mt-1 block text-xs">
@@ -246,10 +325,25 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
             <span className="block">{jobText}</span>
             <SourceText row={row} />
           </div>
+          <div className="mt-2 space-y-1 text-xs md:hidden">
+            <CallCell row={row} />
+            <span className="block">
+              Aligned for <AlignedText row={row} />
+            </span>
+          </div>
         </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">{jobText}</TableCell>
+        <TableCell className="hidden whitespace-normal lg:table-cell">
+          <ProfileText row={row} />
+        </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">
           <SourceText row={row} />
+        </TableCell>
+        <TableCell className="hidden whitespace-normal md:table-cell">
+          <CallCell row={row} />
+        </TableCell>
+        <TableCell className="hidden whitespace-normal md:table-cell">
+          <AlignedText row={row} />
         </TableCell>
         <TableCell className="text-right whitespace-nowrap">
           <Button variant="outline" size="sm" onClick={onToggle} aria-expanded={open} aria-label={`${open ? "Hide" : "Open"} application of ${row.name}`}>
@@ -259,7 +353,7 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
       </TableRow>
       {open && (
         <TableRow>
-          <TableCell colSpan={4} className="whitespace-normal">
+          <TableCell colSpan={7} className="whitespace-normal">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Skills</dt>
               <dd className="break-words">{row.skills ?? "—"}</dd>
@@ -267,6 +361,16 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
               <dd className="break-words whitespace-pre-line">{row.note ?? "—"}</dd>
               <dt className="text-muted-foreground">Experience</dt>
               <dd>{row.experienceYears === null ? "—" : row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} years`}</dd>
+              <dt className="text-muted-foreground">Location</dt>
+              <dd className="break-words">{row.location ?? "—"}</dd>
+              <dt className="text-muted-foreground">Qualification</dt>
+              <dd className="break-words">{row.qualification ?? "—"}</dd>
+              <dt className="text-muted-foreground">Industry</dt>
+              <dd className="break-words">{row.industry ?? "—"}</dd>
+              <dt className="text-muted-foreground">Current company</dt>
+              <dd className="break-words">{row.currentCompany ?? "—"}</dd>
+              <dt className="text-muted-foreground">Current CTC</dt>
+              <dd className="tabular">{row.currentCtcPaise === null ? "—" : `${formatPaise(row.currentCtcPaise)} a year`}</dd>
               <dt className="text-muted-foreground">First opened</dt>
               <dd>{row.viewedAt ? `${formatDateTimeWithYear(row.viewedAt)}${row.viewedBy ? ` by ${row.viewedBy.name}` : ""}` : "Just now"}</dd>
               <dt className="text-muted-foreground">Resume</dt>
@@ -274,6 +378,9 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
                 <ResumeLink row={row} />
               </dd>
             </dl>
+            <PickSection row={row} />
+            <CallStatusForm row={row} />
+            <CallHistory id={row.id} />
             <ConvertSection row={row} />
             <RemarkForm row={row} />
           </TableCell>
@@ -335,7 +442,7 @@ function ConvertSection({ row }: { row: JobApplication }) {
           type="button"
           size="sm"
           disabled={convert.isPending}
-          onClick={() => convert.mutate(row.id, { onSuccess: (done) => toast.success(`Candidate ${done.candidate ? candidateCode(done.candidate.code) : ""} added. You own it.`) })}
+          onClick={() => convert.mutate(row.id, { onSuccess: (done) => toast.success(`Application saved to candidate ${done.candidate ? candidateCode(done.candidate.code) : ""}.`) })}
         >
           {convert.isPending ? "Making candidate…" : "Make candidate"}
         </Button>
@@ -343,7 +450,7 @@ function ConvertSection({ row }: { row: JobApplication }) {
           Make candidate and add to job
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">You become the owner. The resume moves to the candidate. A phone or email that is already a candidate is refused.</p>
+      <p className="text-xs text-muted-foreground">A new candidate is yours and gets the resume. If the phone or email is already a candidate you can work on (edit), the application joins that candidate and its owner stays; any other match is refused.</p>
       <PutForwardDialog row={row} open={putting} onOpenChange={setPutting} />
       {convert.error && (
         <ErrorNote variant="plain" size="xs">
@@ -387,4 +494,44 @@ function RemarkForm({ row }: { row: JobApplication }) {
       </div>
     </form>
   );
+}
+
+/** Picked by (T-2473): who claimed the application; "Pick" claims it for you while nobody has. */
+function PickSection({ row }: { row: JobApplication }) {
+  const pick = usePickApplication();
+  return (
+    <div className="mt-3 grid max-w-xl gap-1 text-sm">
+      {row.pickedBy ? (
+        <p>
+          Picked by {row.pickedBy.name}
+          {row.pickedAt ? ` on ${formatDateTimeWithYear(row.pickedAt)}` : ""}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">Nobody has picked this yet.</span>
+          <Button type="button" size="sm" variant="outline" disabled={pick.isPending} onClick={() => pick.mutate(row.id, { onSuccess: () => toast.success("Picked. It shows your name now.") })}>
+            {pick.isPending ? "Picking…" : "Pick"}
+          </Button>
+        </div>
+      )}
+      {pick.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(pick.error)}
+        </ErrorNote>
+      )}
+    </div>
+  );
+}
+
+/** Log call (T-2472): the shared form with the job application write; the first call also picks the application. */
+export function CallStatusForm({ row }: { row: JobApplication }) {
+  const set = useSetApplicationCallStatus();
+  return <LogCallForm id={row.id} name={row.name} current={row.callStatus} set={set} />;
+}
+
+/** The calls logged on an application, newest first (T-2472). */
+export function CallHistory({ id }: { id: string }) {
+  const [page, setPage] = useState(1);
+  const log = useApplicationCallLog(id, page);
+  return <CallHistoryList log={log} page={page} onPage={setPage} />;
 }

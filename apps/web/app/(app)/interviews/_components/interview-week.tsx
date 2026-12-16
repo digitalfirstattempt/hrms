@@ -69,7 +69,7 @@ export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: str
                             Round {interview.round} · {interview.submission.requirement.title}, {interview.submission.requirement.client.name}
                           </span>
                           <span>
-                            <InterviewStatusBadge status={interview.status} />
+                            <InterviewStatusBadge status={interview.status} rescheduleCount={interview.rescheduleCount} />
                           </span>
                         </button>
                       </li>

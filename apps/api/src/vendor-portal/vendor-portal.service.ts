@@ -11,6 +11,7 @@ import {
   stageName,
   vendorCandidateStatus,
   type PipelineStageRule,
+  type Stage,
 } from '@fa/shared';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
@@ -72,6 +73,14 @@ import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js'
 import { gateProblem } from './submission-gates.js';
 import { submissionCheck } from './submit-for-approval.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { agreementOn } from '../vendors/commercial-terms.js';
+import { LINEUP_ROW } from '../submissions/lineups.js';
+import type { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
+import type {
+  VendorLineupPage,
+  VendorLineupRow,
+} from './dto/vendor-lineups.response.js';
 import type {
   VendorStatusHistoryPage,
   VendorStatusStep,
@@ -104,6 +113,21 @@ const HISTORY_READ_MAX = 500;
  */
 export const ALREADY_IN_DATABASE =
   'We already have this candidate, so it cannot be submitted again.';
+
+/**
+ * Runs a duplicate check or candidate write and turns its 409 into `ALREADY_IN_DATABASE`. Wrap only those calls, so
+ * an unrelated 409 is never rewritten.
+ */
+async function vendorSafe<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof ConflictException) {
+      throw new ConflictException(ALREADY_IN_DATABASE);
+    }
+    throw error;
+  }
+}
 
 /**
  * What a vendor is told when the staff member who manages it is archived or no longer an Owner or
@@ -146,6 +170,8 @@ const SUBMISSION_SELECT = {
     select: {
       stage: true,
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
+      // The joining day only (T-2468): shown once the candidate has Joined. No EMP ID, last day or money.
+      joining: { select: { joiningDate: true } },
       requirement: {
         select: {
           // Only to ask whether the vendor may see the job (`visibleJobIds`); never sent.
@@ -193,6 +219,85 @@ const SUBMISSION_PAYOUT_SELECT = {
     },
   },
 } satisfies Prisma.VendorPayoutSelect;
+
+/**
+ * The day the candidate joined (T-2468, Excel LINEUPS "DOJ"): only once the latest submission is Joined; null before
+ * (a Selected candidate's planned day is not shown to the vendor) and after a drop.
+ */
+export function vendorJoiningDate(
+  latest:
+    | {
+        stage: Stage;
+        joining: { joiningDate: Date } | null;
+      }
+    | undefined,
+): string | null {
+  if (!latest || latest.stage !== 'JOINED') return null;
+  return latest.joining ? fromDbDate(latest.joining.joiningDate) : null;
+}
+
+/**
+ * A vendor Lineups row (T-2471, D-22471): the vendor's own candidate, the job (sent only when visible, T-2396), the
+ * outcome, the joining day and both remarks; the vendor's standard payout days for the payment days. No staff, fee,
+ * billing, EMP ID or last working day is selected.
+ */
+const LINEUP_SELECT = {
+  id: true,
+  stage: true,
+  // The status within the stage: Dropped with Not interested shows "Not interested" (T-2484).
+  status: true,
+  postInterviewStatus: true,
+  vendorRemark: true,
+  managerRemark: true,
+  candidate: {
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      currentLocation: true,
+      vendor: { select: { payoutDays: true } },
+    },
+  },
+  requirement: {
+    select: {
+      id: true,
+      title: true,
+      code: true,
+      showClientName: true,
+      client: { select: { name: true } },
+    },
+  },
+  joining: { select: { id: true, joiningDate: true } },
+  interviews: {
+    select: { scheduledAt: true },
+    orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+  },
+} satisfies Prisma.SubmissionSelect;
+
+/** Agreement versions read for one vendor's payment days (T-2471); a vendor has a handful. */
+export const LINEUP_AGREEMENTS_MAX = 200;
+
+/**
+ * The `where` of the vendor's Lineups (T-2471): live submissions of the signed-in login's own candidates
+ * (`vendorCandidateScope`, a seat only what it added) that are on Lineups (`LINEUP_ROW`); `q` matches the name.
+ */
+export function vendorLineupsWhere(
+  vendor: VendorSession,
+  q: string | undefined,
+): Prisma.SubmissionWhereInput {
+  const filters: Prisma.SubmissionWhereInput[] = [
+    { candidate: vendorCandidateScope(vendor) },
+    LIVE_SUBMISSION,
+    LINEUP_ROW,
+  ];
+  if (q) {
+    filters.push({
+      candidate: { name: { contains: q, mode: 'insensitive' } },
+    });
+  }
+  return { AND: filters };
+}
 
 function toResponse(
   row: SubmissionRow,
@@ -256,6 +361,7 @@ function toResponse(
       : null,
     remark: vendorRemark,
     submittedAt: createdAt.toISOString(),
+    joiningDate: vendorJoiningDate(submissions[0]),
     payout,
   };
 }
@@ -386,6 +492,15 @@ export class VendorPortalService {
         ),
       ),
     ];
+    return this.visibleRequirementIds(vendor, ids);
+  }
+
+  /** Which of these requirement ids the vendor may see in its own job list (T-2396 rule, `visibleWhere`). */
+  private async visibleRequirementIds(
+    vendor: VendorSession,
+    requirementIds: readonly string[],
+  ): Promise<Set<string>> {
+    const ids = [...new Set(requirementIds)];
     if (ids.length === 0) return new Set();
     const visible = await this.prisma.requirement.findMany({
       where: {
@@ -444,8 +559,13 @@ export class VendorPortalService {
   }
 
   /**
-   * Adds a candidate for the vendor. A taken phone or email is a 409 with a vendor-safe sentence.
-   * The candidate has no pipeline entry yet: `submitToRequirement` puts it forward (T-881, D-180).
+   * Adds a candidate for the vendor. The candidate has no pipeline entry yet: `submitToRequirement` puts it forward
+   * (T-881, D-180). A phone or email that already belongs to one of the caller's own active candidates
+   * (`vendorCandidateScope`: the vendor's for the main login, the seat's own for a seat) returns that candidate instead
+   * of a second row (T-2478, D-22475 line 10); nothing on it is changed (vendor, seat, credited recruiter, owner and
+   * fields stay as they are). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
+   * an archived one) is a 409 with the vendor-safe sentence. A link writes one append-only `vendor_candidate_links` row
+   * (candidate, vendor, the login that submitted) in the same transaction, listed in the Audit Center (T-2483, D-22483).
    */
   async submit(
     vendor: VendorSession,
@@ -458,6 +578,26 @@ export class VendorPortalService {
       // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
       await assertVendorApproved(tx, vendor.id);
       await assertVendorAgreementCurrent(tx, vendor.id);
+      const existingId = await vendorSafe(() =>
+        this.candidates.linkableDuplicate(
+          vendor.agencyId,
+          candidate.phone,
+          candidate.email,
+          { AND: [vendorCandidateScope(vendor), { archivedAt: null }] },
+          tx,
+        ),
+      );
+      if (existingId) {
+        // The link is the only trace of this submit (nothing on the candidate changes), so it is logged (T-2483).
+        await tx.vendorCandidateLink.create({
+          data: {
+            candidateId: existingId,
+            vendorId: vendor.id,
+            vendorUserId: vendor.userId,
+          },
+        });
+        return { id: existingId };
+      }
       // No job yet, so the tree is the vendor's own Manager's (T-2338, D-22338). The recruiter the vendor is mapped
       // to right now is credited for good, whoever owns the candidate (T-1902, D-1735).
       const { owner: candidateOwner, recruiterId } = await this.submissionOwner(
@@ -466,20 +606,14 @@ export class VendorPortalService {
         manager,
         vendor.ownerId,
       );
-      try {
-        return await this.candidates.create(candidateOwner, candidate, tx, {
+      return vendorSafe(() =>
+        this.candidates.create(candidateOwner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
           submittedByVendorUserId: vendor.userId,
           vendorRecruiterId: recruiterId,
-        });
-      } catch (error) {
-        // Only the duplicate check is translated, so an unrelated 409 is never rewritten.
-        if (error instanceof ConflictException) {
-          throw new ConflictException(ALREADY_IN_DATABASE);
-        }
-        throw error;
-      }
+        }),
+      );
     });
     return this.findOwn(vendor, created.id);
   }
@@ -873,6 +1007,136 @@ export class VendorPortalService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * The vendor's own Lineups (T-2471, D-22471): its candidates after the interview, most recently changed first. The
+   * main login also gets its own payout per row (the latest payout not cancelled in `vendorPayoutPortalScope`, amount
+   * plus adjustment) and the payment days of its terms on the joining day (the agreement version in force, else the
+   * standard terms); a recruiter seat gets null for both and no payout is read for it (D-22375).
+   */
+  async lineups(
+    vendor: VendorSession,
+    query: PaginationQuery,
+    now: Date = new Date(),
+  ): Promise<VendorLineupPage> {
+    const where = vendorLineupsWhere(vendor, query.q);
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.submission.findMany({
+        where,
+        select: LINEUP_SELECT,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.submission.count({ where }),
+    ]);
+    const rules = await loadPipelineRules(this.prisma, vendor.agencyId);
+    const visible = await this.visibleRequirementIds(
+      vendor,
+      rows.map((row) => row.requirement.id),
+    );
+    const joiningIds = rows.flatMap((row) =>
+      row.joining ? [row.joining.id] : [],
+    );
+    const reads = vendor.isMain && rows.length > 0;
+    const [payouts, versions] = reads
+      ? await Promise.all([
+          joiningIds.length === 0
+            ? Promise.resolve([])
+            : this.prisma.vendorPayout.findMany({
+                where: {
+                  AND: [
+                    vendorPayoutPortalScope(vendor.id),
+                    { joiningId: { in: joiningIds } },
+                    { status: { not: 'CANCELLED' } },
+                  ],
+                },
+                distinct: ['joiningId'],
+                orderBy: [
+                  { joiningId: 'asc' },
+                  { createdAt: 'desc' },
+                  { id: 'desc' },
+                ],
+                select: {
+                  joiningId: true,
+                  amountPaise: true,
+                  adjustmentPaise: true,
+                },
+              }),
+          this.prisma.vendorCommercialAgreement.findMany({
+            where: { vendorId: vendor.id, voidedAt: null },
+            select: { effectiveFrom: true, payoutDays: true },
+            take: LINEUP_AGREEMENTS_MAX,
+          }),
+        ])
+      : [[], []];
+    const payoutBy = new Map(
+      payouts.map((p) => [p.joiningId, p.amountPaise + p.adjustmentPaise]),
+    );
+    const today = indiaDay(now);
+    const items = rows.map((row): VendorLineupRow => {
+      const joinedOn = row.joining ? fromDbDate(row.joining.joiningDate) : null;
+      const at = row.interviews[0]?.scheduledAt ?? null;
+      return {
+        id: row.id,
+        candidateId: row.candidate.id,
+        name: row.candidate.name,
+        phone: row.candidate.phone,
+        currentLocation: row.candidate.currentLocation,
+        interviewAt: at ? at.toISOString() : null,
+        job: visible.has(row.requirement.id)
+          ? {
+              title: row.requirement.title,
+              code: row.requirement.code,
+              clientName: clientNameOf(row.requirement),
+            }
+          : null,
+        stage: row.stage,
+        stageLabel: stageName(rules, row.stage),
+        status: row.status,
+        postInterviewStatus: row.postInterviewStatus,
+        joiningDate: vendorJoiningDate(row),
+        vendorRemark: row.vendorRemark,
+        managerRemark: row.managerRemark,
+        payoutPaise:
+          vendor.isMain && row.joining
+            ? (payoutBy.get(row.joining.id) ?? null)
+            : null,
+        paymentDays: vendor.isMain
+          ? (agreementOn(versions, joinedOn ?? today)?.payoutDays ??
+            row.candidate.vendor?.payoutDays ??
+            null)
+          : null,
+      };
+    });
+    return { items, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  /**
+   * `PATCH /vendor-portal/submissions/:id/reference-remark` (T-2471): the vendor's remark by reference on one of its
+   * own live submissions (`vendorCandidateScope`; another vendor's, or one staff added, is 404). Trimmed; null clears.
+   * Writes only `vendorRemark` (T-2480, D-22480), so the staff owner's `referenceRemark` is never overwritten.
+   */
+  async setReferenceRemark(
+    vendor: VendorSession,
+    id: string,
+    dto: SetLineupRemarkDto,
+  ): Promise<void> {
+    const own = await this.prisma.submission.findFirst({
+      where: {
+        AND: [
+          { id },
+          { candidate: vendorCandidateScope(vendor) },
+          LIVE_SUBMISSION,
+        ],
+      },
+      select: { id: true },
+    });
+    if (!own) throw new NotFoundException(NOT_FOUND);
+    await this.prisma.submission.update({
+      where: { id },
+      data: { vendorRemark: dto.remark ?? null },
+    });
   }
 
   private async findOwn(

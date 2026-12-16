@@ -3,6 +3,8 @@ import { incentiveScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   IncentiveNoticesService,
+  incentiveApprovedMessage,
+  incentiveClientPaid,
   incentiveDueKey,
   incentiveNotices,
   incentiveOverdueKey,
@@ -19,6 +21,7 @@ const incentive = (over: Partial<NoticeIncentive> = {}): NoticeIncentive => ({
   dueOn: '2026-11-20',
   status: 'APPROVED',
   held: false,
+  clientPaid: true,
   ...over,
 });
 
@@ -56,9 +59,159 @@ describe('incentiveNotices (T-2313)', () => {
       expect(incentiveNotices(incentive({ status }), '2026-11-25')).toEqual([]);
     }
   });
+  it('gives no overdue notice while the client has not paid: the earnings view counts it expected', () => {
+    for (const status of ['PENDING', 'APPROVED'] as const) {
+      expect(
+        incentiveNotices(
+          incentive({ status, clientPaid: false }),
+          '2026-11-25',
+        ),
+      ).toEqual([]);
+    }
+  });
+  it('still gives the overdue notice for a pending incentive the client paid for, once late', () => {
+    expect(
+      incentiveNotices(
+        incentive({ status: 'PENDING', clientPaid: true }),
+        '2026-11-21',
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        kind: 'INCENTIVE_OVERDUE',
+        key: incentiveOverdueKey('i1'),
+      }),
+    ]);
+  });
+  it('gives the overdue notice for a slab month (no joining) and a zero amount', () => {
+    expect(
+      incentiveNotices(
+        incentive({ clientPaid: null, amountPaise: 0 }),
+        '2026-11-21',
+      ).map((n) => n.kind),
+    ).toEqual(['INCENTIVE_OVERDUE']);
+  });
+  it('gives no due notice while the client has not paid: expected, from the lead time to the due day', () => {
+    for (const day of ['2026-11-17', '2026-11-20']) {
+      expect(incentiveNotices(incentive({ clientPaid: false }), day)).toEqual(
+        [],
+      );
+    }
+  });
+  it('gives the due notice for a slab month and a receipt row (client paid) within the lead time', () => {
+    for (const clientPaid of [null, true]) {
+      expect(
+        incentiveNotices(incentive({ clientPaid }), '2026-11-17').map(
+          (n) => n.kind,
+        ),
+      ).toEqual(['INCENTIVE_DUE']);
+    }
+  });
   it('uses stable keys', () => {
     expect(incentiveDueKey('x')).toBe('incentive-due:x');
     expect(incentiveOverdueKey('x')).toBe('incentive-overdue:x');
+  });
+});
+
+const line = (settledPaise: number, offsetPaise = 0) => ({
+  invoice: { totalPaise: 100_000, settledPaise, offsetPaise },
+});
+
+describe('incentiveClientPaid (the earnings read)', () => {
+  it('is true for a receipt row whatever the invoice', () => {
+    expect(
+      incentiveClientPaid({
+        receiptOn: new Date('2026-11-10T00:00:00Z'),
+        joining: { invoiceLines: [], submission: { invoiceLines: [] } },
+      }),
+    ).toBe(true);
+  });
+  it('is null for a slab row', () => {
+    expect(incentiveClientPaid({ receiptOn: null, joining: null })).toBeNull();
+  });
+  it('is false when not invoiced, or invoiced and not paid in full', () => {
+    expect(
+      incentiveClientPaid({
+        receiptOn: null,
+        joining: { invoiceLines: [], submission: { invoiceLines: [] } },
+      }),
+    ).toBe(false);
+    expect(
+      incentiveClientPaid({
+        receiptOn: null,
+        joining: {
+          invoiceLines: [line(99_999)],
+          submission: { invoiceLines: [] },
+        },
+      }),
+    ).toBe(false);
+  });
+  it('is false when credit notes cleared the invoice: nothing really owed was paid', () => {
+    expect(
+      incentiveClientPaid({
+        receiptOn: null,
+        joining: {
+          invoiceLines: [line(100_000, 100_000)],
+          submission: { invoiceLines: [] },
+        },
+      }),
+    ).toBe(false);
+  });
+  it("is true when paid in full, on the joining's line or else the submission's", () => {
+    expect(
+      incentiveClientPaid({
+        receiptOn: null,
+        joining: {
+          invoiceLines: [line(100_000)],
+          submission: { invoiceLines: [] },
+        },
+      }),
+    ).toBe(true);
+    expect(
+      incentiveClientPaid({
+        receiptOn: null,
+        joining: {
+          invoiceLines: [],
+          submission: { invoiceLines: [line(100_000)] },
+        },
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('incentiveApprovedMessage', () => {
+  const base = {
+    approverName: 'Deepa',
+    code: 7,
+    amountPaise: 500_000,
+    ruleName: 'Per joining',
+    month: '2026-11',
+  };
+  it('names the incentive, amount and candidate', () => {
+    expect(
+      incentiveApprovedMessage({
+        ...base,
+        candidate: { code: 12, name: 'Deepa K' },
+      }),
+    ).toBe(
+      'Deepa approved your incentive INC-0007 of ₹5,000 for Deepa K (CAND-0012) (Per joining, November 2026).',
+    );
+  });
+  it('reads apart for two candidates on the same rule and month', () => {
+    const a = incentiveApprovedMessage({
+      ...base,
+      candidate: { code: 1, name: 'Deepa A' },
+    });
+    const b = incentiveApprovedMessage({
+      ...base,
+      code: 8,
+      candidate: { code: 2, name: 'Deepa B' },
+    });
+    expect(a).not.toBe(b);
+  });
+  it('leaves the candidate out for a slab month', () => {
+    expect(incentiveApprovedMessage({ ...base, candidate: null })).toBe(
+      'Deepa approved your incentive INC-0007 of ₹5,000 (Per joining, November 2026).',
+    );
   });
 });
 
@@ -73,6 +226,8 @@ describe('IncentiveNoticesService.raiseFor (T-2313)', () => {
     dueOn: new Date('2026-11-20T00:00:00Z'),
     status: 'APPROVED',
     heldAt: null,
+    receiptOn: null,
+    joining: null,
   };
   function build() {
     const prisma = {
@@ -147,6 +302,8 @@ describe('IncentiveNoticesService.raiseDue (T-2435)', () => {
     dueOn: new Date('2026-11-20T00:00:00Z'),
     status: 'APPROVED',
     heldAt: null,
+    receiptOn: null,
+    joining: null,
     ...over,
   });
   function build(
@@ -337,6 +494,105 @@ describe('IncentiveNoticesService.raiseDue (T-2435)', () => {
       ],
     });
     expect(await service.raiseDue(NOW)).toBe(2);
+  });
+
+  const lateDay = new Date('2026-11-25T06:00:00Z');
+  const invoiced = (settledPaise: number) => ({
+    invoiceLines: [
+      { invoice: { totalPaise: 100_000, settledPaise, offsetPaise: 0 } },
+    ],
+    submission: { invoiceLines: [] },
+  });
+
+  it('reads the client invoice lines as the earnings view does, live issued lines only', async () => {
+    const { prisma, service } = build();
+    await service.raiseDue(NOW);
+    const select = prisma.incentive.findMany.mock.calls[0]?.[0].select;
+    const lineArgs = {
+      where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+      select: {
+        invoice: {
+          select: { totalPaise: true, settledPaise: true, offsetPaise: true },
+        },
+      },
+      take: 1,
+    };
+    expect(select.receiptOn).toBe(true);
+    expect(select.joining).toEqual({
+      select: {
+        invoiceLines: lineArgs,
+        submission: { select: { invoiceLines: lineArgs } },
+      },
+    });
+  });
+
+  it('writes no overdue notice for a past-due incentive whose client has not paid (expected)', async () => {
+    for (const joining of [invoiced(50_000), invoiced(0)]) {
+      const { prisma, service } = build({
+        incentives: [row({ status: 'PENDING', joining })],
+      });
+      expect(await service.raiseDue(lateDay)).toBe(0);
+      expect(prisma.notification.createManyAndReturn).not.toHaveBeenCalled();
+    }
+    const notInvoiced = build({
+      incentives: [
+        row({
+          joining: { invoiceLines: [], submission: { invoiceLines: [] } },
+        }),
+      ],
+    });
+    expect(await notInvoiced.service.raiseDue(lateDay)).toBe(0);
+  });
+
+  it('writes the overdue notice once to the Owner when the client paid and the incentive is late', async () => {
+    const { prisma, service } = build({
+      incentives: [row({ status: 'PENDING', joining: invoiced(100_000) })],
+    });
+    expect(await service.raiseDue(lateDay)).toBe(1);
+    expect(written(prisma)).toEqual([
+      expect.objectContaining({
+        userId: 'u1',
+        kind: 'INCENTIVE_OVERDUE',
+        documentKey: incentiveOverdueKey('i1'),
+      }),
+    ]);
+    const again = build({
+      incentives: [row({ status: 'PENDING', joining: invoiced(100_000) })],
+    });
+    again.prisma.notification.findMany.mockResolvedValue([
+      { documentKey: incentiveOverdueKey('i1') },
+    ]);
+    expect(await again.service.raiseDue(lateDay)).toBe(0);
+  });
+
+  it('writes no due notice within the lead time while the client has not paid, and one once it has', async () => {
+    const unpaid = build({ incentives: [row({ joining: invoiced(50_000) })] });
+    expect(await unpaid.service.raiseDue(NOW)).toBe(0);
+    expect(
+      unpaid.prisma.notification.createManyAndReturn,
+    ).not.toHaveBeenCalled();
+    const paid = build({ incentives: [row({ joining: invoiced(100_000) })] });
+    expect(await paid.service.raiseDue(NOW)).toBe(1);
+    expect(written(paid.prisma)).toEqual([
+      expect.objectContaining({
+        userId: 'u1',
+        kind: 'INCENTIVE_DUE',
+        documentKey: incentiveDueKey('i1'),
+      }),
+    ]);
+  });
+
+  it('writes the overdue notice for a late receipt row whatever the invoice', async () => {
+    const { prisma, service } = build({
+      incentives: [
+        row({
+          receiptOn: new Date('2026-11-10T00:00:00Z'),
+          joining: invoiced(10_000),
+        }),
+      ],
+    });
+    expect(await service.raiseDue(lateDay)).toBe(1);
+    expect(written(prisma).map((n) => n.kind)).toEqual(['INCENTIVE_OVERDUE']);
   });
 
   it('gives nothing for a held incentive and skips a person whose role is not told', async () => {

@@ -408,6 +408,39 @@ describe('VendorPerformanceService.list', () => {
     });
   });
 
+  it('sums the jobs totals over keyset pages of vendor ids, never one unbounded id read', async () => {
+    const page1 = Array.from({ length: 200 }, (_, i) => ({
+      id: `v-${String(i).padStart(3, '0')}`,
+    }));
+    const page2 = [{ id: 'v-999' }];
+    db.$queryRaw
+      .mockResolvedValueOnce([]) // page rows
+      .mockResolvedValueOnce([
+        { vendors: 201, supplied: 0, submitted: 0, shortlisted: 0, placed: 0, seconds: null },
+      ])
+      .mockResolvedValueOnce(page1)
+      .mockResolvedValueOnce(page2);
+    db.vendorRequirement.groupBy
+      .mockResolvedValueOnce([{ vendorId: 'v-000', _count: { _all: 3 } }] as never)
+      .mockResolvedValueOnce([{ vendorId: 'v-000', _count: { _all: 1 } }] as never)
+      .mockResolvedValueOnce([{ vendorId: 'v-999', _count: { _all: 2 } }] as never)
+      .mockResolvedValueOnce([] as never);
+    db.vendor.findMany.mockResolvedValueOnce([]);
+
+    const result = await service.list(boss, makeQuery());
+
+    expect(result.totals).toMatchObject({ jobsShared: 5, jobsAccepted: 1 });
+    // rows, totals, then exactly two id pages (the second is short, so no third read).
+    expect(db.$queryRaw).toHaveBeenCalledTimes(4);
+    const text = (call: unknown[]) =>
+      JSON.stringify(call.map((part) => (part as { strings?: string[] }).strings ?? part));
+    const values = (call: unknown[]) =>
+      JSON.stringify(call.slice(1).flatMap((part) => (part as { values?: unknown[] }).values ?? [part]));
+    expect(text(db.$queryRaw.mock.calls[2])).toContain('LIMIT');
+    expect(values(db.$queryRaw.mock.calls[2])).not.toContain('v-');
+    expect(values(db.$queryRaw.mock.calls[3])).toContain('v-199');
+  });
+
   it('safely omits vendors that no longer exist during transaction read', async () => {
     db.$queryRaw
       .mockResolvedValueOnce([

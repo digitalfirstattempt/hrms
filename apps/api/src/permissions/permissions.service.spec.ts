@@ -489,6 +489,17 @@ describe('PermissionsService.set', () => {
     expect(tx.permissionOverride.create).not.toHaveBeenCalled();
   });
 
+  it('answers 404 for an archived person: the lock query filters archivedAt and nothing is written', async () => {
+    const { service, tx } = setup({ person: [] });
+    await expect(
+      service.set(caller, body({ role: undefined, userId: PERSON })),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    const sql = (tx.$queryRaw.mock.calls[0][0] as string[]).join('?');
+    expect(sql).toContain('"archivedAt" IS NULL');
+    expect(tx.permissionOverride.create).not.toHaveBeenCalled();
+    expect(tx.permissionChange.create).not.toHaveBeenCalled();
+  });
+
   it('refuses to override the Owner', async () => {
     const { service, tx } = setup({ person: [{ role: 'BOSS' }] });
     await expect(

@@ -1,0 +1,813 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import { partnerSubmissionScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import type { PrescreeningService } from '../prescreening/prescreening.service.js';
+import {
+  mayLogPartnerCall,
+  PARTNER_CALL_FORBIDDEN,
+  partnerCallLog,
+  partnerCallPeople,
+  partnerCallRights,
+  setPartnerCallStatus,
+  type PartnerCallRow,
+} from './partner-call-status.js';
+import { NO_SUBMISSION } from './submission-messages.js';
+import { SubmissionsService } from './submissions.service.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const REQUIREMENT = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
+const VENDOR_ID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const as = (role: Role, id = ME) => ({ agencyId: AGENCY, id, role });
+const VENDOR_ORIGIN = { candidate: { vendorId: { not: null } } };
+const AT = new Date('2026-12-15T06:00:00Z');
+
+const partnerRow = (over: Partial<PartnerCallRow> = {}): PartnerCallRow => ({
+  id: SUBMISSION,
+  owner: { id: OTHER },
+  requirement: { id: REQUIREMENT },
+  candidate: { vendor: { id: VENDOR_ID } },
+  ...over,
+});
+
+describe('mayLogPartnerCall (T-2474, D-22475 line 4)', () => {
+  const none = new Set<string>();
+  const onJob = new Set([REQUIREMENT]);
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'lets %s log on any partner row they read',
+    (role) => {
+      expect(mayLogPartnerCall(as(role), partnerRow(), none)).toBe(true);
+    },
+  );
+
+  it.each<Role>(['TL', 'RECRUITER'])('lets a %s who owns it log', (role) => {
+    expect(
+      mayLogPartnerCall(as(role), partnerRow({ owner: { id: ME } }), none),
+    ).toBe(true);
+  });
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'lets a %s put on its requirement log',
+    (role) => {
+      expect(mayLogPartnerCall(as(role), partnerRow(), onJob)).toBe(true);
+    },
+  );
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'refuses a %s who reads it but neither owns it nor is on its job',
+    (role) => {
+      expect(mayLogPartnerCall(as(role), partnerRow(), none)).toBe(false);
+      expect(
+        mayLogPartnerCall(
+          as(role),
+          partnerRow(),
+          new Set(['another-requirement']),
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it('refuses Accounts and any other role', () => {
+    expect(mayLogPartnerCall(as('ACCOUNTS'), partnerRow(), onJob)).toBe(false);
+    expect(
+      mayLogPartnerCall(
+        as('ACCOUNTS'),
+        partnerRow({ owner: { id: ME } }),
+        none,
+      ),
+    ).toBe(false);
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'refuses %s on a staff submission (no vendor)',
+    (role) => {
+      expect(
+        mayLogPartnerCall(
+          as(role),
+          partnerRow({ owner: { id: ME }, candidate: { vendor: null } }),
+          onJob,
+        ),
+      ).toBe(false);
+    },
+  );
+});
+
+describe('partnerCallRights (T-2474)', () => {
+  const db = (assigned: string[] = []) => ({
+    requirementAssignment: {
+      findMany: vi
+        .fn()
+        .mockResolvedValue(
+          assigned.map((requirementId) => ({ requirementId })),
+        ),
+    },
+  });
+
+  it('reads nothing for an empty page', async () => {
+    const prisma = db();
+    const rights = await partnerCallRights(
+      prisma as unknown as PrismaService,
+      as('RECRUITER'),
+      [],
+    );
+    expect(rights.size).toBe(0);
+    expect(prisma.requirementAssignment.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'gives %s every partner row without reading assignments',
+    async (role) => {
+      const prisma = db();
+      const rights = await partnerCallRights(
+        prisma as unknown as PrismaService,
+        as(role),
+        [partnerRow(), partnerRow({ id: 's-2', candidate: { vendor: null } })],
+      );
+      expect([...rights]).toEqual([SUBMISSION]);
+      expect(prisma.requirementAssignment.findMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it('skips the assignment read when a Recruiter owns every partner row', async () => {
+    const prisma = db();
+    const rights = await partnerCallRights(
+      prisma as unknown as PrismaService,
+      as('RECRUITER'),
+      [partnerRow({ owner: { id: ME } })],
+    );
+    expect(rights.has(SUBMISSION)).toBe(true);
+    expect(prisma.requirementAssignment.findMany).not.toHaveBeenCalled();
+  });
+
+  it('reads the caller’s own assignments on the page’s jobs, once per job', async () => {
+    const prisma = db([REQUIREMENT]);
+    const rights = await partnerCallRights(
+      prisma as unknown as PrismaService,
+      as('TL'),
+      [
+        partnerRow(),
+        partnerRow({ id: 's-2' }),
+        partnerRow({ id: 's-3', requirement: { id: 'r-2' } }),
+      ],
+    );
+    expect(prisma.requirementAssignment.findMany).toHaveBeenCalledWith({
+      where: { userId: ME, requirementId: { in: [REQUIREMENT, 'r-2'] } },
+      select: { requirementId: true },
+    });
+    expect([...rights].sort()).toEqual([SUBMISSION, 's-2'].sort());
+  });
+});
+
+describe('partnerCallPeople (T-2474)', () => {
+  it('reads who set and who picked only the called rows', async () => {
+    const prisma = {
+      submission: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: SUBMISSION,
+            callStatusBy: { id: ME, name: 'Deepa' },
+            pickedBy: { id: OTHER, name: 'Deepa TL' },
+          },
+        ]),
+      },
+    };
+    const people = await partnerCallPeople(prisma as unknown as PrismaService, [
+      { id: SUBMISSION, callStatusAt: AT, pickedAt: AT },
+      { id: 's-2', callStatusAt: null, pickedAt: null },
+    ]);
+    expect(prisma.submission.findMany).toHaveBeenCalledWith({
+      where: { id: { in: [SUBMISSION] } },
+      select: {
+        id: true,
+        callStatusBy: { select: { id: true, name: true } },
+        pickedBy: { select: { id: true, name: true } },
+      },
+    });
+    expect(people.get(SUBMISSION)).toEqual({
+      callStatusBy: { id: ME, name: 'Deepa' },
+      pickedBy: { id: OTHER, name: 'Deepa TL' },
+    });
+    expect(people.has('s-2')).toBe(false);
+  });
+
+  it('reads nothing when no row was ever called', async () => {
+    const prisma = { submission: { findMany: vi.fn() } };
+    const people = await partnerCallPeople(prisma as unknown as PrismaService, [
+      { id: SUBMISSION, callStatusAt: null, pickedAt: null },
+    ]);
+    expect(people.size).toBe(0);
+    expect(prisma.submission.findMany).not.toHaveBeenCalled();
+  });
+});
+
+/** A transaction client holding one submission with `status` and `pickedById`. */
+function txMock(status: string | null, pickedById: string | null = null) {
+  return {
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    submission: {
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ callStatus: status, pickedById }),
+      update: vi.fn().mockResolvedValue({}),
+    },
+    submissionCallChange: { create: vi.fn().mockResolvedValue({}) },
+  };
+}
+
+function dbWith(tx: ReturnType<typeof txMock>) {
+  return {
+    $transaction: vi.fn((fn: (client: typeof tx) => Promise<unknown>) =>
+      fn(tx),
+    ),
+  } as unknown as PrismaService;
+}
+
+describe('setPartnerCallStatus (T-2474, D-22472 pattern)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(AT);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('locks the row, sets the status with who and when, picks on the first call, and logs from, to, note', async () => {
+    const tx = txMock(null);
+    const changed = await setPartnerCallStatus(dbWith(tx), {
+      submissionId: SUBMISSION,
+      to: 'INTERESTED',
+      changedById: ME,
+      note: 'Wants Pune',
+    });
+    expect(changed).toBe(true);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw.mock.calls[0]?.[0].join('?')).toContain('FOR UPDATE');
+    expect(tx.submission.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: SUBMISSION },
+      select: { callStatus: true, pickedById: true },
+    });
+    expect(tx.submission.update).toHaveBeenCalledWith({
+      where: { id: SUBMISSION },
+      data: {
+        callStatus: 'INTERESTED',
+        callStatusAt: AT,
+        callStatusById: ME,
+        pickedById: ME,
+        pickedAt: AT,
+      },
+    });
+    expect(tx.submissionCallChange.create).toHaveBeenCalledWith({
+      data: {
+        submissionId: SUBMISSION,
+        fromStatus: null,
+        toStatus: 'INTERESTED',
+        note: 'Wants Pune',
+        changedById: ME,
+      },
+    });
+  });
+
+  it('keeps the first picker on a later call by someone else', async () => {
+    const tx = txMock('NOT_CONNECTED', OTHER);
+    await setPartnerCallStatus(dbWith(tx), {
+      submissionId: SUBMISSION,
+      to: 'CONTACTED',
+      changedById: ME,
+      note: null,
+    });
+    expect(tx.submission.update).toHaveBeenCalledWith({
+      where: { id: SUBMISSION },
+      data: { callStatus: 'CONTACTED', callStatusAt: AT, callStatusById: ME },
+    });
+    expect(tx.submissionCallChange.create.mock.calls[0]?.[0].data).toEqual({
+      submissionId: SUBMISSION,
+      fromStatus: 'NOT_CONNECTED',
+      toStatus: 'CONTACTED',
+      note: null,
+      changedById: ME,
+    });
+  });
+
+  it.each([null, 'Called again'])(
+    'changes nothing and logs nothing for the same status (note %j)',
+    async (note) => {
+      const tx = txMock('CONTACTED', OTHER);
+      const changed = await setPartnerCallStatus(dbWith(tx), {
+        submissionId: SUBMISSION,
+        to: 'CONTACTED',
+        changedById: ME,
+        note,
+      });
+      expect(changed).toBe(false);
+      expect(tx.submission.update).not.toHaveBeenCalled();
+      expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('partnerCallLog (T-2474)', () => {
+  it('pages the calls newest first, one where for rows and count', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'c-2',
+        fromStatus: 'NOT_CONNECTED',
+        toStatus: 'INTERESTED',
+        note: 'Second try',
+        createdAt: AT,
+        changedBy: { id: ME, name: 'Deepa' },
+      },
+      {
+        id: 'c-1',
+        fromStatus: null,
+        toStatus: 'NOT_CONNECTED',
+        note: null,
+        createdAt: new Date('2026-12-14T06:00:00Z'),
+        changedBy: { id: OTHER, name: 'Deepa TL' },
+      },
+    ]);
+    const count = vi.fn().mockResolvedValue(12);
+    const $transaction = vi.fn((ops: Promise<unknown>[], _options?: unknown) =>
+      Promise.all(ops),
+    );
+    const prisma = {
+      submissionCallChange: { findMany, count },
+      $transaction,
+    } as unknown as PrismaService;
+    const page = await partnerCallLog(prisma, SUBMISSION, {
+      page: 2,
+      pageSize: 10,
+    });
+    expect(findMany).toHaveBeenCalledWith({
+      where: { submissionId: SUBMISSION },
+      select: {
+        id: true,
+        fromStatus: true,
+        toStatus: true,
+        note: true,
+        createdAt: true,
+        changedBy: { select: { id: true, name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      skip: 10,
+      take: 10,
+    });
+    expect(count).toHaveBeenCalledWith({ where: { submissionId: SUBMISSION } });
+    expect($transaction.mock.calls[0]?.[1]).toEqual(READ_TRANSACTION);
+    expect(page).toEqual({
+      items: [
+        {
+          id: 'c-2',
+          fromStatus: 'NOT_CONNECTED',
+          toStatus: 'INTERESTED',
+          note: 'Second try',
+          createdAt: AT.toISOString(),
+          changedBy: { id: ME, name: 'Deepa' },
+        },
+        {
+          id: 'c-1',
+          fromStatus: null,
+          toStatus: 'NOT_CONNECTED',
+          note: null,
+          createdAt: '2026-12-14T06:00:00.000Z',
+          changedBy: { id: OTHER, name: 'Deepa TL' },
+        },
+      ],
+      total: 12,
+      page: 2,
+      pageSize: 10,
+    });
+  });
+
+  it('answers an empty page past the end', async () => {
+    const prisma = {
+      submissionCallChange: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(3),
+      },
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    } as unknown as PrismaService;
+    expect(
+      await partnerCallLog(prisma, SUBMISSION, { page: 9, pageSize: 20 }),
+    ).toEqual({ items: [], total: 3, page: 9, pageSize: 20 });
+  });
+});
+
+describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
+  const row = (
+    over: { ownerId?: string; callStatus?: string | null } = {},
+  ) => ({
+    id: SUBMISSION,
+    stage: 'SCREENING',
+    status: null,
+    postInterviewStatus: null,
+    callStatus: over.callStatus ?? null,
+    callStatusAt: over.callStatus ? AT : null,
+    pickedAt: over.callStatus ? AT : null,
+    createdAt: new Date('2026-10-09T10:00:00Z'),
+    candidate: {
+      id: 'c',
+      code: 1,
+      name: 'Deepa',
+      currentCompany: null,
+      vendor: { id: VENDOR_ID, code: 4, name: 'Deepa Staffing' },
+    },
+    requirement: {
+      id: REQUIREMENT,
+      code: 3,
+      title: 'Telecaller',
+      client: {
+        id: OTHER,
+        name: 'Deepa Textiles',
+        managerId: OTHER,
+        manager: { id: OTHER, name: 'Deepa Manager' },
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+        submissionCustomFields: [],
+      },
+    },
+    owner: { id: over.ownerId ?? OTHER, name: 'Deepa' },
+    clientFieldAnswers: null,
+    stageChanges: [],
+    stageRequests: [],
+  });
+
+  function setup(
+    opts: {
+      found?: boolean;
+      ownerId?: string;
+      before?: string | null;
+      assigned?: string[];
+    } = {},
+  ) {
+    const tx = txMock(opts.before ?? null);
+    const prisma = {
+      submission: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(
+            opts.found === false
+              ? null
+              : row({ ownerId: opts.ownerId, callStatus: opts.before ?? null }),
+          )
+          .mockResolvedValue(
+            row({ ownerId: opts.ownerId, callStatus: 'INTERESTED' }),
+          ),
+        // The people of the called row (`partnerCallPeople`).
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: SUBMISSION,
+            callStatusBy: { id: ME, name: 'Deepa' },
+            pickedBy: { id: ME, name: 'Deepa' },
+          },
+        ]),
+      },
+      requirementAssignment: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue(
+            (opts.assigned ?? []).map((requirementId) => ({ requirementId })),
+          ),
+      },
+      submissionPostInterviewChange: { findMany: vi.fn() },
+      submissionCallChange: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    const service = new SubmissionsService(
+      prisma as unknown as PrismaService,
+      {} as PrescreeningService,
+      {} as FeeRevisionsService,
+    );
+    return { prisma, tx, service };
+  }
+
+  const whereFor = (role: Role) => ({
+    AND: [
+      { id: SUBMISSION },
+      partnerSubmissionScope(as(role)),
+      VENDOR_ORIGIN,
+      LIVE_SUBMISSION,
+    ],
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'lets %s log a call on any partner application in partner scope',
+    async (role) => {
+      const { prisma, tx, service } = setup();
+      const res = await service.setCallStatus(as(role), SUBMISSION, {
+        status: 'INTERESTED',
+        note: 'Wants Pune',
+      });
+      expect(prisma.submission.findFirst.mock.calls[0]?.[0].where).toEqual(
+        whereFor(role),
+      );
+      expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+      expect(prisma.requirementAssignment.findMany).not.toHaveBeenCalled();
+      expect(res).toMatchObject({
+        callStatus: 'INTERESTED',
+        callStatusBy: { id: ME, name: 'Deepa' },
+        pickedBy: { id: ME, name: 'Deepa' },
+        canLogCall: true,
+      });
+    },
+  );
+
+  it('the Manager’s lookup reaches the rows of the vendors they own', () => {
+    expect(whereFor('MANAGER').AND[1]).toEqual({
+      OR: [
+        { requirement: { client: { managerId: ME } } },
+        { candidate: { vendor: { ownerId: ME } } },
+      ],
+    });
+  });
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'lets a %s who owns the row log a call',
+    async (role) => {
+      const { tx, service } = setup({ ownerId: ME });
+      await service.setCallStatus(as(role), SUBMISSION, {
+        status: 'NOT_CONNECTED',
+      });
+      expect(tx.submissionCallChange.create.mock.calls[0]?.[0].data).toEqual({
+        submissionId: SUBMISSION,
+        fromStatus: null,
+        toStatus: 'NOT_CONNECTED',
+        note: null,
+        changedById: ME,
+      });
+    },
+  );
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'lets a %s put on the requirement log a call',
+    async (role) => {
+      const { prisma, tx, service } = setup({ assigned: [REQUIREMENT] });
+      await service.setCallStatus(as(role), SUBMISSION, {
+        status: 'CONTACTED',
+      });
+      expect(prisma.requirementAssignment.findMany).toHaveBeenCalledWith({
+        where: { userId: ME, requirementId: { in: [REQUIREMENT] } },
+        select: { requirementId: true },
+      });
+      expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'refuses (403) a %s who reads the row but neither owns it nor is on its job',
+    async (role) => {
+      const { tx, service } = setup();
+      await expect(
+        service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+      ).rejects.toThrow(new ForbiddenException(PARTNER_CALL_FORBIDDEN));
+      expect(tx.submission.update).not.toHaveBeenCalled();
+      expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('refuses (403) Accounts even on a row it could somehow read', async () => {
+    const { tx, service } = setup({ ownerId: ME, assigned: [REQUIREMENT] });
+    await expect(
+      service.setCallStatus(as('ACCOUNTS'), SUBMISSION, {
+        status: 'CONTACTED',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'answers 404 to %s for a staff, out-of-scope or archived submission',
+    async (role) => {
+      const { tx, service } = setup({ found: false });
+      await expect(
+        service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('the same status again writes nothing and answers the row', async () => {
+    const { tx, service } = setup({ before: 'INTERESTED' });
+    const res = await service.setCallStatus(as('BOSS'), SUBMISSION, {
+      status: 'INTERESTED',
+      note: 'again',
+    });
+    expect(tx.submission.update).not.toHaveBeenCalled();
+    expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+    expect(res.callStatus).toBe('INTERESTED');
+  });
+
+  it('pages the call log in partner scope', async () => {
+    const { prisma, service } = setup();
+    const page = await service.callLog(as('RECRUITER'), SUBMISSION, {
+      page: 1,
+      pageSize: 20,
+    });
+    expect(prisma.submission.findFirst.mock.calls[0]?.[0].where).toEqual(
+      whereFor('RECRUITER'),
+    );
+    expect(
+      prisma.submissionCallChange.findMany.mock.calls[0]?.[0].where,
+    ).toEqual({ submissionId: SUBMISSION });
+    expect(page).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+  });
+
+  it('answers 404 for the call log of a row outside partner scope', async () => {
+    const { prisma, service } = setup({ found: false });
+    await expect(
+      service.callLog(as('TL'), SUBMISSION, { page: 1, pageSize: 20 }),
+    ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    expect(prisma.submissionCallChange.findMany).not.toHaveBeenCalled();
+  });
+
+  describe('the assigned recruiter reads the row (T-2483, D-22483)', () => {
+    /** A tiny Prisma `where` evaluator over one stored row: AND, OR, `some`, `not`, relations and plain equality. */
+    function matches(where: unknown, rec: unknown): boolean {
+      if (where === null || typeof where !== 'object') return where === rec;
+      if (rec === null || rec === undefined) return false;
+      const r = rec as Record<string, unknown>;
+      return Object.entries(where as Record<string, unknown>).every(
+        ([key, cond]) => {
+          if (key === 'AND')
+            return (cond as unknown[]).every((w) => matches(w, rec));
+          if (key === 'OR')
+            return (cond as unknown[]).some((w) => matches(w, rec));
+          if (key === 'not') return r !== cond;
+          const value = r[key];
+          if (cond !== null && typeof cond === 'object' && 'some' in cond) {
+            return (value as unknown[]).some((v) =>
+              matches((cond as { some: unknown }).some, v),
+            );
+          }
+          if (cond !== null && typeof cond === 'object' && 'not' in cond) {
+            return value !== (cond as { not: unknown }).not;
+          }
+          return matches(cond, value);
+        },
+      );
+    }
+
+    /** The stored submission: a vendor's candidate on OTHER's client, owned by `ownerId`, with these people on the job. */
+    const stored = (
+      opts: {
+        ownerId?: string;
+        assigned?: string[];
+        agencyId?: string;
+        vendorId?: string | null;
+      } = {},
+    ) => ({
+      id: SUBMISSION,
+      archivedAt: null,
+      ownerId: opts.ownerId ?? OTHER,
+      owner: { id: opts.ownerId ?? OTHER, reportsToId: null },
+      candidate: {
+        archivedAt: null,
+        vendorId: opts.vendorId === undefined ? VENDOR_ID : opts.vendorId,
+        vendor: { ownerId: OTHER },
+      },
+      requirement: {
+        archivedAt: null,
+        assignments: (opts.assigned ?? []).map((userId) => ({ userId })),
+        client: { agencyId: opts.agencyId ?? AGENCY, managerId: OTHER },
+      },
+    });
+
+    /** `setup`, with the row lookup answering only when the real `where` matches the stored row. */
+    function scoped(
+      opts: {
+        ownerId?: string;
+        assigned?: string[];
+        agencyId?: string;
+        vendorId?: string | null;
+      } = {},
+    ) {
+      const ctx = setup({
+        ownerId: opts.ownerId,
+        // The rights read answers the caller's own assignments on the job.
+        assigned: (opts.assigned ?? []).includes(ME) ? [REQUIREMENT] : [],
+      });
+      const db = stored(opts);
+      ctx.prisma.submission.findFirst
+        .mockReset()
+        .mockImplementation((args: { where: unknown }) =>
+          Promise.resolve(
+            matches(args.where, db)
+              ? row({ ownerId: opts.ownerId, callStatus: null })
+              : null,
+          ),
+        );
+      return ctx;
+    }
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s put on the job who does not own the row finds it and logs a call',
+      async (role) => {
+        const { prisma, tx, service } = scoped({ assigned: [ME] });
+        const res = await service.setCallStatus(as(role), SUBMISSION, {
+          status: 'CONTACTED',
+        });
+        expect(prisma.submission.findFirst.mock.calls[0]?.[0].where).toEqual(
+          whereFor(role),
+        );
+        expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+        expect(res.canLogCall).toBe(true);
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s put on the job reads its call log',
+      async (role) => {
+        const { prisma, service } = scoped({ assigned: [ME] });
+        await service.callLog(as(role), SUBMISSION, { page: 1, pageSize: 20 });
+        expect(prisma.submissionCallChange.findMany).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s neither owning the row nor on the job gets 404 on both routes, nothing written',
+      async (role) => {
+        const { prisma, tx, service } = scoped({ assigned: [OTHER] });
+        await expect(
+          service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        await expect(
+          service.callLog(as(role), SUBMISSION, { page: 1, pageSize: 20 }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+        expect(prisma.submissionCallChange.findMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'the %s who owns the row still finds it and logs, without being on the job',
+      async (role) => {
+        const { tx, service } = scoped({ ownerId: ME });
+        await service.setCallStatus(as(role), SUBMISSION, {
+          status: 'CONTACTED',
+        });
+        expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on a job of another agency gets 404 (the term is agency-bound)',
+      async (role) => {
+        const { tx, service } = scoped({
+          assigned: [ME],
+          agencyId: '00000000-0000-4000-8000-000000000002',
+        });
+        await expect(
+          service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on the job still gets 404 for a staff submission (vendor origin only)',
+      async (role) => {
+        const { tx, service } = scoped({ assigned: [ME], vendorId: null });
+        await expect(
+          service.setCallStatus(as(role), SUBMISSION, { status: 'CONTACTED' }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('the Owner still finds any partner row of the agency and logs', async () => {
+      const { tx, service } = scoped();
+      await service.setCallStatus(as('BOSS'), SUBMISSION, {
+        status: 'CONTACTED',
+      });
+      expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('a Manager is unchanged: the client’s Manager finds it, another Manager on the job does not', async () => {
+      const own = scoped();
+      await own.service.setCallStatus(as('MANAGER', OTHER), SUBMISSION, {
+        status: 'CONTACTED',
+      });
+      expect(own.tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+      // Being put on the job is not a Manager term.
+      const other = scoped({ assigned: [ME] });
+      await expect(
+        other.service.setCallStatus(as('MANAGER'), SUBMISSION, {
+          status: 'CONTACTED',
+        }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    });
+  });
+});

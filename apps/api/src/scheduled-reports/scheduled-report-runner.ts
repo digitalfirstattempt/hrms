@@ -150,15 +150,22 @@ export class ScheduledReportRunner implements OnModuleDestroy {
         ...(cursor && { cursor: { id: cursor }, skip: 1 }),
       });
       for (const schedule of page) {
-        const due = latestDue(schedule, now);
-        if (due <= schedule.activeFrom) continue;
-        const { count } = await this.prisma.scheduledReportRun.createMany({
-          data: [{ scheduleId: schedule.id, dueAt: due, status: 'PENDING' }],
-          skipDuplicates: true,
-        });
-        if (count === 0) continue;
-        claimed += 1;
-        await this.deliver(schedule, due, now);
+        try {
+          const due = latestDue(schedule, now);
+          if (due <= schedule.activeFrom) continue;
+          const { count } = await this.prisma.scheduledReportRun.createMany({
+            data: [{ scheduleId: schedule.id, dueAt: due, status: 'PENDING' }],
+            skipDuplicates: true,
+          });
+          if (count === 0) continue;
+          claimed += 1;
+          await this.deliver(schedule, due, now);
+        } catch (err) {
+          // One schedule's database error must not stop the others; the next tick tries it again.
+          this.logger.error(
+            `Scheduled report ${schedule.id} failed: ${errorName(err)}`,
+          );
+        }
       }
       if (page.length < PAGE) return claimed;
       cursor = page[page.length - 1].id;

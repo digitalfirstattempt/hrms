@@ -66,3 +66,54 @@ describe("ApplyForm phone and email (T-2441a)", () => {
     expect(screen.getByText(/Application sent/)).toBeTruthy();
   });
 });
+
+describe("ApplyForm optional profile (T-2481)", () => {
+  async function fill(fields: Record<string, string>) {
+    const user = userEvent.setup();
+    render(<ApplyForm token="t" />);
+    await user.type(screen.getByLabelText(/Your name/), "Deepa");
+    await user.type(screen.getByLabelText(/Mobile number/), "9876543210");
+    for (const [label, value] of Object.entries(fields)) await user.type(screen.getByLabelText(new RegExp(`^${label}`)), value);
+    await user.click(screen.getByRole("button", { name: "Send application" }));
+  }
+
+  it("sends the profile, with the CTC typed in rupees sent in paise", async () => {
+    await fill({
+      "Current location": "Pune",
+      Qualification: "B.Com",
+      Industry: "BPO",
+      "Current company": "Acme",
+      "Current CTC": "3,00,000.50",
+    });
+    expect(mocks.bodies[0]).toMatchObject({
+      location: "Pune",
+      qualification: "B.Com",
+      industry: "BPO",
+      currentCompany: "Acme",
+      currentCtcPaise: 30000050,
+    });
+  });
+
+  it("every profile field is optional and is sent as null when left empty", async () => {
+    await fill({});
+    expect(mocks.bodies[0]).toMatchObject({
+      location: null,
+      qualification: null,
+      industry: null,
+      currentCompany: null,
+      currentCtcPaise: null,
+    });
+  });
+
+  it("a CTC of 0 is sent as 0", async () => {
+    await fill({ "Current CTC": "0" });
+    expect(mocks.bodies[0]?.currentCtcPaise).toBe(0);
+  });
+
+  it("a CTC that is not an amount is said by the field and nothing is sent", async () => {
+    await fill({ "Current CTC": "3 lakh" });
+    expect(mocks.bodies).toEqual([]);
+    expect(screen.getByText(/Enter the amount in rupees/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Current CTC/).getAttribute("aria-invalid")).toBe("true");
+  });
+});

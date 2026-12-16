@@ -8,6 +8,10 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
+import {
+  BULK_WRITE_TRANSACTION,
+  READ_TRANSACTION,
+} from '../common/transaction-options.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
@@ -558,6 +562,17 @@ describe('PayrollService', () => {
           take: PAYROLL_RUN_MAX + 1,
         }),
       );
+    });
+
+    it('runs the monthly generate with room for a 2000-payslip run', async () => {
+      prisma.user.findMany.mockResolvedValue([person('a', 3_500_000)]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+      await service.run(as('BOSS'), '2026-10', NOW);
+      expect(prisma.$transaction).toHaveBeenCalledWith(
+        expect.any(Function),
+        BULK_WRITE_TRANSACTION,
+      );
+      expect(BULK_WRITE_TRANSACTION.timeout).toBeGreaterThan(5_000);
     });
 
     it('writes a payslip from each salary, skipping paid and unsalaried people', async () => {
@@ -2114,9 +2129,16 @@ describe('PayrollService', () => {
           employerContributions: [],
         })),
       );
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
       await expect(
         service.statutoryReturn(as('BOSS'), '2026-10'),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(String(PAYROLL_RUN_MAX)),
+      );
+      warn.mockRestore();
       expect(prisma.payslip.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ take: PAYROLL_RUN_MAX + 1 }),
       );
@@ -2905,6 +2927,37 @@ describe('PayrollService', () => {
     });
   });
 
+  describe('transaction options (payroll-generate-tx)', () => {
+    it('gives the void transaction the same options', async () => {
+      prisma.payslip.findFirst.mockResolvedValue({ archivedAt: null });
+      await service.void(as('ACCOUNTS'), SLIP, 'Wrong week.');
+      expect(prisma.$transaction).toHaveBeenCalledWith(
+        expect.any(Function),
+        BULK_WRITE_TRANSACTION,
+      );
+    });
+
+    it('reads the list page in a READ_TRANSACTION', async () => {
+      await service.list(as('ACCOUNTS'), { page: 1, pageSize: 10 });
+      expect(prisma.$transaction).toHaveBeenCalledWith(
+        expect.any(Array),
+        READ_TRANSACTION,
+      );
+    });
+
+    it('reads the cost report in a READ_TRANSACTION', async () => {
+      prisma.payslip.aggregate.mockResolvedValue({
+        _count: { _all: 0 },
+        _sum: {},
+      });
+      await service.costReport(as('ACCOUNTS'), '2026-10');
+      expect(prisma.$transaction).toHaveBeenCalledWith(
+        expect.any(Array),
+        READ_TRANSACTION,
+      );
+    });
+  });
+
   describe('void', () => {
     const REASON = 'Salary was raised before the run.';
 
@@ -3038,7 +3091,7 @@ describe('PayrollService', () => {
       );
     });
 
-    it('lets exactly the cap through and refuses one more with 400 and no read row', async () => {
+    it('lets exactly the cap through and refuses one more with 422 and no read row', async () => {
       const many = (n: number) =>
         Array.from({ length: n }, () =>
           statRow(PERSON, 'Deepa', { employerContributions: [] }),
@@ -3049,9 +3102,13 @@ describe('PayrollService', () => {
       ).resolves.toMatchObject({ fileName: 'statutory-returns-2026-10.csv' });
       prisma.sensitiveRead.create.mockClear();
       prisma.payslip.findMany.mockResolvedValue(many(PAYROLL_RUN_MAX + 1));
+      const warn = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
       await expect(
         withIdentity.statutoryReturn(as('BOSS'), '2026-10'),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      warn.mockRestore();
       expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
     });
 

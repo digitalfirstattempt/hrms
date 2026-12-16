@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { InvoiceStanding, InvoiceStatus } from '@fa/shared';
 import { addDays } from '../common/date-only.js';
 
@@ -27,6 +28,11 @@ export function gstSplit(
   interState: boolean,
   exemptPaise = 0,
 ): GstSplit {
+  if (exemptPaise > subtotalPaise) {
+    throw new BadRequestException(
+      'The pure-agent reimbursement is more than the invoice subtotal.',
+    );
+  }
   const taxablePaise = subtotalPaise - exemptPaise;
   const half = Math.floor((taxablePaise * ratePercent + 100) / 200);
   return {
@@ -35,6 +41,20 @@ export function gstSplit(
     igstPaise: interState ? 2 * half : 0,
     totalPaise: subtotalPaise + 2 * half,
   };
+}
+
+/**
+ * The Owner's GST rate setting as a number: finite and 0 to 100. A blank, non-numeric or out-of-range
+ * value would otherwise reach the tax maths as NaN and fail in the database as a 500.
+ */
+export function gstRateFromSetting(raw: string | number): number {
+  const rate = typeof raw === 'string' && raw.trim() === '' ? NaN : Number(raw);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw new BadRequestException(
+      'The GST rate in Settings must be a number from 0 to 100. Fix it before raising an invoice.',
+    );
+  }
+  return rate;
 }
 
 /** The two-digit state code a GSTIN starts with. */

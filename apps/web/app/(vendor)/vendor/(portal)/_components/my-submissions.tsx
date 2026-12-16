@@ -77,6 +77,7 @@ export function MySubmissions() {
                   <TableHead className="text-overline uppercase">Profile</TableHead>
                   <TableHead className="text-overline uppercase">Submitted</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
+                  <TableHead className="text-overline uppercase">DOJ</TableHead>
                   <TableHead className="text-overline uppercase">Remarks</TableHead>
                   <TableHead className="text-overline uppercase">Resume</TableHead>
                 </TableRow>
@@ -145,6 +146,7 @@ function SubmissionRow({
           </div>
         )}
       </TableCell>
+      <TableCell className="whitespace-nowrap tabular">{formatBusinessDate(submission.joiningDate)}</TableCell>
       <TableCell className="max-w-56 whitespace-normal">
         {submission.rejection && (
           <span className="block">{submission.rejection.vendorFeedback}</span>

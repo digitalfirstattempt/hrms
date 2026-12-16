@@ -886,6 +886,38 @@ describe('ClientDepositsService.record', () => {
       );
     });
 
+    it('answers 409 when the deposit expired before the offset day', async () => {
+      const { prisma, service } = build();
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', clientId: 'c1', expiresOn: new Date('2026-01-31') },
+      ]);
+      prisma.clientDepositEntry.aggregate.mockResolvedValueOnce(sum(20000));
+      prisma.$queryRaw.mockResolvedValueOnce([invoice()]);
+      await expect(
+        service.record(OWNER, 'd1', {
+          ...offset(100),
+          occurredOn: '2026-02-01',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.invoice.update).not.toHaveBeenCalled();
+    });
+
+    it('allows an offset on the expiry day itself', async () => {
+      const { prisma, service } = build();
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', clientId: 'c1', expiresOn: new Date('2026-01-31') },
+      ]);
+      prisma.clientDepositEntry.aggregate
+        .mockResolvedValueOnce(sum(20000))
+        .mockResolvedValueOnce(sum(19900));
+      prisma.$queryRaw.mockResolvedValueOnce([invoice()]);
+      await service.record(OWNER, 'd1', {
+        ...offset(100),
+        occurredOn: '2026-01-31',
+      });
+      expect(prisma.invoice.update).toHaveBeenCalled();
+    });
+
     it('answers 409 for an invoice paid in full', async () => {
       const { prisma, service } = build();
       lockedWith(prisma, 'OPEN', 20000);
@@ -1080,6 +1112,29 @@ describe('ClientDepositsService.reverse', () => {
       ),
     );
     expect(prisma.invoice.update).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 when the offset invoice is void', async () => {
+    const { prisma, service } = withEntry(
+      { kind: 'OFFSET', deltaPaise: -8000, invoiceId: 'inv1' },
+      0,
+    );
+    prisma.$queryRaw.mockResolvedValueOnce([
+      {
+        clientId: 'c1',
+        number: 'INV-1',
+        status: 'VOID',
+        totalPaise: 9000,
+        settledPaise: 8000,
+      },
+    ]);
+    await expect(service.reverse(OWNER, 'd1', 'e1', reason)).rejects.toThrow(
+      new ConflictException(
+        'INV-1 is void, so this offset can not be reversed.',
+      ),
+    );
+    expect(prisma.invoice.update).not.toHaveBeenCalled();
+    expect(prisma.clientDepositEntry.create).not.toHaveBeenCalled();
   });
 
   it('answers 409 when the invoice cannot be locked', async () => {

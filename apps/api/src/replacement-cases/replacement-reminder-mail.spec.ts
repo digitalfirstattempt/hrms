@@ -84,14 +84,39 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     const findFirst = vi.fn().mockResolvedValue(found);
     const send = vi.fn().mockResolvedValue({ messageId: 'm1' });
     const create = vi.fn().mockResolvedValue({});
+    const recent = vi.fn().mockResolvedValue(null);
+    // The locked check runs in a transaction on the case row (the payout audit); the history row stays on the client.
+    const sql: string[] = [];
+    const current = vi.fn().mockResolvedValue({ status: 'OPEN' });
+    const tx = {
+      $queryRaw: vi.fn().mockImplementation(async (parts: string[]) => {
+        sql.push(parts.join('?'));
+        return [];
+      }),
+      replacementCase: { findUnique: current },
+      replacementReminderEmail: { findFirst: recent },
+    };
+    const $transaction = vi
+      .fn()
+      .mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
     const service = new ReplacementReminderMailService(
       {
         replacementCase: { findFirst },
-        replacementReminderEmail: { create },
+        replacementReminderEmail: { create, findFirst: recent },
+        $transaction,
       } as unknown as PrismaService,
       { isSetUp: () => setUp, send } as unknown as MailService,
     );
-    return { service, findFirst, send, create };
+    return {
+      service,
+      findFirst,
+      send,
+      create,
+      recent,
+      sql,
+      current,
+      $transaction,
+    };
   }
 
   it('sends and counts the addresses', async () => {
@@ -199,6 +224,70 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     expect(c.create).not.toHaveBeenCalled();
   });
 
+  it('locks the case row for the check, the send and the history row, so a second quick click cannot send twice (the payout audit)', async () => {
+    const m = make(row());
+    const order: string[] = [];
+    m.recent.mockImplementation(async () => {
+      order.push(`check after ${m.sql.length} lock`);
+      return null;
+    });
+    m.send.mockImplementation(async () => {
+      order.push('send');
+      return { messageId: 'm1' };
+    });
+    m.create.mockImplementation(async () => {
+      order.push('history');
+      return {};
+    });
+    await m.service.send(caller, 'c1');
+    expect(m.sql).toEqual([
+      'SELECT "id" FROM "replacement_cases" WHERE "id" = ? FOR NO KEY UPDATE',
+    ]);
+    expect(order).toEqual(['check after 1 lock', 'send', 'history']);
+    expect(m.$transaction.mock.calls[0][1]).toMatchObject({ timeout: 60_000 });
+  });
+
+  it('the second click, once the first commits, finds its SENT row under the lock: 409, nothing sent', async () => {
+    const m = make(row());
+    m.recent.mockResolvedValue({ id: 'r1' });
+    await expect(m.service.send(caller, 'c1')).rejects.toThrow(
+      new ConflictException(
+        'A reminder for this case was sent a moment ago. Wait a few minutes before sending another.',
+      ),
+    );
+    expect(m.sql).toHaveLength(1);
+    expect(m.send).not.toHaveBeenCalled();
+    expect(m.create).not.toHaveBeenCalled();
+  });
+
+  it('a case closed between the read and the lock is a 409 and sends nothing', async () => {
+    const m = make(row());
+    m.current.mockResolvedValue({ status: 'FULFILLED' });
+    await expect(m.service.send(caller, 'c1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(m.send).not.toHaveBeenCalled();
+  });
+
+  it('rejects a second reminder inside the window with 409 and sends nothing (dedupe)', async () => {
+    const { service, send, create, recent } = make(row());
+    recent.mockResolvedValue({ id: 'h1' });
+    const error = await service.send(caller, 'c1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(send).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    const where = recent.mock.calls[0]![0].where;
+    expect(where).toMatchObject({ replacementCaseId: 'c1', status: 'SENT' });
+    expect(where.createdAt.gte).toBeInstanceOf(Date);
+  });
+
+  it('rethrows a non-mail error unrecorded instead of answering 502', async () => {
+    const { service, send, create } = make(row());
+    send.mockRejectedValue(new TypeError('bug'));
+    await expect(service.send(caller, 'c1')).rejects.toThrow('bug');
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('still sends the answer when the log row cannot be written', async () => {
     const { service, create } = make(row());
     create.mockRejectedValue(new Error('db down'));
@@ -250,14 +339,39 @@ describe('ReplacementReminderMailService branches (r2-20)', () => {
     const findFirst = vi.fn().mockResolvedValue(found);
     const send = vi.fn().mockResolvedValue({ messageId: 'm1' });
     const create = vi.fn().mockResolvedValue({});
+    const recent = vi.fn().mockResolvedValue(null);
+    // The locked check runs in a transaction on the case row (the payout audit); the history row stays on the client.
+    const sql: string[] = [];
+    const current = vi.fn().mockResolvedValue({ status: 'OPEN' });
+    const tx = {
+      $queryRaw: vi.fn().mockImplementation(async (parts: string[]) => {
+        sql.push(parts.join('?'));
+        return [];
+      }),
+      replacementCase: { findUnique: current },
+      replacementReminderEmail: { findFirst: recent },
+    };
+    const $transaction = vi
+      .fn()
+      .mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
     const service = new ReplacementReminderMailService(
       {
         replacementCase: { findFirst },
-        replacementReminderEmail: { create },
+        replacementReminderEmail: { create, findFirst: recent },
+        $transaction,
       } as unknown as PrismaService,
       { isSetUp: () => true, send } as unknown as MailService,
     );
-    return { service, findFirst, send, create };
+    return {
+      service,
+      findFirst,
+      send,
+      create,
+      recent,
+      sql,
+      current,
+      $transaction,
+    };
   }
   const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
   afterEach(() => warn.mockClear());
@@ -352,22 +466,11 @@ describe('ReplacementReminderMailService branches (r2-20)', () => {
     expect(JSON.stringify(data)).not.toContain('relay down');
   });
 
-  it('logs "unknown error" and still answers 502 for an error that is not a MailSendError', async () => {
+  it('rethrows an error that is not a MailSendError and writes no history row', async () => {
     const { service, send, create } = make();
     send.mockRejectedValue(new Error('socket hang up'));
-    await expect(service.send(caller, 'c1')).rejects.toBeInstanceOf(
-      BadGatewayException,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      'Replacement reminder email failed: unknown error',
-    );
-    expect(create.mock.calls[0]![0].data).toMatchObject({
-      status: 'FAILED',
-      error: MAIL_SEND_FAILED,
-    });
-    expect(JSON.stringify(create.mock.calls[0]![0].data)).not.toContain(
-      'socket hang up',
-    );
+    await expect(service.send(caller, 'c1')).rejects.toThrow('socket hang up');
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('passes a Conflict from the mail service through, with no history row and no 502', async () => {

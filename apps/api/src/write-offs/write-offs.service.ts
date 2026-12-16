@@ -1,4 +1,3 @@
-import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -8,7 +7,9 @@ import {
 } from '@nestjs/common';
 import { isOwner, type WriteOffStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { ownerAndClientManagerIds } from '../common/invoice-recipients.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { LIVE_DISPUTE_WHERE } from '../billing-disputes/dispute-totals.js';
 import { invoiceScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -161,6 +162,7 @@ export class WriteOffsService {
             `The write-off can not be more than the ${formatRupees(owed)} ${locked.number} still owes.`,
           );
         }
+        await this.refuseWhenDisputed(tx, dto.invoiceId, locked.number);
         const open = await tx.invoiceWriteOff.findFirst({
           where: { invoiceId: dto.invoiceId, status: 'PENDING' },
           select: { id: true },
@@ -271,6 +273,7 @@ export class WriteOffsService {
             `${locked.number} is void; reject this write-off.`,
           );
         }
+        await this.refuseWhenDisputed(tx, found.invoiceId, locked.number);
         const owed = locked.totalPaise - locked.settledPaise;
         if (found.amountPaise > owed) {
           throw new ConflictException(
@@ -317,6 +320,22 @@ export class WriteOffsService {
     return respond(row);
   }
 
+  /** A live dispute pauses collections (D-935); the amount is still contested, so it can not be written off meanwhile. */
+  private async refuseWhenDisputed(
+    tx: Prisma.TransactionClient,
+    invoiceId: string,
+    number: string,
+  ) {
+    const disputed = await tx.invoice.count({
+      where: { AND: [{ id: invoiceId }, LIVE_DISPUTE_WHERE] },
+    });
+    if (disputed > 0) {
+      throw new ConflictException(
+        `${number} is disputed. It can not be written off until the dispute ends.`,
+      );
+    }
+  }
+
   /** Tells the Owners and the client's Manager (never the caller) that a write-off waits for a decision. */
   private async notifyAsked(
     tx: Prisma.TransactionClient,
@@ -329,23 +348,18 @@ export class WriteOffsService {
       where: { id: invoiceId },
       select: { client: { select: { managerId: true } } },
     });
-    const people = await tx.user.findMany({
-      where: {
-        ...inAgency(caller),
-        archivedAt: null,
-        OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
-      },
-      select: { id: true },
-    });
+    const recipients = await ownerAndClientManagerIds(
+      tx,
+      caller,
+      invoice.client.managerId,
+    );
     await createNotifications(
       tx,
-      people
-        .filter((p) => p.id !== caller.id)
-        .map((p) => ({
-          userId: p.id,
-          kind: 'WRITE_OFF_ASKED' as const,
-          message: `${caller.name} asked to write off ${formatRupees(dto.amountPaise)} on invoice ${locked.number} of ${locked.clientName}.`,
-        })),
+      recipients.map((userId) => ({
+        userId,
+        kind: 'WRITE_OFF_ASKED' as const,
+        message: `${caller.name} asked to write off ${formatRupees(dto.amountPaise)} on invoice ${locked.number} of ${locked.clientName}.`,
+      })),
     );
   }
 

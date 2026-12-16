@@ -181,11 +181,25 @@ describe('lockPayComponents', () => {
     const $executeRaw = vi.fn().mockResolvedValue(1);
     const tx = { $executeRaw } as unknown as Prisma.TransactionClient;
 
-    lockPayComponents(tx, key);
+    lockPayComponents(tx, 'agency-1', key);
 
     expect($executeRaw).toHaveBeenCalledTimes(1);
-    const [strings, bound] = $executeRaw.mock.calls[0] as [string[], string];
-    expect(strings.join('?')).toContain('pg_advisory_xact_lock(hashtext(?))');
-    expect(bound).toBe(key);
+    const [strings, ...bound] = $executeRaw.mock.calls[0] as [
+      string[],
+      ...string[],
+    ];
+    expect(strings.join('?')).toContain(
+      'pg_advisory_xact_lock(hashtext(?), hashtext(?))',
+    );
+    expect(bound).toEqual([key, 'agency-1']);
+  });
+
+  it('keys the lock by agency, so two agencies never share one', () => {
+    const $executeRaw = vi.fn().mockResolvedValue(1);
+    const tx = { $executeRaw } as unknown as Prisma.TransactionClient;
+    lockPayComponents(tx, 'agency-1', 'earning_components');
+    lockPayComponents(tx, 'agency-2', 'earning_components');
+    expect($executeRaw.mock.calls[0]?.[2]).toBe('agency-1');
+    expect($executeRaw.mock.calls[1]?.[2]).toBe('agency-2');
   });
 });

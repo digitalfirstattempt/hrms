@@ -1,6 +1,7 @@
 import type { ReadStream } from 'node:fs';
 import { extname } from 'node:path';
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   Injectable,
@@ -34,6 +35,8 @@ const NOT_FOUND = 'This submission was not found.';
 const NOT_FOUND_DOCUMENT = 'This document was not found.';
 const NO_AGREEMENT_PDF =
   'This submission has no PDF agreement to copy. Approve without the option.';
+const STORAGE_FAILED =
+  'The documents could not be copied right now. Nothing was approved, please try again.';
 const ALREADY_DECIDED = 'This submission has already been decided.';
 
 const DETAIL_SELECT = {
@@ -436,15 +439,12 @@ export class OnboardingSubmissionsService {
     });
     let version = 0;
     for (const doc of docs) {
-      const file = await this.storage.read(doc.key);
-      if (!file) {
-        this.logger.error(`Onboarding agreement file missing for ${doc.key}.`);
-        throw new NotFoundException(NOT_FOUND_DOCUMENT);
-      }
-      const data = await readAll(file.stream);
-      const key = this.storage.newKey('.pdf');
-      await this.storage.write(key, data);
-      copiedKeys.push(key);
+      const { key, data } = await this.copyFile(
+        doc.key,
+        '.pdf',
+        `Onboarding agreement file missing for ${doc.key}.`,
+        copiedKeys,
+      );
       version += 1;
       await tx.clientAgreementVersion.create({
         data: {
@@ -486,15 +486,12 @@ export class OnboardingSubmissionsService {
     );
     let version = 0;
     for (const doc of docs) {
-      const file = await this.storage.read(doc.key);
-      if (!file) {
-        this.logger.error(`Onboarding GST certificate missing for ${doc.key}.`);
-        throw new NotFoundException(NOT_FOUND_DOCUMENT);
-      }
-      const data = await readAll(file.stream);
-      const key = this.storage.newKey(extname(doc.key));
-      await this.storage.write(key, data);
-      copiedKeys.push(key);
+      const { key, data } = await this.copyFile(
+        doc.key,
+        extname(doc.key),
+        `Onboarding GST certificate missing for ${doc.key}.`,
+        copiedKeys,
+      );
       version += 1;
       await tx.clientGstCertificate.create({
         data: {
@@ -507,6 +504,37 @@ export class OnboardingSubmissionsService {
           uploadedById: caller.id,
         },
       });
+    }
+  }
+
+  /**
+   * Copies one stored file under a new key. A missing source is a 404; any storage read or write error is a
+   * 502 with a plain sentence (the raw error is only logged). The new key is recorded before the write so a
+   * half-written copy is removed with the rest by the caller.
+   */
+  private async copyFile(
+    sourceKey: string,
+    ext: string,
+    missingLog: string,
+    copiedKeys: string[],
+  ): Promise<{ key: string; data: Buffer }> {
+    try {
+      const file = await this.storage.read(sourceKey);
+      if (!file) {
+        this.logger.error(missingLog);
+        throw new NotFoundException(NOT_FOUND_DOCUMENT);
+      }
+      const data = await readAll(file.stream);
+      const key = this.storage.newKey(ext);
+      copiedKeys.push(key);
+      await this.storage.write(key, data);
+      return { key, data };
+    } catch (error) {
+      if (error instanceof NotFoundException) throw error;
+      this.logger.error(
+        `Copying onboarding file ${sourceKey} failed: ${(error as Error).message}`,
+      );
+      throw new BadGatewayException(STORAGE_FAILED);
     }
   }
 

@@ -1,5 +1,9 @@
 import {
   notifyVendorJoined,
+  notifyVendorPayoutChange,
+  vendorPayoutChangeKey,
+  vendorPayoutChangeMessage,
+  type VendorPayoutChangeDb,
   vendorJoinedKey,
   vendorJoinedMessage,
   vendorPayoutPricedKey,
@@ -148,6 +152,164 @@ describe('notifyVendorJoined', () => {
       documentKey: 'vendor-joined:j-1',
       message:
         'Deepa joined on 3 Nov 2026. The agency will confirm your payout for this joining.',
+    });
+  });
+});
+
+describe('vendor payout change notices (the payout audit)', () => {
+  const facts = { candidateName: 'Deepa', jobTitle: 'Sales Executive' };
+
+  it('keys each notice on its kind and the payout event, so one change tells once', () => {
+    expect(
+      vendorPayoutChangeKey({
+        kind: 'SLAB_TIER',
+        eventId: 'e-1',
+        fromPaise: 1,
+        toPaise: 2,
+      }),
+    ).toBe('vendor-payout-slab-tier:e-1');
+    expect(vendorPayoutChangeKey({ kind: 'HELD', eventId: 'e-2' })).toBe(
+      'vendor-payout-held:e-2',
+    );
+    expect(
+      vendorPayoutChangeKey({ kind: 'CANCELLED_REPLACEMENT', eventId: 'e-3' }),
+    ).toBe('vendor-payout-cancelled-replacement:e-3');
+  });
+
+  it('words every change with the vendor’s own amounts and never a client, fee or invoice', () => {
+    const texts = [
+      vendorPayoutChangeMessage(facts, {
+        kind: 'SLAB_TIER',
+        eventId: 'e',
+        fromPaise: 100_000,
+        toPaise: 300_000,
+      }),
+      vendorPayoutChangeMessage(facts, {
+        kind: 'SLAB_MONTH',
+        eventId: 'e',
+        fromPaise: 300_000,
+        toPaise: 100_000,
+      }),
+      vendorPayoutChangeMessage(facts, {
+        kind: 'REPRICED',
+        eventId: 'e',
+        fromPaise: 400_000,
+        toPaise: 500_050,
+      }),
+      vendorPayoutChangeMessage(facts, { kind: 'HELD', eventId: 'e' }),
+      vendorPayoutChangeMessage(facts, { kind: 'RELEASED', eventId: 'e' }),
+      vendorPayoutChangeMessage(facts, {
+        kind: 'CANCELLED_REPLACEMENT',
+        eventId: 'e',
+      }),
+    ];
+    expect(texts).toEqual([
+      "The payout for Deepa (Sales Executive) went up from ₹1,000 to ₹3,000: this month's joinings on the job reached a higher slab tier.",
+      "The payout for Deepa (Sales Executive) is now ₹1,000 (was ₹3,000): the joining date moved to another month, so it is paid at that month's slab tier.",
+      'The payout for Deepa (Sales Executive) is now ₹5,000.50 (was ₹4,000).',
+      'The payout for Deepa (Sales Executive) is on hold: the candidate left within the replacement period. It is released once a replacement joins or the agency settles it.',
+      'The hold on the payout for Deepa (Sales Executive) is lifted.',
+      'Deepa (Sales Executive) replaces an earlier candidate whose payout stands, so this joining has no payout of its own. The payout amount we sent when Deepa joined no longer applies.',
+    ]);
+    for (const text of texts) {
+      expect(text).not.toMatch(/invoice|client|fee/i);
+    }
+    expect(
+      vendorPayoutChangeMessage(
+        { candidateName: 'Deepa', jobTitle: null },
+        { kind: 'RELEASED', eventId: 'e' },
+      ),
+    ).toBe('The hold on the payout for Deepa is lifted.');
+    expect(
+      vendorPayoutChangeMessage(facts, {
+        kind: 'CANCELLED_SLAB',
+        eventId: 'e',
+      }),
+    ).toBe(
+      'The payout for Deepa (Sales Executive) is cancelled: the joining date moved to a month whose joinings on the job do not reach the first slab tier, so no payout is owed.',
+    );
+  });
+
+  describe('notifyVendorPayoutChange', () => {
+    const db = {
+      vendorPayout: { findUnique: vi.fn() },
+      vendorRequirement: { findMany: vi.fn() },
+      vendorVisibilityOverride: { findMany: vi.fn() },
+      platformNotificationEvent: { findMany: vi.fn() },
+      vendor: { findMany: vi.fn() },
+      notificationEventSetting: { findMany: vi.fn() },
+      vendorNotification: { createManyAndReturn: vi.fn() },
+      notificationEmail: { createMany: vi.fn() },
+    };
+    const run = (change: Parameters<typeof notifyVendorPayoutChange>[2]) =>
+      notifyVendorPayoutChange(
+        db as unknown as VendorPayoutChangeDb,
+        'p-1',
+        change,
+      );
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      db.vendorPayout.findUnique.mockResolvedValue({
+        vendorId: 'v-1',
+        joining: {
+          submission: {
+            candidate: { name: 'Deepa' },
+            requirement: {
+              id: 'r-1',
+              title: 'Sales Executive',
+              publishedToVendors: false,
+            },
+          },
+        },
+      });
+      db.vendorRequirement.findMany.mockResolvedValue([]);
+      db.vendorVisibilityOverride.findMany.mockResolvedValue([]);
+      db.platformNotificationEvent.findMany.mockResolvedValue([]);
+      db.vendor.findMany.mockResolvedValue([
+        {
+          id: 'v-1',
+          agencyId: 'a-1',
+          archivedAt: null,
+          logins: [{ id: 'l-1' }],
+        },
+      ]);
+      db.notificationEventSetting.findMany.mockResolvedValue([]);
+      db.vendorNotification.createManyAndReturn.mockImplementation(
+        ({ data }: { data: object[] }) => Promise.resolve(data),
+      );
+    });
+
+    it("writes one notice to the payout's own vendor, keyed on the event, the job left out when not shared", async () => {
+      expect(await run({ kind: 'HELD', eventId: 'e-1' })).toBe(1);
+      expect(db.vendorPayout.findUnique.mock.calls[0][0].where).toEqual({
+        id: 'p-1',
+      });
+      expect(
+        db.vendorNotification.createManyAndReturn.mock.calls[0][0].data[0],
+      ).toMatchObject({
+        vendorId: 'v-1',
+        kind: 'VENDOR_CANDIDATE_JOINED',
+        documentKey: 'vendor-payout-held:e-1',
+        message: expect.stringMatching(/^The payout for Deepa is on hold/),
+      });
+    });
+
+    it('names the job when it is shared with the vendor', async () => {
+      db.vendorRequirement.findMany.mockResolvedValue([
+        { vendorId: 'v-1', requirementId: 'r-1' },
+      ]);
+      await run({ kind: 'RELEASED', eventId: 'e-2' });
+      expect(
+        db.vendorNotification.createManyAndReturn.mock.calls[0][0].data[0]
+          .message,
+      ).toBe('The hold on the payout for Deepa (Sales Executive) is lifted.');
+    });
+
+    it('writes nothing for a payout that is gone', async () => {
+      db.vendorPayout.findUnique.mockResolvedValue(null);
+      expect(await run({ kind: 'HELD', eventId: 'e-1' })).toBe(0);
+      expect(db.vendorNotification.createManyAndReturn).not.toHaveBeenCalled();
     });
   });
 });

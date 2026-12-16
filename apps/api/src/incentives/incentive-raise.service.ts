@@ -24,8 +24,13 @@ import {
   incentiveDueOn,
   percentOfFeePaise,
   receiptsReleaseSchedule,
+  unraisedReceiptShares,
+  type HeldReceiptRow,
+  type ReceiptShare,
   slabAmountPaise,
   slabRatePaise,
+  slabTopUp,
+  type HeldSlabRow,
 } from './incentive-amount.js';
 import { commercialFor } from '../invoices/rate-snapshot.js';
 import {
@@ -133,6 +138,48 @@ const JOINING_SELECT = {
 } satisfies Prisma.JoiningSelect;
 
 type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
+
+/**
+ * The placement's live invoice line (not archived, on an issued invoice: a void one does not count) with the fee it was
+ * invoiced at (D-22465): a percent rule is a share of that fee once the joining is invoiced.
+ */
+const INVOICED_FEE_LINE = {
+  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+  select: { feePaise: true },
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
+
+/** `JOINING_SELECT` plus the live invoice line on the joining or on its selection, for a percent rule. */
+const PER_JOINING_SELECT = {
+  ...JOINING_SELECT,
+  invoiceLines: INVOICED_FEE_LINE,
+  submission: {
+    select: {
+      ...JOINING_SELECT.submission.select,
+      invoiceLines: INVOICED_FEE_LINE,
+    },
+  },
+} satisfies Prisma.JoiningSelect;
+
+/** The note on the RAISED event of a slab top-up row (D-22464). */
+export const SLAB_TOP_UP_NOTE =
+  'Slab top-up: the month reached a higher count.';
+
+/** A live row of a slab month or a term joining, as `slabTopUp` and the term pass read it. */
+const HELD_SLAB_SELECT = {
+  ruleId: true,
+  recipientId: true,
+  joiningId: true,
+  month: true,
+  receiptOn: true,
+  status: true,
+  amountPaise: true,
+  amountBeforeDropPaise: true,
+  heldAt: true,
+  topUpSeq: true,
+} satisfies Prisma.IncentiveSelect;
+
+type HeldRow = Prisma.IncentiveGetPayload<{ select: typeof HELD_SLAB_SELECT }>;
 
 /** The joinings a per-joining rule or term raises for: Joined, or dropped inside the period under a paying rule (T-2367a). */
 const PER_JOINING_RAISABLE: Prisma.JoiningWhereInput = {
@@ -280,8 +327,9 @@ function receiptsOf(line: {
   }));
 }
 
-/** What a person already holds on a joining: a whole-joining row (no receipt day) or the receipt days raised. */
-type RaisedReceipts = Map<string, { whole: boolean; days: Set<string> }>;
+/** What a person already holds on a joining: a whole-joining row (no receipt day) or the receipt rows raised. */
+type HeldReceipts = { whole: boolean; rows: HeldReceiptRow[] };
+type RaisedReceipts = Map<string, HeldReceipts>;
 
 /** What a sweep did. */
 export type RaiseResult = { raised: number; noFee: number };
@@ -340,10 +388,12 @@ export class IncentiveRaiseService {
     private readonly revisions: FeeRevisionsService,
   ) {}
 
-  async raise(now: Date = new Date()): Promise<RaiseResult> {
+  /** Raises what has matured for one agency's rules and terms: never another agency's. */
+  async raise(agencyId: string, now: Date = new Date()): Promise<RaiseResult> {
     const today = indiaDay(now);
     const rules = await this.prisma.incentiveRule.findMany({
       where: {
+        agencyId,
         archivedAt: null,
         active: true,
         activeFrom: { lte: toDbDate(today) },
@@ -358,7 +408,7 @@ export class IncentiveRaiseService {
         result.noFee += one.noFee;
       }
     }
-    for (const one of await this.raiseTerms(today)) {
+    for (const one of await this.raiseTerms(today, agencyId)) {
       result.raised += one.raised;
       result.noFee += one.noFee;
     }
@@ -384,22 +434,29 @@ export class IncentiveRaiseService {
   }
 
   /**
-   * The (joining, person) pairs that already hold a live incentive from any rule or term, so the term sweep never
-   * writes a second row for a person (T-2307, T-2317).
+   * The live incentives of the joinings from any rule or term, by `joiningId|recipientId`, so the term sweep never
+   * writes a second first row for a person (T-2307, T-2317) and tops up a closure-slab term's rows (D-22464).
    */
-  private async paidPairs(joiningIds: string[]): Promise<Set<string>> {
-    if (joiningIds.length === 0) return new Set();
+  private async paidPairs(
+    joiningIds: string[],
+  ): Promise<Map<string, HeldRow[]>> {
+    const held = new Map<string, HeldRow[]>();
+    if (joiningIds.length === 0) return held;
     const rows = await this.prisma.incentive.findMany({
       where: { joiningId: { in: joiningIds }, status: { not: 'LAPSED' } },
-      select: { joiningId: true, recipientId: true },
+      select: HELD_SLAB_SELECT,
     });
-    return new Set(rows.map((r) => `${r.joiningId}|${r.recipientId}`));
+    for (const row of rows) {
+      const key = `${row.joiningId}|${row.recipientId}`;
+      held.set(key, [...(held.get(key) ?? []), row]);
+    }
+    return held;
   }
 
   /**
    * What the joinings already hold, by `joiningId|recipientId` (T-2333): a row with no receipt day covers the whole
-   * joining (a flat row, or a receipts row from before the per-receipt release), a row with one covers that day.
-   * `ruleId` limits it to one rule's rows (a rule's sweep); none reads every live row (the term sweep).
+   * joining (a flat row, or a receipts row from before the per-receipt release), a row with one is a receipt row with
+   * what it pays (the amount before a drop cut, so a cut is never raised again). `ruleId` limits it to one rule's rows (a rule's sweep); none reads every live row (the term sweep).
    */
   private async raisedReceipts(
     joiningIds: string[],
@@ -413,28 +470,43 @@ export class IncentiveRaiseService {
         status: { not: 'LAPSED' },
         ...(ruleId ? { ruleId } : {}),
       },
-      select: { joiningId: true, recipientId: true, receiptOn: true },
+      select: {
+        joiningId: true,
+        recipientId: true,
+        receiptOn: true,
+        amountPaise: true,
+        amountBeforeDropPaise: true,
+        feePaise: true,
+      },
     });
     for (const row of rows) {
       const key = `${row.joiningId}|${row.recipientId}`;
-      const entry = held.get(key) ?? { whole: false, days: new Set<string>() };
-      if (row.receiptOn) entry.days.add(fromDbDate(row.receiptOn) as string);
-      else entry.whole = true;
+      const entry = held.get(key) ?? { whole: false, rows: [] };
+      if (row.receiptOn) {
+        entry.rows.push({
+          receiptOn: fromDbDate(row.receiptOn) as string,
+          amountPaise: row.amountBeforeDropPaise ?? row.amountPaise,
+          feePaise: row.feePaise ?? 0,
+        });
+      } else entry.whole = true;
       held.set(key, entry);
     }
     return held;
   }
 
-  /** Adds the receipt days not raised yet as incentives the sweep will raise: due, or overdue past `receipt + 7` (T-2333). */
+  /**
+   * Adds what the receipts sweep will raise and has not yet (`unraisedReceiptShares`, the raise's own rows) as due, or
+   * overdue past `receipt + 7` (T-2333).
+   */
   private addUnraised(
     buckets: EarningsBuckets,
-    parts: { receivedOn: string; dueOn: string; amountPaise: number }[],
-    mine: { whole: boolean; days: Set<string> } | undefined,
+    parts: ReceiptShare[],
+    mine: HeldReceipts | undefined,
     today: string,
   ): void {
     if (mine?.whole) return;
-    for (const part of parts) {
-      if (mine?.days.has(part.receivedOn) || part.amountPaise < 1) continue;
+    for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
+      if (part.feePaise < 1 || part.amountPaise < 1) continue;
       addIncentive(
         buckets,
         {
@@ -558,16 +630,19 @@ export class IncentiveRaiseService {
             coveredByOriginal(rule.id),
           ],
         },
-        select: JOINING_SELECT,
+        select: PER_JOINING_SELECT,
         orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
         take: RAISE_BATCH,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
-      // The fee and terms in force today, not the column, which can lag a later-dated revision (D-337).
+      // A joining not invoiced yet is priced on the fee and terms in force today, not the column, which can lag a
+      // later-dated revision (D-337); an invoiced one on its invoice line (D-22465), so it needs no lookup.
       const terms =
         rule.kind === 'PERCENT_OF_FEE'
           ? await this.revisions.applyInForce(
-              joinings.map((j) => j.submission.requirement.client),
+              joinings
+                .filter((j) => !invoicedLine(j))
+                .map((j) => j.submission.requirement.client),
               today,
             )
           : null;
@@ -597,11 +672,17 @@ export class IncentiveRaiseService {
         let amountPaise: number | null;
         let feePaise: number | null = null;
         if (rule.kind === 'PERCENT_OF_FEE') {
-          // The fee the joining is invoiced at (`expectedAmount`, T-2151, D-2455): the commercial copied at Joined, so a
-          // later JD fee edit waiting for approval never moves it, else the live approved JD, else the client's terms.
-          feePaise = expectedAmount(
-            joiningFeeInput(joining, terms?.get(requirement.client.id) ?? null),
-          ).amountPaise;
+          // The fee on the joining's live invoice line (D-22465). Not invoiced yet (or its invoice voided): the
+          // fee it will be invoiced at (`expectedAmount`, T-2151, D-2455): the commercial copied at Joined, so a later JD
+          // fee edit waiting for approval never moves it, else the live approved JD, else the client's terms.
+          feePaise =
+            invoicedLine(joining)?.feePaise ??
+            expectedAmount(
+              joiningFeeInput(
+                joining,
+                terms?.get(requirement.client.id) ?? null,
+              ),
+            ).amountPaise;
           if (!feePaise || feePaise < 1 || rule.basisPoints === null) {
             noFee += 1;
             continue;
@@ -639,8 +720,9 @@ export class IncentiveRaiseService {
    * A percent rule paid on receipts (T-2155, D-22155b; per receipt T-2333, D-22333, FLOW-046/047): one `PENDING`
    * incentive per client receipt day on the joining's invoice line, for the share of the line's fee that receipt adds
    * (`receiptsReleaseSchedule`: cash and TDS, credit notes and write-offs are not money, floor-rounded, never above the
-   * whole), due seven days after that receipt. A partial receipt releases its share at once; a day already raised
-   * (`receiptOn`) is skipped, so a sweep never raises one twice. The maturity of the joining is not needed.
+   * whole), due seven days after that receipt. A partial receipt releases its share at once; what the live rows already
+   * pay is never raised again and a day that grew after its row was raised gets the rest on a free day key
+   * (`unraisedReceiptShares`), so the rows always total what the money received pays, once. The maturity of the joining is not needed.
    * `invoiceIds` limits it to the lines of those invoices (`raiseOnPayment`).
    */
   private async raiseOnReceipts(
@@ -733,8 +815,7 @@ export class IncentiveRaiseService {
           receiptsOf(line),
           (fee) => percentOfFeePaise(fee, basisPoints),
         );
-        for (const part of parts) {
-          if (mine?.days.has(part.receivedOn)) continue;
+        for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
           if (part.feePaise < 1 || part.amountPaise < 1) {
             noFee += 1;
             continue;
@@ -750,7 +831,7 @@ export class IncentiveRaiseService {
             feePaise: part.feePaise,
             amountPaise: part.amountPaise,
             dueOn: toDbDate(part.dueOn),
-            receiptOn: toDbDate(part.receivedOn),
+            receiptOn: toDbDate(part.receiptOn),
           });
         }
       }
@@ -825,7 +906,9 @@ export class IncentiveRaiseService {
             terms,
           )) {
             if (isReceiptTerm(term)) continue;
-            if (paid.has(`${joining.id}|${person.id}`)) continue;
+            const mine = paid.get(`${joining.id}|${person.id}`);
+            // Already paid: only a closure slab can owe more, below.
+            if (mine && term.kind !== 'CLOSURE_SLAB') continue;
             // A closure slab counts the month's joinings, so it waits for the month to end.
             if (
               term.kind === 'CLOSURE_SLAB' &&
@@ -841,6 +924,28 @@ export class IncentiveRaiseService {
               slabCounts,
             );
             if (!price) continue;
+            if (mine) {
+              // The month's count grew (a joining recorded late): this joining is paid at the tier the month now
+              // reaches, the difference raised as a top-up row (D-22464). Only the term's own rows count; a
+              // rule's row or a dropped joining (its drop rule priced it) is left alone.
+              const top = termTopUp(mine, joining.submission.stage, price);
+              if (top) {
+                data.push({
+                  ruleId: null,
+                  recipientId: person.id,
+                  joiningId: joining.id,
+                  month: toDbDate(monthStartOf(joiningDay)),
+                  ruleName: TERM_RULE_NAME,
+                  kind: 'PER_JOINING',
+                  basisPoints: null,
+                  ratePaise: price.ratePaise,
+                  feePaise: null,
+                  dueOn: toDbDate(dueOn),
+                  ...top,
+                });
+              }
+              continue;
+            }
             // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
             const kept = dropRaise(joining, price.amountPaise);
             if (!kept) continue;
@@ -919,8 +1024,7 @@ export class IncentiveRaiseService {
             receiptsOf(line),
             (fee) => termReceiptPaise(term, fee),
           );
-          for (const part of parts) {
-            if (mine?.days.has(part.receivedOn)) continue;
+          for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
             if (part.feePaise < 1 || part.amountPaise < 1) {
               noFee += 1;
               continue;
@@ -936,7 +1040,7 @@ export class IncentiveRaiseService {
               feePaise: part.feePaise,
               amountPaise: part.amountPaise,
               dueOn: toDbDate(part.dueOn),
-              receiptOn: toDbDate(part.receivedOn),
+              receiptOn: toDbDate(part.receiptOn),
             });
           }
         }
@@ -1248,28 +1352,53 @@ export class IncentiveRaiseService {
         groups.set(key, { recipient, month, count: 1, dueOn });
       }
     }
+    // The months already raised, recounted every sweep (D-22464): a month whose count grew is topped up.
+    const held = new Map<string, HeldRow[]>();
+    if (groups.size > 0) {
+      const rows = await this.prisma.incentive.findMany({
+        where: {
+          ruleId: rule.id,
+          joiningId: null,
+          status: { not: 'LAPSED' },
+          month: { gte: toDbDate(from), lt: toDbDate(thisMonth) },
+        },
+        select: HELD_SLAB_SELECT,
+      });
+      for (const row of rows) {
+        const key = `${row.recipientId}|${fromDbDate(row.month)}`;
+        held.set(key, [...(held.get(key) ?? []), row]);
+      }
+    }
     const data: Prisma.IncentiveCreateManyInput[] = [];
-    for (const group of groups.values()) {
+    for (const [key, group] of groups) {
       if (group.dueOn > today) continue;
       const ratePaise = slabRatePaise(rule.slabs, group.count);
       if (ratePaise === null) continue;
-      const amountPaise = slabAmountPaise(ratePaise, group.count);
-      if (amountPaise === null) {
+      const target = slabAmountPaise(ratePaise, group.count);
+      if (target === null) {
         this.logger.warn(`Slab incentive of rule ${rule.id} is too large.`);
         continue;
       }
-      data.push({
+      const row = {
         ruleId: rule.id,
         recipientId: group.recipient.id,
         joiningId: null,
         month: toDbDate(group.month),
         ruleName: rule.name,
-        kind: 'SLAB',
+        kind: 'SLAB' as const,
         ratePaise,
         joiningCount: group.count,
-        amountPaise,
+        amountPaise: target,
         dueOn: toDbDate(group.dueOn),
-      });
+      };
+      const mine = held.get(key);
+      if (!mine?.length) {
+        data.push(row);
+        continue;
+      }
+      // Raised before at a lower count: the difference to the tier the full count reaches, never a cut (D-22464).
+      const top = slabTopUp(target, mine.map(heldSlabRow));
+      if (top) data.push({ ...row, ...top });
     }
     return { raised: await this.insert(data), noFee: 0 };
   }
@@ -1283,7 +1412,7 @@ export class IncentiveRaiseService {
       const rows = await tx.incentive.createManyAndReturn({
         data,
         skipDuplicates: true,
-        select: { id: true },
+        select: { id: true, topUpSeq: true },
       });
       if (rows.length > 0) {
         await tx.incentiveEvent.createMany({
@@ -1293,6 +1422,8 @@ export class IncentiveRaiseService {
             fromStatus: null,
             toStatus: 'PENDING' as const,
             byId: null,
+            // A slab top-up says why a second row of the month was raised (D-22464).
+            ...(row.topUpSeq > 0 ? { note: SLAB_TOP_UP_NOTE } : {}),
           })),
         });
       }
@@ -1306,4 +1437,38 @@ function lookbackStart(thisMonth: string): string {
   const date = toDbDate(thisMonth);
   date.setUTCMonth(date.getUTCMonth() - INCENTIVE_LOOKBACK_MONTHS);
   return fromDbDate(date);
+}
+
+/** The live invoice line a percent rule prices on (D-22465): the joining's own, else its selection's. */
+function invoicedLine(joining: {
+  invoiceLines: { feePaise: number }[];
+  submission: { invoiceLines: { feePaise: number }[] };
+}): { feePaise: number } | undefined {
+  return joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+}
+
+/** A held row as `slabTopUp` reads it. */
+function heldSlabRow(row: HeldRow): HeldSlabRow {
+  return {
+    status: row.status,
+    amountPaise: row.amountPaise,
+    amountBeforeDropPaise: row.amountBeforeDropPaise,
+    heldAt: row.heldAt,
+    topUpSeq: row.topUpSeq,
+  };
+}
+
+/**
+ * The top-up a closure-slab term joining already paid owes at its month's tier (D-22464): only when every live
+ * row of the person on it is the term's own whole-joining row and the joining is still Joined (a dropped one was priced
+ * by its client's drop rule). `slabTopUp` keeps it from lowering or paying twice.
+ */
+function termTopUp(
+  rows: HeldRow[],
+  stage: string,
+  price: { amountPaise: number },
+): { amountPaise: number; topUpSeq: number } | null {
+  if (stage === 'DROPPED') return null;
+  if (rows.some((r) => r.ruleId !== null || r.receiptOn !== null)) return null;
+  return slabTopUp(price.amountPaise, rows.map(heldSlabRow));
 }

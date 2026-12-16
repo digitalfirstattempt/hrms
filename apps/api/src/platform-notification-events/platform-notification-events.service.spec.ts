@@ -5,6 +5,7 @@ import {
   PLATFORM_AGENCY_ID,
   isRequiredNotificationKind,
 } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PlatformNotificationEventsService } from './platform-notification-events.service.js';
 
@@ -150,6 +151,42 @@ describe('PlatformNotificationEventsService.set', () => {
       enabled: true,
       required: true,
     });
+  });
+
+  it('retries the upsert once when a concurrent first write wins the unique kind (P2002)', async () => {
+    const { service, platformNotificationEvent } = setup();
+    platformNotificationEvent.upsert.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('Unique', {
+        code: 'P2002',
+        clientVersion: '7.10.0',
+      }),
+    );
+    const res = await service.set(ADMIN, OPTIONAL_A, { enabled: false });
+    expect(platformNotificationEvent.upsert).toHaveBeenCalledTimes(2);
+    expect(res.enabled).toBe(false);
+  });
+
+  it('gives up when the retry also fails', async () => {
+    const { service, platformNotificationEvent } = setup();
+    const err = new Prisma.PrismaClientKnownRequestError('Unique', {
+      code: 'P2002',
+      clientVersion: '7.10.0',
+    });
+    platformNotificationEvent.upsert.mockRejectedValue(err);
+    await expect(
+      service.set(ADMIN, OPTIONAL_A, { enabled: false }),
+    ).rejects.toBe(err);
+    expect(platformNotificationEvent.upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it('rethrows any other database error without retrying', async () => {
+    const { service, platformNotificationEvent } = setup();
+    const err = new Error('connection lost');
+    platformNotificationEvent.upsert.mockRejectedValue(err);
+    await expect(
+      service.set(ADMIN, OPTIONAL_A, { enabled: false }),
+    ).rejects.toBe(err);
+    expect(platformNotificationEvent.upsert).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a caller who is not a platform admin before the required check (403, not 400)', async () => {

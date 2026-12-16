@@ -361,11 +361,38 @@ describe('SubscriptionNoticesService.notify (through sendDue)', () => {
       .mockResolvedValueOnce(undefined);
     const out = await ctx.service.sendDue(NOW);
     expect(out).toEqual({ sent: 1 });
-    expect(ctx.mail.send).toHaveBeenCalledTimes(2);
+    // The failed Owner is tried again; the Owner already mailed is not.
+    expect(ctx.mail.send).toHaveBeenCalledTimes(3);
+    const to = ctx.mail.send.mock.calls.map((c) => c[0].to);
+    expect(to).toEqual([
+      'owner@example.com',
+      'b@example.com',
+      'owner@example.com',
+    ]);
     expect(ctx.prisma.subscriptionNotice.deleteMany).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      'Subscription notice EXPIRING_7 for subscription s1 was not sent: SmtpError.',
+      'Subscription notice EXPIRING_7 for subscription s1 was not sent (attempt 1 of 3): SmtpError.',
     );
+  });
+
+  it('gives up on an Owner after three attempts, keeps the claim, and mails the other Owner once', async () => {
+    const ctx = arrange();
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    ctx.prisma.user.findMany.mockResolvedValue([
+      PEOPLE[0],
+      { id: 'u4', role: 'BOSS', name: 'Deepa B', email: 'b@example.com' },
+    ]);
+    ctx.mail.send.mockImplementation((m: { to: string }) =>
+      m.to === 'owner@example.com'
+        ? Promise.reject(new Error('refused'))
+        : Promise.resolve(undefined),
+    );
+    const out = await ctx.service.sendDue(NOW);
+    expect(out).toEqual({ sent: 1 });
+    const to = ctx.mail.send.mock.calls.map((c) => c[0].to);
+    expect(to.filter((t: string) => t === 'owner@example.com')).toHaveLength(3);
+    expect(to.filter((t: string) => t === 'b@example.com')).toHaveLength(1);
+    expect(ctx.prisma.subscriptionNotice.deleteMany).not.toHaveBeenCalled();
   });
 
   it('names an unknown error when the failure is not an Error', async () => {
@@ -376,7 +403,7 @@ describe('SubscriptionNoticesService.notify (through sendDue)', () => {
     ctx.mail.send.mockRejectedValue('nope');
     await ctx.service.sendDue(NOW);
     expect(warn).toHaveBeenCalledWith(
-      'Subscription notice EXPIRING_7 for subscription s1 was not sent: unknown error.',
+      'Subscription notice EXPIRING_7 for subscription s1 was not sent (attempt 1 of 3): unknown error.',
     );
   });
 
@@ -386,6 +413,7 @@ describe('SubscriptionNoticesService.notify (through sendDue)', () => {
     ctx.mail.send.mockRejectedValue(new Error('down'));
     const out = await ctx.service.sendDue(NOW);
     expect(out).toEqual({ sent: 0 });
+    expect(ctx.mail.send).toHaveBeenCalledTimes(3);
     expect(ctx.prisma.subscriptionNotice.deleteMany).toHaveBeenCalledWith({
       where: {
         subscriptionId: 's1',

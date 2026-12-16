@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DAILY_COUNT_ROLES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
 import { peopleScope } from '../common/data-scope.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { indiaDay, isRealDay, toDbDate } from '../common/date-only.js';
@@ -139,7 +140,32 @@ export class DailyCountsService {
     return person;
   }
 
-  private write(
+  /**
+   * Two first saves of the same day race on the unique (user, day): the loser's transaction is
+   * aborted, so it runs once more and then updates the row the winner made.
+   */
+  private async write(
+    userId: string,
+    changedById: string,
+    dto: SaveDailyCountDto,
+    reason: string | null,
+  ): Promise<DailyCountDay> {
+    try {
+      return await this.writeOnce(userId, changedById, dto, reason);
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+    }
+    try {
+      return await this.writeOnce(userId, changedById, dto, reason);
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      throw new ConflictException(
+        'This day was just saved by someone else. Reload and try again.',
+      );
+    }
+  }
+
+  private writeOnce(
     userId: string,
     changedById: string,
     dto: SaveDailyCountDto,

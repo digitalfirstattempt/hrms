@@ -72,3 +72,59 @@ describe('ListSubmissionsQuery customStageId (T-2456)', () => {
     expect(messages).toEqual(['Choose a valid custom stage.']);
   });
 });
+
+describe('ListSubmissionsQuery client and requirement (T-2465)', () => {
+  const ID = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
+
+  it('accepts a uuid for each', async () => {
+    const { dto, errors } = await check({ clientId: ID, requirementId: ID });
+    expect(errors).toEqual([]);
+    expect(dto.clientId).toBe(ID);
+    expect(dto.requirementId).toBe(ID);
+  });
+
+  it('leaves both out by default', async () => {
+    const { dto } = await check({});
+    expect(dto.clientId).toBeUndefined();
+    expect(dto.requirementId).toBeUndefined();
+  });
+
+  it.each(['nope', '', '123'])(
+    'refuses %j with one sentence each',
+    async (v) => {
+      const { messages } = await check({ clientId: v, requirementId: v });
+      expect(messages).toEqual([
+        'Choose a valid client.',
+        'Choose a valid requirement.',
+      ]);
+    },
+  );
+});
+
+describe('ListSubmissionsQuery callStatus (T-2474)', () => {
+  it('leaves the call status out by default', async () => {
+    const { dto, errors } = await check({ origin: 'VENDOR' });
+    expect(errors).toEqual([]);
+    expect(dto.callStatus).toBeUndefined();
+  });
+
+  it.each([
+    'NOT_CONNECTED',
+    'CONTACTED',
+    'INTERESTED',
+    'NOT_INTERESTED',
+    'none',
+  ])('accepts callStatus %s', async (callStatus) => {
+    const { dto, errors } = await check({ origin: 'VENDOR', callStatus });
+    expect(errors).toEqual([]);
+    expect(dto.callStatus).toBe(callStatus);
+  });
+
+  it.each(['WRONG_NUMBER', 'NONE', '', 'contacted'])(
+    'refuses callStatus %j with one sentence',
+    async (callStatus) => {
+      const { messages } = await check({ callStatus });
+      expect(messages).toEqual(['Choose a call status to filter by.']);
+    },
+  );
+});

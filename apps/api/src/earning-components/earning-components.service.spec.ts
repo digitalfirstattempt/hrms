@@ -77,6 +77,12 @@ describe('EarningComponentsService', () => {
     service = new EarningComponentsService(prisma as unknown as PrismaService);
   });
 
+  const uniqueError = () =>
+    new Prisma.PrismaClientKnownRequestError('x', {
+      code: 'P2002',
+      clientVersion: '7',
+    });
+
   const create = (over: Partial<CreateEarningComponentDto> = {}) =>
     service.create(caller, {
       name: 'Conveyance allowance',
@@ -131,6 +137,25 @@ describe('EarningComponentsService', () => {
         new BadRequestException('A cap only applies to a percentage.'),
       );
       expect(prisma.earningComponent.create).not.toHaveBeenCalled();
+    });
+
+    it('is 409 when the unique index rejects the insert, and writes no audit row', async () => {
+      prisma.earningComponent.create.mockRejectedValue(uniqueError());
+      await expect(create()).rejects.toBeInstanceOf(ConflictException);
+      expect(prisma.earningComponentChange.create).not.toHaveBeenCalled();
+    });
+
+    it('rethrows an error that is not a unique violation', async () => {
+      const boom = new Error('connection lost');
+      prisma.earningComponent.create.mockRejectedValue(boom);
+      await expect(create()).rejects.toBe(boom);
+    });
+
+    it('counts live rows of the agency for the limit', async () => {
+      await create();
+      expect(prisma.earningComponent.count).toHaveBeenCalledWith({
+        where: { agencyId: caller.agencyId, archivedAt: null },
+      });
     });
 
     it('is 422 at the limit, 409 for a name already used', async () => {
@@ -196,11 +221,41 @@ describe('EarningComponentsService', () => {
       ).rejects.toThrow('A cap only applies to a percentage.');
     });
 
-    it('is 404 when missing or archived', async () => {
+    it('is 404 when missing or archived, looking in the agency and live rows', async () => {
       prisma.earningComponent.findFirst.mockResolvedValue(null);
       await expect(
         service.update(caller, ID, { value: 5 }),
       ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.earningComponent.findFirst).toHaveBeenCalledWith({
+        where: { id: ID, agencyId: caller.agencyId, archivedAt: null },
+        select: expect.any(Object),
+      });
+      expect(prisma.earningComponent.update).not.toHaveBeenCalled();
+    });
+
+    it('is 409 on a rename to a taken name (unique race) and writes no audit row', async () => {
+      prisma.earningComponent.update.mockRejectedValue(uniqueError());
+      await expect(
+        service.update(caller, ID, { name: 'Taken' }),
+      ).rejects.toThrow(
+        new ConflictException('An earning with this name already exists.'),
+      );
+      expect(prisma.earningComponentChange.create).not.toHaveBeenCalled();
+    });
+
+    it('rethrows an error that is not a unique violation', async () => {
+      const boom = new Error('connection lost');
+      prisma.earningComponent.update.mockRejectedValue(boom);
+      await expect(service.update(caller, ID, { value: 5 })).rejects.toBe(boom);
+    });
+
+    it('updates by id after the agency-scoped lookup', async () => {
+      await service.update(caller, ID, { sortOrder: 3 });
+      expect(prisma.earningComponent.update).toHaveBeenCalledWith({
+        where: { id: ID },
+        data: { ...FIELDS, sortOrder: 3 },
+        select: expect.any(Object),
+      });
     });
   });
 
@@ -223,11 +278,17 @@ describe('EarningComponentsService', () => {
       });
     });
 
-    it('is 404 when already archived', async () => {
+    it('is 404 when already archived, looking in the agency and live rows', async () => {
       prisma.earningComponent.findFirst.mockResolvedValue(null);
       await expect(service.archive(caller, ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+      expect(prisma.earningComponent.findFirst).toHaveBeenCalledWith({
+        where: { id: ID, agencyId: caller.agencyId, archivedAt: null },
+        select: expect.any(Object),
+      });
+      expect(prisma.earningComponent.update).not.toHaveBeenCalled();
+      expect(prisma.earningComponentChange.create).not.toHaveBeenCalled();
     });
   });
 

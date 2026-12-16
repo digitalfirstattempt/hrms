@@ -68,7 +68,11 @@ function setup(totals: object, rows: object[]) {
       Promise.resolve(key === 'payroll.fundingPayoutDay' ? 7 : 5),
     ),
   } as unknown as AppSettingsService;
-  return { service: new PayrollFundingService(prisma, settings), queryRaw };
+  return {
+    service: new PayrollFundingService(prisma, settings),
+    queryRaw,
+    settings,
+  };
 }
 
 describe('fundingFigures', () => {
@@ -97,6 +101,24 @@ describe('PayrollFundingService', () => {
       shortagePaise: 250_000,
     });
     expect(page.totals.requiredPaise).toBe(1_000_000);
+  });
+
+  it('reads the payout day and alert days of the caller agency and returns the month payout date', async () => {
+    const { service, settings } = setup({ ...raw, groups: 0n }, []);
+    const page = await service.list(BOSS, query({ month: '2026-12' }));
+    expect(settings.get).toHaveBeenCalledWith(
+      'payroll.fundingPayoutDay',
+      BOSS.agencyId,
+    );
+    expect(settings.get).toHaveBeenCalledWith(
+      'payroll.fundingAlertDays',
+      BOSS.agencyId,
+    );
+    expect(page.payoutOn).toBe('2027-01-07');
+    expect(page.alertDays).toBe(5);
+    expect(page.month).toBe('2026-12');
+    expect(page.page).toBe(1);
+    expect(page.pageSize).toBe(20);
   });
 
   it('scopes a Manager to the clients they run', async () => {

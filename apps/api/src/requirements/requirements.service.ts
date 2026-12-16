@@ -6,7 +6,7 @@ import {
   CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
   canSeeRequirementFee,
   canSeeRequirementHistory,
-  canSeeReplacementDays,
+  canSeeRequirementTerms,
   canDecideRequirementCommercial,
   type RequirementApprovalStatus,
   type RequirementCommercialStatus,
@@ -35,9 +35,11 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   clientScope,
   requirementScope,
+  submissionScope,
   userEditScope,
   vendorScope,
 } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -47,6 +49,7 @@ import { clearPayoutTermIn } from './requirement-payout-terms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { newApplyToken } from '../job-applications/apply-token.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
+import { positionCountsByRequirement } from './position-counts.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import type {
@@ -190,11 +193,13 @@ const REQUIREMENT_SELECT = {
 
 /**
  * What this caller may read about a requirement: `REQUIREMENT_SELECT`, plus `feePaise` for
- * `REQUIREMENT_FEE_ROLES` only (T-206, D-022). Not selected means the key is absent from the
- * response. Every requirement response uses it.
+ * `REQUIREMENT_FEE_ROLES` only (T-206, D-022), and the terms (payment days, the client's credit days,
+ * replacement days) for `REQUIREMENT_TERMS_ROLES` (T-2477, D-22475 line 8). Not selected means the key
+ * is absent from the response. Every requirement response uses it.
  */
 export function requirementSelect(caller: Pick<Caller, 'role'>) {
   const fee = canSeeRequirementFee(caller.role);
+  const terms = canSeeRequirementTerms(caller.role);
   return {
     ...REQUIREMENT_SELECT,
     // The client's sourcing fee and the basis it is a share of (T-2321): fee roles only, like the fee.
@@ -216,6 +221,8 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
         sourcingFeeBasisPoints: fee,
         sourcingFeeCtcBasis: fee,
         feeCtcBasis: fee,
+        // The client's credit days, the fallback of the job's payment terms (T-2466): every reader, like the terms (T-2477).
+        creditDays: terms,
       },
     },
     feePaise: fee,
@@ -223,11 +230,12 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
     // The rest of the fee override and its approval (T-2151, D-2451): fee roles only, like the fee.
     feeCtcBasis: fee,
     feeSlabs: fee,
-    paymentTermsDays: fee,
     commercialStatus: fee,
     commercialNote: fee,
-    // A Team Lead reads the days too: they ask to change them (T-1746, D-2360).
-    replacementDays: canSeeReplacementDays(caller.role),
+    // The requirement's terms (T-2477, D-22475 line 8): every role that reads the requirement sees its payment days
+    // and replacement days. Writes stay with fee roles (`assertCommercialsAllowed`); a Team Lead asks (T-1746).
+    paymentTermsDays: terms,
+    replacementDays: terms,
   } satisfies Prisma.RequirementSelect;
 }
 
@@ -462,10 +470,13 @@ export class RequirementsService {
       this.prisma.requirement.count({ where }),
     ]);
     return {
-      items: await this.hide(
-        this.prisma,
+      items: await this.withCounts(
         caller,
-        rows.map((r) => toResponse(r, caller)),
+        await this.hide(
+          this.prisma,
+          caller,
+          rows.map((r) => toResponse(r, caller)),
+        ),
       ),
       total,
       page: query.page,
@@ -480,7 +491,40 @@ export class RequirementsService {
       select: requirementSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return (await this.hide(this.prisma, caller, [toResponse(row, caller)]))[0];
+    const [one] = await this.hide(this.prisma, caller, [
+      toResponse(row, caller),
+    ]);
+    return (await this.withCounts(caller, [one]))[0];
+  }
+
+  /**
+   * Adds the per-position candidate counts (T-2466, D-22466) with one grouped query for the whole page (no N+1): live
+   * submissions of these requirements in the caller's submission scope, so a Recruiter counts only their own.
+   */
+  private async withCounts(
+    caller: Caller,
+    items: RequirementResponse[],
+  ): Promise<RequirementResponse[]> {
+    if (items.length === 0) return items;
+    const ids = items.map((i) => i.id);
+    const groups = await this.prisma.submission.groupBy({
+      by: ['requirementId', 'stage', 'postInterviewStatus'],
+      where: {
+        AND: [
+          { requirementId: { in: ids } },
+          LIVE_SUBMISSION,
+          submissionScope(caller),
+        ],
+      },
+      _count: { _all: true },
+      orderBy: [
+        { requirementId: 'asc' },
+        { stage: 'asc' },
+        { postInterviewStatus: 'asc' },
+      ],
+    });
+    const counts = positionCountsByRequirement(ids, groups);
+    return items.map((item) => ({ ...item, counts: counts.get(item.id) }));
   }
 
   /** Drops the values of custom fields hidden from the caller's role (T-2422, D-22407); the Owner keeps every value. */

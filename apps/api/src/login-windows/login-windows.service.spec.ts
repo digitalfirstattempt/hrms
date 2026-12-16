@@ -9,7 +9,10 @@ import { userEditScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateLoginWindowDto } from './dto/create-login-window.dto.js';
 import type { ListLoginWindowsQuery } from './dto/list-login-windows.query.js';
-import { LoginWindowsService } from './login-windows.service.js';
+import {
+  LOGIN_WINDOW_MAX_LIVE,
+  LoginWindowsService,
+} from './login-windows.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const PERSON = '7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
@@ -70,6 +73,7 @@ describe('LoginWindowsService', () => {
     >;
     user: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
+    $executeRaw: ReturnType<typeof vi.fn>;
   };
   let service: LoginWindowsService;
 
@@ -86,7 +90,12 @@ describe('LoginWindowsService', () => {
       user: {
         findFirst: vi.fn().mockResolvedValue({ id: PERSON, archivedAt: null }),
       },
-      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+      $transaction: vi.fn((ops: unknown) =>
+        typeof ops === 'function'
+          ? (ops as (tx: unknown) => unknown)(prisma)
+          : Promise.all(ops as Promise<unknown>[]),
+      ),
+      $executeRaw: vi.fn().mockResolvedValue(1),
     };
     service = new LoginWindowsService(prisma as unknown as PrismaService);
   });
@@ -197,6 +206,10 @@ describe('LoginWindowsService', () => {
   });
 
   describe('create', () => {
+    beforeEach(() => {
+      prisma.loginWindow.findFirst.mockResolvedValue(null);
+    });
+
     it('refuses a start date in the past before any lookup', async () => {
       await expect(
         service.create(caller, dto({ startDate: '2026-12-05' }), NOW),
@@ -340,6 +353,62 @@ describe('LoginWindowsService', () => {
           }),
         }),
       );
+    });
+
+    describe('duplicates and cap', () => {
+      it('locks the person, then checks live windows for the same dates', async () => {
+        await service.create(caller, dto(), NOW);
+        const sql = (prisma.$executeRaw.mock.calls[0]![0] as string[]).join('');
+        expect(sql).toContain('pg_advisory_xact_lock');
+        expect(prisma.$executeRaw.mock.calls[0]![1]).toBe(
+          `login_windows:${PERSON}`,
+        );
+        const live = {
+          userId: PERSON,
+          revokedAt: null,
+          endDate: { gte: day(TODAY) },
+        };
+        expect(prisma.loginWindow.findFirst).toHaveBeenCalledWith({
+          where: {
+            ...live,
+            startDate: day('2026-12-07'),
+            endDate: day('2026-12-09'),
+          },
+          select: { id: true },
+        });
+        expect(prisma.loginWindow.count).toHaveBeenCalledWith({ where: live });
+      });
+
+      it('rejects an identical live window with 409 and writes nothing', async () => {
+        prisma.loginWindow.findFirst.mockResolvedValue({ id: WINDOW });
+        await expect(service.create(caller, dto(), NOW)).rejects.toMatchObject({
+          status: 409,
+          message: 'This person already has a sign-in window for these dates.',
+        });
+        expect(prisma.loginWindow.create).not.toHaveBeenCalled();
+      });
+
+      it('rejects at the cap with 409', async () => {
+        prisma.loginWindow.count.mockResolvedValue(LOGIN_WINDOW_MAX_LIVE);
+        await expect(service.create(caller, dto(), NOW)).rejects.toMatchObject({
+          status: 409,
+        });
+        expect(prisma.loginWindow.create).not.toHaveBeenCalled();
+      });
+
+      it('allows one below the cap', async () => {
+        prisma.loginWindow.count.mockResolvedValue(LOGIN_WINDOW_MAX_LIVE - 1);
+        await service.create(caller, dto(), NOW);
+        expect(prisma.loginWindow.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not lock or write for an out-of-scope person', async () => {
+        prisma.user.findFirst.mockResolvedValue(null);
+        await expect(service.create(caller, dto(), NOW)).rejects.toMatchObject({
+          status: 404,
+        });
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
+      });
     });
 
     it('reports active true for a window created for today and false for a later start', async () => {

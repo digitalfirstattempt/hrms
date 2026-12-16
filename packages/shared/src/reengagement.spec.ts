@@ -21,9 +21,11 @@ describe("re-engagement", () => {
     expect(CONTACT_BULK_MAX).toBe(100);
   });
 
-  it("offers the first-call outcomes in the add wizard, Interested first (T-2458)", () => {
+  it("offers the first-call outcomes in the add wizard, Interested first, Connected included (T-2458, T-2467)", () => {
     expect(CONTACT_WIZARD_OUTCOMES[0]).toBe(PIPELINE_GATE_OUTCOME);
-    expect([...CONTACT_WIZARD_OUTCOMES].sort()).toEqual(["CALL_BACK_LATER", "INTERESTED", "NOT_CONNECTED", "NOT_INTERESTED", "NO_RESPONSE"]);
+    expect([...CONTACT_WIZARD_OUTCOMES].sort()).toEqual(["CALL_BACK_LATER", "CONTACTED", "INTERESTED", "NOT_CONNECTED", "NOT_INTERESTED", "NO_RESPONSE"]);
+    expect(CONTACT_OUTCOME_LABEL.CONTACTED).toBe("Connected");
+    expect(CONTACT_WIZARD_OUTCOMES.filter((o) => o !== PIPELINE_GATE_OUTCOME).every(contactNeedsReason)).toBe(true);
     expect(CONTACT_WIZARD_OUTCOMES).not.toContain("DO_NOT_CONTACT");
   });
 

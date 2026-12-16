@@ -3,12 +3,26 @@ import type { OnboardingPerson } from '../clients/onboarding-owner.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { applyDropIncentiveRule } from '../incentives/incentive-sync.js';
+import {
+  applyDropIncentiveRule,
+  DROP_DAY_OUTSIDE_NOTE,
+  holdDroppedIncentives,
+  recutDropRuleIncentives,
+  releaseIncentiveHold,
+} from '../incentives/incentive-sync.js';
 import { presetDropLiability } from '../vendor-payouts/payout-drop-rule.js';
+import {
+  DROP_DAY_CORRECTED_NOTE,
+  DROP_RULE_FULL_PAYOUT_NOTE,
+  holdDroppedPayout,
+  rejectDropRuleLiabilities,
+  releaseDropHold,
+} from '../vendor-payouts/payout-sync.js';
 import {
   applyDropPayoutRule,
   caseOpenedMessage,
   droppedMessage,
+  inSavepoint,
   dropRecipientIds,
   onDropAfterJoining,
   type DropAfterJoining,
@@ -21,10 +35,25 @@ vi.mock('../common/create-notifications.js', () => ({
 vi.mock('../vendor-payouts/payout-drop-rule.js', () => ({
   presetDropLiability: vi.fn().mockResolvedValue({ status: 'NONE' }),
 }));
-vi.mock('../incentives/incentive-sync.js', () => ({
+vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../incentives/incentive-sync.js')>()),
   applyDropIncentiveRule: vi
     .fn()
     .mockResolvedValue({ lapsed: 0, reduced: 0, released: 0 }),
+  holdDroppedIncentives: vi.fn().mockResolvedValue(0),
+  recutDropRuleIncentives: vi
+    .fn()
+    .mockResolvedValue({ lapsed: 0, reduced: 0, released: 0 }),
+  releaseIncentiveHold: vi.fn().mockResolvedValue(0),
+}));
+// The hold, release and rejection writers have their own specs (payout-sync.spec.ts); here only the wiring.
+vi.mock('../vendor-payouts/payout-sync.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../vendor-payouts/payout-sync.js')
+  >()),
+  holdDroppedPayout: vi.fn().mockResolvedValue(null),
+  releaseDropHold: vi.fn().mockResolvedValue(0),
+  rejectDropRuleLiabilities: vi.fn().mockResolvedValue(0),
 }));
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -95,6 +124,8 @@ function fakeTx(
   over: {
     joining?: ReturnType<typeof joining> | null;
     existing?: { id: string } | null;
+    /** The case still `OPEN` for the joining (the hold's case); defaults to `existing`. */
+    openCase?: { id: string } | null;
     create?: ReturnType<typeof vi.fn>;
     submission?: ReturnType<typeof submission>;
     recipients?: { id: string }[];
@@ -131,8 +162,18 @@ function fakeTx(
     replacementCase: {
       findFirst: vi
         .fn()
-        .mockResolvedValue(over.existing === undefined ? null : over.existing),
+        .mockImplementation(async (args: { where: { status: unknown } }) => {
+          const existing = over.existing === undefined ? null : over.existing;
+          return args.where.status === 'OPEN'
+            ? over.openCase === undefined
+              ? existing
+              : over.openCase
+            : existing;
+        }),
       create: over.create ?? vi.fn().mockResolvedValue({ id: 'case1' }),
+      updateMany: vi.fn().mockResolvedValue({
+        count: over.openCase === null ? 0 : 1,
+      }),
     },
     submissionStageChange: {
       findFirst: vi
@@ -190,6 +231,16 @@ beforeEach(() => {
     reduced: 0,
     released: 0,
   });
+  for (const fn of [
+    holdDroppedPayout,
+    holdDroppedIncentives,
+    releaseDropHold,
+    releaseIncentiveHold,
+    rejectDropRuleLiabilities,
+    recutDropRuleIncentives,
+  ]) {
+    vi.mocked(fn).mockClear();
+  }
 });
 
 describe('onDropAfterJoining: the replacement case (T-2365)', () => {
@@ -293,6 +344,9 @@ describe('onDropAfterJoining: the replacement case (T-2365)', () => {
     expect(await onDropAfterJoining(b.tx, move())).toEqual({
       status: 'REFUSED',
       reason: "Set this client's replacement deadline days first.",
+      joiningId: 'j1',
+      // Inside the clause: a drop-day correction never cancels a case for a missing deadline.
+      outsideClause: false,
     });
     expect(b.raw.replacementCase.create).not.toHaveBeenCalled();
   });
@@ -307,7 +361,10 @@ describe('onDropAfterJoining: the replacement case (T-2365)', () => {
 
   it('never opens a second case: one not cancelled already exists', async () => {
     const { tx, raw } = fakeTx({ existing: { id: 'old' } });
-    expect(await onDropAfterJoining(tx, move())).toEqual({ status: 'EXISTS' });
+    expect(await onDropAfterJoining(tx, move())).toMatchObject({
+      status: 'EXISTS',
+      placement: { joiningId: 'j1', dropDay: '2026-11-20' },
+    });
     expect(raw.replacementCase.create).not.toHaveBeenCalled();
     expect(notices()[0]?.[1][0]).toMatchObject({
       kind: 'CANDIDATE_DROPPED_AFTER_JOINING',
@@ -322,7 +379,7 @@ describe('onDropAfterJoining: the replacement case (T-2365)', () => {
       }),
     );
     const { tx, sql } = fakeTx({ create });
-    expect(await onDropAfterJoining(tx, move())).toEqual({ status: 'EXISTS' });
+    expect((await onDropAfterJoining(tx, move()))?.status).toBe('EXISTS');
     expect(sql[1]).toBe('ROLLBACK TO SAVEPOINT drop_case');
   });
 
@@ -773,20 +830,36 @@ describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
     expect(applyDropIncentiveRule).not.toHaveBeenCalled();
   });
 
-  it('a case already open applies nothing a second time', async () => {
-    const { tx } = fakeTx({ existing: { id: 'old' } });
+  it('a case already closed (fulfilled) for the joining holds and applies nothing', async () => {
+    const { tx } = fakeTx({ existing: { id: 'old' }, openCase: null });
     await onDropAfterJoining(tx, move());
+    expect(holdDroppedPayout).not.toHaveBeenCalled();
+    expect(holdDroppedIncentives).not.toHaveBeenCalled();
     expect(presetDropLiability).not.toHaveBeenCalled();
     expect(applyDropIncentiveRule).not.toHaveBeenCalled();
   });
 
-  it('a corrected drop day that opens the case applies the rule; one that opens none does not', async () => {
+  it('a drop again while the earlier case is still open holds and applies the rule again (the return to Joined undid both)', async () => {
+    const { tx } = fakeTx({ existing: { id: 'old' } });
+    await onDropAfterJoining(tx, move());
+    expect(holdDroppedPayout).toHaveBeenCalledWith(tx, 'j1', 'mover', {
+      tellVendor: true,
+    });
+    expect(holdDroppedIncentives).toHaveBeenCalledWith(tx, 'j1', 'mover');
+    expect(presetDropLiability).toHaveBeenCalledTimes(1);
+    expect(applyDropIncentiveRule).toHaveBeenCalledTimes(1);
+  });
+
+  it('a corrected drop day that opens the case holds and applies the rule; with no open case it changes nothing', async () => {
     const a = fakeTx();
     await onDropAfterJoining(a.tx, move({ trigger: 'DROP_DAY' }));
+    expect(holdDroppedPayout).toHaveBeenCalledTimes(1);
     expect(presetDropLiability).toHaveBeenCalledTimes(1);
-    const b = fakeTx({ existing: { id: 'old' } });
+    const b = fakeTx({ existing: { id: 'old' }, openCase: null });
     await onDropAfterJoining(b.tx, move({ trigger: 'DROP_DAY' }));
+    expect(holdDroppedPayout).toHaveBeenCalledTimes(1);
     expect(presetDropLiability).toHaveBeenCalledTimes(1);
+    expect(rejectDropRuleLiabilities).not.toHaveBeenCalled();
   });
 
   it('never touches the client fee or an invoice', async () => {
@@ -822,6 +895,202 @@ describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
     expect(await applyDropPayoutRule(tx, PLACEMENT, 'mover')).toEqual({
       payout: { status: 'PROPOSED', liabilityId: 'l1' },
       incentives: { lapsed: 1, reduced: 0, released: 0 },
+      payoutReleased: 0,
     });
+    // No hold asked for: none written.
+    expect(holdDroppedPayout).not.toHaveBeenCalled();
+    expect(releaseDropHold).not.toHaveBeenCalled();
+  });
+});
+
+describe('onDropAfterJoining: the hold follows the case (the payout audit)', () => {
+  const PLACEMENT = {
+    joiningId: 'j1',
+    joiningDay: '2026-11-01',
+    dropDay: '2026-11-20',
+    replacementDays: 90,
+  };
+
+  it.each(['ZERO', 'PRO_RATA'] as const)(
+    'a case that opens holds the vendor payout (vendor told) and the incentives before the %s rule',
+    async (rule) => {
+      const order: string[] = [];
+      vi.mocked(holdDroppedPayout).mockImplementationOnce(async () => {
+        order.push('hold payout');
+        return 'p1';
+      });
+      vi.mocked(holdDroppedIncentives).mockImplementationOnce(async () => {
+        order.push('hold incentives');
+        return 1;
+      });
+      vi.mocked(presetDropLiability).mockImplementationOnce(async () => {
+        order.push('rule');
+        return { status: 'NONE' };
+      });
+      const { tx } = fakeTx({ dropPayoutRule: rule });
+      await onDropAfterJoining(tx, move());
+      expect(holdDroppedPayout).toHaveBeenCalledWith(tx, 'j1', 'mover', {
+        tellVendor: true,
+      });
+      expect(order).toEqual(['hold payout', 'hold incentives', 'rule']);
+      expect(releaseDropHold).not.toHaveBeenCalled();
+    },
+  );
+
+  it('Full lifts the vendor drop hold too, with the Full note, and the vendor hears of neither', async () => {
+    vi.mocked(releaseDropHold).mockResolvedValueOnce(1);
+    const { tx } = fakeTx({ dropPayoutRule: 'FULL' });
+    expect(
+      await applyDropPayoutRule(tx, PLACEMENT, 'mover', { hold: true }),
+    ).toMatchObject({ payoutReleased: 1 });
+    expect(holdDroppedPayout).toHaveBeenCalledWith(tx, 'j1', 'mover', {
+      tellVendor: false,
+    });
+    expect(releaseDropHold).toHaveBeenCalledWith(
+      tx,
+      { joiningId: 'j1' },
+      'mover',
+      { note: DROP_RULE_FULL_PAYOUT_NOTE, tellVendor: false },
+    );
+  });
+
+  it('a drop after the period, where no case can open, holds nothing', async () => {
+    const { tx } = fakeTx({
+      joining: joining({ droppedOn: day('2027-03-01') }),
+    });
+    await onDropAfterJoining(tx, move());
+    expect(holdDroppedPayout).not.toHaveBeenCalled();
+    expect(holdDroppedIncentives).not.toHaveBeenCalled();
+  });
+
+  it('a drop on a job with no approved replacement days, where no case can open, holds nothing', async () => {
+    const unapproved = joining();
+    unapproved.submission.requirement.approvalStatus = 'PENDING';
+    const { tx } = fakeTx({ joining: unapproved });
+    await onDropAfterJoining(tx, move());
+    expect(holdDroppedPayout).not.toHaveBeenCalled();
+    expect(holdDroppedIncentives).not.toHaveBeenCalled();
+  });
+
+  it('a drop inside the clause with no deadline days (no case) holds nothing either', async () => {
+    const j = joining({ rateSnapshotAt: NOW, rateReplacementDays: 90 });
+    j.submission.requirement.replacementDays = null as unknown as number;
+    j.submission.requirement.client.replacementDeadlineDays =
+      null as unknown as number;
+    const { tx } = fakeTx({ joining: j });
+    expect((await onDropAfterJoining(tx, move()))?.status).toBe('REFUSED');
+    expect(holdDroppedPayout).not.toHaveBeenCalled();
+  });
+});
+
+describe('onDropAfterJoining: a drop-day correction with the case open (the payout audit)', () => {
+  it('inside the period works the rule out again on the new day: the waiting liability rejected and proposed again, the cut redone, no new hold', async () => {
+    const { tx, sql } = fakeTx({
+      existing: { id: 'old' },
+      joining: joining({ droppedOn: day('2026-12-10') }),
+    });
+    const outcome = await onDropAfterJoining(tx, move({ trigger: 'DROP_DAY' }));
+    expect(outcome?.status).toBe('EXISTS');
+    const placement = {
+      joiningId: 'j1',
+      joiningDay: '2026-11-01',
+      dropDay: '2026-12-10',
+      replacementDays: 90,
+    };
+    expect(rejectDropRuleLiabilities).toHaveBeenCalledWith(
+      tx,
+      { id: 'j1' },
+      'mover',
+      DROP_DAY_CORRECTED_NOTE,
+    );
+    expect(presetDropLiability).toHaveBeenCalledWith(tx, {
+      rule: 'PRO_RATA',
+      placement,
+      recordedBy: { id: 'mover', agencyId: AGENCY },
+    });
+    expect(recutDropRuleIncentives).toHaveBeenCalledWith(tx, {
+      rule: 'PRO_RATA',
+      ...placement,
+      userId: 'mover',
+    });
+    expect(sql).toContain('SAVEPOINT drop_payout');
+    expect(holdDroppedPayout).not.toHaveBeenCalled();
+    expect(applyDropIncentiveRule).not.toHaveBeenCalled();
+    expect(notices()).toHaveLength(0);
+  });
+
+  it('outside the period cancels the open case and lifts the hold and the rule on both sides', async () => {
+    const { tx, raw } = fakeTx({
+      existing: null,
+      openCase: { id: 'old' },
+      joining: joining({ droppedOn: day('2027-03-01') }),
+    });
+    const outcome = await onDropAfterJoining(tx, move({ trigger: 'DROP_DAY' }));
+    expect(outcome?.status).toBe('REFUSED');
+    expect(raw.replacementCase.updateMany).toHaveBeenCalledWith({
+      where: { originalJoiningId: 'j1', status: 'OPEN' },
+      data: {
+        status: 'CANCELLED',
+        note: DROP_DAY_OUTSIDE_NOTE,
+        closedById: 'mover',
+        closedAt: NOW,
+      },
+    });
+    expect(releaseDropHold).toHaveBeenCalledWith(
+      tx,
+      { joiningId: 'j1' },
+      'mover',
+      {
+        note: DROP_DAY_OUTSIDE_NOTE,
+      },
+    );
+    expect(releaseIncentiveHold).toHaveBeenCalledWith(
+      tx,
+      { joiningId: 'j1' },
+      'mover',
+      DROP_DAY_OUTSIDE_NOTE,
+    );
+    expect(notices()).toHaveLength(0);
+  });
+
+  it('outside the period with no open case lifts nothing', async () => {
+    const { tx } = fakeTx({
+      openCase: null,
+      joining: joining({ droppedOn: day('2027-03-01') }),
+    });
+    await onDropAfterJoining(tx, move({ trigger: 'DROP_DAY' }));
+    expect(releaseDropHold).not.toHaveBeenCalled();
+    expect(releaseIncentiveHold).not.toHaveBeenCalled();
+  });
+
+  it('a move (not a correction) outside the period never cancels a case', async () => {
+    const { tx, raw } = fakeTx({
+      openCase: { id: 'old' },
+      joining: joining({ droppedOn: day('2027-03-01') }),
+    });
+    await onDropAfterJoining(tx, move());
+    expect(raw.replacementCase.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('inSavepoint rollback failure', () => {
+  it('surfaces the original error when the rollback itself throws', async () => {
+    const { tx } = fakeTx();
+    (tx.$executeRaw as ReturnType<typeof vi.fn>).mockImplementation(
+      async (parts: TemplateStringsArray) => {
+        if (parts.join('').startsWith('ROLLBACK')) {
+          throw new Error('connection lost');
+        }
+        return 0;
+      },
+    );
+    await expect(
+      inSavepoint(
+        tx,
+        'drop_payout',
+        () => Promise.reject(new Error('original')),
+        () => true,
+      ),
+    ).rejects.toThrow('original');
   });
 });

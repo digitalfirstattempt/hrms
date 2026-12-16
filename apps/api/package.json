@@ -18,7 +18,7 @@
     "test:e2e": "nice -n 15 vitest run --config ./vitest.config.e2e.ts",
     "test:e2e:cov": "nice -n 15 vitest run --config ./vitest.config.e2e.ts --coverage",
     "dev": "nest start --watch --preserveWatchOutput",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=6144 tsc --noEmit -p tsconfig.json",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",

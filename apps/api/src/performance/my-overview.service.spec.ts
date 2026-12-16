@@ -1,4 +1,8 @@
-import { Logger, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Logger,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -88,7 +92,7 @@ describe('MyOverviewService.overview', () => {
       },
       select: { id: true },
       orderBy: { id: 'asc' },
-      take: LEADERBOARD_MAX_PEOPLE,
+      take: LEADERBOARD_MAX_PEOPLE + 1,
     });
   });
 
@@ -267,6 +271,14 @@ describe('MyOverviewService.overview, team scope and caps', () => {
     const result = await service.overview(user, { month: '2026-03' });
     expect(result.teamSize).toBe(LEADERBOARD_MAX_PEOPLE);
     expect(funnelMock.mock.calls[1]?.[1]).toEqual(peers.map((p) => p.id));
+  });
+
+  it('refuses a team above the read cap with a 400 instead of pooling a partial team', async () => {
+    const { service } = build({ peers: LEADERBOARD_MAX_PEOPLE + 1 });
+    await expect(
+      service.overview(user, { month: '2026-03' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(funnelMock).not.toHaveBeenCalled();
   });
 
   it('does not read the stage moves of anyone but the caller, even with a team', async () => {

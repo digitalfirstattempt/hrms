@@ -43,13 +43,15 @@ export function parsePayComponentFields(
   };
 }
 
-/** Takes the transaction-scoped lock for one component table (`key` is the table name). */
+/** Takes the transaction-scoped lock for one component table of one agency (`key` is the table name). */
 export function lockPayComponents(
   tx: Prisma.TransactionClient,
+  agencyId: string,
   key:
     | 'deduction_components'
+    | 'deduction_overrides'
     | 'earning_components'
     | 'employer_contribution_components',
 ) {
-  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+  return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}), hashtext(${agencyId}))`;
 }

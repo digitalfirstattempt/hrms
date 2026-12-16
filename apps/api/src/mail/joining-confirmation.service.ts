@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { fromDbDate } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { joiningConfirmationMail } from './joining-confirmation-mail.js';
+import { mailRecipients } from './mail-recipients.js';
 import {
   MAIL_SEND_FAILED,
   MailSendError,
@@ -69,23 +70,17 @@ export class JoiningConfirmationService {
         return;
       }
       const { client } = s.requirement;
-      // CC the recruiter's reporting manager (FLOW-040). Without one, or an archived one, fall back to the
-      // client's Manager so the line is never left uncopied.
-      const reporting = s.owner.reportsTo;
-      const manager =
-        reporting && !reporting.archivedAt ? reporting : client.manager;
-      // The vendor's mapped recruiter now (T-2045, D-2113), not the one credited when the candidate was submitted.
-      const mapped = s.candidate.vendor?.recruiter ?? null;
+      const recipients = mailRecipients({
+        owner: s.owner,
+        vendor: s.candidate.vendor,
+        clientManager: client.manager,
+      });
       const message = joiningConfirmationMail({
         candidate: s.candidate.name,
         client: client.name,
         position: s.requirement.title,
         joiningDate: s.joining ? fromDbDate(s.joining.joiningDate) : null,
-        recruiterEmail: s.owner.email,
-        vendorEmail: s.candidate.vendor?.contactEmail ?? null,
-        mappedRecruiterEmail:
-          mapped && !mapped.archivedAt ? mapped.email : null,
-        managerEmail: manager.archivedAt ? null : manager.email,
+        ...recipients,
       });
       try {
         const receipt = await this.mail.send(message);

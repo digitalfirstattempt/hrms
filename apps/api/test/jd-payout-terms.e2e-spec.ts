@@ -370,7 +370,7 @@ describe('Job payout terms drive payouts, receipts-basis incentives and own earn
       `/vendor-portal/requirements/${jd}/payout-term`,
     );
     expect(portalTerm.status).toBe(200);
-    expect(portalTerm.body.replacementDays).toBe(60);
+    expect(portalTerm.body.term.replacementDays).toBe(60);
     expect(JSON.stringify(portalTerm.body)).not.toMatch(/client|feePaise/i);
   });
 

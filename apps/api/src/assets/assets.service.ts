@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { canManageAssets } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -57,7 +58,7 @@ function assertMayManage(caller: Caller) {
 }
 
 /**
- * The company's assets (T-774, F-053, D-105). The list is agency-wide: an asset has no owner or
+ * The company's assets (T-774, F-053, D-105). The list is agency-wide: an asset has an agency (never another's) but no owner or
  * scope column, so the Owner and every Manager see all of it (a Manager's reach is limited when
  * they hand one to a person, in `EmployeeAssetsService`). Archived, never deleted; an asset
  * someone holds cannot be archived.
@@ -70,6 +71,7 @@ export class AssetsService {
   async list(caller: Caller, query: ListAssetsQuery): Promise<AssetPage> {
     assertMayManage(caller);
     const where: Prisma.AssetWhereInput = {
+      ...inAgency(caller),
       archivedAt: null,
       ...(query.type ? { type: query.type } : {}),
       ...(query.available === undefined
@@ -109,13 +111,14 @@ export class AssetsService {
   async create(caller: Caller, dto: CreateAssetDto): Promise<AssetResponse> {
     assertMayManage(caller);
     const taken = await this.prisma.asset.findFirst({
-      where: { tag: dto.tag, archivedAt: null },
+      where: { ...inAgency(caller), tag: dto.tag, archivedAt: null },
       select: { id: true },
     });
     if (taken) throw new ConflictException(TAG_TAKEN);
     try {
       const row = await this.prisma.asset.create({
         data: {
+          agencyId: caller.agencyId,
           type: dto.type,
           tag: dto.tag,
           serial: dto.serial ?? null,
@@ -141,7 +144,7 @@ export class AssetsService {
     await this.prisma.$transaction(async (tx) => {
       const [asset] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "assets"
-        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        WHERE "id" = ${id} AND "agencyId" = ${caller.agencyId} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!asset) throw new NotFoundException(NOT_FOUND_ASSET);
       const holder = await tx.assetAssignment.findFirst({
@@ -150,7 +153,7 @@ export class AssetsService {
       });
       if (holder) throw new ConflictException(STILL_ASSIGNED);
       await tx.asset.update({
-        where: { id },
+        where: { id, ...inAgency(caller) },
         data: { archivedAt: new Date(), archivedById: caller.id },
       });
     });

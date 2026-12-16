@@ -125,6 +125,7 @@ describe('AnnouncementsService rules', () => {
   let findFirst: ReturnType<typeof vi.fn>;
   let create: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
+  let updateMany: ReturnType<typeof vi.fn>;
   let voteCreate: ReturnType<typeof vi.fn>;
   let groupBy: ReturnType<typeof vi.fn>;
   let userFindMany: ReturnType<typeof vi.fn>;
@@ -135,12 +136,13 @@ describe('AnnouncementsService rules', () => {
     findFirst = vi.fn();
     create = vi.fn().mockResolvedValue(row);
     update = vi.fn().mockResolvedValue(row);
+    updateMany = vi.fn().mockResolvedValue({ count: 1 });
     voteCreate = vi.fn().mockResolvedValue({ id: id(30) });
     groupBy = vi.fn().mockResolvedValue([]);
     userFindMany = vi.fn().mockResolvedValue([]);
     notificationCreateMany = vi.fn().mockResolvedValue({ count: 0 });
     const prisma = {
-      announcement: { findFirst, create, update },
+      announcement: { findFirst, create, update, updateMany },
       announcementPollVote: { create: voteCreate, groupBy },
       user: { findMany: userFindMany },
       notification: { createMany: notificationCreateMany },
@@ -364,8 +366,9 @@ describe('AnnouncementsService rules', () => {
   });
 
   it('counts votes only for polls whose results the caller sees', async () => {
-    findFirst.mockResolvedValueOnce({ id: id(10) });
-    update.mockResolvedValueOnce(pollRow);
+    findFirst
+      .mockResolvedValueOnce({ id: id(10) })
+      .mockResolvedValueOnce(pollRow);
     groupBy.mockResolvedValueOnce([{ optionId: id(20), _count: { _all: 3 } }]);
     const res = await service.archive(TL, id(10));
     expect(groupBy).toHaveBeenCalledWith(
@@ -429,6 +432,7 @@ describe('AnnouncementsService list, archive and polls (r2-23)', () => {
       findFirst: vi.fn(),
       create: vi.fn().mockResolvedValue(base),
       update: vi.fn().mockResolvedValue(base),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     };
     const announcementPollVote = {
       create: vi.fn().mockResolvedValue({ id: id(30) }),
@@ -628,16 +632,28 @@ describe('AnnouncementsService list, archive and polls (r2-23)', () => {
 
     it('sets archivedAt guarded by archivedAt null, and answers the archive time', async () => {
       const { service, announcement } = build();
-      announcement.findFirst.mockResolvedValue({ id: id(10) });
-      announcement.update.mockResolvedValue({
-        ...base,
-        archivedAt: new Date('2026-10-10T01:00:00Z'),
-      });
+      announcement.findFirst
+        .mockResolvedValueOnce({ id: id(10) })
+        .mockResolvedValueOnce({
+          ...base,
+          archivedAt: new Date('2026-10-10T01:00:00Z'),
+        });
       const res = await service.archive(OWNER, id(10));
-      const args = announcement.update.mock.calls[0][0];
+      const args = announcement.updateMany.mock.calls[0][0];
       expect(args.where).toEqual({ id: id(10), archivedAt: null });
       expect(args.data.archivedAt).toBeInstanceOf(Date);
+      expect(announcement.update).not.toHaveBeenCalled();
       expect(res.archivedAt).toBe('2026-10-10T01:00:00.000Z');
+    });
+
+    it('answers 404 (not a raw P2025) when a racing archive won between the check and the write', async () => {
+      const { service, announcement } = build();
+      announcement.findFirst.mockResolvedValueOnce({ id: id(10) });
+      announcement.updateMany.mockResolvedValue({ count: 0 });
+      await expect(service.archive(OWNER, id(10))).rejects.toThrow(
+        new NotFoundException('This announcement was not found.'),
+      );
+      expect(announcement.findFirst).toHaveBeenCalledTimes(1);
     });
   });
 

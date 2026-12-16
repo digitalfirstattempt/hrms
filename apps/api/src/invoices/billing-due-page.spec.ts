@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
+import { BILLABLE_JOINING_SQL } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
 
 const id = (n: number) =>
@@ -19,6 +20,15 @@ describe('billingDuePage', () => {
   });
 
   const base = { skip: 0, take: 10, today: '2026-11-01' };
+
+  it('lists a joining dropped outside the replacement period, as the billable list does (D-22470)', async () => {
+    queryRaw.mockResolvedValueOnce([]);
+    await billingDuePage(db, BOSS, base);
+    const items = queryRaw.mock.calls[0][1] as Prisma.Sql;
+    expect(items.sql.replace(/\s+/g, ' ')).toContain(
+      BILLABLE_JOINING_SQL.sql.replace(/\s+/g, ' '),
+    );
+  });
 
   it('counts both statuses, totals them and reads the page ids in order', async () => {
     queryRaw

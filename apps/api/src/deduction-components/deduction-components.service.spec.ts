@@ -410,6 +410,34 @@ describe('DeductionComponentsService', () => {
       expect(prisma.deductionComponentChange.create).not.toHaveBeenCalled();
     });
 
+    it('writes nothing when the lists are sent in another order', async () => {
+      prisma.deductionComponent.findFirst.mockResolvedValue({
+        ...row,
+        appliesToRoles: ['RECRUITER', 'MANAGER'],
+        appliesToEmployeeTypes: ['FULL_TIME', 'INTERN'],
+        appliesToDepartments: ['sales', 'ops'],
+      });
+      await service.update(caller, ID, {
+        appliesToRoles: ['MANAGER', 'RECRUITER'],
+        appliesToEmployeeTypes: ['INTERN', 'FULL_TIME'],
+        appliesToDepartments: ['Ops', 'Sales'],
+      });
+      expect(prisma.deductionComponent.update).not.toHaveBeenCalled();
+      expect(prisma.deductionComponent.create).not.toHaveBeenCalled();
+      expect(prisma.deductionComponentChange.create).not.toHaveBeenCalled();
+    });
+
+    it('still writes when a role is really added', async () => {
+      prisma.deductionComponent.findFirst.mockResolvedValue({
+        ...row,
+        appliesToRoles: ['RECRUITER'],
+      });
+      await service.update(caller, ID, {
+        appliesToRoles: ['MANAGER', 'RECRUITER'],
+      });
+      expect(prisma.deductionComponent.create).toHaveBeenCalled();
+    });
+
     it('is 422 at the version limit', async () => {
       prisma.deductionComponent.count.mockResolvedValue(DEDUCTION_VERSIONS_MAX);
       await expect(
@@ -768,12 +796,14 @@ describe('DeductionComponentsService more rules', () => {
     it('takes the advisory lock first', async () => {
       await create();
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
-      const [strings, key] = prisma.$executeRaw.mock.calls[0] as [
+      const [strings, key, agency] = prisma.$executeRaw.mock.calls[0] as [
         string[],
+        string,
         string,
       ];
       expect(strings.join('?')).toContain('pg_advisory_xact_lock');
       expect(key).toBe('deduction_components');
+      expect(agency).toBe(caller.agencyId);
     });
   });
 

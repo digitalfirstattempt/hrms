@@ -128,3 +128,20 @@ describe("searchFormChanges", () => {
     expect(searchFormChanges(form({ stage: "JOINED", owner: "u1" }), new URLSearchParams())).toBeNull();
   });
 });
+
+describe("qualification and industry boxes (T-2467)", () => {
+  it("counts each once and not when empty", () => {
+    expect(candidatePanelCount({ ...NONE, qualification: "B.Com" })).toBe(1);
+    expect(candidatePanelCount({ ...NONE, qualification: "B.Com", industry: "Banking" })).toBe(2);
+    expect(candidatePanelCount({ ...NONE, qualification: "", industry: "" })).toBe(0);
+  });
+
+  it("clears them with Clear all", () => {
+    for (const key of ["qualification", "industry"]) expect(CANDIDATE_PANEL_KEYS).toContain(key);
+  });
+
+  it("sends a changed qualification or industry, trimmed, and removes a cleared one", () => {
+    expect(searchFormChanges(form({ qualification: " B.Com ", industry: "Banking" }), new URLSearchParams())).toEqual({ qualification: "B.Com", industry: "Banking", page: null });
+    expect(searchFormChanges(form({ industry: "" }), new URLSearchParams("industry=Banking"))).toEqual({ industry: "", page: null });
+  });
+});

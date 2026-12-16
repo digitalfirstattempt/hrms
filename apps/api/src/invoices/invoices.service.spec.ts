@@ -13,6 +13,7 @@ import {
 } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -651,6 +652,30 @@ describe('InvoicesService.raise: the invoice it writes', () => {
     });
   });
 
+  it.each(['abc', '', '-5', '101'])(
+    'refuses to raise when the GST rate setting is %j, with a 400 and no write',
+    async (rate) => {
+      const prisma = raiseMock({ joinings, seq: 7 });
+      const custom = {
+        get: vi.fn((key: AppSettingKey) =>
+          Promise.resolve(
+            key === 'invoices.gstRatePercent'
+              ? rate
+              : APP_SETTINGS[key].default,
+          ),
+        ),
+      } as unknown as AppSettingsService;
+      await expect(
+        new InvoicesService(
+          prisma as unknown as PrismaService,
+          custom,
+          noRevisions,
+        ).raise(ACCOUNTS, dto, NOW),
+      ).rejects.toThrow('GST rate in Settings must be a number from 0 to 100');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    },
+  );
+
   it('keeps the number and rate an invoice was raised with when the settings change, and the serial carries on across a prefix change (D-201, D-202)', async () => {
     const live = { rate: '18', prefix: 'FA' };
     const changing = {
@@ -1111,6 +1136,74 @@ describe('InvoicesService.raise: refusing a joining', () => {
     });
   });
 
+  describe('a dropped placement (D-22470)', () => {
+    /** A Dropped joining whose second read (`DROPPED_OUTSIDE_PERIOD_JOINING`) returns `late`. */
+    const droppedWith = (late: { id: string }[]) => {
+      const prisma = raiseMock({});
+      prisma.joining.findMany
+        .mockResolvedValueOnce([billableJoining(1, { stage: 'DROPPED' })])
+        .mockResolvedValueOnce(late);
+      return prisma;
+    };
+    const failuresOf = async (prisma: ReturnType<typeof raiseMock>) =>
+      (
+        await raiseService(prisma).checkEligibility(ACCOUNTS, dto, NOW)
+      ).items[0]?.failures.map((f) => f.code);
+
+    it('bills a drop after the replacement period, read under the one shared definition', async () => {
+      const prisma = droppedWith([{ id: id(1) }]);
+      expect(await failuresOf(prisma)).toEqual([]);
+      expect(prisma.joining.findMany).toHaveBeenNthCalledWith(2, {
+        where: {
+          AND: [{ id: { in: [id(1)] } }, DROPPED_OUTSIDE_PERIOD_JOINING],
+        },
+        select: { id: true },
+      });
+    });
+
+    it('bills a drop on a client with no replacement period (no case opened)', async () => {
+      // No period means no case is ever opened, so the joining matches the same definition.
+      const prisma = droppedWith([{ id: id(1) }]);
+      await expect(
+        raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+      ).resolves.toBeDefined();
+      expect(prisma.invoice.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a drop inside the replacement period: a replacement is owed, not the fee', async () => {
+      const prisma = droppedWith([]);
+      expect(await failuresOf(prisma)).toEqual(['NOT_CONFIRMED']);
+      await expect(
+        raiseService(droppedWith([])).raise(ACCOUNTS, dto, NOW),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'INVOICE_NOT_ELIGIBLE' },
+      });
+    });
+
+    it('refuses an archived dropped placement (the shared definition needs a live submission)', async () => {
+      const prisma = raiseMock({});
+      prisma.joining.findMany
+        .mockResolvedValueOnce([
+          {
+            ...billableJoining(1, { stage: 'DROPPED' }),
+            submission: {
+              ...billableJoining(1, { stage: 'DROPPED' }).submission,
+              archivedAt: new Date('2026-10-01T00:00:00.000Z'),
+            },
+          },
+        ])
+        .mockResolvedValueOnce([]);
+      expect(await failuresOf(prisma)).toEqual(['NOT_CONFIRMED']);
+    });
+
+    it('does not read drops when no row asked for is Dropped', async () => {
+      const prisma = raiseMock({ joinings: [billableJoining(1)] });
+      expect(await failuresOf(prisma)).toEqual([]);
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('refuses a joining still inside its billing period, naming the day it ends', async () => {
     // Joined 20 Sep, 30 billing days: billable from 20 Oct, today is 13 Oct.
     const { run } = raiseWith(
@@ -1308,14 +1401,19 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
 describe('InvoicesService.raise: a lost race', () => {
   const dto = { clientId: CLIENT, joiningIds: [id(1)] };
   const joinings = [billableJoining(1)];
-  const prismaError = (code: string) =>
+  const prismaError = (code: string, meta?: Record<string, unknown>) =>
     new Prisma.PrismaClientKnownRequestError('Database refused', {
       code,
       clientVersion: '7.10.0',
+      meta,
     });
 
   it('turns a unique violation on the write into the "just billed" 409', async () => {
-    const create = vi.fn().mockRejectedValue(prismaError('P2002'));
+    const create = vi
+      .fn()
+      .mockRejectedValue(
+        prismaError('P2002', { target: 'invoice_lines_joiningId_key' }),
+      );
     await expect(
       raiseService(raiseMock({ joinings, create })).raise(ACCOUNTS, dto, NOW),
     ).rejects.toThrow(
@@ -1323,6 +1421,14 @@ describe('InvoicesService.raise: a lost race', () => {
         'One of these candidates was just billed on another invoice. Refresh and try again.',
       ),
     );
+  });
+
+  it('rethrows a unique violation on another constraint instead of the "just billed" message', async () => {
+    const boom = prismaError('P2002', { target: ['agencyId', 'number'] });
+    const create = vi.fn().mockRejectedValue(boom);
+    await expect(
+      raiseService(raiseMock({ joinings, create })).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toBe(boom);
   });
 
   it('rethrows every other database error untouched', async () => {
@@ -3729,13 +3835,11 @@ describe('InvoicesService.void: the clock and the override edges', () => {
     };
     const prisma = {
       invoice: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValue({
-            status: 'ISSUED',
-            clientId: id(9),
-            siteKey: '',
-          }),
+        findFirst: vi.fn().mockResolvedValue({
+          status: 'ISSUED',
+          clientId: id(9),
+          siteKey: '',
+        }),
       },
       $transaction: vi.fn((run: (t: typeof tx) => Promise<unknown>) => run(tx)),
     };

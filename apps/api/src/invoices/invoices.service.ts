@@ -41,10 +41,11 @@ import {
 } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
+import { isUniqueViolationOn } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma, type InvoiceKind } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { priceRevenuePayouts } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -103,6 +104,7 @@ import {
 } from './invoice-totals.js';
 import {
   defaultDueDate,
+  gstRateFromSetting,
   gstSplit,
   gstinStateCode,
   isInterState,
@@ -1171,7 +1173,8 @@ export class InvoicesService {
   /**
    * The lines for joinings (D-038) with each one's eligibility failures (T-855, D-240): not joined,
    * inside its billing period, no agreed fee, client on hold or closed, on a live invoice (or its
-   * candidate on a live selection invoice). A joining out of the caller's scope is 404.
+   * candidate on a live selection invoice). A joining out of the caller's scope is 404. A joining dropped outside its
+   * replacement period (`DROPPED_OUTSIDE_PERIOD_JOINING`, D-22470) counts as joined: the window passed, so the fee is owed.
    */
   private async assessJoinings(
     caller: Caller,
@@ -1185,6 +1188,19 @@ export class InvoicesService {
       },
       select: JOINING_SELECT,
     });
+    // Only Dropped rows can match, so the extra read runs only when one is asked for.
+    const dropped = found
+      .filter((row) => row.submission.stage === 'DROPPED')
+      .map((row) => row.id);
+    const droppedLate = dropped.length
+      ? await this.prisma.joining.findMany({
+          where: {
+            AND: [{ id: { in: dropped } }, DROPPED_OUTSIDE_PERIOD_JOINING],
+          },
+          select: { id: true },
+        })
+      : [];
+    const billableDrop = new Set(droppedLate.map((row) => row.id));
     const terms = await this.applyFees(
       found.map((r) => r.submission.requirement),
       today,
@@ -1214,7 +1230,8 @@ export class InvoicesService {
           {
             name: candidate.name,
             sameClient: requirement.clientId === client.id,
-            confirmed: stage === 'JOINED' && !archivedAt,
+            confirmed:
+              (stage === 'JOINED' && !archivedAt) || billableDrop.has(row.id),
             kind: 'JOINING',
             joiningDate,
             billableFrom: billableFrom(row),
@@ -1633,7 +1650,7 @@ export class InvoicesService {
       : isInterState(company.gstin, client.gstin);
     const gstRatePercent = taxRateFor(
       input.extra?.taxTreatment ?? 'STANDARD',
-      Number(
+      gstRateFromSetting(
         await this.settings.get('invoices.gstRatePercent', caller.agencyId),
       ),
     );
@@ -1759,7 +1776,7 @@ export class InvoicesService {
         debitOwedPaise: 0,
       });
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      if (isUniqueViolationOn(error, 'invoice_lines_')) {
         throw new ConflictException(
           input.conflict ??
             'One of these candidates was just billed on another invoice. Refresh and try again.',

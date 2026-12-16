@@ -35,9 +35,13 @@ const interview = (over: Partial<Interview> = {}): Interview =>
     submission: {
       id: "s1",
       stage: "INTERVIEW_SCHEDULED",
-      candidate: { id: "c1", code: 7, name: "Deepa Rao", currentCompany: null },
+      candidate: { id: "c1", code: 7, name: "Deepa Rao", currentCompany: null, phone: "9876543210", currentLocation: "Pune", vendor: null },
       requirement: { id: "r1", code: 3, title: "Driver", client: { id: "k1", name: "Deepa Logistics" } },
+      owner: { id: "u2", name: "Deepa Recruiter" },
+      postInterviewStatus: null,
+      postInterviewNote: null,
     },
+    lastNote: null,
     createdBy: { id: "u1", name: "Deepa" },
     createdAt: "2026-11-20T10:00:00Z",
     ...over,
@@ -60,7 +64,7 @@ describe("InterviewTable", () => {
   it("puts the candidate first as an entity cell: initials, linked name and code", () => {
     show([interview()]);
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
-    expect(headers.slice(0, 6)).toEqual(["Candidate", "Client / Opening", "When", "Round", "Status", "Stage"]);
+    expect(headers.slice(0, 9)).toEqual(["Candidate", "Number", "Location", "Client / Opening", "When", "Round", "Status", "Reference", "Stage"]);
     expect(screen.getByText("DR")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Deepa Rao" }).getAttribute("href")).toBe("/candidates/pipeline?candidate=c1");
     expect(screen.getByText("CAND-0007")).toBeTruthy();
@@ -68,7 +72,7 @@ describe("InterviewTable", () => {
 
   it("shows the client over the opening as two lines", () => {
     show([interview()]);
-    const cell = screen.getAllByRole("cell")[1]!;
+    const cell = screen.getAllByRole("cell")[3]!;
     expect(within(cell).getByText("Deepa Logistics")).toBeTruthy();
     expect(within(cell).getByText("Driver")).toBeTruthy();
   });
@@ -86,7 +90,7 @@ describe("InterviewTable", () => {
     show([interview(), interview({ id: "i2", round: 3 })]);
     const first = screen.getByRole("button", { name: "Quick edit round 2 for Deepa Rao" });
     expect(screen.getByRole("button", { name: "Quick edit round 3 for Deepa Rao" })).toBeTruthy();
-    const statusCell = screen.getAllByRole("row")[1]!.querySelectorAll("td")[4]!;
+    const statusCell = screen.getAllByRole("row")[1]!.querySelectorAll("td")[6]!;
     expect(statusCell.contains(first)).toBe(true);
   });
 
@@ -151,5 +155,98 @@ describe("InterviewTable", () => {
     expect(screen.getAllByRole("row")).toHaveLength(3);
     expect(container.querySelector("table")?.getAttribute("aria-busy")).toBe("true");
     expect(screen.getByRole("button", { name: "Edit round 3 for Deepa Rao" })).toBeTruthy();
+  });
+
+  describe("Excel INTERVIEWS columns (T-2468)", () => {
+    const cells = () => screen.getAllByRole("row")[1]!.querySelectorAll("td");
+    const withCandidate = (over: object, owner = { id: "u2", name: "Deepa Recruiter" }) => {
+      const base = interview();
+      return interview({ submission: { ...base.submission, candidate: { ...base.submission.candidate, ...over }, owner } });
+    };
+
+    it("shows the number in mono, hidden below md, and the location", () => {
+      show([interview()]);
+      const number = cells()[1]!;
+      expect(number.textContent).toBe("9876543210");
+      expect(number.className).toContain("font-mono");
+      expect(number.className).toContain("hidden");
+      expect(number.className).toContain("md:table-cell");
+      expect(cells()[2]!.textContent).toBe("Pune");
+    });
+
+    it("shows a dash for a candidate with no location", () => {
+      show([withCandidate({ currentLocation: null })]);
+      expect(cells()[2]!.textContent).toBe("—");
+    });
+
+    it("references the vendor that sent the candidate, else the recruiter who owns the card", () => {
+      show([withCandidate({ vendor: { id: "v1", code: 4, name: "Deepa Staffing" } })]);
+      expect(cells()[7]!.textContent).toBe("Deepa Staffing");
+      cleanup();
+      show([interview()]);
+      expect(cells()[7]!.textContent).toBe("Deepa Recruiter");
+    });
+
+    it("shows the reason under the status badge only when the latest change has one", () => {
+      show([interview()]);
+      expect(cells()[6]!.querySelector("[title]")).toBeNull();
+      cleanup();
+      show([interview({ status: "NO_SHOW", lastNote: "Phone switched off" })]);
+      const reason = within(cells()[6]!).getByText("Phone switched off");
+      expect(reason.getAttribute("title")).toBe("Phone switched off");
+    });
+  });
+
+  describe("attendance wording and the post-interview outcome (T-2469, T-2470)", () => {
+    const statusCell = () => screen.getAllByRole("row")[1]!.querySelectorAll("td")[6]!;
+
+    it("reads a moved Scheduled round as Rescheduled and a never-moved one as Scheduled", () => {
+      show([interview({ rescheduleCount: 1, originalScheduledAt: "2026-11-25T05:30:00Z" })]);
+      expect(within(statusCell()).getByText("Rescheduled")).toBeTruthy();
+      cleanup();
+      show([interview()]);
+      expect(within(statusCell()).getByText("Scheduled")).toBeTruthy();
+    });
+
+    it("reads a No show as Not attended, and keeps its reason under the badge", () => {
+      show([interview({ status: "NO_SHOW", lastNote: "Phone switched off" })]);
+      expect(within(statusCell()).getByText("Not attended")).toBeTruthy();
+      expect(within(statusCell()).getByText("Phone switched off")).toBeTruthy();
+      expect(within(statusCell()).queryByText("No show")).toBeNull();
+    });
+
+    it("shows the submission's post-interview outcome under the result, only when it has one", () => {
+      show([interview()]);
+      expect(within(statusCell()).queryByText("HR select")).toBeNull();
+      cleanup();
+      const base = interview();
+      show([
+        interview({
+          status: "COMPLETED",
+          result: "HOLD",
+          lastNote: "Client to decide",
+          submission: { ...base.submission, postInterviewStatus: "SHORTLISTED" },
+        }),
+      ]);
+      expect(within(statusCell()).getByText("Hold")).toBeTruthy();
+      expect(within(statusCell()).getByText("Shortlisted")).toBeTruthy();
+      expect(within(statusCell()).getByText("Client to decide")).toBeTruthy();
+    });
+
+    it("shows the reason of the post-interview outcome under its badge, only when one was given", () => {
+      const base = interview();
+      show([
+        interview({
+          status: "COMPLETED",
+          submission: { ...base.submission, postInterviewStatus: "HR_SELECT", postInterviewNote: "HR liked the trial" },
+        }),
+      ]);
+      const note = within(statusCell()).getByText("HR liked the trial");
+      expect(note.getAttribute("title")).toBe("HR liked the trial");
+      expect(note.parentElement?.textContent).toContain("HR select");
+      cleanup();
+      show([interview({ submission: { ...base.submission, postInterviewStatus: null, postInterviewNote: "Stale" } })]);
+      expect(within(statusCell()).queryByText("Stale")).toBeNull();
+    });
   });
 });

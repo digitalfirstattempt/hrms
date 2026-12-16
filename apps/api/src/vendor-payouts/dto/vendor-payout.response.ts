@@ -18,6 +18,8 @@ import {
   type VendorLiabilityStatus,
   VENDOR_PAYOUT_KINDS,
   VENDOR_PAYOUT_STATUSES,
+  VENDOR_EARNINGS_BUCKETS,
+  type VendorEarningsBucket,
   type Page,
   type PaymentMethod,
   type VendorPayoutKind,
@@ -548,6 +550,10 @@ export class PortalPayoutResponse {
   /** The payout is on hold (a drop holds it until a replacement joins), so it is not payable yet. No reason is shown. */
   @ApiProperty()
   onHold: boolean;
+
+  /** Which earnings figure the payout counts in (T-2412), from the same buckets as `GET /vendor-portal/payouts/earnings`; null when cancelled. */
+  @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
+  bucket: VendorEarningsBucket | null;
 
   @ApiProperty({ type: String, nullable: true })
   paidOn: string | null;

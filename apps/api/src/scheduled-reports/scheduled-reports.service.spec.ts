@@ -10,7 +10,10 @@ import { builderRecipientRoles } from '../reports/builder-recipients.js';
 import type { CreateScheduledReportDto } from './dto/create-scheduled-report.dto.js';
 import { MAIL_NOT_SET_UP, MAIL_SEND_FAILED } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { ScheduledReportsService } from './scheduled-reports.service.js';
+import {
+  MAX_SCHEDULES_PER_OWNER,
+  ScheduledReportsService,
+} from './scheduled-reports.service.js';
 
 vi.mock('../reports/builder-recipients.js', () => ({
   builderRecipientRoles: vi.fn(),
@@ -132,8 +135,13 @@ function rig() {
     scheduledReport,
     user,
     savedBuilderReport,
-    $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
+    $executeRaw: vi.fn().mockResolvedValue(1),
+    $transaction: (arg: unknown) =>
+      typeof arg === 'function'
+        ? (arg as (tx: unknown) => Promise<unknown>)(prismaTx)
+        : Promise.all(arg as Promise<unknown>[]),
   } as unknown as PrismaService;
+  const prismaTx = prisma;
   return {
     service: new ScheduledReportsService(prisma),
     prisma,
@@ -757,5 +765,60 @@ describe('ScheduledReportsService extra branches', () => {
       new BadRequestException(PEOPLE_MESSAGE),
     );
     expect(r.scheduledReport.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ScheduledReportsService.create schedule cap', () => {
+  const lockSql = (r: ReturnType<typeof rig>) =>
+    (
+      (r.prisma as unknown as { $executeRaw: { mock: { calls: unknown[][] } } })
+        .$executeRaw.mock.calls[0] as [string[]]
+    )[0].join('?');
+
+  it.each([
+    ['standard', () => kindDto()],
+    ['builder', () => builderDto()],
+  ])(
+    'is 409 for a %s schedule at the cap and writes nothing',
+    async (_n, dto) => {
+      const r = rig();
+      r.scheduledReport.count.mockResolvedValue(MAX_SCHEDULES_PER_OWNER);
+      await expect(r.service.create(owner, dto(), NOW)).rejects.toThrow(
+        new ConflictException(
+          `You already have ${MAX_SCHEDULES_PER_OWNER} schedules. Delete one first.`,
+        ),
+      );
+      expect(r.scheduledReport.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['standard', () => kindDto()],
+    ['builder', () => builderDto()],
+  ])('allows a %s schedule one below the cap', async (_n, dto) => {
+    const r = rig();
+    r.scheduledReport.count.mockResolvedValue(MAX_SCHEDULES_PER_OWNER - 1);
+    await r.service.create(owner, dto(), NOW);
+    expect(r.scheduledReport.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts only the caller's live schedules in their agency, after taking a per-owner lock", async () => {
+    const r = rig();
+    await r.service.create(owner, kindDto(), NOW);
+    expect(lockSql(r)).toContain('pg_advisory_xact_lock(hashtext(?))');
+    expect(r.scheduledReport.count).toHaveBeenCalledWith({
+      where: { agencyId: 'agency-1', ownerId: 'u1', archivedAt: null },
+    });
+    const raw = (
+      r.prisma as unknown as {
+        $executeRaw: { mock: { invocationCallOrder: number[] } };
+      }
+    ).$executeRaw.mock.invocationCallOrder[0];
+    expect(raw).toBeLessThan(
+      r.scheduledReport.count.mock.invocationCallOrder[0],
+    );
+    expect(raw).toBeLessThan(
+      r.scheduledReport.create.mock.invocationCallOrder[0],
+    );
   });
 });

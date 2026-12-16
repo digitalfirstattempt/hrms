@@ -7,12 +7,14 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
@@ -25,14 +27,23 @@ import { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import { DuplicateCheckResponse } from './dto/duplicate-check.response.js';
 import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
+import { ClientTrackerQuery } from './dto/client-tracker.query.js';
+import { ClientTrackerPage } from './dto/client-tracker.response.js';
+import { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
+import { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
+import { LineupsQuery } from './dto/lineups.query.js';
+import { LineupPage } from './dto/lineups.response.js';
+import { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
+import { SetPartnerCallStatusDto } from './dto/set-partner-call-status.dto.js';
 import {
   JoiningEmailPage,
   StageChangePage,
   EarlierAttemptPage,
   StageChangeResponse,
   StageRemarkEditPage,
+  SubmissionCallChangePage,
   SubmissionPage,
   SubmissionResponse,
 } from './dto/submission.response.js';
@@ -78,6 +89,28 @@ export class SubmissionsController {
     return this.submissions.duplicateCheck(user, query);
   }
 
+  /** One client's aligned candidates with their client form answers (T-2465). Same scope as the list. */
+  @Get('client-tracker')
+  @ApiOkResponse({ type: ClientTrackerPage })
+  @ApiBadRequestResponse({ description: 'No client, or an invalid filter.' })
+  clientTracker(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ClientTrackerQuery,
+  ): Promise<ClientTrackerPage> {
+    return this.submissions.clientTracker(user, query);
+  }
+
+  /** The rows after the interview, with DOJ, emp ID, LWD, both remarks and payout (T-2471). Same scope as the list. */
+  @Get('lineups')
+  @ApiOkResponse({ type: LineupPage })
+  @ApiBadRequestResponse({ description: 'An invalid filter.' })
+  lineups(
+    @CurrentUser() user: SessionUser,
+    @Query() query: LineupsQuery,
+  ): Promise<LineupPage> {
+    return this.submissions.lineups(user, query);
+  }
+
   @Get(':id')
   @ApiOkResponse({ type: SubmissionResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -86,6 +119,39 @@ export class SubmissionsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<SubmissionResponse> {
     return this.submissions.findOne(user, id);
+  }
+
+  /** The calls logged on a partner application, newest first (T-2474). Partner applications tab scope. */
+  @Get(':id/call-log')
+  @ApiOkResponse({ type: SubmissionCallChangePage })
+  @ApiNotFoundResponse({
+    description: 'Not a partner application, or outside your scope.',
+  })
+  callLog(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<SubmissionCallChangePage> {
+    return this.submissions.callLog(user, id, query);
+  }
+
+  /** Logs a call on a partner application (T-2474, D-22474); the same status again changes nothing. */
+  @Put(':id/call-status')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({ description: 'Not one of the call statuses.' })
+  @ApiForbiddenResponse({
+    description:
+      'Not its recruiter, not on its job and not the Owner or a Manager.',
+  })
+  @ApiNotFoundResponse({
+    description: 'Not a partner application, or outside your scope.',
+  })
+  setCallStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetPartnerCallStatusDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setCallStatus(user, id, body);
   }
 
   @Get(':id/stage-changes')
@@ -152,6 +218,22 @@ export class SubmissionsController {
     return this.submissions.editStageRemark(user, id, changeId, body);
   }
 
+  /** Fills or corrects the client form after the candidate was put forward (T-2465); the change goes in the candidate's notes. */
+  @Patch(':id/client-answers')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid input, the candidate was dropped, the client has no form fields, the answers are unchanged, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  updateClientAnswers(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateClientAnswersDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.updateClientAnswers(user, id, body);
+  }
+
   /** The pre-screening answers and score (T-888, D-161). */
   @Get(':id/prescreen')
   @ApiOkResponse({ type: SubmissionPrescreenResponse })
@@ -171,7 +253,7 @@ export class SubmissionsController {
   })
   @ApiConflictResponse({
     description:
-      'The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested.',
+      'The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer.',
   })
   create(
     @CurrentUser() user: SessionUser,
@@ -183,6 +265,56 @@ export class SubmissionsController {
     });
   }
 
+  /** The Lineups remark by reference (T-2471): the submission's owner only. */
+  @Patch(':id/reference-remark')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({ description: 'The remark is too long.' })
+  @ApiForbiddenResponse({ description: 'You do not own this candidate.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setReferenceRemark(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetLineupRemarkDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setReferenceRemark(user, id, body);
+  }
+
+  /** The Lineups remark by manager (T-2471): the Owner and Managers only. */
+  @Patch(':id/manager-remark')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({ description: 'The remark is too long.' })
+  @ApiForbiddenResponse({ description: 'Not a Manager or the Owner.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setManagerRemark(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetLineupRemarkDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setManagerRemark(user, id, body);
+  }
+
+  /** Sets where the candidate stands after an attended round (T-2469, D-22469); never moves the stage. */
+  @Post(':id/post-interview-status')
+  @HttpCode(200)
+  @ApiOkResponse({ type: SubmissionResponse })
+  @ApiBadRequestResponse({
+    description: 'Invalid status, or the candidate is already at it.',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'POST_INTERVIEW_NEEDS_APPROVAL: Selected and Rejected by a role that needs stage approval (Recruiter).',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Someone else changed it meanwhile.' })
+  setPostInterviewStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetPostInterviewStatusDto,
+  ): Promise<SubmissionResponse> {
+    return this.submissions.setPostInterview(user, id, body);
+  }
+
   @Post(':id/move')
   @HttpCode(200)
   @ApiOkResponse({ type: SubmissionResponse })
@@ -191,7 +323,10 @@ export class SubmissionsController {
       'Invalid stage, the same stage, or Joined before the joining date is set.',
   })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
-  @ApiConflictResponse({ description: 'Someone else moved it meanwhile.' })
+  @ApiConflictResponse({
+    description:
+      'Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer.',
+  })
   async move(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

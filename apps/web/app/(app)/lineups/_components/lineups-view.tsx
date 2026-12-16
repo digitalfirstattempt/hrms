@@ -1,0 +1,450 @@
+"use client";
+
+import {
+  DEFAULT_PAGE_SIZE,
+  LINEUP_REMARK_MAX,
+  LINEUP_STAGES,
+  POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUS_LABEL,
+  lineupStageLabel,
+  ROLE_LABEL,
+  canAccess,
+  canSeeLineupMoney,
+  findNavItem,
+  type PostInterviewStatus,
+} from "@fa/shared";
+import { ClipboardList, Lock, MessageSquare, MoreVertical, Target } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { EntityCell } from "@/components/patterns/entity-cell";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LoadError } from "@/components/patterns/load-error";
+import { pageCrumbs } from "@/components/patterns/page-crumbs";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
+import { PostInterviewStatusBadge } from "@/components/patterns/post-interview-status-badge";
+import { SearchBox } from "@/components/patterns/search-box";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { candidateCode } from "@/lib/codes";
+import { useListParams } from "@/lib/list-params";
+import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
+import { useStageName } from "@/lib/pipeline-config";
+import { useCurrentUser } from "@/lib/session";
+import { STICKY_ACTION } from "@/lib/sticky-action";
+import {
+  BILLED_FILTERS,
+  feeTotalText,
+  lineupActions,
+  lineupCells,
+  lineupColumns,
+  lineupLabels,
+  lineupsQuery,
+  outcomeBadges,
+  clientFeeHint,
+  outcomeChoices,
+  srNo,
+  type LineupPage,
+  type LineupRow,
+} from "./lineups";
+import { useLineups, useSetManagerRemark, useSetPostInterviewStatus, useSetReferenceRemark } from "./queries";
+
+const ALL_OUTCOMES = "all";
+const ALL_STAGES = "all";
+const ALL_BILLED = "all";
+const BILLED_LABEL = { true: "Billed", false: "Not billed" } as const;
+
+/**
+ * Lineups (T-2471, D-22475 line 11, Book1 LINEUPS): every candidate after the interview (an outcome, or Selected,
+ * Joined or Dropped) in the caller's scope, with the joining day, emp ID, last working day, both remarks and the
+ * caller's own payout. The Owner and Managers also see the client fee, the vendor payout, Billed and Replacement. Row
+ * actions: Set outcome (T-2469a) and the remark each side may write. Search, client, outcome, stage, Billed (Owner and
+ * Managers, T-2480) and page live in the URL.
+ */
+export function LineupsView() {
+  const me = useCurrentUser();
+  const item = findNavItem("lineups", me.role);
+  if (!item) return null;
+  if (!canAccess(me.role, item)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
+  }
+  return <LineupsBody />;
+}
+
+type Dialogs = { kind: "outcome"; row: LineupRow } | { kind: "reference"; row: LineupRow } | { kind: "manager"; row: LineupRow } | null;
+
+/** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
+function LineupsBody() {
+  const me = useCurrentUser();
+  const { get, page, setParams } = useListParams();
+  const stageName = useStageName();
+  // A role that can't read clients (`GET /clients` is 403) gets no client filter, like the candidates list.
+  const canFilterClient = useCan("clients", "view");
+  const money = canSeeLineupMoney(me.role);
+  const params = lineupsQuery(
+    { q: get("q"), outcome: get("outcome"), client: canFilterClient ? get("client") : null, stage: get("stage"), billed: get("billed"), page, pageSize: DEFAULT_PAGE_SIZE },
+    me.role,
+  );
+  const { q, postInterviewStatus: outcome, clientId, stage, billed } = params;
+  const [open, setOpen] = useState<Dialogs>(null);
+
+  const { data, isPending, error, isFetching } = useLineups(params);
+  const onPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
+  useClampPage(data, onPage);
+  const filtered = Boolean(q || outcome || clientId || stage || billed !== undefined);
+
+  return (
+    <>
+      <PageHeader
+        breadcrumb={pageCrumbs("/lineups", { role: me.role })}
+        title="Lineups"
+        description="Candidates after the interview: outcome, joining, remarks and payout, newest change first."
+      />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <SearchBox value={q ?? ""} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search lineups" />
+          </div>
+          <Select value={outcome ?? ALL_OUTCOMES} onValueChange={(v) => setParams({ outcome: v === ALL_OUTCOMES ? null : v, page: null })}>
+            <SelectTrigger aria-label="Post-interview status" className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_OUTCOMES}>All outcomes</SelectItem>
+              {POST_INTERVIEW_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {POST_INTERVIEW_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={stage ?? ALL_STAGES} onValueChange={(v) => setParams({ stage: v === ALL_STAGES ? null : v, page: null })}>
+            <SelectTrigger aria-label="Stage" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_STAGES}>All stages</SelectItem>
+              {LINEUP_STAGES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {stageName(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {money && (
+            <Select value={billed === undefined ? ALL_BILLED : String(billed)} onValueChange={(v) => setParams({ billed: v === ALL_BILLED ? null : v, page: null })}>
+              <SelectTrigger aria-label="Billed" className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_BILLED}>Billed or not</SelectItem>
+                {BILLED_FILTERS.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {BILLED_LABEL[b]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {canFilterClient && (
+            <div className="w-full sm:w-56">
+              <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />
+            </div>
+          )}
+        </div>
+        {error ? (
+          <LoadError error={error} />
+        ) : isPending ? (
+          <div className="grid gap-2 rounded-xl border bg-card p-4">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-10" />
+            ))}
+          </div>
+        ) : data.items.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title={filtered ? "No matches" : "No lineups yet"}
+            hint={filtered ? "Nothing matches. Clear the search or a filter." : "Candidates show up here once a round is attended, or when they are selected, join or drop."}
+          />
+        ) : (
+          <LineupTable data={data} isFetching={isFetching} onPage={onPage} onAction={setOpen} />
+        )}
+      </div>
+      <OutcomeDialog row={open?.kind === "outcome" ? open.row : null} onClose={() => setOpen(null)} />
+      <RemarkDialog target={open?.kind === "reference" || open?.kind === "manager" ? open : null} onClose={() => setOpen(null)} />
+    </>
+  );
+}
+
+function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage; isFetching: boolean; onPage: (page: number) => void; onAction: (open: Dialogs) => void }) {
+  const me = useCurrentUser();
+  const stageName = useStageName();
+  const columns = new Set(lineupColumns(me.role));
+  const total = feeTotalText(data);
+  return (
+    <div className="rounded-xl border bg-card">
+      {total && <p className="border-b px-4 py-3 text-sm tabular text-muted-foreground">{total}</p>}
+      <Table aria-busy={isFetching}>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="hidden w-12 text-overline uppercase sm:table-cell">Sr no</TableHead>
+            <TableHead className="text-overline uppercase">Candidate</TableHead>
+            <TableHead className="hidden text-overline uppercase md:table-cell">Client / position</TableHead>
+            <TableHead className="hidden text-overline uppercase lg:table-cell">Reference</TableHead>
+            <TableHead className="hidden text-overline uppercase sm:table-cell">Outcome</TableHead>
+            <TableHead className="hidden text-overline uppercase md:table-cell">DOJ · Emp ID · LWD</TableHead>
+            <TableHead className="hidden text-overline uppercase lg:table-cell">Remarks</TableHead>
+            <TableHead className="hidden text-overline uppercase sm:table-cell">Payout</TableHead>
+            {columns.has("clientFee") && <TableHead className="hidden text-overline uppercase md:table-cell">Client fee</TableHead>}
+            {columns.has("vendorPayout") && <TableHead className="hidden text-overline uppercase md:table-cell">Vendor payout</TableHead>}
+            <TableHead className={`text-right text-overline uppercase ${STICKY_ACTION}`}>Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {data.items.map((row, index) => {
+            const cells = lineupCells(row);
+            const labels = lineupLabels(row);
+            const actions = lineupActions(row, me);
+            const shown = outcomeBadges(row);
+            const feeHint = clientFeeHint(row);
+            const outcome = (
+              <span className="inline-flex flex-wrap gap-1">
+                {shown.stage && <StatusBadge>{lineupStageLabel(row, stageName(row.stage))}</StatusBadge>}
+                {shown.outcome && row.postInterviewStatus && <PostInterviewStatusBadge status={row.postInterviewStatus} />}
+              </span>
+            );
+            return (
+              <TableRow key={row.id} className="group">
+                <TableCell className="hidden tabular text-muted-foreground sm:table-cell">{srNo(data.page, data.pageSize, index)}</TableCell>
+                <TableCell className="whitespace-normal sm:whitespace-nowrap">
+                  <EntityCell
+                    name={row.candidate.name}
+                    href={`/candidates/pipeline?candidate=${row.candidate.id}`}
+                    secondary={
+                      <span>
+                        <span className="font-mono">{candidateCode(row.candidate.code)}</span> · <span className="tabular">{cells.phone}</span> · {cells.location}
+                      </span>
+                    }
+                  />
+                  <div className="mt-2 space-y-1 text-xs text-muted-foreground sm:hidden">
+                    <span className="block">{cells.clientPosition}</span>
+                    <span className="block">{outcome}</span>
+                    <span className="block tabular">
+                      DOJ {cells.joiningDate} · Payout {cells.payout}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell className="hidden whitespace-normal md:table-cell">
+                  {cells.clientPosition}
+                  <span className="block text-xs text-muted-foreground">Interview {cells.interview}</span>
+                </TableCell>
+                <TableCell className="hidden whitespace-normal lg:table-cell">{cells.reference}</TableCell>
+                <TableCell className="hidden whitespace-normal sm:table-cell">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {outcome}
+                    {labels.map((label) => (
+                      <StatusBadge key={label} tone={label === "Billed" ? "success" : "warning"}>
+                        {label}
+                      </StatusBadge>
+                    ))}
+                  </div>
+                  {row.postInterviewNote && <span className="mt-1 block text-xs text-muted-foreground">{row.postInterviewNote}</span>}
+                </TableCell>
+                <TableCell className="hidden whitespace-nowrap text-sm tabular md:table-cell">
+                  <span className="block">{cells.joiningDate}</span>
+                  <span className="block font-mono text-xs text-muted-foreground">{cells.employeeCode}</span>
+                  <span className="block text-xs text-muted-foreground">LWD {cells.lastWorkingDay}</span>
+                </TableCell>
+                <TableCell className="hidden max-w-64 whitespace-normal text-sm lg:table-cell">
+                  <span className="block">
+                    <span className="text-muted-foreground">Reference: </span>
+                    {cells.referenceRemark}
+                  </span>
+                  {cells.vendorRemark !== null && (
+                    <span className="block">
+                      <span className="text-muted-foreground">Vendor: </span>
+                      {cells.vendorRemark}
+                    </span>
+                  )}
+                  <span className="block">
+                    <span className="text-muted-foreground">Manager: </span>
+                    {cells.managerRemark}
+                  </span>
+                </TableCell>
+                <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">
+                  <span className="block">{cells.payout}</span>
+                  <span className="block text-xs text-muted-foreground">Payment {cells.paymentDays}</span>
+                </TableCell>
+                {columns.has("clientFee") && (
+                  <TableCell className="hidden whitespace-nowrap tabular md:table-cell">
+                    <span className="block">{cells.clientFee}</span>
+                    {feeHint && <span className="block text-xs text-muted-foreground">{feeHint}</span>}
+                  </TableCell>
+                )}
+                {columns.has("vendorPayout") && <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.vendorPayout}</TableCell>}
+                <TableCell className={`text-right ${STICKY_ACTION}`}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.candidate.name}`}>
+                        <MoreVertical />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-auto min-w-48">
+                      {actions.setOutcome && (
+                        <DropdownMenuItem onSelect={() => onAction({ kind: "outcome", row })}>
+                          <Target /> Set outcome
+                        </DropdownMenuItem>
+                      )}
+                      {actions.referenceRemark && (
+                        <DropdownMenuItem onSelect={() => onAction({ kind: "reference", row })}>
+                          <MessageSquare /> Edit reference remark
+                        </DropdownMenuItem>
+                      )}
+                      {actions.managerRemark && (
+                        <DropdownMenuItem onSelect={() => onAction({ kind: "manager", row })}>
+                          <MessageSquare /> Edit manager remark
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      <div className="border-t px-4 py-3">
+        <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={onPage} />
+      </div>
+    </div>
+  );
+}
+
+/** Set outcome (T-2469a): any post-interview outcome with an optional reason, through the T-2469 route. */
+function OutcomeDialog({ row, onClose }: { row: LineupRow | null; onClose: () => void }) {
+  return (
+    <Dialog open={row !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>{row && <OutcomeForm key={row.id} row={row} onDone={onClose} />}</DialogContent>
+    </Dialog>
+  );
+}
+
+function OutcomeForm({ row, onDone }: { row: LineupRow; onDone: () => void }) {
+  const set = useSetPostInterviewStatus();
+  const me = useCurrentUser();
+  // A Recruiter does not get Selected or Rejected: they need the line's approval through a stage move (T-2479).
+  const { choices, initial } = outcomeChoices(me.role, row.postInterviewStatus);
+  const [status, setStatus] = useState<PostInterviewStatus>(initial);
+  const [note, setNote] = useState("");
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    set.mutate(
+      { id: row.id, body: { status, note: note.trim() || null } },
+      {
+        onSuccess: () => {
+          toast.success(`${row.candidate.name} is now at ${POST_INTERVIEW_STATUS_LABEL[status]}.`);
+          onDone();
+        },
+      },
+    );
+  };
+  return (
+    <Form onSubmit={onSubmit} error={set.error} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>Set outcome</DialogTitle>
+        <DialogDescription>
+          Where {row.candidate.name} stands after the interview. The stage does not change.
+          {choices.length < POST_INTERVIEW_STATUSES.length && " Selected and Rejected need your manager's approval: move the candidate's stage instead."}
+        </DialogDescription>
+      </DialogHeader>
+      <Field id="lineup-outcome" name="status" label="Outcome" required>
+        <Select value={status} onValueChange={(v) => setStatus(choices.find((s) => s === v) ?? status)}>
+          <SelectTrigger id="lineup-outcome" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((s) => (
+              <SelectItem key={s} value={s}>
+                {POST_INTERVIEW_STATUS_LABEL[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field id="lineup-outcome-note" name="note" label="Reason" hint="Optional. Shown under the outcome.">
+        <Textarea id="lineup-outcome-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={LINEUP_REMARK_MAX} rows={2} />
+      </Field>
+      <FormErrorNote />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={set.isPending || status === row.postInterviewStatus}>
+          {set.isPending ? "Saving…" : "Set outcome"}
+        </Button>
+      </DialogFooter>
+    </Form>
+  );
+}
+
+type RemarkTarget = { kind: "reference" | "manager"; row: LineupRow };
+
+/** Edits the remark by reference (the owner) or by manager (Owner, Manager). Empty clears it. */
+function RemarkDialog({ target, onClose }: { target: RemarkTarget | null; onClose: () => void }) {
+  return (
+    <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>{target && <RemarkForm key={`${target.kind}-${target.row.id}`} target={target} onDone={onClose} />}</DialogContent>
+    </Dialog>
+  );
+}
+
+function RemarkForm({ target, onDone }: { target: RemarkTarget; onDone: () => void }) {
+  const reference = useSetReferenceRemark();
+  const manager = useSetManagerRemark();
+  const save = target.kind === "reference" ? reference : manager;
+  const current = (target.kind === "reference" ? target.row.referenceRemark : target.row.managerRemark) ?? "";
+  const [text, setText] = useState(current);
+  const title = target.kind === "reference" ? "Remark by reference" : "Remark by manager";
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    save.mutate(
+      { id: target.row.id, body: { remark: text.trim() || null } },
+      {
+        onSuccess: () => {
+          toast.success(text.trim() ? "Remark saved." : "Remark cleared.");
+          onDone();
+        },
+      },
+    );
+  };
+  return (
+    <Form onSubmit={onSubmit} error={save.error} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>For {target.row.candidate.name}. Leave it empty to clear it.</DialogDescription>
+      </DialogHeader>
+      <Field id="lineup-remark" name="remark" label="Remark">
+        <Textarea id="lineup-remark" value={text} onChange={(e) => setText(e.target.value)} maxLength={LINEUP_REMARK_MAX} rows={3} />
+      </Field>
+      <FormErrorNote />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={save.isPending || text.trim() === current.trim()}>
+          {save.isPending ? "Saving…" : "Save remark"}
+        </Button>
+      </DialogFooter>
+    </Form>
+  );
+}

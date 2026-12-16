@@ -12,6 +12,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   cancelReplacementPayout,
+  originalPayoutStands,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
@@ -28,6 +29,7 @@ import {
 vi.mock('../vendor-payouts/payout-sync.js', () => ({
   releaseDropHold: vi.fn(),
   cancelReplacementPayout: vi.fn(),
+  originalPayoutStands: vi.fn(),
 }));
 vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -216,7 +218,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     status,
     originalJoiningId: 'j1',
     originalJoining: {
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
     },
   });
 
@@ -227,6 +229,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       liveOriginal?: number;
       updated?: number;
       payoutsRestored?: number;
+      originalPayout?: boolean;
       incentivesRestored?: number;
     } = {},
   ) {
@@ -243,6 +246,9 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       .mockReset()
       .mockResolvedValue(over.payoutsRestored ?? 0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(originalPayoutStands)
+      .mockReset()
+      .mockResolvedValue(over.originalPayout ?? false);
     vi.mocked(releaseIncentiveHold)
       .mockReset()
       .mockResolvedValue(over.incentivesRestored ?? 0);
@@ -255,7 +261,13 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       .fn()
       .mockResolvedValue(
         over.replacement === undefined
-          ? { id: 'j2', submission: { requirement: { clientId: 'cl' } } }
+          ? {
+              id: 'j2',
+              submission: {
+                candidateId: 'c2',
+                requirement: { clientId: 'cl' },
+              },
+            }
           : over.replacement,
       );
     db.$transaction = vi.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx));
@@ -297,8 +309,11 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     expect(lapseReplacementIncentives).not.toHaveBeenCalled();
   });
 
-  it('closes the case FULFILLED with the replacement and cancels its payout only when the original payout is restored', async () => {
-    const { service, tx } = linkMock({ payoutsRestored: 1 });
+  it('closes the case FULFILLED with the replacement and cancels its payout when the restored original stands (held, unchanged)', async () => {
+    const { service, tx } = linkMock({
+      payoutsRestored: 1,
+      originalPayout: true,
+    });
     await service.link(caller(), 'case1', 'j2', NOW);
     expect(tx.replacementCase.updateMany).toHaveBeenCalledWith({
       where: { id: 'case1', status: 'OPEN' },
@@ -309,9 +324,31 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
         closedAt: NOW,
       },
     });
+    expect(releaseDropHold).toHaveBeenCalledWith(tx, { joiningId: 'j1' }, 'me');
+    // Asked after the release, so a payout restored just now counts.
+    expect(vi.mocked(releaseDropHold).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(originalPayoutStands).mock.invocationCallOrder[0],
+    );
+    expect(originalPayoutStands).toHaveBeenCalledWith(tx, 'j1');
     expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
-    const again = linkMock({ payoutsRestored: 0 });
-    await again.service.link(caller(), 'case1', 'j2', NOW);
+  });
+
+  it('cancels the replacement payout when the original was paid before the drop: nothing restored, yet it stands (no double pay)', async () => {
+    const { service, tx } = linkMock({
+      payoutsRestored: 0,
+      originalPayout: true,
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+  });
+
+  it('keeps the replacement payout when the original does not stand (cancelled, or taken back by an approved liability, or none)', async () => {
+    const { service } = linkMock({
+      payoutsRestored: 0,
+      originalPayout: false,
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(originalPayoutStands).toHaveBeenCalled();
     expect(cancelReplacementPayout).not.toHaveBeenCalled();
   });
 
@@ -363,6 +400,16 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       ),
     );
     await expect(
+      linkMock({
+        replacement: {
+          id: 'j3',
+          submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
+        },
+      }).service.link(caller(), 'case1', 'j3', NOW),
+    ).rejects.toThrow(
+      new BadRequestException('The replacement must be a different candidate.'),
+    );
+    await expect(
       linkMock({ replacement: null }).service.link(
         caller(),
         'case1',
@@ -374,12 +421,61 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
   });
 });
 
+describe('ReplacementCasesService.link: unique violations (T-backend-audit)', () => {
+  function violation(target: string) {
+    return new Prisma.PrismaClientKnownRequestError('unique', {
+      code: 'P2002',
+      clientVersion: 'x',
+      meta: { target: [target] },
+    });
+  }
+  function failing(error: unknown) {
+    const { prisma, service } = mock();
+    const db = prisma as unknown as Record<string, Record<string, unknown>>;
+    db.replacementCase.findFirst = vi.fn().mockResolvedValue({
+      status: 'OPEN',
+      originalJoiningId: 'j1',
+      originalJoining: {
+        submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
+      },
+    });
+    db.joining.findFirst = vi.fn().mockResolvedValue({
+      id: 'j2',
+      submission: { candidateId: 'c2', requirement: { clientId: 'cl' } },
+    });
+    (db as Record<string, unknown>).$transaction = vi
+      .fn()
+      .mockRejectedValue(error);
+    return service;
+  }
+
+  it('is 409 when the replacement joining already replaces another case', async () => {
+    await expect(
+      failing(violation('replacementJoiningId')).link(
+        caller(),
+        'case1',
+        'j2',
+        NOW,
+      ),
+    ).rejects.toThrow(
+      new ConflictException('This joining already replaces another candidate.'),
+    );
+  });
+
+  it('rethrows a unique violation on any other constraint', async () => {
+    const other = violation('something_else');
+    await expect(
+      failing(other).link(caller(), 'case1', 'j2', NOW),
+    ).rejects.toBe(other);
+  });
+});
+
 describe('ReplacementCasesService: a cancelled case keeps the incentive as it is (T-2367aaa, D-22367a)', () => {
   const caseRow = (status = 'OPEN') => ({
     status,
     originalJoiningId: 'j1',
     originalJoining: {
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c1', requirement: { clientId: 'cl' } },
     },
   });
 
@@ -461,13 +557,14 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
     const db = prisma as unknown as Record<string, Record<string, unknown>>;
     db.replacementCase.findFirst = vi.fn().mockResolvedValue(caseRow('OPEN'));
     db.joining.findFirst = vi.fn().mockResolvedValue({
       id: 'j2',
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c2', requirement: { clientId: 'cl' } },
     });
     (db as Record<string, unknown>).$transaction = vi.fn(
       (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
@@ -586,6 +683,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
     return {
@@ -805,6 +903,9 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         status: 'REFUSED',
         reason:
           'No replacement is owed: the drop date is not known. Enter it on the joining first.',
+        joiningId: expect.any(String),
+        // The clause refused: a drop-day correction may cancel an open case on it (the payout audit).
+        outsideClause: true,
       });
       expect(prisma.replacementCase.create).not.toHaveBeenCalled();
     });
@@ -817,6 +918,8 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         status: 'REFUSED',
         reason:
           'No replacement is owed: this job has no approved replacement days.',
+        joiningId: expect.any(String),
+        outsideClause: true,
       });
     });
 
@@ -872,14 +975,21 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     it('answers NOT_FOUND without a joining and EXISTS when a case not cancelled is there', async () => {
       expect(await run(opening(null))).toEqual({ status: 'NOT_FOUND' });
       const prisma = opening(joining(), { id: 'old' });
-      expect(await run(prisma)).toEqual({ status: 'EXISTS' });
+      // The placement as the clause reads it now: a drop-day correction reprices the rule on it (the payout audit).
+      expect(await run(prisma)).toMatchObject({
+        status: 'EXISTS',
+        placement: {
+          joiningDay: expect.any(String),
+          dropDay: expect.any(String),
+        },
+      });
       expect(prisma.replacementCase.create).not.toHaveBeenCalled();
     });
 
     it('answers EXISTS on a unique violation of the create, and rethrows any other error', async () => {
       const prisma = opening(joining());
       prisma.replacementCase.create.mockRejectedValue(uniqueViolation());
-      expect(await run(prisma)).toEqual({ status: 'EXISTS' });
+      expect(await run(prisma)).toMatchObject({ status: 'EXISTS' });
       const boom = new Error('connection lost');
       prisma.replacementCase.create.mockRejectedValue(boom);
       await expect(run(prisma)).rejects.toBe(boom);
@@ -899,7 +1009,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
   describe('link', () => {
     const joined = {
       id: 'j2',
-      submission: { requirement: { clientId: 'cl' } },
+      submission: { candidateId: 'c2', requirement: { clientId: 'cl' } },
     };
 
     it('looks the case up under the write scope, 404 when out of it', async () => {
@@ -961,7 +1071,13 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     it('is 409 "replaces another candidate" when the transaction hits a unique violation', async () => {
       const { prisma, tx, service } = setup();
       prisma.joining.findFirst.mockResolvedValue(joined);
-      tx.replacementCase.updateMany.mockRejectedValue(uniqueViolation());
+      tx.replacementCase.updateMany.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('x', {
+          code: 'P2002',
+          clientVersion: '7',
+          meta: { target: ['replacementJoiningId'] },
+        }),
+      );
       await expect(service.link(caller(), 'case1', 'j2', NOW)).rejects.toThrow(
         new ConflictException(
           'This joining already replaces another candidate.',
@@ -990,10 +1106,11 @@ describe('ReplacementCasesService branches (r2-20)', () => {
       expect(releaseIncentiveHold).not.toHaveBeenCalled();
     });
 
-    it('releases the drop hold of the original, and cancels the replacement payout only when one was restored', async () => {
+    it('releases the drop hold of the original, and cancels the replacement payout only when the original stands, not on the release count', async () => {
       const { prisma, tx, service } = setup();
       prisma.joining.findFirst.mockResolvedValue(joined);
       vi.mocked(releaseDropHold).mockResolvedValue(2);
+      vi.mocked(originalPayoutStands).mockResolvedValue(true);
       await service.link(caller(), 'case1', 'j2', NOW);
       expect(releaseDropHold).toHaveBeenCalledWith(
         tx,
@@ -1006,8 +1123,15 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         { joiningId: 'j1' },
         'me',
       );
+      // Nothing restored but the original stands (paid before the drop): still cancelled.
       vi.mocked(cancelReplacementPayout).mockClear();
       vi.mocked(releaseDropHold).mockResolvedValue(0);
+      await service.link(caller(), 'case1', 'j2', NOW);
+      expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+      // A hold lifted but the original does not stand: the replacement keeps its own.
+      vi.mocked(cancelReplacementPayout).mockClear();
+      vi.mocked(releaseDropHold).mockResolvedValue(1);
+      vi.mocked(originalPayoutStands).mockResolvedValue(false);
       await service.link(caller(), 'case1', 'j2', NOW);
       expect(cancelReplacementPayout).not.toHaveBeenCalled();
     });

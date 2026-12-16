@@ -4,6 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -80,6 +81,8 @@ async function lockVendor(tx: Tx, id: string): Promise<void> {
  */
 @Injectable()
 export class VendorCoversService {
+  private readonly logger = new Logger(VendorCoversService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** Covers of a vendor, newest first, for whoever has the vendor in `vendorScope`. */
@@ -243,6 +246,28 @@ export class VendorCoversService {
   }
 
   /**
+   * Called inside the archive transaction of a vendor (it already holds the vendor row lock): cancels every pending
+   * cover and ends every active one, handing the vendor back, so no cover is left that the runner could never process.
+   */
+  async endAllForArchive(tx: Tx, vendorId: string): Promise<void> {
+    const live = await tx.vendorCover.findMany({
+      where: { vendorId, status: { in: ['PENDING', 'ACTIVE'] } },
+      select: { id: true, status: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    for (const { id, status } of live) {
+      if (status === 'PENDING') {
+        await tx.vendorCover.updateMany({
+          where: { id, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      } else {
+        await this.end(tx, id, 'CANCELLED');
+      }
+    }
+  }
+
+  /**
    * The runner's tick: hands back every vendor whose cover ended before today and starts every cover whose first day
    * has come. Safe to run twice (each step claims its row with a guarded update).
    */
@@ -251,26 +276,44 @@ export class VendorCoversService {
     const ending = await this.prisma.vendorCover.findMany({
       where: { status: 'ACTIVE', endsOn: { lt: today } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     const starting = await this.prisma.vendorCover.findMany({
       where: { status: 'PENDING', startsOn: { lte: today } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
+    let done = 0;
     for (const { id, vendorId } of ending) {
-      await this.prisma.$transaction(async (tx) => {
-        await lockVendor(tx, vendorId);
-        await this.end(tx, id, 'ENDED');
-      });
+      if (await this.tick(id, vendorId, (tx) => this.end(tx, id, 'ENDED')))
+        done += 1;
     }
     for (const { id, vendorId } of starting) {
+      if (await this.tick(id, vendorId, (tx) => this.start(tx, id))) done += 1;
+    }
+    return done;
+  }
+
+  /** One due row in its own transaction: a row that throws (e.g. its record was archived) is logged and skipped, never blocking the rest. */
+  private async tick(
+    id: string,
+    vendorId: string,
+    step: (tx: Tx) => Promise<void>,
+  ): Promise<boolean> {
+    try {
       await this.prisma.$transaction(async (tx) => {
         await lockVendor(tx, vendorId);
-        await this.start(tx, id);
+        await step(tx);
       });
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Cover ${id} could not be processed: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+      return false;
     }
-    return ending.length + starting.length;
   }
 
   /**

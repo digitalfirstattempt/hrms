@@ -11,3 +11,12 @@ export const READ_TRANSACTION = {
   timeout: 60_000,
   maxWait: 10_000,
 } as const;
+
+/**
+ * Options for a write `$transaction` that loops over many rows (a payroll run of up to 2000
+ * payslips). The default 5 s timeout ends it with P2028 (503) on a big run (D-046).
+ */
+export const BULK_WRITE_TRANSACTION = {
+  timeout: 120_000,
+  maxWait: 10_000,
+} as const;

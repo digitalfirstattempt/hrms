@@ -1,4 +1,8 @@
-import { BadRequestException, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnprocessableEntityException,
+  Logger,
+} from '@nestjs/common';
 import {
   ATTENDANCE_EXPORT_MAX_PEOPLE,
   ATTENDANCE_STATUS_LABEL,
@@ -261,9 +265,9 @@ describe('AttendanceExportService.month', () => {
     // present 2 (one open), late 1, on leave 2 days
     expect(row?.slice(4, 8)).toEqual(['2', '1', '2', '1']);
     expect(row).toHaveLength(header?.length ?? -1);
-    // bounded reads: 30 days of one person, 40 leaves of one person
+    // bounded reads: 30 days of one person, 30 leaves (one per day) plus one to detect overflow
     expect(dayFindMany.mock.calls[0]?.[0].take).toBe(30);
-    expect(leaveFindMany.mock.calls[0]?.[0].take).toBe(40);
+    expect(leaveFindMany.mock.calls[0]?.[0].take).toBe(31);
   });
 
   it('logs the caller and the month only', async () => {
@@ -320,7 +324,36 @@ describe('AttendanceExportService scope and bounds', () => {
       endDate: { gte: new Date('2026-11-01T00:00:00.000Z') },
     });
     expect(dayFindMany.mock.calls[0]?.[0].take).toBe(60);
-    expect(leaveFindMany.mock.calls[0]?.[0].take).toBe(80);
+    expect(leaveFindMany.mock.calls[0]?.[0].take).toBe(61);
+  });
+
+  it('keeps every leave of one person past the old 40-per-person cap', async () => {
+    const leaves = Array.from({ length: 41 }, () => ({
+      userId: 'p1',
+      startDate: new Date('2026-11-03T00:00:00.000Z'),
+      endDate: new Date('2026-11-03T00:00:00.000Z'),
+      startHalf: false,
+      endHalf: false,
+    }));
+    const { service } = setup({
+      people: [person(), person({ id: 'p2', name: 'Deepa B' })],
+      leaves,
+    });
+    await expect(service.month(as(), '2026-11', NOW)).resolves.toBeDefined();
+  });
+
+  it('fails with 422 and logs when leaves pass one per person per day', async () => {
+    const leaves = Array.from({ length: 31 }, () => ({
+      userId: 'p1',
+      startDate: new Date('2026-11-03T00:00:00.000Z'),
+      endDate: new Date('2026-11-03T00:00:00.000Z'),
+      startHalf: false,
+      endHalf: false,
+    }));
+    const { service } = setup({ leaves });
+    await expect(service.month(as(), '2026-11', NOW)).rejects.toBeInstanceOf(
+      UnprocessableEntityException,
+    );
   });
 
   it('refuses more than the maximum number of people with 400', async () => {

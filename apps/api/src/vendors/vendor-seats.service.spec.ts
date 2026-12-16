@@ -260,6 +260,17 @@ describe('VendorSeatsService', () => {
       },
     );
 
+    it('resetPassword on an out-of-scope vendor never calls the hasher', async () => {
+      vendor.findFirst.mockResolvedValue(null);
+      await expect(
+        service.resetPassword(manager, 'v-9', 'seat-1', {
+          password: 'x'.repeat(10),
+        }),
+      ).rejects.toThrow(new NotFoundException(NOT_FOUND));
+      expect(seats.hashPassword).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('the scope check runs inside the transaction before the seat is changed', async () => {
       await service.enable(boss, 'v-1', 'seat-1');
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);

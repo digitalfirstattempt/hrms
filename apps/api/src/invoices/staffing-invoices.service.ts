@@ -57,7 +57,7 @@ import type {
   StaffingPreviewExtra,
   StaffingSites,
 } from './dto/staffing-invoice.response.js';
-import { gstSplit, isInterState } from './gst.js';
+import { gstRateFromSetting, gstSplit, isInterState } from './gst.js';
 import { InvoicesService } from './invoices.service.js';
 import { StaffingExtrasService } from './staffing-extras.service.js';
 import {
@@ -748,7 +748,7 @@ export class StaffingInvoicesService {
     const taxTreatment = split.context.details?.taxTreatment ?? 'STANDARD';
     const gstRatePercent = taxRateFor(
       taxTreatment,
-      Number(
+      gstRateFromSetting(
         await this.settings.get('invoices.gstRatePercent', caller.agencyId),
       ),
     );

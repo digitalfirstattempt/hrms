@@ -50,6 +50,10 @@ function recipientRoleFilter(kind: ReportKind): Prisma.UserWhereInput {
 
 const NOT_FOUND = 'This schedule was not found.';
 
+/** Live schedules one person may own, so the runner's work per tick stays bounded. */
+export const MAX_SCHEDULES_PER_OWNER = 50;
+const TOO_MANY = `You already have ${MAX_SCHEDULES_PER_OWNER} schedules. Delete one first.`;
+
 const SELECT = {
   id: true,
   kind: true,
@@ -218,22 +222,19 @@ export class ScheduledReportsService {
       recipientRoleFilter(kind),
     );
     const weekly = dto.frequency === 'WEEKLY';
-    const created = await this.prisma.scheduledReport.create({
-      data: {
-        agencyId: user.agencyId,
-        ownerId: user.id,
-        kind,
-        statusFilter,
-        frequency: dto.frequency,
-        weekday: weekly ? (dto.weekday ?? null) : null,
-        dayOfMonth: weekly ? null : (dto.dayOfMonth ?? null),
-        sendMinute: parseShiftTime(dto.time),
-        activeFrom: now,
-        recipients: {
-          create: dto.recipientIds.map((userId) => ({ userId })),
-        },
+    const created = await this.insert(user, {
+      agencyId: user.agencyId,
+      ownerId: user.id,
+      kind,
+      statusFilter,
+      frequency: dto.frequency,
+      weekday: weekly ? (dto.weekday ?? null) : null,
+      dayOfMonth: weekly ? null : (dto.dayOfMonth ?? null),
+      sendMinute: parseShiftTime(dto.time),
+      activeFrom: now,
+      recipients: {
+        create: dto.recipientIds.map((userId) => ({ userId })),
       },
-      select: SELECT,
     });
     return toResponse(created, now);
   }
@@ -260,23 +261,36 @@ export class ScheduledReportsService {
       role: { in: roles },
     });
     const weekly = dto.frequency === 'WEEKLY';
-    const created = await this.prisma.scheduledReport.create({
-      data: {
-        agencyId: user.agencyId,
-        ownerId: user.id,
-        builderReportId,
-        frequency: dto.frequency,
-        weekday: weekly ? (dto.weekday ?? null) : null,
-        dayOfMonth: weekly ? null : (dto.dayOfMonth ?? null),
-        sendMinute: parseShiftTime(dto.time),
-        activeFrom: now,
-        recipients: {
-          create: dto.recipientIds.map((userId) => ({ userId })),
-        },
+    const created = await this.insert(user, {
+      agencyId: user.agencyId,
+      ownerId: user.id,
+      builderReportId,
+      frequency: dto.frequency,
+      weekday: weekly ? (dto.weekday ?? null) : null,
+      dayOfMonth: weekly ? null : (dto.dayOfMonth ?? null),
+      sendMinute: parseShiftTime(dto.time),
+      activeFrom: now,
+      recipients: {
+        create: dto.recipientIds.map((userId) => ({ userId })),
       },
-      select: SELECT,
     });
     return toResponse(created, now);
+  }
+
+  /** Counts and writes under one advisory lock per owner, so two requests cannot pass the cap together. 409 at the cap. */
+  private insert(
+    user: Caller,
+    data: Prisma.ScheduledReportUncheckedCreateInput,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'scheduled-report:' + user.id}))`;
+      const open = await tx.scheduledReport.count({
+        where: { agencyId: user.agencyId, ownerId: user.id, archivedAt: null },
+      });
+      if (open >= MAX_SCHEDULES_PER_OWNER)
+        throw new ConflictException(TOO_MANY);
+      return tx.scheduledReport.create({ data, select: SELECT });
+    });
   }
 
   /** The roles that may get the caller's saved report: 404 for one that is not theirs or is archived. */

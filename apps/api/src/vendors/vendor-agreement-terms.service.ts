@@ -180,7 +180,7 @@ export class VendorAgreementTermsService {
       }, PUBLISH_TRANSACTION);
       return toResponse(created);
     } catch (error) {
-      if (pdf) await this.storage.remove(pdf.pdfKey);
+      if (pdf) await this.removeQuietly(pdf.pdfKey);
       throw error;
     }
   }
@@ -316,6 +316,17 @@ export class VendorAgreementTermsService {
       // A parallel accept of the same version won the unique key: the vendor has accepted, so this is the no-op.
       if (!isUniqueViolation(error)) throw error;
       return vendorAgreementStatus(this.prisma, vendor.id);
+    }
+  }
+
+  /** Best effort: a failed cleanup must never hide the error that caused it. */
+  private async removeQuietly(key: string) {
+    try {
+      await this.storage.remove(key);
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete agreement PDF ${key}: ${(error as Error).message}`,
+      );
     }
   }
 }

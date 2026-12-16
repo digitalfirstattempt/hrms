@@ -1,5 +1,10 @@
 import { ConflictException } from '@nestjs/common';
-import { STAGE_LABEL, type Stage, type SubmissionStatus } from '@fa/shared';
+import {
+  STAGE_LABEL,
+  type PostInterviewStatus,
+  type Stage,
+  type SubmissionStatus,
+} from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -55,6 +60,8 @@ export type RaiseStageRequest = {
   toStatus?: SubmissionStatus | null;
   rejectionReasonId?: string | null;
   note?: string | null;
+  /** The post-interview outcome an interview result asked for (T-2479, D-22479); set on the submission on approval. */
+  postInterviewStatus?: PostInterviewStatus | null;
 };
 
 /**
@@ -80,6 +87,7 @@ export async function raiseStageRequest(
       toStage: input.to,
       toStatus: input.toStatus ?? null,
       rejectionReasonId: input.rejectionReasonId ?? null,
+      postInterviewStatus: input.postInterviewStatus ?? null,
       statusChanges: {
         create: {
           fromStatus: null,

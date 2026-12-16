@@ -1,4 +1,5 @@
 import {
+  CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   CLIENT_SUBMISSION_FIELD_LABEL,
   clientFieldAnswer,
   clientFieldAnswerProblems,
@@ -14,11 +15,13 @@ import {
   type SubmissionFieldCandidate,
 } from "@fa/shared";
 import type { PickerOption } from "@/components/patterns/option-picker";
+import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { formatBusinessDate } from "@/lib/datetime";
 import { interviewTimeValue } from "@/lib/datetime";
 
 type CreateSubmissionDto = components["schemas"]["CreateSubmissionDto"];
+import { formatExperience } from "@/lib/experience";
 import { rupeeInputToPaise } from "@/lib/money";
 import { resumeProblem } from "@/lib/resume-file";
 
@@ -99,6 +102,30 @@ export function toSubmissionFieldCandidate(candidate: CandidateFields): Submissi
     skills: candidate.skills,
     resumeKey: candidate.resume ? candidate.resume.fileName : null,
   };
+}
+
+type SummaryCandidate = Pick<
+  components["schemas"]["CandidateResponse"],
+  "name" | "phone" | "email" | "education" | "dateOfBirth" | "experienceMonths" | "owner" | "vendor" | "vendorSeat"
+>;
+
+/**
+ * The client form's basics already known about the candidate (T-2467, D-22467): shown read-only above the inputs for what is
+ * still missing, so the recruiter fills only those. `null` is a value the candidate does not have yet ("Not given").
+ * Reference is the owning recruiter, or the vendor (and its seat) for a vendor's candidate.
+ */
+export function clientFormSummary(candidate: SummaryCandidate, requirementTitle: string): { label: string; value: string | null }[] {
+  const vendor = candidate.vendor ? `${candidate.vendor.name}${candidate.vendorSeat ? ` (${candidate.vendorSeat.name})` : ""}` : null;
+  return [
+    { label: "Name", value: candidate.name },
+    { label: "Phone", value: candidate.phone },
+    { label: "Email", value: candidate.email },
+    { label: "Qualification", value: candidate.education },
+    { label: "Date of birth", value: candidate.dateOfBirth ? formatBusinessDate(candidate.dateOfBirth) : null },
+    { label: "Experience", value: formatExperience(candidate.experienceMonths) },
+    { label: "Reference", value: vendor ? `Vendor: ${vendor}` : `Recruiter: ${candidate.owner.name}` },
+    { label: "Requirement", value: requirementTitle },
+  ];
 }
 
 /** The client's required fields the candidate has not filled, in allow-list order; `null` while the candidate is loading. */
@@ -251,4 +278,34 @@ export function clientAnswersBody(fields: readonly ClientCustomFieldRule[], answ
 /** The stored answers as label and text rows for the submission sheet (T-2457): a date as "9 Oct 2026", the rest as given. */
 export function clientAnswerRows(answers: readonly components["schemas"]["SubmissionClientFieldAnswer"][]): { label: string; value: string }[] {
   return answers.map((a) => ({ label: a.label, value: a.type === "DATE" ? formatBusinessDate(a.value) : a.value }));
+}
+
+/**
+ * The required client fields a submission's stored answers lack (T-2465), in form order: what the interview booking
+ * prompts about. Empty when the client asks nothing required or everything required is answered.
+ */
+export function missingClientFields(
+  fields: readonly ClientCustomFieldRule[],
+  answers: readonly components["schemas"]["SubmissionClientFieldAnswer"][],
+): ClientCustomFieldRule[] {
+  const answered = new Set(answers.filter((a) => a.value.trim() !== "").map((a) => a.fieldId));
+  return fields.filter((f) => f.required && !answered.has(f.id));
+}
+
+/**
+ * The API refused an interview booking because the client form's required questions have no answer (T-2479, D-22479):
+ * the booking shows the API's sentence and opens the client form.
+ */
+export function isClientFormRequired(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 409 && error.code === CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW;
+}
+
+/** The Fill client form's starting answers: the stored ones by field id (T-2465). */
+export function storedAnswerMap(answers: readonly components["schemas"]["SubmissionClientFieldAnswer"][]): Record<string, string> {
+  return Object.fromEntries(answers.map((a) => [a.fieldId, a.value]));
+}
+
+/** Fill client form is offered while the client asks something and the candidate is not dropped (the API refuses a drop, T-2465). */
+export function mayFillClientForm(submission: Pick<components["schemas"]["SubmissionResponse"], "stage" | "clientFields">): boolean {
+  return submission.clientFields.length > 0 && submission.stage !== "DROPPED";
 }

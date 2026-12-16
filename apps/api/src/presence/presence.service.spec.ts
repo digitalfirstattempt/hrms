@@ -98,6 +98,46 @@ describe('PresenceService.touch (T-798)', () => {
   });
 });
 
+describe('PresenceService.touch eviction', () => {
+  const size = (service: PresenceService) =>
+    (service as unknown as { lastWrite: Map<string, number> }).lastWrite.size;
+
+  it('forgets people idle for a full interval and keeps recent ones', async () => {
+    const { service } = setup();
+    await service.touch('a', NOW);
+    await service.touch('b', new Date(NOW.getTime() + 20_000));
+    expect(size(service)).toBe(2);
+    // 'a' is now 30s old, 'b' 10s old: the sweep drops only 'a'.
+    await service.touch('c', new Date(NOW.getTime() + ACTIVITY_WRITE_EVERY_MS));
+    const map = (service as unknown as { lastWrite: Map<string, number> })
+      .lastWrite;
+    expect([...map.keys()].sort()).toEqual(['b', 'c']);
+  });
+
+  it('sweeps at most once per interval', async () => {
+    const { service } = setup();
+    await service.touch('a', NOW);
+    await service.touch('b', new Date(NOW.getTime() + 1));
+    // Inside the interval of the last sweep: nothing is removed even for old entries.
+    await service.touch(
+      'c',
+      new Date(NOW.getTime() + ACTIVITY_WRITE_EVERY_MS - 1),
+    );
+    expect(size(service)).toBe(3);
+  });
+
+  it('a person dropped by the sweep is written again on their next request', async () => {
+    const { service, upsert } = setup();
+    await service.touch('a', NOW);
+    await service.touch('b', new Date(NOW.getTime() + ACTIVITY_WRITE_EVERY_MS));
+    await service.touch(
+      'a',
+      new Date(NOW.getTime() + ACTIVITY_WRITE_EVERY_MS + 1),
+    );
+    expect(upsert).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('PresenceService.statuses', () => {
   it.each<Role>(['RECRUITER', 'ACCOUNTS'])(
     'gives a %s nothing and reads nothing',

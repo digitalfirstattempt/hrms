@@ -349,8 +349,11 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
 /**
  * Vendor submissions as the Partner applications tab lists them (T-2359, D-22359): `submissionScope`, except that a
  * Manager also reads the submissions of the vendors they own (`vendor.ownerId`), whichever Manager's client the job is
- * for, mirroring `candidateScope` (T-2338a). Read only and list only: `submissionScope` and `submissionWriteScope`
- * stay client-bound, so such a row neither opens nor moves for them. The vendor is in the Manager's agency.
+ * for, mirroring `candidateScope` (T-2338a), and a TL or Recruiter also reads those on a requirement they are put on
+ * (`requirement_assignments`; a temporary cover does not count, T-2483, D-22483), so the assigned recruiter works the
+ * call. Read only and list only (plus logging a call, `mayLogPartnerCall`): `submissionScope` and
+ * `submissionWriteScope` stay as they are, so such a row neither opens nor moves for them. The vendor is in the
+ * Manager's agency; the assignment term is bound to the caller's agency through the job's client.
  */
 export function partnerSubmissionScope(
   user: Caller,
@@ -363,9 +366,20 @@ export function partnerSubmissionScope(
           { candidate: { vendor: { ownerId: user.id } } },
         ],
       };
-    case 'BOSS':
     case 'TL':
     case 'RECRUITER':
+      return {
+        OR: [
+          submissionScope(user),
+          {
+            requirement: {
+              assignments: { some: { userId: user.id } },
+              client: inAgency(user),
+            },
+          },
+        ],
+      };
+    case 'BOSS':
     case 'ACCOUNTS':
       return submissionScope(user);
     default:

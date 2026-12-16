@@ -204,16 +204,34 @@ describe('FeeRevisionSyncRunner more cases (r2-06 round 2)', () => {
     runner.onModuleDestroy();
   });
 
-  it('lets two overlapping ticks of one India day both run a full pass, as the job is idempotent', async () => {
-    const pending = new Promise<void>(() => {});
-    const { runner, syncDue } = setup(vi.fn().mockReturnValue(pending));
+  it('skips a tick while the previous one still runs, and runs again once it ends', async () => {
+    let release: () => void = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { runner, syncDue } = setup(
+      vi.fn().mockReturnValueOnce(slow).mockResolvedValue(undefined),
+    );
+    runner.start();
+    await vi.advanceTimersByTimeAsync(FEE_REVISION_SYNC_TICK_MS * 2);
+    expect(syncDue).toHaveBeenCalledTimes(1);
+    release();
+    await vi.advanceTimersByTimeAsync(FEE_REVISION_SYNC_TICK_MS);
+    expect(syncDue).toHaveBeenCalledTimes(2);
+    expect(logged).not.toHaveBeenCalled();
+    runner.onModuleDestroy();
+  });
+
+  it('a failed tick frees the guard', async () => {
+    const { runner, syncDue } = setup(
+      vi
+        .fn()
+        .mockRejectedValueOnce(new Error('x'))
+        .mockResolvedValue(undefined),
+    );
     runner.start();
     await vi.advanceTimersByTimeAsync(FEE_REVISION_SYNC_TICK_MS);
-    expect(syncDue.mock.calls.map((c) => c[1])).toEqual([
-      { full: true },
-      { full: true },
-    ]);
-    expect(logged).not.toHaveBeenCalled();
+    expect(syncDue).toHaveBeenCalledTimes(2);
     runner.onModuleDestroy();
   });
 });

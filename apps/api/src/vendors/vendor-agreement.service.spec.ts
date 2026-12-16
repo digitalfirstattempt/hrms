@@ -159,6 +159,14 @@ describe('VendorAgreementService.upload', () => {
     await expect(service.upload(owner, VENDOR, pdf())).rejects.toBe(boom);
     expect(storage.remove).toHaveBeenCalledWith('new-key.pdf');
   });
+
+  it('rethrows the original error when removing the new file also fails', async () => {
+    const { tx, storage, service } = setup();
+    const boom = new Error('db down');
+    tx.vendor.update.mockRejectedValue(boom);
+    storage.remove.mockRejectedValue(new Error('disk busy'));
+    await expect(service.upload(owner, VENDOR, pdf())).rejects.toBe(boom);
+  });
 });
 
 describe('VendorAgreementService.download', () => {
@@ -183,6 +191,20 @@ describe('VendorAgreementService.download', () => {
       where: { AND: unknown[] };
     };
     expect(where.where.AND).not.toContainEqual({ archivedAt: null });
+  });
+
+  it('destroys the opened stream and rethrows when the read cannot be recorded', async () => {
+    const { prisma, storage, service } = setup();
+    const destroy = vi.fn();
+    const boom = new Error('audit down');
+    prisma.vendor.findFirst.mockResolvedValue(row);
+    storage.read.mockResolvedValue({
+      stream: { destroy } as unknown as ReadStream,
+      size: 99,
+    });
+    prisma.sensitiveRead.create.mockRejectedValue(boom);
+    await expect(service.download(owner, VENDOR)).rejects.toBe(boom);
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 
   it('records one VENDOR_AGREEMENT read naming the vendor (T-2211f, D-22211f)', async () => {

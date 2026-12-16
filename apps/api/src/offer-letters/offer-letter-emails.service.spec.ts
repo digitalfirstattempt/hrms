@@ -169,6 +169,32 @@ describe('OfferLetterEmailsService.send', () => {
     expect(JSON.stringify(data)).not.toMatch(/ECONNREFUSED|127\.0\.0\.1|2599/);
   });
 
+  it('still throws the 502 when the FAILED history row cannot be written', async () => {
+    const { service, prisma } = setup({
+      send: () => Promise.reject(new MailSendError('relay down')),
+    });
+    prisma.offerLetterEmail.create.mockRejectedValue(new Error('db down'));
+    await expect(service.send(MANAGER, LETTER)).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+    expect(prisma.offerLetterEmail.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns success when the mail went out but the SENT row cannot be written', async () => {
+    const { service, prisma } = setup();
+    prisma.offerLetterEmail.create.mockRejectedValue(new Error('db down'));
+    const out = await service.send(MANAGER, LETTER);
+    expect(out).toMatchObject({
+      offerLetterId: LETTER,
+      version: 2,
+      toEmail: 'deepa@example.test',
+      subject: 'Your offer letter',
+      status: 'SENT',
+      error: null,
+      sentBy: { id: ME, role: 'MANAGER' },
+    });
+  });
+
   it('writes no row when mail is not set up (409 passes through)', async () => {
     const { service, prisma } = setup({
       send: () => Promise.reject(new ConflictException('Email is not set up.')),

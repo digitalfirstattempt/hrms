@@ -13,6 +13,7 @@ import {
   ALREADY_BILLED,
   BILLING_DAYS_ON_CLIENT,
   CHANGED_MEANWHILE_BILLING,
+  IN_FORCE_INVOICE_LINE,
   JoiningsService,
   SAME_BILLING_DAYS,
 } from './joinings.service.js';
@@ -125,6 +126,18 @@ describe('JoiningsService.setBillingDays', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('counts only in-force lines: not archived, on an invoice that is not void (T-2464)', async () => {
+    expect(IN_FORCE_INVOICE_LINE).toEqual({
+      archivedAt: null,
+      invoice: { status: { not: 'VOID' } },
+    });
+    const { prisma } = mock();
+    await service(prisma).setBillingDays(caller(), JOINING, dto());
+    expect(prisma.joining.findFirst.mock.calls[0]?.[0].select._count).toEqual({
+      select: { invoiceLines: { where: IN_FORCE_INVOICE_LINE } },
+    });
+  });
+
   it('writes the days guarded by the days read and the live-invoice rule, then the log row in the same transaction', async () => {
     const { prisma, tx, order } = mock();
     const res = await service(prisma).setBillingDays(
@@ -136,7 +149,7 @@ describe('JoiningsService.setBillingDays', () => {
       where: {
         id: JOINING,
         billingDays: 30,
-        invoiceLines: { none: { archivedAt: null } },
+        invoiceLines: { none: IN_FORCE_INVOICE_LINE },
       },
       data: { billingDays: 45 },
     });

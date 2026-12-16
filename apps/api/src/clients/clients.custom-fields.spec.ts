@@ -3,6 +3,7 @@ import { APP_SETTINGS, type AppSettingKey } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { ClientsService } from './clients.service.js';
+import type { ClientCoversService } from './client-covers.service.js';
 import type { FeeRevisionsService } from './fee-revisions.service.js';
 
 vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
@@ -115,6 +116,7 @@ describe('ClientsService custom fields', () => {
     prisma as unknown as PrismaService,
     settings,
     noRevisions,
+    {} as unknown as ClientCoversService,
   );
 
   /** What the definitions query returns: the live-fields read, or the hidden-ids read. */

@@ -492,6 +492,16 @@ describe('VendorAgreementTermsService.publish', () => {
     expect(storage.remove).toHaveBeenCalledWith('terms-key.pdf');
   });
 
+  it('rethrows the original error when removing the stored PDF also fails', async () => {
+    const { service, storage } = buildFull();
+    const boom = new Error('notify failed');
+    vi.mocked(notifyAgreementPublished).mockRejectedValueOnce(boom);
+    storage.remove.mockRejectedValue(new Error('disk busy'));
+    await expect(
+      service.publish(PLATFORM_ADMIN, { body: 'x' }, pdfFile()),
+    ).rejects.toBe(boom);
+  });
+
   it('removes nothing when a publish with no file fails', async () => {
     const { service, storage } = buildFull();
     vi.mocked(notifyAgreementPublished).mockRejectedValueOnce(new Error('x'));

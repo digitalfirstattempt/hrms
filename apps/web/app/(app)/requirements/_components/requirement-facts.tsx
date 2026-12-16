@@ -1,6 +1,6 @@
 import {
-  canSeeReplacementDays,
   canSeeRequirementFee,
+  canSeeRequirementTerms,
   REQUIREMENT_GENDER_LABEL,
   REQUIREMENT_SALARY_BASIS_LABEL,
   requirementFeeBasisOptionLabel,
@@ -10,7 +10,7 @@ import {
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { salaryRangeText } from "@/lib/salary";
-import { clientNameText, filledRuleText } from "./format";
+import { clientNameText, filledRuleText, paymentTermsText } from "./format";
 import { FeePercentText } from "./fee-percent-text";
 import { yearsRange } from "./jd-fields";
 import type { Requirement } from "./queries";
@@ -26,9 +26,10 @@ export const CLIENT_FEE_TEXT = "Client's fee";
 /**
  * The one Fee line (T-2448, CH-22): the job's percent with its CTC basis (the percent wins on the invoice, so it comes
  * first, with the flat fee after it when both are set), else its flat amount, else the client's fee with the basis it
- * follows. The fee keys are absent for roles that may not see them (D-022), so callers check the role first.
+ * follows. The fee keys are absent for roles that may not see them (D-022), so callers check the role first. The list's
+ * Fee column and the pipeline summary use it too, so there is one fee wording.
  */
-function RequirementFeeLine({ requirement: req }: { requirement: Requirement }) {
+export function RequirementFeeLine({ requirement: req }: { requirement: Requirement }) {
   const percent = req.feePercentBp != null && req.feePercentBp > 0 ? req.feePercentBp : null;
   const amount = req.feePaise ?? null;
   if (percent !== null) {
@@ -53,13 +54,20 @@ function RequirementFeeLine({ requirement: req }: { requirement: Requirement }) 
 /**
  * The requirement's facts in short titled sections (T-2448, CH-22). A fact with no value is left out, and so is a
  * section left with no facts, so the sheet never shows a column of dashes. "Any" gender is no preference, so it is
- * left out too. Fee and replacement rows follow the same role rules as before (D-022, D-2360).
+ * left out too. The fee row is for fee roles only (D-022); payment terms and replacement days are for every role that
+ * reads the requirement (T-2477, D-22475 line 8).
  */
 export function requirementFactSections(req: Requirement, role: Role): FactSection[] {
   const pay: Fact[] = [{ label: "Salary", value: salaryRangeText(req) }];
-  if (canSeeRequirementFee(role)) pay.push({ label: "Fee", value: <RequirementFeeLine requirement={req} /> });
-  // A Team Lead reads the replacement days too: they ask to change them (T-1746, D-2360).
-  if (canSeeReplacementDays(role) && req.replacementDays != null) {
+  if (canSeeRequirementFee(role)) {
+    pay.push({ label: "Fee", value: <RequirementFeeLine requirement={req} /> });
+  }
+  // The requirement's terms (T-2477, D-22475): the job's payment days, else the client's credit days (T-2466), and the
+  // replacement days, for every role that reads the requirement. The fee above stays with fee roles.
+  if (canSeeRequirementTerms(role)) {
+    pay.push({ label: "Payment terms", value: paymentTermsText(req) });
+  }
+  if (canSeeRequirementTerms(role) && req.replacementDays != null) {
     pay.push({ label: "Replacement", value: <span className="tabular">{replacementDaysText(req.replacementDays)}</span> });
   }
   const sections: FactSection[] = [
@@ -67,6 +75,15 @@ export function requirementFactSections(req: Requirement, role: Role): FactSecti
       title: "Role",
       facts: [
         { label: "Openings", value: <span className="tabular">{req.joinedCount} joined of {req.openings}</span> },
+        // Candidates you can see on this job by outcome (T-2466, D-22466).
+        ...(req.counts
+          ? [
+              { label: "Aligned", value: <span className="tabular">{req.counts.aligned}</span> },
+              { label: "Selected", value: <span className="tabular">{req.counts.selected}</span> },
+              { label: "Rejected", value: <span className="tabular">{req.counts.rejected}</span> },
+              { label: "Joined", value: <span className="tabular">{req.counts.joined}</span> },
+            ]
+          : []),
         { label: "Priority", value: <RequirementPriorityBadge priority={req.priority} /> },
         { label: "Location", value: req.location },
         { label: "Experience", value: yearsRange(req.experienceMinYears, req.experienceMaxYears) },

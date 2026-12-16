@@ -104,6 +104,8 @@ export const APPEND_ONLY_TABLES = [
   'vendor_seat_events',
   'vendor_recruiter_changes',
   'sensitive_reads',
+  'job_application_picks',
+  'vendor_candidate_links',
 ] as const;
 
 /**
@@ -133,4 +135,8 @@ export const MUTABLE_AUDIT_SOURCES: Record<string, string> = {
   data_backups: 'A backup finishes in place.',
   job_application_remark_changes:
     'Erasure blanks the remark text of an erased applicant (T-2096).',
+  job_application_call_changes:
+    'Erasure blanks the call note of an erased applicant (T-2472, like T-2096).',
+  submission_call_changes:
+    "Erasure blanks the call note on an erased candidate's partner applications (T-2474, like T-2472).",
 };

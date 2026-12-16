@@ -75,6 +75,7 @@ function build(opts: { vendorFound?: boolean; coverUser?: boolean } = {}) {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     vendorCover: {
+      findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
       create: vi.fn().mockResolvedValue({ id: COVER }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -477,11 +478,13 @@ describe('VendorCoversService.processDue', () => {
     expect(prisma.vendorCover.findMany).toHaveBeenNthCalledWith(1, {
       where: { status: 'ACTIVE', endsOn: { lt: day('2026-12-06') } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(prisma.vendorCover.findMany).toHaveBeenNthCalledWith(2, {
       where: { status: 'PENDING', startsOn: { lte: day('2026-12-06') } },
       select: { id: true, vendorId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(3);
@@ -490,6 +493,21 @@ describe('VendorCoversService.processDue', () => {
       (c) => (c[0] as { data: { status: string } }).data.status,
     );
     expect(statuses).toEqual(['ENDED', 'ACTIVE', 'ACTIVE']);
+  });
+
+  it('a row that throws does not stop the rest of the tick', async () => {
+    const { service, prisma, tx, state } = build();
+    prisma.vendorCover.findMany
+      .mockResolvedValueOnce([{ id: 'e1', vendorId: 'gone' }])
+      .mockResolvedValueOnce([{ id: 's1', vendorId: VENDOR }]);
+    state.moment = moment();
+    tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValue([{ id: VENDOR }]);
+    const n = await service.processDue(NOW);
+    expect(n).toBe(1);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(tx.vendorCover.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 's1', status: 'PENDING' } }),
+    );
   });
 
   it('returns 0 and opens no transaction when nothing is due', async () => {
@@ -716,5 +734,84 @@ describe('VendorCoversService.cancel', () => {
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.vendorCover.findUniqueOrThrow.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+});
+
+describe('VendorCoversService.endAllForArchive', () => {
+  it('does nothing when the vendor has no live cover, reading only pending and active ones', async () => {
+    const { service, tx } = build();
+    await service.endAllForArchive(tx as never, VENDOR);
+    expect(tx.vendorCover.findMany).toHaveBeenCalledWith({
+      where: { vendorId: VENDOR, status: { in: ['PENDING', 'ACTIVE'] } },
+      select: { id: true, status: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    expect(tx.vendorCover.updateMany).not.toHaveBeenCalled();
+    expect(notifyCover).not.toHaveBeenCalled();
+  });
+
+  it('cancels a PENDING cover with a guarded update, no hand-back and no notice', async () => {
+    const { service, tx } = build();
+    tx.vendorCover.findMany.mockResolvedValue([
+      { id: COVER, status: 'PENDING' },
+    ]);
+    await service.endAllForArchive(tx as never, VENDOR);
+    expect(tx.vendorCover.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.vendorCover.updateMany).toHaveBeenCalledWith({
+      where: { id: COVER, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    expect(tx.vendor.updateMany).not.toHaveBeenCalled();
+    expect(notifyCover).not.toHaveBeenCalled();
+  });
+
+  it('ends an ACTIVE cover as CANCELLED, hands the vendor back and tells both people', async () => {
+    const { service, tx, state } = build();
+    state.moment = moment({
+      vendor: {
+        id: VENDOR,
+        name: 'V',
+        recruiterId: TO,
+        archivedAt: new Date(),
+      },
+    });
+    tx.vendorCover.findMany.mockResolvedValue([
+      { id: COVER, status: 'ACTIVE' },
+    ]);
+    await service.endAllForArchive(tx as never, VENDOR);
+    expect(tx.vendorCover.updateMany).toHaveBeenCalledWith({
+      where: { id: COVER, status: 'ACTIVE' },
+      data: { status: 'CANCELLED' },
+    });
+    expect(tx.vendor.updateMany).toHaveBeenCalledWith({
+      where: { id: VENDOR, recruiterId: TO },
+      data: { recruiterId: FROM },
+    });
+    expect(notifyCover).toHaveBeenCalledWith(
+      tx,
+      expect.anything(),
+      expect.anything(),
+      'ended',
+    );
+  });
+
+  it('handles an active and a pending cover together', async () => {
+    const { service, tx, state } = build();
+    state.moment = moment({
+      vendor: { id: VENDOR, name: 'V', recruiterId: TO, archivedAt: null },
+    });
+    tx.vendorCover.findMany.mockResolvedValue([
+      { id: COVER, status: 'ACTIVE' },
+      { id: 'cover-2', status: 'PENDING' },
+    ]);
+    await service.endAllForArchive(tx as never, VENDOR);
+    expect(tx.vendorCover.updateMany).toHaveBeenCalledWith({
+      where: { id: COVER, status: 'ACTIVE' },
+      data: { status: 'CANCELLED' },
+    });
+    expect(tx.vendorCover.updateMany).toHaveBeenCalledWith({
+      where: { id: 'cover-2', status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
   });
 });

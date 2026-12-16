@@ -3,6 +3,7 @@ import {
   INTERVIEW_MODES,
   INTERVIEW_RESULTS,
   INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUSES,
   RESCHEDULE_SIDES,
   STAGES,
   type InterviewDetail,
@@ -10,6 +11,7 @@ import {
   type InterviewResult,
   type InterviewStatus,
   type Page,
+  type PostInterviewStatus,
   type RescheduleSide,
   type Stage,
 } from '@fa/shared';
@@ -22,7 +24,22 @@ import {
   SubmissionCandidateSummary,
   SubmissionPerson,
   SubmissionRequirementSummary,
+  SubmissionVendorSummary,
 } from '../../submissions/dto/submission.response.js';
+
+/** The candidate of an interview row (T-2468): the brief plus the Excel INTERVIEWS sheet's Number and Location. */
+export class InterviewCandidateSummary extends SubmissionCandidateSummary {
+  /** 10 digits (D-025). */
+  @ApiProperty({ example: '9876543210' })
+  phone: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentLocation: string | null;
+
+  /** The vendor that sent the candidate (the Reference column); null for one staff added. */
+  @ApiProperty({ type: SubmissionVendorSummary, nullable: true })
+  vendor: SubmissionVendorSummary | null;
+}
 
 /** The pipeline card the interview is for. */
 export class InterviewSubmissionSummary {
@@ -32,11 +49,23 @@ export class InterviewSubmissionSummary {
   @ApiProperty({ enum: STAGES })
   stage: Stage;
 
-  @ApiProperty({ type: SubmissionCandidateSummary })
-  candidate: SubmissionCandidateSummary;
+  @ApiProperty({ type: InterviewCandidateSummary })
+  candidate: InterviewCandidateSummary;
 
   @ApiProperty({ type: SubmissionRequirementSummary })
   requirement: SubmissionRequirementSummary;
+
+  /** The recruiter who owns the card (T-2468): the Reference column when no vendor sent the candidate. */
+  @ApiProperty({ type: SubmissionPerson })
+  owner: SubmissionPerson;
+
+  /** Where the candidate stands after an attended round (T-2469, D-22469); null until a round is attended. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  postInterviewStatus: PostInterviewStatus | null;
+
+  /** The reason given with the latest post-interview change (T-2469, Book1 "Reason of status"); null without one. */
+  @ApiProperty({ type: String, nullable: true })
+  postInterviewNote: string | null;
 }
 
 /** One interview round, and the body of create and update. */
@@ -97,6 +126,10 @@ export class InterviewResponse {
 
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
+
+  /** The note of the latest change row (T-2468, Excel "Reason of status"); null when it has none. */
+  @ApiProperty({ type: String, nullable: true })
+  lastNote: string | null;
 
   @ApiProperty({ type: SubmissionPerson })
   createdBy: SubmissionPerson;

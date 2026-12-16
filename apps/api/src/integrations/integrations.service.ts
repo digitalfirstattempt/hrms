@@ -3,12 +3,15 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   INTEGRATIONS_MAX,
+  WEBHOOK_MAX_PENDING,
   WEBHOOK_PING,
   isWebhookEvent,
   type IntegrationChangeKind,
@@ -37,6 +40,11 @@ type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
 const NOT_FOUND = 'Integration not found.';
 const DELIVERY_NOT_FOUND = 'Delivery not found.';
+/** Shortest wait between two test pings of one integration. */
+const TEST_PING_GAP_MS = 10_000;
+const QUEUE_FULL =
+  'This integration has too many deliveries waiting. Try again once they are sent.';
+const TEST_TOO_SOON = 'A test was just sent. Wait a few seconds and try again.';
 
 const SELECT = {
   id: true,
@@ -253,6 +261,22 @@ export class IntegrationsService {
       throw new ConflictException(
         'This integration is paused. Resume it to send a test.',
       );
+    }
+    const [pending, recent] = await Promise.all([
+      this.prisma.webhookDelivery.count({
+        where: { integrationId: id, status: 'PENDING' },
+      }),
+      this.prisma.webhookDelivery.count({
+        where: {
+          integrationId: id,
+          event: WEBHOOK_PING,
+          createdAt: { gte: new Date(Date.now() - TEST_PING_GAP_MS) },
+        },
+      }),
+    ]);
+    if (pending >= WEBHOOK_MAX_PENDING) throw new ConflictException(QUEUE_FULL);
+    if (recent > 0) {
+      throw new HttpException(TEST_TOO_SOON, HttpStatus.TOO_MANY_REQUESTS);
     }
     const created = await this.prisma.webhookDelivery.create({
       data: {

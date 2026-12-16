@@ -2,7 +2,11 @@ import type { MaturityStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceClientSql } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { billableFilter, type BillablePageQuery } from './billable-page.js';
+import {
+  BILLABLE_JOINING_SQL,
+  billableFilter,
+  type BillablePageQuery,
+} from './billable-page.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -17,7 +21,8 @@ export type BillingDuePageQuery = Pick<
 export type BillingDueCounts = Record<MaturityStatus, number>;
 
 /**
- * Every placement still to bill (T-802, D-137): a joining of a live-stage Joined candidate whose
+ * Every placement still to bill (T-802, D-137): a joining of a live-stage Joined candidate (or one dropped outside the
+ * replacement period, `BILLABLE_JOINING_SQL`, D-22470) whose
  * client is billed per joining and which is on no live invoice line, with its maturity day (joining
  * date + the joining's `billingDays`) and its status against today. The DUE rows are exactly the
  * per-joining rows of the billable list (`billableItems`): change the two together. The client scope
@@ -35,7 +40,7 @@ function dueItems(caller: Caller, query: BillingDuePageQuery): Prisma.Sql {
     JOIN "clients" c ON c."id" = r."clientId"
     JOIN "candidates" ca ON ca."id" = s."candidateId"
     WHERE ${invoiceClientSql(caller)}
-      AND s."stage" = 'JOINED' AND s."archivedAt" IS NULL
+      AND ${BILLABLE_JOINING_SQL}
       AND c."feeModel" = 'PER_JOINING'
       AND NOT EXISTS (
         SELECT 1 FROM "invoice_lines" l

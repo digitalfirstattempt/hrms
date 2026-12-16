@@ -8,10 +8,13 @@ import {
   FIELD_GONE,
   missingRequiredSentence,
 } from '../custom-fields/custom-fields.js';
-import type { CandidatesService } from '../candidates/candidates.service.js';
+import { CandidatesService } from '../candidates/candidates.service.js';
 import type { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import type { SubmissionsService } from '../submissions/submissions.service.js';
+import {
+  ALREADY_SUBMITTED,
+  type SubmissionsService,
+} from '../submissions/submissions.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
@@ -24,10 +27,12 @@ import {
   REQUIREMENT_UNAVAILABLE,
   SUBMISSIONS_UNAVAILABLE,
   VendorPortalService,
+  vendorJoiningDate,
 } from './vendor-portal.service.js';
 import {
   VENDOR_AGREEMENT_DEFAULT_BODY,
   VENDOR_AGREEMENT_REQUIRED,
+  VENDOR_NOT_APPROVED_MESSAGE,
   VENDOR_VERIFICATION_STEPS,
 } from '@fa/shared';
 import { candidateWriteScope, peopleScope } from '../common/data-scope.js';
@@ -135,7 +140,10 @@ describe('VendorPortalService', () => {
   const vendorRow = { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() };
   const agreementTerm = { findFirst: vi.fn() };
   const agreementAcceptance = { findFirst: vi.fn() };
+  // The log of a submit that linked an existing candidate (T-2483).
+  const vendorCandidateLink = { create: vi.fn() };
   const tx = {
+    vendorCandidateLink,
     requirement,
     candidate,
     customField,
@@ -145,10 +153,20 @@ describe('VendorPortalService', () => {
     vendorAgreementTerm: agreementTerm,
     vendorAgreementAcceptance: agreementAcceptance,
   };
+  // The vendor's Lineups (T-2471): its submissions and its agreement versions.
+  const lineupSubmission = {
+    findMany: vi.fn(),
+    count: vi.fn(),
+    findFirst: vi.fn(),
+    update: vi.fn(),
+  };
+  const commercialAgreement = { findMany: vi.fn() };
   // No agency has renamed a stage here, so every stage prints its default name (T-836a).
   const pipelineStageRule = { findMany: vi.fn().mockResolvedValue([]) };
   const prisma = {
     candidate,
+    submission: lineupSubmission,
+    vendorCommercialAgreement: commercialAgreement,
     vendorPayout,
     requirement,
     user,
@@ -164,7 +182,13 @@ describe('VendorPortalService', () => {
   } as unknown as PrismaService;
   const create = vi.fn();
   const storeResume = vi.fn();
-  const candidates = { create, storeResume } as unknown as CandidatesService;
+  // The duplicate link check (T-2478): no match unless a test says otherwise.
+  const linkableDuplicate = vi.fn();
+  const candidates = {
+    create,
+    storeResume,
+    linkableDuplicate,
+  } as unknown as CandidatesService;
   const createScreened = vi.fn();
   const submissions = {
     createScreened,
@@ -196,6 +220,8 @@ describe('VendorPortalService', () => {
     agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
     vendorRow.findUnique.mockReset();
     vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
+    linkableDuplicate.mockReset();
+    linkableDuplicate.mockResolvedValue(null);
     vendorPayout.findMany.mockReset();
     vendorPayout.findMany.mockResolvedValue([]);
     requirement.findMany.mockReset();
@@ -739,6 +765,8 @@ describe('VendorPortalService', () => {
         rejectionReason: {
           select: { vendorFeedback: true, vendorStatus: true },
         },
+        // Only the joining day (T-2468): no EMP ID, last working day or amount.
+        joining: { select: { joiningDate: true } },
         requirement: {
           select: {
             id: true,
@@ -751,6 +779,67 @@ describe('VendorPortalService', () => {
       },
       orderBy: { updatedAt: 'desc' },
       take: 1,
+    });
+  });
+
+  describe('DOJ column (T-2468)', () => {
+    const joining = (joiningDate: string) => ({
+      joiningDate: new Date(`${joiningDate}T00:00:00.000Z`),
+    });
+    const withLatest = (id: string, stage: string, j: unknown) => ({
+      ...row,
+      id,
+      submissions: [{ ...row.submissions[0], stage, joining: j }],
+    });
+
+    it('is null before Joined, even when a Selected candidate has a planned day, and the day once Joined', async () => {
+      candidate.findMany.mockResolvedValue([
+        withLatest('cand-sel', 'SELECTED', joining('2026-12-01')),
+        withLatest('cand-joined', 'JOINED', joining('2026-12-31')),
+        withLatest('cand-screen', 'SCREENING', null),
+        { ...row, id: 'cand-none', submissions: [] },
+      ]);
+      candidate.count.mockResolvedValue(4);
+      const { items } = await service.list(vendor, query());
+      expect(items.map((i) => [i.id, i.joiningDate])).toEqual([
+        ['cand-sel', null],
+        ['cand-joined', '2026-12-31'],
+        ['cand-screen', null],
+        ['cand-none', null],
+      ]);
+      // Only the day: never the EMP ID, last working day or payout amount.
+      expect(items[1]).not.toHaveProperty('employeeCode');
+      expect(items[1]).not.toHaveProperty('lastWorkingDay');
+      expect(items[1]).not.toHaveProperty('amountPaise');
+    });
+
+    it('is null for a Joined submission without a joining, and after a drop', async () => {
+      candidate.findMany.mockResolvedValue([
+        withLatest('cand-a', 'JOINED', null),
+        withLatest('cand-c', 'DROPPED', joining('2026-12-01')),
+      ]);
+      candidate.count.mockResolvedValue(2);
+      const { items } = await service.list(vendor, query());
+      expect(items.map((i) => i.joiningDate)).toEqual([null, null]);
+    });
+
+    it('keeps the date on the India day of a month end (no UTC shift)', () => {
+      expect(
+        vendorJoiningDate({
+          stage: 'JOINED',
+          joining: joining('2027-01-31'),
+        }),
+      ).toBe('2027-01-31');
+      expect(vendorJoiningDate(undefined)).toBeNull();
+    });
+
+    it('reads only the signed-in vendor’s candidates, so another vendor’s joining never shows', async () => {
+      candidate.findMany.mockResolvedValue([]);
+      candidate.count.mockResolvedValue(0);
+      await service.list(vendor, query());
+      expect(candidate.findMany.mock.calls[0][0].where).toEqual({
+        AND: [{ vendorId: vendor.id }, { archivedAt: null }],
+      });
     });
   });
 
@@ -874,6 +963,212 @@ describe('VendorPortalService', () => {
       expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
     }
     expect(ALREADY_IN_DATABASE).not.toMatch(/phone|email/i);
+  });
+
+  describe('a duplicate links the vendor’s own candidate (T-2478, D-22475 line 10)', () => {
+    const withEmail = { ...dto, email: 'deepa@example.test' };
+
+    it('checks the phone and email against the caller’s own active candidates, in the transaction', async () => {
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, withEmail);
+      expect(linkableDuplicate).toHaveBeenCalledWith(
+        vendor.agencyId,
+        '9876543210',
+        'deepa@example.test',
+        { AND: [{ vendorId: vendor.id }, { archivedAt: null }] },
+        tx,
+      );
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it('a seat is checked against only the candidates it added itself', async () => {
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(seat, dto);
+      expect(linkableDuplicate.mock.calls[0]?.[3]).toEqual({
+        AND: [
+          { vendorId: vendor.id, submittedByVendorUserId: 'login-2' },
+          { archivedAt: null },
+        ],
+      });
+    });
+
+    it('the vendor’s own candidate is returned: no second row, nothing on it rewritten, no owner looked up', async () => {
+      linkableDuplicate.mockResolvedValue('cand-1');
+      candidate.findFirst.mockResolvedValue(row);
+      const res = await service.submit(vendor, withEmail);
+      expect(res.id).toBe('cand-1');
+      expect(create).not.toHaveBeenCalled();
+      expect(candidate.update).not.toHaveBeenCalled();
+      expect(vendorCandidateLink.create).toHaveBeenCalledTimes(1);
+      // Only `activeOwner` read a person: `submissionOwner` (which picks owner and credited recruiter) never ran.
+      expect(user.findFirst).toHaveBeenCalledTimes(1);
+      // The answer is read through the vendor's own scope.
+      expect(candidate.findFirst.mock.calls[0][0].where).toEqual({
+        AND: [{ id: 'cand-1' }, { vendorId: vendor.id }, { archivedAt: null }],
+      });
+    });
+
+    it('a staff candidate, another vendor’s or another seat’s (refused by the check) is the vendor-safe 409, with nothing written', async () => {
+      linkableDuplicate.mockRejectedValue(
+        new ConflictException(
+          'A candidate with this phone number or email already exists.',
+        ),
+      );
+      const error = await service
+        .submit(vendor, withEmail)
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ConflictException);
+      expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
+      expect(create).not.toHaveBeenCalled();
+      expect(candidate.update).not.toHaveBeenCalled();
+    });
+
+    it('a link writes one vendor link row with the candidate, the vendor and the main login, in the transaction (T-2483)', async () => {
+      linkableDuplicate.mockResolvedValue('cand-1');
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, withEmail);
+      expect(vendorCandidateLink.create).toHaveBeenCalledTimes(1);
+      expect(vendorCandidateLink.create).toHaveBeenCalledWith({
+        data: {
+          candidateId: 'cand-1',
+          vendorId: vendor.id,
+          vendorUserId: vendor.userId,
+        },
+      });
+    });
+
+    it('a seat’s link names the seat, never the main login (T-2483)', async () => {
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      linkableDuplicate.mockResolvedValue('cand-1');
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(seat, dto);
+      expect(vendorCandidateLink.create).toHaveBeenCalledWith({
+        data: {
+          candidateId: 'cand-1',
+          vendorId: vendor.id,
+          vendorUserId: 'login-2',
+        },
+      });
+    });
+
+    it('a new candidate writes no vendor link row (T-2483)', async () => {
+      create.mockResolvedValue({ id: 'cand-1' });
+      candidate.findFirst.mockResolvedValue(row);
+      await service.submit(vendor, withEmail);
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(vendorCandidateLink.create).not.toHaveBeenCalled();
+    });
+
+    it('ALREADY_IN_DATABASE writes no vendor link row (T-2483)', async () => {
+      linkableDuplicate.mockRejectedValue(
+        new ConflictException(
+          'A candidate with this phone number or email already exists.',
+        ),
+      );
+      await expect(service.submit(vendor, withEmail)).rejects.toThrow(
+        ALREADY_IN_DATABASE,
+      );
+      expect(vendorCandidateLink.create).not.toHaveBeenCalled();
+    });
+
+    it('a failing link write undoes the submit: the error is not rewritten and nothing is returned (T-2483)', async () => {
+      const boom = new Error('db down');
+      linkableDuplicate.mockResolvedValue('cand-1');
+      vendorCandidateLink.create.mockRejectedValueOnce(boom);
+      await expect(service.submit(vendor, withEmail)).rejects.toBe(boom);
+      expect(candidate.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('an unapproved vendor writes no vendor link row (T-2483)', async () => {
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'PENDING',
+      });
+      linkableDuplicate.mockResolvedValue('cand-1');
+      await expect(service.submit(vendor, dto)).rejects.toThrow(
+        VENDOR_NOT_APPROVED_MESSAGE,
+      );
+      expect(vendorCandidateLink.create).not.toHaveBeenCalled();
+    });
+
+    it('an unrelated error from the check is not rewritten', async () => {
+      const boom = new Error('db down');
+      linkableDuplicate.mockRejectedValue(boom);
+      await expect(service.submit(vendor, dto)).rejects.toBe(boom);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('an unapproved vendor is refused before the duplicate check, so a match is never linked', async () => {
+      vendorRow.findUnique.mockResolvedValue({
+        verificationStatus: 'PENDING',
+      });
+      linkableDuplicate.mockResolvedValue('cand-1');
+      await expect(service.submit(vendor, dto)).rejects.toThrow(
+        VENDOR_NOT_APPROVED_MESSAGE,
+      );
+      expect(linkableDuplicate).not.toHaveBeenCalled();
+    });
+
+    it('with the real check: a match outside the seat’s own candidates is the vendor-safe 409', async () => {
+      const real = new CandidatesService(prisma, {} as never, {} as never);
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      linkableDuplicate.mockImplementation(
+        (...args: Parameters<CandidatesService['linkableDuplicate']>) =>
+          real.linkableDuplicate(...args),
+      );
+      // The agency has the phone (another seat's candidate), but the seat's scope finds nothing.
+      candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'cand-other-seat', phone: '9876543210', email: null },
+        ])
+        .mockResolvedValueOnce([]);
+      const error = await service.submit(seat, dto).catch((e: unknown) => e);
+      expect((error as ConflictException).message).toBe(ALREADY_IN_DATABASE);
+      expect(candidate.findMany.mock.calls[0][0].where).toEqual({
+        AND: [{ OR: [{ phone: '9876543210' }] }, { agencyId: vendor.agencyId }],
+      });
+      expect(candidate.findMany.mock.calls[1][0].where).toEqual({
+        AND: [
+          { id: { in: ['cand-other-seat'] } },
+          {
+            AND: [
+              { vendorId: vendor.id, submittedByVendorUserId: 'login-2' },
+              { archivedAt: null },
+            ],
+          },
+        ],
+      });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('with the real check: the seat’s own active candidate is linked', async () => {
+      const real = new CandidatesService(prisma, {} as never, {} as never);
+      const seat = { ...vendor, isMain: false, userId: 'login-2' };
+      linkableDuplicate.mockImplementation(
+        (...args: Parameters<CandidatesService['linkableDuplicate']>) =>
+          real.linkableDuplicate(...args),
+      );
+      candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'cand-1', phone: '9876543210', email: null },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'cand-1',
+            code: 1,
+            name: 'Deepa',
+            phone: '9876543210',
+            email: null,
+            archivedAt: null,
+          },
+        ]);
+      candidate.findFirst.mockResolvedValue(row);
+      const res = await service.submit(seat, dto);
+      expect(res.id).toBe('cand-1');
+      expect(create).not.toHaveBeenCalled();
+    });
   });
 
   it('submit leaves another 400 from the candidate create unchanged when no requirement was chosen', async () => {
@@ -1215,6 +1510,16 @@ describe('VendorPortalService', () => {
           requirementChecked: false,
         },
       );
+    });
+
+    it('a candidate already in this requirement’s pipeline keeps its 409 refusal (T-2478)', async () => {
+      ready();
+      const refusal = new ConflictException(ALREADY_SUBMITTED);
+      createScreened.mockReset().mockRejectedValue(refusal);
+      await expect(
+        service.submitToRequirement(vendor, 'cand-1', body),
+      ).rejects.toBe(refusal);
+      expect(create).not.toHaveBeenCalled();
     });
 
     it('puts an assigned job’s entry under the mapped recruiter who can work the candidate, skipping only the job scope (T-2338)', async () => {
@@ -2359,6 +2664,264 @@ describe('VendorPortalService', () => {
       vi.mocked(vendorCaps).mockResolvedValue(caps as never);
       await expect(service.limits(vendor)).resolves.toBe(caps);
       expect(vendorCaps).toHaveBeenCalledWith(prisma, vendor.id);
+    });
+  });
+  describe('Lineups (T-2471, D-22471)', () => {
+    const SUB = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+    const NOW = new Date('2026-12-16T06:00:00Z');
+    const lineup = (extra: Record<string, unknown> = {}) => ({
+      id: SUB,
+      stage: 'JOINED',
+      status: null as string | null,
+      postInterviewStatus: 'SELECTED',
+      vendorRemark: 'Joined on time',
+      managerRemark: 'Billed',
+      candidate: {
+        id: 'cand-1',
+        name: 'Deepa',
+        phone: '9876543210',
+        currentLocation: 'Pune',
+        vendor: { payoutDays: 60 },
+      },
+      requirement: {
+        id: 'req-1',
+        title: 'Telecaller',
+        code: 12,
+        showClientName: false,
+        client: { name: 'Deepa Textiles' },
+      },
+      joining: { id: 'join-1', joiningDate: new Date('2026-12-01T00:00:00Z') },
+      interviews: [{ scheduledAt: new Date('2026-11-20T05:00:00Z') }],
+      ...extra,
+    });
+
+    beforeEach(() => {
+      lineupSubmission.findMany.mockReset();
+      lineupSubmission.findMany.mockResolvedValue([lineup()]);
+      lineupSubmission.count.mockReset();
+      lineupSubmission.count.mockResolvedValue(1);
+      lineupSubmission.findFirst.mockReset();
+      lineupSubmission.update.mockReset();
+      commercialAgreement.findMany.mockReset();
+      commercialAgreement.findMany.mockResolvedValue([]);
+      vendorPayout.findMany.mockResolvedValue([
+        { joiningId: 'join-1', amountPaise: 900_000, adjustmentPaise: 100_000 },
+      ]);
+    });
+
+    it('lists only this vendor’s candidates’ live lineup rows, the same where for the count', async () => {
+      await service.lineups(vendor, { page: 1, pageSize: 20, q: 'Dee' }, NOW);
+      const args = lineupSubmission.findMany.mock.calls[0][0];
+      expect(args.where).toEqual({
+        AND: [
+          { candidate: { vendorId: vendor.id } },
+          {
+            archivedAt: null,
+            candidate: { archivedAt: null },
+            requirement: { archivedAt: null },
+          },
+          {
+            OR: [
+              { postInterviewStatus: { not: null } },
+              { stage: { in: ['SELECTED', 'JOINED', 'DROPPED'] } },
+            ],
+          },
+          { candidate: { name: { contains: 'Dee', mode: 'insensitive' } } },
+        ],
+      });
+      expect(lineupSubmission.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+      // Never a staff, fee, billing, EMP ID or last-day column.
+      const selected = JSON.stringify(args.select);
+      for (const key of [
+        'owner',
+        'feePaise',
+        'invoiceLines',
+        'employeeCode',
+        'lastWorkingDay',
+        'creditDays',
+        // The staff owner's remark by reference is internal (T-2480).
+        'referenceRemark',
+      ])
+        expect(selected).not.toContain(key);
+      expect(args.select).toMatchObject({
+        status: true,
+        vendorRemark: true,
+        managerRemark: true,
+      });
+    });
+
+    it('gives the main login its own payout and payment days, and no client or fee field', async () => {
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(vendorPayout.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { vendorId: vendor.id },
+              { joiningId: { in: ['join-1'] } },
+              { status: { not: 'CANCELLED' } },
+            ],
+          },
+        }),
+      );
+      expect(commercialAgreement.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { vendorId: vendor.id, voidedAt: null },
+        }),
+      );
+      expect(page.items[0]).toEqual({
+        id: SUB,
+        candidateId: 'cand-1',
+        name: 'Deepa',
+        phone: '9876543210',
+        currentLocation: 'Pune',
+        interviewAt: '2026-11-20T05:00:00.000Z',
+        // A confidential client's name never leaves the API.
+        job: { title: 'Telecaller', code: 12, clientName: null },
+        stage: 'JOINED',
+        stageLabel: 'Joined',
+        status: null,
+        postInterviewStatus: 'SELECTED',
+        joiningDate: '2026-12-01',
+        vendorRemark: 'Joined on time',
+        managerRemark: 'Billed',
+        payoutPaise: 1_000_000,
+        paymentDays: 60,
+      });
+      for (const key of [
+        'clientFeePaise',
+        'billed',
+        'replacement',
+        'owner',
+        'referenceRemark',
+      ])
+        expect(key in page.items[0]).toBe(false);
+    });
+
+    it('sends the status within the stage, so a Dropped / Not interested row can be named (T-2484)', async () => {
+      lineupSubmission.findMany.mockResolvedValue([
+        lineup({
+          stage: 'DROPPED',
+          status: 'NOT_INTERESTED',
+          postInterviewStatus: 'REJECTED',
+          joining: null,
+        }),
+      ]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items[0]).toMatchObject({
+        stage: 'DROPPED',
+        status: 'NOT_INTERESTED',
+        postInterviewStatus: 'REJECTED',
+      });
+    });
+
+    it('takes the payment days from the agreement version in force on the joining day', async () => {
+      commercialAgreement.findMany.mockResolvedValue([
+        { effectiveFrom: new Date('2026-11-01T00:00:00Z'), payoutDays: 30 },
+        { effectiveFrom: new Date('2026-12-05T00:00:00Z'), payoutDays: 15 },
+      ]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items[0].paymentDays).toBe(30);
+    });
+
+    it('has no payout before a joining, hides the job it may not see and the DOJ before Joined', async () => {
+      lineupSubmission.findMany.mockResolvedValue([
+        lineup({ stage: 'SELECTED', joining: null, interviews: [] }),
+      ]);
+      requirement.findMany.mockResolvedValue([]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items[0]).toMatchObject({
+        job: null,
+        joiningDate: null,
+        interviewAt: null,
+        payoutPaise: null,
+        paymentDays: 60,
+      });
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+    });
+
+    it('gives a recruiter seat only what it added, and reads no payout or terms for it', async () => {
+      const seat = { ...vendor, isMain: false, userId: 'seat-1' };
+      const page = await service.lineups(seat, { page: 1, pageSize: 20 }, NOW);
+      expect(lineupSubmission.findMany.mock.calls[0][0].where.AND[0]).toEqual({
+        candidate: { vendorId: vendor.id, submittedByVendorUserId: 'seat-1' },
+      });
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+      expect(commercialAgreement.findMany).not.toHaveBeenCalled();
+      expect(page.items[0]).toMatchObject({
+        payoutPaise: null,
+        paymentDays: null,
+      });
+    });
+
+    it('returns an empty page without reading money', async () => {
+      lineupSubmission.findMany.mockResolvedValue([]);
+      lineupSubmission.count.mockResolvedValue(0);
+      const page = await service.lineups(
+        vendor,
+        { page: 3, pageSize: 20 },
+        NOW,
+      );
+      expect(page).toEqual({ items: [], total: 0, page: 3, pageSize: 20 });
+      expect(vendorPayout.findMany).not.toHaveBeenCalled();
+      expect(commercialAgreement.findMany).not.toHaveBeenCalled();
+    });
+
+    it('writes only its own vendorRemark on its own live submission, never the staff remark (T-2480)', async () => {
+      lineupSubmission.findFirst.mockResolvedValue({ id: SUB });
+      await service.setReferenceRemark(vendor, SUB, { remark: 'Joined' });
+      expect(lineupSubmission.findFirst).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: SUB },
+            { candidate: { vendorId: vendor.id } },
+            {
+              archivedAt: null,
+              candidate: { archivedAt: null },
+              requirement: { archivedAt: null },
+            },
+          ],
+        },
+        select: { id: true },
+      });
+      expect(lineupSubmission.update).toHaveBeenCalledWith({
+        where: { id: SUB },
+        data: { vendorRemark: 'Joined' },
+      });
+    });
+
+    it('clears the remark with null', async () => {
+      lineupSubmission.findFirst.mockResolvedValue({ id: SUB });
+      await service.setReferenceRemark(vendor, SUB, { remark: null });
+      expect(lineupSubmission.update).toHaveBeenCalledWith({
+        where: { id: SUB },
+        data: { vendorRemark: null },
+      });
+    });
+
+    it('answers 404 for another vendor’s submission and writes nothing', async () => {
+      lineupSubmission.findFirst.mockResolvedValue(null);
+      await expect(
+        service.setReferenceRemark(vendor, SUB, { remark: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(lineupSubmission.update).not.toHaveBeenCalled();
     });
   });
 });

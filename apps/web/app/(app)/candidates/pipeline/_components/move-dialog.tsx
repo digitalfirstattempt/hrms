@@ -32,6 +32,8 @@ import { useCustomStages, usePipelineConfig, useStageName } from "@/lib/pipeline
 import { useCurrentUser } from "@/lib/session";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { inColumn, moveTargets, placeName, targetKey } from "./board-columns";
+import { ClientAnswersDialog } from "./client-answers-dialog";
+import { isClientFormRequired, missingClientFields } from "./interested-flow";
 import { useAskStageChange, useMoveSubmission, type Submission } from "./queries";
 
 /** Longest note the API takes (`MoveSubmissionDto`). */
@@ -125,6 +127,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
   const pending = move.isPending || ask.isPending;
+  // Booking an interview with required client form answers missing prompts to fill them (T-2465); the API refuses the
+  // booking with 409 until they are stored (T-2479, D-22479), and that refusal opens the form.
+  const [filling, setFilling] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const formGaps = booking && !filled ? missingClientFields(submission.clientFields, submission.clientFieldAnswers) : [];
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -160,12 +167,19 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           toast.success(sameStage ? `${saved.candidate.name} is now at ${where}.` : `${saved.candidate.name} moved to ${where}.`);
           onDone();
         },
-        onError: (e) => toast.error(errorMessage(e)),
+        onError: (e) => {
+          toast.error(errorMessage(e));
+          if (isClientFormRequired(e)) {
+            setFilled(false);
+            setFilling(true);
+          }
+        },
       },
     );
   };
 
   return (
+    <>
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>
@@ -247,6 +261,14 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           </Field>
         </div>
       )}
+      {formGaps.length > 0 && (
+        <ErrorNote tone="warning">
+          The client form is missing {formGaps.map((f) => f.label).join(", ")}. Fill it in before the interview can be booked.{" "}
+          <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setFilling(true)}>
+            Fill client form
+          </Button>
+        </ErrorNote>
+      )}
       {dropping && (
         <Field id="move-reason" label="Rejection reason" hint="Optional. The vendor who supplied the candidate is told the vendor feedback of this reason.">
           <Select value={reasonId} onValueChange={setReasonId}>
@@ -292,5 +314,8 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         </Button>
       </DialogFooter>
     </form>
+    {/* Outside the form: a submit inside the portalled dialog would otherwise bubble to the move (React events follow the tree). */}
+    <ClientAnswersDialog submission={filling ? submission : null} onOpenChange={setFilling} onSaved={() => setFilled(true)} />
+    </>
   );
 }

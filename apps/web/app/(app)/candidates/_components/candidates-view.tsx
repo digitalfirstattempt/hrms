@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchInput } from "@/components/patterns/search-box";
@@ -18,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime, formatDateTimeWithYear } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { useStageName } from "@/lib/pipeline-config";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
@@ -33,6 +35,7 @@ import { CandidateFormSheet } from "./candidate-form-sheet";
 import { candidateNewHref } from "./candidate-wizard";
 import { CandidateImportSheet } from "./candidate-import-sheet";
 import { useCandidateFields } from "@/lib/candidate-fields";
+import { customColumnText, listCustomColumns } from "./custom-columns";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { CANDIDATE_PANEL_KEYS, candidatePanelCount, searchFormChanges } from "./list-filters";
@@ -58,6 +61,15 @@ function ageParam(value: string | null): number | undefined {
 }
 
 const SEARCH_FORM = "candidate-search";
+
+/** The In pipeline filter (T-2476, D-22475) in the URL as `?pipeline=in|out`, and the API's `inPipeline` for it. */
+const PIPELINE_CHOICES = { in: "In pipeline", out: "Not in pipeline" } as const;
+type PipelineChoice = keyof typeof PIPELINE_CHOICES;
+
+/** `?pipeline` as the API's `inPipeline`: `in` is true, `out` false, anything else no filter. */
+function inPipelineParam(value: string | null): boolean | undefined {
+  return value === "in" ? true : value === "out" ? false : undefined;
+}
 
 const NONE = <span className="text-muted-foreground">—</span>;
 
@@ -104,9 +116,13 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // Log outcome on many (T-2458): every role that logs contacts; the API checks each row's scope again.
   const canLogOutcome = canReengage(me.role);
   const canSelect = canReassign || canLogOutcome;
+  // The agency's own stage names (T-836a) for the Client / position column (T-2467).
+  const stageName = useStageName();
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const location = searchParams.get("location") ?? "";
+  const qualification = searchParams.get("qualification") ?? "";
+  const industry = searchParams.get("industry") ?? "";
   const noticeParam = searchParams.get("notice");
   const notice = NOTICE_CHOICES.find((n) => String(n) === noticeParam);
   const ownerId = canFilterOwner ? (searchParams.get("owner") ?? undefined) : undefined;
@@ -123,6 +139,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // The newest contact's outcome (T-2458): an unknown value in the URL is no filter.
   const lastOutcome = CONTACT_OUTCOMES.find((o) => o === searchParams.get("outcome"));
   const gender = CANDIDATE_GENDERS.find((g) => g === searchParams.get("gender"));
+  // In pipeline (T-2476): a live submission the caller can see that is not Dropped or Joined.
+  const inPipeline = inPipelineParam(searchParams.get("pipeline"));
   const minAge = ageParam(searchParams.get("ageFrom"));
   const maxAge = ageParam(searchParams.get("ageTo"));
   // An upside-down range from the URL drops the highest age instead of asking the API for a 400.
@@ -181,9 +199,12 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
 
   const fields = useCandidateFields();
   const custom = customFieldQuery(fields.data?.items, searchParams);
+  const customColumns = listCustomColumns(fields.data?.items);
   const { data, isPending, error, isFetching } = useCandidates({
     q: q || undefined,
     location: location || undefined,
+    education: qualification || undefined,
+    sector: industry || undefined,
     maxNoticePeriodDays: notice,
     ownerId,
     stage,
@@ -193,6 +214,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     source,
     gender,
     lastOutcome,
+    inPipeline,
     ...ageRange,
     ...createdRange,
     ...custom,
@@ -210,9 +232,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     const changes = searchFormChanges(new FormData(event.currentTarget), searchParams);
     if (changes) setParams(changes);
   };
-  const panelCount = candidatePanelCount({ location, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
+  const panelCount = candidatePanelCount({ location, qualification, industry, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || lastOutcome || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
+  const filtered = Boolean(q || location || qualification || industry || notice !== undefined || ownerId || stage || lastOutcome || inPipeline !== undefined || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
   const addButton = (
     <Link href={candidateNewHref} className={buttonVariants()}>
       <Plus /> Add candidate
@@ -252,6 +274,19 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
+          <Select value={inPipeline === undefined ? ALL : inPipeline ? "in" : "out"} onValueChange={(v) => setParams({ pipeline: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Filter by pipeline">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>In pipeline or not</SelectItem>
+              {(Object.keys(PIPELINE_CHOICES) as PipelineChoice[]).map((c) => (
+                <SelectItem key={c} value={c}>
+                  {PIPELINE_CHOICES[c]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Select value={lastOutcome ?? ALL} onValueChange={(v) => setParams({ outcome: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-48" aria-label="Filter by last outcome">
               <SelectValue />
@@ -272,6 +307,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
             onOpenChange={(isOpen) => !isOpen && formRef.current?.requestSubmit()}
           >
             <LocationFilter form={SEARCH_FORM} value={location} />
+            <LocationFilter form={SEARCH_FORM} value={qualification} name="qualification" label="Qualification" />
+            <LocationFilter form={SEARCH_FORM} value={industry} name="industry" label="Industry" />
             <Select value={notice === undefined ? ALL : String(notice)} onValueChange={(v) => setParams({ notice: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full" aria-label="Filter by notice period">
                 <SelectValue />
@@ -443,8 +480,16 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline text-right uppercase">CTC</TableHead>
                   <TableHead className="text-overline uppercase">Notice</TableHead>
                   <TableHead className="text-overline uppercase">Location</TableHead>
+                  <TableHead className="text-overline hidden uppercase lg:table-cell">Qualification</TableHead>
+                  <TableHead className="text-overline hidden uppercase lg:table-cell">Industry</TableHead>
+                  {customColumns.map((f) => (
+                    <TableHead key={f.id} className="text-overline hidden uppercase xl:table-cell">
+                      {f.label}
+                    </TableHead>
+                  ))}
+                  <TableHead className="text-overline uppercase">Client / position</TableHead>
                   <TableHead className="text-overline uppercase">Last outcome</TableHead>
-                  <TableHead className="text-overline uppercase">Owner</TableHead>
+                  <TableHead className="text-overline uppercase">Reference</TableHead>
                   <TableHead className="text-overline uppercase">Added</TableHead>
                 </TableRow>
               </TableHeader>
@@ -469,6 +514,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                         className="rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                       >
                         <span className="block font-medium hover:underline">{candidate.name}</span>
+                        {candidate.inPipeline && (
+                          <span className="mt-0.5 block">
+                            <StatusBadge tone="info">In pipeline</StatusBadge>
+                          </span>
+                        )}
                         <span className="block text-xs text-muted-foreground">
                           <span className="font-mono">{candidateCode(candidate.code)}</span>
                           {candidate.vendor && ` · via ${candidate.vendor.name}${candidate.vendorSeat ? ` (${candidate.vendorSeat.name})` : ""}`}
@@ -493,17 +543,45 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                       {candidate.noticePeriodDays === null ? NONE : candidate.noticePeriodDays === 0 ? "Immediate" : `${candidate.noticePeriodDays} days`}
                     </TableCell>
                     <TableCell>{candidate.currentLocation ?? NONE}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{candidate.education ?? NONE}</TableCell>
+                    <TableCell className="hidden lg:table-cell">{candidate.sector ?? NONE}</TableCell>
+                    {customColumns.map((f) => (
+                      <TableCell key={f.id} className="hidden max-w-48 truncate xl:table-cell">
+                        {customColumnText(f, candidate.customFields) ?? NONE}
+                      </TableCell>
+                    ))}
+                    <TableCell>
+                      {candidate.latestSubmission ? (
+                        <>
+                          <span className="block">{candidate.latestSubmission.clientName}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {candidate.latestSubmission.requirementTitle} · {stageName(candidate.latestSubmission.stage)}
+                            {candidate.latestSubmission.count > 1 && ` · +${candidate.latestSubmission.count - 1}`}
+                          </span>
+                        </>
+                      ) : (
+                        NONE
+                      )}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {candidate.lastContact ? (
                         <>
                           <ContactOutcomeBadge outcome={candidate.lastContact.outcome} />
+                          {candidate.lastContact.note && (
+                            <span className="block max-w-48 truncate text-xs text-muted-foreground" title={candidate.lastContact.note}>
+                              {candidate.lastContact.note}
+                            </span>
+                          )}
                           <span className="block text-xs text-muted-foreground">{formatDateTimeWithYear(candidate.lastContact.createdAt)}</span>
                         </>
                       ) : (
                         <span className="text-muted-foreground">Not contacted</span>
                       )}
                     </TableCell>
-                    <TableCell>{candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name}</TableCell>
+                    <TableCell>
+                      {candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name}
+                      {candidate.source && <span className="block text-xs text-muted-foreground">{CANDIDATE_SOURCE_LABEL[candidate.source]}</span>}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(candidate.createdAt)}</TableCell>
                   </TableRow>
                 ))}

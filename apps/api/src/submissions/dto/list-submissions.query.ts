@@ -1,8 +1,12 @@
 import {
+  APPLICATION_CALL_STATUS_FILTERS,
+  type ApplicationCallStatusFilter,
   CUSTOM_STAGE_BASE,
+  POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_ORIGINS,
   SUBMISSION_STATUSES,
+  type PostInterviewStatus,
   type Stage,
   type SubmissionOrigin,
   type SubmissionStatus,
@@ -13,8 +17,10 @@ import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
  * `q` matches the candidate's name, the requirement's title or the client's name (any case).
- * `stage` gives one board column (`customStageId` one of its columns, `none` the base one, T-2456); `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038).
+ * `stage` gives one board column (`customStageId` one of its columns, `none` the base one, T-2456); `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038), `clientId` one client's and `requirementId` one job's (T-2465).
  * `origin` keeps vendor-sent (`VENDOR`: the candidate has a vendor) or staff (`STAFF`) submissions (T-2339, D-22339).
+ * `callStatus` keeps partner applications with that latest call status, `none` the ones nobody has called (T-2474); it
+ * applies only with `origin=VENDOR`.
  * Most recently changed first.
  */
 export class ListSubmissionsQuery extends PaginationQuery {
@@ -27,6 +33,14 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(SUBMISSION_STATUSES, { message: 'Choose a valid status.' })
   status?: SubmissionStatus;
+
+  /** The post-interview outcome (T-2469, D-22469), apart from the stage. */
+  @ApiPropertyOptional({ enum: POST_INTERVIEW_STATUSES })
+  @IsOptional()
+  @IsIn(POST_INTERVIEW_STATUSES, {
+    message: 'Choose a valid post-interview status.',
+  })
+  postInterviewStatus?: PostInterviewStatus;
 
   /** One board column inside `stage` (T-2456, D-22456): a custom stage's id, or `none` for the base column. */
   @ApiPropertyOptional({
@@ -43,8 +57,32 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid candidate.' })
   candidateId?: string;
 
+  /** One client's submissions, through the requirement (T-2465). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid client.' })
+  clientId?: string;
+
+  /** One requirement's submissions (T-2465). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid requirement.' })
+  requirementId?: string;
+
   @ApiPropertyOptional({ enum: SUBMISSION_ORIGINS })
   @IsOptional()
   @IsIn(SUBMISSION_ORIGINS, { message: 'Choose a valid source.' })
   origin?: SubmissionOrigin;
+
+  /** The latest call status of a partner application (T-2474, D-22474); only read with `origin=VENDOR`. */
+  @ApiPropertyOptional({
+    enum: APPLICATION_CALL_STATUS_FILTERS,
+    description:
+      'Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`.',
+  })
+  @IsOptional()
+  @IsIn(APPLICATION_CALL_STATUS_FILTERS, {
+    message: 'Choose a call status to filter by.',
+  })
+  callStatus?: ApplicationCallStatusFilter;
 }

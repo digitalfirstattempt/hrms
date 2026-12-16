@@ -281,6 +281,18 @@ describe('VendorAgreementFileService.upload', () => {
     expect(tx.vendorCommercialAgreement.update).not.toHaveBeenCalled();
   });
 
+  it('rethrows the original error when removing the new file also fails', async () => {
+    const { service, limits, storage } = build({
+      locked: { pdfKey: 'old.pdf', pdfSizeBytes: 10, voidedAt: null },
+    });
+    const boom = new Error('over the plan');
+    limits.assertWithin.mockRejectedValue(boom);
+    storage.remove.mockRejectedValue(new Error('disk busy'));
+    await expect(
+      service.upload(as('BOSS'), VENDOR, AGREEMENT, pdf()),
+    ).rejects.toBe(boom);
+  });
+
   it('removes the new file when the version vanished under the lock', async () => {
     const { service, storage } = build({ locked: null });
     await expect(

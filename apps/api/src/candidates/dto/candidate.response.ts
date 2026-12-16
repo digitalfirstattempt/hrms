@@ -3,12 +3,14 @@ import {
   CANDIDATE_SOURCES,
   CONTACT_OUTCOMES,
   REPROCESS_DROP_STATUSES,
+  STAGES,
   type CandidateGender,
   type CandidateSource,
   type ContactOutcome,
   type CustomFieldValue,
   type Page,
   type ReprocessDropStatus,
+  type Stage,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CandidateResumeResponse } from './candidate-resume.response.js';
@@ -18,8 +20,28 @@ export class CandidateLastContact {
   @ApiProperty({ enum: CONTACT_OUTCOMES })
   outcome: ContactOutcome;
 
+  /** The recruiter's note on that contact, the reason of the status (T-2467); null when none was written. */
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** A candidate's newest live submission the caller can see, in the list (T-2467, D-22467). */
+export class CandidateLatestSubmission {
+  @ApiProperty()
+  requirementTitle: string;
+
+  @ApiProperty()
+  clientName: string;
+
+  @ApiProperty({ enum: STAGES })
+  stage: Stage;
+
+  /** How many live submissions the caller can see for this candidate, this one included (the list shows `+N`). */
+  @ApiProperty({ minimum: 1 })
+  count: number;
 }
 
 /** The recruiter in charge of a candidate. */
@@ -248,6 +270,14 @@ export class CandidateResponse {
   /** Only in the list (`GET /candidates`, T-2458): the newest contact's outcome and when; null when never contacted. */
   @ApiPropertyOptional({ type: CandidateLastContact, nullable: true })
   lastContact?: CandidateLastContact | null;
+
+  /** Only in the list (`GET /candidates`, T-2467): the newest live submission the caller can see; null when none. */
+  @ApiPropertyOptional({ type: CandidateLatestSubmission, nullable: true })
+  latestSubmission?: CandidateLatestSubmission | null;
+
+  /** Only in the list (`GET /candidates`, T-2476): a live submission the caller can see is not Dropped or Joined. */
+  @ApiPropertyOptional({ type: Boolean })
+  inPipeline?: boolean;
 }
 
 export class CandidatePage implements Page<CandidateResponse> {

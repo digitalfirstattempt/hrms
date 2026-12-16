@@ -386,7 +386,7 @@ describe('PrescreeningService.archive', () => {
     const { service, prisma } = setup();
     await service.archive(caller('RECRUITER'), REQ, QUESTION);
     expect(prisma.prescreenQuestion.update).toHaveBeenCalledWith({
-      where: { id: QUESTION },
+      where: { id: QUESTION, archivedAt: null },
       data: { archivedAt: new Date('2026-11-28T19:00:00.000Z') },
       select: expect.objectContaining({ knockout: false, score: false }),
     });

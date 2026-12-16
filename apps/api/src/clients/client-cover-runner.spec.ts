@@ -151,14 +151,34 @@ describe('ClientCoverRunner more cases (r2-06 round 2)', () => {
     expect(processDue).toHaveBeenCalledTimes(1);
   });
 
-  it('does not guard against a slow tick: the next interval starts another one', async () => {
-    // Safety rests on the guarded updates in ClientCoversService, so two ticks may overlap.
-    const pending = new Promise<void>(() => {});
-    const { runner, processDue } = setup(vi.fn().mockReturnValue(pending));
+  it('skips a tick while the previous one still runs, and runs again once it ends', async () => {
+    let release: () => void = () => {};
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const processDue = vi
+      .fn()
+      .mockReturnValueOnce(slow)
+      .mockResolvedValue(undefined);
+    const { runner } = setup(processDue);
+    runner.start();
+    await vi.advanceTimersByTimeAsync(COVER_TICK_MS * 2);
+    expect(processDue).toHaveBeenCalledTimes(1);
+    release();
+    await vi.advanceTimersByTimeAsync(COVER_TICK_MS);
+    expect(processDue).toHaveBeenCalledTimes(2);
+    runner.onModuleDestroy();
+  });
+
+  it('a failed tick frees the guard', async () => {
+    const processDue = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('x'))
+      .mockResolvedValue(undefined);
+    const { runner } = setup(processDue);
     runner.start();
     await vi.advanceTimersByTimeAsync(COVER_TICK_MS);
     expect(processDue).toHaveBeenCalledTimes(2);
-    expect(logged).not.toHaveBeenCalled();
     runner.onModuleDestroy();
   });
 });

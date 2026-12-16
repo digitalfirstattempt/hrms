@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadGatewayException,
   BadRequestException,
@@ -142,6 +143,7 @@ export class InvoiceEmailsService {
     );
     const row = await this.attempt(
       this.prisma,
+      caller,
       this.attemptOf(caller, invoice, 'INVOICE', message),
       message,
     );
@@ -199,6 +201,7 @@ export class InvoiceEmailsService {
       }
       return this.attempt(
         tx,
+        caller,
         this.attemptOf(caller, invoice, 'REMINDER', message),
         message,
       );
@@ -258,10 +261,12 @@ export class InvoiceEmailsService {
   /**
    * Hands the mail to the relay and logs the attempt: the SENT row, or `null` once a FAILED row is
    * written (the caller answers 502). "Email is not set up" (409) is not an attempt, so it logs
-   * nothing and passes through.
+   * nothing and passes through. If the mail went out but its SENT row cannot be written, the error
+   * is logged and a SENT result is still returned (the user must not see a failure for a sent mail).
    */
   private async attempt(
     db: Db,
+    caller: Caller,
     base: Attempt,
     message: MailMessage,
   ): Promise<Row | null> {
@@ -282,12 +287,22 @@ export class InvoiceEmailsService {
         data: { ...base, status: 'SENT', providerMessageId: messageId },
         select: SELECT,
       })
-      .catch((err: unknown) => {
+      .catch((err: unknown): Row => {
         // The relay has the mail already; say so in the log rather than telling the user it failed.
         this.logger.error(
-          `Mail for invoice ${base.invoiceId} was sent but its log row was not written.`,
+          `Mail for invoice ${base.invoiceId} was sent but its log row was not written (${err instanceof Error ? err.name : 'unknown error'}).`,
         );
-        throw err;
+        return {
+          id: randomUUID(),
+          invoiceId: base.invoiceId,
+          kind: base.kind ?? 'INVOICE',
+          toEmail: base.toEmail,
+          subject: base.subject,
+          status: 'SENT',
+          error: null,
+          createdAt: new Date(),
+          sentBy: { id: caller.id, name: 'You', role: caller.role },
+        };
       });
   }
 

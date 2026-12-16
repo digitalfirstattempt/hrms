@@ -1,4 +1,6 @@
 import type { Stage } from "./stages.js";
+import type { Role } from "./roles.js";
+import { needsStageApproval } from "./stage-requests.js";
 
 /**
  * A finer status within a pipeline stage (T-1904, Excel ORG-031, FLOW-030, D-2280). The stage list stays `STAGES`
@@ -112,3 +114,128 @@ export const SUBMISSION_ORIGIN_LABEL: Record<SubmissionOrigin, string> = {
  */
 export const REPROCESS_DROP_STATUSES = ["NOT_INTERESTED", "REJECTED", "NO_SHOW"] as const satisfies readonly SubmissionStatus[];
 export type ReprocessDropStatus = (typeof REPROCESS_DROP_STATUSES)[number];
+
+/**
+ * Where a candidate stands after an attended interview (T-2469, D-22469, Excel Book1 INTERVIEWS / LINEUPS): kept on the
+ * submission as `postInterviewStatus`, apart from the stage and `SUBMISSION_STATUSES`, so `STAGES` and the stage-bound
+ * statuses do not change. Set from the interview result (`INTERVIEW_RESULT_POST_STATUS`) or a completed round with no
+ * result (`completedRoundPostStatus`), and by hand (`POST /submissions/:id/post-interview-status`). The API's Prisma enum
+ * `PostInterviewStatus` uses this list.
+ */
+export const POST_INTERVIEW_STATUSES = [
+  "INTERVIEW_DONE",
+  "FIRST_ROUND_DONE",
+  "SECOND_ROUND_DONE",
+  "HR_SELECT",
+  "SHORTLISTED",
+  "SHARED_WITH_CLIENT",
+  "SELECTED",
+  "REJECTED",
+] as const;
+export type PostInterviewStatus = (typeof POST_INTERVIEW_STATUSES)[number];
+
+export const POST_INTERVIEW_STATUS_LABEL: Record<PostInterviewStatus, string> = {
+  INTERVIEW_DONE: "Interview done",
+  FIRST_ROUND_DONE: "1st round done",
+  SECOND_ROUND_DONE: "2nd round done",
+  HR_SELECT: "HR select",
+  SHORTLISTED: "Shortlisted",
+  SHARED_WITH_CLIENT: "Shared with client",
+  SELECTED: "Selected",
+  REJECTED: "Rejected",
+};
+
+/** The post-interview status a recorded result sets (D-22469): Hold is Shortlisted, Not interested is Rejected. */
+export const INTERVIEW_RESULT_POST_STATUS: Record<InterviewResult, PostInterviewStatus> = {
+  SELECTED: "SELECTED",
+  REJECTED: "REJECTED",
+  NOT_INTERESTED: "REJECTED",
+  HOLD: "SHORTLISTED",
+};
+
+/**
+ * The outcomes that stand for the stage move behind them (T-2479, D-22479, Book1 LINEUPS "with the assigned manager's
+ * approval"): Selected and Rejected. Setting one by hand needs a role that moves a candidate to Selected without an
+ * approval (Owner, Manager, TL); a Recruiter gets 403 `POST_INTERVIEW_NEEDS_APPROVAL` and asks for the stage move instead.
+ */
+export const APPROVAL_POST_INTERVIEW_STATUSES = ["SELECTED", "REJECTED"] as const satisfies readonly PostInterviewStatus[];
+
+/** Whether someone in `role` may set `status` by hand on a Lineups row (T-2479). */
+export function canSetPostInterviewStatus(role: Role, status: PostInterviewStatus): boolean {
+  if (!(APPROVAL_POST_INTERVIEW_STATUSES as readonly PostInterviewStatus[]).includes(status)) return true;
+  return !needsStageApproval(role, "SELECTED");
+}
+
+/** The outcomes `role` may pick in the Lineups Set outcome dialog, in list order (T-2479). */
+export function postInterviewStatusesFor(role: Role): PostInterviewStatus[] {
+  return POST_INTERVIEW_STATUSES.filter((s) => canSetPostInterviewStatus(role, s));
+}
+
+/** The 403 `code` of a Selected or Rejected outcome set by a role that needs approval (T-2479). */
+export const POST_INTERVIEW_NEEDS_APPROVAL = "POST_INTERVIEW_NEEDS_APPROVAL";
+
+/** The 403 sentence that goes with `POST_INTERVIEW_NEEDS_APPROVAL`. */
+export const POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE =
+  "Selected and Rejected need your manager's approval. Move the candidate's stage to send a request instead.";
+
+/** The post-interview status a round completed with no result sets (D-22469): 1st or 2nd round done, else Interview done. */
+export function completedRoundPostStatus(round: number): PostInterviewStatus {
+  if (round === 1) return "FIRST_ROUND_DONE";
+  if (round === 2) return "SECOND_ROUND_DONE";
+  return "INTERVIEW_DONE";
+}
+
+/**
+ * The stages that put a submission on the Lineups page (T-2471, D-22475 line 11, Book1 LINEUPS) besides a
+ * post-interview outcome: the client selected, the candidate joined or dropped. A row is on Lineups when it has a
+ * `postInterviewStatus` or sits at one of these.
+ */
+export const LINEUP_STAGES = ["SELECTED", "JOINED", "DROPPED"] as const satisfies readonly Stage[];
+
+/**
+ * Who writes the "remark by manager" on a Lineups row and sees its client money, billed and replacement labels (T-2471,
+ * D-22475 lines 6 and 11): the Owner and Managers. The "remark by reference" is the submission owner's (or the vendor's).
+ */
+export const LINEUP_MANAGER_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canWriteManagerRemark(role: Role): boolean {
+  return LINEUP_MANAGER_ROLES.some((r) => r === role);
+}
+
+/** Whether Lineups shows this role the client fee, vendor payout, Billed and Replacement (D-22475 lines 6 and 11). */
+export function canSeeLineupMoney(role: Role): boolean {
+  return LINEUP_MANAGER_ROLES.some((r) => r === role);
+}
+
+/** The most characters a Lineups remark (by reference or by manager) holds (T-2471). */
+export const LINEUP_REMARK_MAX = 500;
+
+/** What a Lineups row needs to name its outcome (T-2484): the stage, the status within it and the post-interview outcome. */
+export type LineupOutcomeRow = {
+  stage: Stage;
+  status: SubmissionStatus | null;
+  postInterviewStatus: PostInterviewStatus | null;
+};
+
+/** Whether a Lineups row is a candidate who said no (T-2484, Book1 LINEUPS "NOT INTERESTED"): Dropped with status Not interested. */
+export function isLineupNotInterested(row: Pick<LineupOutcomeRow, "stage" | "status">): boolean {
+  return row.stage === "DROPPED" && row.status === "NOT_INTERESTED";
+}
+
+/**
+ * The stage text of a Lineups row (T-2484): "Not interested" for a Dropped row whose status is Not interested, else
+ * `stageLabel` (the caller's own stage name, which may be a custom label).
+ */
+export function lineupStageLabel(row: Pick<LineupOutcomeRow, "stage" | "status">, stageLabel: string): string {
+  return isLineupNotInterested(row) ? SUBMISSION_STATUS_LABEL.NOT_INTERESTED : stageLabel;
+}
+
+/**
+ * The one outcome text of a Lineups row (T-2484; staff and vendor Lineups): "Not interested" for a Dropped row whose
+ * status is Not interested (its post-interview outcome is Rejected, D-22469, which would hide why), else the
+ * post-interview outcome, else `stageLabel`.
+ */
+export function lineupOutcomeLabel(row: LineupOutcomeRow, stageLabel: string): string {
+  if (isLineupNotInterested(row)) return SUBMISSION_STATUS_LABEL.NOT_INTERESTED;
+  return row.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus] : stageLabel;
+}

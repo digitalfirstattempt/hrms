@@ -4,7 +4,11 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope, submissionScope } from '../common/data-scope.js';
 import { indiaDay, monthEndOf } from '../common/date-only.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import { invoiceTotals, issuedBetween } from '../invoices/invoice-totals.js';
+import {
+  issuedBetween,
+  totalsArgs,
+  totalsOf,
+} from '../invoices/invoice-totals.js';
 import {
   joinedInMonth,
   submittedInMonth,
@@ -28,7 +32,7 @@ export const TREND_MONTHS = 6;
  * at Joined, joining date in the month, D-095), so the current month equals the Joinings this
  * month tile and a past month equals the Reports page for the same dates. Accounts has no
  * pipeline; their trend is revenue, Client billing's Invoiced (`issuedBetween` + `invoiceTotals`,
- * D-116) over `invoiceScope`. Everything is counted in one repeatable-read transaction.
+ * D-116) over `invoiceScope`. Everything is counted in one batched repeatable-read transaction.
  */
 @Injectable()
 export class TrendsService {
@@ -36,30 +40,47 @@ export class TrendsService {
 
   async get(user: Caller, now = new Date()): Promise<DashboardTrendsResponse> {
     const starts = monthStarts(indiaDay(now), TREND_MONTHS);
-    const months = await this.prisma.$transaction(async (db) => {
-      const rows: TrendMonth[] = [];
-      for (const start of starts) {
+    const scope = submissionScope(user);
+    // One batch `$transaction([...])` (one round trip, one snapshot), like `RevenueService`.
+    if (isAccounts(user.role)) {
+      const sums = await this.prisma.$transaction(
+        starts.map((start) =>
+          this.prisma.invoice.aggregate(
+            totalsArgs({
+              AND: [
+                invoiceScope(user),
+                issuedBetween(start, monthEndOf(start)),
+              ],
+            }),
+          ),
+        ),
+        READ_TRANSACTION,
+      );
+      const months: TrendMonth[] = starts.map((start, i) => ({
+        month: start.slice(0, 7),
+        revenuePaise: totalsOf(sums[i]._sum).invoicedPaise,
+      }));
+      return { months };
+    }
+    const counts = await this.prisma.$transaction(
+      starts.flatMap((start) => {
         const month = start.slice(0, 7);
-        if (isAccounts(user.role)) {
-          const { invoicedPaise } = await invoiceTotals(db, {
-            AND: [invoiceScope(user), issuedBetween(start, monthEndOf(start))],
-          });
-          rows.push({ month, revenuePaise: invoicedPaise });
-          continue;
-        }
-        const scope = submissionScope(user);
-        rows.push({
-          month,
-          submissions: await db.submission.count({
+        return [
+          this.prisma.submission.count({
             where: { AND: [scope, submittedInMonth(month)] },
           }),
-          joinings: await db.submission.count({
+          this.prisma.submission.count({
             where: { AND: [scope, joinedInMonth(month)] },
           }),
-        });
-      }
-      return rows;
-    }, READ_TRANSACTION);
+        ];
+      }),
+      READ_TRANSACTION,
+    );
+    const months: TrendMonth[] = starts.map((start, i) => ({
+      month: start.slice(0, 7),
+      submissions: counts[i * 2],
+      joinings: counts[i * 2 + 1],
+    }));
     return { months };
   }
 }

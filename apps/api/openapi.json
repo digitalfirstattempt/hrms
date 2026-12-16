@@ -10325,6 +10325,73 @@
         ]
       }
     },
+    "/requirements/{id}/payout-term-changes": {
+      "get": {
+        "operationId": "RequirementsController_payoutTermChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementPayoutTermChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Owner, Manager and Recruiter only."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/payout-terms/same": {
       "put": {
         "operationId": "RequirementsController_setSamePayoutTerm",
@@ -15358,6 +15425,24 @@
             }
           },
           {
+            "name": "education",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "B.Com",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sector",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Banking",
+              "type": "string"
+            }
+          },
+          {
             "name": "maxNoticePeriodDays",
             "required": false,
             "in": "query",
@@ -15499,6 +15584,14 @@
           },
           {
             "name": "notInterested",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "inPipeline",
             "required": false,
             "in": "query",
             "schema": {
@@ -17978,6 +18071,24 @@
             }
           },
           {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "customStageId",
             "required": false,
             "in": "query",
@@ -17996,6 +18107,24 @@
             }
           },
           {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "origin",
             "required": false,
             "in": "query",
@@ -18004,6 +18133,22 @@
               "enum": [
                 "VENDOR",
                 "STAFF"
+              ]
+            }
+          },
+          {
+            "name": "callStatus",
+            "required": false,
+            "in": "query",
+            "description": "Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_CONNECTED",
+                "CONTACTED",
+                "INTERESTED",
+                "NOT_INTERESTED",
+                "none"
               ]
             }
           }
@@ -18052,7 +18197,7 @@
             "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, a knockout is not met, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`."
           },
           "409": {
-            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested."
+            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer."
           }
         },
         "tags": [
@@ -18103,6 +18248,198 @@
         ]
       }
     },
+    "/submissions/client-tracker": {
+      "get": {
+        "operationId": "SubmissionsController_clientTracker",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientTrackerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No client, or an invalid filter."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/lineups": {
+      "get": {
+        "operationId": "SubmissionsController_lineups",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ]
+            }
+          },
+          {
+            "name": "billed",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineupPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid filter."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
     "/submissions/{id}": {
       "get": {
         "operationId": "SubmissionsController_findOne",
@@ -18129,6 +18466,119 @@
           },
           "404": {
             "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/call-log": {
+      "get": {
+        "operationId": "SubmissionsController_callLog",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionCallChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a partner application, or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/call-status": {
+      "put": {
+        "operationId": "SubmissionsController_setCallStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPartnerCallStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one of the call statuses."
+          },
+          "403": {
+            "description": "Not its recruiter, not on its job and not the Owner or a Manager."
+          },
+          "404": {
+            "description": "Not a partner application, or outside your scope."
           }
         },
         "tags": [
@@ -18454,6 +18904,52 @@
         ]
       }
     },
+    "/submissions/{id}/client-answers": {
+      "patch": {
+        "operationId": "SubmissionsController_updateClientAnswers",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClientAnswersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, the candidate was dropped, the client has no form fields, the answers are unchanged, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
     "/submissions/{id}/prescreen": {
       "get": {
         "operationId": "SubmissionsController_prescreen",
@@ -18480,6 +18976,156 @@
           },
           "404": {
             "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/reference-remark": {
+      "patch": {
+        "operationId": "SubmissionsController_setReferenceRemark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLineupRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The remark is too long."
+          },
+          "403": {
+            "description": "You do not own this candidate."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/manager-remark": {
+      "patch": {
+        "operationId": "SubmissionsController_setManagerRemark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLineupRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The remark is too long."
+          },
+          "403": {
+            "description": "Not a Manager or the Owner."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/post-interview-status": {
+      "post": {
+        "operationId": "SubmissionsController_setPostInterviewStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPostInterviewStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status, or the candidate is already at it."
+          },
+          "403": {
+            "description": "POST_INTERVIEW_NEEDS_APPROVAL: Selected and Rejected by a role that needs stage approval (Recruiter)."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Someone else changed it meanwhile."
           }
         },
         "tags": [
@@ -18528,7 +19174,7 @@
             "description": "Not found or outside your scope."
           },
           "409": {
-            "description": "Someone else moved it meanwhile."
+            "description": "Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer."
           }
         },
         "tags": [
@@ -24061,6 +24707,22 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "callStatus",
+            "required": false,
+            "in": "query",
+            "description": "Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_CONNECTED",
+                "CONTACTED",
+                "INTERESTED",
+                "NOT_INTERESTED",
+                "none"
+              ]
+            }
           }
         ],
         "responses": {
@@ -24174,6 +24836,152 @@
           },
           "404": {
             "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/call-status": {
+      "put": {
+        "operationId": "JobApplicationsController_callStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCallStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one of the four call statuses, or the note is too long."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/call-log": {
+      "get": {
+        "operationId": "JobApplicationsController_callLog",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationCallChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/pick": {
+      "post": {
+        "operationId": "JobApplicationsController_pick",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Somebody else already picked it."
           }
         },
         "tags": [
@@ -24681,6 +25489,49 @@
             }
           },
           {
+            "name": "phase",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRE_ATTENDANCE",
+                "ATTENDED"
+              ]
+            }
+          },
+          {
+            "name": "preAttendance",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "RESCHEDULED",
+                "NO_SHOW"
+              ]
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
             "name": "lineup",
             "required": false,
             "in": "query",
@@ -24776,7 +25627,7 @@
             "description": "The candidate is not found or outside your scope."
           },
           "409": {
-            "description": "That round already exists."
+            "description": "That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them)."
           }
         },
         "tags": [
@@ -24893,6 +25744,49 @@
                 "NOT_INTERESTED",
                 "HOLD",
                 "PENDING"
+              ]
+            }
+          },
+          {
+            "name": "phase",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRE_ATTENDANCE",
+                "ATTENDED"
+              ]
+            }
+          },
+          {
+            "name": "preAttendance",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "RESCHEDULED",
+                "NO_SHOW"
+              ]
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
               ]
             }
           },
@@ -25050,6 +25944,49 @@
                 "NOT_INTERESTED",
                 "HOLD",
                 "PENDING"
+              ]
+            }
+          },
+          {
+            "name": "phase",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PRE_ATTENDANCE",
+                "ATTENDED"
+              ]
+            }
+          },
+          {
+            "name": "preAttendance",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "RESCHEDULED",
+                "NO_SHOW"
+              ]
+            }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
               ]
             }
           },
@@ -25393,6 +26330,14 @@
           },
           {
             "name": "dropped",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "billed",
             "required": false,
             "in": "query",
             "schema": {
@@ -36103,6 +37048,104 @@
         ]
       }
     },
+    "/vendor-portal/submissions/lineups": {
+      "get": {
+        "operationId": "VendorPortalController_lineups",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorLineupPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
+    "/vendor-portal/submissions/{id}/reference-remark": {
+      "patch": {
+        "operationId": "VendorPortalController_setReferenceRemark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLineupRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The remark is too long."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found or not your submission."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
     "/vendor-portal/submissions/limits": {
       "get": {
         "operationId": "VendorPortalController_limits",
@@ -36460,11 +37503,11 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "`term` is null when no term is set for you on this job.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PortalPayoutTermResponse"
+                  "$ref": "#/components/schemas/PortalJobPayoutTermResponse"
                 }
               }
             }
@@ -36473,7 +37516,7 @@
             "description": "No valid vendor session."
           },
           "404": {
-            "description": "Not shared with you, or no term set for you."
+            "description": "Not shared with you."
           }
         },
         "tags": [
@@ -58012,6 +59055,29 @@
           "pageSize"
         ]
       },
+      "RequirementPositionCounts": {
+        "type": "object",
+        "properties": {
+          "aligned": {
+            "type": "number"
+          },
+          "selected": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "number"
+          },
+          "joined": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "aligned",
+          "selected",
+          "rejected",
+          "joined"
+        ]
+      },
       "ClientCustomFieldType": {
         "type": "string",
         "enum": [
@@ -58118,6 +59184,10 @@
               "TAKE_HOME"
             ],
             "nullable": true
+          },
+          "creditDays": {
+            "type": "integer",
+            "nullable": true
           }
         },
         "required": [
@@ -58220,6 +59290,9 @@
           },
           "joinedCount": {
             "type": "number"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RequirementPositionCounts"
           },
           "location": {
             "type": "string",
@@ -60272,6 +61345,131 @@
           "items",
           "unsetVendors",
           "clientFee",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PayoutTermValueResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FLAT_PER_JOINING",
+              "CLOSURE_SLAB",
+              "PERCENT_OF_REVENUE"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutSlabTierResponse"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "amountPaise",
+          "basisPoints",
+          "slabs"
+        ]
+      },
+      "RequirementPayoutTermChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "nullable": true,
+            "description": "The recruiter the term is for; null for a vendor term.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermPartyUser"
+              }
+            ]
+          },
+          "vendor": {
+            "nullable": true,
+            "description": "The vendor the term is for; null for a recruiter term. Owner and Manager only.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermPartyVendor"
+              }
+            ]
+          },
+          "from": {
+            "nullable": true,
+            "description": "The term before; null on a first set.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermValueResponse"
+              }
+            ]
+          },
+          "to": {
+            "nullable": true,
+            "description": "The term after; null when it was cleared.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermValueResponse"
+              }
+            ]
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PayoutTermPartyUser"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "vendor",
+          "from",
+          "to",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "RequirementPayoutTermChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementPayoutTermChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
           "total",
           "page",
           "pageSize"
@@ -65790,6 +66988,10 @@
               "CONTACTED"
             ]
           },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -65797,7 +66999,42 @@
         },
         "required": [
           "outcome",
+          "note",
           "createdAt"
+        ]
+      },
+      "CandidateLatestSubmission": {
+        "type": "object",
+        "properties": {
+          "requirementTitle": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "count": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "requirementTitle",
+          "clientName",
+          "stage",
+          "count"
         ]
       },
       "CandidateResponse": {
@@ -65986,6 +67223,18 @@
                 "$ref": "#/components/schemas/CandidateLastContact"
               }
             ]
+          },
+          "latestSubmission": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateLatestSubmission"
+              }
+            ]
+          },
+          "inPipeline": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -68569,6 +69818,43 @@
           "value"
         ]
       },
+      "PartnerCandidateDetails": {
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "location",
+          "qualification",
+          "industry",
+          "experienceMonths",
+          "currentCompany",
+          "currentCtcPaise"
+        ]
+      },
       "SubmissionResponse": {
         "type": "object",
         "properties": {
@@ -68601,6 +69887,24 @@
               "NOT_INTERESTED",
               "NO_SHOW"
             ],
+            "nullable": true
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "postInterviewNote": {
+            "type": "string",
             "nullable": true
           },
           "customStage": {
@@ -68658,12 +69962,70 @@
             "items": {
               "$ref": "#/components/schemas/SubmissionClientFieldAnswer"
             }
+          },
+          "clientFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCustomFieldResponse"
+            }
+          },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "callStatusAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "callStatusBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "pickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "pickedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canLogCall": {
+            "type": "boolean"
+          },
+          "partnerCandidate": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PartnerCandidateDetails"
+              }
+            ]
           }
         },
         "required": [
           "id",
           "stage",
           "status",
+          "postInterviewStatus",
+          "postInterviewNote",
           "customStage",
           "rejectionReason",
           "stageSince",
@@ -68674,7 +70036,14 @@
           "pendingRequest",
           "joiningConfirmer",
           "confirmsJoined",
-          "clientFieldAnswers"
+          "clientFieldAnswers",
+          "clientFields",
+          "callStatus",
+          "callStatusAt",
+          "callStatusBy",
+          "pickedBy",
+          "pickedAt",
+          "canLogCall"
         ]
       },
       "SubmissionPage": {
@@ -68791,6 +70160,550 @@
           "activeElsewhere",
           "activeElsewhereHidden",
           "lastContactOutcome"
+        ]
+      },
+      "ClientTrackerCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "email",
+          "education",
+          "experienceMonths",
+          "dateOfBirth"
+        ]
+      },
+      "ClientTrackerRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title"
+        ]
+      },
+      "ClientTrackerPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ClientTrackerRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ClientTrackerCandidate"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/ClientTrackerRequirement"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/ClientTrackerPerson"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientTrackerPerson"
+              }
+            ]
+          },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "clientFieldAnswers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionClientFieldAnswer"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "createdAt",
+          "candidate",
+          "requirement",
+          "owner",
+          "vendor",
+          "interviewAt",
+          "clientFieldAnswers"
+        ]
+      },
+      "ClientTrackerPage": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCustomFieldResponse"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientTrackerRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fields",
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "LineupCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "phone",
+          "currentLocation"
+        ]
+      },
+      "LineupClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LineupRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "#/components/schemas/LineupClient"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "client"
+        ]
+      },
+      "LineupRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LineupRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/LineupCandidate"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/LineupRequirement"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/LineupRef"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LineupRef"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "postInterviewNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "referenceRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "vendorRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "payoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentTermsDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "clientFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "vendorPayoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "billed": {
+            "type": "boolean"
+          },
+          "replacement": {
+            "type": "boolean"
+          },
+          "billable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "interviewAt",
+          "updatedAt",
+          "candidate",
+          "requirement",
+          "owner",
+          "vendor",
+          "stage",
+          "status",
+          "postInterviewStatus",
+          "postInterviewNote",
+          "joiningDate",
+          "employeeCode",
+          "lastWorkingDay",
+          "referenceRemark",
+          "vendorRemark",
+          "managerRemark",
+          "payoutPaise",
+          "paymentTermsDays"
+        ]
+      },
+      "LineupPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineupRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "clientFeeTotalPaise": {
+            "type": "number"
+          },
+          "clientFeeTotalCapped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SubmissionCallChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "SubmissionCallChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionCallChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SetPartnerCallStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "StageChangeResponse": {
@@ -69224,6 +71137,22 @@
           "reason"
         ]
       },
+      "UpdateClientAnswersDto": {
+        "type": "object",
+        "properties": {
+          "clientFieldAnswers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "description": "Field id to answer text."
+          }
+        },
+        "required": [
+          "clientFieldAnswers"
+        ]
+      },
       "PrescreenAnswerResponse": {
         "type": "object",
         "properties": {
@@ -69344,6 +71273,45 @@
         "required": [
           "candidateId",
           "requirementId"
+        ]
+      },
+      "SetLineupRemarkDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "remark"
+        ]
+      },
+      "SetPostInterviewStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "MoveSubmissionDto": {
@@ -71624,6 +73592,20 @@
             ],
             "nullable": true
           },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -71686,6 +73668,7 @@
           "fromStage",
           "toStage",
           "toStatus",
+          "postInterviewStatus",
           "status",
           "requestedBy",
           "approver",
@@ -74641,6 +76624,37 @@
             "maximum": 60,
             "description": "Whole years of experience; 0 for a fresher (T-1738)."
           },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Where the applicant lives now (T-2481)."
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Highest qualification, in the applicant’s words (T-2481)."
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Industry the applicant works in (T-2481)."
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Current employer (T-2481)."
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Current CTC per year in paise (₹1 = 100) (T-2481)."
+          },
           "source": {
             "type": "string",
             "maxLength": 40,
@@ -74747,6 +76761,37 @@
           "title"
         ]
       },
+      "JobApplicationClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "JobApplicationAlignedFor": {
+        "type": "object",
+        "properties": {
+          "requirement": {
+            "$ref": "#/components/schemas/JobApplicationRequirement"
+          },
+          "client": {
+            "$ref": "#/components/schemas/JobApplicationClient"
+          }
+        },
+        "required": [
+          "requirement",
+          "client"
+        ]
+      },
       "JobApplicationResponse": {
         "type": "object",
         "properties": {
@@ -74804,6 +76849,27 @@
             "type": "number",
             "nullable": true
           },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Current CTC per year in paise."
+          },
           "remark": {
             "type": "string",
             "nullable": true
@@ -74860,6 +76926,47 @@
           },
           "requirement": {
             "$ref": "#/components/schemas/JobApplicationRequirement"
+          },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "callStatusAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "callStatusBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
+          "pickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
+          "pickedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "alignedFor": {
+            "$ref": "#/components/schemas/JobApplicationAlignedFor"
           }
         },
         "required": [
@@ -74876,6 +76983,11 @@
           "viewedAt",
           "viewedBy",
           "experienceYears",
+          "location",
+          "qualification",
+          "industry",
+          "currentCompany",
+          "currentCtcPaise",
           "remark",
           "remarkedAt",
           "remarkedBy",
@@ -74884,7 +76996,13 @@
           "convertedAt",
           "convertedBy",
           "createdAt",
-          "requirement"
+          "requirement",
+          "callStatus",
+          "callStatusAt",
+          "callStatusBy",
+          "pickedBy",
+          "pickedAt",
+          "alignedFor"
         ]
       },
       "JobApplicationPage": {
@@ -74961,6 +77079,101 @@
           "remark"
         ]
       },
+      "SetCallStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "JobApplicationCallChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/JobApplicationViewer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "JobApplicationCallChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobApplicationCallChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "ConvertAndSubmitDto": {
         "type": "object",
         "properties": {
@@ -74982,6 +77195,10 @@
             "items": {
               "$ref": "#/components/schemas/PrescreenAnswerDto"
             }
+          },
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
           },
           "customFields": {
             "type": "object",
@@ -75729,6 +77946,51 @@
           "months"
         ]
       },
+      "InterviewCandidateSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionVendorSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "currentCompany",
+          "phone",
+          "currentLocation",
+          "vendor"
+        ]
+      },
       "InterviewSubmissionSummary": {
         "type": "object",
         "properties": {
@@ -75750,17 +78012,41 @@
             ]
           },
           "candidate": {
-            "$ref": "#/components/schemas/SubmissionCandidateSummary"
+            "$ref": "#/components/schemas/InterviewCandidateSummary"
           },
           "requirement": {
             "$ref": "#/components/schemas/SubmissionRequirementSummary"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "postInterviewNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "stage",
           "candidate",
-          "requirement"
+          "requirement",
+          "owner",
+          "postInterviewStatus",
+          "postInterviewNote"
         ]
       },
       "InterviewResponse": {
@@ -75843,6 +78129,10 @@
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
+          "lastNote": {
+            "type": "string",
+            "nullable": true
+          },
           "createdBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -75868,6 +78158,7 @@
           "result",
           "pending",
           "submission",
+          "lastNote",
           "createdBy",
           "createdAt"
         ]
@@ -76454,6 +78745,72 @@
           "reason"
         ]
       },
+      "JoiningBilling": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "invoiceStatus": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "VOID"
+            ]
+          }
+        },
+        "required": [
+          "invoiceId",
+          "invoiceNumber",
+          "invoiceStatus"
+        ]
+      },
+      "JoiningReplacementFor": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "joiningId",
+          "candidateName"
+        ]
+      },
+      "JoiningAmounts": {
+        "type": "object",
+        "properties": {
+          "clientFeePaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "vendorPayoutPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "incentivePaise": {
+            "type": "integer"
+          },
+          "paymentTermsDays": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "clientFeePaise",
+          "vendorPayoutPaise",
+          "incentivePaise",
+          "paymentTermsDays"
+        ]
+      },
       "JoiningConfirmation": {
         "type": "object",
         "properties": {
@@ -76551,6 +78908,25 @@
           "confirmsJoined": {
             "type": "boolean"
           },
+          "candidatePhone": {
+            "type": "string"
+          },
+          "candidateLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "vendorRemark": {
+            "type": "string",
+            "nullable": true
+          },
           "droppedAfterJoining": {
             "type": "boolean"
           },
@@ -76619,6 +78995,27 @@
           "payoutHold": {
             "$ref": "#/components/schemas/JoiningPayoutHold"
           },
+          "billing": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JoiningBilling"
+              }
+            ]
+          },
+          "replacementFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JoiningReplacementFor"
+              }
+            ]
+          },
+          "amounts": {
+            "$ref": "#/components/schemas/JoiningAmounts"
+          },
           "joinedConfirmation": {
             "nullable": true,
             "type": "object",
@@ -76654,6 +79051,9 @@
           "vendor",
           "decidesOutcome",
           "confirmsJoined",
+          "referenceRemark",
+          "managerRemark",
+          "vendorRemark",
           "droppedAfterJoining",
           "preliminaryRemark",
           "preliminaryRemarkChangeId",
@@ -76664,6 +79064,8 @@
           "replacementDays",
           "previousStage",
           "replacementRequired",
+          "billing",
+          "replacementFor",
           "joinedConfirmation",
           "createdBy",
           "createdAt"
@@ -76686,6 +79088,18 @@
           },
           "pageSize": {
             "type": "number"
+          },
+          "clientFeeTotalPaise": {
+            "type": "integer"
+          },
+          "vendorPayoutTotalPaise": {
+            "type": "integer"
+          },
+          "recruiterPayoutTotalPaise": {
+            "type": "integer"
+          },
+          "moneyTotalCapped": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -90502,6 +92916,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01"
+          },
           "payout": {
             "nullable": true,
             "type": "object",
@@ -90531,6 +92950,7 @@
           "rejection",
           "remark",
           "submittedAt",
+          "joiningDate",
           "payout"
         ]
       },
@@ -90581,6 +93001,153 @@
           "page",
           "pageSize",
           "counts"
+        ]
+      },
+      "VendorLineupRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "interviewAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "job": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorSubmissionJob"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "stageLabel": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "joiningDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
+          "vendorRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "managerRemark": {
+            "type": "string",
+            "nullable": true
+          },
+          "payoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "paymentDays": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "candidateId",
+          "name",
+          "phone",
+          "currentLocation",
+          "interviewAt",
+          "job",
+          "stage",
+          "stageLabel",
+          "status",
+          "postInterviewStatus",
+          "joiningDate",
+          "vendorRemark",
+          "managerRemark",
+          "payoutPaise",
+          "paymentDays"
+        ]
+      },
+      "VendorLineupPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorLineupRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "VendorStatusStep": {
@@ -91048,6 +93615,23 @@
           "slabs",
           "replacementDays",
           "updatedAt"
+        ]
+      },
+      "PortalJobPayoutTermResponse": {
+        "type": "object",
+        "properties": {
+          "term": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortalPayoutTermResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "term"
         ]
       },
       "RespondToRequirementDto": {
@@ -93561,6 +96145,17 @@
           "onHold": {
             "type": "boolean"
           },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -93621,6 +96216,7 @@
           "replacementEndsOn",
           "status",
           "onHold",
+          "bucket",
           "paidOn",
           "method",
           "reference",
@@ -95147,6 +97743,9 @@
             "type": "integer",
             "nullable": true
           },
+          "topUpSeq": {
+            "type": "integer"
+          },
           "amountPaise": {
             "type": "integer"
           },
@@ -95244,6 +97843,7 @@
           "ratePaise",
           "feePaise",
           "joiningCount",
+          "topUpSeq",
           "amountPaise",
           "dueOn",
           "receiptOn",

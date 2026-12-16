@@ -4,6 +4,8 @@ import type { ParamChanges } from "@/lib/list-params";
 /** The URL keys of the filters in the Candidates "Filters" panel (T-2373); search and stage stay in the bar. */
 export const CANDIDATE_PANEL_KEYS = [
   "location",
+  "qualification",
+  "industry",
   "notice",
   "owner",
   "status",
@@ -22,11 +24,15 @@ export const CANDIDATE_PANEL_KEYS = [
 ] as const;
 
 /** The typed boxes of the search form; the ones in the panel are only in the form while the panel is open. */
-const TYPED_KEYS = ["q", "location", "ageFrom", "ageTo", "createdFrom", "createdTo"] as const;
+const TYPED_KEYS = ["q", "location", "qualification", "industry", "ageFrom", "ageTo", "createdFrom", "createdTo"] as const;
 
 /** The panel's filters as the list reads them from the URL (already checked and limited to the role). */
 export type CandidatePanelFilters = {
   location: string;
+  /** Qualification contains (T-2467); optional so older callers count it as unset. */
+  qualification?: string;
+  /** Industry contains (T-2467). */
+  industry?: string;
   notice: number | undefined;
   ownerId: string | undefined;
   status: string | undefined;
@@ -47,6 +53,8 @@ export type CandidatePanelFilters = {
 export function candidatePanelCount(f: CandidatePanelFilters): number {
   return activeFilterCount([
     f.location,
+    f.qualification,
+    f.industry,
     f.notice,
     f.ownerId,
     f.status,

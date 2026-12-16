@@ -215,3 +215,73 @@ export class RequirementPayoutTermPage implements Page<RequirementPayoutTermResp
   @ApiProperty()
   pageSize: number;
 }
+
+/** A term as it stood before or after one change (no margin, no client fee: history never carries client revenue). */
+export class PayoutTermValueResponse {
+  @ApiProperty({ enum: PAYOUT_TERM_KINDS })
+  kind: PayoutTermKind;
+
+  @ApiProperty({ type: Number, nullable: true })
+  amountPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  basisPoints: number | null;
+
+  @ApiProperty({ type: [PayoutSlabTierResponse], nullable: true })
+  slabs: PayoutSlabTierResponse[] | null;
+}
+
+/** One set, change or clear of a recruiter's or vendor's term on a requirement. */
+export class RequirementPayoutTermChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({
+    type: PayoutTermPartyUser,
+    nullable: true,
+    description: 'The recruiter the term is for; null for a vendor term.',
+  })
+  user: PayoutTermPartyUser | null;
+
+  @ApiProperty({
+    type: PayoutTermPartyVendor,
+    nullable: true,
+    description:
+      'The vendor the term is for; null for a recruiter term. Owner and Manager only.',
+  })
+  vendor: PayoutTermPartyVendor | null;
+
+  @ApiProperty({
+    type: PayoutTermValueResponse,
+    nullable: true,
+    description: 'The term before; null on a first set.',
+  })
+  from: PayoutTermValueResponse | null;
+
+  @ApiProperty({
+    type: PayoutTermValueResponse,
+    nullable: true,
+    description: 'The term after; null when it was cleared.',
+  })
+  to: PayoutTermValueResponse | null;
+
+  @ApiProperty({ type: PayoutTermPartyUser })
+  changedBy: PayoutTermPartyUser;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class RequirementPayoutTermChangePage implements Page<RequirementPayoutTermChangeResponse> {
+  @ApiProperty({ type: [RequirementPayoutTermChangeResponse] })
+  items: RequirementPayoutTermChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

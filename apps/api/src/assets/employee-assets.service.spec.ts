@@ -148,6 +148,18 @@ describe('EmployeeAssetsService.assign', () => {
     ).rejects.toThrow('This asset was not found.');
   });
 
+  it("answers 404, with no holder name, for another agency's asset", async () => {
+    const { tx, service } = setup();
+    tx.$queryRaw.mockResolvedValue([]);
+    await expect(
+      service.assign(owner, EMP, { assetId: ASSET }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.$queryRaw.mock.calls[0]).toContain(owner.agencyId);
+    expect(tx.$queryRaw.mock.calls[0].join(' ')).toContain('"agencyId"');
+    expect(tx.assetAssignment.findFirst).not.toHaveBeenCalled();
+    expect(tx.assetAssignment.create).not.toHaveBeenCalled();
+  });
+
   it('names the holder when the asset is already assigned', async () => {
     const { tx, service } = setup();
     tx.assetAssignment.findFirst.mockResolvedValue({ user: { name: 'Deepa' } });

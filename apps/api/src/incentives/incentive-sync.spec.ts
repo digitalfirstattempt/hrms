@@ -4,6 +4,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   COUNTED_JOINING,
+  DROPPED_OUTSIDE_PERIOD_JOINING,
   DROPPED_PAYABLE_JOINING,
   dropDaysServed,
   raisedDropAmountPaise,
@@ -17,6 +18,10 @@ import {
   REPLACEMENT_SEAT_REASON,
   coveredByOriginal,
   coveredByOriginalTerm,
+  DROP_DAY_CORRECTED_NOTE,
+  DROP_DAY_OUTSIDE_NOTE,
+  holdDroppedIncentives,
+  recutDropRuleIncentives,
   lapseIncentives,
   lapseReplacementIncentives,
   originalIncentiveStands,
@@ -27,6 +32,7 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
   const tx = {
     incentive: { findMany: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
+    joining: { findUnique: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = (from: string, to: string) =>
@@ -40,15 +46,33 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
   });
 
-  it('holds, not lapses, an approved incentive when the candidate is dropped, clearing the approval, with a HELD event', async () => {
+  it('holds nothing on a drop itself: the hold follows the replacement case (the payout audit)', async () => {
     tx.incentive.findMany.mockResolvedValue([
       { id: 'i-1', status: 'APPROVED' },
     ]);
     await lapseIncentives(db, move('JOINED', 'DROPPED'));
+    // No clause guess of its own any more: `onDropAfterJoining` holds through `holdDroppedIncentives` when a case is open.
+    expect(tx.joining.findUnique).not.toHaveBeenCalled();
+    expect(tx.incentive.findMany).not.toHaveBeenCalled();
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
+  });
 
-    expect(
-      JSON.stringify(tx.incentive.findMany.mock.calls[0][0].where),
-    ).toContain('"heldAt":null');
+  it('holdDroppedIncentives holds an approved incentive of the joining, clearing the approval, with a HELD event', async () => {
+    tx.incentive.findMany.mockResolvedValue([
+      { id: 'i-1', status: 'APPROVED' },
+    ]);
+    expect(await holdDroppedIncentives(db, 'j-1', 'u-1')).toBe(1);
+    expect(tx.incentive.findMany.mock.calls[0][0].where).toEqual({
+      joiningId: 'j-1',
+      status: { in: ['PENDING', 'APPROVED'] },
+      heldAt: null,
+    });
+    expect(tx.incentive.updateMany.mock.calls[0][0].where).toEqual({
+      id: 'i-1',
+      status: 'APPROVED',
+      heldAt: null,
+    });
     expect(tx.incentive.updateMany.mock.calls[0][0].data).toMatchObject({
       status: 'PENDING',
       approvedAt: null,
@@ -67,6 +91,17 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     });
   });
 
+  it('holdDroppedIncentives writes no event and counts nothing when the row changed meanwhile, or nothing is open', async () => {
+    tx.incentive.findMany.mockResolvedValue([
+      { id: 'i-1', status: 'APPROVED' },
+    ]);
+    tx.incentive.updateMany.mockResolvedValue({ count: 0 });
+    expect(await holdDroppedIncentives(db, 'j-1', 'u-1')).toBe(0);
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
+    tx.incentive.findMany.mockResolvedValue([]);
+    expect(await holdDroppedIncentives(db, 'j-1', 'u-1')).toBe(0);
+  });
+
   it('still lapses on any other move out of Joined, and clears a hold', async () => {
     tx.incentive.findMany.mockResolvedValue([{ id: 'i-1', status: 'PENDING' }]);
     await lapseIncentives(db, move('JOINED', 'SELECTED'));
@@ -78,15 +113,6 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
       holdReason: null,
     });
     expect(tx.incentiveEvent.create.mock.calls[0][0].data.kind).toBe('LAPSED');
-  });
-
-  it('writes no event when the row changed meanwhile (a paid one stays paid)', async () => {
-    tx.incentive.findMany.mockResolvedValue([
-      { id: 'i-1', status: 'APPROVED' },
-    ]);
-    tx.incentive.updateMany.mockResolvedValue({ count: 0 });
-    await lapseIncentives(db, move('JOINED', 'DROPPED'));
-    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
   });
 
   it('lifts the drop hold when the candidate is moved back to Joined', async () => {
@@ -169,7 +195,7 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     tx.incentive.findMany.mockResolvedValue([
       { id: 'term-1', status: 'PENDING' },
     ]);
-    await lapseIncentives(db, move('JOINED', 'DROPPED'));
+    await holdDroppedIncentives(db, 'j-1', 'u-1');
     expect(
       JSON.stringify(tx.incentive.findMany.mock.calls[0][0].where),
     ).not.toContain('ruleId');
@@ -228,6 +254,8 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
     expect(tx.incentive.findMany.mock.calls[0][0].where).toEqual({
       joiningId: 'j-1',
       status: { in: ['PENDING', 'APPROVED'] },
+      // A row the rule already cut is never cut again (a re-drop, a drop-day correction).
+      amountBeforeDropPaise: null,
     });
   });
 
@@ -639,6 +667,113 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
   });
 });
 
+describe('a drop-day correction works the rule out again (the payout audit)', () => {
+  const tx = {
+    incentive: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    incentiveEvent: { create: vi.fn() },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+  const input = (
+    rule: 'ZERO' | 'PRO_RATA' | 'FULL',
+    dropDay = '2026-01-20',
+  ) => ({
+    rule,
+    joiningId: 'j-1',
+    joiningDay: '2026-01-05',
+    dropDay,
+    replacementDays: 30,
+    userId: 'u-1',
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    tx.incentive.findMany.mockResolvedValue([]);
+    tx.incentive.findFirst.mockResolvedValue(null);
+    tx.incentive.updateMany.mockResolvedValue({ count: 1 });
+  });
+
+  it.each(['ZERO', 'FULL'] as const)(
+    'does nothing under %s: its outcome does not depend on the day',
+    async (rule) => {
+      expect(await recutDropRuleIncentives(db, input(rule))).toEqual({
+        lapsed: 0,
+        reduced: 0,
+        released: 0,
+      });
+      expect(tx.incentive.findMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it('Pro rata restores the unapproved cut row to its full amount, then cuts it again on the new day', async () => {
+    // Cut on day 15 of 30 (Rs 3,000 to Rs 1,500); the drop day is corrected to day 24.
+    tx.incentive.findMany
+      .mockResolvedValueOnce([
+        {
+          id: 'i-1',
+          status: 'PENDING',
+          amountPaise: 150_000,
+          amountBeforeDropPaise: 300_000,
+          ruleId: 'r-1',
+          recipientId: 'rec-1',
+          joiningId: 'j-1',
+          receiptOn: null,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'i-1',
+          status: 'PENDING',
+          amountPaise: 300_000,
+          holdReason: null,
+        },
+      ]);
+    const out = await recutDropRuleIncentives(
+      db,
+      input('PRO_RATA', '2026-01-29'),
+    );
+    // The restore reads only PENDING cut rows: an approved cut keeps the amount it was approved at.
+    expect(
+      JSON.stringify(tx.incentive.findMany.mock.calls[0][0].where),
+    ).toContain('"in":["PENDING"]');
+    expect(tx.incentive.updateMany.mock.calls[0][0].data).toMatchObject({
+      status: 'PENDING',
+      amountPaise: 300_000,
+      amountBeforeDropPaise: null,
+    });
+    expect(tx.incentiveEvent.create.mock.calls[0][0].data.note).toBe(
+      DROP_DAY_CORRECTED_NOTE,
+    );
+    expect(tx.incentive.updateMany.mock.calls[1][0].data).toEqual({
+      amountPaise: droppedIncentiveKeptPaise('PRO_RATA', 300_000, 24, 30),
+      amountBeforeDropPaise: 300_000,
+    });
+    expect(out).toEqual({ lapsed: 0, reduced: 1, released: 0 });
+  });
+
+  it('releaseIncentiveHold with a note writes it on the release and the restore', async () => {
+    tx.incentive.findMany
+      .mockResolvedValueOnce([{ id: 'i-1' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'i-2',
+          status: 'LAPSED',
+          amountPaise: 300_000,
+          amountBeforeDropPaise: null,
+          ruleId: 'r-1',
+          recipientId: 'rec-1',
+          joiningId: 'j-1',
+          receiptOn: null,
+        },
+      ]);
+    expect(
+      await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1', 'Moved out.'),
+    ).toBe(2);
+    expect(
+      tx.incentiveEvent.create.mock.calls.map((c) => c[0].data.note),
+    ).toEqual(['Moved out.', 'Moved out.']);
+  });
+});
+
 describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)', () => {
   it('is Dropped, live, with a drop day, an OPEN or CANCELLED case and a Pro rata or Full client rule (T-2367aaa)', () => {
     expect(DROPPED_PAYABLE_JOINING).toEqual({
@@ -655,10 +790,15 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
         ],
       },
       replacementCases: { some: { status: { in: ['OPEN', 'CANCELLED'] } } },
+      NOT: {
+        replacementCases: {
+          every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
+        },
+      },
     });
   });
 
-  it('keeps a cancelled case payable but never a fulfilled one, which is the replacement path (T-2367aaa)', () => {
+  it('keeps a cancelled case payable but never a fulfilled one, nor only cases cancelled because the drop day moved out of the period', () => {
     const statuses = (
       DROPPED_PAYABLE_JOINING.replacementCases as {
         some: { status: { in: string[] } };
@@ -667,19 +807,35 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
     expect(statuses).toContain('CANCELLED');
     expect(statuses).toContain('OPEN');
     expect(statuses).not.toContain('FULFILLED');
+    expect(DROPPED_PAYABLE_JOINING.NOT).toEqual({
+      replacementCases: {
+        every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
+      },
+    });
   });
 
   it('never counts a Zero client rule (T-2367aaa)', () => {
     expect(JSON.stringify(DROPPED_PAYABLE_JOINING)).not.toContain('ZERO');
   });
 
-  it('counts for approve and pay next to Joined and a fulfilled replacement', () => {
+  it('counts for approve and pay next to Joined, a fulfilled replacement and a drop outside the period', () => {
     expect(COUNTED_JOINING).toEqual({
       OR: [
         JOINED_JOINING,
         { replacementCases: { some: { status: 'FULFILLED' } } },
         DROPPED_PAYABLE_JOINING,
+        DROPPED_OUTSIDE_PERIOD_JOINING,
       ],
+    });
+  });
+
+  it('a drop outside the period is a live Dropped joining with a drop day and no case but one a drop-day correction cancelled', () => {
+    expect(DROPPED_OUTSIDE_PERIOD_JOINING).toEqual({
+      droppedOn: { not: null },
+      submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] },
+      replacementCases: {
+        every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
+      },
     });
   });
 

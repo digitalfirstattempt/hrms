@@ -154,7 +154,7 @@ export class EarningComponentsService {
     if (message) throw new BadRequestException(message);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.lock(tx);
+        await this.lock(tx, caller.agencyId);
         const count = await tx.earningComponent.count({
           where: { agencyId: caller.agencyId, archivedAt: null },
         });
@@ -197,7 +197,7 @@ export class EarningComponentsService {
   ): Promise<EarningComponentResponse> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.lock(tx);
+        await this.lock(tx, caller.agencyId);
         const current = await tx.earningComponent.findFirst({
           where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
@@ -242,7 +242,7 @@ export class EarningComponentsService {
   /** Archives a component: later payslips skip it, issued ones keep their copy. 404 when it is gone or already archived. */
   async archive(caller: Caller, id: string): Promise<EarningComponentResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx);
+      await this.lock(tx, caller.agencyId);
       const current = await tx.earningComponent.findFirst({
         where: { id, agencyId: caller.agencyId, archivedAt: null },
         select: SELECT,
@@ -267,7 +267,7 @@ export class EarningComponentsService {
     return toResponse(row);
   }
 
-  private lock(tx: Prisma.TransactionClient) {
-    return lockPayComponents(tx, 'earning_components');
+  private lock(tx: Prisma.TransactionClient, agencyId: string) {
+    return lockPayComponents(tx, agencyId, 'earning_components');
   }
 }

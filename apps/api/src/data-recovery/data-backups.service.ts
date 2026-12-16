@@ -217,19 +217,34 @@ export class DataBackupsService {
         error instanceof Error ? error.stack : String(error),
       );
       // The file may already be renamed when a later step fails: a FAILED row has no file, so none is left to count.
-      await Promise.all([
+      // Cleanup is best effort: a failing step is logged by error name and never hides the original error.
+      const removed = await Promise.allSettled([
         rm(partial, { force: true }),
         rm(path, { force: true }),
       ]);
-      await this.prisma.dataBackup.update({
-        where: { id: started.id },
-        data: {
-          status: 'FAILED',
-          error:
-            'The backup could not be written. The server log has the reason.',
-          finishedAt: new Date(),
-        },
-      });
+      for (const one of removed) {
+        if (one.status === 'rejected') {
+          this.logger.error(
+            `Backup ${started.id} cleanup failed: ${errorName(one.reason)}`,
+          );
+        }
+      }
+      try {
+        await this.prisma.dataBackup.update({
+          where: { id: started.id },
+          data: {
+            status: 'FAILED',
+            error:
+              'The backup could not be written. The server log has the reason.',
+            finishedAt: new Date(),
+          },
+        });
+      } catch (updateError) {
+        this.logger.error(
+          `Backup ${started.id} could not be marked FAILED: ${errorName(updateError)}`,
+        );
+        throw error;
+      }
     }
     return this.one(started.id);
   }
@@ -392,4 +407,8 @@ export class DataBackupsService {
       }),
     );
   }
+}
+
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : 'unknown';
 }

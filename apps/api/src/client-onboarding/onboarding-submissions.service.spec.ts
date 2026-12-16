@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   Logger,
+  BadGatewayException,
   NotFoundException,
 } from '@nestjs/common';
 import type { ClientsService } from '../clients/clients.service.js';
@@ -867,6 +868,51 @@ describe('OnboardingSubmissionsService rules', () => {
         service.approve(OWNER, id(10), {}, NOW),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(storage.remove).toHaveBeenCalledWith('new-1.png');
+      log.mockRestore();
+    });
+
+    it('is 502 and leaves no partial state when the first agreement file cannot be read', async () => {
+      docsByKind({ AGREEMENT: [pdf(1), pdf(2)] });
+      storage.read.mockRejectedValueOnce(new Error('EIO /secret/path'));
+      const log = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      const err = await service
+        .approve(OWNER, id(10), { copyAgreement: true }, NOW)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BadGatewayException);
+      expect((err as Error).message).not.toContain('secret');
+      expect(storage.write).not.toHaveBeenCalled();
+      expect(storage.remove).not.toHaveBeenCalled();
+      expect(txUpdate).not.toHaveBeenCalled();
+      log.mockRestore();
+    });
+
+    it('is 502 and removes earlier and half-written copies when a later GST file fails to write', async () => {
+      docsByKind({
+        GST_CERTIFICATE: [
+          { key: 'a.png', fileName: 'a', mimeType: 'image/png', sizeBytes: 3 },
+          { key: 'b.png', fileName: 'b', mimeType: 'image/png', sizeBytes: 3 },
+        ],
+      });
+      storage.read.mockImplementation(async () => ({
+        stream: Readable.from([Buffer.from('abc')]),
+        size: 3,
+      }));
+      storage.write
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('disk full'));
+      const log = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => {});
+      await expect(
+        service.approve(OWNER, id(10), {}, NOW),
+      ).rejects.toBeInstanceOf(BadGatewayException);
+      expect(storage.remove.mock.calls.map((c) => c[0]).sort()).toEqual([
+        'new-1.png',
+        'new-2.png',
+      ]);
+      expect(txUpdate).not.toHaveBeenCalled();
       log.mockRestore();
     });
 

@@ -16,9 +16,12 @@ export type JoiningDocument = components["schemas"]["JoiningDocumentResponse"];
 /** Every key of this module starts with the slug. */
 const JOININGS = "joinings";
 
-/** One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first; `status` narrows it (T-2061). */
-export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null, page: number, pageSize: number, enabled = true) {
-  const query = { ...filter, ...(status ? { status } : {}), page, pageSize };
+/**
+ * One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first; `status`
+ * narrows it (T-2061), and `billed` to placements on an in-force invoice or on none (T-2464).
+ */
+export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null, page: number, pageSize: number, enabled = true, billed: boolean | null = null) {
+  const query = { ...filter, ...(status ? { status } : {}), ...(billed === null ? {} : { billed }), page, pageSize };
   return useQuery({
     queryKey: [JOININGS, "list", query],
     queryFn: () => unwrap(api.GET("/joinings", { params: { query } })),

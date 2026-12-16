@@ -114,4 +114,25 @@ describe('RetentionRunner', () => {
     expect(purge).toHaveBeenLastCalledWith('AUTO');
     expect(logError).toHaveBeenCalledTimes(1);
   });
+
+  it('skips a tick while the previous purge still runs, and runs again once it ends', async () => {
+    let release: () => void = () => {};
+    const slow = new Promise<[]>((resolve) => {
+      release = () => resolve([]);
+    });
+    purge.mockReturnValueOnce(slow);
+    runner.start();
+    await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS * 2);
+    expect(purge).toHaveBeenCalledTimes(1);
+    release();
+    await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS);
+    expect(purge).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed purge frees the guard', async () => {
+    purge.mockRejectedValueOnce(new Error('x'));
+    runner.start();
+    await vi.advanceTimersByTimeAsync(RETENTION_TICK_MS);
+    expect(purge).toHaveBeenCalledTimes(2);
+  });
 });

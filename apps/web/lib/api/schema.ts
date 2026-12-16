@@ -3044,6 +3044,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/payout-term-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_payoutTermChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/payout-terms/same": {
         parameters: {
             query?: never;
@@ -4804,6 +4820,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/client-tracker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_clientTracker"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/lineups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_lineups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}": {
         parameters: {
             query?: never;
@@ -4813,6 +4861,38 @@ export interface paths {
         };
         get: operations["SubmissionsController_findOne"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/call-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_callLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/call-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SubmissionsController_setCallStatus"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4900,6 +4980,22 @@ export interface paths {
         patch: operations["SubmissionsController_editStageRemark"];
         trace?: never;
     };
+    "/submissions/{id}/client-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SubmissionsController_updateClientAnswers"];
+        trace?: never;
+    };
     "/submissions/{id}/prescreen": {
         parameters: {
             query?: never;
@@ -4910,6 +5006,54 @@ export interface paths {
         get: operations["SubmissionsController_prescreen"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/reference-remark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SubmissionsController_setReferenceRemark"];
+        trace?: never;
+    };
+    "/submissions/{id}/manager-remark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SubmissionsController_setManagerRemark"];
+        trace?: never;
+    };
+    "/submissions/{id}/post-interview-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SubmissionsController_setPostInterviewStatus"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6446,6 +6590,54 @@ export interface paths {
         get?: never;
         put: operations["JobApplicationsController_remark"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications/{id}/call-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["JobApplicationsController_callStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications/{id}/call-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JobApplicationsController_callLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications/{id}/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobApplicationsController_pick"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9586,6 +9778,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/lineups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalController_lineups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/{id}/reference-remark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["VendorPortalController_setReferenceRemark"];
         trace?: never;
     };
     "/vendor-portal/submissions/limits": {
@@ -15705,6 +15929,12 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        RequirementPositionCounts: {
+            aligned: number;
+            selected: number;
+            rejected: number;
+            joined: number;
+        };
         /** @enum {string} */
         ClientCustomFieldType: "TEXT" | "NUMBER" | "DATE" | "CHOICE";
         ClientCustomFieldResponse: {
@@ -15729,6 +15959,7 @@ export interface components {
             sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            creditDays?: number | null;
         };
         RequirementAssignmentResponse: {
             user: components["schemas"]["AssigneeSummary"];
@@ -15758,6 +15989,7 @@ export interface components {
             approvalStatus: "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
             approvalNote: string | null;
             joinedCount: number;
+            counts?: components["schemas"]["RequirementPositionCounts"];
             location: string | null;
             description: string | null;
             /** @description This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and Accounts; absent for other roles. */
@@ -16283,6 +16515,34 @@ export interface components {
             unsetVendors: components["schemas"]["PayoutTermPartyVendor"][];
             /** @description The client fee the margins compare with (T-2431, CH-04). Owner and Manager only; null for everyone else, so client revenue stays private. */
             clientFee: components["schemas"]["PayoutClientFeeResponse"] | null;
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PayoutTermValueResponse: {
+            /** @enum {string} */
+            kind: "FLAT_PER_JOINING" | "CLOSURE_SLAB" | "PERCENT_OF_REVENUE";
+            amountPaise: number | null;
+            basisPoints: number | null;
+            slabs: components["schemas"]["PayoutSlabTierResponse"][] | null;
+        };
+        RequirementPayoutTermChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description The recruiter the term is for; null for a vendor term. */
+            user: components["schemas"]["PayoutTermPartyUser"] | null;
+            /** @description The vendor the term is for; null for a recruiter term. Owner and Manager only. */
+            vendor: components["schemas"]["PayoutTermPartyVendor"] | null;
+            /** @description The term before; null on a first set. */
+            from: components["schemas"]["PayoutTermValueResponse"] | null;
+            /** @description The term after; null when it was cleared. */
+            to: components["schemas"]["PayoutTermValueResponse"] | null;
+            changedBy: components["schemas"]["PayoutTermPartyUser"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RequirementPayoutTermChangePage: {
+            items: components["schemas"]["RequirementPayoutTermChangeResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -17770,8 +18030,16 @@ export interface components {
         CandidateLastContact: {
             /** @enum {string} */
             outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
+            note: string | null;
             /** Format: date-time */
             createdAt: string;
+        };
+        CandidateLatestSubmission: {
+            requirementTitle: string;
+            clientName: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            count: number;
         };
         CandidateResponse: {
             /** Format: uuid */
@@ -17814,6 +18082,8 @@ export interface components {
             archivedAt: string | null;
             drop?: components["schemas"]["CandidateDropResponse"] | null;
             lastContact?: components["schemas"]["CandidateLastContact"] | null;
+            latestSubmission?: components["schemas"]["CandidateLatestSubmission"] | null;
+            inPipeline?: boolean;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -18483,6 +18753,14 @@ export interface components {
             type: components["schemas"]["ClientCustomFieldType"];
             value: string;
         };
+        PartnerCandidateDetails: {
+            location: string | null;
+            qualification: string | null;
+            industry: string | null;
+            experienceMonths: number | null;
+            currentCompany: string | null;
+            currentCtcPaise: number | null;
+        };
         SubmissionResponse: {
             /** Format: uuid */
             id: string;
@@ -18490,6 +18768,9 @@ export interface components {
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string|null} */
             status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            postInterviewNote: string | null;
             customStage: components["schemas"]["CustomStageRef"] | null;
             rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
             /** Format: date-time */
@@ -18503,6 +18784,17 @@ export interface components {
             joiningConfirmer: components["schemas"]["SubmissionPerson"];
             confirmsJoined: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
+            clientFields: components["schemas"]["ClientCustomFieldResponse"][];
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** Format: date-time */
+            callStatusAt: string | null;
+            callStatusBy: components["schemas"]["SubmissionPerson"] | null;
+            pickedBy: components["schemas"]["SubmissionPerson"] | null;
+            /** Format: date-time */
+            pickedAt: string | null;
+            canLogCall: boolean;
+            partnerCandidate?: components["schemas"]["PartnerCandidateDetails"] | null;
         };
         SubmissionPage: {
             items: components["schemas"]["SubmissionResponse"][];
@@ -18530,6 +18822,140 @@ export interface components {
             activeElsewhereHidden: number;
             /** @enum {string|null} */
             lastContactOutcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED" | null;
+        };
+        ClientTrackerCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            phone: string;
+            email: string | null;
+            education: string | null;
+            experienceMonths: number | null;
+            dateOfBirth: string | null;
+        };
+        ClientTrackerRequirement: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+        };
+        ClientTrackerPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ClientTrackerRow: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** Format: date-time */
+            createdAt: string;
+            candidate: components["schemas"]["ClientTrackerCandidate"];
+            requirement: components["schemas"]["ClientTrackerRequirement"];
+            owner: components["schemas"]["ClientTrackerPerson"];
+            vendor: components["schemas"]["ClientTrackerPerson"] | null;
+            /** Format: date-time */
+            interviewAt: string | null;
+            clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
+        };
+        ClientTrackerPage: {
+            fields: components["schemas"]["ClientCustomFieldResponse"][];
+            items: components["schemas"]["ClientTrackerRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        LineupCandidate: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            phone: string;
+            currentLocation: string | null;
+        };
+        LineupClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LineupRequirement: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+            client: components["schemas"]["LineupClient"];
+        };
+        LineupRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LineupRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            interviewAt: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+            candidate: components["schemas"]["LineupCandidate"];
+            requirement: components["schemas"]["LineupRequirement"];
+            owner: components["schemas"]["LineupRef"];
+            vendor: components["schemas"]["LineupRef"] | null;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            postInterviewNote: string | null;
+            /** @description YYYY-MM-DD */
+            joiningDate: string | null;
+            employeeCode: string | null;
+            /** @description YYYY-MM-DD */
+            lastWorkingDay: string | null;
+            referenceRemark: string | null;
+            vendorRemark: string | null;
+            managerRemark: string | null;
+            payoutPaise: number | null;
+            paymentTermsDays: number | null;
+            clientFeePaise?: number | null;
+            vendorPayoutPaise?: number | null;
+            billed?: boolean;
+            replacement?: boolean;
+            billable?: boolean;
+        };
+        LineupPage: {
+            items: components["schemas"]["LineupRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            clientFeeTotalPaise?: number;
+            clientFeeTotalCapped?: boolean;
+        };
+        SubmissionCallChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** @enum {string} */
+            toStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note: string | null;
+            changedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SubmissionCallChangePage: {
+            items: components["schemas"]["SubmissionCallChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SetPartnerCallStatusDto: {
+            /** @enum {string} */
+            status: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note?: string | null;
         };
         StageChangeResponse: {
             /** Format: uuid */
@@ -18623,6 +19049,12 @@ export interface components {
             note: string | null;
             reason: string;
         };
+        UpdateClientAnswersDto: {
+            /** @description Field id to answer text. */
+            clientFieldAnswers: {
+                [key: string]: string;
+            };
+        };
         PrescreenAnswerResponse: {
             /** Format: uuid */
             questionId: string;
@@ -18659,6 +19091,14 @@ export interface components {
             clientFieldAnswers?: {
                 [key: string]: string;
             };
+        };
+        SetLineupRemarkDto: {
+            remark: string | null;
+        };
+        SetPostInterviewStatusDto: {
+            /** @enum {string} */
+            status: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
+            note?: string | null;
         };
         MoveSubmissionDto: {
             /** @enum {string} */
@@ -19261,6 +19701,8 @@ export interface components {
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string|null} */
             toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
             requestedBy: components["schemas"]["PersonSummary"];
@@ -20091,6 +20533,16 @@ export interface components {
             note?: string | null;
             /** @description Whole years of experience; 0 for a fresher (T-1738). */
             experienceYears?: number | null;
+            /** @description Where the applicant lives now (T-2481). */
+            location?: string | null;
+            /** @description Highest qualification, in the applicant’s words (T-2481). */
+            qualification?: string | null;
+            /** @description Industry the applicant works in (T-2481). */
+            industry?: string | null;
+            /** @description Current employer (T-2481). */
+            currentCompany?: string | null;
+            /** @description Current CTC per year in paise (₹1 = 100) (T-2481). */
+            currentCtcPaise?: number | null;
             /** @description The `source` or `utm_source` of the link. Cleaned by the API. */
             source?: string;
             /** @description The `utm_medium` of the link. */
@@ -20125,6 +20577,15 @@ export interface components {
             code: number;
             title: string;
         };
+        JobApplicationClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        JobApplicationAlignedFor: {
+            requirement: components["schemas"]["JobApplicationRequirement"];
+            client: components["schemas"]["JobApplicationClient"];
+        };
         JobApplicationResponse: {
             /** Format: uuid */
             id: string;
@@ -20141,6 +20602,12 @@ export interface components {
             viewedAt: string | null;
             viewedBy: components["schemas"]["JobApplicationViewer"] | null;
             experienceYears: number | null;
+            location: string | null;
+            qualification: string | null;
+            industry: string | null;
+            currentCompany: string | null;
+            /** @description Current CTC per year in paise. */
+            currentCtcPaise: number | null;
             remark: string | null;
             /** Format: date-time */
             remarkedAt: string | null;
@@ -20153,6 +20620,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             requirement: components["schemas"]["JobApplicationRequirement"];
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** Format: date-time */
+            callStatusAt: string | null;
+            callStatusBy: components["schemas"]["JobApplicationViewer"] | null;
+            pickedBy: components["schemas"]["JobApplicationViewer"] | null;
+            /** Format: date-time */
+            pickedAt: string | null;
+            alignedFor: components["schemas"]["JobApplicationAlignedFor"];
         };
         JobApplicationPage: {
             items: components["schemas"]["JobApplicationResponse"][];
@@ -20173,12 +20649,37 @@ export interface components {
         SetRemarkDto: {
             remark: string | null;
         };
+        SetCallStatusDto: {
+            /** @enum {string} */
+            status: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note?: string | null;
+        };
+        JobApplicationCallChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** @enum {string} */
+            toStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note: string | null;
+            changedBy: components["schemas"]["JobApplicationViewer"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        JobApplicationCallChangePage: {
+            items: components["schemas"]["JobApplicationCallChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         ConvertAndSubmitDto: {
             /** @example true */
             interestedConfirmed: boolean;
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             answers?: components["schemas"]["PrescreenAnswerDto"][];
+            /** Format: uuid */
+            requirementId?: string;
             customFields?: {
                 [key: string]: (string | number | boolean | string[]) | null;
             };
@@ -20361,13 +20862,28 @@ export interface components {
         DashboardTrendsResponse: {
             months: components["schemas"]["TrendMonth"][];
         };
+        InterviewCandidateSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            currentCompany: string | null;
+            /** @example 9876543210 */
+            phone: string;
+            currentLocation: string | null;
+            vendor: components["schemas"]["SubmissionVendorSummary"] | null;
+        };
         InterviewSubmissionSummary: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            candidate: components["schemas"]["InterviewCandidateSummary"];
             requirement: components["schemas"]["SubmissionRequirementSummary"];
+            owner: components["schemas"]["SubmissionPerson"];
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            postInterviewNote: string | null;
         };
         InterviewResponse: {
             /** Format: uuid */
@@ -20392,6 +20908,7 @@ export interface components {
             result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             pending: boolean;
             submission: components["schemas"]["InterviewSubmissionSummary"];
+            lastNote: string | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -20543,6 +21060,24 @@ export interface components {
             incentiveHeld: boolean;
             reason: string | null;
         };
+        JoiningBilling: {
+            /** Format: uuid */
+            invoiceId: string;
+            invoiceNumber: string;
+            /** @enum {string} */
+            invoiceStatus: "ISSUED" | "VOID";
+        };
+        JoiningReplacementFor: {
+            /** Format: uuid */
+            joiningId: string;
+            candidateName: string;
+        };
+        JoiningAmounts: {
+            clientFeePaise: number | null;
+            vendorPayoutPaise: number | null;
+            incentivePaise: number;
+            paymentTermsDays: number | null;
+        };
         JoiningConfirmation: {
             by: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -20573,6 +21108,11 @@ export interface components {
             vendor: components["schemas"]["JoiningVendorSummary"] | null;
             decidesOutcome: boolean;
             confirmsJoined: boolean;
+            candidatePhone?: string;
+            candidateLocation?: string | null;
+            referenceRemark: string | null;
+            managerRemark: string | null;
+            vendorRemark: string | null;
             droppedAfterJoining: boolean;
             preliminaryRemark: string | null;
             /** Format: uuid */
@@ -20589,6 +21129,9 @@ export interface components {
             previousStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
             replacementRequired: boolean | null;
             payoutHold?: components["schemas"]["JoiningPayoutHold"];
+            billing: components["schemas"]["JoiningBilling"] | null;
+            replacementFor: components["schemas"]["JoiningReplacementFor"] | null;
+            amounts?: components["schemas"]["JoiningAmounts"];
             joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -20599,6 +21142,10 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+            clientFeeTotalPaise?: number;
+            vendorPayoutTotalPaise?: number;
+            recruiterPayoutTotalPaise?: number;
+            moneyTotalCapped?: boolean;
         };
         JoiningCountsPrevious: {
             joinedThisMonth: number;
@@ -24201,6 +24748,8 @@ export interface components {
             remark: string | null;
             /** Format: date-time */
             submittedAt: string;
+            /** @example 2026-12-01 */
+            joiningDate: string | null;
             payout: components["schemas"]["VendorSubmissionPayout"] | null;
         };
         VendorSubmissionCounts: {
@@ -24214,6 +24763,38 @@ export interface components {
             page: number;
             pageSize: number;
             counts: components["schemas"]["VendorSubmissionCounts"];
+        };
+        VendorLineupRow: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            candidateId: string;
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            currentLocation: string | null;
+            /** Format: date-time */
+            interviewAt: string | null;
+            job: components["schemas"]["VendorSubmissionJob"] | null;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            stageLabel: string;
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** @example 2026-12-03 */
+            joiningDate: string | null;
+            vendorRemark: string | null;
+            managerRemark: string | null;
+            payoutPaise: number | null;
+            paymentDays: number | null;
+        };
+        VendorLineupPage: {
+            items: components["schemas"]["VendorLineupRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         VendorStatusStep: {
             /** @enum {string} */
@@ -24319,6 +24900,9 @@ export interface components {
             replacementDays: number | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        PortalJobPayoutTermResponse: {
+            term: components["schemas"]["PortalPayoutTermResponse"] | null;
         };
         RespondToRequirementDto: {
             /** @enum {string} */
@@ -24958,6 +25542,8 @@ export interface components {
             /** @enum {string} */
             status: "DUE" | "PAID" | "CANCELLED";
             onHold: boolean;
+            /** @enum {string|null} */
+            bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25359,6 +25945,7 @@ export interface components {
             ratePaise: number | null;
             feePaise: number | null;
             joiningCount: number | null;
+            topUpSeq: number;
             amountPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
@@ -35396,6 +35983,46 @@ export interface operations {
             };
         };
     };
+    RequirementsController_payoutTermChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementPayoutTermChangePage"];
+                };
+            };
+            /** @description Owner, Manager and Recruiter only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     RequirementsController_setSamePayoutTerm: {
         parameters: {
             query?: never;
@@ -38717,6 +39344,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 location?: string;
+                education?: string;
+                sector?: string;
                 maxNoticePeriodDays?: number;
                 ownerId?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
@@ -38730,6 +39359,7 @@ export interface operations {
                 createdFrom?: string;
                 createdTo?: string;
                 notInterested?: boolean;
+                inPipeline?: boolean;
                 lastOutcome?: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED";
                 customField?: string;
                 customValue?: string;
@@ -40592,10 +41222,15 @@ export interface operations {
                 q?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
                 status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 /** @description A custom stage id, or `none` for the base column. */
                 customStageId?: string;
                 candidateId?: string;
+                clientId?: string;
+                requirementId?: string;
                 origin?: "VENDOR" | "STAFF";
+                /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
+                callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
             header?: never;
             path?: never;
@@ -40641,7 +41276,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested. */
+            /** @description The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -40679,6 +41314,75 @@ export interface operations {
             };
         };
     };
+    SubmissionsController_clientTracker: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId: string;
+                requirementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPage"];
+                };
+            };
+            /** @description No client, or an invalid filter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_lineups: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                requirementId?: string;
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
+                stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                billed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineupPage"];
+                };
+            };
+            /** @description An invalid filter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SubmissionsController_findOne: {
         parameters: {
             query?: never;
@@ -40699,6 +41403,85 @@ export interface operations {
                 };
             };
             /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_callLog: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionCallChangePage"];
+                };
+            };
+            /** @description Not a partner application, or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setCallStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPartnerCallStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Not one of the call statuses. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not its recruiter, not on its job and not the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a partner application, or outside your scope. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -40880,6 +41663,45 @@ export interface operations {
             };
         };
     };
+    SubmissionsController_updateClientAnswers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClientAnswersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Invalid input, the candidate was dropped, the client has no form fields, the answers are unchanged, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SubmissionsController_prescreen: {
         parameters: {
             query?: never;
@@ -40901,6 +41723,151 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setReferenceRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLineupRemarkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description The remark is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You do not own this candidate. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setManagerRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLineupRemarkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description The remark is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a Manager or the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_setPostInterviewStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPostInterviewStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Invalid status, or the candidate is already at it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description POST_INTERVIEW_NEEDS_APPROVAL: Selected and Rejected by a role that needs stage approval (Recruiter). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else changed it meanwhile. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40945,7 +41912,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Someone else moved it meanwhile. */
+            /** @description Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44855,6 +45822,8 @@ export interface operations {
                 experienceMax?: number;
                 /** @description Only applications nobody has opened yet. */
                 unviewed?: boolean;
+                /** @description Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472). */
+                callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
             header?: never;
             path?: never;
@@ -44937,6 +45906,113 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_callStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCallStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationResponse"];
+                };
+            };
+            /** @description Not one of the four call statuses, or the note is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_callLog: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationCallChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_pick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Somebody else already picked it. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -45312,6 +46388,9 @@ export interface operations {
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
+                phase?: "PRE_ATTENDANCE" | "ATTENDED";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
                 candidateId?: string;
@@ -45369,7 +46448,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description That round already exists. */
+            /** @description That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45408,6 +46487,9 @@ export interface operations {
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
+                phase?: "PRE_ATTENDANCE" | "ATTENDED";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
                 candidateId?: string;
@@ -45441,6 +46523,9 @@ export interface operations {
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
+                phase?: "PRE_ATTENDANCE" | "ATTENDED";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
                 candidateId?: string;
@@ -45588,6 +46673,7 @@ export interface operations {
                 replacementChoice?: boolean;
                 joined?: boolean;
                 dropped?: boolean;
+                billed?: boolean;
                 status?: "SCHEDULED" | "JOINED" | "ACTIVE" | "NOT_JOINED" | "DROPPED";
             };
             header?: never;
@@ -53536,6 +54622,81 @@ export interface operations {
             };
         };
     };
+    VendorPortalController_lineups: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorLineupPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_setReferenceRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLineupRemarkDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The remark is too long. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not your submission. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorPortalController_limits: {
         parameters: {
             query?: never;
@@ -53848,12 +55009,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description `term` is null when no term is set for you on this job. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PortalPayoutTermResponse"];
+                    "application/json": components["schemas"]["PortalJobPayoutTermResponse"];
                 };
             };
             /** @description No valid vendor session. */
@@ -53863,7 +55025,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not shared with you, or no term set for you. */
+            /** @description Not shared with you. */
             404: {
                 headers: {
                     [name: string]: unknown;

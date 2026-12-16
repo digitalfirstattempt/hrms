@@ -114,7 +114,10 @@ export class InterviewsController {
   @ApiNotFoundResponse({
     description: 'The candidate is not found or outside your scope.',
   })
-  @ApiConflictResponse({ description: 'That round already exists.' })
+  @ApiConflictResponse({
+    description:
+      'That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them).',
+  })
   create(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateInterviewDto,

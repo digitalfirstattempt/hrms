@@ -8,6 +8,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { EMPLOYEE_DOCUMENT_MAX_BYTES } from '@fa/shared';
 import type { Observable } from 'rxjs';
+import { isOneFileError } from '../common/upload-file-count-error.js';
 import {
   DOCUMENT_ONE_FILE,
   DOCUMENT_TOO_LARGE,
@@ -37,7 +38,7 @@ export class ClientDocumentUploadInterceptor extends FileInterceptor('file', {
       if (error instanceof PayloadTooLargeException) {
         throw new BadRequestException(DOCUMENT_TOO_LARGE);
       }
-      if (error instanceof BadRequestException) {
+      if (isOneFileError(error)) {
         throw new BadRequestException(DOCUMENT_ONE_FILE);
       }
       throw error;

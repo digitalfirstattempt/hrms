@@ -37,10 +37,10 @@ describe("VendorShell sidebar (T-2372)", () => {
     expect(screen.getByText("page")).toBeTruthy();
   });
 
-  it("gives a recruiter seat only the dashboard, jobs, submit and its submissions", () => {
+  it("gives a recruiter seat only the dashboard, jobs, submit, its submissions and its lineups", () => {
     mocks.isMain = false;
     renderShell();
-    expect(menuHrefs()).toEqual(["/vendor", "/vendor/jobs", "/vendor/submit", "/vendor/submissions"]);
+    expect(menuHrefs()).toEqual(["/vendor", "/vendor/jobs", "/vendor/submit", "/vendor/submissions", "/vendor/lineups"]);
   });
 
   it("marks the current page and names it in the top bar", () => {

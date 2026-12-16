@@ -1,6 +1,16 @@
 "use client";
 
-import { clientDisplayName, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_NAME_MAX, JOB_APPLICATION_NOTE_MAX, JOB_APPLICATION_SKILLS_MAX } from "@fa/shared";
+import {
+  clientDisplayName,
+  JOB_APPLICATION_COMPANY_MAX,
+  JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
+  JOB_APPLICATION_INDUSTRY_MAX,
+  JOB_APPLICATION_LOCATION_MAX,
+  JOB_APPLICATION_NAME_MAX,
+  JOB_APPLICATION_NOTE_MAX,
+  JOB_APPLICATION_QUALIFICATION_MAX,
+  JOB_APPLICATION_SKILLS_MAX,
+} from "@fa/shared";
 import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -13,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { contactFieldProblems } from "@/lib/contact-fields";
+import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { salaryRangeText } from "@/lib/salary";
 import { useApply, usePublicJob, type PublicJob } from "./queries";
@@ -47,6 +58,8 @@ export function ApplyForm({ token }: { token: string }) {
   return <Page token={token} job={job.data} />;
 }
 
+const CTC_PROBLEM = "Enter the amount in rupees, like 300000 or 300000.50.";
+
 function experienceText(job: PublicJob): string | null {
   const { experienceMinYears: min, experienceMaxYears: max } = job;
   if (min !== null && max !== null) return `${min} to ${max} years`;
@@ -61,7 +74,7 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
   const [receipt, setReceipt] = useState<{ reference: string; resumeKept: boolean } | null>(null);
   const [resume, setResume] = useState<File | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
-  const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
+  const [problems, setProblems] = useState<{ phone?: string; email?: string; currentCtc?: string }>({});
 
   if (receipt) {
     return (
@@ -90,8 +103,11 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
     const fromLink = (name: string) => params.get(name)?.trim() || undefined;
     // The shared Indian mobile and email rules the API checks (T-2441a, D-22441): say so by the field, send nothing.
     const found = contactFieldProblems({ phone: text("phone"), email: text("email") });
-    setProblems(found);
-    if (found.phone || found.email) return;
+    // Current CTC is typed in rupees and sent in paise (T-2481); text that is not an amount is said by the field.
+    const currentCtcPaise = rupeeInputToPaise(text("currentCtc"));
+    const currentCtc = currentCtcPaise === undefined ? CTC_PROBLEM : undefined;
+    setProblems({ ...found, currentCtc });
+    if (found.phone || found.email || currentCtc) return;
     apply.mutate(
       {
         name: text("name"),
@@ -99,6 +115,11 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
         email: optional("email"),
         skills: optional("skills"),
         experienceYears: text("experience") === "" ? null : Number(text("experience")),
+        location: optional("location"),
+        qualification: optional("qualification"),
+        industry: optional("industry"),
+        currentCompany: optional("currentCompany"),
+        currentCtcPaise: currentCtcPaise ?? null,
         note: optional("note"),
         source: fromLink("source") ?? fromLink("utm_source"),
         utmMedium: fromLink("utm_medium") ?? null,
@@ -143,6 +164,23 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
             <Field id="experience" label="Years of experience" hint="Whole years. Enter 0 if you are a fresher.">
               <Input id="experience" name="experience" type="number" inputMode="numeric" min={0} max={JOB_APPLICATION_EXPERIENCE_MAX_YEARS} step={1} className="tabular" />
             </Field>
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <Field id="location" label="Current location">
+                <Input id="location" name="location" maxLength={JOB_APPLICATION_LOCATION_MAX} autoComplete="address-level2" />
+              </Field>
+              <Field id="qualification" label="Qualification" hint="Your highest, for example B.Com.">
+                <Input id="qualification" name="qualification" maxLength={JOB_APPLICATION_QUALIFICATION_MAX} />
+              </Field>
+              <Field id="industry" label="Industry" hint="For example: BPO, retail, banking.">
+                <Input id="industry" name="industry" maxLength={JOB_APPLICATION_INDUSTRY_MAX} />
+              </Field>
+              <Field id="currentCompany" label="Current company">
+                <Input id="currentCompany" name="currentCompany" maxLength={JOB_APPLICATION_COMPANY_MAX} autoComplete="organization" />
+              </Field>
+              <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" error={problems.currentCtc ?? null}>
+                <Input id="currentCtc" name="currentCtc" inputMode="decimal" placeholder="300000" autoComplete="off" className="tabular" />
+              </Field>
+            </div>
             <Field id="skills" label="Skills" hint="For example: Excel, Tally, voice calls.">
               <Textarea id="skills" name="skills" rows={2} maxLength={JOB_APPLICATION_SKILLS_MAX} />
             </Field>

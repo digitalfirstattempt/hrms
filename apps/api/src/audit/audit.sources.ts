@@ -1,4 +1,6 @@
 import {
+  APPLICATION_CALL_STATUSES,
+  APPLICATION_CALL_STATUS_LABEL,
   CLIENT_DOCUMENT_KINDS,
   CLIENT_DOCUMENT_KIND_LABEL,
   RETENTION_CLASSES,
@@ -20,7 +22,8 @@ type AuditSource = {
   key: string;
   table: string;
   area: AuditArea;
-  actor: string;
+  /** The column naming who did it; `null` when no staff user acts (a vendor portal step), and then `agency` is set. */
+  actor: string | null;
   action: string;
   /** Whose record it touched, as a name or code. Never a pay, tax or identity value. */
   subject: string | null;
@@ -55,6 +58,9 @@ const words = (column: string) => `initcap(replace(${column}::text, '_', ' '))`;
 /** `from → to`; a missing `from` leaves just `to`. */
 const move = (from: string, to: string) =>
   `concat_ws(' → ', ${words(from)}, ${words(to)})`;
+/** An application call status (T-2472) by its label; null stays null. */
+const callStatusLabel = (column: string) =>
+  `CASE t.${column} ${APPLICATION_CALL_STATUSES.map((v) => `WHEN '${v}' THEN '${APPLICATION_CALL_STATUS_LABEL[v]}'`).join(' ')} END`;
 const verb = (prefix: string, column: string) =>
   `'${prefix} ' || lower(replace(${column}::text, '_', ' '))`;
 
@@ -731,6 +737,18 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `(SELECT f."title" FROM "vendor_files" f WHERE f."id" = t."fileId")`,
   },
   {
+    // T-2483 (D-22483): a vendor portal submit that returned the vendor's own existing candidate instead of a new row. The
+    // vendor's login acted, not staff, so there is no actor and the row is listed under the vendor's agency.
+    key: 'vendor-candidate-link',
+    table: 'vendor_candidate_links',
+    area: 'VENDORS',
+    actor: null,
+    agency: lookup('vendors', 'vendorId', 'agencyId'),
+    action: `'Vendor submit linked to existing candidate'`,
+    subject: `(SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."candidateId")`,
+    detail: lookup('vendors', 'vendorId'),
+  },
+  {
     key: 'candidate-consent',
     table: 'candidate_consent_events',
     area: 'PIPELINE',
@@ -1214,6 +1232,37 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    // A call status change on a job application (T-2472, D-22472): from and to by label (Connected, not Contacted); the
+    // note is not copied here.
+    key: 'job-application-call-status',
+    table: 'job_application_call_changes',
+    area: 'PIPELINE',
+    actor: ACTOR,
+    action: `'Application call status changed'`,
+    subject: `(SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE a."id" = t."applicationId")`,
+    detail: `concat_ws(' → ', ${callStatusLabel('"fromStatus"')}, ${callStatusLabel('"toStatus"')})`,
+  },
+  {
+    // Who picked a job application (T-2481): the Pick action or the first call status. The picker is the actor.
+    key: 'job-application-pick',
+    table: 'job_application_picks',
+    area: 'PIPELINE',
+    actor: '"pickedById"',
+    action: `'Application picked'`,
+    subject: `(SELECT 'APP-' || lpad(a."code"::text, 4, '0') FROM "job_applications" a WHERE a."id" = t."applicationId")`,
+    detail: null,
+  },
+  {
+    // A call status change on a partner application (T-2474, D-22474): from and to by label; the note is not copied here.
+    key: 'submission-call-status',
+    table: 'submission_call_changes',
+    area: 'PIPELINE',
+    actor: ACTOR,
+    action: `'Partner application call status changed'`,
+    subject: candidateOf('submissionId'),
+    detail: `concat_ws(' → ', ${callStatusLabel('"fromStatus"')}, ${callStatusLabel('"toStatus"')})`,
+  },
+  {
     // A read of personal or pay data (T-2154, NEW-058, D-22154b) or a file download (T-2211f, D-22211f): whose, never the
     // value read.
     key: 'sensitive-read',
@@ -1245,6 +1294,6 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
 export const AUDIT_UNION = Prisma.raw(
   AUDIT_SOURCES.map(
     (s) =>
-      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.approval ? 'TRUE' : 'FALSE'} AS "approval", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.agency ?? 'NULL::text'} AS "agencyId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
+      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.approval ? 'TRUE' : 'FALSE'} AS "approval", ${s.action} AS "action", ${s.actor === null ? 'NULL::text' : `t.${s.actor}`} AS "actorId", ${s.agency ?? 'NULL::text'} AS "agencyId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
   ).join('\nUNION ALL\n'),
 );

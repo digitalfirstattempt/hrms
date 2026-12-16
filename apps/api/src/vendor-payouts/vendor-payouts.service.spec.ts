@@ -760,13 +760,13 @@ describe('releasedOf (T-1729 wiring)', () => {
   it('scales a flat payout by the collected share', () => {
     expect(releasedOf(base, invoice)).toBe(4000);
   });
-  it('releases a percent payout from the amount received', () => {
+  it('releases a percent payout in the share of the fee paid, as a flat one (T-1756)', () => {
     expect(
       releasedOf(
         { ...base, kind: 'PERCENT_OF_CTC', basisPoints: 1000 },
         invoice,
       ),
-    ).toBe(5000);
+    ).toBe(4000);
   });
   it('counts the adjustment in what is owed', () => {
     expect(releasedOf({ ...base, adjustmentPaise: 2000 }, invoice)).toBe(5000);

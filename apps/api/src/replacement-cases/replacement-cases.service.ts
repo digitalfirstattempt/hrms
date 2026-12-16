@@ -15,10 +15,14 @@ import {
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
+import {
+  isUniqueViolation,
+  isUniqueViolationOn,
+} from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   cancelReplacementPayout,
+  originalPayoutStands,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
@@ -176,8 +180,21 @@ export type CaseOpening =
       placement: DroppedPlacement;
     }
   | { status: 'NOT_FOUND' }
-  | { status: 'REFUSED'; reason: string }
-  | { status: 'EXISTS' };
+  | {
+      status: 'REFUSED';
+      reason: string;
+      /**
+       * The joining, and whether the clause itself refused (the drop day is outside the period, unknown, or the job has
+       * no approved replacement days), not the stage or a missing deadline: a drop-day correction then cancels an open case.
+       */
+      joiningId: string;
+      outsideClause: boolean;
+    }
+  | {
+      status: 'EXISTS';
+      /** The placement as the clause reads it now: a drop-day correction works the drop rule out again on it. */
+      placement: DroppedPlacement;
+    };
 
 /**
  * Opens the replacement case of the one joining `where` finds (T-1650, T-2062; shared with the drop after joining,
@@ -228,7 +245,12 @@ export async function openReplacementCase(
   });
   if (!joining) return { status: 'NOT_FOUND' };
   if (joining.submission.stage !== 'DROPPED') {
-    return { status: 'REFUSED', reason: NOT_DROPPED };
+    return {
+      status: 'REFUSED',
+      reason: NOT_DROPPED,
+      joiningId: joining.id,
+      outsideClause: false,
+    };
   }
   const droppedAt = joining.submission.stageChanges[0]?.createdAt;
   const dropDay = joining.droppedOn
@@ -245,15 +267,36 @@ export async function openReplacementCase(
     dropDay,
     jdApproved ? replacementDays : null,
   );
-  if (refusal) return { status: 'REFUSED', reason: refusal };
+  if (refusal) {
+    return {
+      status: 'REFUSED',
+      reason: refusal,
+      joiningId: joining.id,
+      outsideClause: true,
+    };
+  }
+  // Not null here: the clause refuses an unknown drop day or replacement days.
+  const placement: DroppedPlacement = {
+    joiningId: joining.id,
+    joiningDay: fromDbDate(joining.joiningDate),
+    dropDay: dropDay as string,
+    replacementDays: replacementDays as number,
+  };
   // The JD's replacement days override the client's deadline when set (T-1746, D-2360, FLOW-043).
   const days = deadlineDays(joining.submission.requirement);
-  if (days === null) return { status: 'REFUSED', reason: NO_DEADLINE_DAYS };
+  if (days === null) {
+    return {
+      status: 'REFUSED',
+      reason: NO_DEADLINE_DAYS,
+      joiningId: joining.id,
+      outsideClause: false,
+    };
+  }
   const existing = await db.replacementCase.findFirst({
     where: { originalJoiningId: joining.id, status: { not: 'CANCELLED' } },
     select: { id: true },
   });
-  if (existing) return { status: 'EXISTS' };
+  if (existing) return { status: 'EXISTS', placement };
   const deadlineOn = addDays(indiaDay(now), days);
   try {
     const row = await db.replacementCase.create({
@@ -264,20 +307,9 @@ export async function openReplacementCase(
       },
       select: { id: true },
     });
-    return {
-      status: 'OPENED',
-      caseId: row.id,
-      deadlineOn,
-      // Not null here: the clause refuses an unknown drop day or replacement days.
-      placement: {
-        joiningId: joining.id,
-        joiningDay: fromDbDate(joining.joiningDate),
-        dropDay: dropDay as string,
-        replacementDays: replacementDays as number,
-      },
-    };
+    return { status: 'OPENED', caseId: row.id, deadlineOn, placement };
   } catch (error) {
-    if (isUniqueViolation(error)) return { status: 'EXISTS' };
+    if (isUniqueViolation(error)) return { status: 'EXISTS', placement };
     throw error;
   }
 }
@@ -397,7 +429,10 @@ export class ReplacementCasesService {
       select: {
         id: true,
         submission: {
-          select: { requirement: { select: { clientId: true } } },
+          select: {
+            candidateId: true,
+            requirement: { select: { clientId: true } },
+          },
         },
       },
     });
@@ -409,6 +444,11 @@ export class ReplacementCasesService {
     if (replacement.submission.requirement.clientId !== found.clientId) {
       throw new BadRequestException(
         'The replacement must be a joining at the same client.',
+      );
+    }
+    if (replacement.submission.candidateId === found.candidateId) {
+      throw new BadRequestException(
+        'The replacement must be a different candidate.',
       );
     }
     try {
@@ -428,13 +468,15 @@ export class ReplacementCasesService {
           );
         }
         // The replacement joined: the dropped placement's held payout goes back to due under its original terms (T-1720).
-        const payoutsRestored = await releaseDropHold(
+        await releaseDropHold(
           tx,
           { joiningId: found.originalJoiningId },
           caller.id,
         );
-        // One seat, one payout (T-1747, Excel FLOW-048): when the original payout is restored the replacement's own is cancelled.
-        if (payoutsRestored > 0) {
+        // One seat, one payout (T-1747, Excel FLOW-048): the replacement's own is cancelled whenever the original stands,
+        // restored just now or never held because it was paid before the drop, never on the release count, so the vendor
+        // is not paid twice. An original an approved liability took back does not stand: the replacement earns its own.
+        if (await originalPayoutStands(tx, found.originalJoiningId)) {
           await cancelReplacementPayout(tx, replacement.id, caller.id);
         }
         // The same for the recruiter incentive, held by the drop (T-1748).
@@ -450,7 +492,8 @@ export class ReplacementCasesService {
         }
       });
     } catch (error) {
-      if (isUniqueViolation(error)) {
+      // Only the one-case-per-replacement-joining index means "already replaces"; any other violation is a real fault.
+      if (isUniqueViolationOn(error, 'replacementJoiningId')) {
         throw new ConflictException(
           'This joining already replaces another candidate.',
         );
@@ -570,7 +613,10 @@ export class ReplacementCasesService {
         originalJoining: {
           select: {
             submission: {
-              select: { requirement: { select: { clientId: true } } },
+              select: {
+                candidateId: true,
+                requirement: { select: { clientId: true } },
+              },
             },
           },
         },
@@ -581,6 +627,7 @@ export class ReplacementCasesService {
       status: row.status,
       originalJoiningId: row.originalJoiningId,
       clientId: row.originalJoining.submission.requirement.clientId,
+      candidateId: row.originalJoining.submission.candidateId,
     };
   }
 }

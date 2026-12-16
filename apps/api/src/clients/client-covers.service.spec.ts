@@ -453,15 +453,33 @@ describe('ClientCoversService.processDue', () => {
     expect(db.clientCover.findMany).toHaveBeenNthCalledWith(1, {
       where: { status: 'ACTIVE', endsOn: { lt: day('2026-12-06') } },
       select: { id: true, clientId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(db.clientCover.findMany).toHaveBeenNthCalledWith(2, {
       where: { status: 'PENDING', startsOn: { lte: day('2026-12-06') } },
       select: { id: true, clientId: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
     });
     expect(db.$transaction).toHaveBeenCalledTimes(3);
     expect(db.$queryRaw).toHaveBeenCalledTimes(3);
+  });
+
+  it('a row that throws does not stop the rest of the tick', async () => {
+    const { db, service, state } = setup();
+    state.status = 'PENDING';
+    db.clientCover.findMany
+      .mockResolvedValueOnce([{ id: 'e1', clientId: 'gone' }])
+      .mockResolvedValueOnce([{ id: 's1', clientId: 'c2' }]);
+    db.$queryRaw.mockResolvedValueOnce([]).mockResolvedValue([{ id: 'c2' }]);
+    const n = await service.processDue(NOW);
+    expect(n).toBe(1);
+    expect(db.$transaction).toHaveBeenCalledTimes(2);
+    expect(db.clientCover.updateMany).toHaveBeenCalledWith({
+      where: { id: 's1', status: 'PENDING' },
+      data: { status: 'ACTIVE' },
+    });
   });
 
   it('does nothing when nothing is due', async () => {
@@ -660,11 +678,70 @@ describe('ClientCoversService start and end (through processDue)', () => {
     });
   });
 
-  it('the lock is a 404 when the client row is gone', async () => {
+  it('a client row that is gone is skipped, not thrown, and nothing is written', async () => {
     const { db, service } = due('end');
     db.$queryRaw.mockResolvedValue([]);
-    await expect(service.processDue(NOW)).rejects.toBeInstanceOf(
-      NotFoundException,
+    expect(await service.processDue(NOW)).toBe(0);
+    expect(db.clientCover.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClientCoversService.endAllForArchive', () => {
+  it('does nothing when the client has no live cover, reading only pending and active ones', async () => {
+    const { db, service } = setup();
+    await service.endAllForArchive(db as never, CLIENT);
+    expect(db.clientCover.findMany).toHaveBeenCalledWith({
+      where: { clientId: CLIENT, status: { in: ['PENDING', 'ACTIVE'] } },
+      select: { id: true, status: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    expect(db.clientCover.updateMany).not.toHaveBeenCalled();
+    expect(notifyCover).not.toHaveBeenCalled();
+  });
+
+  it('cancels a PENDING cover with a guarded update, no hand-back and no notice', async () => {
+    const { db, service } = setup();
+    db.clientCover.findMany.mockResolvedValue([
+      { id: COVER, status: 'PENDING' },
+    ]);
+    await service.endAllForArchive(db as never, CLIENT);
+    expect(db.clientCover.updateMany).toHaveBeenCalledTimes(1);
+    expect(db.clientCover.updateMany).toHaveBeenCalledWith({
+      where: { id: COVER, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    expect(db.client.update).not.toHaveBeenCalled();
+    expect(notifyCover).not.toHaveBeenCalled();
+  });
+
+  it('ends an ACTIVE cover as CANCELLED: hands the client back, tells both and returns the leads', async () => {
+    const { db, service, defaultMoment } = setup();
+    const m = defaultMoment();
+    // The covering person runs the client, which is archived in this same transaction.
+    db.clientCover.findMany.mockResolvedValue([
+      { id: COVER, status: 'ACTIVE' },
+    ]);
+    const state = { ...m, client: { ...m.client, managerId: TO.id } };
+    db.clientCover.findUniqueOrThrow.mockResolvedValue(state);
+    await service.endAllForArchive(db as never, CLIENT);
+    expect(db.clientCover.updateMany).toHaveBeenCalledWith({
+      where: { id: COVER, status: 'ACTIVE' },
+      data: { status: 'CANCELLED' },
+    });
+    expect(db.client.update).toHaveBeenCalledWith({
+      where: { id: CLIENT },
+      data: { managerId: FROM.id },
+    });
+    expect(notifyCover).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ id: COVER }),
+      { kind: 'CLIENT_COVER', name: 'Acme', clientId: CLIENT },
+      'ended',
+    );
+    expect(returnLeadsFromCover).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ id: COVER, clientId: CLIENT }),
+      true,
     );
   });
 });

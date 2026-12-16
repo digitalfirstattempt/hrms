@@ -1,0 +1,188 @@
+import {
+  POST_INTERVIEW_STATUSES,
+  STAGES,
+  type PostInterviewStatus,
+  type Stage,
+} from '@fa/shared';
+import {
+  emptyPositionCounts,
+  positionCountsByRequirement,
+  positionOutcome,
+  type StageGroup,
+} from './position-counts.js';
+
+const g = (
+  requirementId: string,
+  stage: Stage,
+  n: number,
+  postInterviewStatus: PostInterviewStatus | null = null,
+): StageGroup => ({
+  requirementId,
+  stage,
+  postInterviewStatus,
+  _count: { _all: n },
+});
+
+const OPEN_STAGES = STAGES.filter(
+  (s) => !['SELECTED', 'DROPPED', 'JOINED'].includes(s),
+);
+const NEUTRAL_STATUSES = POST_INTERVIEW_STATUSES.filter(
+  (s) => s !== 'SELECTED' && s !== 'REJECTED',
+);
+
+const ALL_OUTCOMES: (PostInterviewStatus | null)[] = [
+  ...POST_INTERVIEW_STATUSES,
+  null,
+];
+
+describe('positionOutcome (T-2482, D-22482)', () => {
+  it.each(ALL_OUTCOMES)(
+    'stage Joined is joined whatever the outcome (%s)',
+    (status) => {
+      expect(positionOutcome('JOINED', status)).toBe('joined');
+    },
+  );
+
+  it.each(ALL_OUTCOMES)(
+    'stage Dropped is rejected whatever the outcome (%s)',
+    (status) => {
+      expect(positionOutcome('DROPPED', status)).toBe('rejected');
+    },
+  );
+
+  it.each(ALL_OUTCOMES)(
+    'stage Selected is selected whatever the outcome (%s)',
+    (status) => {
+      expect(positionOutcome('SELECTED', status)).toBe('selected');
+    },
+  );
+
+  it.each(OPEN_STAGES)(
+    'an open stage %s with outcome Rejected is rejected',
+    (stage) => {
+      expect(positionOutcome(stage, 'REJECTED')).toBe('rejected');
+    },
+  );
+
+  it.each(OPEN_STAGES)(
+    'an open stage %s with outcome Selected is selected',
+    (stage) => {
+      expect(positionOutcome(stage, 'SELECTED')).toBe('selected');
+    },
+  );
+
+  it.each(
+    OPEN_STAGES.flatMap((st) => NEUTRAL_STATUSES.map((s) => [st, s] as const)),
+  )('an open stage %s with outcome %s is no bucket', (stage, status) => {
+    expect(positionOutcome(stage, status)).toBeNull();
+  });
+
+  it.each(OPEN_STAGES)(
+    'an open stage %s with no outcome is no bucket',
+    (stage) => {
+      expect(positionOutcome(stage, null)).toBeNull();
+    },
+  );
+});
+
+describe('positionCountsByRequirement (T-2466, D-22466)', () => {
+  it('gives every asked id all zeros when there are no groups', () => {
+    const out = positionCountsByRequirement(['a', 'b'], []);
+    expect([...out.entries()]).toEqual([
+      ['a', emptyPositionCounts()],
+      ['b', emptyPositionCounts()],
+    ]);
+  });
+
+  it('returns an empty map for no ids, ignoring stray groups', () => {
+    expect(positionCountsByRequirement([], [g('a', 'JOINED', 3)]).size).toBe(0);
+  });
+
+  it('maps Selected, Dropped and Joined and counts every stage as aligned', () => {
+    const out = positionCountsByRequirement(
+      ['a'],
+      [
+        g('a', 'INTERESTED', 4),
+        g('a', 'SELECTED', 2),
+        g('a', 'DROPPED', 1),
+        g('a', 'JOINED', 3),
+      ],
+    );
+    expect(out.get('a')).toEqual({
+      aligned: 10,
+      selected: 2,
+      rejected: 1,
+      joined: 3,
+    });
+  });
+
+  it.each(OPEN_STAGES)('a submission at %s is aligned only', (stage) => {
+    expect(
+      positionCountsByRequirement(['a'], [g('a', stage, 1)]).get('a'),
+    ).toEqual({ aligned: 1, selected: 0, rejected: 0, joined: 0 });
+  });
+
+  it('keeps each requirement apart and ignores ids not asked for', () => {
+    const out = positionCountsByRequirement(
+      ['a', 'b'],
+      [g('a', 'JOINED', 1), g('b', 'SELECTED', 2), g('zzz', 'JOINED', 9)],
+    );
+    expect(out.get('a')).toEqual({
+      aligned: 1,
+      selected: 0,
+      rejected: 0,
+      joined: 1,
+    });
+    expect(out.get('b')).toEqual({
+      aligned: 2,
+      selected: 2,
+      rejected: 0,
+      joined: 0,
+    });
+    expect(out.has('zzz')).toBe(false);
+  });
+
+  it('a group with a zero count adds nothing', () => {
+    expect(
+      positionCountsByRequirement(['a'], [g('a', 'JOINED', 0)]).get('a'),
+    ).toEqual(emptyPositionCounts());
+  });
+
+  it('counts the post-interview outcome once per submission (T-2482)', () => {
+    const out = positionCountsByRequirement(
+      ['a'],
+      [
+        g('a', 'INTERVIEW_COMPLETED', 2, 'REJECTED'),
+        g('a', 'INTERVIEW_SCHEDULED', 1, 'SELECTED'),
+        g('a', 'SELECTED', 1, 'SELECTED'),
+        g('a', 'JOINED', 1, 'SELECTED'),
+        g('a', 'DROPPED', 1, 'SELECTED'),
+        g('a', 'DROPPED', 1, 'REJECTED'),
+        g('a', 'SCREENING', 5, 'HR_SELECT'),
+      ],
+    );
+    expect(out.get('a')).toEqual({
+      aligned: 12,
+      selected: 2,
+      rejected: 4,
+      joined: 1,
+    });
+  });
+
+  it('the outcome buckets never add up to more than aligned', () => {
+    const groups = STAGES.flatMap((stage) =>
+      [...POST_INTERVIEW_STATUSES, null].map((s) => g('a', stage, 1, s)),
+    );
+    const c = positionCountsByRequirement(['a'], groups).get('a');
+    expect(c).toBeDefined();
+    if (!c) return;
+    expect(c.aligned).toBe(groups.length);
+    expect(c.selected + c.rejected + c.joined).toBeLessThanOrEqual(c.aligned);
+  });
+
+  it('emptyPositionCounts returns a fresh object each time', () => {
+    const one = emptyPositionCounts();
+    one.aligned = 5;
+    expect(emptyPositionCounts().aligned).toBe(0);
+  });
+});

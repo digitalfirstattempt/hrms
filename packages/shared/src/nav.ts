@@ -94,7 +94,14 @@ export const NAV: NavSection[] = [
           { slug: "clients/renewals", title: "Renewals", icon: "Building2", purpose: "Agreements up for renewal and rate escalations.", roles: [...RENEWAL_READ_ROLES] },
         ],
       },
-      { slug: "requirements", title: "Requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING, labels: { RECRUITER: "My requirements" } },
+      {
+        slug: "requirements", title: "Requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING, labels: { RECRUITER: "My requirements" },
+        children: [
+          { slug: "requirements", title: "All requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING, labels: { RECRUITER: "My requirements" } },
+          // Every aligned candidate of one client with the client form answers (T-2465, Book1 REQUIREMENTS).
+          { slug: "requirements/client-tracker", title: "Client tracker", icon: "ClipboardList", purpose: "Every candidate aligned to a client's jobs, with the client form filled for them.", roles: RECRUITING },
+        ],
+      },
     ],
   },
   {
@@ -109,7 +116,10 @@ export const NAV: NavSection[] = [
         slug: "interviews", title: "Lineups", icon: "CalendarDays", purpose: "Interview calendar, scheduling and reminders.", roles: RECRUITING,
         children: [
           { slug: "interviews", title: "Interviews", icon: "CalendarDays", purpose: "Interview calendar, scheduling and reminders.", roles: RECRUITING },
-          { slug: "interviews?when=LINEUP", title: "Line-up sheet", icon: "CalendarDays", purpose: "The day's line-up of candidates going to interviews.", roles: RECRUITING },
+          // Renamed from "Line-up sheet" (T-2471, D-22475 line 11): "Lineups" is the post-interview page below.
+          { slug: "interviews?when=LINEUP", title: "Day sheet", icon: "CalendarDays", purpose: "The day's line-up of candidates going to interviews.", roles: RECRUITING },
+          // After the interview (T-2471, Book1 LINEUPS): outcome, DOJ, emp ID, LWD, both remarks and payout.
+          { slug: "lineups", title: "Lineups", icon: "ClipboardList", purpose: "Candidates after the interview: outcome, joining, remarks and payout.", roles: RECRUITING },
           // The last two steps of the hiring flow (R-12). Accounts opens only Joinings: navForRole gives it as its own entry.
           { slug: "candidates/selected", title: "Selected", icon: "UserCheck", purpose: "Candidates selected by the client, waiting for an offer and a joining date.", roles: RECRUITING },
           { slug: "joinings", title: "Joinings", icon: "UserCheck", purpose: "Selected candidates, offer letters and joining dates.", roles: [...JOINING_READ_ROLES] },

@@ -26,7 +26,13 @@ type Caller = Pick<
 
 const NOT_FOUND = 'This replacement case was not found.';
 const CLOSED = 'This replacement case is already closed.';
+const TOO_SOON =
+  'A reminder for this case was sent a moment ago. Wait a few minutes before sending another.';
+/** A case gets at most one reminder in this window, keyed off the send history. */
+export const REMINDER_WINDOW_MS = 5 * 60 * 1000;
 const FAILED = 'The email could not be sent. Try again later.';
+/** How long the locked check, send and history write may take; a second click waits at most this long. */
+const REMINDER_SEND_TIMEOUT_MS = 60_000;
 
 /**
  * Emails the people on an open replacement case when someone chooses to (T-1719, FLOW-043); never on a schedule.
@@ -100,23 +106,48 @@ export class ReplacementReminderMailService {
       vendorEmail: s.candidate.vendor?.contactEmail ?? null,
       managerEmail: client.manager.archivedAt ? null : client.manager.email,
     });
-    let sent: { messageId?: string | null };
-    try {
-      sent = await this.mail.send(message);
-    } catch (err) {
-      if (err instanceof ConflictException) throw err;
-      const reason =
-        err instanceof MailSendError ? err.message : 'unknown error';
-      this.logger.warn(`Replacement reminder email failed: ${reason}`);
-      // The reason stays in the log; the history staff read holds only the plain sentence (T-2414).
-      await this.record(caller.id, row.id, message, 'FAILED', {
-        error: MAIL_SEND_FAILED,
-      });
-      throw new BadGatewayException(FAILED);
-    }
-    await this.record(caller.id, row.id, message, 'SENT', {
-      providerMessageId: sent?.messageId ?? null,
-    });
+    // One reminder at a time per case (the payout audit): the case row is locked for the check, the send and the history
+    // row, so a second click waits and then finds the first one's SENT row (409) instead of sending a second mail. `FOR
+    // NO KEY UPDATE`, not `FOR UPDATE`: the history row, written on its own connection so it stays best effort, takes the
+    // foreign key's `FOR KEY SHARE` on the case, which `FOR UPDATE` would block until this transaction ends.
+    const failed = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "replacement_cases" WHERE "id" = ${row.id} FOR NO KEY UPDATE`;
+        const current = await tx.replacementCase.findUnique({
+          where: { id: row.id },
+          select: { status: true },
+        });
+        if (current?.status !== 'OPEN') throw new ConflictException(CLOSED);
+        const recent = await tx.replacementReminderEmail.findFirst({
+          where: {
+            replacementCaseId: row.id,
+            status: 'SENT',
+            createdAt: { gte: new Date(Date.now() - REMINDER_WINDOW_MS) },
+          },
+          select: { id: true },
+        });
+        if (recent) throw new ConflictException(TOO_SOON);
+        let sent: { messageId?: string | null };
+        try {
+          sent = await this.mail.send(message);
+        } catch (err) {
+          // Only a MailSendError is a mail failure; anything else is a bug and must surface.
+          if (!(err instanceof MailSendError)) throw err;
+          this.logger.warn(`Replacement reminder email failed: ${err.message}`);
+          // The reason stays in the log; the history staff read holds only the plain sentence (T-2414).
+          await this.record(caller.id, row.id, message, 'FAILED', {
+            error: MAIL_SEND_FAILED,
+          });
+          return true;
+        }
+        await this.record(caller.id, row.id, message, 'SENT', {
+          providerMessageId: sent?.messageId ?? null,
+        });
+        return false;
+      },
+      { timeout: REMINDER_SEND_TIMEOUT_MS, maxWait: 10_000 },
+    );
+    if (failed) throw new BadGatewayException(FAILED);
     return {
       recipients: message.to.split(', ').length + (message.cc?.length ?? 0),
     };

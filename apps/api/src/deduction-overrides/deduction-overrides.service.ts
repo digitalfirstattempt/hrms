@@ -8,7 +8,10 @@ import {
 import type { PayComponentKind } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
-import { payComponentFieldsError } from '../common/pay-component/pay-component.js';
+import {
+  lockPayComponents,
+  payComponentFieldsError,
+} from '../common/pay-component/pay-component.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -200,6 +203,8 @@ export class DeductionOverridesService {
     const fields = checked(dto);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        // One create at a time, so two parallel ones cannot both pass the series check below.
+        await lockPayComponents(tx, caller.agencyId, 'deduction_overrides');
         const [person, component] = await Promise.all([
           tx.user.findFirst({
             where: { id: dto.userId, ...inAgency(caller), archivedAt: null },
@@ -262,6 +267,7 @@ export class DeductionOverridesService {
     dto: UpdateDeductionOverrideDto,
   ): Promise<DeductionOverrideResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
+      await lockPayComponents(tx, caller.agencyId, 'deduction_overrides');
       const current = await tx.deductionOverride.findFirst({
         where: { id, ...ofAgency(caller), archivedAt: null },
         select: SELECT,
@@ -280,11 +286,17 @@ export class DeductionOverridesService {
             }),
       });
       if (JSON.stringify(next) === JSON.stringify(from)) return current;
-      const saved = await tx.deductionOverride.update({
-        where: { id },
+      // Guarded on archivedAt, so an archive that got in first is a 404, not a write to a dead row.
+      const { count } = await tx.deductionOverride.updateMany({
+        where: { id, ...ofAgency(caller), archivedAt: null },
         data: next,
+      });
+      if (count === 0) throw new NotFoundException(NOT_FOUND);
+      const saved = await tx.deductionOverride.findFirst({
+        where: { id },
         select: SELECT,
       });
+      if (!saved) throw new NotFoundException(NOT_FOUND);
       await tx.deductionOverrideChange.create({
         data: {
           overrideId: id,
@@ -305,15 +317,18 @@ export class DeductionOverridesService {
     id: string,
   ): Promise<DeductionOverrideResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
+      await lockPayComponents(tx, caller.agencyId, 'deduction_overrides');
       const current = await tx.deductionOverride.findFirst({
         where: { id, ...ofAgency(caller), archivedAt: null },
         select: SELECT,
       });
       if (!current) throw new NotFoundException(NOT_FOUND);
-      await tx.deductionOverride.update({
-        where: { id },
+      // Guarded, so a second archive in parallel writes neither a second change row nor a 200.
+      const { count } = await tx.deductionOverride.updateMany({
+        where: { id, ...ofAgency(caller), archivedAt: null },
         data: { archivedAt: new Date() },
       });
+      if (count === 0) throw new NotFoundException(NOT_FOUND);
       await tx.deductionOverrideChange.create({
         data: {
           overrideId: id,

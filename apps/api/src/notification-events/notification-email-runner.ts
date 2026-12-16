@@ -37,6 +37,10 @@ type Queued = {
   } | null;
 };
 
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : 'unknown error';
+}
+
 /** Where a queued email goes and the page it links to, or why it is skipped: a staff member or a vendor main login. */
 export function recipientOf(
   q: Queued,
@@ -94,7 +98,12 @@ export class NotificationEmailRunner implements OnModuleDestroy {
     if (this.running) return 0;
     this.running = true;
     try {
-      await this.queueReminders(now);
+      try {
+        await this.queueReminders(now);
+      } catch (error) {
+        // Reminders are a nicety: queued emails still go out when the rule list cannot be read.
+        this.logger.error(`Notification reminders failed: ${errorName(error)}`);
+      }
       return await this.sendPending();
     } catch (error) {
       this.logger.error(
@@ -119,49 +128,69 @@ export class NotificationEmailRunner implements OnModuleDestroy {
       },
     });
     for (const rule of rules) {
-      const hours = rule.reminderAfterHours ?? 0;
-      const createdAt = {
-        gte: rule.updatedAt,
-        lte: new Date(now.getTime() - hours * HOUR_MS),
-      };
-      await this.queueVendorReminders(rule, createdAt, now);
-      const due = await this.prisma.notification.findMany({
-        where: {
-          kind: rule.kind,
-          readAt: null,
-          hidden: false,
-          remindedAt: null,
-          createdAt,
-          user: { agencyId: rule.agencyId, archivedAt: null },
-        },
-        select: { id: true, userId: true, message: true },
-        orderBy: { createdAt: 'asc' },
-        take: NOTIFICATION_REMINDER_BATCH,
-      });
-      if (due.length === 0) continue;
-      await this.prisma.$transaction(async (tx) => {
-        const claimed = await tx.notification.updateManyAndReturn({
-          where: { id: { in: due.map((n) => n.id) }, remindedAt: null },
-          data: { remindedAt: now },
-          select: { id: true },
-        });
-        const ids = new Set(claimed.map((c) => c.id));
-        await tx.notificationEmail.createMany({
-          data: due
-            .filter((n) => ids.has(n.id))
-            .map((n) => ({
-              agencyId: rule.agencyId,
-              userId: n.userId,
-              kind: rule.kind,
-              notificationId: n.id,
-              reminder: true,
-              subject: notificationEmailSubject(rule.kind, true),
-              text: notificationEmailText(n.message, rule.ccEmails),
-              cc: rule.ccEmails,
-            })),
-        });
-      });
+      try {
+        await this.queueRuleReminders(rule, now);
+      } catch (error) {
+        // One rule's failure must not skip the other rules.
+        this.logger.error(
+          `Notification reminders for ${rule.kind} failed: ${errorName(error)}`,
+        );
+      }
     }
+  }
+
+  private async queueRuleReminders(
+    rule: {
+      agencyId: string;
+      kind: NotificationKind;
+      ccEmails: string[];
+      reminderAfterHours: number | null;
+      updatedAt: Date;
+    },
+    now: Date,
+  ): Promise<void> {
+    const hours = rule.reminderAfterHours ?? 0;
+    const createdAt = {
+      gte: rule.updatedAt,
+      lte: new Date(now.getTime() - hours * HOUR_MS),
+    };
+    await this.queueVendorReminders(rule, createdAt, now);
+    const due = await this.prisma.notification.findMany({
+      where: {
+        kind: rule.kind,
+        readAt: null,
+        hidden: false,
+        remindedAt: null,
+        createdAt,
+        user: { agencyId: rule.agencyId, archivedAt: null },
+      },
+      select: { id: true, userId: true, message: true },
+      orderBy: { createdAt: 'asc' },
+      take: NOTIFICATION_REMINDER_BATCH,
+    });
+    if (due.length === 0) return;
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.notification.updateManyAndReturn({
+        where: { id: { in: due.map((n) => n.id) }, remindedAt: null },
+        data: { remindedAt: now },
+        select: { id: true },
+      });
+      const ids = new Set(claimed.map((c) => c.id));
+      await tx.notificationEmail.createMany({
+        data: due
+          .filter((n) => ids.has(n.id))
+          .map((n) => ({
+            agencyId: rule.agencyId,
+            userId: n.userId,
+            kind: rule.kind,
+            notificationId: n.id,
+            reminder: true,
+            subject: notificationEmailSubject(rule.kind, true),
+            text: notificationEmailText(n.message, rule.ccEmails),
+            cc: rule.ccEmails,
+          })),
+      });
+    });
   }
 
   /**
@@ -232,6 +261,7 @@ export class NotificationEmailRunner implements OnModuleDestroy {
       where: { status: 'PENDING' },
       select: {
         id: true,
+        updatedAt: true,
         kind: true,
         subject: true,
         text: true,
@@ -259,28 +289,52 @@ export class NotificationEmailRunner implements OnModuleDestroy {
     const origin = this.config
       .getOrThrow<string>('WEB_ORIGIN')
       .replace(/\/$/, '');
+    let settled = 0;
     for (const q of queued) {
-      const to = recipientOf(q);
-      if (typeof to !== 'object') {
-        await this.settle(q.id, 'SKIPPED', to);
-        continue;
-      }
       try {
-        await this.mail.send({
-          to: to.email,
-          cc: q.cc,
-          subject: q.subject,
-          text: `${q.text}\n\nOpen it in the app: ${origin}${to.href}`,
+        // Claim the row first: only the instance whose guarded update still matches the `updatedAt` it read goes on,
+        // so two API instances never send the same email. A crash after the claim leaves it PENDING for the next tick.
+        const claim = await this.prisma.notificationEmail.updateMany({
+          where: { id: q.id, status: 'PENDING', updatedAt: q.updatedAt },
+          data: { updatedAt: new Date() },
         });
-        await this.settle(q.id, 'SENT', null);
+        if (claim.count === 0) continue;
+        const to = recipientOf(q);
+        if (typeof to !== 'object') {
+          await this.settle(q.id, 'SKIPPED', to);
+          settled += 1;
+          continue;
+        }
+        let sent = false;
+        try {
+          await this.mail.send({
+            to: to.email,
+            cc: q.cc,
+            subject: q.subject,
+            text: `${q.text}\n\nOpen it in the app: ${origin}${to.href}`,
+          });
+          sent = true;
+        } catch (error) {
+          if (!(error instanceof MailSendError)) throw error;
+          // The Owner reads the log (GET /notification-events/emails): the relay's reason stays in the server log (T-2398a).
+          this.logger.warn(
+            `Notification email ${q.id} failed: ${error.message}`,
+          );
+          await this.settle(q.id, 'FAILED', MAIL_SEND_FAILED);
+          settled += 1;
+        }
+        if (sent) {
+          await this.settle(q.id, 'SENT', null);
+          settled += 1;
+        }
       } catch (error) {
-        if (!(error instanceof MailSendError)) throw error;
-        // The Owner reads the log (GET /notification-events/emails): the relay's reason stays in the server log (T-2398a).
-        this.logger.warn(`Notification email ${q.id} failed: ${error.message}`);
-        await this.settle(q.id, 'FAILED', MAIL_SEND_FAILED);
+        // One row's unexpected error must not stop the batch; the row stays PENDING and is tried on the next tick.
+        this.logger.error(
+          `Notification email ${q.id} not settled: ${errorName(error)}`,
+        );
       }
     }
-    return queued.length;
+    return settled;
   }
 
   private async settle(

@@ -90,6 +90,7 @@ describe('StaffingBulkService.raise: an archived client (T-2397)', () => {
 
 const C1 = '11111111-1111-4111-8111-111111111111';
 const C2 = '22222222-2222-4222-8222-222222222222';
+const C3 = '33333333-3333-4333-8333-333333333333';
 
 type Mocks = ReturnType<typeof setupBulk>;
 
@@ -335,16 +336,25 @@ describe('StaffingBulkService.preview', () => {
     ]);
   });
 
-  it('rethrows a plain error from the preview instead of showing it as a row', async () => {
+  it('shows a plain error from the preview as a generic PROBLEM row, never its raw message', async () => {
     const m = setupBulk();
     m.staffing.preview.mockRejectedValue(new Error('boom'));
-    await expect(onePage(m)).rejects.toThrow('boom');
+    const page = await onePage(m);
+    expect(page.items[0]?.rows[0]).toMatchObject({
+      status: 'PROBLEM',
+      problem: 'This could not be checked. Try again.',
+    });
   });
 
-  it('rethrows a plain error from the sites read', async () => {
+  it('shows a plain error from the sites read as a generic PROBLEM row', async () => {
     const m = setupBulk();
     m.staffing.sites.mockRejectedValue(new TypeError('bug'));
-    await expect(onePage(m)).rejects.toThrow('bug');
+    const page = await onePage(m);
+    expect(page.items[0]?.rows[0]).toMatchObject({
+      status: 'PROBLEM',
+      problem: 'This could not be checked. Try again.',
+    });
+    expect(JSON.stringify(page)).not.toContain('bug');
   });
 });
 
@@ -506,17 +516,31 @@ describe('StaffingBulkService.raise', () => {
     expect(onRaised).toHaveBeenCalledTimes(1);
   });
 
-  it('rethrows a plain error from the raise', async () => {
+  it('a plain error on item 2 gives a generic error row and keeps item 1 and item 3', async () => {
     const { staffing, service } = raiseSetup();
-    staffing.raise.mockRejectedValue(new Error('db down'));
-    await expect(
-      service.raise(
-        OWNER,
-        { month: '2026-10', items: [{ clientId: C1 }] },
-        vi.fn(),
-        NOW,
-      ),
-    ).rejects.toThrow('db down');
+    staffing.raise.mockImplementation((_c: unknown, b: { clientId: string }) =>
+      b.clientId === C2
+        ? Promise.reject(new Error('db down'))
+        : Promise.resolve({ id: `i-${b.clientId}`, number: 'N', totalPaise: 1 }),
+    );
+    const out = await service.raise(
+      OWNER,
+      {
+        month: '2026-10',
+        items: [{ clientId: C1 }, { clientId: C2 }, { clientId: C3 }],
+      },
+      vi.fn().mockResolvedValue(undefined),
+      NOW,
+    );
+    expect(out.raised).toBe(2);
+    expect(out.failed).toBe(1);
+    expect(out.results[1]).toMatchObject({
+      clientId: C2,
+      invoice: null,
+      error: 'This invoice could not be raised. Try again.',
+    });
+    expect(out.results[0]?.invoice).toEqual({ id: `i-${C1}`, number: 'N' });
+    expect(out.results[2]?.invoice).toEqual({ id: `i-${C3}`, number: 'N' });
   });
 
   it('returns zero counts for no items', async () => {
@@ -543,15 +567,16 @@ describe('StaffingBulkService.raise', () => {
     });
   });
 
-  it('rethrows a plain error from the hook', async () => {
+  it('keeps one success row when the hook throws a plain error after the raise', async () => {
     const { service } = raiseSetup();
-    await expect(
-      service.raise(
-        OWNER,
-        { month: '2026-10', items: [{ clientId: C1 }] },
-        vi.fn().mockRejectedValue(new Error('hook crashed')),
-        NOW,
-      ),
-    ).rejects.toThrow('hook crashed');
+    const out = await service.raise(
+      OWNER,
+      { month: '2026-10', items: [{ clientId: C1 }] },
+      vi.fn().mockRejectedValue(new Error('hook crashed')),
+      NOW,
+    );
+    expect(out.raised).toBe(1);
+    expect(out.failed).toBe(0);
+    expect(out.results).toHaveLength(1);
   });
 });

@@ -26,6 +26,14 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This prospect was not found.';
 
+/** The fields copied to the client at conversion; they freeze once the prospect is a client. */
+const CLIENT_IDENTITY_FIELDS = [
+  'company',
+  'industry',
+  'location',
+  'clientType',
+] as const;
+
 /** The fields of `ClientProspectResponse`. */
 const PROSPECT_SELECT = {
   id: true,
@@ -166,7 +174,16 @@ export class ClientProspectsService {
     id: string,
     dto: UpdateClientProspectDto,
   ): Promise<ClientProspectResponse> {
-    await this.findActive(caller, id);
+    const current = await this.findActive(caller, id);
+    // The client made at conversion does not follow the prospect, so its identity stays as converted.
+    if (
+      current.clientId &&
+      CLIENT_IDENTITY_FIELDS.some((field) => dto[field] !== undefined)
+    ) {
+      throw new ConflictException(
+        'This prospect is already a client, so its company details cannot change here.',
+      );
+    }
     const { count } = await this.prisma.clientProspect.updateMany({
       where: { id, archivedAt: null },
       data: { ...dto, followUpDate: toDbDate(dto.followUpDate) },

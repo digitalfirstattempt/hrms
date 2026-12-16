@@ -25,8 +25,16 @@ import {
   PAYOUT_CHANGED,
 } from './payout-sync.js';
 
-vi.mock('./payout-liability-notices.js', () => ({
+import { notifyVendorPayoutChange } from './vendor-joined-notices.js';
+
+// The real split (`liabilitySplit`), so approve's settling is tested through it; only the notice is faked.
+vi.mock('./payout-liability-notices.js', async (original) => ({
+  ...(await original<typeof import('./payout-liability-notices.js')>()),
   notifyLiabilityClawback: vi.fn().mockResolvedValue(undefined),
+}));
+// The vendor's notices have their own spec; here only that the hold lift calls it (the payout audit).
+vi.mock('./vendor-joined-notices.js', () => ({
+  notifyVendorPayoutChange: vi.fn().mockResolvedValue(1),
 }));
 // The response mapping has its own spec; here the row is handed back as read.
 vi.mock('./payout-liability.js', () => ({
@@ -62,7 +70,11 @@ const locked = (over: Partial<Locked> = {}): Locked => ({
   ...over,
 });
 
-function fakeTx(row: Locked = locked()) {
+/** `liabilityAdjustedPaise`: the sum of this payout's adjustments written by a liability (settled, netted, offset). */
+function fakeTx(
+  row: Locked = locked(),
+  liabilityAdjustedPaise: number | null = null,
+) {
   const raw = {
     $queryRaw: vi.fn().mockResolvedValue([row]),
     vendorPayoutLiability: {
@@ -73,6 +85,9 @@ function fakeTx(row: Locked = locked()) {
     vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e1' }) },
     vendorPayoutAdjustment: {
       create: vi.fn().mockResolvedValue({ id: 'adj1' }),
+      aggregate: vi
+        .fn()
+        .mockResolvedValue({ _sum: { amountPaise: liabilityAdjustedPaise } }),
     },
     vendorPayout: {
       update: vi.fn().mockResolvedValue({ id: 'p1' }),
@@ -170,6 +185,81 @@ describe('recordLiability (T-2367: the one writer)', () => {
     expect(
       b.raw.vendorPayoutLiability.create.mock.calls[0]?.[0].data.amountPaise,
     ).toBe(900_000);
+  });
+
+  describe('the base is what the payout stands at, slab top-ups included (a liability write excluded)', () => {
+    const amountOf = (raw: ReturnType<typeof fakeTx>['raw']) =>
+      raw.vendorPayoutLiability.create.mock.calls[0]?.[0].data.amountPaise;
+    // A 15,000 slab payout topped up by 5,000 when the month reached a higher tier stands at 20,000.
+    const toppedUp = locked({
+      amountPaise: 1_500_000,
+      adjustmentPaise: 500_000,
+    });
+
+    it('pro rata counts the top-up: 1 of 60 days unserved is 333.33, 6 of 60 is 2,000', async () => {
+      const a = fakeTx(toppedUp);
+      await recordLiability(a.tx, { ...INPUT, daysServed: 59, periodDays: 60 });
+      expect(amountOf(a.raw)).toBe(33_333);
+      const b = fakeTx(toppedUp);
+      await recordLiability(b.tx, { ...INPUT, daysServed: 54, periodDays: 60 });
+      expect(amountOf(b.raw)).toBe(200_000);
+    });
+
+    it('reads only the adjustments a liability wrote on this payout, to leave them out', async () => {
+      const { tx, raw } = fakeTx(toppedUp);
+      await recordLiability(tx, INPUT);
+      expect(raw.vendorPayoutAdjustment.aggregate).toHaveBeenCalledWith({
+        where: {
+          payoutId: 'p1',
+          OR: [
+            { liability: { isNot: null } },
+            { nettedLiability: { isNot: null } },
+            { offset: { isNot: null } },
+          ],
+        },
+        _sum: { amountPaise: true },
+      });
+    });
+
+    it('a Zero client (FULL rule) takes back the top-up too: the whole 20,000', async () => {
+      const { tx, raw } = fakeTx(toppedUp);
+      await recordLiability(tx, { ...INPUT, rule: 'FULL' });
+      expect(amountOf(raw)).toBe(2_000_000);
+    });
+
+    it("a manager's negative adjustment lowers the base: 9,000 less 3,000, 60 of 90 unserved is 4,000", async () => {
+      const { tx, raw } = fakeTx(locked({ adjustmentPaise: -300_000 }));
+      await recordLiability(tx, INPUT);
+      expect(amountOf(raw)).toBe(400_000);
+    });
+
+    it('no adjustments: unchanged, the amount alone (6,000 of 9,000)', async () => {
+      const { tx, raw } = fakeTx(locked());
+      await recordLiability(tx, INPUT);
+      expect(amountOf(raw)).toBe(600_000);
+    });
+
+    it('rounds half up on the topped-up base: 150 paise, 3 of 4 days unserved is 112.5, so 113', async () => {
+      const { tx, raw } = fakeTx(
+        locked({ amountPaise: 100, adjustmentPaise: 50 }),
+      );
+      await recordLiability(tx, { ...INPUT, daysServed: 1, periodDays: 4 });
+      expect(amountOf(raw)).toBe(113);
+    });
+
+    it('a claw-back of another payout netted here is not what this seat is worth, and the cap stays at what it stands at', async () => {
+      // 15,000 + 5,000 top-up - 2,000 netted from another payout's liability: stands at 18,000, worth 20,000.
+      const netted = locked({
+        amountPaise: 1_500_000,
+        adjustmentPaise: 300_000,
+      });
+      const a = fakeTx(netted, -200_000);
+      await recordLiability(a.tx, { ...INPUT, daysServed: 59, periodDays: 60 });
+      expect(amountOf(a.raw)).toBe(33_333);
+      const b = fakeTx(netted, -200_000);
+      await recordLiability(b.tx, { ...INPUT, rule: 'FULL' });
+      expect(amountOf(b.raw)).toBe(1_800_000);
+    });
   });
 
   it('refuses a liability of nothing (400) and a cancelled payout (409), writing nothing', async () => {
@@ -361,15 +451,22 @@ describe('PayoutLiabilityService', () => {
         (c) => c[0].data.kind === 'RELEASED',
       );
       expect(released?.[0].data.note).toBe(DROP_RULE_RELEASE_NOTE);
+      // The vendor hears the hold is lifted, keyed on that event, in the same transaction.
+      expect(notifyVendorPayoutChange).toHaveBeenCalledWith(tx.tx, 'p1', {
+        kind: 'RELEASED',
+        eventId: 'e1',
+      });
     });
 
-    it("a liability recorded by hand keeps the drop's hold", async () => {
+    it("a liability recorded by hand keeps the drop's hold, and the vendor hears nothing of a hold", async () => {
+      vi.mocked(notifyVendorPayoutChange).mockClear();
       tx = fakeTx(locked({ heldAt: NOW }));
       tx.raw.vendorPayoutLiability.findUnique.mockResolvedValue(
         liability('Recorded by Accounts.'),
       );
       await service.approve(BOSS, 'l1', {}, NOW);
       expect(tx.raw.vendorPayout.updateMany).not.toHaveBeenCalled();
+      expect(notifyVendorPayoutChange).not.toHaveBeenCalled();
     });
 
     it('Zero on an unpaid payout cancels it, and a cancelled payout has no hold to lift', async () => {

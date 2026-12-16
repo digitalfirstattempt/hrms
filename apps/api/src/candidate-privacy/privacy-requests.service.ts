@@ -166,7 +166,7 @@ export class PrivacyRequestsService {
     candidateId: string,
     dto: CreatePrivacyRequestDto,
   ): Promise<PrivacyRequestResponse> {
-    await assertCandidateVisible(this.prisma, caller, candidateId, false);
+    await assertCandidateVisible(this.prisma, caller, candidateId, true);
     const candidate = await this.prisma.candidate.findUniqueOrThrow({
       where: { id: candidateId },
       select: { erasedAt: true },

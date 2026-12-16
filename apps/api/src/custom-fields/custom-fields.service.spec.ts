@@ -331,6 +331,48 @@ describe('CustomFieldsService', () => {
     });
   });
 
+  describe('per-agency advisory lock', () => {
+    const lockCall = (tx: { $executeRaw: ReturnType<typeof vi.fn> }) => {
+      const [strings, key] = tx.$executeRaw.mock.calls[0] as [string[], string];
+      expect(strings.join('?')).toContain('pg_advisory_xact_lock');
+      expect(strings.join('?')).not.toContain('LOCK TABLE');
+      expect(key).toBe(`custom_fields:${CALLER.agencyId}`);
+    };
+
+    it('update takes the lock before reading the field', async () => {
+      const { field, tx, service } = setup();
+      await expect(
+        service.update(CALLER, 'f1', { label: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+      lockCall(tx);
+      expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        field.findFirst.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('reorder takes the lock before reading the live fields', async () => {
+      const { field, tx, service } = setup();
+      field.findMany.mockResolvedValueOnce([]);
+      field.findMany.mockResolvedValueOnce([]);
+      await service.reorder(CALLER, 'CLIENT', []);
+      lockCall(tx);
+      expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        field.findMany.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('create and restore use the same per-agency key', async () => {
+      const { tx, service } = setup();
+      await service
+        .create(CALLER, { entity: 'CLIENT', label: 'A', type: 'TEXT' })
+        .catch(() => undefined);
+      lockCall(tx);
+      tx.$executeRaw.mockClear();
+      await service.restore(CALLER, 'f1').catch(() => undefined);
+      lockCall(tx);
+    });
+  });
+
   describe('update', () => {
     it('is a 404 when the field is gone, archived or another agency', async () => {
       const { field, service } = setup();

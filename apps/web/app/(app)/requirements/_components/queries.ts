@@ -451,6 +451,30 @@ export function useSetPayoutTerm(requirementId: string) {
   });
 }
 
+type SamePayoutTermBody = components["schemas"]["SetSamePayoutTermDto"];
+
+/** One term for every recruiter, every vendor or both on the job (`PUT /requirements/:id/payout-terms/same`, Owner and Manager). */
+export function useSetSamePayoutTerm(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SamePayoutTermBody) => unwrap(api.PUT("/requirements/{id}/payout-terms/same", { params: { path: { id: requirementId } }, body })),
+    // The prefix also refreshes the term history.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS, "payout-terms", requirementId] }),
+  });
+}
+
+export type PayoutTermChange = components["schemas"]["RequirementPayoutTermChangeResponse"];
+
+/** One page of payout term sets, changes and clears, newest first (`GET /requirements/:id/payout-term-changes`). */
+export function usePayoutTermChanges(requirementId: string, page: number) {
+  return useQuery({
+    // Under the payout-terms key, so every set or clear refreshes the history.
+    queryKey: [REQUIREMENTS, "payout-terms", requirementId, "changes", page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/payout-term-changes", { params: { path: { id: requirementId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export type ApplyLink = components["schemas"]["ApplyLinkResponse"];
 
 /** The requirement's public apply link and how many applications came through it (`GET /requirements/:id/apply-link`, T-1645). */
@@ -591,5 +615,49 @@ export function useDecideReplacementDays(requirementId: string) {
       return unwrap(api.POST("/requirements/{id}/replacement-days-requests/{requestId}/reject", { ...params, body: { reason: step.reason } }));
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+export type ClientTrackerParams = NonNullable<operations["SubmissionsController_clientTracker"]["parameters"]["query"]>;
+
+/**
+ * One page of a client's aligned candidates with their client form answers and the client's live fields
+ * (`GET /submissions/client-tracker`, T-2465). Under the slug, so Fill client form refreshes it.
+ */
+export function useClientTracker(params: ClientTrackerParams | null) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "client-tracker", params],
+    queryFn: () => unwrap(api.GET("/submissions/client-tracker", { params: { query: params ?? { clientId: "" } } })),
+    enabled: params !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The tracker's client choices for someone who may not read clients (a Recruiter): the clients of their open
+ * requirements (`GET /requirements/client-options`, T-2459), a small page at a time.
+ */
+export function useTrackerClientOptions(q: string, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "tracker-clients", q],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/requirements/client-options", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** One client's requirements the caller works on, any status, matching `q` (`GET /requirements?clientId=`), for the tracker's job filter. */
+export function useTrackerRequirementOptions(clientId: string | undefined, q: string) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "tracker-requirements", clientId ?? "", q],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/requirements", { params: { query: { clientId, q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+    enabled: clientId !== undefined,
   });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { payoutAmountPaise, payoutMarginPaise, payoutTermError, MAX_PAYOUT_SLABS, type PayoutTermValues } from "./requirements.js";
+import { payoutAmountPaise, payoutMarginPaise, payoutTermError, MAX_PAYOUT_SLABS, PAYOUT_AMOUNT_TOO_LARGE, type PayoutTermValues } from "./requirements.js";
 
 const base: PayoutTermValues = { kind: "FLAT_PER_JOINING", amountPaise: null, basisPoints: null, slabs: null };
 
@@ -16,6 +16,20 @@ describe("payoutTermError (T-1733)", () => {
     expect(payoutTermError(base)).toMatch(/amount/);
     expect(payoutTermError({ ...base, amountPaise: 0 })).toMatch(/amount/);
     expect(payoutTermError({ ...base, amountPaise: 1.5 })).toMatch(/amount/);
+  });
+
+  it("names the maximum for an amount over 2^31 - 1 paise, and takes the maximum itself (T-2412)", () => {
+    const max = 2 ** 31 - 1;
+    expect(PAYOUT_AMOUNT_TOO_LARGE).toBe("An amount per joining can be at most ₹2,14,74,836.47.");
+    expect(payoutTermError({ ...base, amountPaise: max })).toBeNull();
+    expect(payoutTermError({ ...base, amountPaise: max + 1 })).toBe(PAYOUT_AMOUNT_TOO_LARGE);
+    expect(payoutTermError({ ...base, amountPaise: 10 ** 12 })).toBe(PAYOUT_AMOUNT_TOO_LARGE);
+    expect(payoutTermError({ ...base, kind: "CLOSURE_SLAB", slabs: [{ fromJoinings: 1, amountPaise: max }] })).toBeNull();
+    expect(payoutTermError({ ...base, kind: "CLOSURE_SLAB", slabs: [{ fromJoinings: 1, amountPaise: max + 1 }] })).toBe(PAYOUT_AMOUNT_TOO_LARGE);
+    // Zero still asks for a value above zero.
+    expect(payoutTermError({ ...base, kind: "CLOSURE_SLAB", slabs: [{ fromJoinings: 1, amountPaise: 0 }] })).toMatch(/above zero/);
+    // An over-max fraction is not a whole amount: it gets the "enter" sentence, not the maximum.
+    expect(payoutTermError({ ...base, amountPaise: max + 0.5 })).toBe("Enter the amount per joining.");
   });
 
   it("refuses a percent outside 0.01 to 100", () => {

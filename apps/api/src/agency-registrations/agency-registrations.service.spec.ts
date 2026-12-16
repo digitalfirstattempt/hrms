@@ -377,6 +377,7 @@ describe('AgencyRegistrationsService.approve', () => {
       new Prisma.PrismaClientKnownRequestError('dup', {
         code: 'P2002',
         clientVersion: 'test',
+        meta: { target: ['agencyId', 'email'] },
       }),
     );
     await expect(r.service.approve(platform, 'r1', NOW)).rejects.toThrow(
@@ -384,6 +385,18 @@ describe('AgencyRegistrationsService.approve', () => {
     );
     expect(r.mail.send).not.toHaveBeenCalled();
     expect(r.subscriptions.startTrial).not.toHaveBeenCalled();
+  });
+
+  it('rethrows a unique violation on another constraint instead of blaming the email', async () => {
+    const r = rig();
+    const clash = new Prisma.PrismaClientKnownRequestError('dup', {
+      code: 'P2002',
+      clientVersion: 'test',
+      meta: { target: ['agencyId'] },
+    });
+    r.tx.agencyBranding.create.mockRejectedValue(clash);
+    await expect(r.service.approve(platform, 'r1', NOW)).rejects.toBe(clash);
+    expect(r.mail.send).not.toHaveBeenCalled();
   });
 
   it('rethrows any other database error unchanged', async () => {

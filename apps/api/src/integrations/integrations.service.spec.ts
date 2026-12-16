@@ -1,10 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { INTEGRATIONS_MAX, WEBHOOK_PING } from '@fa/shared';
+import { INTEGRATIONS_MAX, WEBHOOK_MAX_PENDING, WEBHOOK_PING } from '@fa/shared';
 import { IntegrationsService } from './integrations.service.js';
 import { parseTargetUrl } from './webhook-target.js';
 
@@ -437,6 +438,54 @@ describe('IntegrationsService.sendTest', () => {
       'This integration is paused. Resume it to send a test.',
     );
     expect(prisma.webhookDelivery.create).not.toHaveBeenCalled();
+  });
+
+  it('gives 409 when the pending cap is reached and creates no delivery', async () => {
+    const { service, prisma, deliveries } = setup();
+    prisma.webhookDelivery.count.mockImplementation(
+      (a: { where: { status?: string } }) =>
+        Promise.resolve(a.where.status === 'PENDING' ? WEBHOOK_MAX_PENDING : 0),
+    );
+    const error = await service.sendTest(ME, ID).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(prisma.webhookDelivery.count).toHaveBeenCalledWith({
+      where: { integrationId: ID, status: 'PENDING' },
+    });
+    expect(prisma.webhookDelivery.create).not.toHaveBeenCalled();
+    expect(deliveries.sendNow).not.toHaveBeenCalled();
+  });
+
+  it('allows a test one below the pending cap', async () => {
+    const { service, prisma } = setup();
+    prisma.webhookDelivery.count.mockImplementation(
+      (a: { where: { status?: string } }) =>
+        Promise.resolve(
+          a.where.status === 'PENDING' ? WEBHOOK_MAX_PENDING - 1 : 0,
+        ),
+    );
+    await service.sendTest(ME, ID);
+    expect(prisma.webhookDelivery.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives 429 when a ping was made in the last 10 seconds', async () => {
+    const { service, prisma, deliveries } = setup();
+    prisma.webhookDelivery.count.mockImplementation(
+      (a: { where: { event?: string } }) =>
+        Promise.resolve(a.where.event === WEBHOOK_PING ? 1 : 0),
+    );
+    const before = Date.now();
+    const error = await service.sendTest(ME, ID).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(429);
+    const where = prisma.webhookDelivery.count.mock.calls
+      .map((c: unknown[]) => (c[0] as { where: Record<string, unknown> }).where)
+      .find((w: Record<string, unknown>) => w.event === WEBHOOK_PING);
+    expect(where).toMatchObject({ integrationId: ID, event: WEBHOOK_PING });
+    const gte = (where?.createdAt as { gte: Date }).gte.getTime();
+    expect(before - gte).toBeGreaterThanOrEqual(9_000);
+    expect(before - gte).toBeLessThanOrEqual(11_000);
+    expect(prisma.webhookDelivery.create).not.toHaveBeenCalled();
+    expect(deliveries.sendNow).not.toHaveBeenCalled();
   });
 
   it('creates a webhook.ping due now, sends it and returns the re-read delivery', async () => {

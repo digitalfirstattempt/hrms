@@ -1,4 +1,9 @@
-import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { siteKeyOf } from '@fa/shared';
 import { indiaDay } from '../common/date-only.js';
 import { invoiceClientScope } from '../common/data-scope.js';
@@ -25,6 +30,9 @@ function reasonOf(e: unknown): string | null {
   return e instanceof HttpException ? e.message : null;
 }
 
+const CHECK_FAILED = 'This could not be checked. Try again.';
+const RAISE_FAILED = 'This invoice could not be raised. Try again.';
+
 /**
  * Raise the month's payroll staffing invoices for every client in one go (T-1071, F-168, D-1124). It adds no billing
  * rule: each row is the single-client `preview` and each raise is the single-client `raise`, so the numbers, GST,
@@ -32,6 +40,8 @@ function reasonOf(e: unknown): string | null {
  */
 @Injectable()
 export class StaffingBulkService {
+  private readonly logger = new Logger(StaffingBulkService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly staffing: StaffingInvoicesService,
@@ -100,9 +110,7 @@ export class StaffingBulkService {
         sites = found.sites.map((s) => s.site);
       }
     } catch (e) {
-      const problem = reasonOf(e);
-      if (problem === null) throw e;
-      return [this.problemRow(null, problem)];
+      return [this.problemRow(null, this.reason(e, CHECK_FAILED))];
     }
     const rows: StaffingBulkRow[] = [];
     for (const site of sites) {
@@ -123,12 +131,20 @@ export class StaffingBulkService {
           invoice: p.existingInvoice,
         });
       } catch (e) {
-        const problem = reasonOf(e);
-        if (problem === null) throw e;
-        rows.push(this.problemRow(site, problem));
+        rows.push(this.problemRow(site, this.reason(e, CHECK_FAILED)));
       }
     }
     return rows;
+  }
+
+  /** The sentence a row shows: an HTTP error's own, else `fallback` (the raw message of a bug is only logged by name). */
+  private reason(e: unknown, fallback: string): string {
+    const known = reasonOf(e);
+    if (known !== null) return known;
+    this.logger.error(
+      `Bulk staffing invoice row failed: ${e instanceof Error ? e.name : 'unknown error'}`,
+    );
+    return fallback;
   }
 
   private problemRow(site: string | null, problem: string): StaffingBulkRow {
@@ -212,12 +228,11 @@ export class StaffingBulkService {
         try {
           await onRaised({ invoiceId: invoice.id, clientId: item.clientId });
         } catch (hook) {
-          // The invoice is written; a refused hook must not add a second, failed row for it.
-          if (reasonOf(hook) === null) throw hook;
+          // The invoice is written; a failed hook must not add a second, failed row for it.
+          this.reason(hook, RAISE_FAILED);
         }
       } catch (e) {
-        const error = reasonOf(e);
-        if (error === null) throw e;
+        const error = this.reason(e, RAISE_FAILED);
         results.push({ ...base, invoice: null, totalPaise: null, error });
       }
     }

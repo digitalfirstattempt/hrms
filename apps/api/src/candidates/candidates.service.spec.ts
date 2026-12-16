@@ -13,8 +13,12 @@ import {
   candidateSearch,
   CandidatesService,
   createdFilters,
+  CANDIDATE_DUPLICATE,
   EMAIL_TAKEN,
   fieldsFor,
+  IN_PIPELINE_SUBMISSION,
+  inPipelineIdsFor,
+  inPipelineWhere,
   PHONE_TAKEN,
 } from './candidates.service.js';
 import {
@@ -446,14 +450,23 @@ describe('CandidatesService duplicates', () => {
     ).rejects.toThrow(new ConflictException(EMAIL_TAKEN));
   });
 
-  it('rethrows P2002 on create if neither phone nor email is taken on re-check', async () => {
+  it('answers P2002 on create with the generic 409 if the re-check finds nothing', async () => {
     prisma.candidate.findMany
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
-    const p2002 = uniqueViolation();
-    prisma.candidate.create.mockRejectedValue(p2002);
-    await expect(service.create(caller, { name: 'Deepa', phone })).rejects.toBe(
-      p2002,
+    prisma.candidate.create.mockRejectedValue(uniqueViolation());
+    await expect(
+      service.create(caller, { name: 'Deepa', phone }),
+    ).rejects.toThrow(new ConflictException(CANDIDATE_DUPLICATE));
+  });
+
+  it('answers P2002 on update with the generic 409 if the re-check finds nothing', async () => {
+    prisma.candidate.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    prisma.candidate.updateMany.mockRejectedValue(uniqueViolation());
+    await expect(service.update(caller, id, { email })).rejects.toThrow(
+      new ConflictException(CANDIDATE_DUPLICATE),
     );
   });
 
@@ -673,6 +686,10 @@ describe('CandidatesService.list', () => {
       count: ReturnType<typeof vi.fn>;
     };
     candidateContact: { findMany: ReturnType<typeof vi.fn> };
+    submission: {
+      findMany: ReturnType<typeof vi.fn>;
+      groupBy: ReturnType<typeof vi.fn>;
+    };
   };
   let service: CandidatesService;
 
@@ -681,6 +698,10 @@ describe('CandidatesService.list', () => {
       customField: { findMany: vi.fn().mockResolvedValue([]) },
       $queryRaw: vi.fn().mockResolvedValue([]),
       candidateContact: { findMany: vi.fn().mockResolvedValue([]) },
+      submission: {
+        findMany: vi.fn().mockResolvedValue([]),
+        groupBy: vi.fn().mockResolvedValue([]),
+      },
       candidate: {
         findMany: vi.fn().mockResolvedValue([candidateRow]),
         count: vi.fn().mockResolvedValue(1),
@@ -784,6 +805,265 @@ describe('CandidatesService.list', () => {
     );
   });
 
+  describe('qualification and industry filters (T-2467)', () => {
+    it('filters by education and sector, contains and ignoring case, in the same where as the count', async () => {
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        education: 'B.Com',
+        sector: 'Banking',
+      });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND[0]).toEqual({ ownerId: caller.id });
+      expect(args.where.AND).toEqual(
+        expect.arrayContaining([
+          { archivedAt: null },
+          { education: { contains: 'B.Com', mode: 'insensitive' } },
+          { sector: { contains: 'Banking', mode: 'insensitive' } },
+        ]),
+      );
+      expect(prisma.candidate.count).toHaveBeenCalledWith({
+        where: args.where,
+      });
+    });
+
+    it('adds no filter for an empty or null value', async () => {
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        education: null,
+        sector: '',
+      });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: Record<string, unknown>[] };
+      };
+      expect(
+        args.where.AND.some((f) => 'education' in f || 'sector' in f),
+      ).toBe(false);
+    });
+  });
+
+  describe('the latest submission (T-2467, D-22467)', () => {
+    const where = {
+      AND: [
+        submissionScope(caller),
+        LIVE_SUBMISSION,
+        { candidateId: { in: [id] } },
+      ],
+    };
+
+    it('reads the newest live submission and the count once for the page ids, inside the submission scope', async () => {
+      prisma.submission.findMany.mockResolvedValue([
+        {
+          candidateId: id,
+          stage: 'INTERVIEW',
+          requirement: {
+            title: 'Sales executive',
+            client: { name: 'Deepa Foods' },
+          },
+        },
+      ]);
+      prisma.submission.groupBy.mockResolvedValue([
+        { candidateId: id, _count: { _all: 3 } },
+      ]);
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].latestSubmission).toEqual({
+        requirementTitle: 'Sales executive',
+        clientName: 'Deepa Foods',
+        stage: 'INTERVIEW',
+        count: 3,
+      });
+      // One read for the latest submission, one for the In pipeline badge (T-2476).
+      expect(prisma.submission.findMany).toHaveBeenCalledTimes(2);
+      expect(prisma.submission.findMany).toHaveBeenCalledWith({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        distinct: ['candidateId'],
+        select: {
+          candidateId: true,
+          stage: true,
+          requirement: {
+            select: { title: true, client: { select: { name: true } } },
+          },
+        },
+      });
+      expect(prisma.submission.groupBy).toHaveBeenCalledWith({
+        by: ['candidateId'],
+        where,
+        orderBy: { candidateId: 'asc' },
+        _count: { _all: true },
+      });
+      expect(where.AND[0]).toEqual({ ownerId: caller.id });
+    });
+
+    it('uses the scope of a wider role (the Owner sees every submission in the agency)', async () => {
+      const owner = { ...caller, role: 'BOSS' as const };
+      await service.list(owner, { page: 1, pageSize: 20 });
+      const args = prisma.submission.findMany.mock.calls[0][0] as {
+        where: { AND: unknown[] };
+      };
+      expect(args.where.AND[0]).toEqual(submissionScope(owner));
+      expect(args.where.AND[1]).toBe(LIVE_SUBMISSION);
+    });
+
+    it('sets null for a candidate with no submission the caller can see', async () => {
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].latestSubmission).toBeNull();
+    });
+
+    it('counts one when the count read missed the row (a submission added between the two reads)', async () => {
+      prisma.submission.findMany.mockResolvedValue([
+        {
+          candidateId: id,
+          stage: 'INTERESTED',
+          requirement: { title: 'Teller', client: { name: 'Deepa Bank' } },
+        },
+      ]);
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].latestSubmission?.count).toBe(1);
+    });
+
+    it('does not read submissions for an empty page', async () => {
+      prisma.candidate.findMany.mockResolvedValue([]);
+      prisma.candidate.count.mockResolvedValue(0);
+      await service.list(caller, { page: 9, pageSize: 20 });
+      expect(prisma.submission.findMany).not.toHaveBeenCalled();
+      expect(prisma.submission.groupBy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('In pipeline (T-2476, D-22475)', () => {
+    const OTHER = '00000000-0000-4000-8000-000000000077';
+    const pipelineRead = (
+      who: Parameters<typeof submissionScope>[0],
+      ids: string[],
+    ) => ({
+      where: {
+        AND: [
+          submissionScope(who),
+          IN_PIPELINE_SUBMISSION,
+          { candidateId: { in: ids } },
+        ],
+      },
+      distinct: ['candidateId'],
+      select: { candidateId: true },
+      take: ids.length,
+    });
+
+    it('counts a live submission not Dropped or Joined, and nothing else', () => {
+      expect(IN_PIPELINE_SUBMISSION).toEqual({
+        AND: [LIVE_SUBMISSION, { stage: { notIn: ['DROPPED', 'JOINED'] } }],
+      });
+    });
+
+    it('marks the page rows with one bounded read inside the submission scope', async () => {
+      prisma.candidate.findMany.mockResolvedValue([
+        candidateRow,
+        { ...candidateRow, id: OTHER, code: 102 },
+      ]);
+      prisma.submission.findMany.mockImplementation(
+        (args: { select: Record<string, unknown> }) =>
+          Promise.resolve(
+            'stage' in args.select ? [] : [{ candidateId: OTHER }],
+          ),
+      );
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items.map((c) => [c.id, c.inPipeline])).toEqual([
+        [id, false],
+        [OTHER, true],
+      ]);
+      expect(prisma.submission.findMany).toHaveBeenCalledWith(
+        pipelineRead(caller, [id, OTHER]),
+      );
+      expect(
+        prisma.submission.findMany.mock.calls.filter(
+          (call) => !('stage' in (call[0] as { select: object }).select),
+        ),
+      ).toHaveLength(1);
+    });
+
+    it.each([
+      ['BOSS' as const],
+      ['MANAGER' as const],
+      ['TL' as const],
+      ['RECRUITER' as const],
+      ['ACCOUNTS' as const],
+    ])('reads the badge in the %s submission scope', async (role) => {
+      const who = { ...caller, role };
+      await service.list(who, { page: 1, pageSize: 20 });
+      expect(prisma.submission.findMany).toHaveBeenCalledWith(
+        pipelineRead(who, [id]),
+      );
+    });
+
+    it('shows no badge and reads nothing for an empty page', async () => {
+      prisma.candidate.findMany.mockResolvedValue([]);
+      prisma.candidate.count.mockResolvedValue(0);
+      const res = await service.list(caller, {
+        page: 9,
+        pageSize: 20,
+        inPipeline: true,
+      });
+      expect(res.items).toEqual([]);
+      expect(prisma.submission.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [true, 'some'],
+      [false, 'none'],
+    ] as const)(
+      'inPipeline=%s keeps candidates with %s such submission in scope, in the count too',
+      async (inPipeline, key) => {
+        await service.list(caller, { page: 1, pageSize: 20, inPipeline });
+        const args = prisma.candidate.findMany.mock.calls[0][0] as {
+          where: { AND: unknown[] };
+        };
+        expect(args.where.AND).toContainEqual({
+          submissions: {
+            [key]: {
+              AND: [submissionScope(caller), IN_PIPELINE_SUBMISSION],
+            },
+          },
+        });
+        expect(prisma.candidate.count).toHaveBeenCalledWith({
+          where: args.where,
+        });
+      },
+    );
+
+    it('adds no pipeline filter when inPipeline is left out', async () => {
+      await service.list(caller, { page: 1, pageSize: 20 });
+      const args = prisma.candidate.findMany.mock.calls[0][0] as {
+        where: { AND: Record<string, unknown>[] };
+      };
+      expect(args.where.AND.some((f) => 'submissions' in f)).toBe(false);
+    });
+
+    it('scopes the filter to the role: a Recruiter own submissions, the Owner the agency', async () => {
+      expect(inPipelineWhere(caller, true)).toEqual({
+        submissions: {
+          some: { AND: [{ ownerId: caller.id }, IN_PIPELINE_SUBMISSION] },
+        },
+      });
+      const owner = { ...caller, role: 'BOSS' as const };
+      expect(inPipelineWhere(owner, false)).toEqual({
+        submissions: {
+          none: { AND: [submissionScope(owner), IN_PIPELINE_SUBMISSION] },
+        },
+      });
+    });
+
+    it('inPipelineIdsFor returns an empty set without a read for no ids', async () => {
+      const findMany = vi.fn();
+      await expect(
+        inPipelineIdsFor({ submission: { findMany } } as never, caller, []),
+      ).resolves.toEqual(new Set());
+      expect(findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the last outcome (T-2458, D-22458)', () => {
     const OTHER = '00000000-0000-4000-8000-000000000078';
 
@@ -805,8 +1085,63 @@ describe('CandidatesService.list', () => {
         where: { candidateId: { in: [id] } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         distinct: ['candidateId'],
-        select: { candidateId: true, outcome: true, createdAt: true },
+        select: {
+          candidateId: true,
+          outcome: true,
+          note: true,
+          createdAt: true,
+        },
       });
+    });
+
+    it('carries the newest contact note as the reason of the status (T-2467)', async () => {
+      prisma.candidateContact.findMany.mockResolvedValue([
+        {
+          candidateId: id,
+          outcome: 'NOT_INTERESTED',
+          note: 'Wants a day shift only',
+          createdAt: new Date('2026-11-26T20:00:00Z'),
+        },
+      ]);
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].lastContact).toEqual({
+        outcome: 'NOT_INTERESTED',
+        note: 'Wants a day shift only',
+        createdAt: '2026-11-26T20:00:00.000Z',
+      });
+    });
+
+    it('keeps the note null when the contact has none', async () => {
+      prisma.candidateContact.findMany.mockResolvedValue([
+        {
+          candidateId: id,
+          outcome: 'CONTACTED',
+          note: null,
+          createdAt: new Date('2026-11-26T20:00:00Z'),
+        },
+      ]);
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].lastContact?.note).toBeNull();
+    });
+
+    it('still shows a reversed do-not-contact row and its note: a reversal never changes the contact row', async () => {
+      prisma.candidateContact.findMany.mockResolvedValue([
+        {
+          candidateId: id,
+          outcome: 'DO_NOT_CONTACT',
+          note: 'Asked not to be called',
+          createdAt: new Date('2026-11-26T20:00:00Z'),
+        },
+      ]);
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items[0].lastContact).toMatchObject({
+        outcome: 'DO_NOT_CONTACT',
+        note: 'Asked not to be called',
+      });
+      const args = prisma.candidateContact.findMany.mock.calls[0][0] as {
+        where: unknown;
+      };
+      expect(args.where).toEqual({ candidateId: { in: [id] } });
     });
 
     it('sets null for a candidate never contacted', async () => {
@@ -931,8 +1266,15 @@ describe('CandidatesService.list', () => {
       expect(extra.$queryRaw).not.toHaveBeenCalled();
       // The one contact read is the last outcome column (T-2458), not the drops.
       expect(extra.candidateContact.findMany).toHaveBeenCalledTimes(1);
-      expect(extra.submission.findMany).not.toHaveBeenCalled();
-      expect(extra.submission.groupBy).not.toHaveBeenCalled();
+      // The submission reads are the Client / position column (T-2467) and the In pipeline badge (T-2476), not the drops.
+      expect(extra.submission.findMany).toHaveBeenCalledTimes(2);
+      expect(extra.submission.findMany.mock.calls[1][0]).toMatchObject({
+        select: { candidateId: true },
+      });
+      expect(extra.submission.groupBy).toHaveBeenCalledTimes(1);
+      expect(extra.submission.findMany.mock.calls[0][0]).toMatchObject({
+        distinct: ['candidateId'],
+      });
       expect(res.items[0]).not.toHaveProperty('drop');
     });
 
@@ -1366,7 +1708,10 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
         updateMany: vi.fn(async () => ({ count: 1 })),
         findUniqueOrThrow: vi.fn(async () => baseRow as unknown),
       },
-      submission: { findMany: vi.fn(async () => [] as unknown[]) },
+      submission: {
+        findMany: vi.fn(async () => [] as unknown[]),
+        groupBy: vi.fn(async () => [] as unknown[]),
+      },
       candidateContact: { findMany: vi.fn(async () => [] as unknown[]) },
       $transaction: vi.fn(async (arg: unknown) =>
         typeof arg === 'function'
@@ -1871,6 +2216,167 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
     });
   });
 
+  describe('linkableDuplicate (T-2478, D-22475 line 10)', () => {
+    const SCOPE = candidateScope(caller);
+    const match = (over: Record<string, unknown> = {}) => ({
+      id: 'existing',
+      code: 7,
+      name: 'Deepa',
+      phone: PHONE,
+      email: 'deepa@example.test',
+      archivedAt: null,
+      ...over,
+    });
+
+    it('returns null and looks no further when no candidate has the phone or email', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValueOnce([]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).resolves.toBeNull();
+      expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.candidate.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { OR: [{ phone: PHONE }, { email: 'deepa@example.test' }] },
+            { agencyId: caller.agencyId },
+          ],
+        },
+        select: { id: true, phone: true, email: true },
+        take: 2,
+      });
+    });
+
+    it('returns null and queries nothing with neither phone nor email', async () => {
+      const { prisma, service } = build();
+      await expect(
+        service.linkableDuplicate(caller.agencyId, undefined, null, SCOPE),
+      ).resolves.toBeNull();
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+
+    it('returns the one active match inside the scope, read with the scope ANDed to the id', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'existing', phone: PHONE, email: 'deepa@example.test' },
+        ])
+        .mockResolvedValueOnce([match()]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).resolves.toBe('existing');
+      expect(prisma.candidate.findMany).toHaveBeenNthCalledWith(2, {
+        where: { AND: [{ id: { in: ['existing'] } }, SCOPE] },
+        select: expect.objectContaining({ id: true, archivedAt: true }),
+        orderBy: { code: 'asc' },
+      });
+    });
+
+    it('matches on the email alone when only the email is sent', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([
+          { id: 'existing', phone: PHONE, email: 'deepa@example.test' },
+        ])
+        .mockResolvedValueOnce([match()]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          undefined,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).resolves.toBe('existing');
+      expect(prisma.candidate.findMany.mock.calls[0]?.[0]).toMatchObject({
+        where: {
+          AND: [
+            { OR: [{ email: 'deepa@example.test' }] },
+            { agencyId: caller.agencyId },
+          ],
+        },
+      });
+    });
+
+    it('is 409 CANDIDATE_DUPLICATE when the match is outside the scope', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([{ id: 'theirs', phone: PHONE, email: null }])
+        .mockResolvedValueOnce([]);
+      const out = service.linkableDuplicate(
+        caller.agencyId,
+        PHONE,
+        null,
+        SCOPE,
+      );
+      await expect(out).rejects.toThrow(ConflictException);
+      await expect(out).rejects.toThrow(CANDIDATE_DUPLICATE);
+    });
+
+    it('is 409 CANDIDATE_DUPLICATE when the match in scope is archived', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([{ id: 'existing', phone: PHONE, email: null }])
+        .mockResolvedValueOnce([
+          match({ archivedAt: new Date('2026-11-01T00:00:00Z') }),
+        ]);
+      await expect(
+        service.linkableDuplicate(caller.agencyId, PHONE, null, SCOPE),
+      ).rejects.toThrow(CANDIDATE_DUPLICATE);
+    });
+
+    it('is 409 CANDIDATE_DUPLICATE when the phone and the email belong to two candidates, without a scope read', async () => {
+      const { prisma, service } = build();
+      prisma.candidate.findMany.mockResolvedValueOnce([
+        { id: 'a', phone: PHONE, email: null },
+        { id: 'b', phone: '9000000000', email: 'deepa@example.test' },
+      ]);
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          'deepa@example.test',
+          SCOPE,
+        ),
+      ).rejects.toThrow(CANDIDATE_DUPLICATE);
+      expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads on the transaction client it is given', async () => {
+      const { prisma, service } = build();
+      const db = {
+        candidate: {
+          findMany: vi
+            .fn()
+            .mockResolvedValueOnce([
+              { id: 'existing', phone: PHONE, email: null },
+            ])
+            .mockResolvedValueOnce([match()]),
+        },
+      };
+      await expect(
+        service.linkableDuplicate(
+          caller.agencyId,
+          PHONE,
+          null,
+          SCOPE,
+          db as never,
+        ),
+      ).resolves.toBe('existing');
+      expect(db.candidate.findMany).toHaveBeenCalledTimes(2);
+      expect(prisma.candidate.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('update rules', () => {
     it('refuses a vendor remark on a candidate with no vendor, and writes nothing', async () => {
       const { prisma, service } = build();
@@ -2019,7 +2525,7 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
       expect(data.source).toBe('VENDOR');
     });
 
-    it('rethrows a P2002 that matches no phone or email as the raw error', async () => {
+    it('answers a P2002 that matches no phone or email with the generic 409', async () => {
       const { prisma, service } = build();
       const raw = new Prisma.PrismaClientKnownRequestError('unique', {
         code: 'P2002',
@@ -2028,7 +2534,7 @@ describe('CandidatesService more rules (T-302, T-986, T-2056)', () => {
       prisma.candidate.create.mockRejectedValue(raw);
       await expect(
         service.create(caller, { name: 'Deepa', phone: PHONE }),
-      ).rejects.toBe(raw);
+      ).rejects.toThrow(new ConflictException(CANDIDATE_DUPLICATE));
     });
 
     it('writes no custom value trail when no custom value was sent', async () => {

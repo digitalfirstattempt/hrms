@@ -46,12 +46,16 @@ import {
   remainingClawbackPaise,
 } from './payout-clawback-offset.js';
 import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
-import { notifyLiabilityClawback } from './payout-liability-notices.js';
+import {
+  liabilitySplit,
+  notifyLiabilityClawback,
+} from './payout-liability-notices.js';
 import {
   DROP_HOLD_REASON,
   DROP_RULE_NOTE,
   PAYOUT_CHANGED,
 } from './payout-sync.js';
+import { notifyVendorPayoutChange } from './vendor-joined-notices.js';
 import { lockPayout } from './vendor-payouts.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -209,9 +213,11 @@ export class PayoutLiabilityService {
       // a claw-back of money that was not paid (D-352). The row keeps the amount it was settled at.
       const effectivePaise = Math.min(liability.amountPaise, owed);
       if (effectivePaise <= 0) throw new ConflictException(LIABILITY_CHANGED);
-      const unpaid = Math.max(owed - locked.paidPaise, 0);
-      const reducedPaise = Math.min(effectivePaise, unpaid);
-      const clawbackPaise = effectivePaise - reducedPaise;
+      // The unpaid part is held back, only the paid part is a claw-back: the one split, shared with the proposed notice.
+      const { reducedPaise, clawbackPaise } = liabilitySplit(
+        liability.amountPaise,
+        locked,
+      );
       let adjustmentId: string | null = null;
       let status: VendorPayoutStatus = locked.status;
       if (reducedPaise > 0) {
@@ -646,8 +652,22 @@ export async function recordLiability(
   }
   // The amount is worked out on the locked row, never on an earlier read: an adjustment may have landed since.
   const stands = locked.amountPaise + locked.adjustmentPaise;
+  // The base is what the seat is worth: what the payout stands at, slab-tier top-ups and a manager's own adjustments
+  // in, but not a liability's own writes on it (a held-back settle, a claw-back of another payout netted here).
+  const byLiability = await tx.vendorPayoutAdjustment.aggregate({
+    where: {
+      payoutId,
+      OR: [
+        { liability: { isNot: null } },
+        { nettedLiability: { isNot: null } },
+        { offset: { isNot: null } },
+      ],
+    },
+    _sum: { amountPaise: true },
+  });
+  const worth = stands - (byLiability._sum.amountPaise ?? 0);
   const amountPaise = Math.min(
-    liabilityAmountPaise(rule, locked.amountPaise, daysServed, periodDays),
+    liabilityAmountPaise(rule, worth, daysServed, periodDays),
     stands,
   );
   if (amountPaise <= 0) {
@@ -712,7 +732,7 @@ export const NOTHING_LEFT =
 export const DROP_RULE_RELEASE_NOTE =
   "The client's drop payout rule was approved, so the rest of the payout is no longer held for a replacement.";
 
-/** Lifts the drop's hold (T-1720) on a payout, only a hold with the drop's reason; one RELEASED event. */
+/** Lifts the drop's hold (T-1720) on a payout, only a hold with the drop's reason; one RELEASED event and the vendor's notice. */
 async function releaseDropRuleHold(
   tx: Prisma.TransactionClient,
   payoutId: string,
@@ -723,7 +743,7 @@ async function releaseDropRuleHold(
     data: { heldAt: null, heldById: null, holdReason: null },
   });
   if (count === 0) return;
-  await tx.vendorPayoutEvent.create({
+  const event = await tx.vendorPayoutEvent.create({
     data: {
       payoutId,
       kind: 'RELEASED',
@@ -733,6 +753,11 @@ async function releaseDropRuleHold(
       byId,
     },
     select: { id: true },
+  });
+  // The vendor heard of the hold; it hears of the lift in the same transaction (the payout audit).
+  await notifyVendorPayoutChange(tx, payoutId, {
+    kind: 'RELEASED',
+    eventId: event.id,
   });
 }
 

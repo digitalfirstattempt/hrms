@@ -125,7 +125,7 @@ export class VendorAgreementService {
         return locked.agreementKey;
       });
     } catch (error) {
-      await this.storage.remove(key);
+      await this.removeReplaced(key);
       throw error;
     }
     if (oldKey) await this.removeReplaced(oldKey);
@@ -162,9 +162,14 @@ export class VendorAgreementService {
       throw new NotFoundException(NO_AGREEMENT);
     }
     // The vendor's signed agreement opened by staff (T-2211f, D-22211f): no version, so no `recordId`.
-    await recordSensitiveRead(this.prisma, caller.id, 'VENDOR_AGREEMENT', {
-      vendorId: id,
-    });
+    try {
+      await recordSensitiveRead(this.prisma, caller.id, 'VENDOR_AGREEMENT', {
+        vendorId: id,
+      });
+    } catch (error) {
+      file.stream.destroy();
+      throw error;
+    }
     return {
       stream: file.stream,
       fileName: agreementFileName,

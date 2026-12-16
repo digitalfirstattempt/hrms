@@ -194,3 +194,105 @@ describe("Last outcome, Log call and Log outcome on the candidates list (T-2458)
     expect((screen.getByRole("checkbox", { name: "Select Deepa Two" }) as HTMLInputElement).checked).toBe(false);
   });
 });
+
+describe("Sheet columns on the candidates list (T-2467)", () => {
+  function show(items: unknown[]) {
+    mocks.role = "RECRUITER";
+    mocks.query = { data: { items, total: items.length, page: 1, pageSize: 20 }, isPending: false, error: null, isFetching: false };
+    render(<CandidatesView />);
+  }
+
+  it("shows the reason of the status under the outcome badge, truncated with the full text on hover", () => {
+    show([{ ...ROWS[0], lastContact: { outcome: "NOT_INTERESTED", note: "Wants a day shift only", createdAt: "2026-12-01T06:30:00.000Z" } }]);
+    const reason = screen.getByText("Wants a day shift only");
+    expect(reason.className).toContain("truncate");
+    expect(reason.getAttribute("title")).toBe("Wants a day shift only");
+  });
+
+  it("shows no reason line when the contact has no note", () => {
+    show([{ ...ROWS[0], lastContact: { outcome: "INTERESTED", note: null, createdAt: "2026-12-01T06:30:00.000Z" } }]);
+    expect(screen.getByText("Interested")).toBeTruthy();
+    expect(document.querySelector("span[title]")).toBeNull();
+  });
+
+  it("adds Qualification and Industry columns, hidden below large screens", () => {
+    show([{ ...ROWS[0], education: "B.Com", sector: "Banking" }]);
+    for (const name of ["Qualification", "Industry"]) {
+      const classes = screen.getByRole("columnheader", { name }).className.split(" ");
+      expect(classes).toEqual(expect.arrayContaining(["hidden", "lg:table-cell"]));
+    }
+    expect(screen.getByText("B.Com")).toBeTruthy();
+    expect(screen.getByText("Banking")).toBeTruthy();
+  });
+
+  it("shows the newest submission's client and position, +N for the others, and a dash without one", () => {
+    show([
+      { ...ROWS[0], latestSubmission: { clientName: "Deepa Foods", requirementTitle: "Sales executive", stage: "INTERVIEW", count: 3 } },
+      { ...ROWS[1], latestSubmission: { clientName: "Deepa Bank", requirementTitle: "Teller", stage: "INTERESTED", count: 1 } },
+    ]);
+    expect(screen.getByRole("columnheader", { name: "Client / position" })).toBeTruthy();
+    expect(screen.getByText("Deepa Foods")).toBeTruthy();
+    expect(screen.getByText(/Sales executive · INTERVIEW · \+2/)).toBeTruthy();
+    expect(screen.getByText("Teller · INTERESTED").textContent).not.toContain("+");
+  });
+
+  it("names the source under the owner in the Reference column", () => {
+    show([
+      { ...ROWS[0], source: "REFERRAL" },
+      { ...ROWS[1], source: null },
+    ]);
+    expect(screen.getByRole("columnheader", { name: "Reference" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Owner" })).toBeNull();
+    expect(screen.getByText("Referral")).toBeTruthy();
+  });
+
+  it("asks the API for the qualification and industry in the URL, and nothing when they are empty", () => {
+    mocks.search = "qualification=B.Com&industry=Banking";
+    setup("TL");
+    expect(mocks.params).toHaveBeenLastCalledWith(expect.objectContaining({ education: "B.Com", sector: "Banking" }));
+    cleanup();
+    mocks.search = "";
+    setup("TL");
+    expect(mocks.params).toHaveBeenLastCalledWith(expect.objectContaining({ education: undefined, sector: undefined }));
+  });
+});
+
+describe("In pipeline on the candidates list (T-2476, D-22475)", () => {
+  function show(items: unknown[]) {
+    mocks.role = "RECRUITER";
+    mocks.query = { data: { items, total: items.length, page: 1, pageSize: 20 }, isPending: false, error: null, isFetching: false };
+    render(<CandidatesView />);
+  }
+
+  it("shows the badge only on candidates the API marks in pipeline", () => {
+    show([
+      { ...ROWS[0], inPipeline: true },
+      { ...ROWS[1], inPipeline: false },
+    ]);
+    expect(screen.getAllByText("In pipeline")).toHaveLength(1);
+    const row = screen.getByText("Deepa One").closest("tr");
+    expect(row?.textContent).toContain("In pipeline");
+    expect(screen.getByText("Deepa Two").closest("tr")?.textContent).not.toContain("In pipeline");
+  });
+
+  it("shows no badge when the field is missing", () => {
+    show([ROWS[0]]);
+    expect(screen.queryByText("In pipeline")).toBeNull();
+  });
+
+  it.each([
+    ["pipeline=in", true],
+    ["pipeline=out", false],
+    ["pipeline=maybe", undefined],
+    ["", undefined],
+  ])("asks the API for %j as inPipeline %s", (search, expected) => {
+    mocks.search = search;
+    setup("TL");
+    expect(mocks.params).toHaveBeenLastCalledWith(expect.objectContaining({ inPipeline: expected }));
+  });
+
+  it("offers the pipeline filter to every role", () => {
+    setup("RECRUITER");
+    expect(screen.getByRole("combobox", { name: "Filter by pipeline" })).toBeTruthy();
+  });
+});

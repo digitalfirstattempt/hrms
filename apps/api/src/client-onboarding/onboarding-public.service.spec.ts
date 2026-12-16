@@ -270,5 +270,14 @@ describe('OnboardingPublicService', () => {
       ).rejects.toThrow('db down');
       expect(storage.remove).toHaveBeenCalledTimes(3);
     });
+
+    it('rethrows the original error when removing the orphan file also fails', async () => {
+      docCount.mockResolvedValue(10);
+      storage.remove.mockRejectedValue(new Error('disk busy'));
+      await expect(
+        service.upload(token, 'OTHER', file('a.pdf'), NOW),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(storage.remove).toHaveBeenCalledTimes(1);
+    });
   });
 });

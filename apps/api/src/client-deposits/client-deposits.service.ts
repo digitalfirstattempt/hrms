@@ -317,6 +317,11 @@ export class ClientDepositsService {
         if (invoice.status !== 'ISSUED') {
           throw new ConflictException(`${invoice.number} is void.`);
         }
+        if (locked.expiresOn && fromDbDate(locked.expiresOn) < dto.occurredOn) {
+          throw new ConflictException(
+            `This deposit expired on ${fromDbDate(locked.expiresOn)}; it can not offset an invoice after that.`,
+          );
+        }
         const owed = invoice.totalPaise - invoice.settledPaise;
         if (owed <= 0) {
           throw new ConflictException(`${invoice.number} is paid in full.`);
@@ -390,6 +395,11 @@ export class ClientDepositsService {
         }
         if (entry.kind === 'OFFSET' && entry.invoiceId) {
           const invoice = await this.lockInvoice(tx, entry.invoiceId);
+          if (invoice?.status === 'VOID') {
+            throw new ConflictException(
+              `${invoice.number} is void, so this offset can not be reversed.`,
+            );
+          }
           if (!invoice || invoice.settledPaise < delta) {
             throw new ConflictException(
               'The invoice no longer shows this offset as settled.',
@@ -508,10 +518,14 @@ export class ClientDepositsService {
     tx: Prisma.TransactionClient,
     caller: Caller,
     id: string,
-  ): Promise<{ status: 'OPEN' | 'CLOSED'; clientId: string }> {
+  ): Promise<{
+    status: 'OPEN' | 'CLOSED';
+    clientId: string;
+    expiresOn: Date | null;
+  }> {
     const [locked] = await tx.$queryRaw<
-      { status: 'OPEN' | 'CLOSED'; clientId: string }[]
-    >`SELECT "status"::text AS "status", "clientId" FROM "client_deposits" WHERE "id" = ${id} FOR UPDATE`;
+      { status: 'OPEN' | 'CLOSED'; clientId: string; expiresOn: Date | null }[]
+    >`SELECT "status"::text AS "status", "clientId", "expiresOn" FROM "client_deposits" WHERE "id" = ${id} FOR UPDATE`;
     if (!locked) throw new NotFoundException(DEPOSIT_NOT_FOUND);
     await this.visible(tx, caller, id);
     return locked;

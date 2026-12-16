@@ -10,6 +10,14 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 
+/**
+ * The note of a replacement case cancelled because a drop-day correction moved the drop outside the replacement period
+ * (the payout audit), and of the events that lift the drop's hold and rule then. A case with this note never was a drop
+ * inside the period: `DROPPED_PAYABLE_JOINING` and `DROPPED_OUTSIDE_PERIOD_JOINING` read it so.
+ */
+export const DROP_DAY_OUTSIDE_NOTE =
+  'The drop day was corrected to a day outside the replacement period, so no replacement is owed and the drop hold and rule are lifted.';
+
 /** Why an incentive lapses when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
 
@@ -35,13 +43,13 @@ type StageMove = {
 
 /**
  * The incentive side of a stage move (T-783, D-119; hold T-1748, Excel FLOW-048), called by `changeStage` in the
- * move's own transaction. Moving a candidate from Joined to Dropped holds the per-joining incentives of that joining that are
- * still `PENDING` or `APPROVED` (they cannot be approved, paid or put on a payslip) so a replacement joining can restore
- * them; moving from Joined to any other stage lapses them. Moving from Dropped back to Joined lifts the hold. Each is a
- * guarded update on the status read, so one paid at the same moment stays paid (the move never fails for it). A `PAID`
- * incentive stays; recovery is outside the system. A slab incentive is a month's total and is not touched (cancel it by
- * hand). Incentives are raised only once a joining has matured, so a move out of Joined before then has nothing to hold
- * or lapse. Every other move does nothing.
+ * move's own transaction. Moving a candidate from Joined to any stage but Dropped lapses the per-joining incentives of
+ * that joining that are still `PENDING` or `APPROVED`. A drop is not decided here: the hold follows the replacement case
+ * (`onDropAfterJoining` calls `holdDroppedIncentives` only when a case is open for the drop, the same source as the
+ * vendor payout's hold), so a drop no case can open for leaves them payable. Moving from Dropped back to Joined lifts
+ * the hold. Each is a guarded update on the status read, so one paid at the same moment stays paid (the move never fails
+ * for it). A `PAID` incentive stays; recovery is outside the system. A slab incentive is a month's total and is not
+ * touched (cancel it by hand). Every other move does nothing.
  */
 export async function lapseIncentives(
   tx: Prisma.TransactionClient,
@@ -56,47 +64,82 @@ export async function lapseIncentives(
     return;
   }
   if (move.from !== 'JOINED' || move.to === 'JOINED') return;
-  const dropped = move.to === 'DROPPED';
+  if (move.to === 'DROPPED') return;
   const open = await tx.incentive.findMany({
     where: {
       status: { in: ['PENDING', 'APPROVED'] },
       joining: { submissionId: move.submissionId },
-      ...(dropped && { heldAt: null }),
     },
     select: { id: true, status: true },
   });
   for (const row of open) {
     const { count } = await tx.incentive.updateMany({
       where: { id: row.id, status: row.status },
-      data: dropped
-        ? {
-            // A hold also ends an approval, so it is approved again after the release.
-            status: 'PENDING',
-            approvedAt: null,
-            approvedById: null,
-            heldAt: new Date(),
-            holdReason: DROP_HOLD_REASON,
-          }
-        : {
-            status: 'LAPSED',
-            reason: LEFT_JOINED_REASON,
-            heldAt: null,
-            holdReason: null,
-          },
+      data: {
+        status: 'LAPSED',
+        reason: LEFT_JOINED_REASON,
+        heldAt: null,
+        holdReason: null,
+      },
     });
     if (count === 0) continue;
     await tx.incentiveEvent.create({
       data: {
         incentiveId: row.id,
-        kind: dropped ? 'HELD' : 'LAPSED',
+        kind: 'LAPSED',
         fromStatus: row.status,
-        toStatus: dropped ? 'PENDING' : 'LAPSED',
-        note: dropped ? DROP_HOLD_REASON : LEFT_JOINED_REASON,
+        toStatus: 'LAPSED',
+        note: LEFT_JOINED_REASON,
         byId: move.userId,
       },
       select: { id: true },
     });
   }
+}
+
+/**
+ * Holds the per-joining incentives of a dropped joining (T-1748, FLOW-048) that are still `PENDING` or `APPROVED` and
+ * not held: they go to `PENDING` with the drop's hold (an approval ends, so it is approved again after the release) and
+ * one HELD event each. Called only by `onDropAfterJoining` when a replacement case is open for the drop, beside the vendor
+ * payout's `holdDroppedPayout`, so a replacement joining (or a return to Joined) can always lift it. Guarded on the
+ * status read. Returns how many it held.
+ */
+export async function holdDroppedIncentives(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  userId: string,
+): Promise<number> {
+  const open = await tx.incentive.findMany({
+    where: { joiningId, status: { in: ['PENDING', 'APPROVED'] }, heldAt: null },
+    select: { id: true, status: true },
+  });
+  let held = 0;
+  for (const row of open) {
+    const { count } = await tx.incentive.updateMany({
+      where: { id: row.id, status: row.status, heldAt: null },
+      data: {
+        status: 'PENDING',
+        approvedAt: null,
+        approvedById: null,
+        heldAt: new Date(),
+        holdReason: DROP_HOLD_REASON,
+      },
+    });
+    if (count === 0) continue;
+    held += 1;
+    await tx.incentiveEvent.create({
+      data: {
+        incentiveId: row.id,
+        kind: 'HELD',
+        fromStatus: row.status,
+        toStatus: 'PENDING',
+        note: DROP_HOLD_REASON,
+        byId: userId,
+      },
+      select: { id: true },
+    });
+  }
+  return held;
 }
 
 /** Why an incentive lapses under a client's Zero drop payout rule (T-2367, D-22367). */
@@ -155,6 +198,8 @@ export async function applyDropIncentiveRule(
     where: {
       joiningId: input.joiningId,
       status: { in: ['PENDING', 'APPROVED'] },
+      // A row the rule already cut keeps that cut: never cut twice (a re-drop, a drop-day correction).
+      amountBeforeDropPaise: null,
     },
     select: { id: true, status: true, amountPaise: true, holdReason: true },
   });
@@ -312,7 +357,8 @@ export function droppedIncentiveNote(
 /**
  * Lifts the hold a drop put on the incentives of a joining (T-1748): a replacement joining was linked, or the candidate is
  * back at Joined. The rows are the original ones, so they keep their rule and amount. Only a hold with the drop's reason
- * is lifted. What the client's drop payout rule did to them is undone too (`restoreDropRuleIncentives`, T-2367). Returns
+ * is lifted. What the client's drop payout rule did to them is undone too (`restoreDropRuleIncentives`, T-2367); `note`
+ * replaces the events' wording (a drop-day correction outside the period). Returns
  * how many were lifted or restored. After a Full drop payout rule nothing is held or cut (`applyDropIncentiveRule`
  * lifted the hold, T-2367aa), so this writes nothing and returns 0; whether a replacement's own incentive lapses is
  * `originalIncentiveStands`, not this count.
@@ -321,6 +367,7 @@ export async function releaseIncentiveHold(
   tx: Prisma.TransactionClient,
   where: { joiningId: string } | { submissionId: string },
   userId: string,
+  note?: string,
 ): Promise<number> {
   const joining =
     'joiningId' in where
@@ -349,13 +396,20 @@ export async function releaseIncentiveHold(
         kind: 'RELEASED',
         fromStatus: 'PENDING',
         toStatus: 'PENDING',
-        note: 'A replacement joined, or the candidate is back at Joined, so the hold is lifted.',
+        note:
+          note ??
+          'A replacement joined, or the candidate is back at Joined, so the hold is lifted.',
         byId: userId,
       },
       select: { id: true },
     });
   }
-  return lifted + (await restoreDropRuleIncentives(tx, joining, userId));
+  return (
+    lifted +
+    (await restoreDropRuleIncentives(tx, joining, userId, {
+      note: note ?? DROP_RULE_RESTORED_NOTE,
+    }))
+  );
 }
 
 /** The note of the event that undoes the client's drop payout rule on an incentive (T-2367, D-22367). */
@@ -368,13 +422,15 @@ export const DROP_RULE_RESTORED_NOTE =
  * open row it cut gets `amountBeforeDropPaise` back and goes to `PENDING` (an approval of the cut amount ends, so it is
  * approved again at the full one). A hold that is not the drop's stays. A row the cut amount was already paid on stays
  * (recovery is outside the system, D-119). A lapsed row is skipped when a live row already takes its place (the partial
- * unique indexes). Each write is guarded on the status and amount read; one `RELEASED` event per restored row. Returns
+ * unique indexes). Each write is guarded on the status and amount read; one `RELEASED` event per restored row, with
+ * `note`. `unapprovedOnly` leaves an approved cut row as it is (a drop-day correction, `recutDropRuleIncentives`). Returns
  * how many were restored.
  */
 async function restoreDropRuleIncentives(
   tx: Prisma.TransactionClient,
   joining: Prisma.JoiningWhereInput,
   userId: string,
+  opts: { note: string; unapprovedOnly?: boolean },
 ): Promise<number> {
   const rows = await tx.incentive.findMany({
     where: {
@@ -382,7 +438,9 @@ async function restoreDropRuleIncentives(
       OR: [
         { status: 'LAPSED', reason: DROP_RULE_LAPSE_REASON },
         {
-          status: { in: ['PENDING', 'APPROVED'] },
+          status: {
+            in: opts.unapprovedOnly ? ['PENDING'] : ['PENDING', 'APPROVED'],
+          },
           amountBeforeDropPaise: { not: null },
         },
       ],
@@ -434,13 +492,37 @@ async function restoreDropRuleIncentives(
         kind: 'RELEASED',
         fromStatus: row.status,
         toStatus: 'PENDING',
-        note: DROP_RULE_RESTORED_NOTE,
+        note: opts.note,
         byId: userId,
       },
       select: { id: true },
     });
   }
   return restored;
+}
+
+/** The note of the events of a drop-day correction that works the client's drop payout rule out again (the payout audit). */
+export const DROP_DAY_CORRECTED_NOTE =
+  "The drop day was corrected, so the client's drop payout rule is worked out again on the new day.";
+
+/**
+ * A drop-day correction inside the replacement period while the case is open (the payout audit): the incentive side of
+ * the client's drop payout rule is worked out again on the new day. Only `PRO_RATA` depends on the day (Zero lapses and
+ * Full keeps the whole whatever the day), so only it does anything: each row the rule cut or lapsed that is not approved
+ * is restored (`restoreDropRuleIncentives`, `unapprovedOnly`) and cut again from its full amount
+ * (`applyDropIncentiveRule`, which never cuts a row twice). An approved or paid cut row keeps the amount it was approved
+ * at. Returns what the new cut did.
+ */
+export async function recutDropRuleIncentives(
+  tx: Prisma.TransactionClient,
+  input: Parameters<typeof applyDropIncentiveRule>[1],
+): Promise<DropIncentiveOutcome> {
+  if (input.rule !== 'PRO_RATA') return { lapsed: 0, reduced: 0, released: 0 };
+  await restoreDropRuleIncentives(tx, { id: input.joiningId }, input.userId, {
+    note: DROP_DAY_CORRECTED_NOTE,
+    unapprovedOnly: true,
+  });
+  return applyDropIncentiveRule(tx, input);
 }
 
 /**
@@ -576,18 +658,41 @@ export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
     ],
   },
   replacementCases: { some: { status: { in: ['OPEN', 'CANCELLED'] } } },
+  // A joining whose only cases were cancelled because the drop day was corrected out of the period never dropped inside it.
+  NOT: {
+    replacementCases: {
+      every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
+    },
+  },
+};
+
+/**
+ * A joining dropped after joining with no replacement case (or only one cancelled because the drop day was corrected out
+ * of the period, `DROP_DAY_OUTSIDE_NOTE`): no case could open (after the period, no approved replacement days, or no
+ * deadline days), so no replacement is owed and nothing held its incentives; they stay payable. Only an open case
+ * holds (`holdDroppedIncentives`).
+ */
+export const DROPPED_OUTSIDE_PERIOD_JOINING: Prisma.JoiningWhereInput = {
+  droppedOn: { not: null },
+  submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] },
+  // No case, or only ones cancelled because the drop day was corrected out of the period (the payout audit).
+  replacementCases: {
+    every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
+  },
 };
 
 /**
  * A joining whose incentive still counts (T-1748): one that is Joined, a dropped one whose seat a replacement
- * filled (FULFILLED case), whose held incentive was restored under its original terms, or a dropped one inside the
+ * filled (FULFILLED case), whose held incentive was restored under its original terms, a dropped one inside the
  * replacement period whose client's drop payout rule pays (`DROPPED_PAYABLE_JOINING`, T-2367a; its case open or
- * cancelled, T-2367aaa), so the cut or full incentive the rule keeps can be approved and paid.
+ * cancelled, T-2367aaa), so the cut or full incentive the rule keeps can be approved and paid, or one dropped outside the
+ * period (`DROPPED_OUTSIDE_PERIOD_JOINING`).
  */
 export const COUNTED_JOINING: Prisma.JoiningWhereInput = {
   OR: [
     JOINED_JOINING,
     { replacementCases: { some: { status: 'FULFILLED' } } },
     DROPPED_PAYABLE_JOINING,
+    DROPPED_OUTSIDE_PERIOD_JOINING,
   ],
 };

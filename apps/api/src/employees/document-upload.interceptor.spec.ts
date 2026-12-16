@@ -49,8 +49,12 @@ describe('DocumentUploadInterceptor', () => {
     expect(DOCUMENT_TOO_LARGE).toBe('The document must be 2 MB or smaller.');
   });
 
-  it.each(['Too many files', 'Unexpected field', 'Too many fields'])(
-    'turns a multer 400 (%s) into the one-file sentence and drops the original text',
+  it.each([
+    'Too many files',
+    'Unexpected file field',
+    'Unexpected file field - other',
+  ])(
+    'turns the multer 400 (%s) into the one-file sentence and drops the original text',
     async (message) => {
       vi.spyOn(Base, 'intercept').mockRejectedValue(
         new BadRequestException(message),
@@ -61,6 +65,16 @@ describe('DocumentUploadInterceptor', () => {
       expect(error.message).not.toContain(message);
     },
   );
+
+  it.each([
+    'Too many fields',
+    'Too many parts',
+    'Multipart: Malformed part header',
+  ])('keeps the other 400 "%s" as it is', async (message) => {
+    const original = new BadRequestException(message);
+    vi.spyOn(Base, 'intercept').mockRejectedValue(original);
+    await expect(interceptor.intercept(context, next)).rejects.toBe(original);
+  });
 
   it('rethrows any other error as the very same instance', async () => {
     const plain = new Error('disk gone');

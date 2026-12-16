@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  VENDOR_EARNINGS_BUCKETS,
+  VENDOR_EARNINGS_BUCKET_LABEL,
   canApproveVendorPayouts,
   canHoldVendorPayouts,
   canWriteVendorPayouts,
@@ -96,5 +98,12 @@ describe("payout approval", () => {
     expect(canApproveVendorPayouts("ACCOUNTS")).toBe(false);
     expect(canHoldVendorPayouts("ACCOUNTS")).toBe(true);
     expect(canHoldVendorPayouts("TL")).toBe(false);
+  });
+});
+
+describe("VENDOR_EARNINGS_BUCKETS (T-2412)", () => {
+  it("lists the five earnings figures, each with a label", () => {
+    expect([...VENDOR_EARNINGS_BUCKETS]).toEqual(["EXPECTED", "DUE", "OVERDUE", "HELD", "RECEIVED"]);
+    expect(VENDOR_EARNINGS_BUCKETS.map((b) => VENDOR_EARNINGS_BUCKET_LABEL[b])).toEqual(["Expected", "Due", "Overdue", "Held", "Received"]);
   });
 });

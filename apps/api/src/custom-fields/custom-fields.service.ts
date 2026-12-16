@@ -157,8 +157,8 @@ export class CustomFieldsService {
     );
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        // Lock the table against a parallel add: the count and the insert are one unit.
-        await tx.$executeRaw`LOCK TABLE "custom_fields" IN SHARE ROW EXCLUSIVE MODE`;
+        // One writer per agency: the cap, the label check and the write are one unit.
+        await this.lockAgencyFields(tx, caller.agencyId);
         await this.assertRoom(tx, caller.agencyId, dto.entity);
         await this.assertLabelFree(tx, caller.agencyId, dto.entity, dto.label);
         const created = await tx.customField.create({
@@ -198,6 +198,7 @@ export class CustomFieldsService {
   ): Promise<CustomFieldResponse> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        await this.lockAgencyFields(tx, caller.agencyId);
         const current = await tx.customField.findFirst({
           where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
@@ -277,7 +278,7 @@ export class CustomFieldsService {
   async restore(caller: Caller, id: string): Promise<CustomFieldResponse> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`LOCK TABLE "custom_fields" IN SHARE ROW EXCLUSIVE MODE`;
+        await this.lockAgencyFields(tx, caller.agencyId);
         const current = await tx.customField.findFirst({
           where: {
             id,
@@ -335,6 +336,7 @@ export class CustomFieldsService {
     ids: string[],
   ): Promise<CustomFieldPage> {
     const rows = await this.prisma.$transaction(async (tx) => {
+      await this.lockAgencyFields(tx, caller.agencyId);
       const live = await tx.customField.findMany({
         where: { agencyId: caller.agencyId, entity, archivedAt: null },
         select: { id: true, entity: true, sortOrder: true },
@@ -452,6 +454,14 @@ export class CustomFieldsService {
       _max: { sortOrder: true },
     });
     return (_max.sortOrder ?? -1) + 1;
+  }
+
+  /** Per-agency transaction lock: serialises label, cap and order writes of one agency without blocking others. */
+  private async lockAgencyFields(
+    tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+    agencyId: string,
+  ): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`custom_fields:${agencyId}`}))`;
   }
 
   /** The partial unique index is case-sensitive; this also refuses a name that differs only in case. */

@@ -453,101 +453,13 @@ describe('VendorIdentityService.read duplicates', () => {
   });
 });
 
-describe('VendorIdentityService backfill of blind indexes (through read)', () => {
-  const unindexed = (n: number) =>
-    Array.from({ length: n }, (_, i) => {
-      const vendorId = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-      return {
-        id: `row-${String(i).padStart(4, '0')}`,
-        vendorId,
-        panCipher: cipher('panCipher', PAN, vendorId),
-        panBlind: null,
-        companyPanCipher: null,
-        companyPanBlind: null,
-        bankAccountCipher: null,
-        bankAccountBlind: null,
-      };
-    });
-
-  it('looks only at the caller’s agency and rows with a cipher and no blind index', async () => {
+describe('VendorIdentityService read never backfills blind indexes', () => {
+  it('does no agency-wide scan and no write while reading, even for an unindexed row', async () => {
     const { service, db } = build({
       identity: { ...emptyRow(), panCipher: cipher('panCipher', PAN) },
     });
     await service.read(as('BOSS'), VENDOR);
-    expect(db.vendorIdentity.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          vendor: { agencyId: AGENCY },
-          OR: [
-            { panCipher: { not: null }, panBlind: null },
-            { companyPanCipher: { not: null }, companyPanBlind: null },
-            { bankAccountCipher: { not: null }, bankAccountBlind: null },
-          ],
-        },
-        orderBy: { id: 'asc' },
-        take: 100,
-      }),
-    );
-  });
-
-  it('writes the missing index guarded on the cipher it read', async () => {
-    const { service, db } = build({
-      identity: { ...emptyRow(), panCipher: cipher('panCipher', PAN) },
-    });
-    const [row] = unindexed(1);
-    db.vendorIdentity.findMany.mockResolvedValueOnce([row]);
-    await service.read(as('BOSS'), VENDOR);
-    expect(db.vendorIdentity.updateMany).toHaveBeenCalledTimes(1);
-    expect(db.vendorIdentity.updateMany).toHaveBeenCalledWith({
-      where: { id: row?.id, panBlind: null, panCipher: row?.panCipher },
-      data: { panBlind: blind('PAN', PAN) },
-    });
-  });
-
-  it('skips an unreadable value with a log, keeps going and writes nothing for it', async () => {
-    const error = vi
-      .spyOn(Logger.prototype, 'error')
-      .mockImplementation(() => {});
-    const { service, db } = build({
-      identity: { ...emptyRow(), panCipher: cipher('panCipher', PAN) },
-    });
-    const [good, bad] = unindexed(2);
-    db.vendorIdentity.findMany.mockResolvedValueOnce([
-      { ...bad, panCipher: 'garbage' },
-      good,
-    ]);
-    await service.read(as('BOSS'), VENDOR);
-    expect(db.vendorIdentity.updateMany).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledTimes(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain(bad?.vendorId);
-    expect(String(error.mock.calls[0]?.[0])).not.toContain(PAN);
-    error.mockRestore();
-  });
-
-  it('pages: a full page continues from the last id, a short page stops', async () => {
-    const { service, db } = build({
-      identity: { ...emptyRow(), panCipher: cipher('panCipher', PAN) },
-    });
-    const page = unindexed(100);
-    db.vendorIdentity.findMany
-      .mockResolvedValueOnce(page)
-      .mockResolvedValueOnce(unindexed(1));
-    await service.read(as('BOSS'), VENDOR);
-    expect(db.vendorIdentity.findMany).toHaveBeenCalledTimes(2);
-    expect(db.vendorIdentity.findMany.mock.calls[1]?.[0]).toMatchObject({
-      where: { id: { gt: 'row-0099' } },
-    });
-  });
-
-  it('leaves a row that already has its blind index alone', async () => {
-    const { service, db } = build({
-      identity: { ...emptyRow(), panCipher: cipher('panCipher', PAN) },
-    });
-    const [row] = unindexed(1);
-    db.vendorIdentity.findMany.mockResolvedValueOnce([
-      { ...row, panBlind: blind('PAN', PAN) },
-    ]);
-    await service.read(as('BOSS'), VENDOR);
+    expect(db.vendorIdentity.findMany).not.toHaveBeenCalled();
     expect(db.vendorIdentity.updateMany).not.toHaveBeenCalled();
   });
 });
@@ -1100,28 +1012,6 @@ describe('VendorIdentityService.filled', () => {
       where: { vendorId: VENDOR },
       select: expect.any(Object) as unknown,
     });
-  });
-});
-
-describe('VendorIdentityService backfill failure', () => {
-  it('rethrows an error that is not a decrypt failure', async () => {
-    const { service, db } = build({
-      identity: { ...emptyRow(), panCipher: cipher('panCipher', PAN) },
-    });
-    db.vendorIdentity.findMany.mockResolvedValueOnce([
-      {
-        id: 'row-0',
-        vendorId: VENDOR,
-        panCipher: cipher('panCipher', PAN),
-        panBlind: null,
-        companyPanCipher: null,
-        companyPanBlind: null,
-        bankAccountCipher: null,
-        bankAccountBlind: null,
-      },
-    ]);
-    db.vendorIdentity.updateMany.mockRejectedValueOnce(new Error('db down'));
-    await expect(service.read(as('BOSS'), VENDOR)).rejects.toThrow('db down');
   });
 });
 

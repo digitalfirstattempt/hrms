@@ -244,3 +244,43 @@ describe('RequirementsController.clientOptionsOf', () => {
     },
   );
 });
+
+/** `GET /requirements/:id/payout-term-changes`: the payout term history, scoped in the service. */
+describe('RequirementsController.payoutTermChanges', () => {
+  const changes = vi.fn().mockResolvedValue({ items: [] });
+  const unused = undefined as never;
+  const controller = new RequirementsController(
+    unused,
+    unused,
+    unused,
+    { changes } as never,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+    unused,
+  );
+  const method = Object.getOwnPropertyDescriptor(
+    RequirementsController.prototype,
+    'payoutTermChanges',
+  )?.value as object;
+
+  it('passes the session user, the id and the page to the service', async () => {
+    const query = { page: 2, pageSize: 10 };
+    await controller.payoutTermChanges(user, id(20), query as never);
+    expect(changes).toHaveBeenCalledExactlyOnceWith(user, id(20), query);
+  });
+
+  it('is a GET of :id/payout-term-changes guarded by requirements view', () => {
+    expect(Reflect.getMetadata('path', method)).toBe(':id/payout-term-changes');
+    expect(Reflect.getMetadata('method', method)).toBe(RequestMethod.GET);
+    expect(Reflect.getMetadata(PERMISSION_KEY, method)).toEqual({
+      module: 'requirements',
+      action: 'view',
+      also: [],
+    });
+  });
+});

@@ -9,6 +9,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
@@ -159,6 +160,8 @@ export function candidateFromLead(lead: {
  */
 @Injectable()
 export class LeadsService {
+  private readonly logger = new Logger(LeadsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly candidates: CandidatesService,
@@ -294,11 +297,7 @@ export class LeadsService {
       return { lead: await this.readLead(tx, id), candidateId };
     });
     // After the commit (T-989): a failed queue never undoes the conversion.
-    await this.webhooks.emit(
-      'candidate.created',
-      { candidateId },
-      caller.agencyId,
-    );
+    await this.announceCandidate(candidateId, caller.agencyId);
     return lead;
   }
 
@@ -338,13 +337,23 @@ export class LeadsService {
     });
     // Only a lead this call converted announces a new candidate, and only after the commit (T-989).
     if (converted) {
-      await this.webhooks.emit(
-        'candidate.created',
-        { candidateId: converted },
-        caller.agencyId,
-      );
+      await this.announceCandidate(converted, caller.agencyId);
     }
     return result;
+  }
+
+  /** Queues `candidate.created` after a commit; a failure is logged (error name only) and never fails the request. */
+  private async announceCandidate(
+    candidateId: string,
+    agencyId: string,
+  ): Promise<void> {
+    try {
+      await this.webhooks.emit('candidate.created', { candidateId }, agencyId);
+    } catch (error) {
+      this.logger.error(
+        `candidate.created webhook not queued: ${error instanceof Error ? error.name : 'unknown error'}`,
+      );
+    }
   }
 
   /**

@@ -1,7 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import {
   BadGatewayException,
-  GatewayTimeoutException,
   Inject,
   Injectable,
   Logger,
@@ -12,8 +11,8 @@ import { LimitsService } from '../limits/limits.service.js';
 import { ASSISTANT_MODEL, type AssistantModel } from './assistant-model.js';
 import { AssistantThrottle } from './assistant-throttle.js';
 import { NOT_SET_UP } from './assistant.service.js';
+import { callModel } from './model-call.js';
 
-const PROVIDER_FAILED = 'The AI service did not answer. Try again in a moment.';
 const TOOK_TOO_LONG = 'The AI service took too long. Try again in a moment.';
 
 /** One plain-text completion: no lookups, no tools. */
@@ -95,23 +94,17 @@ export class PlainWriter {
     { system, prompt, refused, empty }: PlainRequest,
     signal: AbortSignal,
   ): Promise<string> {
-    let reply: Anthropic.Message;
-    try {
-      signal.throwIfAborted();
-      reply = await this.model.create({
-        system,
-        messages: [{ role: 'user', content: prompt }],
-        signal,
-      });
-    } catch (error) {
-      // The deadline passed or the browser went away: not the provider's fault, nothing to log.
-      if (signal.aborted) throw new GatewayTimeoutException(TOOK_TOO_LONG);
-      // The status only: the message can echo the request.
-      this.logger.error(
-        `The model request failed (${error instanceof Anthropic.APIError ? (error.status ?? 'no status') : 'not an API error'}).`,
-      );
-      throw new BadGatewayException(PROVIDER_FAILED);
-    }
+    const reply = await callModel(
+      () =>
+        this.model.create({
+          system,
+          messages: [{ role: 'user', content: prompt }],
+          signal,
+        }),
+      signal,
+      this.logger,
+      TOOK_TOO_LONG,
+    );
     if (reply.stop_reason === 'refusal') throw new BadGatewayException(refused);
     const text = reply.content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')

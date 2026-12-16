@@ -95,3 +95,33 @@ export function shapePayouts(
       : null,
   };
 }
+
+/** The incentive statuses a joining's recruiter amount sums (T-2464): owed or paid, never rejected, cancelled or lapsed. */
+export const LIVE_INCENTIVE_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
+
+/**
+ * One joining's money on the list (T-2464, D-22464a), for `canSeeAllJoiningPayouts` only (the service reads nothing for
+ * any other role). The vendor amount is the latest live payout's amount plus its adjustment, as `shapePayouts` shows it;
+ * a fee that cannot be priced stays null, never 0. The payment terms are `creditDaysFor`'s rule without the agency
+ * default: the JD's terms (the Joined snapshot, else the live approved JD), else the client's credit days.
+ */
+export function shapeJoiningAmounts(pieces: {
+  clientFeePaise: number | null;
+  paymentTermsDays: number | null;
+  clientCreditDays: number | null;
+  vendorPayout: { amountPaise: number; adjustmentPaise: number } | null;
+  incentivePaise: number;
+}): {
+  clientFeePaise: number | null;
+  vendorPayoutPaise: number | null;
+  incentivePaise: number;
+  paymentTermsDays: number | null;
+} {
+  const p = pieces.vendorPayout;
+  return {
+    clientFeePaise: pieces.clientFeePaise,
+    vendorPayoutPaise: p ? p.amountPaise + p.adjustmentPaise : null,
+    incentivePaise: pieces.incentivePaise,
+    paymentTermsDays: pieces.paymentTermsDays ?? pieces.clientCreditDays,
+  };
+}

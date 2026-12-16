@@ -124,8 +124,8 @@ describe("canAccess", () => {
 describe("navForRole", () => {
   const CLIENTS_ALL = "clients[clients clients/prospects clients/onboarding clients/renewals]";
   const CLIENTS_READ = "clients[clients clients/prospects clients/renewals]";
-  const LINEUPS = "interviews[interviews interviews?when=LINEUP candidates/selected joinings]";
-  const LINEUPS_RECRUITER = "interviews[interviews interviews?when=LINEUP candidates/selected]";
+  const LINEUPS = "interviews[interviews interviews?when=LINEUP lineups candidates/selected joinings]";
+  const LINEUPS_RECRUITER = "interviews[interviews interviews?when=LINEUP lineups candidates/selected]";
   const SOURCING = "leads[leads leads/channels leads/data-log]";
   const VENDORS_ALL = "vendors[vendors vendors/onboarding vendors/registration-links vendors/performance vendors/statement vendors/tickets vendors/broadcasts]";
   const VENDORS_ACCOUNTS = "vendors[vendors vendors/performance vendors/statement vendors/tickets]";
@@ -136,12 +136,13 @@ describe("navForRole", () => {
   const PERFORMANCE_OWNER = "performance[performance incentives]";
   const PAYROLL = "payroll[payroll cost-sheet cost-sheet/profitability cost-sheet/funding]";
   const COST_SHEET = "cost-sheet[cost-sheet cost-sheet/profitability cost-sheet/funding]";
+  const REQUIREMENTS = "requirements[requirements requirements/client-tracker]";
   const INBOX = ["candidates", "candidates/applications", "candidates/partner-applications"];
 
   // Who opens which entry and child. A change here must be a deliberate access change (nav.ts and the API together).
   const expected: Record<Role, string[]> = {
     BOSS: [
-      "dashboard", CLIENTS_ALL, "requirements",
+      "dashboard", CLIENTS_ALL, REQUIREMENTS,
       ...INBOX, LINEUPS, SOURCING, VENDORS_ALL,
       "employees", ATTENDANCE, "tasks", PERFORMANCE_OWNER,
       INVOICES_ALL, "payments", "expenses", PAYROLL,
@@ -149,20 +150,20 @@ describe("navForRole", () => {
       "platform-dashboard", "agency-registrations", "platform-billing", "platform-usage", "platform-admins", "platform-notifications", "platform-vendor-agreement",
     ],
     MANAGER: [
-      "dashboard", CLIENTS_ALL, "requirements",
+      "dashboard", CLIENTS_ALL, REQUIREMENTS,
       ...INBOX, LINEUPS, SOURCING, VENDORS_ALL,
       "employees", ATTENDANCE, "tasks", PERFORMANCE,
       INVOICES_MANAGER, "payments", "expenses", COST_SHEET,
       "announcements", "policies", "feedback", "chat", "my-payslips", "support", "reports", "sla", "ai",
     ],
     TL: [
-      "dashboard", CLIENTS_READ, "requirements",
+      "dashboard", CLIENTS_READ, REQUIREMENTS,
       ...INBOX, LINEUPS, SOURCING,
       "employees", "attendance", "tasks", PERFORMANCE,
       "announcements", "policies", "feedback", "chat", "my-payslips", "reports", "sla", "ai",
     ],
     RECRUITER: [
-      "dashboard", "clients/prospects", "requirements",
+      "dashboard", "clients/prospects", REQUIREMENTS,
       "follow-ups", ...INBOX, LINEUPS_RECRUITER, "mapped-vendors",
       "employees", "attendance", "tasks", PERFORMANCE,
       "announcements", "policies", "feedback", "chat", "my-payslips", "sla",
@@ -278,10 +279,22 @@ describe("navForRole", () => {
 
   it("promotes Client leads to its own Business entry for a Recruiter, who cannot open Clients", () => {
     const business = navForRole("RECRUITER").sections.find((s) => s.title === "Business");
-    expect(business?.items.map((i) => [i.slug, i.title, i.children])).toEqual([
+    expect(business?.items.map((i) => [i.slug, i.title, i.children?.map((c) => c.slug)])).toEqual([
       ["clients/prospects", "Client leads", undefined],
-      ["requirements", "My requirements", undefined],
+      ["requirements", "My requirements", ["requirements", "requirements/client-tracker"]],
     ]);
+  });
+
+  it("offers the Client tracker under Requirements to the recruiting roles only (T-2465)", () => {
+    const tracker = findNavItem("requirements/client-tracker");
+    expect(tracker?.title).toBe("Client tracker");
+    for (const role of ROLES) {
+      expect(tracker && canAccess(role, tracker)).toBe(role !== "ACCOUNTS");
+      const reqs = itemsFor(role).find((i) => i.slug === "requirements");
+      expect(reqs?.children?.map((c) => c.slug) ?? []).toEqual(
+        role === "ACCOUNTS" ? [] : ["requirements", "requirements/client-tracker"],
+      );
+    }
   });
 
   it("never offers Broadcasts to Accounts, whose page refuses them", () => {
@@ -485,7 +498,9 @@ describe("findNavItem", () => {
     expect(findNavItem("invoices/drafts")?.title).toBe("Drafts");
     expect(findNavItem("invoices/staffing/bulk")?.title).toBe("All clients");
     expect(findNavItem("joinings")?.title).toBe("Joinings");
-    expect(findNavItem("interviews?when=LINEUP")?.title).toBe("Line-up sheet");
+    expect(findNavItem("interviews?when=LINEUP")?.title).toBe("Day sheet");
+    expect(findNavItem("lineups")?.title).toBe("Lineups");
+    expect(findNavItem("lineups")?.roles).toEqual(["BOSS", "MANAGER", "TL", "RECRUITER"]);
   });
 
   it("returns the module, not its first child, for a slug they share", () => {
@@ -635,15 +650,17 @@ describe("navTrail", () => {
 
   it("matches a query child only when its query is present", () => {
     expect(titles("/interviews")).toEqual(["Lineups", "Interviews"]);
-    expect(titles("/interviews", "when=LINEUP")).toEqual(["Lineups", "Line-up sheet"]);
-    expect(titles("/interviews", "when=LINEUP&from=2026-11-01")).toEqual(["Lineups", "Line-up sheet"]);
+    expect(titles("/interviews", "when=LINEUP")).toEqual(["Lineups", "Day sheet"]);
+    expect(titles("/interviews", "when=LINEUP&from=2026-11-01")).toEqual(["Lineups", "Day sheet"]);
     expect(titles("/interviews", "when=WEEK")).toEqual(["Lineups", "Interviews"]);
+    expect(titles("/lineups")).toEqual(["Lineups", "Lineups"]);
   });
 
   it("matches a detail page below an entry and keeps sibling slugs apart", () => {
     expect(titles("/candidates/applications")).toEqual(["Applications"]);
     expect(titles("/candidates/pipeline")).toEqual(["Candidates"]);
-    expect(titles("/requirements/abc")).toEqual(["Requirements"]);
+    expect(titles("/requirements/abc")).toEqual(["Requirements", "All requirements"]);
+    expect(titles("/requirements/client-tracker")).toEqual(["Requirements", "Client tracker"]);
     expect(titles("/dashboard")).toEqual(["Dashboard"]);
   });
 
@@ -716,6 +733,6 @@ describe("navTabs", () => {
 describe("navHref", () => {
   it("links to the slug, keeping a child's query", () => {
     expect(navHref({ slug: "invoices/drafts", title: "Drafts", icon: "FileText", purpose: "Test." })).toBe("/invoices/drafts");
-    expect(navHref({ slug: "interviews?when=LINEUP", title: "Line-up sheet", icon: "CalendarDays", purpose: "Test." })).toBe("/interviews?when=LINEUP");
+    expect(navHref({ slug: "interviews?when=LINEUP", title: "Day sheet", icon: "CalendarDays", purpose: "Test." })).toBe("/interviews?when=LINEUP");
   });
 });

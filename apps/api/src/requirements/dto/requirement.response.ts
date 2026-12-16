@@ -80,6 +80,29 @@ export class RequirementFeeClientSummary extends RequirementClientSummary {
   /** The client's recurring-fee basis; null = annual CTC. Fee roles only. */
   @ApiPropertyOptional({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
   feeCtcBasis?: ClientFeeCtcBasis | null;
+
+  /** Days after the invoice date the client's invoices fall due; null = the agency default (T-2466). Every role that reads the requirement sees it, as the fallback of its payment days (T-2477, D-22475). */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  creditDays?: number | null;
+}
+
+/** Candidates of one requirement by outcome (T-2466, D-22466), counted in the caller's submission scope. */
+export class RequirementPositionCounts {
+  /** Every live submission on the requirement. */
+  @ApiProperty()
+  aligned: number;
+
+  /** Live submissions now at Selected. */
+  @ApiProperty()
+  selected: number;
+
+  /** Live submissions now at Dropped. */
+  @ApiProperty()
+  rejected: number;
+
+  /** Live submissions now at Joined. */
+  @ApiProperty()
+  joined: number;
 }
 
 /** A staff member on an assignment: the assignee or who assigned them. */
@@ -160,6 +183,13 @@ export class RequirementResponse {
   @ApiProperty()
   joinedCount: number;
 
+  /**
+   * Aligned, selected, rejected and joined candidates (T-2466, D-22466), in the caller's submission scope. Only the list
+   * and `GET /requirements/:id` carry it; the body of a write leaves it out.
+   */
+  @ApiPropertyOptional({ type: RequirementPositionCounts })
+  counts?: RequirementPositionCounts;
+
   @ApiProperty({ type: String, nullable: true })
   location: string | null;
 
@@ -218,7 +248,7 @@ export class RequirementResponse {
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   feePercentBp?: number | null;
 
-  /** Days a replacement is promised for; also the deadline of a new replacement case (T-1746). Fee roles and Team Leads only; absent for others. */
+  /** Days a replacement is promised for; also the deadline of a new replacement case (T-1746). Every role that reads the requirement sees it (T-2477, D-22475); only fee roles set it. */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   replacementDays?: number | null;
 
@@ -230,7 +260,7 @@ export class RequirementResponse {
   @ApiPropertyOptional({ type: [FeeSlabBody], nullable: true })
   feeSlabs?: FeeSlabBody[] | null;
 
-  /** Days after the invoice date the JD's invoice is due; null = the client's credit days. Fee roles only. */
+  /** Days after the invoice date the JD's invoice is due; null = the client's credit days. Every role that reads the requirement sees it (T-2477, D-22475); only fee roles set it, and the fee stays with fee roles. */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   paymentTermsDays?: number | null;
 

@@ -72,6 +72,44 @@ export function slabAmountPaise(
   return total <= MAX_INCENTIVE_PAISE ? total : null;
 }
 
+/** A live row of a slab month (a slab rule's person and month, or a closure-slab term's joining) as a top-up reads it. */
+export type HeldSlabRow = {
+  status: string;
+  amountPaise: number;
+  amountBeforeDropPaise: number | null;
+  heldAt: Date | null;
+  topUpSeq: number;
+};
+
+/** What a slab top-up writes: the missing amount on the next free `topUpSeq` key. */
+export type SlabTopUp = { amountPaise: number; topUpSeq: number };
+
+/**
+ * The top-up a slab month owes once its count has grown (D-22464, like the vendor `settleSlabMonth`): `targetPaise`
+ * (what the month, or one joining of a closure-slab term, pays at the tier the full count now reaches) less what the live
+ * rows (pending, approved, paid) already pay, on the key one past the last row's, so two sweeps at once raise it once.
+ * `null` when nothing is held (the caller raises the first row), when the rows pay as much or more (the rate only goes
+ * up: a leaver never lowers a month), when a row was rejected or cancelled by hand (that month is decided), and when a
+ * row is held or cut by a drop (the drop rule owns it). Lapsed rows count nowhere.
+ */
+export function slabTopUp(
+  targetPaise: number,
+  rows: readonly HeldSlabRow[],
+): SlabTopUp | null {
+  const live = rows.filter((r) => r.status !== 'LAPSED');
+  if (live.length === 0) return null;
+  let paid = 0;
+  let lastSeq = 0;
+  for (const row of live) {
+    if (row.status === 'REJECTED' || row.status === 'CANCELLED') return null;
+    if (row.heldAt !== null || row.amountBeforeDropPaise !== null) return null;
+    paid += row.amountPaise;
+    if (row.topUpSeq > lastSeq) lastSeq = row.topUpSeq;
+  }
+  const amountPaise = targetPaise - paid;
+  return amountPaise >= 1 ? { amountPaise, topUpSeq: lastSeq + 1 } : null;
+}
+
 /** The day an incentive falls due: the joining date plus the client's billing days (none = the joining date). */
 export function incentiveDueOn(
   joiningDay: string,
@@ -133,4 +171,82 @@ export function receiptsReleaseSchedule(
     amountBefore = amount;
     return share;
   });
+}
+
+/** A live receipts row a person already holds on a joining: its receipt day key and what it pays. */
+export type HeldReceiptRow = {
+  /** `YYYY-MM-DD`, the row's `receiptOn` (its unique day key). */
+  receiptOn: string;
+  amountPaise: number;
+  feePaise: number;
+};
+
+/** One receipts row to raise: `receiptOn` is its unique day key, `dueOn` the receipt day it releases plus 7. */
+export type ReceiptRaise = {
+  receiptOn: string;
+  dueOn: string;
+  feePaise: number;
+  amountPaise: number;
+};
+
+/**
+ * The receipts rows still to raise for one joining and person (T-2333, D-22333), so the rows always add up to what the
+ * money received pays (`receiptsReleaseSchedule`), exactly once and never more. What is owed is the schedule's total
+ * less every live row held (by amount, not by day). A receipt day with no row raises its own part (capped at what is
+ * still owed). A day that already holds a row but has grown since (a second receipt the same India day) cannot get a
+ * second row on that day (unique `receiptOn`) and its raised row may be approved or paid, so the rest owed is raised as
+ * one row keyed on the first free day after the newest held receipt day, due that receipt day plus 7. A part whose own
+ * fee or amount is below one paisa is passed through for the caller's `noFee` count.
+ */
+export function unraisedReceiptShares(
+  parts: readonly ReceiptShare[],
+  held: readonly HeldReceiptRow[],
+): ReceiptRaise[] {
+  const taken = new Set(held.map((r) => r.receiptOn));
+  const days = new Set(parts.map((p) => p.receivedOn));
+  let owed =
+    parts.reduce((sum, p) => sum + p.amountPaise, 0) -
+    held.reduce((sum, r) => sum + r.amountPaise, 0);
+  let feeOwed =
+    parts.reduce((sum, p) => sum + p.feePaise, 0) -
+    held.reduce((sum, r) => sum + r.feePaise, 0);
+  const out: ReceiptRaise[] = [];
+  let lastTaken: ReceiptShare | undefined;
+  for (const part of parts) {
+    if (taken.has(part.receivedOn)) {
+      lastTaken = part;
+      continue;
+    }
+    if (part.feePaise < 1 || part.amountPaise < 1) {
+      out.push({
+        receiptOn: part.receivedOn,
+        dueOn: part.dueOn,
+        feePaise: part.feePaise,
+        amountPaise: part.amountPaise,
+      });
+      continue;
+    }
+    const amountPaise = Math.min(part.amountPaise, owed);
+    if (amountPaise < 1) continue;
+    const feePaise = Math.max(0, Math.min(part.feePaise, feeOwed));
+    out.push({
+      receiptOn: part.receivedOn,
+      dueOn: part.dueOn,
+      feePaise,
+      amountPaise,
+    });
+    owed -= amountPaise;
+    feeOwed -= feePaise;
+  }
+  if (owed >= 1 && lastTaken) {
+    let key = addDays(lastTaken.receivedOn, 1);
+    while (taken.has(key) || days.has(key)) key = addDays(key, 1);
+    out.push({
+      receiptOn: key,
+      dueOn: lastTaken.dueOn,
+      feePaise: Math.max(0, feeOwed),
+      amountPaise: owed,
+    });
+  }
+  return out;
 }

@@ -1,3 +1,4 @@
+import type { Prisma } from '../generated/prisma/client.js';
 import {
   createVendorNotifications,
   type VendorNotificationDb,
@@ -121,5 +122,108 @@ export async function notifyVendorJoined(
         };
   return createVendorNotifications(db, [
     { vendorId: joined.vendorId, kind: VENDOR_JOINED_KIND, ...notice },
+  ]);
+}
+
+/**
+ * A change to a vendor payout the vendor must hear of (the payout audit): its amount went up by a closure-slab top-up
+ * (`SLAB_TIER`) or moved with its joining into another month (`SLAB_MONTH`), it was repriced on a new invoice line
+ * (`REPRICED`; the vendor hears only its own amount, never the fee), the drop hold started (`HELD`) or ended
+ * (`RELEASED`), or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
+ * the correction of the joined notice's amount), or its joining moved into a month below the slab's first tier
+ * (`CANCELLED_SLAB`). `eventId` is the payout event the change wrote: one notice per event.
+ */
+export type VendorPayoutChange =
+  | {
+      kind: 'SLAB_TIER' | 'SLAB_MONTH' | 'REPRICED';
+      eventId: string;
+      fromPaise: number;
+      toPaise: number;
+    }
+  | {
+      kind: 'HELD' | 'RELEASED' | 'CANCELLED_REPLACEMENT' | 'CANCELLED_SLAB';
+      eventId: string;
+    };
+
+/** One notice per payout event: a change written twice (a retried top-up, a hold after a release) tells again only on a new event. */
+export function vendorPayoutChangeKey(change: VendorPayoutChange): string {
+  return `vendor-payout-${change.kind.toLowerCase().replace(/_/g, '-')}:${change.eventId}`;
+}
+
+/** What a payout change notice says: the vendor's own candidate, job (when shared) and amounts; never a client, fee, staff or note. */
+export function vendorPayoutChangeMessage(
+  facts: { candidateName: string; jobTitle: string | null },
+  change: VendorPayoutChange,
+): string {
+  const job = facts.jobTitle === null ? '' : ` (${facts.jobTitle})`;
+  const payout = `The payout for ${facts.candidateName}${job}`;
+  switch (change.kind) {
+    case 'SLAB_TIER':
+      return `${payout} went up from ${formatRupees(change.fromPaise)} to ${formatRupees(change.toPaise)}: this month's joinings on the job reached a higher slab tier.`;
+    case 'SLAB_MONTH':
+      return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): the joining date moved to another month, so it is paid at that month's slab tier.`;
+    case 'REPRICED':
+      return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}).`;
+    case 'HELD':
+      return `${payout} is on hold: the candidate left within the replacement period. It is released once a replacement joins or the agency settles it.`;
+    case 'RELEASED':
+      return `The hold on the payout for ${facts.candidateName}${job} is lifted.`;
+    case 'CANCELLED_SLAB':
+      return `${payout} is cancelled: the joining date moved to a month whose joinings on the job do not reach the first slab tier, so no payout is owed.`;
+    case 'CANCELLED_REPLACEMENT':
+      return `${facts.candidateName}${job} replaces an earlier candidate whose payout stands, so this joining has no payout of its own. The payout amount we sent when ${facts.candidateName} joined no longer applies.`;
+  }
+}
+
+export type VendorPayoutChangeDb = VendorJoinedDb &
+  Pick<Prisma.TransactionClient, 'vendorPayout'>;
+
+/**
+ * Tells the vendor of a change to one of its payouts (`VendorPayoutChange`), in the transaction that made the change,
+ * through `createVendorNotifications` under the joined-and-payout kind (`VENDOR_JOINED_KIND`), keyed on the change's
+ * event (`vendorPayoutChangeKey`). The job's title only when the job is shared with the vendor (D-22200). Returns notices
+ * written (0 for a payout that is gone).
+ */
+export async function notifyVendorPayoutChange(
+  db: VendorPayoutChangeDb,
+  payoutId: string,
+  change: VendorPayoutChange,
+): Promise<number> {
+  const payout = await db.vendorPayout.findUnique({
+    where: { id: payoutId },
+    select: {
+      vendorId: true,
+      joining: {
+        select: {
+          submission: {
+            select: {
+              candidate: { select: { name: true } },
+              requirement: {
+                select: { id: true, title: true, publishedToVendors: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!payout) return 0;
+  const { candidate, requirement } = payout.joining.submission;
+  const shared = await vendorSharedJobs(db, [
+    { candidate: { vendorId: payout.vendorId }, requirement },
+  ]);
+  const jobTitle = shared.has(`${payout.vendorId}:${requirement.id}`)
+    ? requirement.title
+    : null;
+  return createVendorNotifications(db, [
+    {
+      vendorId: payout.vendorId,
+      kind: VENDOR_JOINED_KIND,
+      documentKey: vendorPayoutChangeKey(change),
+      message: vendorPayoutChangeMessage(
+        { candidateName: candidate.name, jobTitle },
+        change,
+      ),
+    },
   ]);
 }

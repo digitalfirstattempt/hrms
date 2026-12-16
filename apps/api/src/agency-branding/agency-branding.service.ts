@@ -180,6 +180,17 @@ export class AgencyBrandingService {
           },
           select: { id: true },
         });
+        // The agency's own Owner leaves a trail row too, as app settings do (D-812).
+        await tx.appSettingChange.create({
+          data: {
+            agencyId: caller.agencyId,
+            settingKey: 'branding.logo',
+            fromValue: { logo: Boolean(locked?.logoKey) },
+            toValue: { logo: true },
+            changedById: caller.id,
+          },
+          select: { id: true },
+        });
         return locked?.logoKey ?? null;
       });
     } catch (error) {
@@ -375,11 +386,30 @@ export class AgencyBrandingService {
       body: dto.body,
       updatedById: caller.id,
     };
-    const row = await this.prisma.agencyNotificationTemplate.upsert({
-      where: { agencyId_key: { agencyId: caller.agencyId, key } },
-      create: { agencyId: caller.agencyId, key, ...values },
-      update: values,
-      select: { key: true, subject: true, body: true, updatedAt: true },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.agencyNotificationTemplate.findUnique({
+        where: { agencyId_key: { agencyId: caller.agencyId, key } },
+        select: { subject: true, body: true },
+      });
+      const saved = await tx.agencyNotificationTemplate.upsert({
+        where: { agencyId_key: { agencyId: caller.agencyId, key } },
+        create: { agencyId: caller.agencyId, key, ...values },
+        update: values,
+        select: { key: true, subject: true, body: true, updatedAt: true },
+      });
+      await tx.appSettingChange.create({
+        data: {
+          agencyId: caller.agencyId,
+          settingKey: `branding.template.${key}`,
+          fromValue: before
+            ? { subject: before.subject, body: before.body }
+            : { default: true },
+          toValue: { subject: dto.subject, body: dto.body },
+          changedById: caller.id,
+        },
+        select: { id: true },
+      });
+      return saved;
     });
     return templateResponse(key, row);
   }

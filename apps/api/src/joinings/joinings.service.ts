@@ -10,6 +10,7 @@ import {
   canSeeReplacementDays,
   JOINING_DOCUMENT_TYPES,
   joiningStatusOf,
+  RECRUITING_ROLES,
   VENDOR_PAYOUT_READ_ROLES,
   type JoiningStatus,
   type Role,
@@ -48,6 +49,7 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
+import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -64,15 +66,21 @@ import type { JoiningCountsResponse } from './dto/joining-counts.response.js';
 import type { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
 import {
   JOINING_INCENTIVES_MAX,
+  LIVE_INCENTIVE_STATUSES,
+  shapeJoiningAmounts,
   shapePayouts,
   type FeePiece,
 } from './joining-payouts.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import { maturesOn } from '../invoices/maturity.js';
 import { clauseRefusal } from '../replacement-cases/replacement-window.js';
-import { moveDuePayout } from '../vendor-payouts/payout-sync.js';
+import {
+  moveDuePayout,
+  reflagDropInPeriod,
+} from '../vendor-payouts/payout-sync.js';
 import type { CreateJoiningDto } from './dto/create-joining.dto.js';
 import type {
+  JoiningAmounts,
   JoiningBillingDaysResponse,
   JoiningChangePage,
   JoiningPage,
@@ -139,6 +147,239 @@ export function payoutVendorScope(
     : vendorPayoutScope(caller);
 }
 
+/**
+ * A joining whose client fee is owed (T-2484, D-22484; the D-22470 rule): its submission is live at Joined
+ * (`JOINED_JOINING`), or it was dropped outside the replacement period (`DROPPED_OUTSIDE_PERIOD_JOINING`, the one
+ * definition: no replacement case, so a drop after the period stays billable). A drop inside the period opens a case
+ * and a scheduled joining has not joined: neither is billable. Holds no scope builder, so `OR` is safe here; `AND` it
+ * next to the caller's scope.
+ */
+export const BILLABLE_JOINING: Prisma.JoiningWhereInput = {
+  OR: [JOINED_JOINING, DROPPED_OUTSIDE_PERIOD_JOINING],
+};
+
+/**
+ * The payout reads of these joinings (T-2464; shared by the page amounts and the filter totals, T-2484): the latest
+ * vendor payout not cancelled per joining (`payoutVendorScope`) and the sum of the live incentives per joining
+ * (`payoutIncentiveScope`). Two reads bounded by `ids`, which must come from rows the caller already read in scope.
+ * A joining with no live incentive is missing from `incentives`.
+ */
+async function payoutReads(
+  prisma: PrismaService,
+  caller: Caller,
+  ids: readonly string[],
+): Promise<{
+  vendorPayouts: Map<string, { amountPaise: number; adjustmentPaise: number }>;
+  incentives: Map<string, number>;
+}> {
+  const [vendorPayouts, incentives] = await Promise.all([
+    prisma.vendorPayout.findMany({
+      where: {
+        AND: [
+          { joiningId: { in: [...ids] } },
+          { status: { not: 'CANCELLED' } },
+          payoutVendorScope(caller),
+        ],
+      },
+      distinct: ['joiningId'],
+      orderBy: [{ joiningId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { joiningId: true, amountPaise: true, adjustmentPaise: true },
+    }),
+    prisma.incentive.groupBy({
+      by: ['joiningId'],
+      where: {
+        AND: [
+          { joiningId: { in: [...ids] } },
+          { status: { in: [...LIVE_INCENTIVE_STATUSES] } },
+          payoutIncentiveScope(caller),
+        ],
+      },
+      _sum: { amountPaise: true },
+    }),
+  ]);
+  return {
+    vendorPayouts: new Map(vendorPayouts.map((p) => [p.joiningId, p])),
+    incentives: new Map(
+      incentives.flatMap((i) =>
+        i.joiningId === null
+          ? []
+          : [[i.joiningId, i._sum.amountPaise ?? 0] as const],
+      ),
+    ),
+  };
+}
+
+/**
+ * The money of a page of joinings (T-2464, D-22464a; also the Lineups page, T-2471), for `canSeeAllJoiningPayouts`
+ * only (null otherwise, so the key is left out). Three reads bounded by the page ids, never one per row: the fee
+ * columns, the latest vendor payout not cancelled (`payoutVendorScope`) and the sum of the live incentives
+ * (`payoutIncentiveScope`); the client terms in force today are read once per distinct client. The ids must come from
+ * rows the caller already read in scope.
+ */
+export async function joiningAmountsOf(
+  prisma: PrismaService,
+  revisions: FeeRevisionsService,
+  caller: Caller,
+  ids: readonly string[],
+): Promise<Map<string, JoiningAmounts> | null> {
+  if (!canSeeAllJoiningPayouts(caller.role)) return null;
+  if (ids.length === 0) return new Map();
+  const [feeRows, { vendorPayouts, incentives }] = await Promise.all([
+    prisma.joining.findMany({
+      where: { id: { in: [...ids] } },
+      select: AMOUNTS_FEE_SELECT,
+    }),
+    payoutReads(prisma, caller, ids),
+  ]);
+  const terms = await revisions.applyInForce(
+    feeRows.map((row) => row.submission.requirement.client),
+    indiaDay(new Date()),
+  );
+  return new Map(
+    feeRows.map((row) => {
+      const { client } = row.submission.requirement;
+      const input = joiningFeeInput(row, terms.get(client.id) ?? null);
+      return [
+        row.id,
+        shapeJoiningAmounts({
+          clientFeePaise: expectedAmount(input).amountPaise,
+          paymentTermsDays: input.paymentTermsDays,
+          clientCreditDays: client.creditDays,
+          vendorPayout: vendorPayouts.get(row.id) ?? null,
+          incentivePaise: incentives.get(row.id) ?? 0,
+        }),
+      ];
+    }),
+  );
+}
+
+/**
+ * The ids of these joinings that are billable (`BILLABLE_JOINING`, T-2484): one read bounded by `ids`, which must come
+ * from rows the caller already read in scope. Lineups flags a non-billable row's client fee "Not billable".
+ */
+export async function billableJoiningIds(
+  prisma: PrismaService,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await prisma.joining.findMany({
+    where: { AND: [{ id: { in: [...ids] } }, BILLABLE_JOINING] },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * The most joinings `joiningMoneyTotal` prices in one total (T-2480, D-22480). Exact pricing (fee snapshots, slabs, the
+ * terms in force) cannot run inside a SQL SUM, so the total is one bounded read; a wider filter gets no total.
+ */
+export const FEE_TOTAL_CAP = 2_000;
+
+/**
+ * The filter totals of Lineups and Joinings, in paise (T-2484, D-22484), or `capped` with no sums when more than
+ * `FEE_TOTAL_CAP` billable joinings match.
+ */
+export type MoneyTotal =
+  | {
+      clientFeePaise: number;
+      vendorPayoutPaise: number;
+      recruiterPayoutPaise: number;
+      capped: false;
+    }
+  | {
+      clientFeePaise: null;
+      vendorPayoutPaise: null;
+      recruiterPayoutPaise: null;
+      capped: true;
+    };
+
+const CAPPED_TOTAL: MoneyTotal = {
+  clientFeePaise: null,
+  vendorPayoutPaise: null,
+  recruiterPayoutPaise: null,
+  capped: true,
+};
+
+/**
+ * The money totals of every billable joining matching `where` (T-2471 and T-2480: the Lineups total; T-2484: billable
+ * only, plus the vendor payout and recruiter payout, also on Joinings), for `canSeeAllJoiningPayouts` only (null
+ * otherwise). Only `BILLABLE_JOINING` rows count, so a drop inside the replacement period and a joining not joined yet
+ * add nothing. The fee is priced as `joiningAmountsOf` prices one row; the vendor payout is the latest not cancelled
+ * per joining and the recruiter payout the live incentives, each in the caller's payout scope. One read of at most
+ * `FEE_TOTAL_CAP + 1` joinings (T-2480): over the cap it answers `capped` with no sums, never a partial one; the payout
+ * reads are bounded by the ids read. Each client's terms are read once. A fee that cannot be priced adds nothing.
+ */
+export async function joiningMoneyTotal(
+  prisma: PrismaService,
+  revisions: FeeRevisionsService,
+  caller: Caller,
+  where: Prisma.JoiningWhereInput,
+): Promise<MoneyTotal | null> {
+  if (!canSeeAllJoiningPayouts(caller.role)) return null;
+  const rows = await prisma.joining.findMany({
+    where: { AND: [where, BILLABLE_JOINING] },
+    select: AMOUNTS_FEE_SELECT,
+    orderBy: { id: 'asc' },
+    take: FEE_TOTAL_CAP + 1,
+  });
+  if (rows.length > FEE_TOTAL_CAP) return CAPPED_TOTAL;
+  if (rows.length === 0) {
+    return {
+      clientFeePaise: 0,
+      vendorPayoutPaise: 0,
+      recruiterPayoutPaise: 0,
+      capped: false,
+    };
+  }
+  const ids = rows.map((row) => row.id);
+  // `applyInForce` sets each row's client fee in force today, like `joiningAmountsOf`.
+  const [terms, { vendorPayouts, incentives }] = await Promise.all([
+    revisions.applyInForce(
+      rows.map((row) => row.submission.requirement.client),
+      indiaDay(new Date()),
+    ),
+    payoutReads(prisma, caller, ids),
+  ]);
+  let clientFeePaise = 0;
+  for (const row of rows) {
+    const { client } = row.submission.requirement;
+    const input = joiningFeeInput(row, terms.get(client.id) ?? null);
+    clientFeePaise += expectedAmount(input).amountPaise ?? 0;
+  }
+  let vendorPayoutPaise = 0;
+  for (const p of vendorPayouts.values()) {
+    vendorPayoutPaise += p.amountPaise + p.adjustmentPaise;
+  }
+  let recruiterPayoutPaise = 0;
+  for (const sum of incentives.values()) recruiterPayoutPaise += sum;
+  return {
+    clientFeePaise,
+    vendorPayoutPaise,
+    recruiterPayoutPaise,
+    capped: false,
+  };
+}
+
+/**
+ * The page keys of a money total (T-2484): none when the caller may not see it (null), only `moneyTotalCapped: true`
+ * over the cap (never a partial sum), else the three sums and `moneyTotalCapped: false`.
+ */
+export function moneyTotalFields(total: MoneyTotal | null): {
+  clientFeeTotalPaise?: number;
+  vendorPayoutTotalPaise?: number;
+  recruiterPayoutTotalPaise?: number;
+  moneyTotalCapped?: boolean;
+} {
+  if (total === null) return {};
+  if (total.capped) return { moneyTotalCapped: true };
+  return {
+    clientFeeTotalPaise: total.clientFeePaise,
+    vendorPayoutTotalPaise: total.vendorPayoutPaise,
+    recruiterPayoutTotalPaise: total.recruiterPayoutPaise,
+    moneyTotalCapped: false,
+  };
+}
+
 const NOT_FOUND = 'This joining was not found.';
 export const NOT_SELECTED =
   'Only a selected candidate can be given a joining date.';
@@ -171,6 +412,15 @@ export const ALREADY_BILLED =
 
 const PERSON = { select: { id: true, name: true } } as const;
 
+/**
+ * An invoice line in force (T-2464, D-22464a): not archived, on an invoice that is not void. A placement with one is
+ * billed: the Billed badge and filter read it, and its billing days can no longer change (`ALREADY_BILLED`).
+ */
+export const IN_FORCE_INVOICE_LINE = {
+  archivedAt: null,
+  invoice: { status: { not: 'VOID' } },
+} satisfies Prisma.InvoiceLineWhereInput;
+
 /** The joining columns its client fee is priced from (T-2366): the raise's `JOINING_SELECT` fee part, nothing more. */
 export const PAYOUT_FEE_SELECT = {
   ...JOINING_FEE_SELECT,
@@ -188,6 +438,31 @@ export const PAYOUT_FEE_SELECT = {
               sourcingFeeBasisPoints: true,
               sourcingFeeCtcBasis: true,
               feeCtcBasis: true,
+            },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.JoiningSelect;
+
+/**
+ * The joining columns the list amounts read (T-2464, D-22464a): the payout fee columns, the id, and the client's credit
+ * days for the payment terms (`creditDaysFor`'s rule without the agency default). Read for `canSeeAllJoiningPayouts`.
+ */
+export const AMOUNTS_FEE_SELECT = {
+  id: true,
+  ...JOINING_FEE_SELECT,
+  submission: {
+    select: {
+      requirement: {
+        select: {
+          ...REQUIREMENT_FEE_SELECT,
+          client: {
+            select: {
+              ...PAYOUT_FEE_SELECT.submission.select.requirement.select.client
+                .select,
+              creditDays: true,
             },
           },
         },
@@ -224,6 +499,7 @@ export const PAYOUT_VENDOR_SELECT = {
  */
 export function joiningSelect(caller: Pick<Caller, 'role'>) {
   const days = canSeeReplacementDays(caller.role);
+  const contact = seesJoinerContact(caller.role);
   return {
     id: true,
     joiningDate: true,
@@ -238,6 +514,24 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
     activeSince: true,
     droppedOn: true,
     billingDays: true,
+    /** The in-force invoice line, if any (T-2464): one row, its invoice only. */
+    invoiceLines: {
+      where: IN_FORCE_INVOICE_LINE,
+      select: { invoice: { select: { id: true, number: true, status: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 1,
+    },
+    /** The dropped placement this joining replaces (T-2464): its id and candidate's name. */
+    replacementFor: {
+      select: {
+        originalJoining: {
+          select: {
+            id: true,
+            submission: { select: { candidate: { select: { name: true } } } },
+          },
+        },
+      },
+    },
     submission: {
       select: {
         ...SUBMISSION_BRIEF_SELECT,
@@ -266,9 +560,17 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
             code: true,
             name: true,
             currentCompany: true,
+            /** The number and location (T-2482): only for `seesJoinerContact`, never selected for anyone else. */
+            phone: contact,
+            currentLocation: contact,
             vendor: { select: { id: true, code: true, name: true } },
           },
         },
+        /** The remark by reference and the manager's remark (T-2471), shown on the joinings list (T-2482). */
+        referenceRemark: true,
+        managerRemark: true,
+        /** The vendor's own remark (T-2480), shown on the joinings list next to the other two (T-2484). */
+        vendorRemark: true,
         /** The latest move to Selected: its note is the recruiter's preliminary remark (T-2157, D-22157b). */
         stageChanges: {
           where: { toStage: 'SELECTED' },
@@ -317,6 +619,8 @@ type JoiningExtras = {
   replacementCases: Set<string>;
   /** The hold reason of a held incentive, by joining id; null when the payouts are not read (D-22362). */
   heldIncentives: Map<string, string | null> | null;
+  /** The money of each joining (T-2464, D-22464a); null when the caller may not see it: the key is left out. */
+  amounts: Map<string, JoiningAmounts> | null;
 };
 
 /**
@@ -353,6 +657,14 @@ export function payoutHoldOf(
   };
 }
 
+/**
+ * Whether this role reads the joiner's phone number and location on the joinings list (T-2482, D-22482): the roles that
+ * open Lineups, where both are shown (`RECRUITING_ROLES`). Accounts does not.
+ */
+export function seesJoinerContact(role: Role): boolean {
+  return RECRUITING_ROLES.some((r) => r === role);
+}
+
 /** Whether this role reads vendor payouts (`VENDOR_PAYOUT_READ_ROLES`), so the Joined tab's payout status (T-2361, D-22361). */
 export function readsPayoutStatus(role: Role): boolean {
   return VENDOR_PAYOUT_READ_ROLES.some((r) => r === role);
@@ -364,6 +676,8 @@ function toResponse(
     submission,
     rateSnapshotAt,
     rateReplacementDays,
+    invoiceLines,
+    replacementFor,
     ...row
   }: JoiningRow,
   caller: Caller,
@@ -381,9 +695,13 @@ function toResponse(
     _count: moves,
     candidate,
     rejectionReason,
+    referenceRemark,
+    managerRemark,
+    vendorRemark,
     ...brief
   } = submission;
-  const { vendor, ...candidateBrief } = candidate;
+  const { vendor, phone, currentLocation, ...candidateBrief } = candidate;
+  const contact = seesJoinerContact(caller.role);
   const activeSince = fromDbDate(row.activeSince);
   const everJoined = moves.stageChanges > 0;
   const selected = stageChanges.at(0) ?? null;
@@ -402,6 +720,8 @@ function toResponse(
   const droppedOn = fromDbDate(row.droppedOn);
   const joiningDay = fromDbDate(row.joiningDate) as string;
   const payout = extras.payouts?.get(row.id);
+  const invoice = invoiceLines.at(0)?.invoice ?? null;
+  const amounts = extras.amounts?.get(row.id);
   return {
     ...row,
     replacementDays: seesDays ? replacementDays : null,
@@ -414,6 +734,21 @@ function toResponse(
           }),
         }
       : {}),
+    billing: invoice
+      ? {
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.number,
+          invoiceStatus: invoice.status,
+        }
+      : null,
+    replacementFor: replacementFor
+      ? {
+          joiningId: replacementFor.originalJoining.id,
+          candidateName:
+            replacementFor.originalJoining.submission.candidate.name,
+        }
+      : null,
+    ...(amounts ? { amounts } : {}),
     previousStage: dropped
       ? (extras.previousStages.get(brief.id) ?? null)
       : null,
@@ -430,6 +765,15 @@ function toResponse(
       ? { by: confirmation.by, at: confirmation.at.toISOString() }
       : null,
     status: joiningStatusOf(brief.stage, activeSince, everJoined),
+    ...(contact
+      ? {
+          candidatePhone: phone,
+          candidateLocation: currentLocation ?? null,
+        }
+      : {}),
+    referenceRemark,
+    vendorRemark,
+    managerRemark,
     preliminaryRemark: selected?.note ?? null,
     preliminaryRemarkChangeId: selected?.id ?? null,
     finalRemarkAt: row.finalRemarkAt?.toISOString() ?? null,
@@ -558,6 +902,12 @@ export function joiningsWhere(
   // The Dropped tab (T-2362, D-22362): every placement at Dropped now, before or after joining.
   if (query.dropped) filters.push({ submission: { stage: 'DROPPED' } });
   if (query.status) filters.push(statusFilter(query.status));
+  // Billed or not (T-2464, D-22464a): an in-force invoice line, the rule of the `ALREADY_BILLED` guard.
+  if (query.billed === true) {
+    filters.push({ invoiceLines: { some: IN_FORCE_INVOICE_LINE } });
+  } else if (query.billed === false) {
+    filters.push({ invoiceLines: { none: IN_FORCE_INVOICE_LINE } });
+  }
   if (query.clientId) {
     filters.push({
       submission: { requirement: { clientId: query.clientId } },
@@ -621,12 +971,17 @@ export class JoiningsService {
       }),
       this.prisma.joining.count({ where }),
     ]);
-    const extras = await this.extras(caller, rows);
+    // The money totals run over the whole filter, billable joinings only (T-2484, D-22484), for the money roles.
+    const [extras, totals] = await Promise.all([
+      this.extras(caller, rows),
+      joiningMoneyTotal(this.prisma, this.revisions, caller, where),
+    ]);
     return {
       items: rows.map((row) => toResponse(row, caller, extras)),
       total,
       page: query.page,
       pageSize: query.pageSize,
+      ...moneyTotalFields(totals),
     };
   }
 
@@ -809,6 +1164,7 @@ export class JoiningsService {
       );
     }
     return {
+      amounts: await this.amounts(caller, rows),
       confirmations: new Map(
         moves.map((m) => [
           m.submissionId,
@@ -820,6 +1176,22 @@ export class JoiningsService {
       replacementCases: new Set(cases.map((c) => c.originalJoiningId)),
       heldIncentives,
     };
+  }
+
+  /**
+   * The money of a page of joinings (T-2464, D-22464a), the numbers `GET /joinings/:id/payouts` gives, for
+   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). See `joiningAmountsOf`.
+   */
+  private amounts(
+    caller: Caller,
+    rows: JoiningRow[],
+  ): Promise<Map<string, JoiningAmounts> | null> {
+    return joiningAmountsOf(
+      this.prisma,
+      this.revisions,
+      caller,
+      rows.map((row) => row.id),
+    );
   }
 
   /**
@@ -1009,17 +1381,43 @@ export class JoiningsService {
           },
         });
       }
-      if (droppedOn && droppedOn.getTime() !== current.droppedOn?.getTime()) {
+      // The joining date first: the payout's stored period (`replacementEndsOn`) moves with it, so a drop day corrected in
+      // the same PATCH is weighed against the current period, never the old one (the payout audit).
+      if (dateMoved && dto.joiningDate) {
+        await tx.joiningChange.create({
+          data: {
+            joiningId: id,
+            fromDate: current.joiningDate,
+            toDate: joiningDate,
+            changedById: caller.id,
+            note: dto.note ?? null,
+          },
+        });
+        await moveDuePayout(tx, {
+          joiningId: id,
+          from: fromDbDate(current.joiningDate),
+          to: dto.joiningDate,
+          userId: caller.id,
+        });
+      }
+      const dropDayChanged =
+        !!droppedOn && droppedOn.getTime() !== current.droppedOn?.getTime();
+      if (dropDayChanged) {
         await tx.joiningDropChange.create({
           data: {
             joiningId: id,
             fromDate: current.droppedOn,
-            toDate: droppedOn,
+            toDate: droppedOn as Date,
             changedById: caller.id,
           },
         });
-        // A corrected drop day may now fall inside the replacement period (T-2365, D-22365): the hook opens the
-        // case once and tells the line; a candidate who dropped before joining is left alone.
+      }
+      // A corrected drop day, or a moved joining date of a dropped candidate, moves the drop against the period (T-2365,
+      // D-22365): the hook opens the case and holds, works the drop rule out again, or cancels the case when the drop is
+      // now outside; a candidate who dropped before joining is left alone.
+      if (droppedOn && (dropDayChanged || dateMoved)) {
+        // The paid payout's "Liability to record" stamp follows the corrected day and the moved period (the payout audit).
+        await reflagDropInPeriod(tx, id, fromDbDate(droppedOn));
         await onDropAfterJoining(tx, {
           submissionId: current.submission.id,
           changedById: caller.id,
@@ -1027,22 +1425,6 @@ export class JoiningsService {
           now,
         });
       }
-      if (!dateMoved) return;
-      await tx.joiningChange.create({
-        data: {
-          joiningId: id,
-          fromDate: current.joiningDate,
-          toDate: joiningDate,
-          changedById: caller.id,
-          note: dto.note ?? null,
-        },
-      });
-      await moveDuePayout(tx, {
-        joiningId: id,
-        from: fromDbDate(current.joiningDate),
-        to: dto.joiningDate,
-        userId: caller.id,
-      });
     });
     return this.findOne(caller, id);
   }
@@ -1076,7 +1458,7 @@ export class JoiningsService {
             requirement: { select: { client: { select: { feeModel: true } } } },
           },
         },
-        _count: { select: { invoiceLines: { where: { archivedAt: null } } } },
+        _count: { select: { invoiceLines: { where: IN_FORCE_INVOICE_LINE } } },
       },
     });
     if (!current) throw new NotFoundException(NOT_FOUND);
@@ -1094,7 +1476,7 @@ export class JoiningsService {
         where: {
           id,
           billingDays: current.billingDays,
-          invoiceLines: { none: { archivedAt: null } },
+          invoiceLines: { none: IN_FORCE_INVOICE_LINE },
         },
         data: { billingDays: dto.billingDays },
       });

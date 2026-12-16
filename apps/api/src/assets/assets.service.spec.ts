@@ -1,10 +1,15 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { AssetsService } from './assets.service.js';
 import type { ListAssetsQuery } from './dto/list-assets.query.js';
 
+const OTHER_AGENCY = '00000000-0000-4000-8000-0000000000f2';
 const ASSET = '00000000-0000-4000-8000-0000000000a1';
 const manager = {
   agencyId: '00000000-0000-4000-8000-000000000001',
@@ -79,6 +84,7 @@ describe('AssetsService', () => {
     expect(prisma.asset.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
+          agencyId: manager.agencyId,
           archivedAt: null,
           assignments: { some: { returnedOn: null } },
         },
@@ -180,7 +186,11 @@ describe('AssetsService (more)', () => {
     it('filters by type and counts with the same where', async () => {
       const { prisma, service } = setup();
       await service.list(manager, query({ type: 'LAPTOP' }));
-      const where = { archivedAt: null, type: 'LAPTOP' };
+      const where = {
+        agencyId: manager.agencyId,
+        archivedAt: null,
+        type: 'LAPTOP',
+      };
       expect(prisma.asset.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where,
@@ -198,6 +208,7 @@ describe('AssetsService (more)', () => {
       expect(
         (prisma.asset.findMany.mock.calls[0][0] as { where: object }).where,
       ).toEqual({
+        agencyId: manager.agencyId,
         archivedAt: null,
         assignments: { none: { returnedOn: null } },
       });
@@ -205,7 +216,7 @@ describe('AssetsService (more)', () => {
       const plain = (
         prisma.asset.findMany.mock.calls[1][0] as { where: object }
       ).where;
-      expect(plain).toEqual({ archivedAt: null });
+      expect(plain).toEqual({ agencyId: manager.agencyId, archivedAt: null });
       expect(plain).not.toHaveProperty('assignments');
     });
 
@@ -215,6 +226,7 @@ describe('AssetsService (more)', () => {
       expect(
         (prisma.asset.findMany.mock.calls[0][0] as { where: object }).where,
       ).toEqual({
+        agencyId: manager.agencyId,
         archivedAt: null,
         OR: [
           { tag: { contains: 'lap', mode: 'insensitive' } },
@@ -235,6 +247,7 @@ describe('AssetsService (more)', () => {
         }
       ).where;
       expect(where).toMatchObject({
+        agencyId: manager.agencyId,
         archivedAt: null,
         type: 'LAPTOP',
         assignments: { none: { returnedOn: null } },
@@ -270,6 +283,7 @@ describe('AssetsService (more)', () => {
       expect(prisma.asset.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: {
+            agencyId: manager.agencyId,
             type: 'LAPTOP',
             tag: 'LAP-1',
             serial: null,
@@ -304,10 +318,29 @@ describe('AssetsService (more)', () => {
       prisma.asset.create.mockResolvedValue(assetRow());
       await service.create(manager, { type: 'LAPTOP', tag: 'LAP-1' });
       expect(prisma.asset.findFirst).toHaveBeenCalledWith({
-        where: { tag: 'LAP-1', archivedAt: null },
+        where: {
+          agencyId: manager.agencyId,
+          tag: 'LAP-1',
+          archivedAt: null,
+        },
         select: { id: true },
       });
       expect(prisma.asset.create).toHaveBeenCalledOnce();
+    });
+
+    it('the same tag in another agency is not a clash: the check and the write carry that agency', async () => {
+      const { prisma, service } = setup();
+      prisma.asset.create.mockResolvedValue(assetRow());
+      const other = { ...manager, agencyId: OTHER_AGENCY };
+      await service.create(other, { type: 'LAPTOP', tag: 'LAP-1' });
+      expect(prisma.asset.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { agencyId: OTHER_AGENCY, tag: 'LAP-1', archivedAt: null },
+        }),
+      );
+      expect(
+        (prisma.asset.create.mock.calls[0][0] as { data: object }).data,
+      ).toMatchObject({ agencyId: OTHER_AGENCY });
     });
 
     it('rethrows an error that is not a unique violation unchanged', async () => {
@@ -325,7 +358,7 @@ describe('AssetsService (more)', () => {
       const { tx, service } = setup();
       await expect(service.archive(manager, ASSET)).resolves.toBeUndefined();
       expect(tx.asset.update).toHaveBeenCalledWith({
-        where: { id: ASSET },
+        where: { id: ASSET, agencyId: manager.agencyId },
         data: { archivedAt: expect.any(Date), archivedById: manager.id },
       });
     });
@@ -336,6 +369,19 @@ describe('AssetsService (more)', () => {
       await expect(service.archive(manager, ASSET)).rejects.toThrow(
         'This asset was not found.',
       );
+      expect(tx.assetAssignment.findFirst).not.toHaveBeenCalled();
+      expect(tx.asset.update).not.toHaveBeenCalled();
+    });
+
+    it("locks the asset only inside the caller agency, so another agency's asset is a 404", async () => {
+      const { tx, service } = setup();
+      tx.$queryRaw.mockResolvedValue([]);
+      const other = { ...manager, agencyId: OTHER_AGENCY };
+      await expect(service.archive(other, ASSET)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(tx.$queryRaw.mock.calls[0]).toContain(OTHER_AGENCY);
+      expect(tx.$queryRaw.mock.calls[0].join(' ')).toContain('"agencyId"');
       expect(tx.assetAssignment.findFirst).not.toHaveBeenCalled();
       expect(tx.asset.update).not.toHaveBeenCalled();
     });
@@ -365,6 +411,7 @@ describe('AssetsService.list (filter edges)', () => {
     const { prisma, service } = setup();
     await service.list(owner, query({ type: 'LAPTOP', available: false }));
     const where = {
+      agencyId: manager.agencyId,
       archivedAt: null,
       type: 'LAPTOP',
       assignments: { some: { returnedOn: null } },
@@ -381,6 +428,7 @@ describe('AssetsService.list (filter edges)', () => {
     expect(
       (prisma.asset.findMany.mock.calls[0][0] as { where: object }).where,
     ).toEqual({
+      agencyId: manager.agencyId,
       archivedAt: null,
       OR: [
         { tag: { contains: '   ', mode: 'insensitive' } },

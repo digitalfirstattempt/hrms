@@ -376,7 +376,7 @@ export class EmployerContributionComponentsService {
     if (message) throw new BadRequestException(message);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.lock(tx);
+        await this.lock(tx, caller.agencyId);
         const names = await tx.employerContributionComponent.groupBy({
           by: ['name'],
           where: { agencyId: caller.agencyId, archivedAt: null },
@@ -428,7 +428,7 @@ export class EmployerContributionComponentsService {
   ): Promise<EmployerContributionComponentResponse> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.lock(tx);
+        await this.lock(tx, caller.agencyId);
         const current = await tx.employerContributionComponent.findFirst({
           where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
@@ -501,7 +501,7 @@ export class EmployerContributionComponentsService {
   ): Promise<EmployerContributionComponentResponse> {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        await this.lock(tx);
+        await this.lock(tx, caller.agencyId);
         const current = await tx.employerContributionComponent.findFirst({
           where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
@@ -598,7 +598,7 @@ export class EmployerContributionComponentsService {
     id: string,
   ): Promise<EmployerContributionComponentResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
-      await this.lock(tx);
+      await this.lock(tx, caller.agencyId);
       const current = await tx.employerContributionComponent.findFirst({
         where: { id, agencyId: caller.agencyId, archivedAt: null },
         select: SELECT,
@@ -728,7 +728,7 @@ export class EmployerContributionComponentsService {
     if (clash) throw new ConflictException(OVERLAP);
   }
 
-  private lock(tx: Prisma.TransactionClient) {
-    return lockPayComponents(tx, 'employer_contribution_components');
+  private lock(tx: Prisma.TransactionClient, agencyId: string) {
+    return lockPayComponents(tx, agencyId, 'employer_contribution_components');
   }
 }

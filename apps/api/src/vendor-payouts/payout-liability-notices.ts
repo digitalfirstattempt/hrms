@@ -18,9 +18,33 @@ const KIND = {
   APPROVED: 'VENDOR_CLAWBACK_APPROVED',
 } as const;
 
+/** What a payout stands at and has been paid, for `liabilitySplit`. */
+export type LiabilitySplitPayout = {
+  amountPaise: number;
+  adjustmentPaise: number;
+  paidPaise: number;
+};
+
 /**
- * Tells the vendor's staff that a replacement liability was proposed or approved with a claw-back (T-2320, D-22320,
- * recommended, Owner may revise): the vendor's active Manager (`vendors.ownerId`), and the agency's active Owner and
+ * How a liability of `amountPaise` settles on its payout (D-352): only what the payout is owed counts, the unpaid part is
+ * held back (`reducedPaise`, a negative adjustment) and only the rest is a claw-back of money already paid
+ * (`clawbackPaise`). The split `PayoutLiabilityService.approve` writes; the proposed notice words itself by it.
+ */
+export function liabilitySplit(
+  amountPaise: number,
+  payout: LiabilitySplitPayout,
+): { reducedPaise: number; clawbackPaise: number } {
+  const owed = payout.amountPaise + payout.adjustmentPaise;
+  const effective = Math.max(Math.min(amountPaise, owed), 0);
+  const unpaid = Math.max(owed - payout.paidPaise, 0);
+  const reducedPaise = Math.min(effective, unpaid);
+  return { reducedPaise, clawbackPaise: effective - reducedPaise };
+}
+
+/**
+ * Tells the vendor's staff that a replacement liability was proposed, or approved with a claw-back (T-2320, D-22320,
+ * recommended, Owner may revise). A proposed one says whether approving it would hold the amount back from the unpaid
+ * payout, claw back paid money, or both (`liabilitySplit`). Told: the vendor's active Manager (`vendors.ownerId`), and the agency's active Owner and
  * Accounts, never the person acting and never a vendor login. The message carries the amount; `createNotifications`
  * hides it from a recipient outside the money roles. Written in the caller's transaction, so the notice stands or falls
  * with the step. `documentKey` `liability-<step>:<id>` with `skipDuplicates` makes it once per person and step.
@@ -40,6 +64,9 @@ export async function notifyLiabilityClawback(
       payout: {
         select: {
           code: true,
+          amountPaise: true,
+          adjustmentPaise: true,
+          paidPaise: true,
           vendor: { select: { name: true, ownerId: true, agencyId: true } },
         },
       },
@@ -64,13 +91,30 @@ export async function notifyLiabilityClawback(
   if (withAmount.size + without.size === 0) return;
   const reason = VENDOR_LIABILITY_REASON_LABEL[liability.reason].toLowerCase();
   const code = `VPY-${String(liability.payout.code).padStart(4, '0')}`;
-  const sentence = (amount: string | null): string => {
-    const claw = amount
-      ? `A replacement claw-back of ${amount}`
-      : 'A replacement claw-back';
-    return step === 'PROPOSED'
-      ? `${claw} (${reason}) was proposed on ${code} for ${vendor.name}. Nothing is deducted until it is approved.`
-      : `${claw} (${reason}) on ${code} for ${vendor.name} was approved and is open to recover. Net it against the vendor's next payout or mark it recovered.`;
+  // A proposed liability is worded by how approving it would settle (T-2320): held back from what is unpaid, a claw-back
+  // of what was paid, or both. An approved one is told only for its claw-back (the caller passes `clawbackPaise`).
+  const split =
+    step === 'PROPOSED'
+      ? liabilitySplit(amountPaise, liability.payout)
+      : { reducedPaise: 0, clawbackPaise: amountPaise };
+  const on = `(${reason}) on ${code} for ${vendor.name}`;
+  const sentence = (money: boolean): string => {
+    const rupees = (paise: number) =>
+      money ? ` of ${formatRupees(paise)}` : '';
+    if (step === 'APPROVED') {
+      return `A replacement claw-back${rupees(amountPaise)} ${on} was approved and is open to recover. Net it against the vendor's next payout or mark it recovered.`;
+    }
+    const wait = 'Nothing is deducted until it is approved.';
+    if (split.clawbackPaise === 0) {
+      return `A replacement liability${rupees(amountPaise)} ${on} was proposed. It would be held back from the unpaid payout, with no claw-back. ${wait}`;
+    }
+    if (split.reducedPaise === 0) {
+      return `A replacement claw-back${rupees(amountPaise)} ${on} was proposed: the payout is already paid. ${wait}`;
+    }
+    const parts = money
+      ? `${formatRupees(split.reducedPaise)} would be held back from what is unpaid and ${formatRupees(split.clawbackPaise)} clawed back from what was paid`
+      : 'part would be held back from what is unpaid and the rest clawed back from what was paid';
+    return `A replacement liability${rupees(amountPaise)} ${on} was proposed: ${parts}. ${wait}`;
   };
   const rows = (ids: Set<string>, message: string) =>
     [...ids].map((userId) => ({
@@ -81,10 +125,7 @@ export async function notifyLiabilityClawback(
     }));
   await createNotifications(
     tx,
-    [
-      ...rows(withAmount, sentence(formatRupees(amountPaise))),
-      ...rows(without, sentence(null)),
-    ],
+    [...rows(withAmount, sentence(true)), ...rows(without, sentence(false))],
     { skipDuplicates: true },
   );
 }

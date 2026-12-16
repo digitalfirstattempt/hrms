@@ -116,18 +116,10 @@ export class VendorAgreementFileService {
         return locked.pdfKey;
       });
     } catch (error) {
-      await this.storage.remove(key);
+      await this.removeQuietly(key);
       throw error;
     }
-    if (oldKey) {
-      try {
-        await this.storage.remove(oldKey);
-      } catch (error) {
-        this.logger.warn(
-          `Could not delete replaced agreement PDF ${oldKey}: ${(error as Error).message}`,
-        );
-      }
-    }
+    if (oldKey) await this.removeQuietly(oldKey);
     return {
       fileName: pdf.pdfFileName,
       sizeBytes: pdf.pdfSizeBytes,
@@ -189,5 +181,16 @@ export class VendorAgreementFileService {
       mimeType: pdfMimeType,
       sizeBytes: file.size,
     };
+  }
+
+  /** Best effort: a failed cleanup must never hide the error that caused it. */
+  private async removeQuietly(key: string) {
+    try {
+      await this.storage.remove(key);
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete replaced agreement PDF ${key}: ${(error as Error).message}`,
+      );
+    }
   }
 }

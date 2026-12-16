@@ -8,19 +8,25 @@ import {
   clientFieldErrors,
   clientFieldsAnswered,
   clientFieldsOf,
+  clientFormSummary,
   clientSource,
   fieldInputsBody,
   flowStep,
   interviewBookingBody,
   interviewProblem,
   mayAddToRequirement,
+  mayFillClientForm,
+  missingClientFields,
   missingFieldsOf,
   showAddClient,
   showAddRequirement,
   stepShown,
+  storedAnswerMap,
   toSubmissionFieldCandidate,
   withClientField,
+  isClientFormRequired,
 } from "./interested-flow";
+import { ApiError } from "@/lib/api/errors";
 
 const EMPTY = {
   currentCtcPaise: null,
@@ -360,5 +366,84 @@ describe("withClientField (T-2460)", () => {
     expect(clientFieldsAnswered(fields, {})).toBe(false);
     expect(clientFieldErrors(fields, {})).toEqual({ f9: 'Answer "Night shifts".' });
     expect(clientFieldsAnswered(fields, { f9: "Yes" })).toBe(true);
+  });
+});
+
+describe("client form after the put-forward (T-2465)", () => {
+  const field = (id: string, required: boolean) => ({ id, label: id.toUpperCase(), type: "TEXT" as const, options: [], required, position: 0 });
+  const answer = (fieldId: string, value: string) => ({ fieldId, label: fieldId.toUpperCase(), type: "TEXT" as const, value });
+  const fields = [field("a", true), field("b", false), field("c", true)];
+
+  it("lists the required fields without a stored answer, in form order", () => {
+    expect(missingClientFields(fields, []).map((f) => f.id)).toEqual(["a", "c"]);
+    expect(missingClientFields(fields, [answer("c", "x")]).map((f) => f.id)).toEqual(["a"]);
+    expect(missingClientFields(fields, [answer("a", "x"), answer("c", "y")])).toEqual([]);
+  });
+
+  it("reads a blank stored answer as missing and ignores answers to removed fields", () => {
+    expect(missingClientFields(fields, [answer("a", "  "), answer("gone", "x"), answer("c", "y")]).map((f) => f.id)).toEqual(["a"]);
+    expect(missingClientFields([], [answer("a", "x")])).toEqual([]);
+  });
+
+  it("starts the form from the stored answers by field id", () => {
+    expect(storedAnswerMap([answer("a", "x"), answer("c", "y")])).toEqual({ a: "x", c: "y" });
+    expect(storedAnswerMap([])).toEqual({});
+  });
+
+  it("offers Fill client form while the client asks something and the candidate is not dropped", () => {
+    expect(mayFillClientForm({ stage: "INTERVIEW_SCHEDULED", clientFields: fields })).toBe(true);
+    expect(mayFillClientForm({ stage: "DROPPED", clientFields: fields })).toBe(false);
+    expect(mayFillClientForm({ stage: "INTERESTED", clientFields: [] })).toBe(false);
+  });
+});
+
+describe("clientFormSummary (T-2467)", () => {
+  const base = {
+    name: "Deepa",
+    phone: "9876543210",
+    email: null,
+    education: null,
+    dateOfBirth: null,
+    experienceMonths: null,
+    owner: { id: "u1", name: "Deepa Recruiter" },
+    vendor: null,
+    vendorSeat: null,
+  };
+
+  it("lists the basics in the client form's order with the requirement last", () => {
+    const rows = clientFormSummary({ ...base, email: "d@example.test", education: "MBA", dateOfBirth: "2000-12-31", experienceMonths: 14 }, "Teller");
+    expect(rows).toEqual([
+      { label: "Name", value: "Deepa" },
+      { label: "Phone", value: "9876543210" },
+      { label: "Email", value: "d@example.test" },
+      { label: "Qualification", value: "MBA" },
+      { label: "Date of birth", value: "31 Dec 2000" },
+      { label: "Experience", value: "1.2 yrs" },
+      { label: "Reference", value: "Recruiter: Deepa Recruiter" },
+      { label: "Requirement", value: "Teller" },
+    ]);
+  });
+
+  it("keeps unknown values null and shows Fresher for zero months", () => {
+    const rows = clientFormSummary(base, "Teller");
+    expect(rows.filter((r) => r.value === null).map((r) => r.label)).toEqual(["Email", "Qualification", "Date of birth", "Experience"]);
+    expect(clientFormSummary({ ...base, experienceMonths: 0 }, "Teller").find((r) => r.label === "Experience")?.value).toBe("Fresher");
+  });
+
+  it("names the vendor, with the seat when there is one, instead of the recruiter", () => {
+    const vendor = { id: "v1", code: 1, name: "Deepa Staffing" };
+    expect(clientFormSummary({ ...base, vendor }, "Teller").find((r) => r.label === "Reference")?.value).toBe("Vendor: Deepa Staffing");
+    expect(clientFormSummary({ ...base, vendor, vendorSeat: { id: "s1", name: "Deepa Seat" } }, "Teller").find((r) => r.label === "Reference")?.value).toBe("Vendor: Deepa Staffing (Deepa Seat)");
+  });
+});
+
+describe("isClientFormRequired (T-2479, D-22479)", () => {
+  it("is true only for the 409 client form refusal", () => {
+    expect(isClientFormRequired(new ApiError(409, ["x"], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW"))).toBe(true);
+    expect(isClientFormRequired(new ApiError(409, ["x"]))).toBe(false);
+    expect(isClientFormRequired(new ApiError(400, ["x"], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW"))).toBe(false);
+    expect(isClientFormRequired(new ApiError(400, ["x"], "CLIENT_FIELDS_MISSING"))).toBe(false);
+    expect(isClientFormRequired(new Error("x"))).toBe(false);
+    expect(isClientFormRequired(null)).toBe(false);
   });
 });

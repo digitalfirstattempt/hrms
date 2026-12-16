@@ -1,13 +1,18 @@
 import {
+  APPLICATION_CALL_STATUSES,
+  type ApplicationCallStatus,
   CLIENT_CUSTOM_FIELD_TYPES,
   type ClientCustomFieldType,
+  POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_STATUSES,
   type Page,
+  type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
 import { CustomStageRef } from '../../pipeline-config/dto/custom-stage.response.js';
 
 /** The candidate put forward. `code` is shown as CAND-0001. */
@@ -119,6 +124,30 @@ export class SubmissionClientFieldAnswer {
   value: string;
 }
 
+/** The partner candidate's profile, for the Partner applications list (T-2481, Book1 Partner application sheet). */
+export class PartnerCandidateDetails {
+  @ApiProperty({ type: String, nullable: true })
+  location: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  qualification: string | null;
+
+  /** The candidate's industry (`candidates.sector`). */
+  @ApiProperty({ type: String, nullable: true })
+  industry: string | null;
+
+  /** Whole months of experience. */
+  @ApiProperty({ type: Number, nullable: true })
+  experienceMonths: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentCompany: string | null;
+
+  /** Current CTC per year in paise. */
+  @ApiProperty({ type: Number, nullable: true })
+  currentCtcPaise: number | null;
+}
+
 /** A candidate put forward for one requirement, at one pipeline stage. */
 export class SubmissionResponse {
   @ApiProperty({ format: 'uuid' })
@@ -130,6 +159,14 @@ export class SubmissionResponse {
   /** The status within the stage, or null (T-1904, D-2280); always one of the stage's own statuses. */
   @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
   status: SubmissionStatus | null;
+
+  /** Where the candidate stands after an attended round (T-2469, D-22469); null until a round is attended. Never moves the stage. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  postInterviewStatus: PostInterviewStatus | null;
+
+  /** The reason given with the latest post-interview change (T-2469, Book1 "Reason of status"); null without one. */
+  @ApiProperty({ type: String, nullable: true })
+  postInterviewNote: string | null;
 
   /** The agency's own column inside the stage, or null for the base column (T-2456, D-22456). */
   @ApiProperty({ type: CustomStageRef, nullable: true })
@@ -171,6 +208,79 @@ export class SubmissionResponse {
   /** Answers to the client's own fields given when it was put forward, in form order; empty when none (T-2457). */
   @ApiProperty({ type: [SubmissionClientFieldAnswer] })
   clientFieldAnswers: SubmissionClientFieldAnswer[];
+
+  /**
+   * The client's live form fields in form order (T-2465): what Fill client form asks, and which required ones the
+   * stored answers lack. Empty when the client asks nothing.
+   */
+  @ApiProperty({ type: [ClientCustomFieldResponse] })
+  clientFields: ClientCustomFieldResponse[];
+
+  /** Latest call status of a partner application (T-2474, D-22474); null until someone logs a call. */
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  callStatus: ApplicationCallStatus | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  callStatusAt: string | null;
+
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  callStatusBy: SubmissionPerson | null;
+
+  /** Who picked the partner application: whoever logged its first call (T-2474); null while nobody has. */
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  pickedBy: SubmissionPerson | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  pickedAt: string | null;
+
+  /**
+   * The caller may log a call on it (T-2474, D-22475 line 4): a partner application whose owner or requirement assignee
+   * the caller is, or any in-scope one for the Owner or a Manager. Always false on a staff submission.
+   */
+  @ApiProperty()
+  canLogCall: boolean;
+
+  /**
+   * The candidate's profile (T-2481): set only on a list read with `origin=VENDOR` (Partner applications), one bounded
+   * read per page; absent on every other submission response.
+   */
+  @ApiPropertyOptional({ type: PartnerCandidateDetails, nullable: true })
+  partnerCandidate?: PartnerCandidateDetails | null;
+}
+
+/** One call logged on a partner application (T-2474, D-22474): who, when, from, to and the note. */
+export class SubmissionCallChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  fromStatus: ApplicationCallStatus | null;
+
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES })
+  toStatus: ApplicationCallStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: SubmissionPerson })
+  changedBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class SubmissionCallChangePage implements Page<SubmissionCallChangeResponse> {
+  @ApiProperty({ type: [SubmissionCallChangeResponse] })
+  items: SubmissionCallChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }
 
 export class SubmissionPage implements Page<SubmissionResponse> {

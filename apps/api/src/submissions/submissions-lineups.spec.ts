@@ -1,0 +1,903 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { Role } from '@fa/shared';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import {
+  LIVE_SUBMISSION,
+  submissionSearch,
+} from '../common/live-submission.js';
+import {
+  incentiveScope,
+  submissionScope,
+  submissionWriteScope,
+} from '../common/data-scope.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import {
+  IN_FORCE_INVOICE_LINE,
+  BILLABLE_JOINING,
+  joiningAmountsOf,
+  joiningMoneyTotal,
+  payoutIncentiveScope,
+} from '../joinings/joinings.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PrescreeningService } from '../prescreening/prescreening.service.js';
+import { LineupsQuery } from './dto/lineups.query.js';
+import { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
+import {
+  BILLED_LINEUP,
+  LINEUP_ROW,
+  NOT_MANAGER_REMARK_WRITER,
+  NOT_REFERENCE_WRITER,
+  assertManagerRemarkWriter,
+  assertReferenceRemarkWriter,
+  lineupsWhere,
+  shapeLineupMoney,
+} from './lineups.js';
+import { NO_SUBMISSION } from './submission-messages.js';
+import { SubmissionsService, toLineupRow } from './submissions.service.js';
+
+vi.mock('../joinings/joinings.service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../joinings/joinings.service.js')>()),
+  joiningAmountsOf: vi.fn(),
+  joiningMoneyTotal: vi.fn(),
+}));
+
+/** A filter total as `joiningMoneyTotal` answers it (T-2484): the fee is what Lineups sends. */
+const total = (clientFeePaise: number) => ({
+  clientFeePaise,
+  vendorPayoutPaise: 0,
+  recruiterPayoutPaise: 0,
+  capped: false as const,
+});
+const CAPPED = {
+  clientFeePaise: null,
+  vendorPayoutPaise: null,
+  recruiterPayoutPaise: null,
+  capped: true as const,
+};
+
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const OTHER = '7a2d3b5f-1c8e-4d2f-8b66-3e4f5a6b7c8d';
+const CLIENT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const SUBMISSION_2 = '4f6c9d5e-7081-4ca3-8def-5a6b7c8d9e0f';
+const CANDIDATE = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+const REQUIREMENT = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
+const JOINING = '5a7d0e6f-8192-4db4-9ef0-6b7c8d9e0f1a';
+const as = (role: Role, id = ME) => ({
+  agencyId: AGENCY,
+  id,
+  role,
+  reportsToId: null,
+});
+
+const UPDATED = new Date('2026-12-10T05:00:00Z');
+const ROUND = new Date('2026-12-05T04:30:00Z');
+
+const lineupRow = (extra: Record<string, unknown> = {}) => ({
+  id: SUBMISSION,
+  stage: 'JOINED',
+  status: null as string | null,
+  postInterviewStatus: 'SELECTED',
+  updatedAt: UPDATED,
+  referenceRemark: 'Joined on time',
+  vendorRemark: null as string | null,
+  managerRemark: null,
+  owner: { id: ME, name: 'Deepa' },
+  candidate: {
+    id: CANDIDATE,
+    code: 7,
+    name: 'Deepa',
+    phone: '9876543210',
+    currentLocation: 'Pune',
+    vendor: null as { id: string; name: string } | null,
+  },
+  requirement: {
+    id: REQUIREMENT,
+    code: 12,
+    title: 'Telecaller',
+    paymentTermsDays: null as number | null,
+    client: { id: CLIENT, name: 'Deepa Textiles', creditDays: 45 },
+  },
+  joining: {
+    id: JOINING,
+    joiningDate: new Date('2026-12-15T00:00:00Z'),
+    employeeCode: 'EMP-9',
+    lastWorkingDay: null as Date | null,
+  } as {
+    id: string;
+    joiningDate: Date;
+    employeeCode: string | null;
+    lastWorkingDay: Date | null;
+  } | null,
+  interviews: [{ scheduledAt: ROUND }] as { scheduledAt: Date }[],
+  ...extra,
+});
+
+const AMOUNTS = {
+  clientFeePaise: 5_000_000,
+  vendorPayoutPaise: 1_000_000,
+  incentivePaise: 250_000,
+  paymentTermsDays: 30,
+};
+
+describe('lineupsWhere (T-2471)', () => {
+  const none = {};
+
+  it('keeps rows with an outcome or at Selected, Joined or Dropped, live and in scope', () => {
+    expect(LINEUP_ROW).toEqual({
+      OR: [
+        { postInterviewStatus: { not: null } },
+        { stage: { in: ['SELECTED', 'JOINED', 'DROPPED'] } },
+      ],
+    });
+    // LIVE_SUBMISSION hides archived submissions, candidates and jobs.
+    expect(LIVE_SUBMISSION).toMatchObject({ archivedAt: null });
+    expect(lineupsWhere(as('RECRUITER'), none)).toEqual({
+      AND: [{ ownerId: ME }, LIVE_SUBMISSION, LINEUP_ROW],
+    });
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'takes the %s scope from submissionScope',
+    (role) => {
+      const where = lineupsWhere(as(role), none) as { AND: unknown[] };
+      expect(where.AND[0]).toEqual(submissionScope(as(role)));
+    },
+  );
+
+  it('adds every filter after the scope', () => {
+    expect(
+      lineupsWhere(as('MANAGER'), {
+        clientId: CLIENT,
+        requirementId: REQUIREMENT,
+        postInterviewStatus: 'HR_SELECT',
+        stage: 'SELECTED',
+        q: 'Deepa',
+      }),
+    ).toEqual({
+      AND: [
+        submissionScope(as('MANAGER')),
+        LIVE_SUBMISSION,
+        LINEUP_ROW,
+        { requirement: { clientId: CLIENT } },
+        { requirementId: REQUIREMENT },
+        { postInterviewStatus: 'HR_SELECT' },
+        { stage: 'SELECTED' },
+        submissionSearch('Deepa'),
+      ],
+    });
+  });
+
+  it('keeps a row billed by an in-force invoice line on the submission or on its joining (OR has no scope builder)', () => {
+    expect(BILLED_LINEUP).toEqual({
+      OR: [
+        { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
+        { joining: { invoiceLines: { some: IN_FORCE_INVOICE_LINE } } },
+      ],
+    });
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'filters %s to billed rows with billed=true and to not billed rows with billed=false (T-2480)',
+    (role) => {
+      const base = [submissionScope(as(role)), LIVE_SUBMISSION, LINEUP_ROW];
+      expect(lineupsWhere(as(role), { billed: true })).toEqual({
+        AND: [...base, BILLED_LINEUP],
+      });
+      expect(lineupsWhere(as(role), { billed: false })).toEqual({
+        AND: [...base, { NOT: BILLED_LINEUP }],
+      });
+    },
+  );
+
+  it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])(
+    'ignores billed for %s, who never sees the Billed label (T-2480)',
+    (role) => {
+      expect(lineupsWhere(as(role), { billed: true })).toEqual(
+        lineupsWhere(as(role), {}),
+      );
+      expect(lineupsWhere(as(role), { billed: false })).toEqual(
+        lineupsWhere(as(role), {}),
+      );
+    },
+  );
+
+  it('adds no billed clause when billed is left out', () => {
+    expect(
+      (lineupsWhere(as('BOSS'), {}) as { AND: unknown[] }).AND,
+    ).toHaveLength(3);
+  });
+});
+
+describe('LineupsQuery billed (T-2480)', () => {
+  const parse = async (raw: Record<string, unknown>) => {
+    const dto = plainToInstance(LineupsQuery, raw);
+    return { dto, errors: await validate(dto) };
+  };
+
+  it('turns the strings true and false into booleans', async () => {
+    expect((await parse({ billed: 'true' })).dto.billed).toBe(true);
+    expect((await parse({ billed: 'false' })).dto.billed).toBe(false);
+    expect((await parse({})).dto.billed).toBeUndefined();
+  });
+
+  it.each(['yes', '1', ''])('refuses billed=%j (400)', async (value) => {
+    const { errors } = await parse({ billed: value });
+    expect(errors.map((e) => e.property)).toEqual(['billed']);
+  });
+});
+
+describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
+  const pieces = (
+    over: Partial<Parameters<typeof shapeLineupMoney>[1]> = {},
+  ) => ({
+    hasJoining: true,
+    incentivePaise: 250_000,
+    paymentTermsDays: null,
+    clientCreditDays: 45,
+    clientFeePaise: 5_000_000,
+    vendorPayout: { amountPaise: 900_000, adjustmentPaise: 100_000 },
+    billed: true,
+    replacement: false,
+    billable: true,
+    ...over,
+  });
+
+  it.each<Role>(['RECRUITER', 'TL'])(
+    'leaves the fee, vendor payout, billed and replacement keys out for %s',
+    (role) => {
+      const res = shapeLineupMoney(role, pieces());
+      expect(res).toEqual({ payoutPaise: 250_000, paymentTermsDays: 45 });
+      expect('clientFeePaise' in res).toBe(false);
+      expect('billed' in res).toBe(false);
+      expect('replacement' in res).toBe(false);
+      expect('vendorPayoutPaise' in res).toBe(false);
+    },
+  );
+
+  it.each<Role>(['BOSS', 'MANAGER'])('adds them for %s', (role) => {
+    expect(shapeLineupMoney(role, pieces())).toEqual({
+      payoutPaise: 250_000,
+      paymentTermsDays: 45,
+      clientFeePaise: 5_000_000,
+      vendorPayoutPaise: 1_000_000,
+      billed: true,
+      replacement: false,
+      billable: true,
+    });
+  });
+
+  it.each<Role>(['RECRUITER', 'TL', 'BOSS', 'MANAGER'])(
+    'gives %s no payout before a joining or with no live incentive (T-2484), and a live ₹0 as 0',
+    (role) => {
+      expect(
+        shapeLineupMoney(role, pieces({ hasJoining: false })).payoutPaise,
+      ).toBeNull();
+      expect(
+        shapeLineupMoney(role, pieces({ incentivePaise: null })).payoutPaise,
+      ).toBeNull();
+      expect(
+        shapeLineupMoney(role, pieces({ incentivePaise: 0 })).payoutPaise,
+      ).toBe(0);
+    },
+  );
+
+  it('flags a non-billable joining, and never a row with no joining, as billable (T-2484)', () => {
+    expect(
+      shapeLineupMoney('MANAGER', pieces({ billable: false })),
+    ).toMatchObject({ clientFeePaise: 5_000_000, billable: false });
+    expect(
+      shapeLineupMoney('BOSS', pieces({ hasJoining: false, billable: true }))
+        .billable,
+    ).toBe(false);
+    expect(
+      'billable' in shapeLineupMoney('TL', pieces({ billable: false })),
+    ).toBe(false);
+  });
+
+  it('prefers the job payment days, even 0, over the client credit days', () => {
+    expect(
+      shapeLineupMoney('RECRUITER', pieces({ paymentTermsDays: 0 }))
+        .paymentTermsDays,
+    ).toBe(0);
+    expect(
+      shapeLineupMoney(
+        'RECRUITER',
+        pieces({ paymentTermsDays: null, clientCreditDays: null }),
+      ).paymentTermsDays,
+    ).toBeNull();
+  });
+
+  it('keeps an unpriced fee and a missing vendor payout as null, never 0', () => {
+    expect(
+      shapeLineupMoney(
+        'MANAGER',
+        pieces({ clientFeePaise: null, vendorPayout: null }),
+      ),
+    ).toMatchObject({ clientFeePaise: null, vendorPayoutPaise: null });
+  });
+});
+
+describe('remark writer guards (T-2471)', () => {
+  it('lets only the submission owner write the remark by reference', () => {
+    expect(() => assertReferenceRemarkWriter({ id: ME }, ME)).not.toThrow();
+    expect(() => assertReferenceRemarkWriter({ id: OTHER }, ME)).toThrow(
+      new ForbiddenException(NOT_REFERENCE_WRITER),
+    );
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'lets %s write the remark by manager',
+    (role) => {
+      expect(() => assertManagerRemarkWriter({ role })).not.toThrow();
+    },
+  );
+
+  it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])(
+    'refuses the remark by manager to %s',
+    (role) => {
+      expect(() => assertManagerRemarkWriter({ role })).toThrow(
+        new ForbiddenException(NOT_MANAGER_REMARK_WRITER),
+      );
+    },
+  );
+});
+
+describe('toLineupRow (T-2471)', () => {
+  it('sends dates as days, the latest round time and the reference parts, never the credit days', () => {
+    const row = toLineupRow(
+      lineupRow({
+        joining: {
+          id: JOINING,
+          joiningDate: new Date('2026-12-15T00:00:00Z'),
+          employeeCode: null,
+          lastWorkingDay: new Date('2027-01-31T00:00:00Z'),
+        },
+        candidate: {
+          ...lineupRow().candidate,
+          vendor: { id: OTHER, name: 'Deepa Staffing' },
+        },
+      }) as never,
+      'Client liked her',
+    );
+    expect(row).toEqual({
+      id: SUBMISSION,
+      interviewAt: ROUND.toISOString(),
+      updatedAt: UPDATED.toISOString(),
+      candidate: {
+        id: CANDIDATE,
+        code: 7,
+        name: 'Deepa',
+        phone: '9876543210',
+        currentLocation: 'Pune',
+      },
+      requirement: {
+        id: REQUIREMENT,
+        code: 12,
+        title: 'Telecaller',
+        client: { id: CLIENT, name: 'Deepa Textiles' },
+      },
+      owner: { id: ME, name: 'Deepa' },
+      vendor: { id: OTHER, name: 'Deepa Staffing' },
+      stage: 'JOINED',
+      status: null,
+      postInterviewStatus: 'SELECTED',
+      postInterviewNote: 'Client liked her',
+      joiningDate: '2026-12-15',
+      employeeCode: null,
+      lastWorkingDay: '2027-01-31',
+      referenceRemark: 'Joined on time',
+      vendorRemark: null,
+      managerRemark: null,
+    });
+  });
+
+  it('sends the status within the stage, so Dropped / Not interested can be named (T-2484)', () => {
+    const row = toLineupRow(
+      lineupRow({ stage: 'DROPPED', status: 'NOT_INTERESTED' }) as never,
+      null,
+    );
+    expect(row).toMatchObject({ stage: 'DROPPED', status: 'NOT_INTERESTED' });
+  });
+
+  it('sends the vendor remark apart from the staff remark by reference (T-2480)', () => {
+    const row = toLineupRow(
+      lineupRow({ vendorRemark: 'Candidate confirmed DOJ' }) as never,
+      null,
+    );
+    expect(row).toMatchObject({
+      referenceRemark: 'Joined on time',
+      vendorRemark: 'Candidate confirmed DOJ',
+    });
+  });
+
+  it('has nulls with no joining and no interview', () => {
+    const row = toLineupRow(
+      lineupRow({ joining: null, interviews: [] }) as never,
+      null,
+    );
+    expect(row).toMatchObject({
+      interviewAt: null,
+      joiningDate: null,
+      employeeCode: null,
+      lastWorkingDay: null,
+    });
+  });
+});
+
+describe('SubmissionsService lineups and remarks (T-2471)', () => {
+  let prisma: {
+    submission: Record<
+      'findMany' | 'count' | 'findFirst' | 'update',
+      ReturnType<typeof vi.fn>
+    >;
+    submissionPostInterviewChange: { findMany: ReturnType<typeof vi.fn> };
+    incentive: { groupBy: ReturnType<typeof vi.fn> };
+    joining: { findMany: ReturnType<typeof vi.fn> };
+    invoiceLine: { findMany: ReturnType<typeof vi.fn> };
+    replacementCase: { findMany: ReturnType<typeof vi.fn> };
+    $transaction: ReturnType<typeof vi.fn>;
+  };
+  let service: SubmissionsService;
+  const revisions = {} as FeeRevisionsService;
+  const query = { page: 1, pageSize: 20 };
+
+  const visibleRow = (ownerId = ME) => ({
+    id: SUBMISSION,
+    stage: 'SELECTED',
+    status: null,
+    customStage: null,
+    postInterviewStatus: 'HR_SELECT',
+    createdAt: UPDATED,
+    candidate: {
+      id: CANDIDATE,
+      code: 7,
+      name: 'Deepa',
+      currentCompany: null,
+      vendor: null,
+    },
+    requirement: {
+      id: REQUIREMENT,
+      code: 12,
+      title: 'Telecaller',
+      client: {
+        id: CLIENT,
+        name: 'Deepa Textiles',
+        managerId: ME,
+        manager: { id: ME, name: 'Deepa' },
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+        submissionCustomFields: [],
+      },
+    },
+    owner: { id: ownerId, name: 'Deepa' },
+    rejectionReason: null,
+    clientFieldAnswers: null,
+    stageChanges: [],
+    stageRequests: [],
+  });
+
+  beforeEach(() => {
+    vi.mocked(joiningAmountsOf).mockReset();
+    vi.mocked(joiningMoneyTotal).mockReset();
+    prisma = {
+      submission: {
+        findMany: vi.fn().mockResolvedValue([
+          lineupRow(),
+          lineupRow({
+            id: SUBMISSION_2,
+            stage: 'INTERVIEW_COMPLETED',
+            postInterviewStatus: 'SHORTLISTED',
+            joining: null,
+          }),
+        ]),
+        count: vi.fn().mockResolvedValue(2),
+        findFirst: vi.fn().mockResolvedValue(visibleRow()),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      submissionPostInterviewChange: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ submissionId: SUBMISSION, note: 'Good fit' }]),
+      },
+      incentive: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValue([
+            { joiningId: JOINING, _sum: { amountPaise: 150_000 } },
+          ]),
+      },
+      // `billableJoiningIds` (T-2484): the page's joining is billable unless a test says otherwise.
+      joining: {
+        findMany: vi.fn().mockResolvedValue([{ id: JOINING }]),
+      },
+      invoiceLine: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ submissionId: null, joiningId: JOINING }]),
+      },
+      replacementCase: {
+        findMany: vi.fn().mockResolvedValue([{ originalJoiningId: JOINING }]),
+      },
+      $transaction: vi.fn((arg: unknown) => Promise.all(arg as unknown[])),
+    };
+    service = new SubmissionsService(
+      prisma as unknown as PrismaService,
+      {} as PrescreeningService,
+      revisions,
+    );
+  });
+
+  it('pages over lineupsWhere, newest change first, with the same where for the count', async () => {
+    const res = await service.lineups(as('RECRUITER'), {
+      ...query,
+      page: 2,
+      pageSize: 10,
+    });
+    const where = lineupsWhere(as('RECRUITER'), {});
+    expect(prisma.submission.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        skip: 10,
+        take: 10,
+      }),
+    );
+    expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+    expect(res).toMatchObject({ total: 2, page: 2, pageSize: 10 });
+  });
+
+  it('gives a Recruiter their own payout and the payment days, and no money keys or fee total', async () => {
+    const res = await service.lineups(as('RECRUITER'), query);
+    expect(joiningAmountsOf).not.toHaveBeenCalled();
+    expect(joiningMoneyTotal).not.toHaveBeenCalled();
+    expect(prisma.invoiceLine.findMany).not.toHaveBeenCalled();
+    expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
+    expect(prisma.incentive.groupBy).toHaveBeenCalledWith({
+      by: ['joiningId'],
+      where: {
+        AND: [
+          { joiningId: { in: [JOINING] } },
+          { status: { in: ['PENDING', 'APPROVED', 'PAID'] } },
+          incentiveScope(as('RECRUITER')),
+        ],
+      },
+      _sum: { amountPaise: true },
+    });
+    expect(res.items[0]).toMatchObject({
+      payoutPaise: 150_000,
+      paymentTermsDays: 45,
+      postInterviewNote: 'Good fit',
+    });
+    expect(res.items[1]).toMatchObject({ payoutPaise: null });
+    for (const item of res.items) {
+      expect('clientFeePaise' in item).toBe(false);
+      expect('billed' in item).toBe(false);
+      expect('replacement' in item).toBe(false);
+      expect('vendorPayoutPaise' in item).toBe(false);
+    }
+    expect('clientFeeTotalPaise' in res).toBe(false);
+    expect('clientFeeTotalCapped' in res).toBe(false);
+  });
+
+  it('reads no incentive when the page has no joining', async () => {
+    prisma.submission.findMany.mockResolvedValue([
+      lineupRow({ joining: null }),
+    ]);
+    const res = await service.lineups(as('TL'), query);
+    expect(prisma.incentive.groupBy).not.toHaveBeenCalled();
+    expect(joiningMoneyTotal).not.toHaveBeenCalled();
+    expect('clientFeeTotalPaise' in res).toBe(false);
+    expect(res.items[0].payoutPaise).toBeNull();
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'gives %s the fee, vendor payout, Billed, Replacement and the fee total over the whole filter',
+    async (role) => {
+      vi.mocked(joiningAmountsOf).mockResolvedValue(
+        new Map([[JOINING, AMOUNTS]]),
+      );
+      // More than this page's fee: the total covers rows on other pages too.
+      vi.mocked(joiningMoneyTotal).mockResolvedValue(total(12_500_000));
+      const filter = { ...query, clientId: CLIENT, q: 'Deepa' };
+      const res = await service.lineups(as(role), filter);
+      expect(joiningAmountsOf).toHaveBeenCalledWith(
+        prisma,
+        revisions,
+        as(role),
+        [JOINING],
+      );
+      expect(joiningMoneyTotal).toHaveBeenCalledWith(
+        prisma,
+        revisions,
+        as(role),
+        {
+          submission: lineupsWhere(as(role), filter),
+        },
+      );
+      // Their payout is read like everyone's, so a joining with no live incentive is null (T-2484).
+      expect(prisma.incentive.groupBy).toHaveBeenCalledWith({
+        by: ['joiningId'],
+        where: {
+          AND: [
+            { joiningId: { in: [JOINING] } },
+            { status: { in: ['PENDING', 'APPROVED', 'PAID'] } },
+            payoutIncentiveScope(as(role)),
+          ],
+        },
+        _sum: { amountPaise: true },
+      });
+      expect(prisma.joining.findMany).toHaveBeenCalledWith({
+        where: { AND: [{ id: { in: [JOINING] } }, BILLABLE_JOINING] },
+        select: { id: true },
+      });
+      expect(prisma.invoiceLine.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            IN_FORCE_INVOICE_LINE,
+            {
+              OR: [
+                { submissionId: { in: [SUBMISSION, SUBMISSION_2] } },
+                { joiningId: { in: [JOINING] } },
+              ],
+            },
+          ],
+        },
+        select: { submissionId: true, joiningId: true },
+        take: 4,
+      });
+      expect(prisma.replacementCase.findMany).toHaveBeenCalledWith({
+        where: {
+          originalJoiningId: { in: [JOINING] },
+          status: { not: 'CANCELLED' },
+        },
+        select: { originalJoiningId: true },
+        take: 1,
+      });
+      expect(res.items[0]).toMatchObject({
+        payoutPaise: 150_000,
+        paymentTermsDays: 45,
+        clientFeePaise: 5_000_000,
+        vendorPayoutPaise: 1_000_000,
+        billed: true,
+        replacement: true,
+        billable: true,
+      });
+      expect(res.items[1]).toMatchObject({
+        payoutPaise: null,
+        clientFeePaise: null,
+        vendorPayoutPaise: null,
+        billed: false,
+        replacement: false,
+        billable: false,
+      });
+      expect(res.clientFeeTotalPaise).toBe(12_500_000);
+      expect(res.clientFeeTotalCapped).toBe(false);
+    },
+  );
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'sends %s no fee total and clientFeeTotalCapped when the filter is over the cap (T-2480)',
+    async (role) => {
+      vi.mocked(joiningAmountsOf).mockResolvedValue(new Map());
+      vi.mocked(joiningMoneyTotal).mockResolvedValue(CAPPED);
+      const res = await service.lineups(as(role), query);
+      expect(res.clientFeeTotalCapped).toBe(true);
+      expect('clientFeeTotalPaise' in res).toBe(false);
+    },
+  );
+
+  it('passes the billed filter into the fee total, so the total matches the list (T-2480)', async () => {
+    vi.mocked(joiningAmountsOf).mockResolvedValue(new Map());
+    vi.mocked(joiningMoneyTotal).mockResolvedValue(total(0));
+    const filter = { ...query, billed: false };
+    await service.lineups(as('MANAGER'), filter);
+    const where = lineupsWhere(as('MANAGER'), filter);
+    expect((where as { AND: unknown[] }).AND).toContainEqual({
+      NOT: BILLED_LINEUP,
+    });
+    expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+    expect(joiningMoneyTotal).toHaveBeenCalledWith(
+      prisma,
+      revisions,
+      as('MANAGER'),
+      { submission: where },
+    );
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'gives %s a null payout for a joining with no live incentive, not 0 (T-2484)',
+    async (role) => {
+      vi.mocked(joiningAmountsOf).mockResolvedValue(
+        new Map([[JOINING, { ...AMOUNTS, incentivePaise: 0 }]]),
+      );
+      vi.mocked(joiningMoneyTotal).mockResolvedValue(total(0));
+      prisma.incentive.groupBy.mockResolvedValue([]);
+      const res = await service.lineups(as(role), query);
+      expect(res.items[0].payoutPaise).toBeNull();
+    },
+  );
+
+  it('gives a Recruiter a null payout with no live incentive, and ₹0 for a live one of 0 (T-2484)', async () => {
+    prisma.incentive.groupBy.mockResolvedValue([]);
+    let res = await service.lineups(as('RECRUITER'), query);
+    expect(res.items[0].payoutPaise).toBeNull();
+    prisma.incentive.groupBy.mockResolvedValue([
+      { joiningId: JOINING, _sum: { amountPaise: 0 } },
+    ]);
+    res = await service.lineups(as('RECRUITER'), query);
+    expect(res.items[0].payoutPaise).toBe(0);
+  });
+
+  it('flags a joining dropped inside the replacement period not billable, keeping its fee (T-2484)', async () => {
+    prisma.submission.findMany.mockResolvedValue([
+      lineupRow({ stage: 'DROPPED', status: 'NOT_INTERESTED' }),
+    ]);
+    vi.mocked(joiningAmountsOf).mockResolvedValue(
+      new Map([[JOINING, AMOUNTS]]),
+    );
+    vi.mocked(joiningMoneyTotal).mockResolvedValue(total(0));
+    prisma.joining.findMany.mockResolvedValue([]);
+    const res = await service.lineups(as('MANAGER'), query);
+    expect(res.items[0]).toMatchObject({
+      clientFeePaise: 5_000_000,
+      billable: false,
+      status: 'NOT_INTERESTED',
+    });
+    expect(res.clientFeeTotalPaise).toBe(0);
+  });
+
+  it('reads no billable flag for a Recruiter or TL', async () => {
+    await service.lineups(as('TL'), query);
+    expect(prisma.joining.findMany).not.toHaveBeenCalled();
+    const res = await service.lineups(as('RECRUITER'), query);
+    expect('billable' in res.items[0]).toBe(false);
+  });
+
+  it('marks a selection billed by its own invoice line', async () => {
+    vi.mocked(joiningAmountsOf).mockResolvedValue(new Map());
+    vi.mocked(joiningMoneyTotal).mockResolvedValue(total(0));
+    prisma.invoiceLine.findMany.mockResolvedValue([
+      { submissionId: SUBMISSION_2, joiningId: null },
+    ]);
+    const res = await service.lineups(as('BOSS'), query);
+    expect(res.items.map((i) => i.billed)).toEqual([false, true]);
+    expect(res.clientFeeTotalPaise).toBe(0);
+  });
+
+  it('returns an empty page and reads no money with no rows', async () => {
+    prisma.submission.findMany.mockResolvedValue([]);
+    prisma.submission.count.mockResolvedValue(0);
+    vi.mocked(joiningAmountsOf).mockResolvedValue(new Map());
+    vi.mocked(joiningMoneyTotal).mockResolvedValue(total(0));
+    const res = await service.lineups(as('MANAGER'), query);
+    expect(res).toEqual({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+      clientFeeTotalPaise: 0,
+      clientFeeTotalCapped: false,
+    });
+    expect(prisma.invoiceLine.findMany).not.toHaveBeenCalled();
+    expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
+    expect(prisma.joining.findMany).not.toHaveBeenCalled();
+    expect(prisma.incentive.groupBy).not.toHaveBeenCalled();
+    expect(
+      prisma.submissionPostInterviewChange.findMany,
+    ).not.toHaveBeenCalled();
+  });
+
+  describe('remark by reference', () => {
+    it('lets the owner write it, under the write scope, trimmed by the DTO', async () => {
+      await service.setReferenceRemark(as('RECRUITER'), SUBMISSION, {
+        remark: 'Asked for a later DOJ',
+      });
+      expect(prisma.submission.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              { id: SUBMISSION },
+              submissionWriteScope(as('RECRUITER')),
+              LIVE_SUBMISSION,
+            ],
+          },
+        }),
+      );
+      expect(prisma.submission.update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: { referenceRemark: 'Asked for a later DOJ' },
+      });
+      // Only the staff column: the vendor's own remark is never touched (T-2480).
+      const [[{ data }]] = prisma.submission.update.mock.calls as [
+        [{ data: Record<string, unknown> }],
+      ];
+      expect(Object.keys(data)).toEqual(['referenceRemark']);
+    });
+
+    it('clears it with null', async () => {
+      await service.setReferenceRemark(as('RECRUITER'), SUBMISSION, {
+        remark: null,
+      });
+      expect(prisma.submission.update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: { referenceRemark: null },
+      });
+    });
+
+    it.each<Role>(['RECRUITER', 'TL', 'MANAGER', 'BOSS'])(
+      'refuses %s who can see the row but does not own it (403)',
+      async (role) => {
+        prisma.submission.findFirst.mockResolvedValue(visibleRow(OTHER));
+        await expect(
+          service.setReferenceRemark(as(role), SUBMISSION, { remark: 'x' }),
+        ).rejects.toThrow(new ForbiddenException(NOT_REFERENCE_WRITER));
+        expect(prisma.submission.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 404 for a row out of scope', async () => {
+      prisma.submission.findFirst.mockResolvedValue(null);
+      await expect(
+        service.setReferenceRemark(as('RECRUITER'), SUBMISSION, {
+          remark: 'x',
+        }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(prisma.submission.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses more than 500 characters at the boundary (400)', async () => {
+      const dto = plainToInstance(SetLineupRemarkDto, {
+        remark: 'a'.repeat(501),
+      });
+      expect((await validate(dto)).length).toBe(1);
+    });
+  });
+
+  describe('remark by manager', () => {
+    it.each<Role>(['BOSS', 'MANAGER'])(
+      'lets %s write it on a row in their write scope',
+      async (role) => {
+        await service.setManagerRemark(as(role), SUBMISSION, {
+          remark: 'Billed in January',
+        });
+        expect(prisma.submission.findFirst).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              AND: [
+                { id: SUBMISSION },
+                submissionWriteScope(as(role)),
+                LIVE_SUBMISSION,
+              ],
+            },
+          }),
+        );
+        expect(prisma.submission.update).toHaveBeenCalledWith({
+          where: { id: SUBMISSION },
+          data: { managerRemark: 'Billed in January' },
+        });
+      },
+    );
+
+    it.each<Role>(['RECRUITER', 'TL'])(
+      'refuses %s (403) before any read',
+      async (role) => {
+        await expect(
+          service.setManagerRemark(as(role), SUBMISSION, { remark: 'x' }),
+        ).rejects.toThrow(new ForbiddenException(NOT_MANAGER_REMARK_WRITER));
+        expect(prisma.submission.findFirst).not.toHaveBeenCalled();
+        expect(prisma.submission.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('answers 404 for a Manager outside the client', async () => {
+      prisma.submission.findFirst.mockResolvedValue(null);
+      await expect(
+        service.setManagerRemark(as('MANAGER'), SUBMISSION, { remark: 'x' }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(prisma.submission.update).not.toHaveBeenCalled();
+    });
+  });
+});

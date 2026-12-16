@@ -40,8 +40,9 @@ vi.mock("./interview-table", () => ({
 type Row = { id: string };
 const page = (items: Row[], total = items.length, at = 1) => ({ items, total, page: at, pageSize: 20 });
 
-/** The totals in the order of `lineupTotalFilters`: All, Scheduled, Pending, Completed, No show, Selected, Rejected. */
-const TOTALS = [40, 9, 3, 12, 1, 5, 2];
+/** The totals in the order of `lineupTotalFilters`: All, Scheduled, Rescheduled, Not attended (T-2470). */
+const TOTALS = [40, 30, 9, 1];
+const PRE = { phase: "PRE_ATTENDANCE" } as const;
 
 /** `GET /interviews/counts` (T-2462). */
 const KPIS = { today: 4, thisWeek: 11, upcoming: 7, pending: 3, selected: 6, noShow: 2, previous: { today: 4, thisWeek: 10, selected: 3, noShow: 2 } };
@@ -89,17 +90,18 @@ afterEach(() => {
 });
 
 describe("InterviewsView: status tabs and counts", () => {
-  it("shows All first, six statuses in pipeline order with counts, and the rest under More", () => {
+  it("shows All first, then only Scheduled, Rescheduled and Not attended with counts, nothing under More (T-2470)", () => {
     setup();
     const links = within(statusRow()).getAllByRole("link");
-    expect(links.map((a) => a.textContent)).toEqual(["All40", "Scheduled9", "Pending3", "Completed12", "No show1", "Selected5", "Rejected2"]);
-    expect(within(statusRow()).getByRole("button", { name: /More \+3/ })).toBeTruthy();
+    expect(links.map((a) => a.textContent)).toEqual(["All40", "Scheduled30", "Rescheduled9", "Not attended1"]);
+    expect(within(statusRow()).queryByRole("button", { name: /More/ })).toBeNull();
     expect(tab(/^All/).getAttribute("aria-current")).toBe("page");
   });
 
   it("links each tab to ?status= and keeps the time tab in the URL", () => {
     setup({ search: "when=PAST&page=3" });
-    expect(tab(/^Pending/).getAttribute("href")).toBe("/interviews?when=PAST&status=PENDING");
+    expect(tab(/^Rescheduled/).getAttribute("href")).toBe("/interviews?when=PAST&status=RESCHEDULED");
+    expect(tab(/^Not attended/).getAttribute("href")).toBe("/interviews?when=PAST&status=NO_SHOW");
     expect(tab(/^Scheduled/).getAttribute("href")).toBe("/interviews?when=PAST&status=SCHEDULED");
     expect(tab(/^All/).getAttribute("href")).toBe("/interviews?when=PAST");
   });
@@ -111,22 +113,22 @@ describe("InterviewsView: status tabs and counts", () => {
     });
     expect(tab(/^All/).textContent).toBe("All");
     expect(tab(/^Scheduled/).textContent).toBe("Scheduled9");
-    expect(tab(/^Pending/).textContent).toBe("Pending");
-    expect(tab(/^Completed/).textContent).toBe("Completed");
+    expect(tab(/^Rescheduled/).textContent).toBe("Rescheduled");
+    expect(tab(/^Not attended/).textContent).toBe("Not attended");
   });
 
   it("reads the counts for the time tab, narrowed by the search and the outcome", () => {
     setup({ search: "when=TODAY&q=deepa&outcome=SELECTED" });
     const [filters, enabled] = hooks.useInterviewTotals.mock.calls.at(-1)!;
     expect(enabled).toBe(true);
-    expect(filters).toHaveLength(7);
-    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY" });
-    expect(filters[2]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", result: "PENDING" });
-    for (const filter of filters) expect(filter.when).toBe("TODAY");
+    expect(filters).toHaveLength(4);
+    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE });
+    expect(filters[2]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE, preAttendance: "RESCHEDULED" });
+    for (const filter of filters) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
   });
 
   it("shows the list's own total on All, so All never disagrees with the rows (T-2395)", () => {
-    const totals = [1, 2, 0, 0, 0, 0, 0].map((total) => ({ total, error: false }));
+    const totals = [1, 2, 0, 0].map((total) => ({ total, error: false }));
     setup({ totals, list: { data: page([{ id: "i1" }, { id: "i2" }], 2), isPending: false, error: null, isFetching: false, isPlaceholderData: false } });
     expect(tab(/^All/).textContent).toBe("All2");
     expect(tab(/^Scheduled/).textContent).toBe("Scheduled2");
@@ -147,37 +149,55 @@ describe("InterviewsView: status tabs and counts", () => {
     expect(chips.textContent).toBe("Fresh line-ups0Rescheduled line-ups0Total1");
   });
 
-  it("gives a tab under More the list's total while it is open, and marks More current", () => {
-    setup({ search: "status=CANCELLED", list: { data: page([{ id: "i1" }], 4), isPending: false, error: null, isFetching: false, isPlaceholderData: false } });
-    const more = within(statusRow()).getByRole("button", { name: /Cancelled/ });
-    expect(more.textContent).toContain("4");
-    expect(more.getAttribute("aria-current")).toBe("true");
+  it("gives an open tab with no count the list's total", () => {
+    setup({
+      search: "status=NO_SHOW",
+      totals: [{ total: 40, error: false }],
+      list: { data: page([{ id: "i1" }], 4), isPending: false, error: null, isFetching: false, isPlaceholderData: false },
+    });
+    expect(tab(/^Not attended/).textContent).toBe("Not attended4");
   });
 
-  it("does not show the previous list's total on a tab under More while the new list loads", () => {
-    setup({ search: "status=CANCELLED", list: { data: page([{ id: "i1" }], 40), isPending: false, error: null, isFetching: true, isPlaceholderData: true } });
-    expect(within(statusRow()).getByRole("button", { name: /Cancelled/ }).textContent).not.toContain("40");
+  it("shows a status a card opened off the tabs as a Showing chip with Clear, no tab open", async () => {
+    const user = setup({ search: "when=PAST&status=SELECTED&page=2" });
+    expect(screen.getByText("Showing").parentElement?.textContent).toContain("Selected");
+    expect(within(statusRow()).queryAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: /Clear\s*Selected filter/ }));
+    expect(lastReplace()).toBe("/interviews?when=PAST");
+  });
+
+  it("shows no Showing chip for All or a tab", () => {
+    setup({ search: "status=RESCHEDULED" });
+    expect(screen.queryByText("Showing")).toBeNull();
   });
 });
 
 describe("InterviewsView: what is read", () => {
   it("reads the Upcoming list by default with no status", () => {
     setup();
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("UPCOMING", 1, 20, true, { outcome: undefined, q: undefined });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("UPCOMING", 1, 20, true, { outcome: undefined, q: undefined, ...PRE });
     expect(hooks.useLineupCounts).toHaveBeenLastCalledWith({ when: "UPCOMING" }, true);
     expect(screen.getByLabelText("Line-up counts")).toBeTruthy();
   });
 
-  it("reads an interview status inside the time choice: when and status sent (T-2395)", () => {
+  it("reads a tab inside the time choice and before attendance: when, phase and preAttendance sent (T-2395, T-2470)", () => {
     setup({ search: "when=PAST&status=NO_SHOW&page=2" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 2, 20, true, { outcome: undefined, q: undefined, status: "NO_SHOW" });
-    expect(tab(/^No show/).getAttribute("aria-current")).toBe("page");
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 2, 20, true, { outcome: undefined, q: undefined, ...PRE, preAttendance: "NO_SHOW" });
+    expect(tab(/^Not attended/).getAttribute("aria-current")).toBe("page");
     expect(screen.queryByText(/on every date/)).toBeNull();
   });
 
-  it("reads a result tab through result, and Pending too, in the default Upcoming list", () => {
+  it("reads Pending through result, still before attendance, in the default Upcoming list", () => {
     setup({ search: "status=PENDING" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("UPCOMING", 1, 20, true, { outcome: undefined, q: undefined, result: "PENDING" });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("UPCOMING", 1, 20, true, { outcome: undefined, q: undefined, ...PRE, result: "PENDING" });
+  });
+
+  it("reads an off-tab status or result without the phase, as its KPI card counts it", () => {
+    setup({ search: "when=PAST&status=SELECTED" });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 1, 20, true, { outcome: undefined, q: undefined, result: "SELECTED" });
+    cleanup();
+    setup({ search: "when=PAST&status=COMPLETED" });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 1, 20, true, { outcome: undefined, q: undefined, status: "COMPLETED" });
   });
 
   it("keeps the time choice shown and hides the line-up counts while a status is open", () => {
@@ -189,13 +209,13 @@ describe("InterviewsView: what is read", () => {
 
   it("ignores an unknown status", () => {
     setup({ search: "when=TODAY&status=DONE" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: undefined, q: undefined });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: undefined, q: undefined, ...PRE });
     expect(whenSelect().textContent).toContain("Today");
   });
 
   it("sends the trimmed search and the dashboard outcome with the list", () => {
     setup({ search: "when=TODAY&q=%20deepa%20&outcome=NO_SHOW" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: "NO_SHOW", q: "deepa" });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: "NO_SHOW", q: "deepa", ...PRE });
     expect(screen.getByText("Showing")).toBeTruthy();
   });
 });
@@ -231,7 +251,7 @@ describe("InterviewsView: URL state", () => {
 
   it.each([
     ["Week view", "/interviews?when=WEEK"],
-    ["Line-up sheet", "/interviews?when=LINEUP"],
+    ["Day sheet", "/interviews?when=LINEUP"],
   ])("opens the %s from the same select with the old ?when value, clearing the list's filters", async (name, url) => {
     const user = setup({ search: "when=PAST&status=SELECTED&q=deepa&page=2" });
     await choose(user, name);
@@ -266,11 +286,11 @@ describe("InterviewsView: the time choice in the header", () => {
     expect(whenSelect().textContent).toContain("Past");
   });
 
-  it("lists Today, Upcoming, Past, then the Week view and the Line-up sheet", async () => {
+  it("lists Today, Upcoming, Past, then the Week view and the Day sheet", async () => {
     const user = setup();
     expect(whenSelect().textContent).toContain("Upcoming");
     await user.click(whenSelect());
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Today", "Upcoming", "Past", "Week view", "Line-up sheet"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Today", "Upcoming", "Past", "Week view", "Day sheet"]);
   });
 });
 
@@ -335,7 +355,7 @@ describe("InterviewsView: a day range from a card (T-2462)", () => {
 
   it("ignores a broken range", () => {
     setup({ search: "when=PAST&from=2026-12-13&to=2026-12-07" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 1, 20, true, { outcome: undefined, q: undefined });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 1, 20, true, { outcome: undefined, q: undefined, ...PRE });
     expect(screen.queryByText("Days")).toBeNull();
   });
 
@@ -358,7 +378,7 @@ describe("InterviewsView: other views and states", () => {
     expect(hooks.useInterviews.mock.calls.at(-1)![3]).toBe(false);
     expect(hooks.useInterviewTotals.mock.calls.at(-1)![1]).toBe(false);
     expect(hooks.useInterviewCounts.mock.calls.at(-1)![0]).toBe(false);
-    expect(whenSelect().textContent).toContain(search === "when=WEEK" ? "Week view" : "Line-up sheet");
+    expect(whenSelect().textContent).toContain(search === "when=WEEK" ? "Week view" : "Day sheet");
   });
 
   it.each([
@@ -366,7 +386,7 @@ describe("InterviewsView: other views and states", () => {
     ["when=TODAY", "No interviews today."],
     ["when=PAST", "No past interviews."],
     ["status=NOT_INTERESTED", "No not interested interviews."],
-    ["when=TODAY&outcome=NO_SHOW", "No no show interviews here."],
+    ["when=TODAY&outcome=NO_SHOW", "No not attended interviews here."],
     ["status=SELECTED&q=zz", "No interviews match this search."],
   ])("names the empty list for %s", (search, title) => {
     setup({ search, list: { data: page([]), isPending: false, error: null, isFetching: false, isPlaceholderData: false } });

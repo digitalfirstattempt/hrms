@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { CONSENT_PURPOSES, type ConsentSourceShown } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { assertCandidateVisible } from '../candidates/candidate-visible.js';
+import {
+  assertCandidateVisible,
+  NO_CANDIDATE,
+} from '../candidates/candidate-visible.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -132,12 +135,12 @@ export class ConsentService {
     candidateId: string,
     dto: CreateConsentDto,
   ): Promise<ConsentEventResponse> {
-    await assertCandidateVisible(this.prisma, caller, candidateId, false);
+    await assertCandidateVisible(this.prisma, caller, candidateId, true);
     return this.prisma.$transaction(async (tx) => {
       // Serialise writers of one candidate, so two clicks cannot both pass the "unchanged" check.
       const rows = await tx.$queryRaw<{ erasedAt: Date | null }[]>`
         SELECT "erasedAt" FROM "candidates" WHERE "id" = ${candidateId} FOR UPDATE`;
-      if (rows.length === 0) throw new NotFoundException();
+      if (rows.length === 0) throw new NotFoundException(NO_CANDIDATE);
       if (rows[0].erasedAt) throw new ConflictException(CONSENT_ERASED);
       const last = await tx.candidateConsentEvent.findFirst({
         where: { candidateId, purpose: dto.purpose },

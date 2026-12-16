@@ -26,7 +26,6 @@ const AUDITED: Record<string, number> = {
   'auth/mfa/mfa.service.ts': 10,
   'automation/automation-rules.service.ts': 2,
   'automation/automation-runner.service.ts': 1,
-  'billing-disputes/billing-disputes.service.ts': 1,
   'candidate-privacy/consent.service.ts': 1,
   'candidate-privacy/erase-candidate.ts': 3,
   'candidate-privacy/privacy-requests.service.ts': 4,
@@ -61,9 +60,9 @@ const AUDITED: Record<string, number> = {
   'clients/onboarding-owner.service.ts': 3,
   'clients/onboarding-owner.ts': 1,
   'clients/rate-escalation-notices.service.ts': 1,
-  'collections/collections.service.ts': 1,
   'common/activity-notice.ts': 1,
   'common/create-notifications.ts': 2,
+  'common/invoice-recipients.ts': 1,
   'common/create-vendor-notifications.ts': 1,
   'common/policy-scope.ts': 1,
   'common/notification-audience.ts': 1,
@@ -110,7 +109,7 @@ const AUDITED: Record<string, number> = {
   'performance/team-targets.service.ts': 4,
   'platform-admins/platform-admins.service.ts': 3,
   'platform-billing/platform-invoice-notices.service.ts': 1,
-  'policies/policies.service.ts': 3,
+  'policies/policies.service.ts': 4,
   'presence/presence.service.ts': 3,
   'prisma/seed.ts': 1,
   'replacement-cases/drop-after-joining.ts': 2,
@@ -162,7 +161,6 @@ const AUDITED: Record<string, number> = {
   'vendors/vendor-seats.service.ts': 1,
   'vendors/vendor-verification.service.ts': 4,
   'vendors/vendors.service.ts': 13,
-  'write-offs/write-offs.service.ts': 1,
 };
 
 const CALL =

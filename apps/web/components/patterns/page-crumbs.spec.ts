@@ -69,7 +69,7 @@ describe("pageCrumbs", () => {
   it("follows a query child only with its query", () => {
     expect(pageCrumbs("/interviews", { search: new URLSearchParams("when=LINEUP") })).toEqual([
       { title: "Lineups", href: "/interviews" },
-      { title: "Line-up sheet" },
+      { title: "Day sheet" },
     ]);
     // The module's first page reads as the module alone.
     expect(pageCrumbs("/interviews")).toEqual([{ title: "Lineups" }]);

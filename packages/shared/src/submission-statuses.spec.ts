@@ -1,16 +1,34 @@
 import { describe, expect, it } from "vitest";
+import { ROLES } from "./roles.js";
 import { STAGES } from "./stages.js";
 import {
   INTERVIEW_RESULTS,
+  isLineupNotInterested,
+  lineupOutcomeLabel,
+  lineupStageLabel,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   INTERVIEW_STATUS_TRIGGER,
   NO_SHOW_DROPS_FROM,
   NO_SHOW_MOVE,
+  INTERVIEW_RESULT_POST_STATUS,
+  POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUS_LABEL,
   REPROCESS_DROP_STATUSES,
   SUBMISSION_STATUSES,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
+  LINEUP_MANAGER_ROLES,
+  LINEUP_REMARK_MAX,
+  LINEUP_STAGES,
+  APPROVAL_POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_NEEDS_APPROVAL,
+  POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+  canSetPostInterviewStatus,
+  postInterviewStatusesFor,
+  canSeeLineupMoney,
+  canWriteManagerRemark,
+  completedRoundPostStatus,
   interviewResultNeedsReason,
   noShowDrops,
   statusesForStage,
@@ -82,5 +100,150 @@ describe("REPROCESS_DROP_STATUSES (T-2358)", () => {
   it("lists Not interested, Rejected and No show, each a Dropped status", () => {
     expect([...REPROCESS_DROP_STATUSES]).toEqual(["NOT_INTERESTED", "REJECTED", "NO_SHOW"]);
     for (const s of REPROCESS_DROP_STATUSES) expect(SUBMISSION_STATUS_STAGE[s]).toBe("DROPPED");
+  });
+});
+
+describe("POST_INTERVIEW_STATUSES (T-2469, D-22469)", () => {
+  it("lists the eight Book1 outcomes in order", () => {
+    expect([...POST_INTERVIEW_STATUSES]).toEqual([
+      "INTERVIEW_DONE",
+      "FIRST_ROUND_DONE",
+      "SECOND_ROUND_DONE",
+      "HR_SELECT",
+      "SHORTLISTED",
+      "SHARED_WITH_CLIENT",
+      "SELECTED",
+      "REJECTED",
+    ]);
+  });
+
+  it("has a unique, non-empty label for every outcome", () => {
+    expect(Object.keys(POST_INTERVIEW_STATUS_LABEL).sort()).toEqual([...POST_INTERVIEW_STATUSES].sort());
+    const labels = POST_INTERVIEW_STATUSES.map((s) => POST_INTERVIEW_STATUS_LABEL[s]);
+    expect(labels.every((l) => l.trim().length > 0)).toBe(true);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(POST_INTERVIEW_STATUS_LABEL.HR_SELECT).toBe("HR select");
+    expect(POST_INTERVIEW_STATUS_LABEL.SHARED_WITH_CLIENT).toBe("Shared with client");
+  });
+
+  it("leaves the stages and the stage-bound statuses as they were", () => {
+    expect(STAGES).toHaveLength(8);
+    expect(SUBMISSION_STATUSES).toHaveLength(8);
+  });
+
+  it("maps every interview result to an outcome", () => {
+    expect(Object.keys(INTERVIEW_RESULT_POST_STATUS).sort()).toEqual([...INTERVIEW_RESULTS].sort());
+    expect(INTERVIEW_RESULT_POST_STATUS).toEqual({
+      SELECTED: "SELECTED",
+      REJECTED: "REJECTED",
+      NOT_INTERESTED: "REJECTED",
+      HOLD: "SHORTLISTED",
+    });
+    for (const r of INTERVIEW_RESULTS) expect(POST_INTERVIEW_STATUSES).toContain(INTERVIEW_RESULT_POST_STATUS[r]);
+  });
+
+  it("names the round done for a completed round with no result", () => {
+    expect(completedRoundPostStatus(1)).toBe("FIRST_ROUND_DONE");
+    expect(completedRoundPostStatus(2)).toBe("SECOND_ROUND_DONE");
+    expect(completedRoundPostStatus(3)).toBe("INTERVIEW_DONE");
+    expect(completedRoundPostStatus(10)).toBe("INTERVIEW_DONE");
+    expect(completedRoundPostStatus(0)).toBe("INTERVIEW_DONE");
+  });
+});
+
+describe("Lineups (T-2471, D-22475)", () => {
+  it("lists Selected, Joined and Dropped as the lineup stages, all real stages", () => {
+    expect([...LINEUP_STAGES]).toEqual(["SELECTED", "JOINED", "DROPPED"]);
+    for (const s of LINEUP_STAGES) expect(STAGES).toContain(s);
+  });
+
+  it("lets only the Owner and Managers write the manager remark", () => {
+    expect([...LINEUP_MANAGER_ROLES]).toEqual(["BOSS", "MANAGER"]);
+    expect(ROLES.filter(canWriteManagerRemark)).toEqual(["BOSS", "MANAGER"]);
+    expect(canWriteManagerRemark("TL")).toBe(false);
+    expect(canWriteManagerRemark("RECRUITER")).toBe(false);
+    expect(canWriteManagerRemark("ACCOUNTS")).toBe(false);
+  });
+
+  it("shows the client money and labels to the Owner and Managers only", () => {
+    expect(ROLES.filter(canSeeLineupMoney)).toEqual(["BOSS", "MANAGER"]);
+  });
+
+  it("caps a remark at 500 characters", () => {
+    expect(LINEUP_REMARK_MAX).toBe(500);
+  });
+});
+
+describe("Selected and Rejected outcomes need approval (T-2479, D-22479)", () => {
+  it("lists Selected and Rejected, both real outcomes", () => {
+    expect([...APPROVAL_POST_INTERVIEW_STATUSES]).toEqual(["SELECTED", "REJECTED"]);
+    for (const s of APPROVAL_POST_INTERVIEW_STATUSES) expect(POST_INTERVIEW_STATUSES).toContain(s);
+  });
+
+  it("refuses Selected and Rejected to a Recruiter only", () => {
+    expect(canSetPostInterviewStatus("RECRUITER", "SELECTED")).toBe(false);
+    expect(canSetPostInterviewStatus("RECRUITER", "REJECTED")).toBe(false);
+    for (const role of ["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const) {
+      expect(canSetPostInterviewStatus(role, "SELECTED")).toBe(true);
+      expect(canSetPostInterviewStatus(role, "REJECTED")).toBe(true);
+    }
+  });
+
+  it("leaves every other outcome open to every role", () => {
+    const open = POST_INTERVIEW_STATUSES.filter((s) => s !== "SELECTED" && s !== "REJECTED");
+    for (const role of ROLES) {
+      for (const s of open) expect(canSetPostInterviewStatus(role, s)).toBe(true);
+    }
+  });
+
+  it("offers a Recruiter six outcomes and the line all eight, in list order", () => {
+    expect(postInterviewStatusesFor("RECRUITER")).toEqual([
+      "INTERVIEW_DONE",
+      "FIRST_ROUND_DONE",
+      "SECOND_ROUND_DONE",
+      "HR_SELECT",
+      "SHORTLISTED",
+      "SHARED_WITH_CLIENT",
+    ]);
+    expect(postInterviewStatusesFor("MANAGER")).toEqual([...POST_INTERVIEW_STATUSES]);
+    expect(postInterviewStatusesFor("TL")).toEqual([...POST_INTERVIEW_STATUSES]);
+    expect(postInterviewStatusesFor("BOSS")).toEqual([...POST_INTERVIEW_STATUSES]);
+  });
+
+  it("has a code and a sentence for the 403", () => {
+    expect(POST_INTERVIEW_NEEDS_APPROVAL).toBe("POST_INTERVIEW_NEEDS_APPROVAL");
+    expect(POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE).toMatch(/approval/);
+  });
+});
+
+describe("Lineups outcome label (T-2484)", () => {
+  const base = { stage: "DROPPED" as const, status: null, postInterviewStatus: null };
+
+  it("names a Dropped row with status Not interested 'Not interested', even over its Rejected outcome", () => {
+    const row = { ...base, status: "NOT_INTERESTED" as const, postInterviewStatus: "REJECTED" as const };
+    expect(isLineupNotInterested(row)).toBe(true);
+    expect(lineupOutcomeLabel(row, "Dropped")).toBe("Not interested");
+    expect(lineupStageLabel(row, "Dropped")).toBe("Not interested");
+  });
+
+  it("keeps the stage label for Dropped with another status or none", () => {
+    for (const status of ["REJECTED", "NO_SHOW", null] as const) {
+      const row = { ...base, status };
+      expect(isLineupNotInterested(row)).toBe(false);
+      expect(lineupStageLabel(row, "Dropped")).toBe("Dropped");
+      expect(lineupOutcomeLabel(row, "Dropped")).toBe("Dropped");
+    }
+  });
+
+  it("does not treat Not interested at another stage as the label", () => {
+    const row = { stage: "SELECTED" as const, status: "NOT_INTERESTED" as const, postInterviewStatus: null };
+    expect(isLineupNotInterested(row)).toBe(false);
+    expect(lineupOutcomeLabel(row, "Selected")).toBe("Selected");
+  });
+
+  it("falls back to the post-interview outcome, then the stage label", () => {
+    expect(lineupOutcomeLabel({ stage: "SELECTED", status: null, postInterviewStatus: "HR_SELECT" }, "Selected")).toBe("HR select");
+    expect(lineupOutcomeLabel({ ...base, status: "REJECTED", postInterviewStatus: "REJECTED" }, "Dropped")).toBe("Rejected");
+    expect(lineupOutcomeLabel({ stage: "JOINED", status: null, postInterviewStatus: null }, "Joined")).toBe("Joined");
   });
 });

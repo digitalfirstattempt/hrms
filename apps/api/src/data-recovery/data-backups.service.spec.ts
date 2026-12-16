@@ -413,6 +413,27 @@ describe('run', () => {
   });
 });
 
+describe('run cleanup after a failure', () => {
+  it('still marks the row FAILED and returns it when removing the files fails', async () => {
+    const { service, prisma, logger } = setup();
+    file.writeBackup.mockRejectedValue(new Error('disk full'));
+    fs.rm.mockRejectedValue(new Error('EPERM'));
+    prisma.dataBackup.findUniqueOrThrow.mockResolvedValue(
+      backupRow({ status: 'FAILED', error: 'x' }),
+    );
+
+    const result = await service.run(OPERATOR);
+
+    expect(prisma.dataBackup.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'FAILED' }),
+      }),
+    );
+    expect(result.status).toBe('FAILED');
+    expect(logger).toHaveBeenCalledWith(expect.stringContaining('Error'));
+  });
+});
+
 describe('tests', () => {
   it('refuses the platform scope to a non-operator', async () => {
     const { service } = setup();
@@ -761,13 +782,13 @@ describe('run edge cases', () => {
     expect(JSON.stringify(result)).not.toContain('EACCES');
   });
 
-  it('passes on the error when the FAILED row itself cannot be written, after the files are removed', async () => {
+  it('passes on the ORIGINAL error when the FAILED row itself cannot be written, after the files are removed', async () => {
     const { service, prisma } = setup();
-    file.writeBackup.mockRejectedValue(new Error('disk full'));
-    const down = new Error('db down');
-    prisma.dataBackup.update.mockRejectedValue(down);
+    const original = new Error('disk full');
+    file.writeBackup.mockRejectedValue(original);
+    prisma.dataBackup.update.mockRejectedValue(new Error('db down'));
 
-    await expect(service.run(OPERATOR)).rejects.toBe(down);
+    await expect(service.run(OPERATOR)).rejects.toBe(original);
 
     expect(fs.rm).toHaveBeenCalledTimes(2);
     expect(prisma.dataBackup.findUniqueOrThrow).not.toHaveBeenCalled();

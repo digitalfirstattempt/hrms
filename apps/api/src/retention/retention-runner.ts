@@ -13,6 +13,8 @@ export const RETENTION_TICK_MS = 60 * 60_000;
 export class RetentionRunner implements OnModuleDestroy {
   private readonly logger = new Logger(RetentionRunner.name);
   private timer: NodeJS.Timeout | undefined;
+  /** A slow tick is not overlapped by the next one. */
+  private running = false;
 
   constructor(private readonly retention: RetentionService) {}
 
@@ -29,12 +31,16 @@ export class RetentionRunner implements OnModuleDestroy {
   }
 
   private async tick(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
     try {
       await this.retention.purge('AUTO');
     } catch (error) {
       this.logger.error(
         `Retention tick failed: ${error instanceof Error ? error.name : 'unknown error'}`,
       );
+    } finally {
+      this.running = false;
     }
   }
 }

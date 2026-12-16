@@ -1758,3 +1758,49 @@ describe('DataMigrationService.summary and report (edges)', () => {
     expect(lines[0]).toBe('\ufeffRow,Id in the old system,Result,Why,Id,Name');
   });
 });
+
+describe('DataMigrationService.run: saving the run row fails', () => {
+  let logSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    logSpy = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    logSpy.mockRestore();
+  });
+
+  it('still returns the result and retries with counts only when the detail save fails', async () => {
+    const h = harness();
+    h.prisma.migrationRun.update.mockRejectedValueOnce(
+      new Error('boom secret'),
+    );
+    const result = await h.service.run(
+      owner,
+      file('Id,Company\nA1,Acme'),
+      clientDto(),
+    );
+    expect(result).toMatchObject({ runId: 'run1', created: 1 });
+    expect(h.prisma.migrationRun.update).toHaveBeenCalledTimes(2);
+    const retry = h.prisma.migrationRun.update.mock.calls[1][0];
+    expect(retry.where).toEqual({ id: 'run1' });
+    expect(retry.data).toMatchObject({ createdRows: 1, failedRows: 0 });
+    expect(retry.data.finishedAt).toBeInstanceOf(Date);
+    expect(retry.data.outcomes).toBeUndefined();
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(String(logSpy.mock.calls[0][0])).not.toContain('secret');
+  });
+
+  it('returns the result when both saves fail', async () => {
+    const h = harness();
+    h.prisma.migrationRun.update.mockRejectedValue(new Error('down'));
+    const result = await h.service.run(
+      owner,
+      file('Id,Company\nA1,Acme'),
+      clientDto(),
+    );
+    expect(result).toMatchObject({ runId: 'run1', created: 1 });
+    expect(h.prisma.migrationRun.update).toHaveBeenCalledTimes(2);
+    expect(logSpy).toHaveBeenCalledTimes(2);
+  });
+});

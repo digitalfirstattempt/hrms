@@ -16,6 +16,7 @@ import { useCurrentUser } from "@/lib/session";
 import { JoiningPayouts } from "./joining-payouts";
 import { JoiningRemarksSection, JoiningStatusSection } from "./joining-status";
 import { useJoiningChanges, useMoveJoining, useScheduleJoining, type Joining } from "./queries";
+import { joiningTermsLine } from "./views";
 
 /** "Schedule joining" for a selected candidate (no `joining`), or move an existing joining date. */
 export function JoiningSheet({ open, onOpenChange, joining }: { open: boolean; onOpenChange: (open: boolean) => void; joining?: Joining }) {
@@ -98,6 +99,8 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
     );
   };
 
+  // The replacement period and payment days (T-2464), when the API sends them to the role.
+  const terms = joining ? joiningTermsLine(joining) : null;
   return (
     <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "joining-error" : undefined}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
@@ -123,6 +126,7 @@ function JoiningForm({ joining, onDone }: { joining?: Joining; onDone: () => voi
         >
           <Input id="joiningDate" name="joiningDate" type="date" required defaultValue={joining?.joiningDate ?? todayInIndia()} />
         </Field>
+        {terms && <p className="text-sm text-muted-foreground">{terms}</p>}
         <Field
           id="annualCtc"
           name="annualCtcPaise"

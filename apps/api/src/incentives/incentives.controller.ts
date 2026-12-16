@@ -65,8 +65,8 @@ export class IncentivesController {
   @Roles(...INCENTIVE_APPROVE_ROLES)
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveRefreshResponse })
-  refresh(): Promise<IncentiveRefreshResponse> {
-    return this.incentives.refresh();
+  refresh(@CurrentUser() user: SessionUser): Promise<IncentiveRefreshResponse> {
+    return this.incentives.refresh(user);
   }
 
   @Post(':id/approve')

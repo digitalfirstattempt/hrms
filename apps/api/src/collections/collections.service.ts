@@ -1,4 +1,3 @@
-import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -12,6 +11,7 @@ import {
   type CollectionFocus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { ownerAndClientManagerIds } from '../common/invoice-recipients.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { invoiceScope } from '../common/data-scope.js';
 import {
@@ -605,23 +605,18 @@ export class CollectionsService {
       where: { id: invoiceId },
       select: { clientName: true, client: { select: { managerId: true } } },
     });
-    const people = await tx.user.findMany({
-      where: {
-        ...inAgency(caller),
-        archivedAt: null,
-        OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
-      },
-      select: { id: true },
-    });
+    const recipients = await ownerAndClientManagerIds(
+      tx,
+      caller,
+      invoice.client.managerId,
+    );
     await createNotifications(
       tx,
-      people
-        .filter((p) => p.id !== caller.id)
-        .map((p) => ({
-          userId: p.id,
-          kind: 'COLLECTION_ESCALATED' as const,
-          message: `${caller.name} escalated overdue invoice ${number} of ${invoice.clientName}.`,
-        })),
+      recipients.map((userId) => ({
+        userId,
+        kind: 'COLLECTION_ESCALATED' as const,
+        message: `${caller.name} escalated overdue invoice ${number} of ${invoice.clientName}.`,
+      })),
     );
   }
 

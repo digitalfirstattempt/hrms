@@ -44,6 +44,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CandidateDuplicatesResponse,
   CandidateLastContact,
+  CandidateLatestSubmission,
   CandidatePage,
   CandidateResponse,
 } from './dto/candidate.response.js';
@@ -118,6 +119,8 @@ const EMPTY_FILE = 'The resume file is empty.';
 const WRONG_TYPE = 'The resume must be a PDF, DOC or DOCX file.';
 export const PHONE_TAKEN = 'A candidate with this phone number already exists.';
 export const EMAIL_TAKEN = 'A candidate with this email already exists.';
+export const CANDIDATE_DUPLICATE =
+  'A candidate with this phone number or email already exists.';
 
 /** Largest value of a Prisma `Int` column; a bigger code in `q` can't match. */
 const INT_MAX = 2_147_483_647;
@@ -332,15 +335,113 @@ export async function lastContactsFor(
     where: { candidateId: { in: candidateIds } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     distinct: ['candidateId'],
-    select: { candidateId: true, outcome: true, createdAt: true },
+    select: { candidateId: true, outcome: true, note: true, createdAt: true },
   });
   for (const row of rows) {
     out.set(row.candidateId, {
       outcome: row.outcome,
+      note: row.note,
       createdAt: row.createdAt.toISOString(),
     });
   }
   return out;
+}
+
+/**
+ * The newest live submission of each candidate on one page that the caller can see (T-2467, D-22467): its job title,
+ * client name and stage, plus how many such submissions the candidate has. Two reads bounded by the page's ids and
+ * `submissionScope`; a candidate with none has no entry.
+ */
+export async function latestSubmissionsFor(
+  prisma: Pick<PrismaService, 'submission'>,
+  caller: Caller,
+  candidateIds: string[],
+): Promise<Map<string, CandidateLatestSubmission>> {
+  const out = new Map<string, CandidateLatestSubmission>();
+  if (candidateIds.length === 0) return out;
+  const where: Prisma.SubmissionWhereInput = {
+    AND: [
+      submissionScope(caller),
+      LIVE_SUBMISSION,
+      { candidateId: { in: candidateIds } },
+    ],
+  };
+  const [rows, counts] = await Promise.all([
+    prisma.submission.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['candidateId'],
+      select: {
+        candidateId: true,
+        stage: true,
+        requirement: {
+          select: { title: true, client: { select: { name: true } } },
+        },
+      },
+    }),
+    prisma.submission.groupBy({
+      by: ['candidateId'],
+      where,
+      orderBy: { candidateId: 'asc' },
+      _count: { _all: true },
+    }),
+  ]);
+  const totals = new Map(counts.map((c) => [c.candidateId, c._count._all]));
+  for (const row of rows) {
+    out.set(row.candidateId, {
+      requirementTitle: row.requirement.title,
+      clientName: row.requirement.client.name,
+      stage: row.stage,
+      count: totals.get(row.candidateId) ?? 1,
+    });
+  }
+  return out;
+}
+
+/**
+ * A submission that keeps its candidate "In pipeline" (T-2476, D-22475 line 2): live (`LIVE_SUBMISSION`) and still
+ * moving, so not `DROPPED` (out) or `JOINED` (done). Compose it with `submissionScope` of the caller.
+ */
+export const IN_PIPELINE_SUBMISSION: Prisma.SubmissionWhereInput = {
+  AND: [LIVE_SUBMISSION, { stage: { notIn: ['DROPPED', 'JOINED'] } }],
+};
+
+/** The `inPipeline` filter of the list: candidates with (`true`) or without (`false`) such a submission in scope. */
+export function inPipelineWhere(
+  caller: Caller,
+  inPipeline: boolean,
+): Prisma.CandidateWhereInput {
+  const match: Prisma.SubmissionWhereInput = {
+    AND: [submissionScope(caller), IN_PIPELINE_SUBMISSION],
+  };
+  return inPipeline
+    ? { submissions: { some: match } }
+    : { submissions: { none: match } };
+}
+
+/**
+ * Ids of the candidates on one page that are in pipeline for the caller (T-2476): one read bounded by the page's ids,
+ * one row per candidate (`distinct`). A page with no candidates reads nothing.
+ */
+export async function inPipelineIdsFor(
+  prisma: Pick<PrismaService, 'submission'>,
+  caller: Caller,
+  candidateIds: string[],
+): Promise<Set<string>> {
+  if (candidateIds.length === 0) return new Set();
+  const rows = await prisma.submission.findMany({
+    where: {
+      AND: [
+        submissionScope(caller),
+        IN_PIPELINE_SUBMISSION,
+        { candidateId: { in: candidateIds } },
+      ],
+    },
+    distinct: ['candidateId'],
+    select: { candidateId: true },
+    take: candidateIds.length,
+  });
+  return new Set(rows.map((r) => r.candidateId));
 }
 
 const CREATED_ORDER = 'The from date cannot be after the to date.';
@@ -386,6 +487,16 @@ export class CandidatesService {
     if (query.maxNoticePeriodDays !== undefined) {
       filters.push({ noticePeriodDays: { lte: query.maxNoticePeriodDays } });
     }
+    if (query.education) {
+      filters.push({
+        education: { contains: query.education, mode: 'insensitive' },
+      });
+    }
+    if (query.sector) {
+      filters.push({
+        sector: { contains: query.sector, mode: 'insensitive' },
+      });
+    }
     if (query.ownerId) filters.push({ ownerId: query.ownerId });
     if (query.vendorId) filters.push({ vendorId: query.vendorId });
     if (query.source) filters.push({ source: query.source });
@@ -404,6 +515,9 @@ export class CandidatesService {
         submission.push({ requirement: { clientId: query.clientId } });
       }
       filters.push({ submissions: { some: { AND: submission } } });
+    }
+    if (query.inPipeline !== undefined) {
+      filters.push(inPipelineWhere(caller, query.inPipeline));
     }
     if (query.q) filters.push(candidateSearch(query.q));
     if (query.notInterested) {
@@ -457,15 +571,20 @@ export class CandidatesService {
         )
       : await this.listNewest(caller, query, where);
     const ids = result.items.map((c) => c.id);
-    const [lastContacts, drops] = await Promise.all([
-      lastContactsFor(this.prisma, ids),
-      query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
-    ]);
+    const [lastContacts, latestSubmissions, drops, inPipeline] =
+      await Promise.all([
+        lastContactsFor(this.prisma, ids),
+        latestSubmissionsFor(this.prisma, caller, ids),
+        query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
+        inPipelineIdsFor(this.prisma, caller, ids),
+      ]);
     return {
       ...result,
       items: result.items.map((c) => ({
         ...c,
         lastContact: lastContacts.get(c.id) ?? null,
+        latestSubmission: latestSubmissions.get(c.id) ?? null,
+        inPipeline: inPipeline.has(c.id),
         ...(drops ? { drop: drops.get(c.id) ?? null } : {}),
       })),
     };
@@ -596,16 +715,10 @@ export class CandidatesService {
       query.email,
     );
     const matches = taken.length
-      ? await this.prisma.candidate.findMany({
-          where: {
-            AND: [
-              { id: { in: taken.map((c) => c.id) } },
-              candidateScope(caller),
-            ],
-          },
-          select: MATCH_SELECT,
-          orderBy: { code: 'asc' },
-        })
+      ? await this.scopedMatches(
+          taken.map((c) => c.id),
+          candidateScope(caller),
+        )
       : [];
     return {
       phoneTaken: !!query.phone && taken.some((c) => c.phone === query.phone),
@@ -1010,6 +1123,45 @@ export class CandidatesService {
     });
   }
 
+  /** The candidates among `ids` (from the agency-bound `duplicates`) that `scope` lets the caller see, archived or not. */
+  private scopedMatches(
+    ids: string[],
+    scope: Prisma.CandidateWhereInput,
+    db: Pick<Prisma.TransactionClient, 'candidate'> = this.prisma,
+  ) {
+    return db.candidate.findMany({
+      where: { AND: [{ id: { in: ids } }, scope] },
+      select: MATCH_SELECT,
+      orderBy: { code: 'asc' },
+    });
+  }
+
+  /**
+   * The candidate a conversion or a vendor's submission should attach to instead of adding a second row (T-2478,
+   * D-22475 line 10): the one active candidate of the agency with this phone or email, when `scope` lets the caller
+   * reach it. `scope` is the caller's write scope (`candidateWriteScope`) for a staff conversion (T-2483, amending
+   * D-22478) and `vendorCandidateScope` plus `archivedAt: null` for the portal. `null` when no candidate has either. 409 `CANDIDATE_DUPLICATE` when the
+   * match is outside `scope` or archived, or when the phone and the email belong to two different candidates: the
+   * sentence never says which, so nothing about an out-of-scope candidate leaks. Pass `db` inside a transaction.
+   */
+  async linkableDuplicate(
+    agencyId: string,
+    phone: string | undefined,
+    email: string | null | undefined,
+    scope: Prisma.CandidateWhereInput,
+    db: Pick<Prisma.TransactionClient, 'candidate'> = this.prisma,
+  ): Promise<string | null> {
+    const taken = await this.duplicates(agencyId, phone, email, undefined, db);
+    if (taken.length === 0) return null;
+    const ids = [...new Set(taken.map((c) => c.id))];
+    if (ids.length > 1) throw new ConflictException(CANDIDATE_DUPLICATE);
+    const [match] = await this.scopedMatches(ids, scope, db);
+    if (!match || match.archivedAt) {
+      throw new ConflictException(CANDIDATE_DUPLICATE);
+    }
+    return match.id;
+  }
+
   /**
    * 409 with a sentence that names the taken field (phone first) when one is taken. Public so the bulk import (T-840)
    * can check a row without writing it. Inside a
@@ -1034,7 +1186,8 @@ export class CandidatesService {
 
   /**
    * A write that lost a race for the same phone or email hits the unique index (P2002): throw
-   * the same sentence as the check before it. Any other error is left to the caller to rethrow.
+   * the same sentence as the check before it, or a generic duplicate sentence when the re-check
+   * finds nothing. Any other error is left to the caller to rethrow.
    * The check runs on `this.prisma` on purpose: after a P2002 the caller's transaction is aborted
    * and can run nothing more.
    */
@@ -1047,6 +1200,7 @@ export class CandidatesService {
   ) {
     if (isUniqueViolation(error)) {
       await this.assertUnique(agencyId, phone, email, exceptId);
+      throw new ConflictException(CANDIDATE_DUPLICATE);
     }
   }
 

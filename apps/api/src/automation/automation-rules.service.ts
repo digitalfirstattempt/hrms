@@ -97,8 +97,8 @@ export class AutomationRulesService {
     this.assertRule(dto.event, conditions, actions);
     await this.assertPeople(this.prisma, caller, actions);
     const row = await this.prisma.$transaction(async (tx) => {
-      // One lock for the table, so two parallel creates cannot both pass the cap check.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('automation_rules'))`;
+      // One lock per agency, so two parallel creates cannot both pass the cap check.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('automation_rules'), hashtext(${caller.agencyId}))`;
       const live = await tx.automationRule.count({
         where: { archivedAt: null, createdBy: inAgency(caller) },
       });

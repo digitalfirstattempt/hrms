@@ -82,7 +82,7 @@ export function addPayout(
     return;
   }
   const releases = payout.invoice
-    ? releaseSchedule(owed, payout.invoice, payout.invoice.receipts, payout)
+    ? releaseSchedule(owed, payout.invoice, payout.invoice.receipts)
     : [];
   const released = Math.min(owed, releases.at(-1)?.cumulativePaise ?? 0);
   const unpaidReleased = Math.max(0, released - paid);

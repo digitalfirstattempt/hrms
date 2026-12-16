@@ -1,0 +1,445 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  POST_INTERVIEW_NEEDS_APPROVAL,
+  POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+  type Role,
+} from '@fa/shared';
+import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PrescreeningService } from '../prescreening/prescreening.service.js';
+import { NO_SUBMISSION } from './submission-messages.js';
+import {
+  latestPostInterviewNotes,
+  POST_INTERVIEW_CHANGED,
+  setPostInterviewStatus,
+} from './post-interview-status.js';
+import { SubmissionsService } from './submissions.service.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const as = (role: Role) => ({ agencyId: AGENCY, id: ME, role });
+
+/** A transaction client holding one submission with `outcome`; `updated` is what the guarded write matches. */
+function txMock(outcome: string | null, updated = 1, locked = true) {
+  return {
+    // The row lock of `SubmissionsService.setPostInterview` (T-2484): the outcome read under FOR UPDATE.
+    $queryRaw: vi
+      .fn()
+      .mockResolvedValue(locked ? [{ postInterviewStatus: outcome }] : []),
+    submission: {
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ postInterviewStatus: outcome }),
+      updateMany: vi.fn().mockResolvedValue({ count: updated }),
+    },
+    submissionPostInterviewChange: { create: vi.fn() },
+  };
+}
+
+describe('setPostInterviewStatus (T-2469, D-22469)', () => {
+  it('sets the outcome guarded on the one it read, and logs from, to, who and the note', async () => {
+    const tx = txMock('INTERVIEW_DONE');
+    const changed = await setPostInterviewStatus(tx as never, {
+      submissionId: SUBMISSION,
+      to: 'HR_SELECT',
+      changedById: ME,
+      note: 'HR liked her',
+    });
+    expect(changed).toBe(true);
+    expect(tx.submission.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: SUBMISSION },
+      select: { postInterviewStatus: true },
+    });
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: 'INTERVIEW_DONE' },
+      data: { postInterviewStatus: 'HR_SELECT' },
+    });
+    expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+      data: {
+        submissionId: SUBMISSION,
+        fromStatus: 'INTERVIEW_DONE',
+        toStatus: 'HR_SELECT',
+        changedById: ME,
+        note: 'HR liked her',
+      },
+    });
+  });
+
+  it('logs a null from for the first outcome, and a null note', async () => {
+    const tx = txMock(null);
+    await setPostInterviewStatus(tx as never, {
+      submissionId: SUBMISSION,
+      to: 'FIRST_ROUND_DONE',
+      changedById: ME,
+      note: null,
+    });
+    expect(tx.submission.updateMany).toHaveBeenCalledWith({
+      where: { id: SUBMISSION, postInterviewStatus: null },
+      data: { postInterviewStatus: 'FIRST_ROUND_DONE' },
+    });
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({ fromStatus: null, note: null });
+  });
+
+  it('writes nothing and answers false when the submission already has it', async () => {
+    const tx = txMock('SELECTED');
+    const changed = await setPostInterviewStatus(tx as never, {
+      submissionId: SUBMISSION,
+      to: 'SELECTED',
+      changedById: ME,
+      note: null,
+    });
+    expect(changed).toBe(false);
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it('is a 409 and logs nothing when someone changed it between the read and the write', async () => {
+    const tx = txMock('SHORTLISTED', 0);
+    await expect(
+      setPostInterviewStatus(tx as never, {
+        submissionId: SUBMISSION,
+        to: 'SELECTED',
+        changedById: ME,
+        note: null,
+      }),
+    ).rejects.toThrow(new ConflictException(POST_INTERVIEW_CHANGED));
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('latestPostInterviewNotes (T-2469)', () => {
+  const db = (rows: { submissionId: string; note: string | null }[]) => ({
+    submissionPostInterviewChange: {
+      findMany: vi.fn().mockResolvedValue(rows),
+    },
+  });
+
+  it('reads the latest change of each submission that has an outcome, and maps its note', async () => {
+    const prisma = db([
+      { submissionId: 's-1', note: 'Shared on mail' },
+      { submissionId: 's-3', note: null },
+    ]);
+    const notes = await latestPostInterviewNotes(
+      prisma as unknown as PrismaService,
+      [
+        { id: 's-1', postInterviewStatus: 'SHARED_WITH_CLIENT' },
+        { id: 's-2', postInterviewStatus: null },
+        { id: 's-3', postInterviewStatus: 'REJECTED' },
+      ],
+    );
+    expect(prisma.submissionPostInterviewChange.findMany).toHaveBeenCalledWith({
+      where: { submissionId: { in: ['s-1', 's-3'] } },
+      distinct: ['submissionId'],
+      orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { submissionId: true, note: true },
+    });
+    expect(notes.get('s-1')).toBe('Shared on mail');
+    expect(notes.get('s-3')).toBeNull();
+    expect(notes.has('s-2')).toBe(false);
+  });
+
+  it.each([
+    ['an empty page', []],
+    ['a page with no outcome', [{ id: 's-1', postInterviewStatus: null }]],
+  ] as const)('reads nothing for %s', async (_label, rows) => {
+    const prisma = db([]);
+    const notes = await latestPostInterviewNotes(
+      prisma as unknown as PrismaService,
+      [...rows],
+    );
+    expect(notes.size).toBe(0);
+    expect(
+      prisma.submissionPostInterviewChange.findMany,
+    ).not.toHaveBeenCalled();
+  });
+});
+
+describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
+  const row = (outcome: string | null = null) => ({
+    id: SUBMISSION,
+    stage: 'INTERVIEW_COMPLETED',
+    status: null,
+    postInterviewStatus: outcome,
+    createdAt: new Date('2026-10-09T10:00:00Z'),
+    candidate: {
+      id: 'c',
+      code: 1,
+      name: 'Deepa',
+      currentCompany: null,
+      vendor: null,
+    },
+    requirement: {
+      id: 'r',
+      code: 3,
+      title: 'Telecaller',
+      client: {
+        id: OTHER,
+        name: 'Deepa Textiles',
+        managerId: OTHER,
+        manager: { id: OTHER, name: 'Deepa Manager' },
+        onboardingOwner: null,
+        agency: { onboardingOwner: null },
+        submissionCustomFields: [],
+      },
+    },
+    owner: { id: ME, name: 'Deepa' },
+    clientFieldAnswers: null,
+    stageChanges: [],
+    stageRequests: [],
+  });
+
+  function setup(
+    outcome: string | null = null,
+    found = true,
+    lockedOutcome: string | null = outcome,
+    locked = true,
+  ) {
+    const tx = txMock(lockedOutcome, 1, locked);
+    const prisma = {
+      submission: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(found ? row(outcome) : null)
+          .mockResolvedValue(row('HR_SELECT')),
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      // The read back takes the latest post-interview note (T-2469).
+      submissionPostInterviewChange: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { submissionId: SUBMISSION, note: 'HR round cleared' },
+          ]),
+      },
+      $transaction: vi.fn((arg: unknown) =>
+        Array.isArray(arg)
+          ? Promise.all(arg)
+          : (arg as (client: typeof tx) => Promise<unknown>)(tx),
+      ),
+    };
+    const service = new SubmissionsService(
+      prisma as unknown as PrismaService,
+      {} as PrescreeningService,
+      {} as FeeRevisionsService,
+    );
+    return { prisma, tx, service };
+  }
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'lets %s set it on a submission in their write scope, without touching the stage',
+    async (role) => {
+      const { prisma, tx, service } = setup('INTERVIEW_DONE');
+      const res = await service.setPostInterview(as(role), SUBMISSION, {
+        status: 'HR_SELECT',
+        note: 'HR round cleared',
+      });
+      expect(prisma.submission.findFirst.mock.calls[0]?.[0].where).toEqual({
+        AND: [
+          { id: SUBMISSION },
+          submissionWriteScope(as(role)),
+          LIVE_SUBMISSION,
+        ],
+      });
+      expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.submission.updateMany.mock.calls[0]?.[0].data).toEqual({
+        postInterviewStatus: 'HR_SELECT',
+      });
+      expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledWith({
+        data: {
+          submissionId: SUBMISSION,
+          fromStatus: 'INTERVIEW_DONE',
+          toStatus: 'HR_SELECT',
+          changedById: ME,
+          note: 'HR round cleared',
+        },
+      });
+      expect(res.postInterviewStatus).toBe('HR_SELECT');
+      expect(res.postInterviewNote).toBe('HR round cleared');
+      expect(res.stage).toBe('INTERVIEW_COMPLETED');
+    },
+  );
+
+  it.each(['SHORTLISTED', 'SHARED_WITH_CLIENT'] as const)(
+    'sets %s with no note, logged with a null note',
+    async (status) => {
+      const { tx, service } = setup(null);
+      await service.setPostInterview(as('TL'), SUBMISSION, { status });
+      expect(
+        tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({ fromStatus: null, toStatus: status, note: null });
+    },
+  );
+
+  describe('Selected and Rejected need a role that moves without approval (T-2479, D-22479)', () => {
+    it.each(['SELECTED', 'REJECTED'] as const)(
+      'is a 403 with its code for a Recruiter setting %s, and writes nothing',
+      async (status) => {
+        const { prisma, tx, service } = setup('INTERVIEW_DONE');
+        const error = await service
+          .setPostInterview(as('RECRUITER'), SUBMISSION, { status })
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ForbiddenException);
+        expect((error as ForbiddenException).getResponse()).toEqual({
+          statusCode: 403,
+          message: POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+          error: 'Forbidden',
+          code: POST_INTERVIEW_NEEDS_APPROVAL,
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+        expect(tx.submission.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('is a 403 even when the Recruiter sends the outcome it already has', async () => {
+      const { service } = setup('SELECTED');
+      await expect(
+        service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+          status: 'SELECTED',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it.each(['HR_SELECT', 'SHORTLISTED', 'SHARED_WITH_CLIENT'] as const)(
+      'lets a Recruiter set %s',
+      async (status) => {
+        const { tx, service } = setup('INTERVIEW_DONE');
+        await service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+          status,
+        });
+        expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each<Role>(['TL', 'MANAGER', 'BOSS'])(
+      'lets %s set Selected and Rejected',
+      async (role) => {
+        for (const status of ['SELECTED', 'REJECTED'] as const) {
+          const { tx, service } = setup('INTERVIEW_DONE');
+          await service.setPostInterview(as(role), SUBMISSION, { status });
+          expect(tx.submission.updateMany.mock.calls[0]?.[0].data).toEqual({
+            postInterviewStatus: status,
+          });
+        }
+      },
+    );
+
+    it('answers 404 before the role gate for a submission out of scope', async () => {
+      const { service } = setup(null, false);
+      await expect(
+        service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+          status: 'SELECTED',
+        }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    });
+  });
+
+  it('is a 404 outside the write scope, and writes nothing', async () => {
+    const { prisma, tx, service } = setup(null, false);
+    await expect(
+      service.setPostInterview(as('RECRUITER'), SUBMISSION, {
+        status: 'SHORTLISTED',
+      }),
+    ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('is a 400 for the outcome it already has, read under the row lock, and writes nothing (T-2484)', async () => {
+    const { tx, service } = setup('SHARED_WITH_CLIENT');
+    await expect(
+      service.setPostInterview(as('MANAGER'), SUBMISSION, {
+        status: 'SHARED_WITH_CLIENT',
+      }),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'This candidate is already at Shared with client.',
+      ),
+    );
+    const [strings, value] = tx.$queryRaw.mock.calls[0] as [string[], string];
+    const sql = strings.join('?');
+    expect(sql).toContain('FROM "submissions"');
+    expect(sql).toContain('"archivedAt" IS NULL');
+    expect(sql).toContain('FOR UPDATE');
+    expect(value).toBe(SUBMISSION);
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it('is a 400 when someone set the same outcome after the scope read: the locked row decides (T-2484)', async () => {
+    // The scope read saw Interview done; by the time the lock is held, another request set Shortlisted.
+    const { tx, service } = setup('INTERVIEW_DONE', true, 'SHORTLISTED');
+    await expect(
+      service.setPostInterview(as('TL'), SUBMISSION, {
+        status: 'SHORTLISTED',
+      }),
+    ).rejects.toThrow(
+      new BadRequestException('This candidate is already at Shortlisted.'),
+    );
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('writes when the scope read saw the outcome but the locked row has moved on (T-2484)', async () => {
+    const { tx, service } = setup('SHORTLISTED', true, 'INTERVIEW_DONE');
+    await service.setPostInterview(as('TL'), SUBMISSION, {
+      status: 'SHORTLISTED',
+    });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a 404 when the row was archived before the lock (T-2484)', async () => {
+    const { tx, service } = setup('INTERVIEW_DONE', true, null, false);
+    await expect(
+      service.setPostInterview(as('MANAGER'), SUBMISSION, {
+        status: 'SHORTLISTED',
+      }),
+    ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('filters the list by the outcome next to the scope and the live rule', async () => {
+    const { prisma, service } = setup();
+    await service.list(as('TL'), {
+      page: 1,
+      pageSize: 20,
+      postInterviewStatus: 'SELECTED',
+    });
+    const where = prisma.submission.findMany.mock.calls[0]?.[0].where;
+    expect(where).toEqual({
+      AND: [
+        submissionScope(as('TL')),
+        LIVE_SUBMISSION,
+        { postInterviewStatus: 'SELECTED' },
+      ],
+    });
+    expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+  });
+
+  it('lists each row with its latest post-interview note, null for a row without one', async () => {
+    const { prisma, service } = setup();
+    prisma.submission.findMany.mockResolvedValue([
+      row('HR_SELECT'),
+      { ...row(null), id: 'other-sub' },
+    ]);
+    const page = await service.list(as('TL'), { page: 1, pageSize: 20 });
+    expect(
+      prisma.submissionPostInterviewChange.findMany.mock.calls[0]?.[0].where,
+    ).toEqual({ submissionId: { in: [SUBMISSION] } });
+    expect(page.items.map((i) => i.postInterviewNote)).toEqual([
+      'HR round cleared',
+      null,
+    ]);
+  });
+});

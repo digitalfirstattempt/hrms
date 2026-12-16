@@ -99,6 +99,18 @@ export class ListJoiningsQuery extends PaginationQuery {
   @IsBoolean()
   dropped?: boolean;
 
+  /**
+   * Billed or not (T-2464, D-22464a): `true` only placements on an in-force invoice line (not archived, invoice not
+   * void), `false` only those on none. Left out lists both.
+   */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({ message: 'Choose billed or not billed.' })
+  billed?: boolean;
+
   /** Only joinings at one status (T-2061, D-2190). */
   @ApiPropertyOptional({ enum: JOINING_STATUSES })
   @IsOptional()

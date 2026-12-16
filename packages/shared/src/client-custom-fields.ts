@@ -131,3 +131,33 @@ export function clientFieldInvalidSentence(
       return `Keep "${first.label}" to ${CLIENT_CUSTOM_FIELD_ANSWER_MAX} characters.`;
   }
 }
+
+/**
+ * The 409 `code` when an interview is booked for a client whose required questions have no stored answer on the
+ * submission (T-2479, D-22479, amends D-22465a). The response carries the missing `fieldIds`.
+ */
+export const CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW = "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW";
+
+/**
+ * The required live fields with no stored answer (T-2479), in the fields' order. `stored` is the submission's saved
+ * answers (`fieldId` and `value`); a blank value is no answer. Optional and archived fields never count.
+ */
+export function missingRequiredClientAnswers(
+  fields: readonly (Pick<ClientCustomFieldRule, "id" | "required"> & { archivedAt?: unknown })[],
+  stored: readonly { fieldId: string; value: string }[],
+): string[] {
+  const answers: Record<string, string> = {};
+  for (const a of stored) answers[a.fieldId] = a.value;
+  return fields
+    .filter((f) => f.required && !f.archivedAt && clientFieldAnswer(answers, f.id) === null)
+    .map((f) => f.id);
+}
+
+/** The 409 sentence for the first required field still unanswered when an interview is booked, or null. */
+export function clientFieldsRequiredForInterviewSentence(
+  fields: readonly Pick<ClientCustomFieldRule, "id" | "label">[],
+  missing: readonly string[],
+): string | null {
+  const first = fields.find((f) => f.id === missing[0]);
+  return first ? `This client needs "${first.label}" before an interview can be booked. Fill in the client form.` : null;
+}

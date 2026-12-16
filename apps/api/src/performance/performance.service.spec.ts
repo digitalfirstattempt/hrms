@@ -354,6 +354,7 @@ describe('PerformanceService.mine', () => {
       role: 'RECRUITER',
       archivedAt: null,
       reportsToId: TL,
+      agencyId: recruiter.agencyId,
     });
   });
 
@@ -695,11 +696,41 @@ describe('PerformanceService edge cases (R2-15)', () => {
       db.user.findMany.mockResolvedValue([{ id: ANN, name: 'Deepa A' }]);
       await service.mine(recruiter, query(), NOW);
       expect(db.user.findMany).toHaveBeenCalledWith({
-        where: { role: 'RECRUITER', archivedAt: null, reportsToId: TL },
+        where: {
+          role: 'RECRUITER',
+          archivedAt: null,
+          reportsToId: TL,
+          agencyId: recruiter.agencyId,
+        },
         select: { id: true, name: true },
         orderBy: { id: 'asc' },
-        take: LEADERBOARD_MAX_PEOPLE,
+        take: LEADERBOARD_MAX_PEOPLE + 1,
       });
+    });
+
+    it('accepts a group of exactly the cap', async () => {
+      const { db, service } = setup();
+      db.user.findMany.mockResolvedValue(
+        Array.from({ length: LEADERBOARD_MAX_PEOPLE }, (_, i) => ({
+          id: `p-${i}`,
+          name: 'Deepa',
+        })),
+      );
+      const res = await service.mine(recruiter, query(), NOW);
+      expect(res.outOf).toBe(LEADERBOARD_MAX_PEOPLE);
+    });
+
+    it('refuses a group above the cap with a 400 instead of ranking a partial group', async () => {
+      const { db, service } = setup();
+      db.user.findMany.mockResolvedValue(
+        Array.from({ length: LEADERBOARD_MAX_PEOPLE + 1 }, (_, i) => ({
+          id: `p-${i}`,
+          name: 'Deepa',
+        })),
+      );
+      await expect(
+        service.mine(recruiter, query(), NOW),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('reads the caller’s own target row for the month, by the session id', async () => {

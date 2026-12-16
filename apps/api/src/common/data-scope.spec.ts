@@ -164,12 +164,61 @@ describe('data scope', () => {
           ],
         },
       ],
-      ['TL', { owner: TEAM }],
-      ['RECRUITER', { ownerId: ME }],
+      [
+        'TL',
+        {
+          OR: [
+            { owner: TEAM },
+            {
+              requirement: {
+                assignments: { some: { userId: ME } },
+                client: IN_AGENCY,
+              },
+            },
+          ],
+        },
+      ],
+      [
+        'RECRUITER',
+        {
+          OR: [
+            { ownerId: ME },
+            {
+              requirement: {
+                assignments: { some: { userId: ME } },
+                client: IN_AGENCY,
+              },
+            },
+          ],
+        },
+      ],
       ['ACCOUNTS', NOTHING],
     ])('%s', (role, where) => {
       expect(partnerSubmissionScope(as(role))).toEqual(where);
     });
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'leaves the %s assignment term (T-2483) out of the plain read and write scopes',
+      (role) => {
+        const plain = submissionScope(as(role));
+        expect(JSON.stringify(plain)).not.toContain('assignments');
+        expect(JSON.stringify(submissionWriteScope(as(role)))).not.toContain(
+          'assignments',
+        );
+        expect(partnerSubmissionScope(as(role))).toEqual({
+          OR: [plain, expect.anything()],
+        });
+      },
+    );
+
+    it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
+      'adds no assignment term for %s (T-2483)',
+      (role) => {
+        expect(JSON.stringify(partnerSubmissionScope(as(role)))).not.toContain(
+          'assignments',
+        );
+      },
+    );
 
     it('leaves the Manager vendor term out of the plain read and write scopes', () => {
       const clientOnly = { requirement: { client: { managerId: ME } } };
@@ -177,10 +226,26 @@ describe('data scope', () => {
       expect(submissionWriteScope(as('MANAGER'))).toEqual(clientOnly);
     });
 
-    it('follows a wider Recruiter record scope like submissionScope', () => {
-      const wide = { ...as('RECRUITER'), recordScope: 'AGENCY' as const };
-      expect(partnerSubmissionScope(wide)).toEqual(submissionScope(wide));
-    });
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'follows a wider %s record scope like submissionScope, still with the agency-bound assignment term',
+      (role) => {
+        const wide = { ...as(role), recordScope: 'AGENCY' as const };
+        expect(partnerSubmissionScope(wide)).toEqual({
+          OR: [
+            { requirement: { client: IN_AGENCY } },
+            {
+              requirement: {
+                assignments: { some: { userId: ME } },
+                client: IN_AGENCY,
+              },
+            },
+          ],
+        });
+        expect(partnerSubmissionScope(wide)).toEqual({
+          OR: [submissionScope(wide), expect.anything()],
+        });
+      },
+    );
   });
 
   describe('stage requests and the onboarding owner (T-2363, D-22363)', () => {

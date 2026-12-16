@@ -187,3 +187,12 @@ export class PortalPayoutTermResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   updatedAt: string;
 }
+
+/**
+ * The answer of `GET /vendor-portal/requirements/:id/payout-term` (T-2412): `term` is null when no term is set for this
+ * vendor on the job, so the vendor's default terms apply. A job out of the vendor's scope is still 404.
+ */
+export class PortalJobPayoutTermResponse {
+  @ApiProperty({ type: PortalPayoutTermResponse, nullable: true })
+  term: PortalPayoutTermResponse | null;
+}

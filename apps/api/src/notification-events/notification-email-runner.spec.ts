@@ -23,8 +23,11 @@ import {
 
 const RAW = 'connect ECONNREFUSED smtp.example.com:587';
 
+const READ_AT = new Date('2026-12-04T00:00:00.000Z');
+
 const queued = (id: string, archivedAt: Date | null = null) => ({
   id,
+  updatedAt: READ_AT,
   kind: 'TASK_ASSIGNED',
   subject: 'A task for you',
   text: 'Deepa gave you a task.',
@@ -117,7 +120,7 @@ describe('NotificationEmailRunner sending (T-2148, T-2398a)', () => {
     });
   });
 
-  it('stops the tick, settles nothing and logs only the error name on a non-mail error', async () => {
+  it('settles nothing and logs only the error name on a non-mail error', async () => {
     const error = vi
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
@@ -125,9 +128,9 @@ describe('NotificationEmailRunner sending (T-2148, T-2398a)', () => {
       Promise.reject(new TypeError('boom at smtp.example.com')),
     );
     await expect(runner.tick()).resolves.toBe(0);
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(updateMany).toHaveBeenCalledTimes(1); // the claim only
     expect(error).toHaveBeenCalledWith(
-      'Notification email tick failed: TypeError',
+      'Notification email e1 not settled: TypeError',
     );
   });
 });
@@ -268,7 +271,7 @@ describe('NotificationEmailRunner tick guards', () => {
     );
     await expect(runner.tick()).resolves.toBe(0);
     expect(error).toHaveBeenCalledWith(
-      'Notification email tick failed: unknown error',
+      'Notification reminders failed: unknown error',
     );
     await expect(runner.tick()).resolves.toBe(0);
     expect(prisma.notificationEventSetting.findMany).toHaveBeenCalledTimes(2);
@@ -351,13 +354,61 @@ describe('NotificationEmailRunner sending, other branches', () => {
     );
   });
 
-  it('a non-mail error from one send stops the batch and leaves later rows PENDING', async () => {
+  it('a non-mail error from one send leaves that row PENDING and the batch goes on', async () => {
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    const send = vi.fn().mockRejectedValue(new Error('disk'));
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('disk'))
+      .mockResolvedValueOnce({});
     const { runner, updateMany } = setup([queued('e1'), queued('e2')], send);
-    await expect(runner.tick()).resolves.toBe(0);
+    await expect(runner.tick()).resolves.toBe(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(updateMany).not.toHaveBeenCalledWith({
+      where: { id: 'e1', status: 'PENDING' },
+      data: expect.anything(),
+    });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'e2', status: 'PENDING' },
+      data: expect.objectContaining({ status: 'SENT' }),
+    });
+  });
+
+  it('claims each row with a guarded update on the updatedAt it read before sending', async () => {
+    const order: string[] = [];
+    const { runner, updateMany } = setup([queued('e1')], () => {
+      order.push('send');
+      return Promise.resolve({});
+    });
+    updateMany.mockImplementation(() => {
+      order.push('update');
+      return Promise.resolve({ count: 1 });
+    });
+    await runner.tick();
+    expect(updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 'e1', status: 'PENDING', updatedAt: READ_AT },
+      data: { updatedAt: expect.any(Date) },
+    });
+    expect(order).toEqual(['update', 'send', 'update']);
+  });
+
+  it('sends nothing for a row another instance claimed first, and does not count it', async () => {
+    const send = vi.fn(() => Promise.resolve({}));
+    const { runner, updateMany } = setup([queued('e1'), queued('e2')], send);
+    updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValue({ count: 1 });
+    await expect(runner.tick()).resolves.toBe(1);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalledWith({
+      where: { id: 'e1', status: 'PENDING' },
+      data: expect.anything(),
+    });
+  });
+
+  it('settles an unsendable row as SKIPPED only after claiming it', async () => {
+    const { runner, updateMany } = setup([queued('e1', new Date())], vi.fn());
+    await expect(runner.tick()).resolves.toBe(1);
+    expect(updateMany).toHaveBeenCalledTimes(2);
   });
 
   it('settles a row with neither staff nor vendor as SKIPPED with its own sentence', async () => {
@@ -594,5 +645,38 @@ describe('NotificationEmailRunner reminders (T-2148, T-2200)', () => {
     await runner.tick(NOW);
     expect(tx.vendorNotification.updateManyAndReturn).toHaveBeenCalledTimes(1);
     expect(tx.notificationEmail.createMany).not.toHaveBeenCalled();
+  });
+
+  it('one rule failing does not skip the next rule', async () => {
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const { runner, prisma } = reminders({
+      rules: [rule({ kind: 'TASK_ASSIGNED' }), rule({ kind: 'TASK_DUE' })],
+    });
+    prisma.vendorNotification.findMany
+      .mockRejectedValueOnce(new RangeError('x'))
+      .mockResolvedValue([]);
+    await runner.tick(NOW);
+    expect(prisma.vendorNotification.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.notification.findMany).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      'Notification reminders for TASK_ASSIGNED failed: RangeError',
+    );
+  });
+
+  it('still sends queued emails when the reminder rules cannot be read', async () => {
+    const error = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const { runner, prisma } = reminders({});
+    prisma.notificationEventSetting.findMany.mockRejectedValue(
+      new TypeError('db'),
+    );
+    await expect(runner.tick(NOW)).resolves.toBe(0);
+    expect(prisma.notificationEmail.findMany).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      'Notification reminders failed: TypeError',
+    );
   });
 });

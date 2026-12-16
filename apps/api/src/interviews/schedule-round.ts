@@ -1,6 +1,18 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { isInterviewDayOnly, type InterviewMode } from '@fa/shared';
+import {
+  CLIENT_CUSTOM_FIELDS_MAX,
+  CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
+  clientFieldsRequiredForInterviewSentence,
+  isInterviewDayOnly,
+  missingRequiredClientAnswers,
+  type InterviewMode,
+} from '@fa/shared';
+import {
+  CLIENT_CUSTOM_FIELD_ORDER,
+  CLIENT_CUSTOM_FIELD_SELECT,
+} from '../clients/client-custom-field-select.js';
 import { indiaDayStart } from '../common/date-only.js';
+import { clientFieldAnswersOf } from '../submissions/client-field-answers.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { advanceStage } from '../submissions/stage-move.js';
 
@@ -23,6 +35,23 @@ export function interviewTime(value: string): { at: Date; timeSet: boolean } {
     return { at: indiaDayStart(value), timeSet: false };
   }
   return { at: new Date(value), timeSet: true };
+}
+
+/**
+ * The 409 of a booking while the client's required questions have no stored answer on the submission (T-2479,
+ * D-22479, amends D-22465a), with the missing `fieldIds` so the web opens the client form on them.
+ */
+export function clientFormRequired(
+  fields: readonly { id: string; label: string }[],
+  missing: string[],
+): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    message: clientFieldsRequiredForInterviewSentence(fields, missing) ?? '',
+    error: 'Conflict',
+    code: CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
+    fieldIds: missing,
+  });
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -83,7 +112,8 @@ export type ScheduleRound = {
 /**
  * Books one interview round in the caller's transaction (T-305, D-037), the one write path for a new interview:
  * `POST /interviews` and a move to Proceed for interview (T-2058, D-2281) both call it. Locks the submission row (two
- * schedules at once would read the same last round), refuses a dropped candidate (400) and a taken round (409), writes
+ * schedules at once would read the same last round), refuses a dropped candidate (400), a client form whose required
+ * questions are unanswered (409 `CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW` with `fieldIds`, T-2479) and a taken round (409), writes
  * the interview with its first change-log row and moves the stage to Interview scheduled, forward only. The caller has
  * checked scope. Returns the interview id.
  */
@@ -96,9 +126,34 @@ export async function scheduleRound(
   // A drop that committed after the caller's read is seen here.
   const locked = await tx.submission.findUniqueOrThrow({
     where: { id: input.submissionId },
-    select: { stage: true },
+    select: {
+      stage: true,
+      clientFieldAnswers: true,
+      requirement: {
+        select: {
+          client: {
+            select: {
+              submissionCustomFields: {
+                where: { archivedAt: null, required: true },
+                select: CLIENT_CUSTOM_FIELD_SELECT,
+                orderBy: CLIENT_CUSTOM_FIELD_ORDER,
+                take: CLIENT_CUSTOM_FIELDS_MAX,
+              },
+            },
+          },
+        },
+      },
+    },
   });
   if (locked.stage === 'DROPPED') throw new BadRequestException(DROPPED);
+  // Every candidate with a booked interview has the client form filled (T-2479, Book1 CANDIDATES); optional
+  // questions never block. Answers recorded earlier in the same transaction (put forward with a round) count.
+  const fields = locked.requirement.client.submissionCustomFields;
+  const missing = missingRequiredClientAnswers(
+    fields,
+    clientFieldAnswersOf(locked.clientFieldAnswers),
+  );
+  if (missing.length > 0) throw clientFormRequired(fields, missing);
   const last = await tx.interview.aggregate({
     where: { submissionId: input.submissionId },
     _max: { round: true },

@@ -28,6 +28,7 @@ import { type Interview } from "./queries";
 import {
   MAX_VISIBLE_TABS,
   interviewKpiHref,
+  isOffTabStatus,
   legacyResultChanges,
   lineupAllCount,
   lineupCounts,
@@ -44,7 +45,7 @@ type View = When | "WEEK" | "LINEUP";
 const VIEWS: readonly View[] = ["TODAY", "UPCOMING", "PAST", "WEEK", "LINEUP"];
 const LIST_VIEWS = ["TODAY", "UPCOMING", "PAST"] as const satisfies readonly When[];
 const OTHER_VIEWS = ["WEEK", "LINEUP"] as const satisfies readonly View[];
-const VIEW_LABEL: Record<View, string> = { TODAY: "Today", UPCOMING: "Upcoming", PAST: "Past", WEEK: "Week view", LINEUP: "Line-up sheet" };
+const VIEW_LABEL: Record<View, string> = { TODAY: "Today", UPCOMING: "Upcoming", PAST: "Past", WEEK: "Week view", LINEUP: "Day sheet" };
 const WHEN_EMPTY: Record<When, string> = {
   TODAY: "No interviews today.",
   UPCOMING: "No interviews coming up.",
@@ -55,7 +56,7 @@ const WHEN_EMPTY: Record<When, string> = {
  * Interviews (T-305, D-037): rounds by when (India time), scheduled from the pipeline and re-done from here.
  * `?when=WEEK&week=<Monday>` is the week calendar (T-766); no `week` is this week.
  * `?when=LINEUP` is the line-up sheet (T-1714) with its own `from`, `to` and `lineup` keys.
- * The time choice (Today, Upcoming, Past, and the Week view and Line-up sheet) is one select in the header's `period`
+ * The time choice (Today, Upcoming, Past, and the Week view and Day sheet) is one select in the header's `period`
  * slot, still `?when=` (T-2395), so only the status tabs sit above the table.
  * The Today, Upcoming and Past lists follow the list kit (T-2377, D-22377): a KPI strip of six cards from
  * `GET /interviews/counts` (T-2462, D-22462), each the total of the view it opens (`interviewKpiHref`) with a change line,
@@ -65,6 +66,9 @@ const WHEN_EMPTY: Record<When, string> = {
  * chip with Clear. Changing the time choice keeps the status and the search. An older `?result=` link is rewritten to
  * `?status=`.
  * `?outcome=` narrows a list to one dashboard donut segment (T-776); changing the time choice clears it.
+ * The lists hold only rounds before attendance (T-2470, D-22469): the tabs are Scheduled, Rescheduled and Not attended,
+ * and "All" and every count send `phase=PRE_ATTENDANCE`. A KPI card's Selected (or an older link's Completed) opens that
+ * status without a tab, shown as a "Showing" chip with Clear. Attended rounds are on the Day sheet and the Lineups page (T-2471).
  */
 export function InterviewsView() {
   const me = useCurrentUser();
@@ -99,7 +103,7 @@ export function InterviewsView() {
   const allCount = lineupAllCount(status, listTotal, counts.all);
 
   const go = (nextView: View, extra: ParamChanges = {}) =>
-    setParams({ when: nextView === "UPCOMING" ? null : nextView, page: null, week: null, from: null, to: null, lineup: null, by: null, ...extra });
+    setParams({ when: nextView === "UPCOMING" ? null : nextView, page: null, week: null, from: null, to: null, lineup: null, by: null, postInterview: null, ...extra });
   /** The lists keep their status tab and search across the time choice; the calendar and the sheet have neither. */
   const goView = (next: View) => go(next, next === "WEEK" || next === "LINEUP" ? { outcome: null, status: null, result: null, q: null } : { outcome: null });
   const goPage = (nextPage: number) => setParams({ page: nextPage > 1 ? String(nextPage) : null });
@@ -182,6 +186,15 @@ export function InterviewsView() {
             </span>
             <Button variant="outline" size="sm" onClick={() => setParams({ from: null, to: null, page: null })}>
               <X /> Clear<span className="sr-only"> days filter</span>
+            </Button>
+          </div>
+        )}
+        {isOffTabStatus(status) && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Showing</span>
+            <span className="font-medium">{lineupStatusLabel(status)}</span>
+            <Button variant="outline" size="sm" onClick={() => setParams({ status: null, page: null })}>
+              <X /> Clear<span className="sr-only"> {lineupStatusLabel(status)} filter</span>
             </Button>
           </div>
         )}

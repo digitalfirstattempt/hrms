@@ -30,14 +30,14 @@ import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
-import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
-import { canAssignRequirements, canWriteRequirements } from "./format";
+import { canAssignRequirements, canWriteRequirements, positionCountsLabel, positionCountsText } from "./format";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements } from "./queries";
+import { RequirementFeeLine } from "./requirement-facts";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { requirementEditHref, requirementNewHref } from "./requirement-wizard";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
@@ -191,6 +191,9 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                   <TableHead className="text-overline uppercase">Requirement</TableHead>
                   <TableHead className="text-overline uppercase">Client</TableHead>
                   <TableHead className="text-overline text-right uppercase">Openings</TableHead>
+                  <TableHead className="text-overline text-right uppercase whitespace-nowrap" title="Aligned / selected / rejected / joined">
+                    Aligned / Sel / Rej / Joined
+                  </TableHead>
                   <TableHead className="text-overline uppercase">Assigned</TableHead>
                   <TableHead className="text-overline uppercase">Priority</TableHead>
                   <TableHead className="text-overline text-right uppercase">Age</TableHead>
@@ -217,6 +220,15 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     </TableCell>
                     <TableCell>{req.client.name}</TableCell>
                     <TableCell className="tabular text-right">{req.openings}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">
+                      {req.counts ? (
+                        <span title={positionCountsLabel(req.counts)} aria-label={positionCountsLabel(req.counts)}>
+                          {positionCountsText(req.counts)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       {req.assignments.length === 0 ? (
                         <span className="text-muted-foreground">No one yet</span>
@@ -238,11 +250,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     <TableCell className="tabular text-right whitespace-nowrap">{formatAge(ageInDays(req.createdAt))}</TableCell>
                     {seesFee && (
                       <TableCell className="text-right whitespace-nowrap">
-                        {req.feePaise == null ? (
-                          <span className="text-muted-foreground">Client&apos;s fee</span>
-                        ) : (
-                          <span className="tabular font-medium">{formatPaise(req.feePaise)}</span>
-                        )}
+                        <RequirementFeeLine requirement={req} />
                       </TableCell>
                     )}
                     <TableCell>

@@ -4,6 +4,9 @@ import {
   receiptsReleaseSchedule,
   slabAmountPaise,
   slabRatePaise,
+  slabTopUp,
+  unraisedReceiptShares,
+  type ReceiptShare,
 } from './incentive-amount.js';
 
 describe('percentOfFeePaise', () => {
@@ -131,5 +134,199 @@ describe('receiptsReleaseSchedule (T-2333, FLOW-046/047)', () => {
       tenPercent,
     );
     expect(over.map((p) => p.amountPaise)).toEqual([100_000, 0]);
+  });
+});
+
+describe('unraisedReceiptShares', () => {
+  const part = (
+    receivedOn: string,
+    amountPaise: number,
+    feePaise = amountPaise * 10,
+  ): ReceiptShare => ({
+    receivedOn,
+    dueOn: incentiveDueOn(receivedOn, 7),
+    feePaise,
+    amountPaise,
+  });
+  const row = (
+    receiptOn: string,
+    amountPaise: number,
+    feePaise = amountPaise * 10,
+  ) => ({
+    receiptOn,
+    amountPaise,
+    feePaise,
+  });
+
+  it('raises every receipt day as its own part when nothing is held, and nothing for no receipts', () => {
+    expect(
+      unraisedReceiptShares([part('2026-11-02', 5), part('2026-11-03', 7)], []),
+    ).toEqual([
+      {
+        receiptOn: '2026-11-02',
+        dueOn: '2026-11-09',
+        feePaise: 50,
+        amountPaise: 5,
+      },
+      {
+        receiptOn: '2026-11-03',
+        dueOn: '2026-11-10',
+        feePaise: 70,
+        amountPaise: 7,
+      },
+    ]);
+    expect(unraisedReceiptShares([], [])).toEqual([]);
+  });
+
+  it('raises nothing when the held rows already pay the whole', () => {
+    expect(
+      unraisedReceiptShares([part('2026-11-02', 10)], [row('2026-11-02', 10)]),
+    ).toEqual([]);
+  });
+
+  it('raises the rest of a held day that grew on the next free day key, due that receipt day plus 7', () => {
+    // 499,800 owed in all on 1 Dec, 249,900 already held for that day.
+    expect(
+      unraisedReceiptShares(
+        [part('2026-12-01', 499_800, 9_996_000)],
+        [row('2026-12-01', 249_900, 4_998_000)],
+      ),
+    ).toEqual([
+      {
+        receiptOn: '2026-12-02',
+        dueOn: '2026-12-08',
+        feePaise: 4_998_000,
+        amountPaise: 249_900,
+      },
+    ]);
+  });
+
+  it('skips taken and receipt day keys for the rest, and caps new days at what is still owed', () => {
+    const out = unraisedReceiptShares(
+      [part('2026-11-02', 10), part('2026-11-03', 10), part('2026-11-05', 10)],
+      [row('2026-11-02', 4), row('2026-11-04', 6)],
+    );
+    // 30 owed, 10 held: the 3rd and 5th raise 10 each, nothing is left for a rest row.
+    expect(out.map((r) => [r.receiptOn, r.amountPaise])).toEqual([
+      ['2026-11-03', 10],
+      ['2026-11-05', 10],
+    ]);
+    const rest = unraisedReceiptShares(
+      [part('2026-11-02', 10), part('2026-11-03', 10)],
+      [row('2026-11-02', 4), row('2026-11-03', 10), row('2026-11-04', 1)],
+    );
+    // 20 owed, 15 held: the rest skips the held 3rd and 4th.
+    expect(rest).toEqual([
+      {
+        receiptOn: '2026-11-05',
+        dueOn: '2026-11-10',
+        feePaise: 50,
+        amountPaise: 5,
+      },
+    ]);
+  });
+
+  it('never raises more than owed when held rows sit on days no longer received (an archived receipt)', () => {
+    expect(
+      unraisedReceiptShares([part('2026-11-05', 10)], [row('2026-11-02', 10)]),
+    ).toEqual([]);
+    expect(
+      unraisedReceiptShares([part('2026-11-05', 10)], [row('2026-11-02', 4)]),
+    ).toEqual([
+      {
+        receiptOn: '2026-11-05',
+        dueOn: '2026-11-12',
+        feePaise: 60,
+        amountPaise: 6,
+      },
+    ]);
+  });
+
+  it('passes a part below one paisa through for the caller to count as no fee', () => {
+    expect(unraisedReceiptShares([part('2026-11-02', 0, 1)], [])).toEqual([
+      {
+        receiptOn: '2026-11-02',
+        dueOn: '2026-11-09',
+        feePaise: 1,
+        amountPaise: 0,
+      },
+    ]);
+  });
+});
+
+describe('slabTopUp (D-22464)', () => {
+  const row = (
+    over: Partial<{
+      status: string;
+      amountPaise: number;
+      amountBeforeDropPaise: number | null;
+      heldAt: Date | null;
+      topUpSeq: number;
+    }> = {},
+  ) => ({
+    status: 'PENDING',
+    amountPaise: 10_000,
+    amountBeforeDropPaise: null,
+    heldAt: null,
+    topUpSeq: 0,
+    ...over,
+  });
+
+  it('is nothing when nothing is held yet: the caller raises the first row', () => {
+    expect(slabTopUp(24_000, [])).toBeNull();
+  });
+
+  it('raises the difference to what the whole month now pays, keyed one past the last row', () => {
+    expect(slabTopUp(24_000, [row({ status: 'PAID' })])).toEqual({
+      amountPaise: 14_000,
+      topUpSeq: 1,
+    });
+    expect(
+      slabTopUp(32_000, [
+        row({ status: 'APPROVED' }),
+        row({ amountPaise: 5_000, topUpSeq: 1 }),
+      ]),
+    ).toEqual({ amountPaise: 17_000, topUpSeq: 2 });
+  });
+
+  it('never lowers: a smaller or equal target (a leaver, a re-sweep) raises nothing', () => {
+    expect(slabTopUp(10_000, [row()])).toBeNull();
+    expect(slabTopUp(9_999, [row({ status: 'PAID' })])).toBeNull();
+  });
+
+  it('raises a 1 paise difference, and nothing below it', () => {
+    expect(slabTopUp(10_001, [row()])).toEqual({
+      amountPaise: 1,
+      topUpSeq: 1,
+    });
+  });
+
+  it('leaves a month decided by hand (rejected or cancelled) alone', () => {
+    expect(slabTopUp(24_000, [row({ status: 'REJECTED' })])).toBeNull();
+    expect(
+      slabTopUp(24_000, [
+        row({ status: 'PAID' }),
+        row({ status: 'CANCELLED', topUpSeq: 1 }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('leaves a held or drop-cut row alone: the drop rule owns it', () => {
+    expect(slabTopUp(24_000, [row({ heldAt: new Date() })])).toBeNull();
+    expect(
+      slabTopUp(24_000, [
+        row({ amountPaise: 5_000, amountBeforeDropPaise: 10_000 }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('ignores a lapsed row in the sum and the key', () => {
+    expect(
+      slabTopUp(24_000, [row(), row({ status: 'LAPSED', topUpSeq: 3 })]),
+    ).toEqual({ amountPaise: 14_000, topUpSeq: 1 });
+  });
+
+  it('is nothing when only lapsed rows are left', () => {
+    expect(slabTopUp(24_000, [row({ status: 'LAPSED' })])).toBeNull();
   });
 });

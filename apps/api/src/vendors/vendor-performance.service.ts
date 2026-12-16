@@ -171,13 +171,7 @@ export class VendorPerformanceService {
           rows.map((row) => row.id),
         );
         // The totals row's jobs: the same count over every vendor in `v`, not only this page (T-2081, D-2271).
-        const all = await db.$queryRaw<{ id: string }[]>`
-          ${base} SELECT "id" FROM "v"`;
-        const jobTotals = await jobTotalsOf(
-          db,
-          caller,
-          all.map((row) => row.id),
-        );
+        const jobTotals = await jobTotalsOf(db, caller, base);
         // The names, status and manager of this page's vendors only.
         const vendors = await db.vendor.findMany({
           where: { id: { in: rows.map((row) => row.id) } },
@@ -256,30 +250,40 @@ async function jobCounts(
   return { shared: byVendor(shared), accepted: byVendor(accepted) };
 }
 
-/** Vendors per `jobCounts` call in `jobTotalsOf`, so the per-vendor OR stays small. */
+/** Vendors read and counted per round in `jobTotalsOf`, so neither the id list nor the per-vendor OR grows. */
 const JOB_TOTALS_BATCH = 200;
 
 /**
- * `jobCounts` summed over the given vendors (T-2081, D-2271): the totals row of jobs shared and accepted, so it is
- * exactly the sum of the rows' numbers. Read in batches; the list holds the vendors the filters match.
+ * `jobCounts` summed over every vendor in the cohort `base` (T-2081, D-2271): the totals row of jobs shared and
+ * accepted, so it is exactly the sum of the rows' numbers. Vendor ids are read one keyset page at a time
+ * (`JOB_TOTALS_BATCH`, ordered by id), never all at once.
  */
 async function jobTotalsOf(
-  db: Pick<Prisma.TransactionClient, 'vendorRequirement'>,
+  db: Pick<Prisma.TransactionClient, 'vendorRequirement' | '$queryRaw'>,
   caller: Caller,
-  vendorIds: readonly string[],
+  base: Prisma.Sql,
 ): Promise<{ jobsShared: number; jobsAccepted: number }> {
   let jobsShared = 0;
   let jobsAccepted = 0;
   const sum = (counts: Map<string, number>) =>
     [...counts.values()].reduce((a, b) => a + b, 0);
-  for (let i = 0; i < vendorIds.length; i += JOB_TOTALS_BATCH) {
+  let after: string | null = null;
+  for (;;) {
+    const after_ = after;
+    const ids: { id: string }[] = await db.$queryRaw<{ id: string }[]>`
+      ${base} SELECT "id" FROM "v"
+      WHERE ${after_ === null ? Prisma.sql`TRUE` : Prisma.sql`"id" > ${after_}`}
+      ORDER BY "id" ASC LIMIT ${JOB_TOTALS_BATCH}`;
+    if (ids.length === 0) break;
     const batch = await jobCounts(
       db,
       caller,
-      vendorIds.slice(i, i + JOB_TOTALS_BATCH),
+      ids.map((row) => row.id),
     );
     jobsShared += sum(batch.shared);
     jobsAccepted += sum(batch.accepted);
+    if (ids.length < JOB_TOTALS_BATCH) break;
+    after = ids[ids.length - 1].id;
   }
   return { jobsShared, jobsAccepted };
 }

@@ -10,12 +10,23 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   applyDropIncentiveRule,
+  DROP_DAY_OUTSIDE_NOTE,
+  holdDroppedIncentives,
+  recutDropRuleIncentives,
+  releaseIncentiveHold,
   type DropIncentiveOutcome,
 } from '../incentives/incentive-sync.js';
 import {
   presetDropLiability,
   type DropPayoutOutcome,
 } from '../vendor-payouts/payout-drop-rule.js';
+import {
+  DROP_DAY_CORRECTED_NOTE,
+  DROP_RULE_FULL_PAYOUT_NOTE,
+  holdDroppedPayout,
+  rejectDropRuleLiabilities,
+  releaseDropHold,
+} from '../vendor-payouts/payout-sync.js';
 import {
   openReplacementCase,
   type CaseOpening,
@@ -111,7 +122,7 @@ const SAVEPOINTS = {
 } as const;
 
 /** Runs `work` in a savepoint of the caller's transaction; `keep` decides whether its writes stay. */
-async function inSavepoint<T>(
+export async function inSavepoint<T>(
   tx: Prisma.TransactionClient,
   name: keyof typeof SAVEPOINTS,
   work: () => Promise<T>,
@@ -124,7 +135,8 @@ async function inSavepoint<T>(
     await (keep(result) ? savepoint.release(tx) : savepoint.rollback(tx));
     return result;
   } catch (error) {
-    await savepoint.rollback(tx);
+    // A failed rollback must never replace the error that got us here.
+    await savepoint.rollback(tx).catch(() => undefined);
     throw error;
   }
 }
@@ -133,22 +145,13 @@ async function inSavepoint<T>(
 export type DropRuleOutcome = {
   payout: DropPayoutOutcome;
   incentives: DropIncentiveOutcome;
+  /** Vendor payout drop holds the Full rule lifted (the vendor twin of `incentives.released`); 0 under Zero and Pro rata. */
+  payoutReleased: number;
 };
 
-/**
- * Applies the client's drop payout rule to a placement dropped inside its replacement period (T-2367, D-22367, Owner
- * answer 2026-11-26), in the drop's transaction: the vendor payout gets the liability the rule presets
- * (`presetDropLiability`, `PROPOSED`, in its own savepoint so a refused write leaves nothing behind) and the open
- * incentives are lapsed, cut, or (Full, T-2367aa) released from the drop's hold (`applyDropIncentiveRule`). The client fee and its invoices are never touched:
- * Accounts raises a credit note by hand.
- */
-export async function applyDropPayoutRule(
-  tx: Prisma.TransactionClient,
-  placement: DroppedPlacement,
-  moverId: string,
-): Promise<DropRuleOutcome> {
+async function dropClientOf(tx: Prisma.TransactionClient, joiningId: string) {
   const { submission } = await tx.joining.findUniqueOrThrow({
-    where: { id: placement.joiningId },
+    where: { id: joiningId },
     select: {
       submission: {
         select: {
@@ -161,8 +164,17 @@ export async function applyDropPayoutRule(
       },
     },
   });
-  const { client } = submission.requirement;
-  const payout = await inSavepoint(
+  return submission.requirement.client;
+}
+
+/** Presets the rule's vendor liability in its own savepoint: a refused write leaves nothing behind. */
+function presetInSavepoint(
+  tx: Prisma.TransactionClient,
+  client: Awaited<ReturnType<typeof dropClientOf>>,
+  placement: DroppedPlacement,
+  moverId: string,
+): Promise<DropPayoutOutcome> {
+  return inSavepoint(
     tx,
     'drop_payout',
     () =>
@@ -173,6 +185,40 @@ export async function applyDropPayoutRule(
       }),
     (result) => result.status === 'PROPOSED',
   );
+}
+
+/**
+ * Applies the client's drop payout rule to a placement dropped inside its replacement period (T-2367, D-22367, Owner
+ * answer 2026-11-26), in the drop's transaction. With `hold` (a case is open for the drop) the vendor payout and the
+ * open incentives are first put on the drop's hold (`holdDroppedPayout`, `holdDroppedIncentives`): the hold and the case
+ * share one source of the period, so a hold always has a case whose link lifts it. Then the vendor payout gets the
+ * liability the rule presets (`presetDropLiability`, `PROPOSED`, in its own savepoint so a refused write leaves nothing
+ * behind) and the open incentives are lapsed, cut, or released (`applyDropIncentiveRule`). Under Full (the client pays in
+ * full) the vendor's drop hold is lifted too, with a RELEASED event (`DROP_RULE_FULL_PAYOUT_NOTE`), like the incentive
+ * side; the vendor is told of neither the hold nor its lift, which cancel out. The client fee and its invoices are never
+ * touched: Accounts raises a credit note by hand.
+ */
+export async function applyDropPayoutRule(
+  tx: Prisma.TransactionClient,
+  placement: DroppedPlacement,
+  moverId: string,
+  opts: { hold?: boolean } = {},
+): Promise<DropRuleOutcome> {
+  const client = await dropClientOf(tx, placement.joiningId);
+  const full = client.dropPayoutRule === 'FULL';
+  if (opts.hold) {
+    await holdDroppedPayout(tx, placement.joiningId, moverId, {
+      tellVendor: !full,
+    });
+    await holdDroppedIncentives(tx, placement.joiningId, moverId);
+  }
+  const payout = await presetInSavepoint(tx, client, placement, moverId);
+  const payoutReleased = full
+    ? await releaseDropHold(tx, { joiningId: placement.joiningId }, moverId, {
+        note: DROP_RULE_FULL_PAYOUT_NOTE,
+        tellVendor: false,
+      })
+    : 0;
   const incentives = await applyDropIncentiveRule(tx, {
     rule: client.dropPayoutRule,
     joiningId: placement.joiningId,
@@ -181,7 +227,79 @@ export async function applyDropPayoutRule(
     replacementDays: placement.replacementDays,
     userId: moverId,
   });
-  return { payout, incentives };
+  return { payout, incentives, payoutReleased };
+}
+
+/**
+ * A drop day corrected to another day inside the period while the case is open (the payout audit): the rule is worked
+ * out again on the new day. The rule's vendor liability still `PROPOSED` is rejected (`DROP_DAY_CORRECTED_NOTE`) and
+ * proposed again through the one writer; an approved one stands (`presetDropLiability` then proposes none). The Pro rata
+ * incentive cut is redone on rows not yet approved (`recutDropRuleIncentives`). The hold is left as it is: it is still
+ * the same case.
+ */
+export async function reapplyDropPayoutRule(
+  tx: Prisma.TransactionClient,
+  placement: DroppedPlacement,
+  moverId: string,
+): Promise<Omit<DropRuleOutcome, 'payoutReleased'> & { rejected: number }> {
+  const client = await dropClientOf(tx, placement.joiningId);
+  const rejected = await rejectDropRuleLiabilities(
+    tx,
+    { id: placement.joiningId },
+    moverId,
+    DROP_DAY_CORRECTED_NOTE,
+  );
+  const payout = await presetInSavepoint(tx, client, placement, moverId);
+  const incentives = await recutDropRuleIncentives(tx, {
+    rule: client.dropPayoutRule,
+    joiningId: placement.joiningId,
+    joiningDay: placement.joiningDay,
+    dropDay: placement.dropDay,
+    replacementDays: placement.replacementDays,
+    userId: moverId,
+  });
+  return { payout, incentives, rejected };
+}
+
+/**
+ * A drop day corrected to a day outside the period while a case is open (the payout audit): no replacement is owed, so
+ * the open case is cancelled (guarded on `OPEN`, note `DROP_DAY_OUTSIDE_NOTE`), the drop hold is lifted and the rule's
+ * waiting liability rejected (`releaseDropHold`), and the incentives are released and restored (`releaseIncentiveHold`).
+ * An approved liability stands. Returns whether a case was cancelled.
+ */
+async function cancelForDropOutside(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  moverId: string,
+  now: Date,
+): Promise<boolean> {
+  const { count } = await tx.replacementCase.updateMany({
+    where: { originalJoiningId: joiningId, status: 'OPEN' },
+    data: {
+      status: 'CANCELLED',
+      note: DROP_DAY_OUTSIDE_NOTE,
+      closedById: moverId,
+      closedAt: now,
+    },
+  });
+  if (count === 0) return false;
+  await releaseDropHold(tx, { joiningId }, moverId, {
+    note: DROP_DAY_OUTSIDE_NOTE,
+  });
+  await releaseIncentiveHold(tx, { joiningId }, moverId, DROP_DAY_OUTSIDE_NOTE);
+  return true;
+}
+
+/** Whether the joining has a case still `OPEN` (one a replacement's link can close, lifting the hold). */
+async function hasOpenCase(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+): Promise<boolean> {
+  const open = await tx.replacementCase.findFirst({
+    where: { originalJoiningId: joiningId, status: 'OPEN' },
+    select: { id: true },
+  });
+  return open !== null;
 }
 
 /**
@@ -284,11 +402,14 @@ async function notifyDrop(
  * What a drop after joining does in the drop's own transaction (T-2365, D-22365, Owner note 2026-11-26): opens the
  * replacement case when the drop day is inside the replacement period (`openReplacementCase`: the rate snapshot's or
  * approved JD's days; deadline today plus the JD's, else the client's, deadline days; `openedById` = the mover), never a
- * second one, and tells the people on the placement and the agency's Accounts. A `DROP_DAY` correction acts only on a candidate whose latest
- * move to Dropped came from Joined, and tells people only when it opened a case. The notice is best effort: it runs in
- * its own savepoint and a failure is logged, never fails the drop. The payout hold is `syncVendorPayout`'s; when the case
- * opens, the client's drop payout rule then presets the vendor liability and lapses or cuts the incentives
- * (`applyDropPayoutRule`, T-2367, D-22367).
+ * second one, and tells the people on the placement and the agency's Accounts. The hold follows the case (the payout
+ * audit: one source of the period): when a case opened, or on a move a case for the joining is still `OPEN` (a drop
+ * after a return to Joined), the vendor payout and incentives are held and the client's drop payout rule applied
+ * (`applyDropPayoutRule`, T-2367, D-22367); a drop no case can open for holds nothing. A `DROP_DAY` correction acts only
+ * on a candidate whose latest move to Dropped came from Joined: into the period it opens the case and holds; inside it
+ * with the case open it works the rule out again on the new day (`reapplyDropPayoutRule`); out of it with the case open
+ * it cancels the case and lifts the hold (`cancelForDropOutside`). It tells people only when it opened a case. The notice
+ * is best effort: it runs in its own savepoint and a failure is logged, never fails the drop.
  */
 export async function onDropAfterJoining(
   tx: Prisma.TransactionClient,
@@ -315,12 +436,37 @@ export async function onDropAfterJoining(
     // Only an opened case wrote anything; a refusal or a lost race (an aborted insert) is rolled back.
     (result) => result.status === 'OPENED',
   );
+  if (opening.status === 'OPENED') {
+    // Inside the period (the case opened): hold, then the client's drop payout rule, once per drop (T-2367, D-22367).
+    await applyDropPayoutRule(tx, opening.placement, drop.changedById, {
+      hold: true,
+    });
+  } else if (
+    opening.status === 'EXISTS' &&
+    (await hasOpenCase(tx, opening.placement.joiningId))
+  ) {
+    if (drop.trigger === 'MOVE') {
+      // Dropped again while the earlier case is open: the return to Joined lifted the hold and undid the rule.
+      await applyDropPayoutRule(tx, opening.placement, drop.changedById, {
+        hold: true,
+      });
+    } else {
+      await reapplyDropPayoutRule(tx, opening.placement, drop.changedById);
+    }
+  } else if (
+    drop.trigger === 'DROP_DAY' &&
+    opening.status === 'REFUSED' &&
+    opening.outsideClause
+  ) {
+    await cancelForDropOutside(
+      tx,
+      opening.joiningId,
+      drop.changedById,
+      drop.now,
+    );
+  }
   if (drop.trigger === 'DROP_DAY' && opening.status !== 'OPENED') {
     return opening;
-  }
-  // Inside the period (the case opened): the client's drop payout rule, once per drop (T-2367, D-22367).
-  if (opening.status === 'OPENED') {
-    await applyDropPayoutRule(tx, opening.placement, drop.changedById);
   }
   try {
     await inSavepoint(

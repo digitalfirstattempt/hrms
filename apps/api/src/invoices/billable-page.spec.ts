@@ -1,5 +1,10 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  DROP_DAY_OUTSIDE_NOTE,
+  DROPPED_OUTSIDE_PERIOD_JOINING,
+} from '../incentives/incentive-sync.js';
+import {
+  BILLABLE_JOINING_SQL,
   billablePage,
   containsPattern,
   type BillableRef,
@@ -221,5 +226,63 @@ describe('billablePage', () => {
     });
 
     expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('BILLABLE_JOINING_SQL (D-22470)', () => {
+  const text = BILLABLE_JOINING_SQL.sql.replace(/\s+/g, ' ');
+
+  it('is a live Joined submission or a live Dropped one dropped outside the period', () => {
+    expect(text).toContain('s."archivedAt" IS NULL');
+    expect(text).toContain(`s."stage" = 'JOINED' OR (`);
+    expect(text).toContain(
+      `s."stage" = 'DROPPED' AND j."droppedOn" IS NOT NULL`,
+    );
+    // No live replacement case: a drop inside the period opens one and stays unbillable.
+    expect(text).toContain(
+      'NOT EXISTS ( SELECT 1 FROM "replacement_cases" rc WHERE rc."originalJoiningId" = j."id"',
+    );
+  });
+
+  it('matches the Prisma definition term for term (the twin of DROPPED_OUTSIDE_PERIOD_JOINING)', () => {
+    expect(DROPPED_OUTSIDE_PERIOD_JOINING).toEqual({
+      droppedOn: { not: null },
+      submission: {
+        AND: [
+          {
+            archivedAt: null,
+            candidate: { archivedAt: null },
+            requirement: { archivedAt: null },
+          },
+          { stage: 'DROPPED' },
+        ],
+      },
+      replacementCases: {
+        every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
+      },
+    });
+    // A case cancelled because the drop day was corrected out of the period counts as no case, as in Prisma.
+    expect(text).toContain(
+      'NOT (rc."status" = \'CANCELLED\' AND rc."note" IS NOT DISTINCT FROM',
+    );
+    expect(BILLABLE_JOINING_SQL.values).toEqual([DROP_DAY_OUTSIDE_NOTE]);
+    // LIVE_SUBMISSION's candidate and requirement terms, on the dropped branch.
+    expect(text).toContain(
+      'ca."archivedAt" IS NULL AND r."archivedAt" IS NULL',
+    );
+  });
+
+  it('is the per-joining condition of the billable list', async () => {
+    const queryRaw = vi.fn().mockResolvedValueOnce([{ total: 0 }]);
+    await billablePage(
+      { $queryRaw: queryRaw } as unknown as Prisma.TransactionClient,
+      BOSS,
+      { skip: 0, take: 10, today: '2026-10-24' },
+    );
+    const items = queryRaw.mock.calls[0][1] as Prisma.Sql;
+    expect(items.sql.replace(/\s+/g, ' ')).toContain(
+      BILLABLE_JOINING_SQL.sql.replace(/\s+/g, ' '),
+    );
+    expect(items.sql).not.toContain(`s."stage" = 'JOINED' AND`);
   });
 });

@@ -1,4 +1,4 @@
-import { MAX_PAGE_SIZE } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -601,6 +601,37 @@ export function useSetApplicationRemark() {
   return useMutation({
     mutationFn: ({ id, remark }: { id: string; remark: string | null }) =>
       unwrap(api.PUT("/job-applications/{id}/remark", { params: { path: { id } }, body: { remark } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+  });
+}
+
+export type ApplicationCallStatusBody = components["schemas"]["SetCallStatusDto"];
+export type ApplicationCallChange = components["schemas"]["JobApplicationCallChangeResponse"];
+
+/** Logs a call on an application (`PUT /job-applications/:id/call-status`, T-2472); the first call also picks it (T-2473). */
+export function useSetApplicationCallStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ApplicationCallStatusBody }) =>
+      unwrap(api.PUT("/job-applications/{id}/call-status", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+  });
+}
+
+/** The calls logged on one application, newest first, one page (`GET /job-applications/:id/call-log`, T-2472). */
+export function useApplicationCallLog(id: string, page = 1) {
+  return useQuery({
+    queryKey: ["job-applications", "call-log", id, page],
+    queryFn: () => unwrap(api.GET("/job-applications/{id}/call-log", { params: { path: { id }, query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Picks an application for the caller (`POST /job-applications/:id/pick`, T-2473); 409 when somebody else has. */
+export function usePickApplication() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/job-applications/{id}/pick", { params: { path: { id } } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
   });
 }

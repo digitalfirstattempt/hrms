@@ -236,27 +236,11 @@ export class RetentionService {
   ): Promise<number> {
     // One short transaction per batch (Prisma's interactive transaction times out at 5 s, so a large backlog in one would roll back
     // and never finish). Each takes the same per-class lock as `setPolicy` and reads the keep time after it, so a raised value is
-    // never overrun by a stale shorter one. The run row is written once at the end with the total.
+    // never overrun by a stale shorter one. The run row is written at the end with the total, or on a failure with what was deleted so far.
     let deleted = 0;
     let days = RETENTION_DEFAULT_DAYS[dataClass];
-    for (;;) {
-      const n = await this.prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${agencyId}:${dataClass}`}))`;
-        const policy = await tx.retentionPolicy.findUnique({
-          where: { agencyId_dataClass: { agencyId, dataClass } },
-          select: { days: true },
-        });
-        days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
-        if (APPEND_ONLY_RETENTION_CLASSES.includes(dataClass)) {
-          await tx.$executeRaw`SELECT set_config('fa.audit_log_bypass', 'delete', true)`;
-        }
-        return tx.$executeRaw(purgeBatch(dataClass, days, agencyId));
-      });
-      deleted += n;
-      if (n < RETENTION_BATCH) break;
-    }
-    if (deleted > 0 || trigger === 'MANUAL') {
-      await this.prisma.retentionRun.create({
+    const record = () =>
+      this.prisma.retentionRun.create({
         data: {
           agencyId,
           dataClass,
@@ -266,7 +250,37 @@ export class RetentionService {
           deleted,
         },
       });
+    try {
+      for (;;) {
+        const n = await this.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${agencyId}:${dataClass}`}))`;
+          const policy = await tx.retentionPolicy.findUnique({
+            where: { agencyId_dataClass: { agencyId, dataClass } },
+            select: { days: true },
+          });
+          days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
+          if (APPEND_ONLY_RETENTION_CLASSES.includes(dataClass)) {
+            await tx.$executeRaw`SELECT set_config('fa.audit_log_bypass', 'delete', true)`;
+          }
+          return tx.$executeRaw(purgeBatch(dataClass, days, agencyId));
+        });
+        deleted += n;
+        if (n < RETENTION_BATCH) break;
+      }
+    } catch (error) {
+      // Earlier batches are already committed: record what was deleted before the failure so those rows are never unaccounted for.
+      if (deleted > 0) {
+        try {
+          await record();
+        } catch {
+          this.logger.error(
+            `Run record for ${dataClass} could not be saved after a failed purge`,
+          );
+        }
+      }
+      throw error;
     }
+    if (deleted > 0 || trigger === 'MANUAL') await record();
     return deleted;
   }
 
