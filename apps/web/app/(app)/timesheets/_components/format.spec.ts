@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { expectedDays, hoursToMinutes, minutesLabel, minutesToHours, parseAttendanceCsv } from "./format";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectedDays, fillEmptyDays, hoursToMinutes, minutesLabel, minutesToHours, parseAttendanceCsv } from "./format";
 
 describe("hours", () => {
   it("turns typed hours into minutes", () => {
@@ -49,5 +49,62 @@ describe("parseAttendanceCsv", () => {
       'Line 4: "x" is not a valid number of hours.',
       "Line 5: hours only go with Present or Half day.",
     ]);
+  });
+});
+
+describe("fillEmptyDays (T-2501)", () => {
+  const empty = (days: string[]) => Object.fromEntries(days.map((day) => [day, { status: "" as const, hours: "" }]));
+  const present = { status: "PRESENT", hours: "8" };
+  const blank = { status: "", hours: "" };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("fills every empty day of a month that is over and keeps the days already set", () => {
+    const days = expectedDays("2026-11", "2026-11-27", null);
+    const rows = { ...empty(days), "2026-11-28": { status: "HOLIDAY" as const, hours: "" }, "2026-11-29": { status: "PRESENT" as const, hours: "7.5" } };
+    expect(fillEmptyDays(rows, days, "2026-12-17")).toEqual({
+      "2026-11-27": present,
+      "2026-11-28": { status: "HOLIDAY", hours: "" },
+      "2026-11-29": { status: "PRESENT", hours: "7.5" },
+      "2026-11-30": present,
+    });
+  });
+
+  it("fills the current month up to today and leaves tomorrow empty", () => {
+    const days = expectedDays("2026-12", "2026-12-15", "2026-12-19");
+    expect(fillEmptyDays(empty(days), days, "2026-12-17")).toEqual({
+      "2026-12-15": present,
+      "2026-12-16": present,
+      "2026-12-17": present,
+      "2026-12-18": blank,
+      "2026-12-19": blank,
+    });
+  });
+
+  it("fills nothing in a month that has not started, and keeps a Week off set ahead", () => {
+    const days = expectedDays("2027-01", "2026-12-01", "2027-01-03");
+    const rows = { ...empty(days), "2027-01-03": { status: "WEEK_OFF" as const, hours: "" } };
+    expect(fillEmptyDays(rows, days, "2026-12-17")).toEqual({ "2027-01-01": blank, "2027-01-02": blank, "2027-01-03": { status: "WEEK_OFF", hours: "" } });
+  });
+
+  it("takes today in India, not in UTC", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-17T19:00:00Z")); // 18 Dec, 00:30 in India
+    const days = expectedDays("2026-12", "2026-12-17", "2026-12-19");
+    expect(fillEmptyDays(empty(days), days)).toEqual({ "2026-12-17": present, "2026-12-18": present, "2026-12-19": blank });
+  });
+
+  it("takes the India day across a year end", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-31T19:00:00Z")); // 1 Jan 2027, 00:30 in India
+    const days = expectedDays("2027-01", "2026-12-01", "2027-01-02");
+    expect(fillEmptyDays(empty(days), days)).toEqual({ "2027-01-01": present, "2027-01-02": blank });
+  });
+
+  it("treats a day missing from the rows as empty and returns nothing for no days", () => {
+    expect(fillEmptyDays({}, ["2026-12-01"], "2026-12-17")).toEqual({ "2026-12-01": present });
+    expect(fillEmptyDays(empty(["2026-12-01"]), [], "2026-12-17")).toEqual({});
   });
 });

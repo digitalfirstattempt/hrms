@@ -10,11 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay } from "@/lib/datetime";
-import { expectedDays, hoursToMinutes, minutesToHours, parseAttendanceCsv, takesHours } from "./format";
+import { expectedDays, fillEmptyDays, hoursToMinutes, minutesToHours, parseAttendanceCsv, takesHours, type DayRow } from "./format";
 import { useSaveTimesheetDays, type Timesheet } from "./queries";
 
 const UNSET = "unset";
-type Row = { status: TimesheetDayStatus | ""; hours: string };
 
 /**
  * The days of a draft timesheet (T-898, D-309): one row per day the deployment runs that month, with a status and the
@@ -26,19 +25,18 @@ export function DayEditor({ sheet }: { sheet: Timesheet }) {
   const save = useSaveTimesheetDays();
   const file = useRef<HTMLInputElement>(null);
   const saved = new Map(sheet.days.map((d) => [d.day, d]));
-  const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(days.map((day) => [day, { status: saved.get(day)?.status ?? "", hours: minutesToHours(saved.get(day)?.workedMinutes ?? null) }])));
+  const [rows, setRows] = useState<Record<string, DayRow>>(() => Object.fromEntries(days.map((day) => [day, { status: saved.get(day)?.status ?? "", hours: minutesToHours(saved.get(day)?.workedMinutes ?? null) }])));
   const [problems, setProblems] = useState<string[]>([]);
 
-  const set = (day: string, change: Partial<Row>) => setRows((prev) => ({ ...prev, [day]: { ...(prev[day] as Row), ...change } }));
+  const set = (day: string, change: Partial<DayRow>) => setRows((prev) => ({ ...prev, [day]: { ...(prev[day] as DayRow), ...change } }));
   const invalid = days.some((day) => takesHours(rows[day]?.status ?? "") && hoursToMinutes(rows[day]?.hours ?? "") === undefined);
   const changed = days.filter((day) => {
-    const row = rows[day] as Row;
+    const row = rows[day] as DayRow;
     const before = saved.get(day);
     return row.status !== "" && (row.status !== before?.status || hoursToMinutes(row.hours) !== (before?.workedMinutes ?? null));
   });
 
-  const fillEmpty = () =>
-    setRows((prev) => Object.fromEntries(days.map((day) => [day, (prev[day] as Row).status === "" ? { status: "PRESENT" as const, hours: "8" } : (prev[day] as Row)])));
+  const fillEmpty = () => setRows((prev) => fillEmptyDays(prev, days));
 
   const onFile = async (chosen: File | undefined) => {
     if (!chosen) return;
@@ -55,7 +53,7 @@ export function DayEditor({ sheet }: { sheet: Timesheet }) {
   const onSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const body = changed.map((day) => {
-      const row = rows[day] as Row;
+      const row = rows[day] as DayRow;
       return { day, status: row.status as TimesheetDayStatus, workedMinutes: takesHours(row.status) ? (hoursToMinutes(row.hours) ?? null) : null };
     });
     save.mutate({ id: sheet.id, days: body }, { onSuccess: () => toast.success("Days saved.") });
@@ -80,7 +78,7 @@ export function DayEditor({ sheet }: { sheet: Timesheet }) {
       )}
       <ul className="grid gap-1">
         {days.map((day) => {
-          const row = rows[day] as Row;
+          const row = rows[day] as DayRow;
           return (
             <li key={day} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_4.5rem] items-center gap-2 text-sm">
               <span className="truncate text-xs sm:text-sm">{formatBusinessDay(day).replace(/, \d{4}$/, "")}</span>
