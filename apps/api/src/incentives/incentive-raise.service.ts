@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   INCENTIVE_LOOKBACK_MONTHS,
+  isRecruiter,
+  isTeamLead,
   type PayoutTermValues,
   type Role,
 } from '@fa/shared';
@@ -335,6 +337,53 @@ type RaisedReceipts = Map<string, HeldReceipts>;
 export type RaiseResult = { raised: number; noFee: number };
 
 /**
+ * Limits a sweep (T-2497, D-22497): with `recipient` set only that person's rows are written, so a Team Lead's or
+ * Recruiter's own read raises their own matured incentives and nobody else's. The person's role says which joinings
+ * can pay them, so the limited sweep reads only those (`recipientJoinings`) and only the rules that can name them.
+ */
+export type RaiseOptions = { recipient?: { id: string; role: Role } };
+
+/** Whether a sweep limited by `options` leaves this person's row out. */
+function leftOut(options: RaiseOptions, personId: string): boolean {
+  return options.recipient !== undefined && options.recipient.id !== personId;
+}
+
+/**
+ * The rule scope that can name a person of `role` (D-119, `recipientOf`): a Recruiter-scope rule pays Recruiters, a
+ * TL-scope rule Team Leads. Nobody else is ever a recipient, of a rule or a job term (`termHolders`).
+ */
+function scopeOfRole(role: Role): RuleRow['roleScope'] | null {
+  if (isRecruiter(role)) return 'RECRUITER';
+  if (isTeamLead(role)) return 'TL';
+  return null;
+}
+
+/**
+ * The joinings a sweep limited to one recipient can pay them on (T-2497): a Recruiter's own submissions, a Team Lead's
+ * Recruiters' (the owner and the owner's Team Lead are the only people `recipientOf` and `termHolders` name). Empty for
+ * an unlimited sweep. The in-memory `leftOut` check stays as the guard on what is written.
+ */
+function recipientJoinings(options: RaiseOptions): Prisma.JoiningWhereInput[] {
+  const { recipient } = options;
+  if (!recipient) return [];
+  return isTeamLead(recipient.role)
+    ? [{ submission: { owner: { reportsToId: recipient.id } } }]
+    : [{ submission: { ownerId: recipient.id } }];
+}
+
+/** A job-term filter narrowed, in a limited sweep, to the terms the recipient holds themselves (T-2497). */
+function termHeldBy(
+  term: typeof PER_JOINING_TERM | typeof RECEIPT_TERM,
+  options: RaiseOptions,
+): Prisma.RequirementWhereInput {
+  const { recipient } = options;
+  if (!recipient) return term;
+  return {
+    payoutTerms: { some: { ...term.payoutTerms.some, userId: recipient.id } },
+  };
+}
+
+/**
  * Who a joining earns for under a rule's `roleScope` (D-119): the submission's owner when they are
  * a Recruiter, or that Recruiter's Team Lead. A joining owned by a Team Lead or anyone else earns
  * nothing, and neither does an archived person.
@@ -377,7 +426,9 @@ export function creatorCovers(
  * unique index per key (and `skipDuplicates`) means running it again, or twice at once, raises
  * nothing twice. A joining is matured when its joining date plus the client's billing days is not
  * after today; leaving Joined before that raises nothing. It runs as the system, over every
- * person, whoever asks; the caller's scope applies when they read the result.
+ * person of the agency, whoever asks, unless `RaiseOptions.recipient` limits it to one person's
+ * rows (a Team Lead's or Recruiter's own read, T-2497, D-22497); the caller's scope applies when
+ * they read the result.
  */
 @Injectable()
 export class IncentiveRaiseService {
@@ -388,8 +439,20 @@ export class IncentiveRaiseService {
     private readonly revisions: FeeRevisionsService,
   ) {}
 
-  /** Raises what has matured for one agency's rules and terms: never another agency's. */
-  async raise(agencyId: string, now: Date = new Date()): Promise<RaiseResult> {
+  /**
+   * Raises what has matured for one agency's rules and terms: never another agency's. `options.recipient` reads and
+   * writes only that person's rows (T-2497, D-22497).
+   */
+  async raise(
+    agencyId: string,
+    now: Date = new Date(),
+    options: RaiseOptions = {},
+  ): Promise<RaiseResult> {
+    const result: RaiseResult = { raised: 0, noFee: 0 };
+    // Only a Recruiter or a Team Lead is ever paid: a sweep limited to anyone else has nothing to read.
+    if (options.recipient && !scopeOfRole(options.recipient.role)) {
+      return result;
+    }
     const today = indiaDay(now);
     const rules = await this.prisma.incentiveRule.findMany({
       where: {
@@ -401,14 +464,18 @@ export class IncentiveRaiseService {
       select: RULE_SELECT,
       orderBy: { id: 'asc' },
     });
-    const result: RaiseResult = { raised: 0, noFee: 0 };
     for (const rule of rules) {
-      for (const one of await this.raiseRule(rule, today)) {
+      for (const one of await this.raiseRule(rule, today, undefined, options)) {
         result.raised += one.raised;
         result.noFee += one.noFee;
       }
     }
-    for (const one of await this.raiseTerms(today, agencyId)) {
+    for (const one of await this.raiseTerms(
+      today,
+      agencyId,
+      undefined,
+      options,
+    )) {
       result.raised += one.raised;
       result.noFee += one.noFee;
     }
@@ -419,18 +486,32 @@ export class IncentiveRaiseService {
    * The raises one rule makes. A joining whose Recruiter (or Team Lead) holds a job term is left to the term sweep
    * (`raiseTerms`, T-2317, D-22317): a rule never prices it, so a term is priced once however many rules match.
    */
-  private async raiseRule(rule: RuleRow, today: string, invoiceIds?: string[]) {
+  private async raiseRule(
+    rule: RuleRow,
+    today: string,
+    invoiceIds?: string[],
+    options: RaiseOptions = {},
+  ) {
     if (invoiceIds) {
       // A payment only matters to a receipts rule; the term sweep reads the same invoices separately.
       return this.onReceipts(rule)
         ? [await this.raiseOnReceipts(rule, today, invoiceIds)]
         : [];
     }
-    if (rule.kind === 'SLAB') return [await this.raiseSlab(rule, today)];
-    if (this.onReceipts(rule)) {
-      return [await this.raiseOnReceipts(rule, today, undefined)];
+    // A limited sweep skips, unread, a rule that can never name its recipient (T-2497).
+    if (
+      options.recipient &&
+      rule.roleScope !== scopeOfRole(options.recipient.role)
+    ) {
+      return [];
     }
-    return [await this.raisePerJoining(rule, today)];
+    if (rule.kind === 'SLAB') {
+      return [await this.raiseSlab(rule, today, options)];
+    }
+    if (this.onReceipts(rule)) {
+      return [await this.raiseOnReceipts(rule, today, undefined, options)];
+    }
+    return [await this.raisePerJoining(rule, today, options)];
   }
 
   /**
@@ -600,6 +681,7 @@ export class IncentiveRaiseService {
   private async raisePerJoining(
     rule: RuleRow,
     today: string,
+    options: RaiseOptions,
   ): Promise<RaiseResult> {
     let raised = 0;
     let noFee = 0;
@@ -621,6 +703,8 @@ export class IncentiveRaiseService {
             ...(rule.clientId
               ? [{ submission: { requirement: { clientId: rule.clientId } } }]
               : []),
+            // A limited sweep reads only the joinings that can pay its recipient (T-2497).
+            ...recipientJoinings(options),
             {
               incentives: {
                 none: { ruleId: rule.id, status: { not: 'LAPSED' } },
@@ -655,6 +739,7 @@ export class IncentiveRaiseService {
         const { owner, requirement } = joining.submission;
         const recipient = recipientOf(rule.roleScope, owner);
         if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
+        if (leftOut(options, recipient.id)) continue;
         const joiningDay = fromDbDate(joining.joiningDate);
         const dueOn = incentiveDueOn(
           joiningDay,
@@ -729,6 +814,7 @@ export class IncentiveRaiseService {
     rule: RuleRow,
     today: string,
     invoiceIds: string[] | undefined,
+    options: RaiseOptions = {},
   ): Promise<RaiseResult> {
     const paidLine = receivedLineWhere(this.prisma.invoice.fields, invoiceIds);
     let raised = 0;
@@ -749,6 +835,7 @@ export class IncentiveRaiseService {
             ...(rule.clientId
               ? [{ submission: { requirement: { clientId: rule.clientId } } }]
               : []),
+            ...recipientJoinings(options),
             {
               OR: [
                 { invoiceLines: { some: paidLine } },
@@ -795,6 +882,7 @@ export class IncentiveRaiseService {
       for (const joining of joinings) {
         const recipient = recipientOf(rule.roleScope, joining.submission.owner);
         if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
+        if (leftOut(options, recipient.id)) continue;
         // A job term for this person is its own row (`raiseTerms`, T-2317).
         if (
           recruiterTerms.has(
@@ -857,6 +945,7 @@ export class IncentiveRaiseService {
     today: string,
     agencyId?: string,
     invoiceIds?: string[],
+    options: RaiseOptions = {},
   ): Promise<RaiseResult[]> {
     const thisMonth = monthStartOf(today);
     const from = lookbackStart(thisMonth);
@@ -865,6 +954,8 @@ export class IncentiveRaiseService {
       ...(agencyId
         ? [{ submission: { requirement: { client: { agencyId } } } }]
         : []),
+      // A limited sweep reads only the joinings of jobs with a term its recipient holds and can be paid on (T-2497).
+      ...recipientJoinings(options),
       coveredByOriginalTerm(),
     ];
     const results: RaiseResult[] = [];
@@ -879,7 +970,11 @@ export class IncentiveRaiseService {
               // Joined, or dropped inside the replacement period under a Pro rata or Full client rule (T-2367a).
               PER_JOINING_RAISABLE,
               ...base,
-              { submission: { requirement: PER_JOINING_TERM } },
+              {
+                submission: {
+                  requirement: termHeldBy(PER_JOINING_TERM, options),
+                },
+              },
             ],
           },
           select: JOINING_SELECT,
@@ -905,7 +1000,7 @@ export class IncentiveRaiseService {
             owner,
             terms,
           )) {
-            if (isReceiptTerm(term)) continue;
+            if (isReceiptTerm(term) || leftOut(options, person.id)) continue;
             const mine = paid.get(`${joining.id}|${person.id}`);
             // Already paid: only a closure slab can owe more, below.
             if (mine && term.kind !== 'CLOSURE_SLAB') continue;
@@ -979,7 +1074,7 @@ export class IncentiveRaiseService {
           AND: [
             JOINED_JOINING,
             ...base,
-            { submission: { requirement: RECEIPT_TERM } },
+            { submission: { requirement: termHeldBy(RECEIPT_TERM, options) } },
             {
               OR: [
                 { invoiceLines: { some: paidLine } },
@@ -1016,6 +1111,7 @@ export class IncentiveRaiseService {
           terms,
         )) {
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
+          if (leftOut(options, person.id)) continue;
           const mine = held.get(`${joining.id}|${person.id}`);
           if (mine?.whole) continue;
           const parts = receiptsReleaseSchedule(
@@ -1285,7 +1381,11 @@ export class IncentiveRaiseService {
     }
   }
 
-  private async raiseSlab(rule: RuleRow, today: string): Promise<RaiseResult> {
+  private async raiseSlab(
+    rule: RuleRow,
+    today: string,
+    options: RaiseOptions,
+  ): Promise<RaiseResult> {
     const thisMonth = monthStartOf(today);
     const earliest = lookbackStart(thisMonth);
     const firstMonth = fromDbDate(rule.activeFrom);
@@ -1308,6 +1408,8 @@ export class IncentiveRaiseService {
             ...(rule.clientId
               ? [{ submission: { requirement: { clientId: rule.clientId } } }]
               : []),
+            // A month is still counted whole: every joining that can pay the recipient is theirs (T-2497).
+            ...recipientJoinings(options),
           ],
         },
         select: JOINING_SELECT,
@@ -1332,6 +1434,7 @@ export class IncentiveRaiseService {
       const { owner, requirement } = joining.submission;
       const recipient = recipientOf(rule.roleScope, owner);
       if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
+      if (leftOut(options, recipient.id)) continue;
       const joiningDay = fromDbDate(joining.joiningDate);
       const month = monthStartOf(joiningDay);
       const dueOn = incentiveDueOn(joiningDay, requirement.client.billingDays);
@@ -1361,6 +1464,7 @@ export class IncentiveRaiseService {
           joiningId: null,
           status: { not: 'LAPSED' },
           month: { gte: toDbDate(from), lt: toDbDate(thisMonth) },
+          ...(options.recipient ? { recipientId: options.recipient.id } : {}),
         },
         select: HELD_SLAB_SELECT,
       });

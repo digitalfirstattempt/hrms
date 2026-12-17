@@ -2856,3 +2856,546 @@ describe('IncentiveRaiseService slab top-up and invoiced fee (D-22464, D-22465)'
     });
   });
 });
+
+describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () => {
+  const NOW = new Date('2026-11-05T06:00:00.000Z');
+  const rule = {
+    id: 'rule',
+    name: 'Deepa rule',
+    roleScope: 'RECRUITER',
+    kind: 'PER_JOINING',
+    amountPaise: 50_000,
+    basisPoints: null,
+    onReceipts: false,
+    clientId: null,
+    agencyId: AGENCY_ID,
+    activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+    slabs: [],
+  };
+  const slabRule = {
+    ...rule,
+    kind: 'SLAB',
+    amountPaise: null,
+    slabs: [
+      { fromJoinings: 1, amountPaise: 3_000 },
+      { fromJoinings: 2, amountPaise: 5_000 },
+    ],
+  };
+  const receiptsRule = {
+    ...rule,
+    kind: 'PERCENT_OF_FEE',
+    amountPaise: null,
+    basisPoints: 1000,
+    onReceipts: true,
+  };
+  const paidLine = {
+    feePaise: 1_000_000,
+    invoice: {
+      totalPaise: 1_000_000,
+      settledPaise: 1_000_000,
+      offsetPaise: 0,
+      payments: [
+        {
+          receivedOn: new Date('2026-11-02T00:00:00.000Z'),
+          amountPaise: 1_000_000,
+          tdsPaise: 0,
+        },
+      ],
+    },
+  };
+  /** A second Recruiter of the same agency and Team Lead: their matured joinings must stay unraised. */
+  const other = { ...recruiter(), id: 'rec2' };
+  const joining = (
+    id: string,
+    owner: unknown,
+    over: {
+      day?: string;
+      invoiceLines?: unknown[];
+      requirementId?: string;
+    } = {},
+  ) => ({
+    id,
+    joiningDate: new Date(`${over.day ?? '2026-10-05'}T00:00:00.000Z`),
+    droppedOn: null,
+    annualCtcPaise: null,
+    monthlyTakeHomePaise: null,
+    rateSnapshotAt: null,
+    rateFeePaise: null,
+    rateFeePercentBp: null,
+    rateReplacementDays: null,
+    rateFeeCtcBasis: null,
+    rateMonthlyTakeHomePaise: null,
+    rateFeeSlabs: null,
+    ratePaymentTermsDays: null,
+    invoiceLines: over.invoiceLines ?? [],
+    submission: {
+      requirementId: over.requirementId ?? 'req',
+      stage: 'JOINED',
+      owner,
+      invoiceLines: [],
+      requirement: {
+        approvalStatus: 'APPROVED',
+        commercialStatus: 'APPROVED',
+        feePaise: null,
+        feePercentBp: null,
+        replacementDays: null,
+        feeCtcBasis: null,
+        feeSlabs: null,
+        paymentTermsDays: null,
+        client: {
+          id: 'client',
+          feePaise: 5_000_000,
+          billingDays: 0,
+          serviceType: 'RECRUITMENT',
+          sourcingFeePaise: null,
+          sourcingFeeBasisPoints: null,
+          feeCtcBasis: null,
+          dropPayoutRule: 'ZERO',
+        },
+      },
+    },
+  });
+  const term = (userId: string, over: Record<string, unknown> = {}) => ({
+    requirementId: 'req',
+    userId,
+    kind: 'FLAT_PER_JOINING',
+    amountPaise: 250_000,
+    basisPoints: null,
+    slabs: null,
+    ...over,
+  });
+
+  /**
+   * A rule pass reads `rulePages` in call order; the per-joining term pass reads `termJoinings`, the receipts term pass
+   * `receiptTermJoinings`. `held` answers every read of existing incentives; `written` how many rows the insert keeps.
+   */
+  function harness(opts: {
+    rules?: unknown[];
+    rulePages?: unknown[][];
+    termJoinings?: unknown[];
+    receiptTermJoinings?: unknown[];
+    terms?: unknown[];
+    held?: unknown[];
+    written?: (data: unknown[]) => unknown[];
+  }) {
+    const rulePages = [...(opts.rulePages ?? [])];
+    const findJoinings = vi.fn((args: { where: unknown }) => {
+      const where = JSON.stringify(args.where);
+      if (where.includes('"payoutTerms"')) {
+        return Promise.resolve(
+          (where.includes('"PERCENT_OF_REVENUE"') &&
+          !where.includes('"FLAT_PER_JOINING"')
+            ? opts.receiptTermJoinings
+            : opts.termJoinings) ?? [],
+        );
+      }
+      return Promise.resolve(rulePages.shift() ?? []);
+    });
+    const created = vi.fn((args: { data: unknown[] }) =>
+      Promise.resolve(
+        (opts.written ?? ((d) => d))(args.data).map((_, i) => ({
+          id: `inc${i}`,
+          topUpSeq: 0,
+        })),
+      ),
+    );
+    const events = vi.fn();
+    const findRules = vi.fn().mockResolvedValue(opts.rules ?? []);
+    const findHeld = vi.fn().mockResolvedValue(opts.held ?? []);
+    const prisma = {
+      incentiveRule: { findMany: findRules },
+      incentive: { findMany: findHeld },
+      requirementPayoutTerm: {
+        findMany: vi.fn().mockResolvedValue(opts.terms ?? []),
+      },
+      joining: { findMany: findJoinings, count: vi.fn().mockResolvedValue(1) },
+      invoice: { fields: { totalPaise: 'totalPaise' } },
+      $transaction: (fn: (tx: unknown) => unknown) =>
+        fn({
+          incentive: { createManyAndReturn: created },
+          incentiveEvent: { createMany: events },
+        }),
+    };
+    const revisions = {
+      applyInForce: (clients: { id: string }[]) =>
+        Promise.resolve(new Map(clients.map((c) => [c.id, null]))),
+    } as unknown as FeeRevisionsService;
+    const service = new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      revisions,
+    );
+    const rows = () =>
+      created.mock.calls.flatMap(([a]) => a.data) as Record<string, unknown>[];
+    return {
+      service,
+      findRules,
+      findHeld,
+      findJoinings,
+      created,
+      events,
+      rows,
+    };
+  }
+
+  it('per-joining rule: writes only the named recipient row, never the other Recruiter matured joining', async () => {
+    const pages = () => [[joining('j1', recruiter()), joining('j2', other)]];
+    const h = harness({ rules: [rule], rulePages: pages() });
+    const result = await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    expect(result).toEqual({ raised: 1, noFee: 0 });
+    expect(h.rows()).toEqual([
+      expect.objectContaining({
+        ruleId: 'rule',
+        recipientId: 'rec',
+        joiningId: 'j1',
+        amountPaise: 50_000,
+      }),
+    ]);
+    expect(h.created.mock.calls[0]?.[0]).toMatchObject({
+      skipDuplicates: true,
+    });
+    // With no filter the same sweep raises both, so the filter is what left j2 out.
+    const all = harness({ rules: [rule], rulePages: pages() });
+    await all.service.raise(AGENCY_ID, NOW);
+    expect(all.rows().map((r) => r.recipientId)).toEqual(['rec', 'rec2']);
+  });
+
+  it("per-joining TL rule: the Team Lead's own read raises the rows of their team's joinings, a Recruiter's none", async () => {
+    const tlRule = { ...rule, roleScope: 'TL' };
+    const pages = () => [[joining('j1', recruiter()), joining('j2', other)]];
+    const lead = harness({ rules: [tlRule], rulePages: pages() });
+    await lead.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'tl', role: 'TL' },
+    });
+    expect(lead.rows().map((r) => [r.recipientId, r.joiningId])).toEqual([
+      ['tl', 'j1'],
+      ['tl', 'j2'],
+    ]);
+    const rec = harness({ rules: [tlRule], rulePages: pages() });
+    expect(
+      await rec.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'rec', role: 'RECRUITER' },
+      }),
+    ).toEqual({ raised: 0, noFee: 0 });
+    expect(rec.created).not.toHaveBeenCalled();
+    // A TL rule can never name a Recruiter, so the Recruiter's sweep does not even read its joinings: only the two
+    // term passes read joinings.
+    expect(rec.findJoinings).toHaveBeenCalledTimes(2);
+    for (const [args] of rec.findJoinings.mock.calls) {
+      expect(JSON.stringify(args.where)).toContain('"payoutTerms"');
+    }
+  });
+
+  it("a recipient who earns none of the agency's matured joinings writes nothing and opens no transaction", async () => {
+    const h = harness({
+      rules: [rule, slabRule],
+      rulePages: [[joining('j1', recruiter())], [joining('j2', recruiter())]],
+    });
+    expect(
+      await h.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'nobody', role: 'RECRUITER' },
+      }),
+    ).toEqual({ raised: 0, noFee: 0 });
+    expect(h.created).not.toHaveBeenCalled();
+  });
+
+  it("slab rule: counts and writes only the named recipient's month", async () => {
+    const h = harness({
+      rules: [slabRule],
+      rulePages: [
+        [
+          joining('j1', recruiter()),
+          joining('j2', recruiter(), { day: '2026-10-20' }),
+          joining('j3', other),
+        ],
+      ],
+    });
+    expect(
+      await h.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'rec', role: 'RECRUITER' },
+      }),
+    ).toEqual({ raised: 1, noFee: 0 });
+    expect(h.rows()).toEqual([
+      expect.objectContaining({
+        recipientId: 'rec',
+        kind: 'SLAB',
+        joiningCount: 2,
+        ratePaise: 5_000,
+        amountPaise: 10_000,
+        month: new Date('2026-10-01T00:00:00.000Z'),
+      }),
+    ]);
+  });
+
+  it('receipts rule: raises the receipt rows of the named recipient only', async () => {
+    const h = harness({
+      rules: [receiptsRule],
+      rulePages: [
+        [
+          joining('j1', recruiter(), { invoiceLines: [paidLine] }),
+          joining('j2', other, { invoiceLines: [paidLine] }),
+        ],
+      ],
+    });
+    expect(
+      (
+        await h.service.raise(AGENCY_ID, NOW, {
+          recipient: { id: 'rec2', role: 'RECRUITER' },
+        })
+      ).raised,
+    ).toBe(1);
+    expect(h.rows()).toEqual([
+      expect.objectContaining({
+        recipientId: 'rec2',
+        joiningId: 'j2',
+        amountPaise: 100_000,
+        receiptOn: new Date('2026-11-02T00:00:00.000Z'),
+      }),
+    ]);
+  });
+
+  it("job terms: the per-joining term pass writes only the named holder's rows", async () => {
+    const terms = [term('rec'), term('rec2'), term('tl', { amountPaise: 1 })];
+    const termJoinings = [joining('j1', recruiter()), joining('j2', other)];
+    const rec = harness({ terms, termJoinings });
+    await rec.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    expect(rec.rows()).toEqual([
+      expect.objectContaining({
+        ruleId: null,
+        ruleName: 'Job term',
+        recipientId: 'rec',
+        joiningId: 'j1',
+        amountPaise: 250_000,
+      }),
+    ]);
+    const lead = harness({ terms, termJoinings });
+    await lead.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'tl', role: 'TL' },
+    });
+    expect(lead.rows().map((r) => [r.recipientId, r.joiningId])).toEqual([
+      ['tl', 'j1'],
+      ['tl', 'j2'],
+    ]);
+  });
+
+  it("job terms: the receipts term pass writes only the named holder's rows", async () => {
+    const pct = { kind: 'PERCENT_OF_REVENUE', amountPaise: null };
+    const h = harness({
+      terms: [
+        term('rec', { ...pct, basisPoints: 500 }),
+        term('rec2', { ...pct, basisPoints: 500 }),
+      ],
+      receiptTermJoinings: [
+        joining('j1', recruiter(), { invoiceLines: [paidLine] }),
+        joining('j2', other, { invoiceLines: [paidLine] }),
+      ],
+    });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    expect(h.rows()).toEqual([
+      expect.objectContaining({
+        ruleId: null,
+        recipientId: 'rec',
+        joiningId: 'j1',
+        amountPaise: 50_000,
+      }),
+    ]);
+  });
+
+  it('is idempotent: a second read with the rows already there writes nothing new and no event', async () => {
+    // The first read writes j1's rule row and j9's term row (another job) for the Recruiter.
+    const first = harness({
+      rules: [rule],
+      rulePages: [[joining('j1', recruiter())]],
+      terms: [term('rec', { requirementId: 'req9' })],
+      termJoinings: [joining('j9', recruiter(), { requirementId: 'req9' })],
+    });
+    expect(
+      (
+        await first.service.raise(AGENCY_ID, NOW, {
+          recipient: { id: 'rec', role: 'RECRUITER' },
+        })
+      ).raised,
+    ).toBe(2);
+    // Second read: the rule's row is a duplicate the unique index skips, and the term's pair is already held.
+    const second = harness({
+      rules: [rule],
+      rulePages: [[joining('j1', recruiter())]],
+      terms: [term('rec', { requirementId: 'req9' })],
+      termJoinings: [joining('j9', recruiter(), { requirementId: 'req9' })],
+      held: [
+        {
+          ruleId: null,
+          recipientId: 'rec',
+          joiningId: 'j9',
+          month: new Date('2026-10-01T00:00:00.000Z'),
+          receiptOn: null,
+          status: 'PENDING',
+          amountPaise: 250_000,
+          amountBeforeDropPaise: null,
+          heldAt: null,
+          topUpSeq: 0,
+        },
+      ],
+      written: () => [],
+    });
+    expect(
+      await second.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'rec', role: 'RECRUITER' },
+      }),
+    ).toEqual({ raised: 0, noFee: 0 });
+    // Only the rule pass tried a write (skipped as a duplicate); the term pass found its pair held and wrote nothing.
+    expect(second.created).toHaveBeenCalledOnce();
+    expect(second.created.mock.calls[0]?.[0]).toMatchObject({
+      skipDuplicates: true,
+    });
+    expect(second.events).not.toHaveBeenCalled();
+  });
+
+  it("reads the rules and every joining pass with the caller's agency only", async () => {
+    const h = harness({ rules: [rule, slabRule], rulePages: [[], []] });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    expect(h.findRules.mock.calls[0]?.[0].where).toMatchObject({
+      agencyId: AGENCY_ID,
+    });
+    // Two rule passes plus the per-joining and receipts term passes.
+    expect(h.findJoinings).toHaveBeenCalledTimes(4);
+    for (const [args] of h.findJoinings.mock.calls) {
+      expect(JSON.stringify(args.where)).toContain(
+        `"client":{"agencyId":"${AGENCY_ID}"}`,
+      );
+    }
+  });
+  /** The `where` of every joining read, as JSON. */
+  const wheres = (h: {
+    findJoinings: { mock: { calls: [{ where: unknown }][] } };
+  }) => h.findJoinings.mock.calls.map(([args]) => JSON.stringify(args.where));
+
+  /** The read of the slab rule's raised months. */
+  const slabHeldRead = (h: { findHeld: { mock: { calls: unknown[][] } } }) =>
+    (h.findHeld.mock.calls as [{ where: Record<string, unknown> }][]).find(
+      ([args]) => args.where.ruleId === 'rule',
+    );
+
+  it("a Recruiter's sweep reads only the joinings they own, in every rule and term pass", async () => {
+    const h = harness({
+      rules: [rule, slabRule, receiptsRule],
+      rulePages: [[], [], []],
+    });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    // Three rule passes plus the per-joining and receipts term passes.
+    expect(wheres(h)).toHaveLength(5);
+    for (const where of wheres(h)) {
+      expect(where).toContain('{"submission":{"ownerId":"rec"}}');
+      expect(where).not.toContain('"reportsToId"');
+    }
+  });
+
+  it("a Team Lead's sweep reads only their Recruiters' joinings, in every rule and term pass", async () => {
+    const tlRule = { ...rule, roleScope: 'TL' };
+    const tlSlab = { ...slabRule, roleScope: 'TL' };
+    const tlReceipts = { ...receiptsRule, roleScope: 'TL' };
+    const h = harness({
+      rules: [tlRule, tlSlab, tlReceipts],
+      rulePages: [[], [], []],
+    });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'tl', role: 'TL' },
+    });
+    expect(wheres(h)).toHaveLength(5);
+    for (const where of wheres(h)) {
+      expect(where).toContain('{"submission":{"owner":{"reportsToId":"tl"}}}');
+      expect(where).not.toContain('"ownerId"');
+    }
+  });
+
+  it("a Team Lead's sweep skips, unread, the Recruiter-scope rules", async () => {
+    const h = harness({ rules: [rule, slabRule, receiptsRule] });
+    expect(
+      await h.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'tl', role: 'TL' },
+      }),
+    ).toEqual({ raised: 0, noFee: 0 });
+    // Only the two term passes read joinings; no slab month is looked up either.
+    expect(wheres(h)).toHaveLength(2);
+    expect(wheres(h).every((w) => w.includes('"payoutTerms"'))).toBe(true);
+    expect(h.findHeld).not.toHaveBeenCalled();
+  });
+
+  it("the term passes read only jobs with a term the recipient holds, of the pass's kinds", async () => {
+    const h = harness({});
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    const [perJoining, receipts] = wheres(h);
+    expect(perJoining).toContain(
+      '"payoutTerms":{"some":{"kind":{"in":["FLAT_PER_JOINING","CLOSURE_SLAB"]},"userId":"rec"}}',
+    );
+    expect(receipts).toContain(
+      '"payoutTerms":{"some":{"kind":"PERCENT_OF_REVENUE","userId":"rec"}}',
+    );
+  });
+
+  it.each(['BOSS', 'MANAGER', 'ACCOUNTS'] as const)(
+    'a sweep limited to a %s (never a recipient) reads and writes nothing',
+    async (role) => {
+      const h = harness({
+        rules: [rule],
+        rulePages: [[joining('j1', recruiter())]],
+        termJoinings: [joining('j2', recruiter())],
+        terms: [term('rec')],
+      });
+      expect(
+        await h.service.raise(AGENCY_ID, NOW, { recipient: { id: 'u', role } }),
+      ).toEqual({ raised: 0, noFee: 0 });
+      expect(h.findRules).not.toHaveBeenCalled();
+      expect(h.findJoinings).not.toHaveBeenCalled();
+      expect(h.findHeld).not.toHaveBeenCalled();
+      expect(h.created).not.toHaveBeenCalled();
+    },
+  );
+
+  it("slab rule: a limited sweep looks up only the recipient's raised months", async () => {
+    const h = harness({
+      rules: [slabRule],
+      rulePages: [[joining('j1', recruiter())]],
+    });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    const slabHeld = slabHeldRead(h);
+    expect(slabHeld?.[0].where).toMatchObject({
+      ruleId: 'rule',
+      joiningId: null,
+      recipientId: 'rec',
+    });
+  });
+
+  it('an unlimited sweep reads every joining of the agency: no owner, term holder or held-month filter', async () => {
+    const h = harness({
+      rules: [rule, slabRule, receiptsRule],
+      rulePages: [[], [joining('j1', recruiter())], []],
+    });
+    await h.service.raise(AGENCY_ID, NOW);
+    expect(wheres(h)).toHaveLength(5);
+    for (const where of wheres(h)) {
+      expect(where).not.toContain('"ownerId"');
+      expect(where).not.toContain('"reportsToId"');
+    }
+    const [, , , perJoiningTerm, receiptTerm] = wheres(h);
+    expect(perJoiningTerm).toContain('"userId":{"not":null}');
+    expect(receiptTerm).toContain('"userId":{"not":null}');
+    const slabHeld = slabHeldRead(h);
+    expect(slabHeld?.[0].where).toMatchObject({ ruleId: 'rule' });
+    expect(slabHeld?.[0].where).not.toHaveProperty('recipientId');
+  });
+});
