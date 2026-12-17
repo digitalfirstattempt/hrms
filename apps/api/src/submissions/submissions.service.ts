@@ -583,7 +583,7 @@ export class SubmissionsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
-    const row = await this.visible(caller, id);
+    const row = await this.readable(caller, id);
     const [response] = await this.respond(caller, [row]);
     if (!response) throw new NotFoundException(NO_SUBMISSION);
     return response;
@@ -623,6 +623,8 @@ export class SubmissionsService {
     if (!rights.has(id)) throw new ForbiddenException(PARTNER_CALL_FORBIDDEN);
     await setPartnerCallStatus(this.prisma, {
       submissionId: id,
+      candidateId: row.candidate.id,
+      agencyId: caller.agencyId,
       to: dto.status,
       changedById: caller.id,
       note: dto.note ?? null,
@@ -1598,7 +1600,7 @@ export class SubmissionsService {
     id: string,
     query: PaginationQuery,
   ): Promise<StageChangePage> {
-    await this.visible(caller, id);
+    await this.readable(caller, id);
     const where: Prisma.SubmissionStageChangeWhereInput = { submissionId: id };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.submissionStageChange.findMany({
@@ -1643,7 +1645,7 @@ export class SubmissionsService {
     id: string,
     query: PaginationQuery,
   ): Promise<EarlierAttemptPage> {
-    const current = await this.visible(caller, id);
+    const current = await this.readable(caller, id);
     const where: Prisma.SubmissionStageChangeWhereInput = {
       submission: {
         AND: [
@@ -1706,7 +1708,7 @@ export class SubmissionsService {
     id: string,
     query: PaginationQuery,
   ): Promise<JoiningEmailPage> {
-    await this.visible(caller, id);
+    await this.readable(caller, id);
     const where: Prisma.JoiningEmailWhereInput = { submissionId: id };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.joiningEmail.findMany({
@@ -1801,7 +1803,7 @@ export class SubmissionsService {
     changeId: string,
     query: PaginationQuery,
   ): Promise<StageRemarkEditPage> {
-    await this.visible(caller, id);
+    await this.readable(caller, id);
     // An unknown change, or one of another submission, is a 404 like the PATCH, not an empty page (T-2410).
     const change = await this.prisma.submissionStageChange.findFirst({
       where: { id: changeId, submissionId: id },
@@ -1860,6 +1862,20 @@ export class SubmissionsService {
     if (custom.archivedAt) throw new BadRequestException(CUSTOM_STAGE_GONE);
     if (custom.kind !== stage) {
       throw new BadRequestException(CUSTOM_STAGE_OTHER_STAGE);
+    }
+  }
+
+  /**
+   * A submission the caller may read (T-2494, D-22494): one in `submissionScope`, else a live vendor-sent one in the
+   * partner tab's scope (`partnerRow`), so a recruiter put only on the job opens the partner row they may call on.
+   * Reads only: every write keeps `visible(caller, id, true)`, and `submissionScope` is unchanged for other rows.
+   */
+  private async readable(caller: Caller, id: string): Promise<SubmissionRow> {
+    try {
+      return await this.visible(caller, id);
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) throw err;
+      return this.partnerRow(caller, id);
     }
   }
 

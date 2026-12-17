@@ -116,6 +116,12 @@ describe("PartnerApplicationsView call status (T-2474)", () => {
     expect(screen.getAllByText("Deepa Textiles").length).toBeGreaterThan(0);
   });
 
+  it("links the candidate to the pipeline board with the vendor origin, so the partner scope opens the row (T-2494)", () => {
+    showList([partner()]);
+    const link = screen.getAllByRole("link", { name: /Deepa Rao/ })[0];
+    expect(link?.getAttribute("href")).toBe("/candidates/pipeline?candidate=c1&origin=VENDOR");
+  });
+
   it("shows the badge, who set it and when, and who picked it", () => {
     showList([
       partner({

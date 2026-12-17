@@ -18,6 +18,7 @@ import {
 } from '../common/live-submission.js';
 import {
   candidateWriteScope,
+  partnerSubmissionScope,
   submissionScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
@@ -2577,7 +2578,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 outside the caller’s scope', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.stageChanges(as('RECRUITER'), SUBMISSION, {
           page: 1,
@@ -2633,7 +2637,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 outside the caller’s scope', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.joiningEmails(as('RECRUITER'), SUBMISSION, {
           page: 1,
@@ -2723,7 +2730,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 when the submission is outside the caller’s scope', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.stageRemarkEdits(as('RECRUITER'), SUBMISSION, CHANGE, query),
       ).rejects.toThrow(NotFoundException);
@@ -2779,7 +2789,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 outside the caller’s scope and reads nothing', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.earlierAttempts(as('RECRUITER'), SUBMISSION, page),
       ).rejects.toThrow(NotFoundException);
@@ -2872,12 +2885,23 @@ describe('SubmissionsService', () => {
   });
   describe('findOne and list gaps (r2-16)', () => {
     it('findOne reads with the read scope and the live filter, 404 when nothing matches', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(service.findOne(as('TL'), SUBMISSION)).rejects.toThrow(
         new NotFoundException(NO_SUBMISSION),
       );
       expect(prisma.submission.findFirst.mock.calls[0][0].where).toEqual({
         AND: [{ id: SUBMISSION }, submissionScope(as('TL')), LIVE_SUBMISSION],
+      });
+      // Then the partner fallback (T-2494): vendor rows in the partner tab's scope only.
+      expect(prisma.submission.findFirst.mock.calls[1][0].where).toEqual({
+        AND: [
+          { id: SUBMISSION },
+          partnerSubmissionScope(as('TL')),
+          { candidate: { vendorId: { not: null } } },
+          LIVE_SUBMISSION,
+        ],
       });
     });
 

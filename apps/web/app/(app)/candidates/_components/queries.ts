@@ -614,7 +614,8 @@ export function useSetApplicationCallStatus() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: ApplicationCallStatusBody }) =>
       unwrap(api.PUT("/job-applications/{id}/call-status", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+    // A converted application's call is also the candidate's last outcome (T-2494), so Candidates refreshes too.
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["job-applications"] }), queryClient.invalidateQueries({ queryKey: [CANDIDATES] })]),
   });
 }
 

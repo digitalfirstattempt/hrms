@@ -4,9 +4,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import { useLogCandidateContact, useLogCandidateContacts } from "./queries";
+import { useLogCandidateContact, useLogCandidateContacts, useSetApplicationCallStatus } from "./queries";
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
+const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api }));
 
 const ok = (data: unknown) => ({ data, error: undefined, response: { ok: true, status: 201 } });
@@ -18,6 +18,7 @@ const body = { id: "cand1", channel: "CALL" as const, outcome: "INTERESTED" as c
 
 beforeEach(() => {
   api.POST.mockReset();
+  api.PUT.mockReset();
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
 
@@ -102,6 +103,33 @@ describe("useLogCandidateContacts (T-2458)", () => {
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect((result.current.error as ApiError).status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("useSetApplicationCallStatus (T-2494)", () => {
+  const call = { id: "app1", body: { status: "INTERESTED" as const, note: "Wants Pune" } };
+
+  it("puts the status and refreshes the applications and Candidates, where it shows as the last outcome", async () => {
+    api.PUT.mockResolvedValue(ok({ id: "app1" }));
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useSetApplicationCallStatus(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync(call);
+    });
+    expect(api.PUT).toHaveBeenCalledWith("/job-applications/{id}/call-status", { params: { path: { id: "app1" } }, body: call.body });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["job-applications"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates"] });
+  });
+
+  it("refreshes nothing when the API refuses the call", async () => {
+    api.PUT.mockResolvedValue(refused(404, "This application was not found."));
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useSetApplicationCallStatus(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync(call).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
     expect(spy).not.toHaveBeenCalled();
   });
 });

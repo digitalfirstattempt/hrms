@@ -352,8 +352,9 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
  * the requirement (`requirement_assignments`; a temporary cover does not count, T-2483, D-22483), the vendor's Manager
  * (`vendor.ownerId`, mirroring `candidateScope`, T-2338a) and the client's Manager. A TL's team and a wider record
  * scope (TEAM, BRANCH, AGENCY) do not reach a partner row, unlike `submissionScope`. Read only and list only (plus
- * logging a call, `mayLogPartnerCall`): `submissionScope` and `submissionWriteScope` stay as they are, so such a row
- * neither opens nor moves through this builder. The vendor is in the Manager's agency; the assignment term is bound
+ * logging a call, `mayLogPartnerCall`, and opening a vendor row read only through `SubmissionsService.readable`, T-2494,
+ * D-22494): `submissionScope` and `submissionWriteScope` stay as they are, so such a row never moves or is edited
+ * through this builder. The vendor is in the Manager's agency; the assignment term is bound
  * to the caller's agency through the job's client.
  */
 export function partnerSubmissionScope(
