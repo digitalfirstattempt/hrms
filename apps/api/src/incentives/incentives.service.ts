@@ -150,6 +150,9 @@ const OPEN_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
 export class IncentivesService {
   private readonly logger = new Logger(IncentivesService.name);
 
+  /** The read sweeps running now, by agency (an approver's) or agency and recipient (`raiseOnRead`). */
+  private readonly sweeps = new Map<string, Promise<void>>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly raiser: IncentiveRaiseService,
@@ -305,19 +308,39 @@ export class IncentivesService {
 
   /**
    * The sweep a read runs first (T-783, D-119; T-2497, D-22497): an approver's raises for the whole agency, anyone
-   * else's only the rows they receive. A failed sweep must not turn the read into a 500: it is logged (the error name
-   * only) and the next read or refresh raises what it missed.
+   * else's only the rows they receive. Reads that arrive while the same sweep (same agency, same recipient) is running
+   * wait for it instead of starting another, so the incentives tab's list and earnings, fired together, sweep once and
+   * both read what it raised. A failed sweep must not turn the read into a 500: it is logged (the error name only) and
+   * the next read or refresh raises what it missed.
    */
   private async raiseOnRead(
     caller: Pick<Caller, 'id' | 'agencyId' | 'role'>,
     now: Date,
   ): Promise<void> {
+    const approver = canApproveIncentives(caller.role);
+    const key = approver ? caller.agencyId : `${caller.agencyId}|${caller.id}`;
+    let sweep = this.sweeps.get(key);
+    if (!sweep) {
+      sweep = this.sweep(caller, approver, now).finally(() =>
+        this.sweeps.delete(key),
+      );
+      this.sweeps.set(key, sweep);
+    }
+    await sweep;
+  }
+
+  /** One guarded sweep of `raiseOnRead`: it never throws. */
+  private async sweep(
+    caller: Pick<Caller, 'id' | 'agencyId' | 'role'>,
+    approver: boolean,
+    now: Date,
+  ): Promise<void> {
     try {
-      if (canApproveIncentives(caller.role)) {
+      if (approver) {
         await this.raiser.raise(caller.agencyId, now);
       } else {
         await this.raiser.raise(caller.agencyId, now, {
-          recipientId: caller.id,
+          recipient: { id: caller.id, role: caller.role },
         });
       }
     } catch (error) {

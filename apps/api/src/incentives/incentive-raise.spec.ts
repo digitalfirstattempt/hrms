@@ -3002,9 +3002,10 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
     );
     const events = vi.fn();
     const findRules = vi.fn().mockResolvedValue(opts.rules ?? []);
+    const findHeld = vi.fn().mockResolvedValue(opts.held ?? []);
     const prisma = {
       incentiveRule: { findMany: findRules },
-      incentive: { findMany: vi.fn().mockResolvedValue(opts.held ?? []) },
+      incentive: { findMany: findHeld },
       requirementPayoutTerm: {
         findMany: vi.fn().mockResolvedValue(opts.terms ?? []),
       },
@@ -3026,14 +3027,22 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
     );
     const rows = () =>
       created.mock.calls.flatMap(([a]) => a.data) as Record<string, unknown>[];
-    return { service, findRules, findJoinings, created, events, rows };
+    return {
+      service,
+      findRules,
+      findHeld,
+      findJoinings,
+      created,
+      events,
+      rows,
+    };
   }
 
   it('per-joining rule: writes only the named recipient row, never the other Recruiter matured joining', async () => {
     const pages = () => [[joining('j1', recruiter()), joining('j2', other)]];
     const h = harness({ rules: [rule], rulePages: pages() });
     const result = await h.service.raise(AGENCY_ID, NOW, {
-      recipientId: 'rec',
+      recipient: { id: 'rec', role: 'RECRUITER' },
     });
     expect(result).toEqual({ raised: 1, noFee: 0 });
     expect(h.rows()).toEqual([
@@ -3057,16 +3066,26 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
     const tlRule = { ...rule, roleScope: 'TL' };
     const pages = () => [[joining('j1', recruiter()), joining('j2', other)]];
     const lead = harness({ rules: [tlRule], rulePages: pages() });
-    await lead.service.raise(AGENCY_ID, NOW, { recipientId: 'tl' });
+    await lead.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'tl', role: 'TL' },
+    });
     expect(lead.rows().map((r) => [r.recipientId, r.joiningId])).toEqual([
       ['tl', 'j1'],
       ['tl', 'j2'],
     ]);
     const rec = harness({ rules: [tlRule], rulePages: pages() });
     expect(
-      await rec.service.raise(AGENCY_ID, NOW, { recipientId: 'rec' }),
+      await rec.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'rec', role: 'RECRUITER' },
+      }),
     ).toEqual({ raised: 0, noFee: 0 });
     expect(rec.created).not.toHaveBeenCalled();
+    // A TL rule can never name a Recruiter, so the Recruiter's sweep does not even read its joinings: only the two
+    // term passes read joinings.
+    expect(rec.findJoinings).toHaveBeenCalledTimes(2);
+    for (const [args] of rec.findJoinings.mock.calls) {
+      expect(JSON.stringify(args.where)).toContain('"payoutTerms"');
+    }
   });
 
   it("a recipient who earns none of the agency's matured joinings writes nothing and opens no transaction", async () => {
@@ -3075,7 +3094,9 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
       rulePages: [[joining('j1', recruiter())], [joining('j2', recruiter())]],
     });
     expect(
-      await h.service.raise(AGENCY_ID, NOW, { recipientId: 'nobody' }),
+      await h.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'nobody', role: 'RECRUITER' },
+      }),
     ).toEqual({ raised: 0, noFee: 0 });
     expect(h.created).not.toHaveBeenCalled();
   });
@@ -3092,7 +3113,9 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
       ],
     });
     expect(
-      await h.service.raise(AGENCY_ID, NOW, { recipientId: 'rec' }),
+      await h.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'rec', role: 'RECRUITER' },
+      }),
     ).toEqual({ raised: 1, noFee: 0 });
     expect(h.rows()).toEqual([
       expect.objectContaining({
@@ -3117,7 +3140,11 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
       ],
     });
     expect(
-      (await h.service.raise(AGENCY_ID, NOW, { recipientId: 'rec2' })).raised,
+      (
+        await h.service.raise(AGENCY_ID, NOW, {
+          recipient: { id: 'rec2', role: 'RECRUITER' },
+        })
+      ).raised,
     ).toBe(1);
     expect(h.rows()).toEqual([
       expect.objectContaining({
@@ -3133,7 +3160,9 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
     const terms = [term('rec'), term('rec2'), term('tl', { amountPaise: 1 })];
     const termJoinings = [joining('j1', recruiter()), joining('j2', other)];
     const rec = harness({ terms, termJoinings });
-    await rec.service.raise(AGENCY_ID, NOW, { recipientId: 'rec' });
+    await rec.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
     expect(rec.rows()).toEqual([
       expect.objectContaining({
         ruleId: null,
@@ -3144,7 +3173,9 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
       }),
     ]);
     const lead = harness({ terms, termJoinings });
-    await lead.service.raise(AGENCY_ID, NOW, { recipientId: 'tl' });
+    await lead.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'tl', role: 'TL' },
+    });
     expect(lead.rows().map((r) => [r.recipientId, r.joiningId])).toEqual([
       ['tl', 'j1'],
       ['tl', 'j2'],
@@ -3163,7 +3194,9 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
         joining('j2', other, { invoiceLines: [paidLine] }),
       ],
     });
-    await h.service.raise(AGENCY_ID, NOW, { recipientId: 'rec' });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
     expect(h.rows()).toEqual([
       expect.objectContaining({
         ruleId: null,
@@ -3183,8 +3216,11 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
       termJoinings: [joining('j9', recruiter(), { requirementId: 'req9' })],
     });
     expect(
-      (await first.service.raise(AGENCY_ID, NOW, { recipientId: 'rec' }))
-        .raised,
+      (
+        await first.service.raise(AGENCY_ID, NOW, {
+          recipient: { id: 'rec', role: 'RECRUITER' },
+        })
+      ).raised,
     ).toBe(2);
     // Second read: the rule's row is a duplicate the unique index skips, and the term's pair is already held.
     const second = harness({
@@ -3209,7 +3245,9 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
       written: () => [],
     });
     expect(
-      await second.service.raise(AGENCY_ID, NOW, { recipientId: 'rec' }),
+      await second.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'rec', role: 'RECRUITER' },
+      }),
     ).toEqual({ raised: 0, noFee: 0 });
     // Only the rule pass tried a write (skipped as a duplicate); the term pass found its pair held and wrote nothing.
     expect(second.created).toHaveBeenCalledOnce();
@@ -3221,7 +3259,9 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
 
   it("reads the rules and every joining pass with the caller's agency only", async () => {
     const h = harness({ rules: [rule, slabRule], rulePages: [[], []] });
-    await h.service.raise(AGENCY_ID, NOW, { recipientId: 'rec' });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
     expect(h.findRules.mock.calls[0]?.[0].where).toMatchObject({
       agencyId: AGENCY_ID,
     });
@@ -3232,5 +3272,130 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
         `"client":{"agencyId":"${AGENCY_ID}"}`,
       );
     }
+  });
+  /** The `where` of every joining read, as JSON. */
+  const wheres = (h: {
+    findJoinings: { mock: { calls: [{ where: unknown }][] } };
+  }) => h.findJoinings.mock.calls.map(([args]) => JSON.stringify(args.where));
+
+  /** The read of the slab rule's raised months. */
+  const slabHeldRead = (h: { findHeld: { mock: { calls: unknown[][] } } }) =>
+    (h.findHeld.mock.calls as [{ where: Record<string, unknown> }][]).find(
+      ([args]) => args.where.ruleId === 'rule',
+    );
+
+  it("a Recruiter's sweep reads only the joinings they own, in every rule and term pass", async () => {
+    const h = harness({
+      rules: [rule, slabRule, receiptsRule],
+      rulePages: [[], [], []],
+    });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    // Three rule passes plus the per-joining and receipts term passes.
+    expect(wheres(h)).toHaveLength(5);
+    for (const where of wheres(h)) {
+      expect(where).toContain('{"submission":{"ownerId":"rec"}}');
+      expect(where).not.toContain('"reportsToId"');
+    }
+  });
+
+  it("a Team Lead's sweep reads only their Recruiters' joinings, in every rule and term pass", async () => {
+    const tlRule = { ...rule, roleScope: 'TL' };
+    const tlSlab = { ...slabRule, roleScope: 'TL' };
+    const tlReceipts = { ...receiptsRule, roleScope: 'TL' };
+    const h = harness({
+      rules: [tlRule, tlSlab, tlReceipts],
+      rulePages: [[], [], []],
+    });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'tl', role: 'TL' },
+    });
+    expect(wheres(h)).toHaveLength(5);
+    for (const where of wheres(h)) {
+      expect(where).toContain('{"submission":{"owner":{"reportsToId":"tl"}}}');
+      expect(where).not.toContain('"ownerId"');
+    }
+  });
+
+  it("a Team Lead's sweep skips, unread, the Recruiter-scope rules", async () => {
+    const h = harness({ rules: [rule, slabRule, receiptsRule] });
+    expect(
+      await h.service.raise(AGENCY_ID, NOW, {
+        recipient: { id: 'tl', role: 'TL' },
+      }),
+    ).toEqual({ raised: 0, noFee: 0 });
+    // Only the two term passes read joinings; no slab month is looked up either.
+    expect(wheres(h)).toHaveLength(2);
+    expect(wheres(h).every((w) => w.includes('"payoutTerms"'))).toBe(true);
+    expect(h.findHeld).not.toHaveBeenCalled();
+  });
+
+  it("the term passes read only jobs with a term the recipient holds, of the pass's kinds", async () => {
+    const h = harness({});
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    const [perJoining, receipts] = wheres(h);
+    expect(perJoining).toContain(
+      '"payoutTerms":{"some":{"kind":{"in":["FLAT_PER_JOINING","CLOSURE_SLAB"]},"userId":"rec"}}',
+    );
+    expect(receipts).toContain(
+      '"payoutTerms":{"some":{"kind":"PERCENT_OF_REVENUE","userId":"rec"}}',
+    );
+  });
+
+  it.each(['BOSS', 'MANAGER', 'ACCOUNTS'] as const)(
+    'a sweep limited to a %s (never a recipient) reads and writes nothing',
+    async (role) => {
+      const h = harness({
+        rules: [rule],
+        rulePages: [[joining('j1', recruiter())]],
+        termJoinings: [joining('j2', recruiter())],
+        terms: [term('rec')],
+      });
+      expect(
+        await h.service.raise(AGENCY_ID, NOW, { recipient: { id: 'u', role } }),
+      ).toEqual({ raised: 0, noFee: 0 });
+      expect(h.findRules).not.toHaveBeenCalled();
+      expect(h.findJoinings).not.toHaveBeenCalled();
+      expect(h.findHeld).not.toHaveBeenCalled();
+      expect(h.created).not.toHaveBeenCalled();
+    },
+  );
+
+  it("slab rule: a limited sweep looks up only the recipient's raised months", async () => {
+    const h = harness({
+      rules: [slabRule],
+      rulePages: [[joining('j1', recruiter())]],
+    });
+    await h.service.raise(AGENCY_ID, NOW, {
+      recipient: { id: 'rec', role: 'RECRUITER' },
+    });
+    const slabHeld = slabHeldRead(h);
+    expect(slabHeld?.[0].where).toMatchObject({
+      ruleId: 'rule',
+      joiningId: null,
+      recipientId: 'rec',
+    });
+  });
+
+  it('an unlimited sweep reads every joining of the agency: no owner, term holder or held-month filter', async () => {
+    const h = harness({
+      rules: [rule, slabRule, receiptsRule],
+      rulePages: [[], [joining('j1', recruiter())], []],
+    });
+    await h.service.raise(AGENCY_ID, NOW);
+    expect(wheres(h)).toHaveLength(5);
+    for (const where of wheres(h)) {
+      expect(where).not.toContain('"ownerId"');
+      expect(where).not.toContain('"reportsToId"');
+    }
+    const [, , , perJoiningTerm, receiptTerm] = wheres(h);
+    expect(perJoiningTerm).toContain('"userId":{"not":null}');
+    expect(receiptTerm).toContain('"userId":{"not":null}');
+    const slabHeld = slabHeldRead(h);
+    expect(slabHeld?.[0].where).toMatchObject({ ruleId: 'rule' });
+    expect(slabHeld?.[0].where).not.toHaveProperty('recipientId');
   });
 });

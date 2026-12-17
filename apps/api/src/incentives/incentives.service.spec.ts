@@ -679,12 +679,14 @@ describe('IncentivesService, list raises for the caller agency only', () => {
       const me = { agencyId, id: 'me', name: 'Deepa', role };
       await service.list(me, query, now);
       expect(raise).toHaveBeenCalledTimes(1);
-      expect(raise).toHaveBeenCalledWith(agencyId, now, { recipientId: 'me' });
+      expect(raise).toHaveBeenCalledWith(agencyId, now, {
+        recipient: { id: 'me', role },
+      });
       // The raiser is idempotent, so a second read simply sweeps again and raises nothing twice.
       await service.list(me, query, now);
       expect(raise).toHaveBeenCalledTimes(2);
       expect(raise).toHaveBeenLastCalledWith(agencyId, now, {
-        recipientId: 'me',
+        recipient: { id: 'me', role },
       });
     },
   );
@@ -697,7 +699,9 @@ describe('IncentivesService, list raises for the caller agency only', () => {
       const me = { agencyId, id: 'me', role };
       await service.earnings(me, now);
       expect(raise).toHaveBeenCalledTimes(1);
-      expect(raise).toHaveBeenCalledWith(agencyId, now, { recipientId: 'me' });
+      expect(raise).toHaveBeenCalledWith(agencyId, now, {
+        recipient: { id: 'me', role },
+      });
       // The raise runs before the read, so the summary counts the rows it just wrote.
       const raiseOrder = raise.mock.invocationCallOrder[0] ?? 0;
       const readOrder = prisma.incentive.findMany.mock.invocationCallOrder[0];
@@ -789,6 +793,113 @@ describe('IncentivesService, list raises for the caller agency only', () => {
       now,
     );
     expect(page.items).toEqual([]);
+  });
+
+  /** A raise held open until `release` is called, so reads can overlap it. */
+  function heldRaise() {
+    const waiting: (() => void)[] = [];
+    const raise = vi.fn(
+      () =>
+        new Promise<{ raised: number; noFee: number }>((resolve) => {
+          waiting.push(() => resolve({ raised: 1, noFee: 0 }));
+        }),
+    );
+    return { raise, release: () => waiting.splice(0).forEach((r) => r()) };
+  }
+
+  // The incentives tab fires the list and earnings together: one sweep serves both (T-2497).
+  it.each(['RECRUITER', 'TL'] as const)(
+    '%s list and earnings fired together share one sweep, and both read after it',
+    async (role) => {
+      const { raise, release } = heldRaise();
+      const { service, prisma } = setupWith(raise);
+      const me = { agencyId, id: 'me', name: 'Deepa', role };
+      const list = service.list(me, query, now);
+      const earnings = service.earnings(me, now);
+      await Promise.resolve();
+      expect(raise).toHaveBeenCalledTimes(1);
+      // Neither read runs before the sweep it waits on has finished.
+      expect(prisma.incentive.findMany).not.toHaveBeenCalled();
+      release();
+      await Promise.all([list, earnings]);
+      expect(raise).toHaveBeenCalledTimes(1);
+      expect(raise).toHaveBeenCalledWith(agencyId, now, {
+        recipient: { id: 'me', role },
+      });
+      expect(prisma.incentive.findMany).toHaveBeenCalled();
+      // Once it has finished, the next read starts a fresh sweep.
+      const next = service.earnings(me, now);
+      expect(raise).toHaveBeenCalledTimes(2);
+      release();
+      await next;
+    },
+  );
+
+  it('two recipients of the same agency, or an approver, never share a sweep', async () => {
+    const { raise, release } = heldRaise();
+    const { service } = setupWith(raise);
+    const reads = Promise.all([
+      service.earnings({ agencyId, id: 'me', role: 'RECRUITER' }, now),
+      service.earnings({ agencyId, id: 'other', role: 'RECRUITER' }, now),
+      service.list(
+        { agencyId, id: 'u', name: 'Deepa', role: 'BOSS' },
+        query,
+        now,
+      ),
+    ]);
+    expect(raise).toHaveBeenCalledTimes(3);
+    release();
+    await reads;
+    expect(raise.mock.calls).toEqual([
+      [agencyId, now, { recipient: { id: 'me', role: 'RECRUITER' } }],
+      [agencyId, now, { recipient: { id: 'other', role: 'RECRUITER' } }],
+      [agencyId, now],
+    ]);
+  });
+
+  it('two approvers of the same agency share one agency sweep', async () => {
+    const { raise, release } = heldRaise();
+    const { service } = setupWith(raise);
+    const reads = Promise.all([
+      service.list(
+        { agencyId, id: 'a', name: 'Deepa', role: 'BOSS' },
+        query,
+        now,
+      ),
+      service.list(
+        { agencyId, id: 'b', name: 'Deepa', role: 'MANAGER' },
+        query,
+        now,
+      ),
+    ]);
+    await Promise.resolve();
+    release();
+    await reads;
+    expect(raise).toHaveBeenCalledTimes(1);
+    expect(raise).toHaveBeenCalledWith(agencyId, now);
+  });
+
+  it('a failed shared sweep is logged once, fails neither read and is not kept', async () => {
+    const raise = vi.fn().mockRejectedValue(new Error('boom'));
+    const { service, error } = setupWith(raise);
+    const me = {
+      agencyId,
+      id: 'me',
+      name: 'Deepa',
+      role: 'RECRUITER',
+    } as const;
+    const [page, summary] = await Promise.all([
+      service.list(me, query, now),
+      service.earnings(me, now),
+    ]);
+    expect(page.items).toEqual([]);
+    expect(summary.asOf).toBe('2026-11-25');
+    expect(raise).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    // The failure is not cached: the next read tries again.
+    raise.mockResolvedValue({ raised: 0, noFee: 0 });
+    await service.list(me, query, now);
+    expect(raise).toHaveBeenCalledTimes(2);
   });
 
   it('refresh sweeps with the caller agency id', async () => {
