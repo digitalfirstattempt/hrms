@@ -3,6 +3,7 @@ import {
   canSchedule,
   needsStatusApproval,
   REQUIREMENT_FILLED_RULE_LABEL,
+  type PositionOutcome,
   type RequirementFilledRule,
   type RequirementStatus,
   type Role,
@@ -68,17 +69,19 @@ export function loadText(load: AssigneeLoad): string {
   return `${load.openJobs} of ${load.capacity} open jobs`;
 }
 
-type PositionCounts = { aligned: number; selected: number; rejected: number; joined: number };
+type PositionCounts = Record<PositionOutcome, number>;
 
-/** The list's compact counts cell (T-2466, D-22466): aligned / selected / rejected / joined; null when the API sent none. */
-export function positionCountsText(counts: PositionCounts | undefined): string | null {
-  if (!counts) return null;
-  return `${counts.aligned} / ${counts.selected} / ${counts.rejected} / ${counts.joined}`;
-}
-
-/** The same counts in words, for a screen reader and the cell's tooltip. */
+/** The list's counts cell in words, for its tooltip (T-2466, D-22466); each number is a `PositionCountLink` (T-2493). */
 export function positionCountsLabel(counts: PositionCounts): string {
   return `${counts.aligned} aligned, ${counts.selected} selected, ${counts.rejected} rejected, ${counts.joined} joined`;
+}
+
+/**
+ * Where a position count opens (T-2493, D-22493): the requirement's page with the candidates of that bucket. Every bucket
+ * sends `outcome`, Aligned too, so the page reads the counts' own rule (live submissions only) and its total is the count.
+ */
+export function positionOutcomeHref(requirementId: string, outcome: PositionOutcome): string {
+  return `/requirements/${encodeURIComponent(requirementId)}?outcome=${outcome}`;
 }
 
 const daysText = (days: number) => (days === 1 ? "1 day" : `${days} days`);

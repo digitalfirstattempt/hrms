@@ -8908,6 +8908,20 @@
                 "DROPPED"
               ]
             }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aligned",
+                "selected",
+                "rejected",
+                "joined"
+              ]
+            }
           }
         ],
         "responses": {
@@ -18125,6 +18139,20 @@
             }
           },
           {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aligned",
+                "selected",
+                "rejected",
+                "joined"
+              ]
+            }
+          },
+          {
             "name": "origin",
             "required": false,
             "in": "query",
@@ -18285,7 +18313,7 @@
           },
           {
             "name": "clientId",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
               "format": "uuid",
@@ -18314,7 +18342,7 @@
             }
           },
           "400": {
-            "description": "No client, or an invalid filter."
+            "description": "An invalid filter."
           }
         },
         "tags": [
@@ -70206,26 +70234,6 @@
           "dateOfBirth"
         ]
       },
-      "ClientTrackerRequirement": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "title"
-        ]
-      },
       "ClientTrackerPerson": {
         "type": "object",
         "properties": {
@@ -70240,6 +70248,30 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "ClientTrackerRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientTrackerPerson"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "client"
         ]
       },
       "ClientTrackerRow": {
@@ -70261,6 +70293,34 @@
               "JOINED",
               "DROPPED"
             ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
           },
           "createdAt": {
             "type": "string",
@@ -70289,6 +70349,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewUpcoming": {
+            "type": "boolean"
+          },
           "clientFieldAnswers": {
             "type": "array",
             "items": {
@@ -70299,12 +70362,15 @@
         "required": [
           "id",
           "stage",
+          "status",
+          "postInterviewStatus",
           "createdAt",
           "candidate",
           "requirement",
           "owner",
           "vendor",
           "interviewAt",
+          "interviewUpcoming",
           "clientFieldAnswers"
         ]
       },
@@ -70442,6 +70508,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "lineupDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
           "candidate": {
             "$ref": "#/components/schemas/LineupCandidate"
           },
@@ -70539,6 +70610,18 @@
             "type": "number",
             "nullable": true
           },
+          "dueOn": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "dueInDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "replacement": {
+            "type": "boolean"
+          },
           "clientFeePaise": {
             "type": "number",
             "nullable": true
@@ -70550,9 +70633,6 @@
           "billed": {
             "type": "boolean"
           },
-          "replacement": {
-            "type": "boolean"
-          },
           "billable": {
             "type": "boolean"
           }
@@ -70561,6 +70641,7 @@
           "id",
           "interviewAt",
           "updatedAt",
+          "lineupDate",
           "candidate",
           "requirement",
           "owner",
@@ -70576,7 +70657,10 @@
           "vendorRemark",
           "managerRemark",
           "payoutPaise",
-          "paymentTermsDays"
+          "paymentTermsDays",
+          "dueOn",
+          "dueInDays",
+          "replacement"
         ]
       },
       "LineupPage": {
@@ -93025,6 +93109,11 @@
             "type": "string",
             "nullable": true
           },
+          "lineupDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-13"
+          },
           "interviewAt": {
             "type": "string",
             "format": "date-time",
@@ -93088,6 +93177,18 @@
             "nullable": true,
             "example": "2026-12-03"
           },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-02-10"
+          },
+          "replacement": {
+            "type": "boolean"
+          },
           "vendorRemark": {
             "type": "string",
             "nullable": true
@@ -93097,6 +93198,15 @@
             "nullable": true
           },
           "payoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "dueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-01-30"
+          },
+          "dueInDays": {
             "type": "number",
             "nullable": true
           },
@@ -93111,6 +93221,7 @@
           "name",
           "phone",
           "currentLocation",
+          "lineupDate",
           "interviewAt",
           "job",
           "stage",
@@ -93118,9 +93229,14 @@
           "status",
           "postInterviewStatus",
           "joiningDate",
+          "employeeCode",
+          "lastWorkingDay",
+          "replacement",
           "vendorRemark",
           "managerRemark",
           "payoutPaise",
+          "dueOn",
+          "dueInDays",
           "paymentDays"
         ]
       },

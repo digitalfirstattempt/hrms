@@ -26,6 +26,7 @@ import {
   interviewTimeValue,
   dayOnlyInterview,
   formatRelativeTime,
+  dueText,
 } from "./datetime";
 
 describe("formatRelativeTime (T-2387, PT-14)", () => {
@@ -121,6 +122,23 @@ describe("formatDateTimeWithYear", () => {
   it("shows an instant in India time with the year", () => {
     expect(formatDateTimeWithYear("2026-10-09T07:00:00.000Z")).toBe("9 Oct 2026, 12:30 pm");
     expect(formatDateTimeWithYear(LATE_EVENING_UTC)).toBe("10 Oct 2026, 12:30 am");
+  });
+});
+
+describe("dueText (T-2496)", () => {
+  it.each([
+    [10, "Due in 10 days"],
+    [1, "Due in 1 day"],
+    [0, "Due today"],
+    [-1, "Overdue by 1 day"],
+    [-3, "Overdue by 3 days"],
+  ])("says %i days left as %s", (days, text) => {
+    expect(dueText(days)).toBe(text);
+  });
+
+  it("is null with no due day", () => {
+    expect(dueText(null)).toBeNull();
+    expect(dueText(undefined)).toBeNull();
   });
 });
 

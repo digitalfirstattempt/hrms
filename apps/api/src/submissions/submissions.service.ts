@@ -55,6 +55,7 @@ import {
   SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
+import { positionOutcomeWhere } from '../requirements/position-counts.js';
 import { indiaDay } from '../common/date-only.js';
 import { joinedLockStands, joinedWhere } from './joined-lock.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -125,6 +126,7 @@ import {
   assertManagerRemarkWriter,
   assertReferenceRemarkWriter,
   lineupsWhere,
+  replacedJoiningIds,
   shapeLineupMoney,
 } from './lineups.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
@@ -148,7 +150,10 @@ import {
 } from './partner-call-status.js';
 import { partnerCandidateDetails } from './partner-candidate-details.js';
 import {
+  latestPostInterviewChanges,
   latestPostInterviewNotes,
+  latestStageMoves,
+  lineupDateOf,
   setPostInterviewStatus,
 } from './post-interview-status.js';
 import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
@@ -189,6 +194,11 @@ export const CANDIDATE_JOINED =
 /** How long the same job stays blocked after a candidate is dropped from it (T-1727, FLOW-023, D-1727). */
 export const SAME_JOB_BLOCK_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The live incentive statuses still owed (T-2496): the Lineups due day counts these only, never paid money. */
+const UNPAID_INCENTIVE_STATUSES: ReadonlySet<string> = new Set([
+  'PENDING',
+  'APPROVED',
+]);
 
 /**
  * Finds the submission that still blocks putting a candidate forward on a job (any owner, the same
@@ -342,10 +352,15 @@ function toResponse(
   };
 }
 
-/** A client tracker row (T-2465): the candidate as the client form asks for them, the job, who aligned and the vendor. */
+/**
+ * A client tracker row (T-2465): the candidate as the client form asks for them, the job and its client, who aligned,
+ * the vendor, the stage with its statuses and the latest round (T-2492).
+ */
 const TRACKER_SELECT = {
   id: true,
   stage: true,
+  status: true,
+  postInterviewStatus: true,
   createdAt: true,
   clientFieldAnswers: true,
   candidate: {
@@ -361,11 +376,19 @@ const TRACKER_SELECT = {
       vendor: { select: { id: true, name: true } },
     },
   },
-  requirement: { select: { id: true, code: true, title: true } },
+  requirement: {
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      client: { select: { id: true, name: true } },
+    },
+  },
   owner: PERSON,
-  // The latest round; the first one still to come is read apart for the page (`clientTracker`).
+  // The latest round, past or upcoming; a cancelled booking never took place (T-2492, D-22492).
   interviews: {
-    select: { scheduledAt: true },
+    where: { status: { not: 'CANCELLED' } },
+    select: { scheduledAt: true, status: true },
     orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
@@ -375,22 +398,25 @@ type TrackerRow = Prisma.SubmissionGetPayload<{
   select: typeof TRACKER_SELECT;
 }>;
 
-/** One tracker row; `upcoming` is the first round still to come, which wins over the latest one. */
-export function toTrackerRow(
-  row: TrackerRow,
-  upcoming: Date | undefined,
-): ClientTrackerRow {
+/** One tracker row; the latest round is upcoming only while it is still scheduled and not yet past `now` (T-2492). */
+export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
   const { vendor, dateOfBirth, ...candidate } = row.candidate;
-  const at = upcoming ?? row.interviews[0]?.scheduledAt ?? null;
+  const round = row.interviews[0];
   return {
     id: row.id,
     stage: row.stage,
+    status: row.status,
+    postInterviewStatus: row.postInterviewStatus,
     createdAt: row.createdAt.toISOString(),
     candidate: { ...candidate, dateOfBirth: fromDbDate(dateOfBirth) },
     requirement: row.requirement,
     owner: row.owner,
     vendor,
-    interviewAt: at ? at.toISOString() : null,
+    interviewAt: round ? round.scheduledAt.toISOString() : null,
+    interviewUpcoming:
+      round !== undefined &&
+      round.status === 'SCHEDULED' &&
+      round.scheduledAt.getTime() >= now.getTime(),
     clientFieldAnswers: clientFieldAnswersOf(row.clientFieldAnswers),
   };
 }
@@ -445,11 +471,19 @@ type LineupRead = Prisma.SubmissionGetPayload<{
   select: typeof LINEUP_SELECT;
 }>;
 
-/** One Lineups row without its money (`shapeLineupMoney` adds it). */
+/** One Lineups row without its money (`shapeLineupMoney` adds it) or its Date (`lineupDate`, read apart). */
 export function toLineupRow(
   row: LineupRead,
   note: string | null,
-): Omit<LineupRow, 'payoutPaise' | 'paymentTermsDays'> {
+): Omit<
+  LineupRow,
+  | 'payoutPaise'
+  | 'paymentTermsDays'
+  | 'dueOn'
+  | 'dueInDays'
+  | 'replacement'
+  | 'lineupDate'
+> {
   const { vendor, ...candidate } = row.candidate;
   const { requirement } = row;
   const at = row.interviews[0]?.scheduledAt ?? null;
@@ -504,7 +538,7 @@ export class SubmissionsService {
     query: ListSubmissionsQuery,
   ): Promise<SubmissionPage> {
     const filters: Prisma.SubmissionWhereInput[] = [
-      // The vendor tab reads a Manager's own vendors' rows too (T-2359, D-22359).
+      // Partner tab: the Owner, row and job recruiters, the vendor's or client's Manager (T-2359, D-22486).
       query.origin === 'VENDOR'
         ? partnerSubmissionScope(caller)
         : submissionScope(caller),
@@ -527,6 +561,8 @@ export class SubmissionsService {
       filters.push({ requirement: { clientId: query.clientId } });
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
+    // A position count's bucket (T-2493, D-22493): the counts' own rule, so with `requirementId` the total is the count.
+    if (query.outcome) filters.push(positionOutcomeWhere(query.outcome));
     if (query.origin) filters.push(originFilter(query.origin));
     // The call status belongs to partner applications only (T-2474).
     if (query.origin === 'VENDOR' && query.callStatus) {
@@ -566,7 +602,7 @@ export class SubmissionsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
-    const row = await this.visible(caller, id);
+    const row = await this.readable(caller, id);
     const [response] = await this.respond(caller, [row]);
     if (!response) throw new NotFoundException(NO_SUBMISSION);
     return response;
@@ -592,8 +628,9 @@ export class SubmissionsService {
 
   /**
    * Logs a call on a partner application (T-2474, D-22474, D-22472 pattern). The row is looked up in the partner tab's
-   * scope (`partnerSubmissionScope` and vendor origin, 404 outside it, a staff submission included); then only its owner,
-   * a person on its requirement, the Owner or a Manager may log (403). The same status again changes nothing.
+   * scope (`partnerSubmissionScope` and vendor origin, 404 outside it, a staff submission included; a TL's team and a
+   * wider record scope do not reach it, T-2486, D-22486); then only its owner, a person on its requirement, the Owner or
+   * a Manager may log (403). The same status again changes nothing.
    */
   async setCallStatus(
     caller: Caller,
@@ -605,6 +642,8 @@ export class SubmissionsService {
     if (!rights.has(id)) throw new ForbiddenException(PARTNER_CALL_FORBIDDEN);
     await setPartnerCallStatus(this.prisma, {
       submissionId: id,
+      candidateId: row.candidate.id,
+      agencyId: caller.agencyId,
       to: dto.status,
       changedById: caller.id,
       note: dto.note ?? null,
@@ -644,10 +683,12 @@ export class SubmissionsService {
   }
 
   /**
-   * `GET /submissions/client-tracker` (T-2465): every live submission of one client in the caller's `submissionScope`
-   * (a Recruiter their own), with the candidate's contact details, who aligned them, the vendor, the interview and the
-   * stored client form answers, and the client's live form fields. Newest put forward first. A page with rows writes one `CLIENT_TRACKER` list read (the
-   * contact details of many candidates, D-22465a).
+   * `GET /submissions/client-tracker` (T-2465, T-2492): every live submission in the caller's `submissionScope` (a
+   * Recruiter their own), of one client when `clientId` is given, else of every client in scope. Each row has the
+   * candidate's contact details, the job and its client, who aligned them, the vendor, the stage with its statuses, the
+   * latest round and the stored client form answers; the client's live form fields come only with a client. Newest put
+   * forward first. A page with rows writes one `CLIENT_TRACKER` list read (the contact details of many candidates,
+   * D-22465a).
    */
   async clientTracker(
     caller: Caller,
@@ -656,12 +697,14 @@ export class SubmissionsService {
     const filters: Prisma.SubmissionWhereInput[] = [
       submissionScope(caller),
       LIVE_SUBMISSION,
-      { requirement: { clientId: query.clientId } },
     ];
+    if (query.clientId)
+      filters.push({ requirement: { clientId: query.clientId } });
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };
+    const now = new Date();
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.submission.findMany({
         where,
@@ -671,9 +714,10 @@ export class SubmissionsService {
       }),
       this.prisma.submission.count({ where }),
     ]);
-    // The client's live form fields name the answer columns; only for a caller who works with the client (rows in scope).
+    // The client's live form fields name the answer columns: only with a client, and only for a caller who works with
+    // it (rows in scope).
     const fields =
-      total > 0
+      query.clientId && total > 0
         ? await this.prisma.clientCustomField.findMany({
             where: {
               clientId: query.clientId,
@@ -685,20 +729,7 @@ export class SubmissionsService {
             take: CLIENT_CUSTOM_FIELDS_MAX,
           })
         : [];
-    const upcoming = new Map<string, Date>();
     if (rows.length > 0) {
-      // At most one row per submission of this page (`distinct`): the first scheduled round from now on.
-      const next = await this.prisma.interview.findMany({
-        where: {
-          submissionId: { in: rows.map((r) => r.id) },
-          status: 'SCHEDULED',
-          scheduledAt: { gte: new Date() },
-        },
-        select: { submissionId: true, scheduledAt: true },
-        orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
-        distinct: ['submissionId'],
-      });
-      for (const n of next) upcoming.set(n.submissionId, n.scheduledAt);
       await recordSensitiveListRead(
         this.prisma,
         caller.id,
@@ -709,7 +740,7 @@ export class SubmissionsService {
     }
     return {
       fields,
-      items: rows.map((row) => toTrackerRow(row, upcoming.get(row.id))),
+      items: rows.map((row) => toTrackerRow(row, now)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -719,8 +750,10 @@ export class SubmissionsService {
   /**
    * `GET /submissions/lineups` (T-2471, D-22475 lines 6 and 11): the rows after the interview in the caller's
    * `submissionScope` (`lineupsWhere`), most recently changed first. Every reader gets the joining's DOJ, emp ID and
-   * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) and the payment days; the Owner
-   * and Managers also get the client fee, the vendor payout, Billed and Replacement (`joiningAmountsOf`, T-2464),
+   * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) with its earliest stored due day
+   * and the days left (T-2496), the payment days, the Replacement label (no money, D-22496) and the row's Date
+   * (`latestPostInterviewChanges`, else `latestStageMoves`: the latest move into the current stage); the Owner
+   * and Managers also get the client fee, the vendor payout and Billed (`joiningAmountsOf`, T-2464),
    * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable joinings only
    * (`joiningMoneyTotal`, one read capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480,
    * T-2484). The payout is null when the joining has no live incentive (T-2484). Every per-row money read is bounded by
@@ -729,6 +762,7 @@ export class SubmissionsService {
   async lineups(
     caller: LineupCaller,
     query: LineupsQuery,
+    now: Date = new Date(),
   ): Promise<LineupPage> {
     const where = lineupsWhere(caller, query);
     const [rows, total] = await this.prisma.$transaction([
@@ -744,36 +778,50 @@ export class SubmissionsService {
       row.joining ? [row.joining.id] : [],
     );
     const money = canSeeLineupMoney(caller.role);
-    const [notes, amounts, sums, billed, replaced, billable, feeTotal] =
-      await Promise.all([
-        latestPostInterviewNotes(this.prisma, rows),
-        money
-          ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
-          : Promise.resolve(null),
-        // Every role's payout comes from here, so a joining with no live incentive is null, not 0 (T-2484).
-        this.ownPayouts(caller, joiningIds),
-        money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
-        money
-          ? this.replacedOf(joiningIds)
-          : Promise.resolve(new Set<string>()),
-        money
-          ? billableJoiningIds(this.prisma, joiningIds)
-          : Promise.resolve(new Set<string>()),
-        // The fee total runs over the whole filter, not only this page (T-2471), billable joinings only (T-2484).
-        money
-          ? joiningMoneyTotal(this.prisma, this.revisions, caller, {
-              submission: where,
-            })
-          : Promise.resolve(null),
-      ]);
+    const [
+      outcomes,
+      moves,
+      amounts,
+      sums,
+      billed,
+      replaced,
+      billable,
+      feeTotal,
+    ] = await Promise.all([
+      latestPostInterviewChanges(this.prisma, rows),
+      latestStageMoves(this.prisma, rows),
+      money
+        ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
+        : Promise.resolve(null),
+      // Every role's payout comes from here, so a joining with no live incentive is null, not 0 (T-2484).
+      this.ownPayouts(caller, joiningIds),
+      money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
+      // A label for every role, no money (D-22496).
+      replacedJoiningIds(this.prisma, joiningIds),
+      money
+        ? billableJoiningIds(this.prisma, joiningIds)
+        : Promise.resolve(new Set<string>()),
+      // The fee total runs over the whole filter, not only this page (T-2471), billable joinings only (T-2484).
+      money
+        ? joiningMoneyTotal(this.prisma, this.revisions, caller, {
+            submission: where,
+          })
+        : Promise.resolve(null),
+    ]);
+    const today = indiaDay(now);
     const items = rows.map((row): LineupRow => {
       const jid = row.joining?.id ?? null;
       const a = jid ? amounts?.get(jid) : undefined;
+      const own = jid ? sums.get(jid) : undefined;
+      const outcome = outcomes.get(row.id);
       return {
-        ...toLineupRow(row, notes.get(row.id) ?? null),
+        ...toLineupRow(row, outcome?.note ?? null),
+        lineupDate: lineupDateOf(outcome?.at, moves.get(row.id)),
         ...shapeLineupMoney(caller.role, {
           hasJoining: jid !== null,
-          incentivePaise: jid ? (sums.get(jid) ?? null) : null,
+          incentivePaise: own?.amountPaise ?? null,
+          dueOn: own?.dueOn ?? null,
+          today,
           paymentTermsDays: row.requirement.paymentTermsDays,
           clientCreditDays: row.requirement.client.creditDays,
           clientFeePaise: a?.clientFeePaise ?? null,
@@ -803,14 +851,19 @@ export class SubmissionsService {
     };
   }
 
-  /** The live incentives of these joinings in the caller's payout scope, summed per joining (T-2471: own payout). */
+  /**
+   * The live incentives of these joinings in the caller's payout scope, summed per joining (T-2471: own payout), with
+   * the earliest stored `dueOn` among the unpaid ones (PENDING, APPROVED; T-2496), so the due day belongs to the payout
+   * shown and money already paid never reads as overdue. Null `dueOn` when every live incentive is paid. One `groupBy`
+   * per joining and status, bounded by the page's joinings.
+   */
   private async ownPayouts(
     caller: LineupCaller,
     joiningIds: readonly string[],
-  ): Promise<Map<string, number>> {
+  ): Promise<Map<string, { amountPaise: number; dueOn: string | null }>> {
     if (joiningIds.length === 0) return new Map();
     const groups = await this.prisma.incentive.groupBy({
-      by: ['joiningId'],
+      by: ['joiningId', 'status'],
       where: {
         AND: [
           { joiningId: { in: [...joiningIds] } },
@@ -819,14 +872,27 @@ export class SubmissionsService {
         ],
       },
       _sum: { amountPaise: true },
+      _min: { dueOn: true },
     });
-    return new Map(
-      groups.flatMap((g) =>
-        g.joiningId === null
-          ? []
-          : [[g.joiningId, g._sum.amountPaise ?? 0] as const],
-      ),
-    );
+    const out = new Map<
+      string,
+      { amountPaise: number; dueOn: string | null }
+    >();
+    for (const g of groups) {
+      if (g.joiningId === null) continue;
+      const prev = out.get(g.joiningId) ?? { amountPaise: 0, dueOn: null };
+      const due = UNPAID_INCENTIVE_STATUSES.has(g.status)
+        ? fromDbDate(g._min.dueOn ?? null)
+        : null;
+      out.set(g.joiningId, {
+        amountPaise: prev.amountPaise + (g._sum.amountPaise ?? 0),
+        dueOn:
+          prev.dueOn === null || (due !== null && due < prev.dueOn)
+            ? (due ?? prev.dueOn)
+            : prev.dueOn,
+      });
+    }
+    return out;
   }
 
   /**
@@ -863,22 +929,6 @@ export class SubmissionsService {
       if (viaJoining) billed.add(viaJoining);
     }
     return billed;
-  }
-
-  /** The joinings that are the original of a replacement case that is not cancelled (T-2471, D-22475 line 6). */
-  private async replacedOf(
-    joiningIds: readonly string[],
-  ): Promise<Set<string>> {
-    if (joiningIds.length === 0) return new Set();
-    const cases = await this.prisma.replacementCase.findMany({
-      where: {
-        originalJoiningId: { in: [...joiningIds] },
-        status: { not: 'CANCELLED' },
-      },
-      select: { originalJoiningId: true },
-      take: joiningIds.length,
-    });
-    return new Set(cases.map((c) => c.originalJoiningId));
   }
 
   /**
@@ -1561,7 +1611,7 @@ export class SubmissionsService {
     id: string,
     query: PaginationQuery,
   ): Promise<StageChangePage> {
-    await this.visible(caller, id);
+    await this.readable(caller, id);
     const where: Prisma.SubmissionStageChangeWhereInput = { submissionId: id };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.submissionStageChange.findMany({
@@ -1606,7 +1656,7 @@ export class SubmissionsService {
     id: string,
     query: PaginationQuery,
   ): Promise<EarlierAttemptPage> {
-    const current = await this.visible(caller, id);
+    const current = await this.readable(caller, id);
     const where: Prisma.SubmissionStageChangeWhereInput = {
       submission: {
         AND: [
@@ -1669,7 +1719,7 @@ export class SubmissionsService {
     id: string,
     query: PaginationQuery,
   ): Promise<JoiningEmailPage> {
-    await this.visible(caller, id);
+    await this.readable(caller, id);
     const where: Prisma.JoiningEmailWhereInput = { submissionId: id };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.joiningEmail.findMany({
@@ -1764,7 +1814,7 @@ export class SubmissionsService {
     changeId: string,
     query: PaginationQuery,
   ): Promise<StageRemarkEditPage> {
-    await this.visible(caller, id);
+    await this.readable(caller, id);
     // An unknown change, or one of another submission, is a 404 like the PATCH, not an empty page (T-2410).
     const change = await this.prisma.submissionStageChange.findFirst({
       where: { id: changeId, submissionId: id },
@@ -1823,6 +1873,20 @@ export class SubmissionsService {
     if (custom.archivedAt) throw new BadRequestException(CUSTOM_STAGE_GONE);
     if (custom.kind !== stage) {
       throw new BadRequestException(CUSTOM_STAGE_OTHER_STAGE);
+    }
+  }
+
+  /**
+   * A submission the caller may read (T-2494, D-22494): one in `submissionScope`, else a live vendor-sent one in the
+   * partner tab's scope (`partnerRow`), so a recruiter put only on the job opens the partner row they may call on.
+   * Reads only: every write keeps `visible(caller, id, true)`, and `submissionScope` is unchanged for other rows.
+   */
+  private async readable(caller: Caller, id: string): Promise<SubmissionRow> {
+    try {
+      return await this.visible(caller, id);
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) throw err;
+      return this.partnerRow(caller, id);
     }
   }
 

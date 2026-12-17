@@ -7,7 +7,7 @@ import {
   canAskReplacementDays,
   canSeeRequirementHistory,
 } from "@fa/shared";
-import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
+import { Archive, ClipboardList, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
+import { canOpenClientTracker, clientTrackerHref } from "./client-tracker-columns";
 import { canAssignRequirements, canWriteRequirements } from "./format";
 import { RequirementFacts } from "./requirement-facts";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
@@ -143,6 +144,14 @@ function RequirementDetail({
               <GitBranch /> Pipeline
             </Link>
           </Button>
+          {/* This job's aligned candidates with the client form answers (T-2492, Book1 REQUIREMENTS). */}
+          {canOpenClientTracker(me.role) && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={clientTrackerHref(req.client.id, req.id)}>
+                <ClipboardList /> Client tracker
+              </Link>
+            </Button>
+          )}
           {canWrite && (
             <>
               <Button type="button" variant="outline" size="sm" onClick={() => onEdit(req)}>

@@ -8,6 +8,8 @@ import {
   NOT_JOINING_CONFIRMER,
   needsApprovalMessage,
   notInterestedMessage,
+  POSITION_OUTCOMES,
+  type PositionOutcome,
   type Role,
   type Stage,
 } from '@fa/shared';
@@ -18,10 +20,15 @@ import {
 } from '../common/live-submission.js';
 import {
   candidateWriteScope,
+  partnerSubmissionScope,
   submissionScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
+import {
+  positionOutcomeWhere,
+  positionScope,
+} from '../requirements/position-counts.js';
 import { MAIL_SEND_FAILED } from '../mail/mail.service.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -410,6 +417,104 @@ describe('SubmissionsService', () => {
       expect(page.items[0].stageSince).toBe(CREATED.toISOString());
     });
 
+    describe('position-count bucket (T-2493, D-22493)', () => {
+      const MANAGER = { ...as('MANAGER'), id: OTHER };
+      const bucketWhere = (
+        caller: ReturnType<typeof as>,
+        outcome: PositionOutcome,
+      ) => ({
+        AND: [
+          submissionScope(caller),
+          LIVE_SUBMISSION,
+          { requirementId: REQUIREMENT },
+          positionOutcomeWhere(outcome),
+        ],
+      });
+
+      it.each(
+        POSITION_OUTCOMES.flatMap((outcome) => [
+          ['RECRUITER', as('RECRUITER'), outcome] as const,
+          ['MANAGER', MANAGER, outcome] as const,
+        ]),
+      )(
+        'a %s reads the %s bucket of one requirement in rows and total',
+        async (_role, caller, outcome) => {
+          await service.list(caller, {
+            requirementId: REQUIREMENT,
+            outcome,
+            page: 1,
+            pageSize: 20,
+          });
+          const where = bucketWhere(caller, outcome);
+          expect(prisma.submission.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where }),
+          );
+          expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+        },
+      );
+
+      it.each([
+        ['RECRUITER', as('RECRUITER'), { ownerId: ME }],
+        ['MANAGER', MANAGER, { requirement: { client: { managerId: OTHER } } }],
+      ] as const)(
+        'a %s list uses the very scope terms of the requirement counts',
+        async (_role, caller, own) => {
+          await service.list(caller, {
+            requirementId: REQUIREMENT,
+            outcome: 'selected',
+            page: 1,
+            pageSize: 20,
+          });
+          const { where } = prisma.submission.count.mock.calls[0]![0] as {
+            where: { AND: unknown[] };
+          };
+          // The counts group by `positionScope(caller)` (requirements.service.spec.ts): the list holds both terms.
+          for (const term of positionScope(caller))
+            expect(where.AND).toContainEqual(term);
+          expect(where.AND).toContainEqual(own);
+        },
+      );
+
+      it('an empty bucket returns no items and total 0', async () => {
+        prisma.submission.findMany.mockResolvedValueOnce([]);
+        prisma.submission.count.mockResolvedValueOnce(0);
+        const page = await service.list(as('RECRUITER'), {
+          requirementId: REQUIREMENT,
+          outcome: 'joined',
+          page: 1,
+          pageSize: 20,
+        });
+        expect(page).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+      });
+
+      it('aligned adds no stage term: the whole live list of the requirement', async () => {
+        await service.list(as('RECRUITER'), {
+          requirementId: REQUIREMENT,
+          outcome: 'aligned',
+          page: 1,
+          pageSize: 20,
+        });
+        expect(prisma.submission.count).toHaveBeenCalledWith({
+          where: {
+            AND: [{ ownerId: ME }, ACTIVE, { requirementId: REQUIREMENT }, {}],
+          },
+        });
+      });
+
+      it('without an outcome no bucket term is added', async () => {
+        await service.list(as('RECRUITER'), {
+          requirementId: REQUIREMENT,
+          page: 1,
+          pageSize: 20,
+        });
+        expect(prisma.submission.count).toHaveBeenCalledWith({
+          where: {
+            AND: [{ ownerId: ME }, ACTIVE, { requirementId: REQUIREMENT }],
+          },
+        });
+      });
+    });
+
     describe('vendor submissions (Partner applications, T-2359)', () => {
       const VENDOR = { candidate: { vendorId: { not: null } } };
       const VENDOR_ID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
@@ -441,13 +546,84 @@ describe('SubmissionsService', () => {
         expect(page.pageSize).toBe(20);
       });
 
-      it('a TL lists their team’s vendor submissions and those of the jobs they are put on (T-2483)', async () => {
+      it('a TL lists only their own vendor submissions and those of the jobs they are put on, not the team’s (T-2486, D-22486)', async () => {
         await listVendor('TL');
-        const scope = submissionScope(as('TL'));
-        expect(scope).toHaveProperty('owner');
-        expect(whereOf()).toEqual({
-          AND: [{ OR: [scope, ASSIGNED] }, ACTIVE, VENDOR],
-        });
+        // The plain pipeline still reaches the team; the partner tab does not.
+        expect(submissionScope(as('TL'))).toHaveProperty('owner');
+        const where = { AND: [RECRUITER_PARTNER, ACTIVE, VENDOR] };
+        expect(whereOf()).toEqual(where);
+        expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+        expect(JSON.stringify(whereOf())).not.toContain('reportsToId');
+      });
+
+      it.each([
+        ['RECRUITER', 'BRANCH', 'Pune'],
+        ['TL', 'BRANCH', 'Pune'],
+        ['RECRUITER', 'AGENCY', null],
+        ['TL', 'AGENCY', null],
+        ['RECRUITER', 'TEAM', null],
+      ] as const)(
+        'a %s with record scope %s gets the narrow partner where, not the wider reach (T-2486)',
+        async (role, recordScope, branch) => {
+          const wide = { ...as(role), recordScope, branch, reportsToId: OTHER };
+          await service.list(wide, { origin: 'VENDOR', page: 1, pageSize: 20 });
+          const where = { AND: [RECRUITER_PARTNER, ACTIVE, VENDOR] };
+          expect(whereOf()).toEqual(where);
+          expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+          // The plain list keeps the wider record scope (T-865).
+          prisma.submission.findMany.mockClear();
+          await service.list(wide, { page: 1, pageSize: 20 });
+          expect(whereOf()).toEqual({ AND: [submissionScope(wide), ACTIVE] });
+          expect(submissionScope(wide)).not.toEqual({ ownerId: ME });
+        },
+      );
+
+      it.each([
+        ['an unassigned Recruiter', { ...as('RECRUITER'), id: OTHER }],
+        [
+          'a BRANCH-scope Recruiter',
+          {
+            ...as('RECRUITER'),
+            recordScope: 'BRANCH' as const,
+            branch: 'Pune',
+          },
+        ],
+        [
+          'an AGENCY-scope Recruiter',
+          { ...as('RECRUITER'), recordScope: 'AGENCY' as const },
+        ],
+        ['a TL over the row’s owner', as('TL')],
+      ])(
+        '%s outside the narrow scope gets an empty page',
+        async (_label, caller) => {
+          prisma.submission.findMany.mockResolvedValueOnce([]);
+          prisma.submission.count.mockResolvedValueOnce(0);
+          const page = await service.list(caller, {
+            origin: 'VENDOR',
+            page: 1,
+            pageSize: 20,
+          });
+          expect(page).toMatchObject({ items: [], total: 0, page: 1 });
+          expect((whereOf() as { AND: unknown[] }).AND[0]).toEqual({
+            OR: [
+              { ownerId: caller.id },
+              {
+                requirement: {
+                  assignments: { some: { userId: caller.id } },
+                  client: { agencyId: caller.agencyId },
+                },
+              },
+            ],
+          });
+        },
+      );
+
+      it('an assigned Recruiter who does not own the row still lists it', async () => {
+        await listVendor('RECRUITER');
+        const scope = (whereOf() as { AND: { OR: unknown[] }[] }).AND[0];
+        expect(scope.OR).toContainEqual(ASSIGNED);
+        const page = await listVendor('RECRUITER');
+        expect(page.items).toHaveLength(1);
       });
 
       it('the plain list (no origin) keeps the Recruiter on their own rows, with no assignment term (T-2483)', async () => {
@@ -2506,7 +2682,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 outside the caller’s scope', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.stageChanges(as('RECRUITER'), SUBMISSION, {
           page: 1,
@@ -2562,7 +2741,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 outside the caller’s scope', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.joiningEmails(as('RECRUITER'), SUBMISSION, {
           page: 1,
@@ -2652,7 +2834,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 when the submission is outside the caller’s scope', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.stageRemarkEdits(as('RECRUITER'), SUBMISSION, CHANGE, query),
       ).rejects.toThrow(NotFoundException);
@@ -2708,7 +2893,10 @@ describe('SubmissionsService', () => {
     });
 
     it('is a 404 outside the caller’s scope and reads nothing', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      // Outside both the staff scope and the partner fallback (T-2494).
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(
         service.earlierAttempts(as('RECRUITER'), SUBMISSION, page),
       ).rejects.toThrow(NotFoundException);
@@ -2801,12 +2989,23 @@ describe('SubmissionsService', () => {
   });
   describe('findOne and list gaps (r2-16)', () => {
     it('findOne reads with the read scope and the live filter, 404 when nothing matches', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       await expect(service.findOne(as('TL'), SUBMISSION)).rejects.toThrow(
         new NotFoundException(NO_SUBMISSION),
       );
       expect(prisma.submission.findFirst.mock.calls[0][0].where).toEqual({
         AND: [{ id: SUBMISSION }, submissionScope(as('TL')), LIVE_SUBMISSION],
+      });
+      // Then the partner fallback (T-2494): vendor rows in the partner tab's scope only.
+      expect(prisma.submission.findFirst.mock.calls[1][0].where).toEqual({
+        AND: [
+          { id: SUBMISSION },
+          partnerSubmissionScope(as('TL')),
+          { candidate: { vendorId: { not: null } } },
+          LIVE_SUBMISSION,
+        ],
       });
     });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAskReplacementDays, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, canSeeRequirementTerms, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT, REQUIREMENT_FEE_FIELD, REQUIREMENT_FEE_ROLES, REQUIREMENT_TERMS_ROLES, requirementFeeBasisOptionLabel, requirementFeeBasisPhrase } from "./requirements.js";
+import { canAskReplacementDays, POSITION_OUTCOME_LABEL, POSITION_OUTCOMES, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, canSeeRequirementTerms, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT, REQUIREMENT_FEE_FIELD, REQUIREMENT_FEE_ROLES, REQUIREMENT_TERMS_ROLES, requirementFeeBasisOptionLabel, requirementFeeBasisPhrase } from "./requirements.js";
 
 describe("requirementFeeBasisPhrase (T-2323)", () => {
   it("uses the job's basis, else the client's, else annual CTC", () => {
@@ -122,5 +122,16 @@ describe("REQUIREMENT_FEE_FIELD (T-2437, CH-25)", () => {
     expect(REQUIREMENT_FEE_FIELD.label).toBe("Fee (₹)");
     expect(REQUIREMENT_FEE_FIELD.hint).toBe("Leave empty to use the client's fee.");
     expect(REQUIREMENT_FEE_FIELD.note).toBe("A non-Owner edit needs Owner approval. With no fee on the job or the client, invoicing is refused.");
+  });
+});
+
+describe("POSITION_OUTCOMES (T-2493)", () => {
+  it("lists the four count buckets in the order the counts show", () => {
+    expect(POSITION_OUTCOMES).toEqual(["aligned", "selected", "rejected", "joined"]);
+  });
+
+  it("labels every bucket", () => {
+    expect(POSITION_OUTCOMES.map((o) => POSITION_OUTCOME_LABEL[o])).toEqual(["Aligned", "Selected", "Rejected", "Joined"]);
+    expect(Object.keys(POSITION_OUTCOME_LABEL).sort()).toEqual([...POSITION_OUTCOMES].sort());
   });
 });

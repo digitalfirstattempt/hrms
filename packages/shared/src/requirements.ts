@@ -421,3 +421,17 @@ export const CONFIDENTIAL_CLIENT_LABEL = "Confidential Client";
 export function clientDisplayName(clientName: string | null | undefined): string {
   return clientName?.trim() ? clientName : CONFIDENTIAL_CLIENT_LABEL;
 }
+
+/**
+ * The candidate buckets counted on each position (T-2466, T-2482) and opened from a count (T-2493, D-22493): every live
+ * submission is aligned; joined, rejected and selected follow the API's `positionOutcome` rule.
+ */
+export const POSITION_OUTCOMES = ["aligned", "selected", "rejected", "joined"] as const;
+export type PositionOutcome = (typeof POSITION_OUTCOMES)[number];
+
+export const POSITION_OUTCOME_LABEL: Record<PositionOutcome, string> = {
+  aligned: "Aligned",
+  selected: "Selected",
+  rejected: "Rejected",
+  joined: "Joined",
+};

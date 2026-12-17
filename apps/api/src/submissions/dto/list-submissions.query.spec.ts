@@ -128,3 +128,31 @@ describe('ListSubmissionsQuery callStatus (T-2474)', () => {
     },
   );
 });
+
+describe('ListSubmissionsQuery outcome (T-2493)', () => {
+  const REQ = '7a1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d01';
+
+  it('leaves the outcome out by default', async () => {
+    const { dto, errors } = await check({ requirementId: REQ });
+    expect(errors).toEqual([]);
+    expect(dto.outcome).toBeUndefined();
+  });
+
+  it.each(['aligned', 'selected', 'rejected', 'joined'])(
+    'accepts outcome %s with a requirement',
+    async (outcome) => {
+      const { dto, errors } = await check({ requirementId: REQ, outcome });
+      expect(errors).toEqual([]);
+      expect(dto.outcome).toBe(outcome);
+      expect(dto.requirementId).toBe(REQ);
+    },
+  );
+
+  it.each(['hired', 'SELECTED', 'Aligned', '', 'selected,joined'])(
+    'refuses outcome %j with one sentence (a 400 through the validation pipe)',
+    async (outcome) => {
+      const { messages } = await check({ outcome });
+      expect(messages).toEqual(['Choose a valid outcome.']);
+    },
+  );
+});

@@ -29,6 +29,7 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   id: "sub-1",
   interviewAt: null,
   updatedAt: "2026-12-10T05:00:00.000Z",
+  lineupDate: null,
   candidate: { id: "cand-1", code: 7, name: "Deepa", phone: "9876543210", currentLocation: null },
   requirement: { id: "req-1", code: 12, title: "Telecaller", client: { id: "cli-1", name: "Deepa Textiles" } },
   owner: { id: ME, name: "Deepa Rao" },
@@ -45,6 +46,9 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   managerRemark: null,
   payoutPaise: null,
   paymentTermsDays: null,
+  dueOn: null,
+  dueInDays: null,
+  replacement: false,
   ...over,
 });
 
@@ -52,6 +56,8 @@ describe("cells", () => {
   it("shows a dash for every missing value", () => {
     const cells = lineupCells(row());
     expect(cells).toMatchObject({
+      date: DASH,
+      due: null,
       interview: DASH,
       location: DASH,
       joiningDate: DASH,
@@ -96,6 +102,22 @@ describe("cells", () => {
     expect(clientPosition(row())).toBe("Deepa Textiles · REQ-0012 Telecaller");
   });
 
+  it("shows the Date column as a business day (T-2496)", () => {
+    expect(lineupCells(row({ lineupDate: "2026-12-13" })).date).toBe("13 Dec 2026");
+  });
+
+  it.each([
+    [10, "Due in 10 days"],
+    [0, "Due today"],
+    [-3, "Overdue by 3 days"],
+  ])("says the own payout's due day %i as %s (T-2496)", (dueInDays, text) => {
+    expect(lineupCells(row({ payoutPaise: 250000, dueOn: "2026-12-26", dueInDays })).due).toBe(text);
+  });
+
+  it("shows nothing under the payout with no due day (T-2496)", () => {
+    expect(lineupCells(row({ dueOn: null, dueInDays: null })).due).toBeNull();
+  });
+
   it("shows a zero payout and zero days as real values, not dashes", () => {
     expect(moneyText(0)).toBe("₹0");
     expect(daysText(0)).toBe("0 days");
@@ -137,8 +159,15 @@ describe("labels", () => {
   it("shows Billed and Replacement only when the API sent true", () => {
     expect(lineupLabels(row({ billed: true, replacement: true }))).toEqual(["Billed", "Replacement"]);
     expect(lineupLabels(row({ billed: false, replacement: false }))).toEqual([]);
-    // A Recruiter's row has no keys at all: nothing is guessed.
+    // A Recruiter's row has no billed key at all: nothing is guessed.
     expect(lineupLabels(row())).toEqual([]);
+  });
+
+  it("shows Replacement on a Recruiter's row, which has no billed or fee key (D-22496)", () => {
+    const recruiterRow = row({ replacement: true });
+    expect("billed" in recruiterRow).toBe(false);
+    expect("clientFeePaise" in recruiterRow).toBe(false);
+    expect(lineupLabels(recruiterRow)).toEqual(["Replacement"]);
   });
 
   it("shows the filter fee total only when the API sent one", () => {
@@ -169,7 +198,9 @@ describe("columns by role", () => {
     for (const role of ["BOSS", "MANAGER", "TL", "RECRUITER"] as const) {
       const columns = lineupColumns(role);
       expect(columns[0]).toBe("srNo");
-      expect(columns[1]).toBe("candidate");
+      // The Date column follows Sr no for every role (T-2496).
+      expect(columns[1]).toBe("date");
+      expect(columns[2]).toBe("candidate");
       expect(columns.at(-1)).toBe("actions");
       expect(columns).toContain("payout");
       expect(columns).toContain("remarks");

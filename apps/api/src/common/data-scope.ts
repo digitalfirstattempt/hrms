@@ -347,13 +347,15 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
 }
 
 /**
- * Vendor submissions as the Partner applications tab lists them (T-2359, D-22359): `submissionScope`, except that a
- * Manager also reads the submissions of the vendors they own (`vendor.ownerId`), whichever Manager's client the job is
- * for, mirroring `candidateScope` (T-2338a), and a TL or Recruiter also reads those on a requirement they are put on
- * (`requirement_assignments`; a temporary cover does not count, T-2483, D-22483), so the assigned recruiter works the
- * call. Read only and list only (plus logging a call, `mayLogPartnerCall`): `submissionScope` and
- * `submissionWriteScope` stay as they are, so such a row neither opens nor moves for them. The vendor is in the
- * Manager's agency; the assignment term is bound to the caller's agency through the job's client.
+ * Vendor submissions as the Partner applications tab lists them (T-2359, D-22359; narrowed by T-2486, D-22486): only
+ * the Owner, the owning vendor (portal, `vendorCandidateScope`), the row's recruiter (`ownerId`), the recruiters put on
+ * the requirement (`requirement_assignments`; a temporary cover does not count, T-2483, D-22483), the vendor's Manager
+ * (`vendor.ownerId`, mirroring `candidateScope`, T-2338a) and the client's Manager. A TL's team and a wider record
+ * scope (TEAM, BRANCH, AGENCY) do not reach a partner row, unlike `submissionScope`. Read only and list only (plus
+ * logging a call, `mayLogPartnerCall`, and opening a vendor row read only through `SubmissionsService.readable`, T-2494,
+ * D-22494): `submissionScope` and `submissionWriteScope` stay as they are, so such a row never moves or is edited
+ * through this builder. The vendor is in the Manager's agency; the assignment term is bound
+ * to the caller's agency through the job's client.
  */
 export function partnerSubmissionScope(
   user: Caller,
@@ -370,7 +372,7 @@ export function partnerSubmissionScope(
     case 'RECRUITER':
       return {
         OR: [
-          submissionScope(user),
+          { ownerId: user.id },
           {
             requirement: {
               assignments: { some: { userId: user.id } },

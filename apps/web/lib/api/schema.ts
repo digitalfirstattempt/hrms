@@ -18834,22 +18834,27 @@ export interface components {
             experienceMonths: number | null;
             dateOfBirth: string | null;
         };
+        ClientTrackerPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         ClientTrackerRequirement: {
             /** Format: uuid */
             id: string;
             code: number;
             title: string;
-        };
-        ClientTrackerPerson: {
-            /** Format: uuid */
-            id: string;
-            name: string;
+            client: components["schemas"]["ClientTrackerPerson"];
         };
         ClientTrackerRow: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** Format: date-time */
             createdAt: string;
             candidate: components["schemas"]["ClientTrackerCandidate"];
@@ -18858,6 +18863,7 @@ export interface components {
             vendor: components["schemas"]["ClientTrackerPerson"] | null;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewUpcoming: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
         };
         ClientTrackerPage: {
@@ -18899,6 +18905,8 @@ export interface components {
             interviewAt: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description YYYY-MM-DD */
+            lineupDate: string | null;
             candidate: components["schemas"]["LineupCandidate"];
             requirement: components["schemas"]["LineupRequirement"];
             owner: components["schemas"]["LineupRef"];
@@ -18920,10 +18928,13 @@ export interface components {
             managerRemark: string | null;
             payoutPaise: number | null;
             paymentTermsDays: number | null;
+            /** @description YYYY-MM-DD */
+            dueOn: string | null;
+            dueInDays: number | null;
+            replacement: boolean;
             clientFeePaise?: number | null;
             vendorPayoutPaise?: number | null;
             billed?: boolean;
-            replacement?: boolean;
             billable?: boolean;
         };
         LineupPage: {
@@ -24773,6 +24784,8 @@ export interface components {
             /** @example 9876543210 */
             phone: string;
             currentLocation: string | null;
+            /** @example 2026-12-13 */
+            lineupDate: string | null;
             /** Format: date-time */
             interviewAt: string | null;
             job: components["schemas"]["VendorSubmissionJob"] | null;
@@ -24785,9 +24798,16 @@ export interface components {
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** @example 2026-12-03 */
             joiningDate: string | null;
+            employeeCode: string | null;
+            /** @example 2027-02-10 */
+            lastWorkingDay: string | null;
+            replacement: boolean;
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
+            /** @example 2027-01-30 */
+            dueOn: string | null;
+            dueInDays: number | null;
             paymentDays: number | null;
         };
         VendorLineupPage: {
@@ -34878,6 +34898,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                outcome?: "aligned" | "selected" | "rejected" | "joined";
             };
             header?: never;
             path: {
@@ -41228,6 +41249,7 @@ export interface operations {
                 candidateId?: string;
                 clientId?: string;
                 requirementId?: string;
+                outcome?: "aligned" | "selected" | "rejected" | "joined";
                 origin?: "VENDOR" | "STAFF";
                 /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
@@ -41316,12 +41338,12 @@ export interface operations {
     };
     SubmissionsController_clientTracker: {
         parameters: {
-            query: {
+            query?: {
                 page?: number;
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                clientId: string;
+                clientId?: string;
                 requirementId?: string;
             };
             header?: never;
@@ -41338,7 +41360,7 @@ export interface operations {
                     "application/json": components["schemas"]["ClientTrackerPage"];
                 };
             };
-            /** @description No client, or an invalid filter. */
+            /** @description An invalid filter. */
             400: {
                 headers: {
                     [name: string]: unknown;

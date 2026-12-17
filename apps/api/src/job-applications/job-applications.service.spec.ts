@@ -2092,26 +2092,45 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       callStatus?: string | null;
       pickedById?: string | null;
       pickedBy?: { id: string; name: string } | null;
+      candidateId?: string | null;
     } = {},
-    opts: { inScope?: boolean; row?: object } = {},
+    opts: {
+      inScope?: boolean;
+      row?: object;
+      /** The converted candidate's newest contact outcome (T-2494) and whether the lock finds them. */
+      lastOutcome?: string | null;
+      candidateLive?: boolean;
+    } = {},
   ) {
     const update = vi.fn().mockResolvedValue({});
     const changeCreate = vi.fn().mockResolvedValue({});
     const pickCreate = vi.fn().mockResolvedValue({});
     const executeRaw = vi.fn().mockResolvedValue(1);
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValue(opts.candidateLive === false ? [] : [{ id: 'c-1' }]);
+    const contactFindFirst = vi
+      .fn()
+      .mockResolvedValue(
+        opts.lastOutcome ? { outcome: opts.lastOutcome } : null,
+      );
+    const contactCreate = vi.fn().mockResolvedValue({});
     const tx = {
       $executeRaw: executeRaw,
+      $queryRaw: queryRaw,
       jobApplicationPick: { create: pickCreate },
       jobApplication: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({
           callStatus: null,
           pickedById: null,
           pickedBy: null,
+          candidateId: null,
           ...before,
         }),
         update,
       },
       jobApplicationCallChange: { create: changeCreate },
+      candidateContact: { findFirst: contactFindFirst, create: contactCreate },
     };
     const findFirst = vi
       .fn()
@@ -2137,6 +2156,9 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       changeCreate,
       pickCreate,
       executeRaw,
+      queryRaw,
+      contactFindFirst,
+      contactCreate,
       findFirst,
       logFindMany,
       tx,
@@ -2263,6 +2285,120 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(findFirst).not.toHaveBeenCalled();
       expect(changeCreate).not.toHaveBeenCalled();
+    });
+
+    describe('the call feeds the converted candidate (T-2494, D-22494)', () => {
+      it('reads the candidate of the application with the status under the row lock', async () => {
+        const { service, tx } = callSetup();
+        await service.setCallStatus(staff, 'x', { status: 'CONTACTED' });
+        expect(tx.jobApplication.findUniqueOrThrow).toHaveBeenCalledWith({
+          where: { id: 'x' },
+          select: { callStatus: true, pickedById: true, candidateId: true },
+        });
+      });
+
+      it('a converted application writes one CALL contact with the status and note, the candidate locked in the caller’s agency after the application', async () => {
+        const {
+          service,
+          executeRaw,
+          queryRaw,
+          contactFindFirst,
+          contactCreate,
+          changeCreate,
+        } = callSetup({ callStatus: 'CONTACTED', candidateId: 'c-1' });
+        await service.setCallStatus(staff, 'x', {
+          status: 'INTERESTED',
+          note: 'Wants Pune',
+        });
+        expect(changeCreate).toHaveBeenCalledTimes(1);
+        const [sql, ...params] = queryRaw.mock.calls[0] as [
+          TemplateStringsArray,
+          ...unknown[],
+        ];
+        expect(sql.join('?')).toContain('FOR UPDATE');
+        expect(sql.join('?')).toContain('"archivedAt" IS NULL');
+        expect(params).toEqual(['c-1', 'a-1']);
+        expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+          queryRaw.mock.invocationCallOrder[0] ?? 0,
+        );
+        expect(contactFindFirst.mock.calls[0]?.[0].where).toEqual({
+          candidateId: 'c-1',
+        });
+        expect(contactCreate).toHaveBeenCalledTimes(1);
+        expect(contactCreate).toHaveBeenCalledWith({
+          data: {
+            candidateId: 'c-1',
+            contactedById: 'u-1',
+            channel: 'CALL',
+            outcome: 'INTERESTED',
+            note: 'Wants Pune',
+          },
+        });
+      });
+
+      it.each(['NOT_CONNECTED', 'CONTACTED', 'NOT_INTERESTED'] as const)(
+        'maps %s onto the same contact outcome, a missing note as null',
+        async (status) => {
+          const { service, contactCreate } = callSetup({ candidateId: 'c-1' });
+          await service.setCallStatus(staff, 'x', { status });
+          expect(contactCreate.mock.calls[0]?.[0].data).toMatchObject({
+            outcome: status,
+            note: null,
+          });
+        },
+      );
+
+      it('an application with no candidate writes no contact and locks no candidate', async () => {
+        const { service, queryRaw, contactCreate, changeCreate } = callSetup();
+        await service.setCallStatus(staff, 'x', { status: 'INTERESTED' });
+        expect(changeCreate).toHaveBeenCalledTimes(1);
+        expect(queryRaw).not.toHaveBeenCalled();
+        expect(contactCreate).not.toHaveBeenCalled();
+      });
+
+      it('the same status again writes no contact', async () => {
+        const { service, queryRaw, contactCreate } = callSetup({
+          callStatus: 'INTERESTED',
+          candidateId: 'c-1',
+        });
+        await service.setCallStatus(staff, 'x', {
+          status: 'INTERESTED',
+          note: 'again',
+        });
+        expect(queryRaw).not.toHaveBeenCalled();
+        expect(contactCreate).not.toHaveBeenCalled();
+      });
+
+      it('the same outcome as the candidate’s newest contact logs the call but writes no contact', async () => {
+        const { service, changeCreate, contactCreate } = callSetup(
+          { callStatus: 'NOT_CONNECTED', candidateId: 'c-1' },
+          { lastOutcome: 'INTERESTED' },
+        );
+        await service.setCallStatus(staff, 'x', { status: 'INTERESTED' });
+        expect(changeCreate).toHaveBeenCalledTimes(1);
+        expect(contactCreate).not.toHaveBeenCalled();
+      });
+
+      it('an archived candidate (or one of another agency) gets no contact', async () => {
+        const { service, changeCreate, contactFindFirst, contactCreate } =
+          callSetup({ candidateId: 'c-1' }, { candidateLive: false });
+        await service.setCallStatus(staff, 'x', { status: 'INTERESTED' });
+        expect(changeCreate).toHaveBeenCalledTimes(1);
+        expect(contactFindFirst).not.toHaveBeenCalled();
+        expect(contactCreate).not.toHaveBeenCalled();
+      });
+
+      it('an application outside the requirement scope writes no contact (404)', async () => {
+        const { service, queryRaw, contactCreate } = callSetup(
+          { candidateId: 'c-1' },
+          { inScope: false },
+        );
+        await expect(
+          service.setCallStatus(staff, 'x', { status: 'INTERESTED' }),
+        ).rejects.toThrow(new NotFoundException(APPLICATION_NOT_FOUND));
+        expect(queryRaw).not.toHaveBeenCalled();
+        expect(contactCreate).not.toHaveBeenCalled();
+      });
     });
   });
 

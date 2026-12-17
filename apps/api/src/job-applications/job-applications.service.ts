@@ -15,6 +15,7 @@ import {
   cleanApplicationSource,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { recordCallOutcome } from '../candidates/call-outcome-contact.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import { blockReason } from '../candidates/reengagement.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
@@ -631,7 +632,10 @@ export class JobApplicationsService {
   /**
    * Logs a call on an application (T-2472, D-22472): the latest status with who and when, and one row per call (who,
    * when, from, to, note). Setting the same status again changes nothing and writes no history row, whatever the
-   * note. The first call also picks the application for the caller when nobody has (T-2473).
+   * note. The first call also picks the application for the caller when nobody has (T-2473). On a converted
+   * application a real change is also copied to the candidate's contact log in the same transaction (T-2494, D-22494,
+   * `recordCallOutcome`; application locked first, then the candidate, like conversion), so Candidates shows it as the
+   * last outcome. Without a candidate nothing more is written.
    */
   async setCallStatus(
     caller: Caller,
@@ -644,7 +648,7 @@ export class JobApplicationsService {
       await tx.$executeRaw`SELECT 1 FROM "job_applications" WHERE "id" = ${id} FOR UPDATE`;
       const before = await tx.jobApplication.findUniqueOrThrow({
         where: { id },
-        select: { callStatus: true, pickedById: true },
+        select: { callStatus: true, pickedById: true, candidateId: true },
       });
       if (before.callStatus === dto.status) return;
       const now = new Date();
@@ -673,6 +677,15 @@ export class JobApplicationsService {
       if (before.pickedById === null) {
         await tx.jobApplicationPick.create({
           data: { applicationId: id, pickedById: caller.id },
+        });
+      }
+      if (before.candidateId !== null) {
+        await recordCallOutcome(tx, {
+          candidateId: before.candidateId,
+          agencyId: caller.agencyId,
+          status: dto.status,
+          contactedById: caller.id,
+          note: dto.note ?? null,
         });
       }
     });

@@ -63,9 +63,10 @@ export class LineupRef {
 /**
  * One row of Lineups (T-2471, Book1 LINEUPS): the candidate after the interview. The reference is the vendor the
  * candidate came from, else the owning recruiter. Dates are `YYYY-MM-DD`; money is paise. `payoutPaise` is the live
- * incentives of the joining the caller may read (a Recruiter their own), null before a joining. `clientFeePaise`,
- * `vendorPayoutPaise`, `billed` and `replacement` are sent to the Owner and Managers only: the keys are absent for
- * every other role (D-22475 lines 6 and 11).
+ * incentives of the joining the caller may read (a Recruiter their own), null before a joining; `dueOn` and
+ * `dueInDays` are that payout's unpaid due day (T-2496). `replacement` is a label every role gets, with no money (D-22496).
+ * `clientFeePaise`, `vendorPayoutPaise`, `billed` and `billable` are sent to the Owner and Managers only: the keys are
+ * absent for every other role (D-22475 lines 6 and 11).
  */
 export class LineupRow {
   /** The submission id. */
@@ -79,6 +80,13 @@ export class LineupRow {
   /** When the row last changed (the list's order). */
   @ApiProperty({ format: 'date-time' })
   updatedAt: string;
+
+  /**
+   * The Date column (T-2496, D-22496): the India day of the latest post-interview outcome change, else of the latest
+   * move into the current stage; null when neither is recorded.
+   */
+  @ApiProperty({ type: String, nullable: true, description: 'YYYY-MM-DD' })
+  lineupDate: string | null;
 
   @ApiProperty({ type: LineupCandidate })
   candidate: LineupCandidate;
@@ -131,9 +139,27 @@ export class LineupRow {
   @ApiProperty({ type: Number, nullable: true })
   payoutPaise: number | null;
 
-  /** The job's payment days, else the client's credit days. */
+  /**
+   * The job's payment days, else the client's credit days: when the client pays the agency, shown as the client's
+   * terms. Not what `dueOn` is counted from (D-22496).
+   */
   @ApiProperty({ type: Number, nullable: true })
   paymentTermsDays: number | null;
+
+  /**
+   * The earliest stored due day of the caller's unpaid (pending or approved) incentives on the joining (T-2496),
+   * counted from the client's lock-in days when raised; null with no payout or once every live incentive is paid.
+   */
+  @ApiProperty({ type: String, nullable: true, description: 'YYYY-MM-DD' })
+  dueOn: string | null;
+
+  /** Days from today (India) to `dueOn`: 0 is today, negative is overdue; null with no `dueOn`. */
+  @ApiProperty({ type: Number, nullable: true })
+  dueInDays: number | null;
+
+  /** The joining is the original of a replacement case that is not cancelled: a label for every role (D-22496). */
+  @ApiProperty()
+  replacement: boolean;
 
   @ApiPropertyOptional({ type: Number, nullable: true })
   clientFeePaise?: number | null;
@@ -144,10 +170,6 @@ export class LineupRow {
   /** An invoice line in force covers the placement. */
   @ApiPropertyOptional()
   billed?: boolean;
-
-  /** The joining is the original of a replacement case that is not cancelled. */
-  @ApiPropertyOptional()
-  replacement?: boolean;
 
   /**
    * The client fee is owed (T-2484, D-22484): a joining that is Joined or dropped outside the replacement period. False

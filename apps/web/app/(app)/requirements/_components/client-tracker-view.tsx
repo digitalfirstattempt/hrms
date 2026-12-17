@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { requirementCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { ClientFilter } from "./client-filter";
 import { trackerColumns } from "./client-tracker-columns";
@@ -22,9 +23,9 @@ import { useClientTracker, useTrackerClientOptions, useTrackerRequirementOptions
 const TRACKER_SLUG = "requirements/client-tracker";
 
 /**
- * Requirements → Client tracker (T-2465, Book1 REQUIREMENTS): every candidate aligned to one client's jobs with the client
- * form filled for them, one column per client field. Client, job, search and page live in the URL; the API applies the
- * caller's scope (a Recruiter sees their own).
+ * Requirements → Client tracker (T-2465, T-2492, Book1 REQUIREMENTS): every candidate aligned in the caller's scope with
+ * their stage, outcome and latest interview; choosing a client adds its job filter and one column per client field.
+ * Client, job, search and page live in the URL; the API applies the caller's scope (a Recruiter sees their own).
  */
 export function ClientTrackerView() {
   const me = useCurrentUser();
@@ -48,13 +49,14 @@ function Tracker({ title, purpose }: { title: string; purpose: string }) {
   const clientId = searchParams.get("client") ?? undefined;
   const requirementId = clientId ? (searchParams.get("requirement") ?? undefined) : undefined;
 
-  const { data, isPending, error, isFetching } = useClientTracker(
-    clientId ? { clientId, requirementId, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE } : null,
-  );
+  // No client = every client in the caller's scope (T-2492).
+  const { data, isPending, error, isFetching } = useClientTracker({ clientId, requirementId, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+  const stageName = useStageName();
 
   const onClient = (value: string | undefined) => setParams({ client: value ?? null, requirement: null, page: null });
-  const columns = data ? trackerColumns(data.fields, data.items) : [];
+  const columns = data ? trackerColumns(data.fields, data.items, { clientChosen: clientId !== undefined, stageName }) : [];
+  const filtered = Boolean(q || clientId);
 
   return (
     <>
@@ -72,9 +74,7 @@ function Tracker({ title, purpose }: { title: string; purpose: string }) {
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate or job" label="Search the client tracker" />
         </div>
 
-        {!clientId ? (
-          <EmptyState icon={ClipboardList} title="Choose a client" hint="The tracker lists one client's aligned candidates with the client form filled for each." />
-        ) : error ? (
+        {error ? (
           <LoadError error={error} />
         ) : isPending ? (
           <div className="grid gap-2 rounded-xl border bg-card p-4">
@@ -85,8 +85,8 @@ function Tracker({ title, purpose }: { title: string; purpose: string }) {
         ) : data.items.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
-            title={q || requirementId ? "No candidates match these filters" : "No candidates aligned yet"}
-            hint={q || requirementId ? "Try another job or search." : "Candidates show here once they are put forward for this client's jobs."}
+            title={filtered ? "No candidates match these filters" : "No candidates aligned yet"}
+            hint={filtered ? "Try another client, job or search." : "Candidates show here once they are put forward for a client's jobs."}
           />
         ) : (
           <div className="rounded-xl border bg-card">
@@ -135,7 +135,7 @@ function OwnClientFilter({ value, onChange }: { value: string | undefined; onCha
     <FilterSelect
       value={value}
       onChange={onChange}
-      allLabel="Choose a client"
+      allLabel="All clients"
       label="Filter by client"
       noun="client"
       className="w-full"

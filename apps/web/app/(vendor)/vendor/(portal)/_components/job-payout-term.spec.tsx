@@ -66,6 +66,38 @@ describe("JobPayoutTerm (T-2412c)", () => {
     expect(await screen.findByText(/No payout set for this job/)).toBeTruthy();
   });
 
+  it("shows the job's replacement days under the payout (T-2491)", async () => {
+    ok(term({ amountPaise: 500_000, replacementDays: 45 }));
+    show();
+    await screen.findByText("₹5,000 per joining");
+    expect(screen.getByText("Replacement period: 45 days after joining")).toBeTruthy();
+  });
+
+  it("shows the replacement days even when the term lacks the field of its kind (T-2491)", async () => {
+    ok(term({ kind: "PERCENT_OF_REVENUE", basisPoints: null, replacementDays: 1 }));
+    show();
+    await screen.findByText(/No payout set for this job/);
+    expect(screen.getByText("Replacement period: 1 day after joining")).toBeTruthy();
+  });
+
+  it("shows zero replacement days as zero, not as none (T-2491)", async () => {
+    ok(term({ amountPaise: 500_000, replacementDays: 0 }));
+    show();
+    expect(await screen.findByText("Replacement period: 0 days after joining")).toBeTruthy();
+  });
+
+  it("shows no replacement line when the job has none or no term is set (T-2491)", async () => {
+    ok(term({ amountPaise: 500_000, replacementDays: null }));
+    show();
+    await screen.findByText("₹5,000 per joining");
+    expect(screen.queryByText(/Replacement period/)).toBeNull();
+    cleanup();
+    ok(null);
+    show();
+    await screen.findByText(/No payout set for this job/);
+    expect(screen.queryByText(/Replacement period/)).toBeNull();
+  });
+
   it("shows the API's sentence on an error, never the default-terms line", async () => {
     fail(500, "Something broke.");
     show();

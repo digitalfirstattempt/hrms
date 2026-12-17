@@ -2,10 +2,12 @@ import {
   APPLICATION_CALL_STATUS_FILTERS,
   type ApplicationCallStatusFilter,
   CUSTOM_STAGE_BASE,
+  POSITION_OUTCOMES,
   POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_ORIGINS,
   SUBMISSION_STATUSES,
+  type PositionOutcome,
   type PostInterviewStatus,
   type Stage,
   type SubmissionOrigin,
@@ -21,6 +23,8 @@ import { PaginationQuery } from '../../common/pagination.query.js';
  * `origin` keeps vendor-sent (`VENDOR`: the candidate has a vendor) or staff (`STAFF`) submissions (T-2339, D-22339).
  * `callStatus` keeps partner applications with that latest call status, `none` the ones nobody has called (T-2474); it
  * applies only with `origin=VENDOR`.
+ * `outcome` keeps one position-count bucket (`aligned`, `selected`, `rejected`, `joined`) by the same rule as the
+ * requirement's counts (T-2493, D-22493); with `requirementId` the total equals that count.
  * Most recently changed first.
  */
 export class ListSubmissionsQuery extends PaginationQuery {
@@ -68,6 +72,12 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid requirement.' })
   requirementId?: string;
+
+  /** One position-count bucket (T-2493, D-22493): the rule of the requirement's Aligned / Selected / Rejected / Joined counts. */
+  @ApiPropertyOptional({ enum: POSITION_OUTCOMES })
+  @IsOptional()
+  @IsIn(POSITION_OUTCOMES, { message: 'Choose a valid outcome.' })
+  outcome?: PositionOutcome;
 
   @ApiPropertyOptional({ enum: SUBMISSION_ORIGINS })
   @IsOptional()

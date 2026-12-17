@@ -247,6 +247,31 @@ describe("RequirementFacts position counts (T-2466, D-22466)", () => {
     expect(valueOf("Joined")).toBe("0");
   });
 
+  it("links each count to that bucket of the requirement's candidates (T-2493)", () => {
+    show(bare({ counts: { aligned: 7, selected: 2, rejected: 1, joined: 3 } }));
+    const hrefs = ["Aligned", "Selected", "Rejected", "Joined"].map((label) => {
+      const dd = screen.getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
+      return within(dd).getByRole("link").getAttribute("href");
+    });
+    expect(hrefs).toEqual([
+      "/requirements/r1?outcome=aligned",
+      "/requirements/r1?outcome=selected",
+      "/requirements/r1?outcome=rejected",
+      "/requirements/r1?outcome=joined",
+    ]);
+  });
+
+  it("keeps a zero count as plain text (T-2493)", () => {
+    show(bare({ counts: { aligned: 5, selected: 0, rejected: 0, joined: 0 } }));
+    for (const label of ["Selected", "Rejected", "Joined"]) {
+      const dd = screen.getByText(label, { selector: "dt" }).nextElementSibling as HTMLElement;
+      expect(within(dd).queryByRole("link")).toBeNull();
+      expect(dd.textContent).toBe("0");
+    }
+    const aligned = screen.getByText("Aligned", { selector: "dt" }).nextElementSibling as HTMLElement;
+    expect(within(aligned).getByRole("link").textContent).toBe("5");
+  });
+
   it("leaves the counts out when the API sent none", () => {
     show(bare());
     for (const label of ["Aligned", "Selected", "Rejected", "Joined"]) {

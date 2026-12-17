@@ -3,18 +3,21 @@
 import { Wallet } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { describeJobPayoutTerm } from "@/lib/vendor-payouts";
+import { describeJobPayoutTerm, describeReplacementDays } from "@/lib/vendor-payouts";
 import { useJobPayoutTerm } from "./queries";
 
 /**
  * "Your payout" on a job card (T-2412c): what this vendor is paid per joining on this job, from its own term
  * (`GET /vendor-portal/requirements/:id/payout-term`). Only the vendor's amount, percent or slab tiers are shown; the
- * client fee and margin never reach the portal. No term set: the vendor's default terms apply, said plainly. Main
+ * client fee and margin never reach the portal. No term set: the vendor's default terms apply, said plainly. The job's
+ * replacement days come with the term and show under it (T-2491). Main
  * login only (a recruiter seat is 403), so the card renders it only for the main login.
  */
 export function JobPayoutTerm({ requirementId, title }: { requirementId: string; title: string }) {
   const { data, isPending, error } = useJobPayoutTerm(requirementId);
   const lines = data ? describeJobPayoutTerm(data) : [];
+  // The job's replacement days (T-2491): sent with the vendor's own term, so they show only when one is set.
+  const replacement = describeReplacementDays(data?.replacementDays);
   return (
     <section className="mt-3 grid gap-1 rounded-lg border bg-muted/40 px-3 py-2 text-sm" aria-label={`Your payout for ${title}`}>
       <h4 className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
@@ -35,6 +38,7 @@ export function JobPayoutTerm({ requirementId, title }: { requirementId: string;
       ) : (
         <p className="text-xs text-muted-foreground">No payout set for this job. Your agreed payout terms with First Attempt apply.</p>
       )}
+      {!error && replacement && <p className="tabular text-xs text-muted-foreground">{replacement}</p>}
     </section>
   );
 }

@@ -24,6 +24,7 @@ import {
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const CLIENT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+const CLIENT_B = '4c3d2e1f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const CANDIDATE = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
 const REQUIREMENT = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
@@ -34,11 +35,14 @@ const as = (role: Role) => ({ agencyId: AGENCY, id: ME, role });
 
 const CREATED = new Date('2026-12-01T05:00:00Z');
 const LATEST = new Date('2026-12-02T06:00:00Z');
+const NOW = new Date('2026-12-10T08:00:00Z');
 const NEXT = new Date('2026-12-20T04:30:00Z');
 
 const trackerRow = (extra: Record<string, unknown> = {}) => ({
   id: SUBMISSION,
   stage: 'INTERVIEW',
+  status: null as string | null,
+  postInterviewStatus: null as string | null,
   createdAt: CREATED,
   clientFieldAnswers: [
     { fieldId: F_QUAL, label: 'Qualification', type: 'TEXT', value: 'B.Com' },
@@ -54,11 +58,20 @@ const trackerRow = (extra: Record<string, unknown> = {}) => ({
     dateOfBirth: new Date('2000-03-31T00:00:00Z'),
     vendor: null as { id: string; name: string } | null,
   },
-  requirement: { id: REQUIREMENT, code: 12, title: 'Telecaller' },
+  requirement: {
+    id: REQUIREMENT,
+    code: 12,
+    title: 'Telecaller',
+    client: { id: CLIENT, name: 'Deepa Textiles' },
+  },
   owner: { id: ME, name: 'Deepa' },
-  interviews: [{ scheduledAt: LATEST }],
+  interviews: [{ scheduledAt: LATEST, status: 'COMPLETED' }],
   ...extra,
 });
+
+type TrackerInput = Parameters<typeof toTrackerRow>[0];
+const asRow = (extra: Record<string, unknown> = {}) =>
+  trackerRow(extra) as TrackerInput;
 
 const fields = [
   {
@@ -215,6 +228,115 @@ describe('SubmissionsService client tracker (T-2465)', () => {
   describe('clientTracker', () => {
     const query = { clientId: CLIENT, page: 1, pageSize: 20 };
 
+    // Only Date is faked, so the mocked promises still settle; `now` decides Upcoming vs Past (T-2492).
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    describe('with no client (T-2492)', () => {
+      const all = { page: 2, pageSize: 5 };
+
+      it.each<[Role, unknown]>([
+        ['RECRUITER', { ownerId: ME }],
+        ['MANAGER', { requirement: { client: { managerId: ME } } }],
+        ['BOSS', { requirement: { client: { agencyId: AGENCY } } }],
+        ['TL', submissionScope(as('TL'))],
+      ])(
+        'reads every client’s live submissions in the %s scope, with no client term, paged with the total',
+        async (role, scope) => {
+          prisma.submission.count.mockResolvedValue(11);
+          const page = await service.clientTracker(as(role), all);
+          const where = { AND: [scope, LIVE_SUBMISSION] };
+          expect(scope).toEqual(submissionScope(as(role)));
+          expect(prisma.submission.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where,
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              skip: 5,
+              take: 5,
+            }),
+          );
+          expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+          expect(page).toMatchObject({ total: 11, page: 2, pageSize: 5 });
+          expect(page.items).toHaveLength(1);
+        },
+      );
+
+      it('answers rows of several clients, each naming its client, with no form fields read', async () => {
+        prisma.submission.findMany.mockResolvedValue([
+          trackerRow(),
+          trackerRow({
+            id: 'second',
+            requirement: {
+              id: 'req-b',
+              code: 13,
+              title: 'Field sales',
+              client: { id: CLIENT_B, name: 'Deepa Foods' },
+            },
+          }),
+        ]);
+        prisma.submission.count.mockResolvedValue(2);
+        const page = await service.clientTracker(as('MANAGER'), all);
+        expect(page.fields).toEqual([]);
+        expect(page.items.map((r) => r.requirement.client)).toEqual([
+          { id: CLIENT, name: 'Deepa Textiles' },
+          { id: CLIENT_B, name: 'Deepa Foods' },
+        ]);
+        expect(prisma.clientCustomField.findMany).not.toHaveBeenCalled();
+      });
+
+      it('still logs one list read for a page with rows, naming the filters as sent', async () => {
+        await service.clientTracker(as('RECRUITER'), all);
+        expect(prisma.sensitiveRead.create).toHaveBeenCalledTimes(1);
+        expect(prisma.sensitiveRead.create).toHaveBeenCalledWith({
+          data: {
+            kind: 'CLIENT_TRACKER',
+            actorId: ME,
+            rowCount: 1,
+            filters: { page: 2, pageSize: 5 },
+          },
+        });
+      });
+
+      it('keeps a requirement on its own, with the search', async () => {
+        await service.clientTracker(as('RECRUITER'), {
+          requirementId: REQUIREMENT,
+          q: 'deepa',
+          page: 1,
+          pageSize: 20,
+        });
+        expect(prisma.submission.count).toHaveBeenCalledWith({
+          where: {
+            AND: [
+              { ownerId: ME },
+              LIVE_SUBMISSION,
+              { requirementId: REQUIREMENT },
+              submissionSearch('deepa'),
+            ],
+          },
+        });
+        expect(prisma.clientCustomField.findMany).not.toHaveBeenCalled();
+      });
+
+      it('answers an empty page with no fields and no list read', async () => {
+        prisma.submission.findMany.mockResolvedValue([]);
+        prisma.submission.count.mockResolvedValue(0);
+        const page = await service.clientTracker(as('RECRUITER'), all);
+        expect(page).toEqual({
+          fields: [],
+          items: [],
+          total: 0,
+          page: 2,
+          pageSize: 5,
+        });
+        expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
+      });
+    });
+
     it.each<[Role, unknown]>([
       ['BOSS', { requirement: { client: { agencyId: AGENCY } } }],
       ['MANAGER', { requirement: { client: { managerId: ME } } }],
@@ -282,6 +404,8 @@ describe('SubmissionsService client tracker (T-2465)', () => {
           {
             id: SUBMISSION,
             stage: 'INTERVIEW',
+            status: null,
+            postInterviewStatus: null,
             createdAt: CREATED.toISOString(),
             candidate: {
               id: CANDIDATE,
@@ -293,10 +417,16 @@ describe('SubmissionsService client tracker (T-2465)', () => {
               experienceMonths: 0,
               dateOfBirth: '2000-03-31',
             },
-            requirement: { id: REQUIREMENT, code: 12, title: 'Telecaller' },
+            requirement: {
+              id: REQUIREMENT,
+              code: 12,
+              title: 'Telecaller',
+              client: { id: CLIENT, name: 'Deepa Textiles' },
+            },
             owner: { id: ME, name: 'Deepa' },
             vendor: null,
             interviewAt: LATEST.toISOString(),
+            interviewUpcoming: false,
             clientFieldAnswers: [
               {
                 fieldId: F_QUAL,
@@ -352,25 +482,50 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       expect(prisma.sensitiveRead.create).not.toHaveBeenCalled();
     });
 
-    it('prefers the first scheduled round still to come, read only for the page’s rows', async () => {
-      prisma.interview.findMany.mockResolvedValue([
-        { submissionId: SUBMISSION, scheduledAt: NEXT },
-      ]);
-      const page = await service.clientTracker(as('BOSS'), query);
-      expect(page.items[0].interviewAt).toBe(NEXT.toISOString());
-      expect(prisma.interview.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            submissionId: { in: [SUBMISSION] },
-            status: 'SCHEDULED',
-          }) as unknown,
-          orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
-          distinct: ['submissionId'],
-        }),
-      );
+    it('reads the latest round past or upcoming in the row select, leaving out cancelled ones, with no second read (T-2492)', async () => {
+      await service.clientTracker(as('BOSS'), query);
+      const { select } = prisma.submission.findMany.mock.calls[0][0] as {
+        select: Record<string, unknown>;
+      };
+      expect(select.interviews).toEqual({
+        where: { status: { not: 'CANCELLED' } },
+        select: { scheduledAt: true, status: true },
+        orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
+        take: 1,
+      });
+      expect(select).toMatchObject({
+        stage: true,
+        status: true,
+        postInterviewStatus: true,
+        requirement: {
+          select: { client: { select: { id: true, name: true } } },
+        },
+      });
+      expect(prisma.interview.findMany).not.toHaveBeenCalled();
     });
 
-    it('answers an empty page without an interview read or a list read', async () => {
+    it('keeps a past round as the latest interview, marked past (T-2492)', async () => {
+      const page = await service.clientTracker(as('BOSS'), query);
+      expect(page.items[0]).toMatchObject({
+        interviewAt: LATEST.toISOString(),
+        interviewUpcoming: false,
+      });
+    });
+
+    it('marks a scheduled round still to come as upcoming (T-2492)', async () => {
+      prisma.submission.findMany.mockResolvedValue([
+        trackerRow({
+          interviews: [{ scheduledAt: NEXT, status: 'SCHEDULED' }],
+        }),
+      ]);
+      const page = await service.clientTracker(as('BOSS'), query);
+      expect(page.items[0]).toMatchObject({
+        interviewAt: NEXT.toISOString(),
+        interviewUpcoming: true,
+      });
+    });
+
+    it('answers an empty page without a fields read or a list read', async () => {
       prisma.submission.findMany.mockResolvedValue([]);
       prisma.submission.count.mockResolvedValue(0);
       const page = await service.clientTracker(as('BOSS'), {
@@ -394,7 +549,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
   describe('toTrackerRow', () => {
     it('reads no interview, no birth date and malformed answers as empty', () => {
       const row = toTrackerRow(
-        trackerRow({
+        asRow({
           interviews: [],
           clientFieldAnswers: { not: 'a list' },
           candidate: {
@@ -402,13 +557,52 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             dateOfBirth: null,
             vendor: { id: 'v1', name: 'Deepa Staffing' },
           },
-        }) as Parameters<typeof toTrackerRow>[0],
-        undefined,
+        }),
+        NOW,
       );
       expect(row.interviewAt).toBeNull();
+      expect(row.interviewUpcoming).toBe(false);
       expect(row.candidate.dateOfBirth).toBeNull();
       expect(row.clientFieldAnswers).toEqual([]);
       expect(row.vendor).toEqual({ id: 'v1', name: 'Deepa Staffing' });
+    });
+
+    it('maps the stage, its status, the outcome and the job’s client (T-2492)', () => {
+      const row = toTrackerRow(
+        asRow({
+          stage: 'DROPPED',
+          status: 'NOT_INTERESTED',
+          postInterviewStatus: 'SELECTED',
+        }),
+        NOW,
+      );
+      expect(row).toMatchObject({
+        stage: 'DROPPED',
+        status: 'NOT_INTERESTED',
+        postInterviewStatus: 'SELECTED',
+        requirement: { client: { id: CLIENT, name: 'Deepa Textiles' } },
+      });
+    });
+
+    it.each<[string, Date, string, boolean]>([
+      ['a scheduled round still to come', NEXT, 'SCHEDULED', true],
+      ['a scheduled round at this very moment', NOW, 'SCHEDULED', true],
+      [
+        'a scheduled round a minute ago',
+        new Date(NOW.getTime() - 60_000),
+        'SCHEDULED',
+        false,
+      ],
+      ['a completed round in the past', LATEST, 'COMPLETED', false],
+      ['a no-show round in the past', LATEST, 'NO_SHOW', false],
+      ['a completed round dated ahead', NEXT, 'COMPLETED', false],
+    ])('reads %s (upcoming flag checked)', (_label, at, status, upcoming) => {
+      const row = toTrackerRow(
+        asRow({ interviews: [{ scheduledAt: at, status }] }),
+        NOW,
+      );
+      expect(row.interviewAt).toBe(at.toISOString());
+      expect(row.interviewUpcoming).toBe(upcoming);
     });
   });
 
