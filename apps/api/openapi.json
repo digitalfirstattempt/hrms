@@ -18285,7 +18285,7 @@
           },
           {
             "name": "clientId",
-            "required": true,
+            "required": false,
             "in": "query",
             "schema": {
               "format": "uuid",
@@ -18314,7 +18314,7 @@
             }
           },
           "400": {
-            "description": "No client, or an invalid filter."
+            "description": "An invalid filter."
           }
         },
         "tags": [
@@ -70206,26 +70206,6 @@
           "dateOfBirth"
         ]
       },
-      "ClientTrackerRequirement": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "title"
-        ]
-      },
       "ClientTrackerPerson": {
         "type": "object",
         "properties": {
@@ -70240,6 +70220,30 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "ClientTrackerRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientTrackerPerson"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "client"
         ]
       },
       "ClientTrackerRow": {
@@ -70261,6 +70265,34 @@
               "JOINED",
               "DROPPED"
             ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
+          "postInterviewStatus": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
           },
           "createdAt": {
             "type": "string",
@@ -70289,6 +70321,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewUpcoming": {
+            "type": "boolean"
+          },
           "clientFieldAnswers": {
             "type": "array",
             "items": {
@@ -70299,12 +70334,15 @@
         "required": [
           "id",
           "stage",
+          "status",
+          "postInterviewStatus",
           "createdAt",
           "candidate",
           "requirement",
           "owner",
           "vendor",
           "interviewAt",
+          "interviewUpcoming",
           "clientFieldAnswers"
         ]
       },

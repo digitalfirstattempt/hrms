@@ -89,10 +89,10 @@ export class SubmissionsController {
     return this.submissions.duplicateCheck(user, query);
   }
 
-  /** One client's aligned candidates with their client form answers (T-2465). Same scope as the list. */
+  /** Aligned candidates with their client form answers, of one client or of every client in scope (T-2465, T-2492). Same scope as the list. */
   @Get('client-tracker')
   @ApiOkResponse({ type: ClientTrackerPage })
-  @ApiBadRequestResponse({ description: 'No client, or an invalid filter.' })
+  @ApiBadRequestResponse({ description: 'An invalid filter.' })
   clientTracker(
     @CurrentUser() user: SessionUser,
     @Query() query: ClientTrackerQuery,
