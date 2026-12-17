@@ -7,7 +7,7 @@ import {
   loadText,
   paymentTermsText,
   positionCountsLabel,
-  positionCountsText,
+  positionOutcomeHref,
   statusChoices,
   statusNeedsRequest,
   suggestedAssignee,
@@ -91,20 +91,20 @@ describe("clientNameText (spec R4, T-2374)", () => {
 describe("position counts (T-2466, D-22466)", () => {
   const counts = { aligned: 7, selected: 2, rejected: 1, joined: 1 };
 
-  it("shows aligned / selected / rejected / joined in that order", () => {
-    expect(positionCountsText(counts)).toBe("7 / 2 / 1 / 1");
-  });
-
-  it("shows zeros as numbers", () => {
-    expect(positionCountsText({ aligned: 0, selected: 0, rejected: 0, joined: 0 })).toBe("0 / 0 / 0 / 0");
-  });
-
-  it("is null when the API sent no counts", () => {
-    expect(positionCountsText(undefined)).toBeNull();
-  });
-
   it("says the counts in words", () => {
     expect(positionCountsLabel(counts)).toBe("7 aligned, 2 selected, 1 rejected, 1 joined");
+  });
+});
+
+describe("positionOutcomeHref (T-2493)", () => {
+  const ID = "00000000-0000-4000-8000-000000000020";
+
+  it.each(["aligned", "selected", "rejected", "joined"] as const)("opens the %s bucket on the requirement page", (outcome) => {
+    expect(positionOutcomeHref(ID, outcome)).toBe(`/requirements/${ID}?outcome=${outcome}`);
+  });
+
+  it("encodes an id that is not URL-safe", () => {
+    expect(positionOutcomeHref("a/b?c", "joined")).toBe("/requirements/a%2Fb%3Fc?outcome=joined");
   });
 });
 

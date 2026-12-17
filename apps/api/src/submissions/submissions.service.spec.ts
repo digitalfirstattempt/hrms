@@ -8,6 +8,8 @@ import {
   NOT_JOINING_CONFIRMER,
   needsApprovalMessage,
   notInterestedMessage,
+  POSITION_OUTCOMES,
+  type PositionOutcome,
   type Role,
   type Stage,
 } from '@fa/shared';
@@ -22,6 +24,10 @@ import {
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
+import {
+  positionOutcomeWhere,
+  positionScope,
+} from '../requirements/position-counts.js';
 import { MAIL_SEND_FAILED } from '../mail/mail.service.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -408,6 +414,104 @@ describe('SubmissionsService', () => {
       prisma.submission.findMany.mockResolvedValueOnce([row('SELECTED', [])]);
       const page = await service.list(as('BOSS'), { page: 1, pageSize: 20 });
       expect(page.items[0].stageSince).toBe(CREATED.toISOString());
+    });
+
+    describe('position-count bucket (T-2493, D-22493)', () => {
+      const MANAGER = { ...as('MANAGER'), id: OTHER };
+      const bucketWhere = (
+        caller: ReturnType<typeof as>,
+        outcome: PositionOutcome,
+      ) => ({
+        AND: [
+          submissionScope(caller),
+          LIVE_SUBMISSION,
+          { requirementId: REQUIREMENT },
+          positionOutcomeWhere(outcome),
+        ],
+      });
+
+      it.each(
+        POSITION_OUTCOMES.flatMap((outcome) => [
+          ['RECRUITER', as('RECRUITER'), outcome] as const,
+          ['MANAGER', MANAGER, outcome] as const,
+        ]),
+      )(
+        'a %s reads the %s bucket of one requirement in rows and total',
+        async (_role, caller, outcome) => {
+          await service.list(caller, {
+            requirementId: REQUIREMENT,
+            outcome,
+            page: 1,
+            pageSize: 20,
+          });
+          const where = bucketWhere(caller, outcome);
+          expect(prisma.submission.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where }),
+          );
+          expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+        },
+      );
+
+      it.each([
+        ['RECRUITER', as('RECRUITER'), { ownerId: ME }],
+        ['MANAGER', MANAGER, { requirement: { client: { managerId: OTHER } } }],
+      ] as const)(
+        'a %s list uses the very scope terms of the requirement counts',
+        async (_role, caller, own) => {
+          await service.list(caller, {
+            requirementId: REQUIREMENT,
+            outcome: 'selected',
+            page: 1,
+            pageSize: 20,
+          });
+          const { where } = prisma.submission.count.mock.calls[0]![0] as {
+            where: { AND: unknown[] };
+          };
+          // The counts group by `positionScope(caller)` (requirements.service.spec.ts): the list holds both terms.
+          for (const term of positionScope(caller))
+            expect(where.AND).toContainEqual(term);
+          expect(where.AND).toContainEqual(own);
+        },
+      );
+
+      it('an empty bucket returns no items and total 0', async () => {
+        prisma.submission.findMany.mockResolvedValueOnce([]);
+        prisma.submission.count.mockResolvedValueOnce(0);
+        const page = await service.list(as('RECRUITER'), {
+          requirementId: REQUIREMENT,
+          outcome: 'joined',
+          page: 1,
+          pageSize: 20,
+        });
+        expect(page).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+      });
+
+      it('aligned adds no stage term: the whole live list of the requirement', async () => {
+        await service.list(as('RECRUITER'), {
+          requirementId: REQUIREMENT,
+          outcome: 'aligned',
+          page: 1,
+          pageSize: 20,
+        });
+        expect(prisma.submission.count).toHaveBeenCalledWith({
+          where: {
+            AND: [{ ownerId: ME }, ACTIVE, { requirementId: REQUIREMENT }, {}],
+          },
+        });
+      });
+
+      it('without an outcome no bucket term is added', async () => {
+        await service.list(as('RECRUITER'), {
+          requirementId: REQUIREMENT,
+          page: 1,
+          pageSize: 20,
+        });
+        expect(prisma.submission.count).toHaveBeenCalledWith({
+          where: {
+            AND: [{ ownerId: ME }, ACTIVE, { requirementId: REQUIREMENT }],
+          },
+        });
+      });
     });
 
     describe('vendor submissions (Partner applications, T-2359)', () => {

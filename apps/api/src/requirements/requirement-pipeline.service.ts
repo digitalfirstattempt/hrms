@@ -13,6 +13,7 @@ import type {
   RequirementPipelinePage,
 } from './dto/requirement-pipeline.response.js';
 import type { RequirementPipelineQuery } from './dto/requirement-pipeline.query.js';
+import { positionOutcomeWhere, positionScope } from './position-counts.js';
 import { NOT_FOUND } from './requirements.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
@@ -56,7 +57,8 @@ const PIPELINE_SELECT = {
  * open, out of scope = 404) and its submissions with `submissionScope`, so a Recruiter sees their
  * own candidates and a TL their team's, the same as the board. An archived submission or
  * candidate is left out; the requirement's own archive is not, so an archived requirement keeps
- * its history on screen.
+ * its history on screen. `outcome` keeps one position-count bucket by the counts' own rule and scope (T-2493), and
+ * then the stage chips count inside that bucket.
  */
 @Injectable()
 export class RequirementPipelineService {
@@ -67,13 +69,23 @@ export class RequirementPipelineService {
     id: string,
     query: RequirementPipelineQuery,
   ): Promise<RequirementPipelinePage> {
-    const base: Prisma.SubmissionWhereInput = {
-      AND: [
-        { requirementId: id },
-        submissionScope(caller),
-        { archivedAt: null, candidate: { archivedAt: null } },
-      ],
-    };
+    // A position-count bucket (T-2493, D-22493) reads exactly what the count counts: live submissions in scope, so an
+    // archived requirement's buckets are empty, like its counts. Without one the history stays on screen.
+    const base: Prisma.SubmissionWhereInput = query.outcome
+      ? {
+          AND: [
+            { requirementId: id },
+            ...positionScope(caller),
+            positionOutcomeWhere(query.outcome),
+          ],
+        }
+      : {
+          AND: [
+            { requirementId: id },
+            submissionScope(caller),
+            { archivedAt: null, candidate: { archivedAt: null } },
+          ],
+        };
     const where: Prisma.SubmissionWhereInput = query.stage
       ? { AND: [base, { stage: query.stage }] }
       : base;

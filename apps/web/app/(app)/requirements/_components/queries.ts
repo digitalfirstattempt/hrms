@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, type Stage } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, type PositionOutcome, type Stage } from "@fa/shared";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
@@ -56,11 +56,13 @@ export function useRequirement(id: string) {
  * One page of a requirement's candidates by stage (`GET /requirements/:id/pipeline`, T-794), all stages or one. The page also
  * carries the count of every stage. The key is listed in `STAGE_DEPENDENT_KEYS`, so a stage move on the board refreshes it.
  */
-export function useRequirementPipeline(id: string, stage: Stage | undefined, page: number) {
+export function useRequirementPipeline(id: string, stage: Stage | undefined, page: number, outcome?: PositionOutcome) {
   return useQuery({
-    queryKey: [REQUIREMENTS, "pipeline", id, stage ?? "all", page],
+    queryKey: [REQUIREMENTS, "pipeline", id, stage ?? "all", outcome ?? "any", page],
     queryFn: () =>
-      unwrap(api.GET("/requirements/{id}/pipeline", { params: { path: { id }, query: { stage, page, pageSize: DEFAULT_PAGE_SIZE } } })),
+      unwrap(
+        api.GET("/requirements/{id}/pipeline", { params: { path: { id }, query: { stage, outcome, page, pageSize: DEFAULT_PAGE_SIZE } } }),
+      ),
     placeholderData: keepPreviousData,
   });
 }

@@ -1,13 +1,20 @@
 import {
+  POSITION_OUTCOMES,
   POST_INTERVIEW_STATUSES,
   STAGES,
+  type PositionOutcome,
   type PostInterviewStatus,
   type Stage,
 } from '@fa/shared';
+import { submissionScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import {
   emptyPositionCounts,
   positionCountsByRequirement,
   positionOutcome,
+  positionOutcomeWhere,
+  positionScope,
   type StageGroup,
 } from './position-counts.js';
 
@@ -184,5 +191,143 @@ describe('positionCountsByRequirement (T-2466, D-22466)', () => {
     const one = emptyPositionCounts();
     one.aligned = 5;
     expect(emptyPositionCounts().aligned).toBe(0);
+  });
+});
+
+type Row = { stage: Stage; postInterviewStatus: PostInterviewStatus | null };
+
+/**
+ * A tiny reading of the `where` shapes `positionOutcomeWhere` builds (`AND`, `OR`, an equal value and `notIn`), so the
+ * parity table checks the filter Postgres runs against the rule the counts use. Any other key fails the spec.
+ */
+function matches(where: Prisma.SubmissionWhereInput, row: Row): boolean {
+  return Object.entries(where).every(([key, value]) => {
+    if (key === 'AND')
+      return (value as Prisma.SubmissionWhereInput[]).every((w) =>
+        matches(w, row),
+      );
+    if (key === 'OR')
+      return (value as Prisma.SubmissionWhereInput[]).some((w) =>
+        matches(w, row),
+      );
+    if (key !== 'stage' && key !== 'postInterviewStatus')
+      throw new Error(`unexpected key ${key}`);
+    const actual = row[key];
+    if (typeof value === 'string') return actual === value;
+    const { notIn, ...rest } = value as { notIn?: string[] };
+    if (Object.keys(rest).length > 0 || !notIn)
+      throw new Error(`unexpected filter on ${key}`);
+    return actual !== null && !notIn.includes(actual);
+  });
+}
+
+const ROWS: Row[] = STAGES.flatMap((stage) =>
+  ALL_OUTCOMES.map((postInterviewStatus) => ({ stage, postInterviewStatus })),
+);
+
+describe('positionOutcomeWhere (T-2493, D-22493)', () => {
+  it('aligned adds no filter', () => {
+    expect(positionOutcomeWhere('aligned')).toEqual({});
+  });
+
+  it('joined is stage Joined', () => {
+    expect(positionOutcomeWhere('joined')).toEqual({ stage: 'JOINED' });
+  });
+
+  it('rejected is stage Dropped, or a Rejected outcome at an undecided stage', () => {
+    expect(positionOutcomeWhere('rejected')).toEqual({
+      OR: [
+        { stage: 'DROPPED' },
+        {
+          AND: [
+            { stage: { notIn: ['JOINED', 'DROPPED', 'SELECTED'] } },
+            { postInterviewStatus: 'REJECTED' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('selected is stage Selected, or a Selected outcome at an undecided stage', () => {
+    expect(positionOutcomeWhere('selected')).toEqual({
+      OR: [
+        { stage: 'SELECTED' },
+        {
+          AND: [
+            { stage: { notIn: ['JOINED', 'DROPPED', 'SELECTED'] } },
+            { postInterviewStatus: 'SELECTED' },
+          ],
+        },
+      ],
+    });
+  });
+
+  it.each<PositionOutcome>([...POSITION_OUTCOMES])(
+    '%s picks exactly the rows the counts put in it, over every stage and outcome',
+    (outcome) => {
+      const where = positionOutcomeWhere(outcome);
+      for (const row of ROWS) {
+        const counted =
+          outcome === 'aligned' ||
+          positionOutcome(row.stage, row.postInterviewStatus) === outcome;
+        expect({ row, picked: matches(where, row) }).toEqual({
+          row,
+          picked: counted,
+        });
+      }
+    },
+  );
+
+  it('the filtered totals equal the folded counts for one mixed requirement', () => {
+    const groups = ROWS.map((r, i) =>
+      g('a', r.stage, (i % 3) + 1, r.postInterviewStatus),
+    );
+    const counts = positionCountsByRequirement(['a'], groups).get('a');
+    for (const outcome of POSITION_OUTCOMES) {
+      const where = positionOutcomeWhere(outcome);
+      const total = groups
+        .filter((gr) => matches(where, gr))
+        .reduce((n, gr) => n + gr._count._all, 0);
+      expect({ outcome, total }).toEqual({ outcome, total: counts?.[outcome] });
+    }
+  });
+
+  it('an empty bucket picks nothing: no joined row at an open stage', () => {
+    const where = positionOutcomeWhere('joined');
+    expect(
+      ROWS.filter((r) => r.stage !== 'JOINED').some((r) => matches(where, r)),
+    ).toBe(false);
+  });
+
+  it('a null post-interview outcome at an open stage is only aligned', () => {
+    const row: Row = { stage: 'SCREENING', postInterviewStatus: null };
+    expect(
+      POSITION_OUTCOMES.filter((o) => matches(positionOutcomeWhere(o), row)),
+    ).toEqual(['aligned']);
+  });
+});
+
+describe('positionScope (T-2493)', () => {
+  const agencyId = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e';
+  const me = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+
+  it.each(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const)(
+    'is the live rule plus the %s submission scope',
+    (role) => {
+      const caller = { id: me, role, agencyId };
+      expect(positionScope(caller)).toEqual([
+        LIVE_SUBMISSION,
+        submissionScope(caller),
+      ]);
+    },
+  );
+
+  it('a Recruiter reaches only their own, a Manager their clients', () => {
+    expect(positionScope({ id: me, role: 'RECRUITER', agencyId })[1]).toEqual({
+      ownerId: me,
+    });
+    expect(positionScope({ id: me, role: 'MANAGER', agencyId })[1]).toEqual({
+      requirement: { client: { managerId: me } },
+    });
   });
 });

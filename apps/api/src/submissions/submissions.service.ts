@@ -55,6 +55,7 @@ import {
   SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
+import { positionOutcomeWhere } from '../requirements/position-counts.js';
 import { indiaDay } from '../common/date-only.js';
 import { joinedLockStands, joinedWhere } from './joined-lock.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -544,6 +545,8 @@ export class SubmissionsService {
       filters.push({ requirement: { clientId: query.clientId } });
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
+    // A position count's bucket (T-2493, D-22493): the counts' own rule, so with `requirementId` the total is the count.
+    if (query.outcome) filters.push(positionOutcomeWhere(query.outcome));
     if (query.origin) filters.push(originFilter(query.origin));
     // The call status belongs to partner applications only (T-2474).
     if (query.origin === 'VENDOR' && query.callStatus) {

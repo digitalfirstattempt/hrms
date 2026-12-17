@@ -1,6 +1,17 @@
 "use client";
 
-import { ROLE_LABEL, STAGES, canAccess, canSeeRequirementBilling, canSeeRequirementFee, findNavItem, type Stage } from "@fa/shared";
+import {
+  POSITION_OUTCOME_LABEL,
+  POSITION_OUTCOMES,
+  ROLE_LABEL,
+  STAGES,
+  canAccess,
+  canSeeRequirementBilling,
+  canSeeRequirementFee,
+  findNavItem,
+  type PositionOutcome,
+  type Stage,
+} from "@fa/shared";
 import { ArrowLeft, Lock, Users } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -28,7 +39,8 @@ import { useStageName } from "@/lib/pipeline-config";
 /**
  * One requirement and its candidates by pipeline stage (T-794, F-023). Read-only: a stage move, an
  * interview or a joining is changed where it is today (the board, Interviews, Joinings). The stage
- * filter and page live in the URL. The API limits the candidates to the caller's scope.
+ * filter, the outcome bucket a position count opened (`?outcome`, T-2493, D-22493) and the page live in the URL. The
+ * API limits the candidates to the caller's scope.
  */
 export function RequirementPipelineView({ id }: { id: string }) {
   const me = useCurrentUser();
@@ -128,7 +140,8 @@ function Candidates({ req }: { req: Requirement }) {
   const seesBilling = canSeeRequirementBilling(me.role);
   const { searchParams, page, setParams } = useListParams();
   const stage = STAGES.find((s) => s === searchParams.get("stage"));
-  const { data, error, isPending, isFetching } = useRequirementPipeline(req.id, stage, page);
+  const outcome = POSITION_OUTCOMES.find((o) => o === searchParams.get("outcome"));
+  const { data, error, isPending, isFetching } = useRequirementPipeline(req.id, stage, page, outcome);
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const everyone = data?.stages.reduce((sum, s) => sum + s.total, 0) ?? 0;
@@ -152,6 +165,28 @@ function Candidates({ req }: { req: Requirement }) {
     );
   };
 
+  // The position counts as a filter (T-2493): the same numbers as the list and the detail, each a bucket of candidates.
+  const outcomeChip = (label: string, value: PositionOutcome | undefined, total: number | undefined) => {
+    const active = outcome === value;
+    return (
+      <button
+        key={value ?? "any"}
+        type="button"
+        aria-pressed={active}
+        disabled={total === 0 && !active}
+        onClick={() => setParams({ outcome: value ?? null, page: null })}
+        className={cn(
+          "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50",
+          active ? "border-primary bg-primary-soft text-primary" : "bg-card hover:bg-muted",
+        )}
+      >
+        {label}
+        {total !== undefined && <span className="tabular text-muted-foreground">{total}</span>}
+      </button>
+    );
+  };
+  const outcomeLabel = outcome && POSITION_OUTCOME_LABEL[outcome].toLowerCase();
+
   return (
     <section aria-labelledby="pipeline-heading" className="grid gap-3">
       <h2 id="pipeline-heading" className="text-lg font-semibold tracking-tight">
@@ -167,6 +202,12 @@ function Candidates({ req }: { req: Requirement }) {
         </div>
       ) : (
         <>
+          {req.counts && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by outcome">
+              {outcomeChip("Any outcome", undefined, undefined)}
+              {POSITION_OUTCOMES.map((o) => outcomeChip(POSITION_OUTCOME_LABEL[o], o, req.counts?.[o]))}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by stage">
             {chip("All", undefined, everyone)}
             {data.stages.map((s) => chip(stageLabel(s.stage), s.stage, s.total))}
@@ -174,11 +215,13 @@ function Candidates({ req }: { req: Requirement }) {
           {data.items.length === 0 ? (
             <EmptyState
               icon={Users}
-              title={stage ? `No candidates at ${stageLabel(stage)}` : "No candidates yet"}
+              title={stage ? `No candidates at ${stageLabel(stage)}` : outcomeLabel ? `No ${outcomeLabel} candidates` : "No candidates yet"}
               hint={
                 stage
                   ? "Choose another stage, or All."
-                  : "Put a candidate forward for this requirement from the Candidates pipeline board. You see the candidates in your scope."
+                  : outcomeLabel
+                    ? "Choose another outcome, or Any outcome."
+                    : "Put a candidate forward for this requirement from the Candidates pipeline board. You see the candidates in your scope."
               }
               compact
             />

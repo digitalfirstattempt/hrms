@@ -16,6 +16,7 @@ import {
   vendorScope,
 } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { positionScope } from './position-counts.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { inAgency } from '../common/agency.js';
@@ -2295,6 +2296,25 @@ describe('RequirementsService more rules (r2-01)', () => {
           id: { in: [] },
         });
       });
+
+      it.each<Role>(['RECRUITER', 'MANAGER'])(
+        'the %s counts group by positionScope, the scope of the lists they open (T-2493)',
+        async (role) => {
+          const { prisma, service } = build();
+          prisma.requirement.findMany.mockResolvedValue([baseRow]);
+          await service.list(caller(role), { page: 1, pageSize: 20 });
+          expect(prisma.submission.groupBy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: {
+                AND: [
+                  { requirementId: { in: [REQ] } },
+                  ...positionScope(caller(role)),
+                ],
+              },
+            }),
+          );
+        },
+      );
 
       it('an empty page runs no grouped count', async () => {
         const { prisma, service } = build();

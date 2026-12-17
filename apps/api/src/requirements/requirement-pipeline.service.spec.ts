@@ -1,6 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
-import { STAGES, type Role } from '@fa/shared';
+import {
+  POSITION_OUTCOMES,
+  STAGES,
+  type PositionOutcome,
+  type Role,
+} from '@fa/shared';
 import { requirementScope, submissionScope } from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { RequirementPipelineQuery } from './dto/requirement-pipeline.query.js';
@@ -8,6 +14,7 @@ import {
   MAX_PIPELINE_INTERVIEWS,
   RequirementPipelineService,
 } from './requirement-pipeline.service.js';
+import { positionOutcomeWhere } from './position-counts.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -257,6 +264,103 @@ describe('RequirementPipelineService (T-794)', () => {
     expect(page.items[0]?.interviews[0]?.scheduledAt).toBe(
       '2026-11-10T04:30:00.000Z',
     );
+  });
+
+  describe('outcome bucket (T-2493, D-22493)', () => {
+    const bucketWhere = (c: ReturnType<typeof caller>, o: PositionOutcome) => ({
+      AND: [
+        { requirementId: id(20) },
+        LIVE_SUBMISSION,
+        submissionScope(c),
+        positionOutcomeWhere(o),
+      ],
+    });
+
+    it.each<PositionOutcome>([...POSITION_OUTCOMES])(
+      '%s reads the live rule, the scope and the bucket in rows, total and stage chips',
+      async (outcome) => {
+        const { service, tx } = setup();
+        const asked = caller('RECRUITER');
+        await service.pipeline(asked, id(20), query({ outcome }));
+        const expected = bucketWhere(asked, outcome);
+        expect(tx.submission.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expected }),
+        );
+        expect(tx.submission.count).toHaveBeenCalledExactlyOnceWith({
+          where: expected,
+        });
+        expect(tx.submission.groupBy).toHaveBeenCalledExactlyOnceWith({
+          by: ['stage'],
+          where: expected,
+          _count: { _all: true },
+        });
+      },
+    );
+
+    it('the bucket where is the same where the requirement counts group by, for a Manager', async () => {
+      const { service, tx } = setup();
+      const asked = caller('MANAGER');
+      await service.pipeline(asked, id(20), query({ outcome: 'selected' }));
+      expect(tx.submission.count).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { requirementId: id(20) },
+            LIVE_SUBMISSION,
+            { requirement: { client: { managerId: id(1) } } },
+            positionOutcomeWhere('selected'),
+          ],
+        },
+      });
+    });
+
+    it('a stage inside a bucket narrows rows and total; the chips stay on the whole bucket', async () => {
+      const { service, tx } = setup();
+      const asked = caller();
+      await service.pipeline(
+        asked,
+        id(20),
+        query({ outcome: 'rejected', stage: 'DROPPED' }),
+      );
+      const expected = {
+        AND: [bucketWhere(asked, 'rejected'), { stage: 'DROPPED' }],
+      };
+      expect(tx.submission.count).toHaveBeenCalledWith({ where: expected });
+      expect(tx.submission.groupBy).toHaveBeenCalledWith({
+        by: ['stage'],
+        where: bucketWhere(asked, 'rejected'),
+        _count: { _all: true },
+      });
+    });
+
+    it('an empty bucket gives no items, total 0 and zero chips', async () => {
+      const { service } = setup();
+      const page = await service.pipeline(
+        caller('RECRUITER'),
+        id(20),
+        query({ outcome: 'joined' }),
+      );
+      expect(page.items).toEqual([]);
+      expect(page.total).toBe(0);
+      expect(page.stages.every((s) => s.total === 0)).toBe(true);
+    });
+
+    it('a bucket on a requirement out of scope is still a 404 before any read', async () => {
+      const { service, tx } = setup();
+      tx.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.pipeline(caller('TL'), id(20), query({ outcome: 'aligned' })),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(tx.submission.findMany).not.toHaveBeenCalled();
+    });
+
+    it('without a bucket the archived requirement keeps its history: no live rule', async () => {
+      const { service, tx } = setup();
+      const asked = caller('BOSS');
+      await service.pipeline(asked, id(20), query());
+      expect(tx.submission.count).toHaveBeenCalledWith({
+        where: baseWhere(asked),
+      });
+    });
   });
 
   describe('billing', () => {

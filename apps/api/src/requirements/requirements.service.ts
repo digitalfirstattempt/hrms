@@ -35,11 +35,9 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   clientScope,
   requirementScope,
-  submissionScope,
   userEditScope,
   vendorScope,
 } from '../common/data-scope.js';
-import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -49,7 +47,10 @@ import { clearPayoutTermIn } from './requirement-payout-terms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { newApplyToken } from '../job-applications/apply-token.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
-import { positionCountsByRequirement } from './position-counts.js';
+import {
+  positionCountsByRequirement,
+  positionScope,
+} from './position-counts.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import type {
@@ -512,8 +513,8 @@ export class RequirementsService {
       where: {
         AND: [
           { requirementId: { in: ids } },
-          LIVE_SUBMISSION,
-          submissionScope(caller),
+          // The same scope term as every list opened from a count (T-2493).
+          ...positionScope(caller),
         ],
       },
       _count: { _all: true },
