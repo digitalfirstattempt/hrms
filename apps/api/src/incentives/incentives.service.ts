@@ -9,6 +9,8 @@ import {
 import {
   canApproveIncentives,
   canSeeRequirementFee,
+  isRecruiter,
+  isTeamLead,
   type IncentiveStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -157,12 +159,17 @@ export class IncentivesService {
    * The caller's own incentives (recipient = the caller, whatever their scope) in five buckets (and a signed adjusted figure, T-2304) tied to the client's
    * receipts (T-2155, Excel FLOW-049, D-22155c, `addIncentive`). Every row is read in id batches so the sums never depend
    * on a page. Nobody else's money is read: a Manager or the Owner gets their own (usually none). Expected also holds
-   * what receipts-basis rules will pay on the caller's invoiced joinings not raised yet (T-2222, D-22222).
+   * what receipts-basis rules will pay on the caller's invoiced joinings not raised yet (T-2222, D-22222). A Team Lead's
+   * or Recruiter's read first raises their own matured incentives (`raiseOnRead`, T-2497, D-22497), so the figures never
+   * wait for an approver to open Incentives.
    */
   async earnings(
-    caller: Pick<Caller, 'id' | 'agencyId'>,
+    caller: Pick<Caller, 'id' | 'agencyId' | 'role'>,
     now: Date = new Date(),
   ): Promise<EarningsSummaryResponse> {
+    if (isTeamLead(caller.role) || isRecruiter(caller.role)) {
+      await this.raiseOnRead(caller, now);
+    }
     const today = indiaDay(now);
     const buckets = emptyBuckets();
     let cursor: string | undefined;
@@ -233,22 +240,20 @@ export class IncentivesService {
 
   /**
    * Incentives in the caller's scope, latest due day first, with what is pending, approved and paid
-   * over every match. An approver's read first raises whatever has matured since (idempotent).
+   * over every match. The read first raises whatever has matured since (idempotent, `raiseOnRead`): an approver's for
+   * the whole agency, a Team Lead's or Recruiter's for their own rows (T-2497, D-22497), Accounts' nothing.
    */
   async list(
     caller: Caller,
     query: ListIncentivesQuery,
     now: Date = new Date(),
   ): Promise<IncentivePage> {
-    if (canApproveIncentives(caller.role)) {
-      // A failed sweep must not turn the read into a 500: the next read or refresh raises what it missed.
-      try {
-        await this.raiser.raise(caller.agencyId, now);
-      } catch (error) {
-        this.logger.error(
-          `Incentive raise failed: ${error instanceof Error ? error.name : 'unknown'}`,
-        );
-      }
+    if (
+      canApproveIncentives(caller.role) ||
+      isTeamLead(caller.role) ||
+      isRecruiter(caller.role)
+    ) {
+      await this.raiseOnRead(caller, now);
     }
     const filters: Prisma.IncentiveWhereInput[] = [incentiveScope(caller)];
     if (query.month) filters.push({ month: toDbDate(`${query.month}-01`) });
@@ -296,6 +301,30 @@ export class IncentivesService {
       pageSize: query.pageSize,
       totals: totalsOf(groups),
     };
+  }
+
+  /**
+   * The sweep a read runs first (T-783, D-119; T-2497, D-22497): an approver's raises for the whole agency, anyone
+   * else's only the rows they receive. A failed sweep must not turn the read into a 500: it is logged (the error name
+   * only) and the next read or refresh raises what it missed.
+   */
+  private async raiseOnRead(
+    caller: Pick<Caller, 'id' | 'agencyId' | 'role'>,
+    now: Date,
+  ): Promise<void> {
+    try {
+      if (canApproveIncentives(caller.role)) {
+        await this.raiser.raise(caller.agencyId, now);
+      } else {
+        await this.raiser.raise(caller.agencyId, now, {
+          recipientId: caller.id,
+        });
+      }
+    } catch (error) {
+      this.logger.error(
+        `Incentive raise failed: ${error instanceof Error ? error.name : 'unknown'}`,
+      );
+    }
   }
 
   /** Raises what has matured now (the same sweep a list does) and says how much. Owner and Manager. */
