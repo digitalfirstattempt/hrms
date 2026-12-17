@@ -24778,6 +24778,8 @@ export interface components {
             /** @example 9876543210 */
             phone: string;
             currentLocation: string | null;
+            /** @example 2026-12-13 */
+            lineupDate: string | null;
             /** Format: date-time */
             interviewAt: string | null;
             job: components["schemas"]["VendorSubmissionJob"] | null;

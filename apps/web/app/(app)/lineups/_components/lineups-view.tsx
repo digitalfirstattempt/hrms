@@ -292,7 +292,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                 <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">
                   <span className="block">{cells.payout}</span>
                   {cells.due && <span className="block text-xs text-muted-foreground">{cells.due}</span>}
-                  <span className="block text-xs text-muted-foreground">Payment {cells.paymentDays}</span>
+                  <span className="block text-xs text-muted-foreground">Client terms {cells.paymentDays}</span>
                 </TableCell>
                 {columns.has("clientFee") && (
                   <TableCell className="hidden whitespace-nowrap tabular md:table-cell">

@@ -8,6 +8,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   name: "Deepa",
   phone: "9876543210",
   currentLocation: null,
+  lineupDate: null,
   interviewAt: null,
   job: null,
   stage: "SELECTED",
@@ -30,6 +31,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
 describe("vendorLineupCells (T-2471)", () => {
   it("shows dashes for missing values and the stage when there is no outcome", () => {
     expect(vendorLineupCells(row(), true)).toEqual({
+      date: "—",
       interview: "—",
       location: "—",
       job: "—",
@@ -91,8 +93,15 @@ describe("vendorLineupCells (T-2471)", () => {
     expect(vendorLineupCells(row({ paymentDays: 1 }), true).paymentDays).toBe("1 day");
   });
 
-  it("shows the interview date for the Date column (T-2484)", () => {
-    expect(vendorLineupCells(row({ interviewAt: "2026-11-20T05:00:00.000Z" }), true).interview).toBe("20 Nov, 10:30 am");
+  it("shows the interview time separate from the Date (T-2484, T-2496)", () => {
+    const cells = vendorLineupCells(row({ interviewAt: "2026-11-20T05:00:00.000Z" }), true);
+    expect(cells.interview).toBe("20 Nov, 10:30 am");
+    expect(cells.date).toBe("—");
+  });
+
+  it("shows the row's Date as a business day, for a seat too (T-2496, D-22496)", () => {
+    expect(vendorLineupCells(row({ lineupDate: "2026-12-13" }), true).date).toBe("13 Dec 2026");
+    expect(vendorLineupCells(row({ lineupDate: "2026-12-13" }), false).date).toBe("13 Dec 2026");
   });
 
   it("names a Dropped / Not interested row Not interested, over its Rejected outcome (T-2484)", () => {

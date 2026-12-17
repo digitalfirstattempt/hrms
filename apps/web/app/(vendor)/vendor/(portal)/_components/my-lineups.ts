@@ -9,7 +9,9 @@ const DASH = "—";
 /** The text of a vendor Lineups row (T-2471): a dash for every missing value, never a guessed one. */
 export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
   return {
-    // The Date column of the LINEUPS sheet: the latest interview round (T-2484).
+    // The Date column (T-2496, D-22496): the day of the latest outcome change, else of the move into the stage.
+    date: formatBusinessDate(row.lineupDate),
+    // The latest interview round, shown under the job, separate from the Date (T-2484).
     interview: row.interviewAt ? formatDateTime(row.interviewAt) : DASH,
     location: row.currentLocation?.trim() ? row.currentLocation : DASH,
     job: row.job ? `${row.job.clientName ?? "Confidential client"} · ${requirementCode(row.job.code)} ${row.job.title}` : DASH,

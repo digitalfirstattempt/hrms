@@ -12,7 +12,7 @@ import { VendorSubmissionJob } from './vendor-submission.response.js';
 
 /**
  * One of the vendor's own candidates after the interview (T-2471, D-22471, Book1 LINEUPS vendor view). Only what the
- * vendor may see: its candidate's details, the job when the vendor may see it (`job`, the T-2396 rule), the outcome
+ * vendor may see: its candidate's details, the job when the vendor may see it (`job`, the T-2396 rule), the row's Date, the outcome
  * or stage, the day joined (once Joined, D-22468), the EMP ID and last working day of its own candidate's joining and
  * the Replacement label (T-2496, D-22496), both remarks, and its own payout, due day and payment days. Never the client
  * fee, billing or staff. `payoutPaise`, `dueOn`, `dueInDays` and `paymentDays` are null for a recruiter seat.
@@ -34,6 +34,13 @@ export class VendorLineupRow {
 
   @ApiProperty({ type: String, nullable: true })
   currentLocation: string | null;
+
+  /**
+   * The row's Date (`YYYY-MM-DD`, India, T-2496, D-22496): the day of the latest outcome change, else of the latest
+   * move into the current stage; null with neither. Separate from the interview time.
+   */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-13' })
+  lineupDate: string | null;
 
   /** The latest interview round's time; null when there was none. */
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
@@ -83,7 +90,7 @@ export class VendorLineupRow {
   @ApiProperty({ type: Number, nullable: true })
   payoutPaise: number | null;
 
-  /** The live payout's stored due day (`YYYY-MM-DD`, T-2496); null before one is raised or for a seat. */
+  /** The live payout's stored due day (`YYYY-MM-DD`, T-2496) while it is DUE; null once paid, before one is raised or for a seat. */
   @ApiProperty({ type: String, nullable: true, example: '2027-01-30' })
   dueOn: string | null;
 

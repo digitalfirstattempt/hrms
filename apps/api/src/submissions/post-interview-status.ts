@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
-import type { PostInterviewStatus } from '@fa/shared';
+import type { PostInterviewStatus, Stage } from '@fa/shared';
+import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
@@ -80,4 +81,42 @@ export async function latestPostInterviewNotes(
 ): Promise<Map<string, string | null>> {
   const latest = await latestPostInterviewChanges(db, rows);
   return new Map([...latest].map(([id, change]) => [id, change.note]));
+}
+
+/**
+ * When each row last moved into its current stage (T-2496, D-22496): the latest stage change whose `toStage` is the
+ * row's stage and whose `fromStage` is another stage (or none), so a status change within the stage does not move it.
+ * The Lineups Date for a row with no outcome change, staff and vendor portal alike. One read over one page's rows,
+ * already read in the caller's scope, one change per submission.
+ */
+export async function latestStageMoves(
+  db: PrismaService,
+  rows: readonly { id: string; stage: Stage }[],
+): Promise<Map<string, Date>> {
+  if (rows.length === 0) return new Map();
+  const changes = await db.submissionStageChange.findMany({
+    where: {
+      OR: rows.map((row) => ({
+        submissionId: row.id,
+        toStage: row.stage,
+        OR: [{ fromStage: null }, { fromStage: { not: row.stage } }],
+      })),
+    },
+    distinct: ['submissionId'],
+    orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+    select: { submissionId: true, createdAt: true },
+  });
+  return new Map(changes.map((c) => [c.submissionId, c.createdAt]));
+}
+
+/**
+ * The Lineups Date of one row (D-22496 item 1): the India day of its latest outcome change, else of its latest move
+ * into the current stage, else null. Not `updatedAt`: a remark edit moves that.
+ */
+export function lineupDateOf(
+  outcomeAt: Date | undefined,
+  movedAt: Date | undefined,
+): string | null {
+  const at = outcomeAt ?? movedAt;
+  return at ? indiaDay(at) : null;
 }

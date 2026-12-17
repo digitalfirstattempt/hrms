@@ -24,8 +24,8 @@ import { vendorLineupCells } from "./my-lineups";
 import { usePortalLineups, useSetPortalReferenceRemark, type VendorLineupRow } from "./queries";
 
 /**
- * The vendor's Lineups (T-2471, D-22471): its own candidates after the interview, with the outcome, the day joined, both
- * remarks (its own editable) and, for the main login, its own payout and payment days. Search and page live in the URL.
+ * The vendor's Lineups (T-2471, D-22471): its own candidates after the interview, with the Date (D-22496), the outcome,
+ * the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search and page live in the URL.
  */
 export function MyLineups() {
   const vendor = useCurrentVendor();
@@ -72,7 +72,7 @@ export function MyLineups() {
                   return (
                     <TableRow key={row.id}>
                       <TableCell className="hidden tabular text-muted-foreground sm:table-cell">{srNo(data.page, data.pageSize, index)}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.interview}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.date}</TableCell>
                       <TableCell className="whitespace-normal">
                         <span className="block font-medium">{row.name}</span>
                         <span className="block text-xs text-muted-foreground">
@@ -92,9 +92,14 @@ export function MyLineups() {
                             {cells.due && ` · ${cells.due}`}
                           </span>
                         )}
-                        <span className="mt-1 block text-xs text-muted-foreground md:hidden">Interview {cells.interview}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground md:hidden">
+                          Date {cells.date} · Interview {cells.interview}
+                        </span>
                       </TableCell>
-                      <TableCell className="hidden whitespace-normal md:table-cell">{cells.job}</TableCell>
+                      <TableCell className="hidden whitespace-normal md:table-cell">
+                        {cells.job}
+                        <span className="block text-xs text-muted-foreground">Interview {cells.interview}</span>
+                      </TableCell>
                       <TableCell className="hidden whitespace-normal sm:table-cell">
                         <div className="flex flex-wrap items-center gap-1">
                           <span>{cells.outcome}</span>

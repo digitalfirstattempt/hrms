@@ -81,6 +81,11 @@ import {
   replacedJoiningIds,
 } from '../submissions/lineups.js';
 import type { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
+import {
+  latestPostInterviewChanges,
+  latestStageMoves,
+  lineupDateOf,
+} from '../submissions/post-interview-status.js';
 import type {
   VendorLineupPage,
   VendorLineupRow,
@@ -1023,10 +1028,12 @@ export class VendorPortalService {
   /**
    * The vendor's own Lineups (T-2471, D-22471): its candidates after the interview, most recently changed first. The
    * main login also gets its own payout per row (the latest payout not cancelled in `vendorPayoutPortalScope`, amount
-   * plus adjustment) with that payout's stored due day and days left (T-2496), and the payment days of its terms on
+   * plus adjustment) with that payout's stored due day and days left while it is DUE (T-2496; a paid one has none), and
+   * the payment days of its terms on
    * the joining day (the agreement version in force, else the standard terms); a recruiter seat gets null for all of
    * them and no payout is read for it (D-22375). Every login gets the EMP ID and last working day of its own
-   * candidates' joinings and the Replacement label, with no fee or money (T-2496, D-22496).
+   * candidates' joinings, the Replacement label and the row's Date (the staff Lineups rule, `lineupDateOf`), with no
+   * fee or money (T-2496, D-22496).
    */
   async lineups(
     vendor: VendorSession,
@@ -1074,6 +1081,7 @@ export class VendorPortalService {
                   joiningId: true,
                   amountPaise: true,
                   adjustmentPaise: true,
+                  status: true,
                   dueOn: true,
                 },
               }),
@@ -1084,14 +1092,20 @@ export class VendorPortalService {
           }),
         ])
       : [[], []];
-    // A label for every login, no money (D-22496); the joinings are this login's own (`vendorCandidateScope`).
-    const replaced = await replacedJoiningIds(this.prisma, joiningIds);
+    // The Replacement label and the Date for every login, no money (D-22496); the rows and joinings are this
+    // login's own (`vendorCandidateScope`), so the reads are bounded by them.
+    const [replaced, outcomes, moves] = await Promise.all([
+      replacedJoiningIds(this.prisma, joiningIds),
+      latestPostInterviewChanges(this.prisma, rows),
+      latestStageMoves(this.prisma, rows),
+    ]);
     const payoutBy = new Map(
       payouts.map((p) => [
         p.joiningId,
         {
           amountPaise: p.amountPaise + p.adjustmentPaise,
-          dueOn: fromDbDate(p.dueOn),
+          // A paid payout is settled: no due day, so it never reads as overdue (T-2496).
+          dueOn: p.status === 'DUE' ? fromDbDate(p.dueOn) : null,
         },
       ]),
     );
@@ -1108,6 +1122,7 @@ export class VendorPortalService {
         name: row.candidate.name,
         phone: row.candidate.phone,
         currentLocation: row.candidate.currentLocation,
+        lineupDate: lineupDateOf(outcomes.get(row.id)?.at, moves.get(row.id)),
         interviewAt: at ? at.toISOString() : null,
         job: visible.has(row.requirement.id)
           ? {

@@ -163,6 +163,9 @@ describe('VendorPortalService', () => {
   const commercialAgreement = { findMany: vi.fn() };
   // The Replacement label of a Lineups row (T-2496): no case unless a test gives one.
   const replacementCase = { findMany: vi.fn() };
+  // The Date of a Lineups row (T-2496): the latest outcome change, else the latest move into the stage.
+  const submissionPostInterviewChange = { findMany: vi.fn() };
+  const submissionStageChange = { findMany: vi.fn() };
   // No agency has renamed a stage here, so every stage prints its default name (T-836a).
   const pipelineStageRule = { findMany: vi.fn().mockResolvedValue([]) };
   const prisma = {
@@ -170,6 +173,8 @@ describe('VendorPortalService', () => {
     submission: lineupSubmission,
     vendorCommercialAgreement: commercialAgreement,
     replacementCase,
+    submissionPostInterviewChange,
+    submissionStageChange,
     vendorPayout,
     requirement,
     user,
@@ -2722,11 +2727,23 @@ describe('VendorPortalService', () => {
           joiningId: 'join-1',
           amountPaise: 900_000,
           adjustmentPaise: 100_000,
+          status: 'DUE',
           dueOn: new Date('2026-12-31T00:00:00Z'),
         },
       ]);
       replacementCase.findMany.mockReset();
       replacementCase.findMany.mockResolvedValue([]);
+      // 20:00 UTC on 12 Dec is 13 Dec in India.
+      submissionPostInterviewChange.findMany.mockReset();
+      submissionPostInterviewChange.findMany.mockResolvedValue([
+        {
+          submissionId: SUB,
+          note: null,
+          createdAt: new Date('2026-12-12T20:00:00Z'),
+        },
+      ]);
+      submissionStageChange.findMany.mockReset();
+      submissionStageChange.findMany.mockResolvedValue([]);
     });
 
     it('lists only this vendor’s candidates’ live lineup rows, the same where for the count', async () => {
@@ -2807,6 +2824,8 @@ describe('VendorPortalService', () => {
         name: 'Deepa',
         phone: '9876543210',
         currentLocation: 'Pune',
+        // The day of its latest outcome change, separate from the interview time (T-2496).
+        lineupDate: '2026-12-13',
         interviewAt: '2026-11-20T05:00:00.000Z',
         // A confidential client's name never leaves the API.
         job: { title: 'Telecaller', code: 12, clientName: null },
@@ -2838,6 +2857,7 @@ describe('VendorPortalService', () => {
         joiningId: true,
         amountPaise: true,
         adjustmentPaise: true,
+        status: true,
         dueOn: true,
       });
     });
@@ -2912,6 +2932,7 @@ describe('VendorPortalService', () => {
             joiningId: 'join-1',
             amountPaise: 900_000,
             adjustmentPaise: 0,
+            status: 'DUE',
             dueOn: new Date('2026-12-14T00:00:00Z'),
           },
         ]);
@@ -2919,6 +2940,29 @@ describe('VendorPortalService', () => {
         expect(page.items[0]).toMatchObject({
           dueOn: '2026-12-14',
           dueInDays: -2,
+        });
+      });
+
+      it('gives a paid payout no due day, so it never reads as overdue, but keeps the amount', async () => {
+        vendorPayout.findMany.mockResolvedValue([
+          {
+            joiningId: 'join-1',
+            amountPaise: 900_000,
+            adjustmentPaise: 50_000,
+            status: 'PAID',
+            dueOn: new Date('2026-12-01T00:00:00Z'),
+          },
+        ]);
+        const page = await service.lineups(
+          vendor,
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        expect(page.items[0]).toMatchObject({
+          payoutPaise: 950_000,
+          dueOn: null,
+          dueInDays: null,
+          paymentDays: 60,
         });
       });
 
@@ -2980,6 +3024,86 @@ describe('VendorPortalService', () => {
         );
         expect(replacementCase.findMany).not.toHaveBeenCalled();
         expect(page.items[0].replacement).toBe(false);
+      });
+    });
+
+    describe('Date (T-2496, D-22496)', () => {
+      it('dates a row by its latest outcome change over the page’s own rows', async () => {
+        submissionStageChange.findMany.mockResolvedValue([
+          { submissionId: SUB, createdAt: new Date('2026-12-09T05:00:00Z') },
+        ]);
+        const page = await service.lineups(
+          vendor,
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        expect(submissionPostInterviewChange.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({ where: { submissionId: { in: [SUB] } } }),
+        );
+        expect(submissionStageChange.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              OR: [
+                {
+                  submissionId: SUB,
+                  toStage: 'JOINED',
+                  OR: [{ fromStage: null }, { fromStage: { not: 'JOINED' } }],
+                },
+              ],
+            },
+          }),
+        );
+        // The outcome change wins over the earlier stage move.
+        expect(page.items[0].lineupDate).toBe('2026-12-13');
+      });
+
+      it('falls back to the latest move into the current stage with no outcome', async () => {
+        lineupSubmission.findMany.mockResolvedValue([
+          lineup({
+            stage: 'SELECTED',
+            postInterviewStatus: null,
+            joining: null,
+          }),
+        ]);
+        submissionStageChange.findMany.mockResolvedValue([
+          { submissionId: SUB, createdAt: new Date('2026-12-09T05:00:00Z') },
+        ]);
+        const page = await service.lineups(
+          vendor,
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        // No outcome, so no outcome change is read.
+        expect(submissionPostInterviewChange.findMany).not.toHaveBeenCalled();
+        expect(page.items[0].lineupDate).toBe('2026-12-09');
+      });
+
+      it('has no Date with neither an outcome change nor a stage move', async () => {
+        submissionPostInterviewChange.findMany.mockResolvedValue([]);
+        const page = await service.lineups(
+          vendor,
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        expect(page.items[0].lineupDate).toBeNull();
+      });
+
+      it('gives a recruiter seat the Date of its own rows too', async () => {
+        const seat = { ...vendor, isMain: false, userId: 'seat-1' };
+        const page = await service.lineups(
+          seat,
+          { page: 1, pageSize: 20 },
+          NOW,
+        );
+        expect(page.items[0].lineupDate).toBe('2026-12-13');
+      });
+
+      it('reads no Date for an empty page', async () => {
+        lineupSubmission.findMany.mockResolvedValue([]);
+        lineupSubmission.count.mockResolvedValue(0);
+        await service.lineups(vendor, { page: 1, pageSize: 20 }, NOW);
+        expect(submissionPostInterviewChange.findMany).not.toHaveBeenCalled();
+        expect(submissionStageChange.findMany).not.toHaveBeenCalled();
       });
     });
 

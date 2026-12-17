@@ -64,7 +64,7 @@ export class LineupRef {
  * One row of Lineups (T-2471, Book1 LINEUPS): the candidate after the interview. The reference is the vendor the
  * candidate came from, else the owning recruiter. Dates are `YYYY-MM-DD`; money is paise. `payoutPaise` is the live
  * incentives of the joining the caller may read (a Recruiter their own), null before a joining; `dueOn` and
- * `dueInDays` are that payout's due day (T-2496). `replacement` is a label every role gets, with no money (D-22496).
+ * `dueInDays` are that payout's unpaid due day (T-2496). `replacement` is a label every role gets, with no money (D-22496).
  * `clientFeePaise`, `vendorPayoutPaise`, `billed` and `billable` are sent to the Owner and Managers only: the keys are
  * absent for every other role (D-22475 lines 6 and 11).
  */
@@ -139,11 +139,17 @@ export class LineupRow {
   @ApiProperty({ type: Number, nullable: true })
   payoutPaise: number | null;
 
-  /** The job's payment days, else the client's credit days. */
+  /**
+   * The job's payment days, else the client's credit days: when the client pays the agency, shown as the client's
+   * terms. Not what `dueOn` is counted from (D-22496).
+   */
   @ApiProperty({ type: Number, nullable: true })
   paymentTermsDays: number | null;
 
-  /** The earliest stored due day of the caller's live incentives on the joining (T-2496); null with no payout. */
+  /**
+   * The earliest stored due day of the caller's unpaid (pending or approved) incentives on the joining (T-2496),
+   * counted from the client's lock-in days when raised; null with no payout or once every live incentive is paid.
+   */
   @ApiProperty({ type: String, nullable: true, description: 'YYYY-MM-DD' })
   dueOn: string | null;
 

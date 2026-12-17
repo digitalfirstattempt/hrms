@@ -585,6 +585,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
         groupBy: vi.fn().mockResolvedValue([
           {
             joiningId: JOINING,
+            status: 'PENDING',
             _sum: { amountPaise: 150_000 },
             _min: { dueOn: new Date('2026-12-26T00:00:00Z') },
           },
@@ -636,7 +637,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     expect(joiningMoneyTotal).not.toHaveBeenCalled();
     expect(prisma.invoiceLine.findMany).not.toHaveBeenCalled();
     expect(prisma.incentive.groupBy).toHaveBeenCalledWith({
-      by: ['joiningId'],
+      by: ['joiningId', 'status'],
       where: {
         AND: [
           { joiningId: { in: [JOINING] } },
@@ -700,7 +701,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
       );
       // Their payout is read like everyone's, so a joining with no live incentive is null (T-2484).
       expect(prisma.incentive.groupBy).toHaveBeenCalledWith({
-        by: ['joiningId'],
+        by: ['joiningId', 'status'],
         where: {
           AND: [
             { joiningId: { in: [JOINING] } },
@@ -807,7 +808,12 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     let res = await service.lineups(as('RECRUITER'), query);
     expect(res.items[0].payoutPaise).toBeNull();
     prisma.incentive.groupBy.mockResolvedValue([
-      { joiningId: JOINING, _sum: { amountPaise: 0 }, _min: { dueOn: null } },
+      {
+        joiningId: JOINING,
+        status: 'PENDING',
+        _sum: { amountPaise: 0 },
+        _min: { dueOn: null },
+      },
     ]);
     res = await service.lineups(as('RECRUITER'), query);
     expect(res.items[0].payoutPaise).toBe(0);
@@ -888,6 +894,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
       prisma.incentive.groupBy.mockResolvedValue([
         {
           joiningId: JOINING,
+          status: 'APPROVED',
           _sum: { amountPaise: 150_000 },
           _min: { dueOn: new Date('2026-12-11T00:00:00Z') },
         },
@@ -897,12 +904,140 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
       prisma.incentive.groupBy.mockResolvedValue([
         {
           joiningId: JOINING,
+          status: 'APPROVED',
           _sum: { amountPaise: 150_000 },
           _min: { dueOn: new Date('2026-12-16T00:00:00Z') },
         },
       ]);
       res = await service.lineups(as('RECRUITER'), query, NOW);
       expect(res.items[0].dueInDays).toBe(0);
+    });
+
+    it('groups by joining and status so the due day can skip paid money', async () => {
+      await service.lineups(as('RECRUITER'), query, NOW);
+      expect(prisma.incentive.groupBy.mock.calls[0][0].by).toEqual([
+        'joiningId',
+        'status',
+      ]);
+    });
+
+    it('gives no due day once every live incentive is paid, keeping the payout (never "overdue")', async () => {
+      prisma.incentive.groupBy.mockResolvedValue([
+        {
+          joiningId: JOINING,
+          status: 'PAID',
+          _sum: { amountPaise: 150_000 },
+          _min: { dueOn: new Date('2026-12-01T00:00:00Z') },
+        },
+      ]);
+      const res = await service.lineups(as('RECRUITER'), query, NOW);
+      expect(res.items[0]).toMatchObject({
+        payoutPaise: 150_000,
+        dueOn: null,
+        dueInDays: null,
+      });
+    });
+
+    it('sums paid and unpaid parts but takes the due day of the unpaid part only', async () => {
+      prisma.incentive.groupBy.mockResolvedValue([
+        {
+          joiningId: JOINING,
+          status: 'PAID',
+          _sum: { amountPaise: 100_000 },
+          _min: { dueOn: new Date('2026-12-01T00:00:00Z') },
+        },
+        {
+          joiningId: JOINING,
+          status: 'PENDING',
+          _sum: { amountPaise: 50_000 },
+          _min: { dueOn: new Date('2026-12-21T00:00:00Z') },
+        },
+      ]);
+      const res = await service.lineups(as('RECRUITER'), query, NOW);
+      expect(res.items[0]).toMatchObject({
+        payoutPaise: 150_000,
+        dueOn: '2026-12-21',
+        dueInDays: 5,
+      });
+    });
+
+    it('takes the earliest due day across pending and approved parts, in either order', async () => {
+      const pending = {
+        joiningId: JOINING,
+        status: 'PENDING',
+        _sum: { amountPaise: 40_000 },
+        _min: { dueOn: new Date('2026-12-30T00:00:00Z') },
+      };
+      const approved = {
+        joiningId: JOINING,
+        status: 'APPROVED',
+        _sum: { amountPaise: 60_000 },
+        _min: { dueOn: new Date('2026-12-14T00:00:00Z') },
+      };
+      for (const groups of [
+        [pending, approved],
+        [approved, pending],
+      ]) {
+        prisma.incentive.groupBy.mockResolvedValue(groups);
+        const res = await service.lineups(as('RECRUITER'), query, NOW);
+        expect(res.items[0]).toMatchObject({
+          payoutPaise: 100_000,
+          dueOn: '2026-12-14',
+          dueInDays: -2,
+        });
+      }
+    });
+
+    it('keeps the unpaid due day when a paid part follows it', async () => {
+      prisma.incentive.groupBy.mockResolvedValue([
+        {
+          joiningId: JOINING,
+          status: 'APPROVED',
+          _sum: { amountPaise: 50_000 },
+          _min: { dueOn: new Date('2026-12-20T00:00:00Z') },
+        },
+        {
+          joiningId: JOINING,
+          status: 'PAID',
+          _sum: { amountPaise: 10_000 },
+          _min: { dueOn: new Date('2026-12-01T00:00:00Z') },
+        },
+      ]);
+      const res = await service.lineups(as('RECRUITER'), query, NOW);
+      expect(res.items[0]).toMatchObject({
+        payoutPaise: 60_000,
+        dueOn: '2026-12-20',
+      });
+    });
+
+    it('gives no due day for an unpaid part with no stored due day', async () => {
+      prisma.incentive.groupBy.mockResolvedValue([
+        {
+          joiningId: JOINING,
+          status: 'PENDING',
+          _sum: { amountPaise: null },
+          _min: { dueOn: null },
+        },
+      ]);
+      const res = await service.lineups(as('RECRUITER'), query, NOW);
+      expect(res.items[0]).toMatchObject({
+        payoutPaise: 0,
+        dueOn: null,
+        dueInDays: null,
+      });
+    });
+
+    it('skips a group with no joining', async () => {
+      prisma.incentive.groupBy.mockResolvedValue([
+        {
+          joiningId: null,
+          status: 'PENDING',
+          _sum: { amountPaise: 9_000 },
+          _min: { dueOn: new Date('2026-12-20T00:00:00Z') },
+        },
+      ]);
+      const res = await service.lineups(as('RECRUITER'), query, NOW);
+      expect(res.items[0]).toMatchObject({ payoutPaise: null, dueOn: null });
     });
 
     it('gives no due day when the joining has no live incentive in the caller’s scope', async () => {

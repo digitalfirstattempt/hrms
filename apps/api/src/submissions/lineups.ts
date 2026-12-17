@@ -91,9 +91,9 @@ export type LineupMoney = {
    * no live incentive (T-2484: no payout is not a payout of ₹0).
    */
   payoutPaise: number | null;
-  /** The job's payment days, else the client's credit days (D-22475 line 8: every reader of the job). */
+  /** The job's payment days, else the client's credit days (D-22475 line 8: every reader of the job); the client's terms, not the due day's basis (D-22496). */
   paymentTermsDays: number | null;
-  /** The earliest stored due day of those live incentives (`YYYY-MM-DD`, T-2496); null with no payout. */
+  /** The earliest stored due day of those incentives still unpaid (`YYYY-MM-DD`, T-2496); null with no payout or all paid. */
   dueOn: string | null;
   /** Days from today (India) to `dueOn`: 0 is today, negative is overdue; null with no `dueOn`. */
   dueInDays: number | null;
@@ -134,7 +134,7 @@ export function shapeLineupMoney(
     replacement: boolean;
     /** The joining is billable (`BILLABLE_JOINING`, T-2484); false with no joining. */
     billable: boolean;
-    /** The earliest stored `dueOn` of the caller's live incentives on the joining, or null (T-2496). */
+    /** The earliest stored `dueOn` of the caller's unpaid incentives on the joining, or null (T-2496). */
     dueOn: string | null;
     /** Today in India (`YYYY-MM-DD`), for `dueInDays`. */
     today: string;
