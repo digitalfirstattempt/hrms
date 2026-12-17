@@ -504,7 +504,7 @@ export class SubmissionsService {
     query: ListSubmissionsQuery,
   ): Promise<SubmissionPage> {
     const filters: Prisma.SubmissionWhereInput[] = [
-      // The vendor tab reads a Manager's own vendors' rows too (T-2359, D-22359).
+      // Partner tab: the Owner, row and job recruiters, the vendor's or client's Manager (T-2359, D-22486).
       query.origin === 'VENDOR'
         ? partnerSubmissionScope(caller)
         : submissionScope(caller),
@@ -592,8 +592,9 @@ export class SubmissionsService {
 
   /**
    * Logs a call on a partner application (T-2474, D-22474, D-22472 pattern). The row is looked up in the partner tab's
-   * scope (`partnerSubmissionScope` and vendor origin, 404 outside it, a staff submission included); then only its owner,
-   * a person on its requirement, the Owner or a Manager may log (403). The same status again changes nothing.
+   * scope (`partnerSubmissionScope` and vendor origin, 404 outside it, a staff submission included; a TL's team and a
+   * wider record scope do not reach it, T-2486, D-22486); then only its owner, a person on its requirement, the Owner or
+   * a Manager may log (403). The same status again changes nothing.
    */
   async setCallStatus(
     caller: Caller,

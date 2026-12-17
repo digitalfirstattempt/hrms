@@ -168,7 +168,7 @@ describe('data scope', () => {
         'TL',
         {
           OR: [
-            { owner: TEAM },
+            { ownerId: ME },
             {
               requirement: {
                 assignments: { some: { userId: ME } },
@@ -205,11 +205,15 @@ describe('data scope', () => {
         expect(JSON.stringify(submissionWriteScope(as(role)))).not.toContain(
           'assignments',
         );
-        expect(partnerSubmissionScope(as(role))).toEqual({
-          OR: [plain, expect.anything()],
-        });
       },
     );
+
+    it('no longer wraps submissionScope for a TL, so the team does not reach a partner row (T-2486, D-22486)', () => {
+      const partner = JSON.stringify(partnerSubmissionScope(as('TL')));
+      expect(submissionScope(as('TL'))).toEqual({ owner: TEAM });
+      expect(partner).not.toContain('"owner"');
+      expect(partner).not.toContain('reportsToId');
+    });
 
     it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
       'adds no assignment term for %s (T-2483)',
@@ -226,24 +230,63 @@ describe('data scope', () => {
       expect(submissionWriteScope(as('MANAGER'))).toEqual(clientOnly);
     });
 
+    const NARROW = {
+      OR: [
+        { ownerId: ME },
+        {
+          requirement: {
+            assignments: { some: { userId: ME } },
+            client: IN_AGENCY,
+          },
+        },
+      ],
+    };
+
+    it.each<[Role, 'AGENCY' | 'BRANCH' | 'TEAM' | 'OWN', string | null]>([
+      ['TL', 'AGENCY', null],
+      ['RECRUITER', 'AGENCY', null],
+      ['TL', 'BRANCH', 'Pune'],
+      ['RECRUITER', 'BRANCH', 'Pune'],
+      ['RECRUITER', 'BRANCH', null],
+      ['TL', 'TEAM', null],
+      ['RECRUITER', 'TEAM', null],
+      ['TL', 'OWN', null],
+      ['RECRUITER', 'OWN', null],
+    ])(
+      'ignores a %s record scope %s (branch %s): own row or put on the job only (T-2486, D-22486)',
+      (role, recordScope, branch) => {
+        const wide = { ...as(role), recordScope, branch };
+        const partner = partnerSubmissionScope(wide);
+        expect(partner).toEqual(NARROW);
+        const text = JSON.stringify(partner);
+        expect(text).not.toContain('"owner"');
+        expect(text).not.toContain('branch');
+        expect(text).not.toContain('reportsToId');
+        // The only agency term is the one bound to the assigned job; no agency-wide `requirement.client` alone.
+        expect(partner.OR).not.toContainEqual({
+          requirement: { client: IN_AGENCY },
+        });
+      },
+    );
+
     it.each<Role>(['TL', 'RECRUITER'])(
-      'follows a wider %s record scope like submissionScope, still with the agency-bound assignment term',
+      'leaves the wider %s record scope on submissionScope (T-2486 changes only the partner scope)',
       (role) => {
-        const wide = { ...as(role), recordScope: 'AGENCY' as const };
-        expect(partnerSubmissionScope(wide)).toEqual({
-          OR: [
-            { requirement: { client: IN_AGENCY } },
-            {
-              requirement: {
-                assignments: { some: { userId: ME } },
-                client: IN_AGENCY,
-              },
-            },
-          ],
-        });
-        expect(partnerSubmissionScope(wide)).toEqual({
-          OR: [submissionScope(wide), expect.anything()],
-        });
+        expect(
+          submissionScope({ ...as(role), recordScope: 'AGENCY' as const }),
+        ).toEqual({ requirement: { client: IN_AGENCY } });
+        expect(
+          JSON.stringify(
+            submissionScope({
+              ...as(role),
+              recordScope: 'BRANCH' as const,
+              branch: 'Pune',
+            }),
+          ),
+        ).toContain('Pune');
+        expect(
+          submissionScope({ ...as('TL'), recordScope: 'TEAM' as const }),
+        ).toEqual({ owner: TEAM });
       },
     );
   });
