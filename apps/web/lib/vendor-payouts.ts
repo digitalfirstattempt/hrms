@@ -28,6 +28,15 @@ export function describeReplacementEnd(endsOn: string | null): string | null {
 }
 
 /**
+ * A job's replacement days in words for the portal (T-2491): "Replacement period: 30 days after joining"; `null` when the
+ * job has none or the API did not send them (it sends them with the vendor's own term only).
+ */
+export function describeReplacementDays(days: number | null | undefined): string | null {
+  if (days == null) return null;
+  return `Replacement period: ${days === 1 ? "1 day" : `${days} days`} after joining`;
+}
+
+/**
  * The note under a due payout still held by its replacement period: "Eligible from 2 Feb 2027 (replacement period)";
  * `null` once the period is over or when it has none. `overFrom` is the API's `replacementOverFrom` (T-2439, D-22439):
  * the web never compares `replacementEndsOn` by hand, so the end day itself still shows the note.

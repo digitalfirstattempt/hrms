@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { DEFAULT_PAGE_SIZE } from "@fa/shared";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installDomPolyfills } from "@/lib/testing/dom";
+
+const mocks = vi.hoisted(() => ({
+  role: "MANAGER",
+  /** Every staff role reads the terms today (D-22475); this stands in for a role the API would not send them to. */
+  termsHidden: false,
+  params: {} as Record<string, string>,
+  setParams: vi.fn(),
+  query: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
+}));
+
+vi.mock("@fa/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@fa/shared")>();
+  return { ...actual, canSeeRequirementTerms: (role: Parameters<typeof actual.canSeeRequirementTerms>[0]) => !mocks.termsHidden && actual.canSeeRequirementTerms(role) };
+});
+vi.mock("@/lib/api/client", () => ({ api: { GET: vi.fn() } }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
+vi.mock("@/lib/list-params", () => ({
+  useListParams: () => ({ searchParams: { get: (key: string) => mocks.params[key] ?? null }, page: 1, setParams: mocks.setParams }),
+}));
+vi.mock("@/lib/pagination", () => ({ useClampPage: vi.fn() }));
+vi.mock("@/lib/quick-action", () => ({ useCreatePageFromUrl: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@/components/patterns/filters-popover", async (original) => ({
+  ...(await original<typeof import("@/components/patterns/filters-popover")>()),
+  FiltersPopover: () => null,
+}));
+vi.mock("./vacancy-inventory", () => ({ VacancyInventory: () => null }));
+vi.mock("./client-filter", () => ({ ClientFilter: () => null }));
+vi.mock("./assignee-filter", () => ({ AssigneeFilter: () => null }));
+vi.mock("./requirement-detail-sheet", () => ({ RequirementDetailSheet: () => null }));
+vi.mock("./queries", () => ({ useRequirements: () => mocks.query }));
+
+import { RequirementsView } from "./requirements-view";
+
+/** A list row as the API sends it to a terms role (T-2477): salary for all, payment and replacement days with the terms. */
+const requirement = (over: Record<string, unknown> = {}) => ({
+  id: "r1",
+  code: 12,
+  title: "Telecaller",
+  location: "Pune",
+  client: { id: "c1", code: 3, name: "Deepa Foods", creditDays: 45, feeCtcBasis: "MONTHLY_CTC" },
+  openings: 4,
+  joinedCount: 0,
+  counts: null,
+  assignments: [],
+  priority: "MEDIUM",
+  status: "OPEN",
+  approvalStatus: "APPROVED",
+  createdAt: "2026-12-01T05:00:00.000Z",
+  salaryMinPaise: 2_500_000,
+  salaryMaxPaise: 3_500_000,
+  salaryBasis: "MONTHLY_CTC",
+  feePaise: null,
+  feePercentBp: null,
+  feeCtcBasis: null,
+  paymentTermsDays: 30,
+  replacementDays: 60,
+  ...over,
+});
+
+function show(items: unknown[]) {
+  mocks.query = { data: { items, total: items.length, page: 1, pageSize: DEFAULT_PAGE_SIZE }, isPending: false, error: null, isFetching: false };
+  render(<RequirementsView />);
+}
+
+const header = (name: string) => screen.queryByRole("columnheader", { name });
+/** The cell of `row` (0-based body row) under the column `name`. */
+function cellUnder(name: string, row = 0): HTMLElement {
+  const headers = screen.getAllByRole("columnheader");
+  const index = headers.findIndex((h) => h.textContent === name);
+  expect(index).toBeGreaterThanOrEqual(0);
+  const body = screen.getAllByRole("row").slice(1)[row];
+  return within(body).getAllByRole("cell")[index];
+}
+
+describe("RequirementsView terms columns (T-2491)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "MANAGER";
+    mocks.termsHidden = false;
+    mocks.params = {};
+  });
+  afterEach(cleanup);
+
+  it("shows Salary, Payment days and Replacement days with the job's own values", () => {
+    show([requirement()]);
+    expect(cellUnder("Salary").textContent).toBe("₹25,000 to ₹35,000 (Monthly CTC)");
+    expect(cellUnder("Payment days").textContent).toBe("30 days");
+    expect(cellUnder("Replacement days").textContent).toBe("60 days");
+  });
+
+  it("falls back to the client's credit days when the job has no payment days, as the detail does", () => {
+    show([requirement({ paymentTermsDays: null })]);
+    expect(cellUnder("Payment days").textContent).toBe("45 days (client's)");
+  });
+
+  it("shows a dash when neither the job nor the client has payment days, and when the job has no replacement days", () => {
+    show([requirement({ paymentTermsDays: null, client: { id: "c1", code: 3, name: "Deepa Foods", creditDays: null }, replacementDays: null })]);
+    expect(cellUnder("Payment days").textContent).toBe("—");
+    expect(cellUnder("Replacement days").textContent).toBe("—");
+  });
+
+  it("shows zero replacement days and one payment day as values, not as none", () => {
+    show([requirement({ paymentTermsDays: 1, replacementDays: 0 })]);
+    expect(cellUnder("Payment days").textContent).toBe("1 day");
+    expect(cellUnder("Replacement days").textContent).toBe("0 days");
+  });
+
+  it("shows a dash for a job with no salary, and a one-ended range in words", () => {
+    show([requirement({ salaryMinPaise: null, salaryMaxPaise: null }), requirement({ id: "r2", salaryMaxPaise: null })]);
+    expect(cellUnder("Salary", 0).textContent).toBe("—");
+    expect(cellUnder("Salary", 1).textContent).toBe("From ₹25,000 (Monthly CTC)");
+  });
+
+  it("shows the terms to a Recruiter, who has no Fee column", () => {
+    mocks.role = "RECRUITER";
+    show([requirement()]);
+    expect(header("Fee")).toBeNull();
+    expect(cellUnder("Salary").textContent).toBe("₹25,000 to ₹35,000 (Monthly CTC)");
+    expect(cellUnder("Payment days").textContent).toBe("30 days");
+    expect(cellUnder("Replacement days").textContent).toBe("60 days");
+  });
+
+  it("leaves out Payment days and Replacement days for a role the API sends no terms to, and keeps Salary", () => {
+    mocks.termsHidden = true;
+    show([requirement({ paymentTermsDays: undefined, replacementDays: undefined, client: { id: "c1", code: 3, name: "Deepa Foods" } })]);
+    expect(header("Payment days")).toBeNull();
+    expect(header("Replacement days")).toBeNull();
+    expect(cellUnder("Salary").textContent).toBe("₹25,000 to ₹35,000 (Monthly CTC)");
+    expect(within(screen.getAllByRole("row")[1]).getAllByRole("cell")).toHaveLength(screen.getAllByRole("columnheader").length);
+  });
+
+  it("puts the new columns after Age and around Fee, in the sheet's order", () => {
+    show([requirement()]);
+    const names = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(names.slice(names.indexOf("Age"))).toEqual(["Age", "Salary", "Fee", "Payment days", "Replacement days", "Status", "Approval"]);
+  });
+
+  it("hides the new columns below lg so the table fits a phone", () => {
+    show([requirement()]);
+    for (const name of ["Salary", "Payment days", "Replacement days"]) {
+      expect(header(name)?.className).toMatch(/\bhidden\b.*\blg:table-cell\b/);
+      expect(cellUnder(name).className).toMatch(/\bhidden\b.*\blg:table-cell\b/);
+    }
+  });
+});
