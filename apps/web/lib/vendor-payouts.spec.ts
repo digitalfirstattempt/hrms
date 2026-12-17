@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeJobPayoutTerm, describePayoutDays, describePayoutTerms, payoutDueText, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
+import { describeJobPayoutTerm, describePayoutDays, describePayoutTerms, payoutDueText, describeReplacementDays, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
 
 describe("describePayoutDays", () => {
   it("says when a payout falls due", () => {
@@ -27,6 +27,19 @@ describe("describeReplacementEnd", () => {
   it("words the day the replacement period ends, and is null with none", () => {
     expect(describeReplacementEnd("2027-03-03")).toBe("Replacement period ends 3 Mar 2027");
     expect(describeReplacementEnd(null)).toBeNull();
+  });
+});
+
+describe("describeReplacementDays (T-2491)", () => {
+  it("words the job's replacement days, singular for one day", () => {
+    expect(describeReplacementDays(30)).toBe("Replacement period: 30 days after joining");
+    expect(describeReplacementDays(1)).toBe("Replacement period: 1 day after joining");
+    expect(describeReplacementDays(0)).toBe("Replacement period: 0 days after joining");
+  });
+
+  it("is null when the job has none or the API did not send them", () => {
+    expect(describeReplacementDays(null)).toBeNull();
+    expect(describeReplacementDays(undefined)).toBeNull();
   });
 });
 

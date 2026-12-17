@@ -11,6 +11,7 @@ import {
   ROLE_LABEL,
   canAccess,
   canSeeRequirementFee,
+  canSeeRequirementTerms,
   findNavItem,
 } from "@fa/shared";
 import { ClipboardList, Lock, Plus } from "lucide-react";
@@ -31,10 +32,11 @@ import { ageInDays, formatAge } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { useClampPage } from "@/lib/pagination";
+import { salaryRangeText } from "@/lib/salary";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
-import { canAssignRequirements, canWriteRequirements, positionCountsLabel, positionCountsText } from "./format";
+import { canAssignRequirements, canWriteRequirements, paymentTermsText, positionCountsLabel, positionCountsText } from "./format";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements } from "./queries";
 import { RequirementFeeLine } from "./requirement-facts";
@@ -42,6 +44,7 @@ import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { requirementEditHref, requirementNewHref } from "./requirement-wizard";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
+import { replacementDaysText } from "./requirement-replacement-days";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 import { VacancyInventory } from "./vacancy-inventory";
 
@@ -70,6 +73,8 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   const canWrite = canWriteRequirements(me.role);
   const canAssign = canAssignRequirements(me.role);
   const seesFee = canSeeRequirementFee(me.role);
+  // Payment days and replacement days (T-2491): the roles the API sends the terms to (T-2477, D-22475 line 8).
+  const seesTerms = canSeeRequirementTerms(me.role);
   // Recruiters can't read clients (`GET /clients` is 403 for them), so they get no client filter.
   const clientsItem = findNavItem("clients");
   const canFilterClient = clientsItem !== undefined && canAccess(me.role, clientsItem);
@@ -197,7 +202,10 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                   <TableHead className="text-overline uppercase">Assigned</TableHead>
                   <TableHead className="text-overline uppercase">Priority</TableHead>
                   <TableHead className="text-overline text-right uppercase">Age</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Salary</TableHead>
                   {seesFee && <TableHead className="text-overline text-right uppercase">Fee</TableHead>}
+                  {seesTerms && <TableHead className="hidden text-overline uppercase whitespace-nowrap lg:table-cell">Payment days</TableHead>}
+                  {seesTerms && <TableHead className="hidden text-overline uppercase whitespace-nowrap lg:table-cell">Replacement days</TableHead>}
                   <TableHead className="text-overline uppercase">Status</TableHead>
                   <TableHead className="text-overline uppercase">Approval</TableHead>
                 </TableRow>
@@ -248,9 +256,20 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                       <RequirementPriorityBadge priority={req.priority} />
                     </TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{formatAge(ageInDays(req.createdAt))}</TableCell>
+                    <TableCell className="hidden whitespace-normal lg:table-cell">{salaryRangeText(req) ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     {seesFee && (
                       <TableCell className="text-right whitespace-nowrap">
                         <RequirementFeeLine requirement={req} />
+                      </TableCell>
+                    )}
+                    {seesTerms && (
+                      <TableCell className="hidden tabular whitespace-nowrap lg:table-cell">
+                        {paymentTermsText(req) ?? <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                    )}
+                    {seesTerms && (
+                      <TableCell className="hidden tabular whitespace-nowrap lg:table-cell">
+                        {req.replacementDays != null ? replacementDaysText(req.replacementDays) : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                     )}
                     <TableCell>
