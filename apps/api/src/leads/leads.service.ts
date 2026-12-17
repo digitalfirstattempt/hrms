@@ -15,12 +15,15 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { CandidatesService } from '../candidates/candidates.service.js';
+import {
+  CANDIDATE_DUPLICATE,
+  CandidatesService,
+} from '../candidates/candidates.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { inAgency } from '../common/agency.js';
 import { normalizePhone, PHONE_MESSAGE } from '@fa/shared';
-import { leadScope } from '../common/data-scope.js';
+import { candidateWriteScope, leadScope } from '../common/data-scope.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -155,8 +158,10 @@ export function candidateFromLead(lead: {
 /**
  * Leads, the sourcing inbox (T-306, D-031). Every read and write is limited to `leadScope`;
  * writes also to leads that are not archived. Anything else is 404. A lead's phone is unique
- * across all leads (409). Converting creates the candidate through `CandidatesService.create`
- * (phone and email duplicate check, D-025) and links it to the lead in the same transaction.
+ * across all leads (409). Converting links the lead to the person already on file when the
+ * caller may work on them (`CandidatesService.linkableDuplicate` under `candidateWriteScope`,
+ * T-2488, D-22488), else creates the candidate through `CandidatesService.create`, in the same
+ * transaction; any other phone or email match is 409. Assign keeps create-or-409 (D-22488).
  */
 @Injectable()
 export class LeadsService {
@@ -284,20 +289,28 @@ export class LeadsService {
   }
 
   /**
-   * Turns an open lead into a candidate owned by the caller (`candidateFromLead`). The lead row
-   * is locked first, so two conversions can't both run; a phone or email that already belongs
-   * to a candidate is 409 with the candidates module's sentence, and nothing is written.
+   * Turns an open lead into a candidate (`candidateFromLead`). The lead row is locked first, so
+   * two conversions can't both run. T-2488 (D-22488, one candidate record whatever the source):
+   * when the lead's phone or email is already a candidate the caller may work on
+   * (`linkableDuplicate` under `candidateWriteScope`), the lead joins that candidate and the
+   * candidate is left as it is (owner, source, fields); the lead's `convertedAt` and
+   * `convertedById` stamp is the record of who linked it. No match creates a candidate owned by
+   * the caller. A match the caller may only read, outside the scope, archived, split over two
+   * candidates or already the candidate of another lead is 409 `CANDIDATE_DUPLICATE`, and
+   * nothing is written. Only a created candidate announces `candidate.created`.
    */
   async convert(caller: Caller, id: string): Promise<LeadResponse> {
     await this.findInScope(caller, id);
-    const { lead, candidateId } = await this.prisma.$transaction(async (tx) => {
+    const { lead, converted } = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockActiveLead(tx, id);
       if (locked.candidateId) throw new ConflictException(ALREADY_CONVERTED);
-      const candidateId = await this.convertLocked(caller, tx, id);
-      return { lead: await this.readLead(tx, id), candidateId };
+      const converted = await this.convertLocked(caller, tx, id, true);
+      return { lead: await this.readLead(tx, id), converted };
     });
     // After the commit (T-989): a failed queue never undoes the conversion.
-    await this.announceCandidate(candidateId, caller.agencyId);
+    if (converted.created) {
+      await this.announceCandidate(converted.candidateId, caller.agencyId);
+    }
     return lead;
   }
 
@@ -308,7 +321,8 @@ export class LeadsService {
    * earlier is assigned through its existing candidate. The requirement must be open and in the
    * caller's scope (400), the candidate the caller's to put forward (400), and a second
    * submission for the same pair is 409. Any refusal rolls everything back, so a failed assign
-   * never leaves the lead converted.
+   * never leaves the lead converted. Unlike `convert`, assign never links an existing candidate
+   * (D-22488): a phone or email match is 409, as before T-2488.
    */
   async assign(
     caller: Caller,
@@ -321,7 +335,7 @@ export class LeadsService {
       let converted: string | null = null;
       let candidateId = locked.candidateId;
       if (!candidateId) {
-        candidateId = await this.convertLocked(caller, tx, id);
+        ({ candidateId } = await this.convertLocked(caller, tx, id, false));
         converted = candidateId;
       }
       const submission = await this.submissions.create(
@@ -512,12 +526,17 @@ export class LeadsService {
     return locked;
   }
 
-  /** Creates the candidate for a locked, open lead and links the two; returns the candidate's id. */
+  /**
+   * Links a locked, open lead to its candidate and returns the candidate's id, and whether this
+   * call created it. With `linkDuplicate` (convert, T-2488) a match the caller may work on is
+   * linked instead of created; without it (assign) any match is 409 from `CandidatesService.create`.
+   */
   private async convertLocked(
     caller: Caller,
     tx: Prisma.TransactionClient,
     id: string,
-  ): Promise<string> {
+    linkDuplicate: boolean,
+  ): Promise<{ candidateId: string; created: boolean }> {
     const lead = await tx.lead.findUniqueOrThrow({
       where: { id },
       select: {
@@ -531,20 +550,44 @@ export class LeadsService {
         source: true,
       },
     });
-    const candidate = await this.candidates.create(
-      caller,
-      candidateFromLead(lead),
-      tx,
-    );
-    await tx.lead.update({
-      where: { id },
-      data: {
-        candidateId: candidate.id,
-        convertedAt: new Date(),
-        convertedById: caller.id,
-      },
-    });
-    return candidate.id;
+    const existingId = linkDuplicate
+      ? await this.candidates.linkableDuplicate(
+          caller.agencyId,
+          lead.phone,
+          lead.email,
+          candidateWriteScope(caller),
+          tx,
+        )
+      : null;
+    // A candidate belongs to one lead at most (`leads.candidateId` is unique): a match another
+    // lead already became is refused before anything is written.
+    if (existingId) {
+      const other = await tx.lead.findFirst({
+        where: { candidateId: existingId },
+        select: { id: true },
+      });
+      if (other) throw new ConflictException(CANDIDATE_DUPLICATE);
+    }
+    const candidateId =
+      existingId ??
+      (await this.candidates.create(caller, candidateFromLead(lead), tx)).id;
+    try {
+      await tx.lead.update({
+        where: { id },
+        data: {
+          candidateId,
+          convertedAt: new Date(),
+          convertedById: caller.id,
+        },
+      });
+    } catch (error) {
+      // Another lead linked the same candidate in the meantime.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(CANDIDATE_DUPLICATE);
+      }
+      throw error;
+    }
+    return { candidateId, created: existingId === null };
   }
 
   private async readLead(

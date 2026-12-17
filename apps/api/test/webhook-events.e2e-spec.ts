@@ -407,10 +407,15 @@ describe('Webhook events (e2e)', () => {
 
     it('queues nothing when the conversion is refused', async () => {
       const lead = await addLead();
-      await send('post', cookies.tl, '/candidates', {
+      // An archived match is refused (T-2488); a live one the TL may edit would be linked.
+      const existing = await send('post', cookies.tl, '/candidates', {
         name: 'Deepa',
         phone: lead.phone,
       }).expect(201);
+      await prisma.candidate.update({
+        where: { id: existing.body.id as string },
+        data: { archivedAt: new Date() },
+      });
       await send('post', cookies.tl, `/leads/${lead.id}/convert`).expect(409);
       const row = await prisma.lead.findUniqueOrThrow({
         where: { id: lead.id },
