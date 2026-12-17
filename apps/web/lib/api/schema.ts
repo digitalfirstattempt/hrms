@@ -21980,6 +21980,12 @@ export interface components {
             sortOrder: number;
             /** Format: date-time */
             updatedAt: string;
+            /** Format: date */
+            effectiveFrom: string;
+            version: number;
+            /** Format: uuid */
+            seriesId: string;
+            inForce: boolean;
         };
         EarningComponentPage: {
             items: components["schemas"]["EarningComponentResponse"][];
@@ -21995,6 +22001,8 @@ export interface components {
             capPaise: number | null;
             active: boolean;
             sortOrder: number;
+            /** Format: date */
+            effectiveFrom: string | null;
         };
         EarningChangeActor: {
             /** Format: uuid */
@@ -22029,6 +22037,11 @@ export interface components {
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            effectiveFrom?: string;
         };
         UpdateEarningComponentDto: {
             name?: string;
@@ -22041,6 +22054,11 @@ export interface components {
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            effectiveFrom?: string;
         };
         EmployerContributionComponentResponse: {
             /** Format: uuid */

@@ -2,6 +2,7 @@ import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -38,6 +39,8 @@ type Caller = Pick<
   'id' | 'role' | 'name' | 'agencyId' | 'reportsToId'
 >;
 
+const SELF_APPROVAL =
+  'You cannot approve an invoice draft you submitted yourself.';
 const NOT_FOUND = 'This invoice draft was not found.';
 
 const WHO = { select: { id: true, name: true } } as const;
@@ -518,6 +521,9 @@ export class InvoiceDraftsService {
   ): Promise<InvoiceDraftResponse> {
     const found = await this.visible(caller, id);
     this.assertStatus(found.status, ['PENDING']);
+    if (to === 'APPROVED' && found.submittedById === caller.id) {
+      throw new ForbiddenException(SELF_APPROVAL);
+    }
     const row = await this.step(
       caller,
       id,
@@ -617,6 +623,7 @@ export class InvoiceDraftsService {
       where: { AND: [{ id }, invoiceDraftScope(caller)] },
       select: {
         status: true,
+        submittedById: true,
         clientId: true,
         joiningIds: true,
         submissionIds: true,

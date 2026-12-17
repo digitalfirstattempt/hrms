@@ -66,6 +66,7 @@ describe('VendorsService custom fields', () => {
     vendor,
     vendorVerificationEvent: { create: vi.fn() },
     $queryRaw: queryRaw,
+    $executeRaw: vi.fn(),
   };
   const prisma = {
     vendor,

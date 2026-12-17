@@ -7,7 +7,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import {
+  EARNING_COMPONENTS_MAX,
+  EARNING_VERSIONS_MAX,
+  type Role,
+} from '@fa/shared';
 import {
   BULK_WRITE_TRANSACTION,
   READ_TRANSACTION,
@@ -49,6 +53,25 @@ function withVersion<T extends { id: string }>(row: T) {
     appliesToDepartments: [],
     ...row,
   };
+}
+
+/** An earning component fixture as a version row in force from the start. */
+function withEarningVersion<T extends { id: string }>(row: T) {
+  return {
+    seriesId: row.id,
+    effectiveFrom: new Date('2000-01-01'),
+    active: true,
+    ...row,
+  };
+}
+
+function mockEarnings(
+  prisma: { earningComponent: { findMany: ReturnType<typeof vi.fn> } },
+  rows: ({ id: string } & Record<string, unknown>)[],
+) {
+  prisma.earningComponent.findMany.mockResolvedValue(
+    rows.map(withEarningVersion),
+  );
 }
 
 function mockComponents(
@@ -1409,18 +1432,80 @@ describe('PayrollService', () => {
         sortOrder: 0,
       };
 
-      it('reads only active, unarchived earning components in payslip order', async () => {
+      it('reads every unarchived version of the agency in payslip order, bounded', async () => {
         await service.run(as('BOSS'), '2026-10', NOW);
         expect(prisma.earningComponent.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: { agencyId: AGENCY, archivedAt: null, active: true },
+            where: { agencyId: AGENCY, archivedAt: null },
             orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+            take: EARNING_COMPONENTS_MAX * EARNING_VERSIONS_MAX,
           }),
         );
       });
 
+      describe('versions', () => {
+        const slipEarnings = () =>
+          prisma.payslipEarning.createMany.mock.calls.map((call) => call[0]);
+        const V1 = {
+          ...CONVEYANCE,
+          seriesId: 'e-conv',
+          effectiveFrom: new Date('2026-01-01'),
+        };
+        const V2 = {
+          ...CONVEYANCE,
+          id: 'e-conv-2',
+          seriesId: 'e-conv',
+          value: 250_000,
+          effectiveFrom: new Date('2026-10-01'),
+        };
+
+        it('a past month is priced with the version in force then, a later month with the new one', async () => {
+          mockEarnings(prisma, [V1, V2]);
+          prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2026-09', NOW);
+          expect(slipEarnings()[0]).toEqual({
+            data: [
+              expect.objectContaining({
+                componentId: 'e-conv',
+                value: 160_000,
+                amountPaise: 160_000,
+              }),
+            ],
+          });
+          prisma.payslipEarning.createMany.mockClear();
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(slipEarnings()[0]).toEqual({
+            data: [
+              expect.objectContaining({
+                componentId: 'e-conv-2',
+                value: 250_000,
+                amountPaise: 250_000,
+              }),
+            ],
+          });
+        });
+
+        it('a month before the first version pays no such earning', async () => {
+          mockEarnings(prisma, [V1, V2]);
+          prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2025-12', NOW);
+          expect(slipEarnings()).toEqual([]);
+        });
+
+        it('skips a series whose version in force is switched off, though an older one was active', async () => {
+          mockEarnings(prisma, [V1, { ...V2, active: false }]);
+          prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(slipEarnings()).toEqual([]);
+        });
+      });
+
       it('copies each earning as a line, with the total on the payslip', async () => {
-        prisma.earningComponent.findMany.mockResolvedValue([
+        mockEarnings(prisma, [
           CONVEYANCE,
           INCENTIVE,
         ]);
@@ -1530,7 +1615,7 @@ describe('PayrollService', () => {
       });
 
       it('lets earnings cover deductions that pass the gross', async () => {
-        prisma.earningComponent.findMany.mockResolvedValue([CONVEYANCE]);
+        mockEarnings(prisma, [CONVEYANCE]);
         mockComponents(prisma, [FLAT_DEDUCTION]);
         // Gross 150.00 < deduction 200.00, but 1,600.00 of earnings are added.
         prisma.user.findMany.mockResolvedValue([person('a', 15_000)]);
@@ -1540,7 +1625,7 @@ describe('PayrollService', () => {
       });
 
       it('still refuses a payslip whose deductions pass gross plus earnings', async () => {
-        prisma.earningComponent.findMany.mockResolvedValue([
+        mockEarnings(prisma, [
           { ...CONVEYANCE, value: 1_000 },
         ]);
         mockComponents(prisma, [FLAT_DEDUCTION]);
@@ -1603,7 +1688,7 @@ describe('PayrollService', () => {
           PF,
           ESI,
         ]);
-        prisma.earningComponent.findMany.mockResolvedValue([
+        mockEarnings(prisma, [
           {
             id: 'e',
             name: 'Allowance',
@@ -1915,7 +2000,7 @@ describe('PayrollService', () => {
     });
 
     it('works the tax out on pay after unpaid leave, and adds the month’s earnings to the projection', async () => {
-      prisma.earningComponent.findMany.mockResolvedValue([
+      mockEarnings(prisma, [
         {
           id: 'e1',
           name: 'Allowance',
@@ -2443,7 +2528,7 @@ describe('PayrollService', () => {
       it("works each component out on a month's pay and splits it across the Mondays of the month", async () => {
         // October 2026 has four Mondays (5, 12, 19, 26): a month's pay is 4 x 9,000.00 = 36,000.00.
         mockComponents(prisma, [PF, FLAT]);
-        prisma.earningComponent.findMany.mockResolvedValue([BONUS]);
+        mockEarnings(prisma, [BONUS]);
         prisma.employerContributionComponent.findMany.mockResolvedValue([
           EMPLOYER,
         ]);

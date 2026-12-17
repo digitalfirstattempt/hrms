@@ -13,6 +13,8 @@ import {
   DEDUCTION_VERSIONS_MAX,
   deductionVersionsForCycle,
   EARNING_COMPONENTS_MAX,
+  EARNING_VERSIONS_MAX,
+  earningVersionsForCycle,
   TAX_SLABS_MAX,
   type DeploymentEventKind,
 } from '@fa/shared';
@@ -862,12 +864,29 @@ export class EmployeeDeploymentLifecycleService {
       ...rest,
       componentId: component.seriesId,
     }));
-    const earningComponents = await tx.earningComponent.findMany({
-      where: { agencyId: caller.agencyId, archivedAt: null, active: true },
-      select: { id: true, name: true, kind: true, value: true, capPaise: true },
+    const earningVersions = await tx.earningComponent.findMany({
+      where: { agencyId: caller.agencyId, archivedAt: null },
+      select: {
+        id: true,
+        seriesId: true,
+        effectiveFrom: true,
+        name: true,
+        kind: true,
+        value: true,
+        capPaise: true,
+        active: true,
+      },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      take: EARNING_COMPONENTS_MAX,
+      take: EARNING_COMPONENTS_MAX * EARNING_VERSIONS_MAX,
     });
+    // The version of each earning in force for the exit month, like the deductions above.
+    const earningComponents = earningVersionsForCycle(
+      earningVersions.map((v) => ({
+        ...v,
+        effectiveFrom: fromDbDate(v.effectiveFrom),
+      })),
+      monthStart.slice(0, 7),
+    ).filter((c) => c.active);
     const incentives = (await payableIncentives(tx, [userId], new Date())).get(
       userId,
     ) ?? { ids: [], totalPaise: 0 };

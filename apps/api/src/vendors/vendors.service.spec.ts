@@ -174,6 +174,7 @@ describe('VendorsService', () => {
   };
   const vendorVerificationEvent = { create: vi.fn() };
   const queryRaw = vi.fn();
+  const executeRaw = vi.fn();
   const vendorWorkingLocation = { deleteMany: vi.fn(), createMany: vi.fn() };
   const tx = {
     vendor,
@@ -182,6 +183,7 @@ describe('VendorsService', () => {
     vendorVerificationEvent,
     vendorWorkingLocation,
     $queryRaw: queryRaw,
+    $executeRaw: executeRaw,
   };
   const prisma = {
     vendor,
@@ -1371,6 +1373,147 @@ describe('VendorsService', () => {
         agencyId: 'ag-evil',
       } as unknown as CreateVendorDto);
       expect(vendor.create.mock.calls[0][0].data.agencyId).toBe('ag-pub');
+    });
+  });
+
+  describe('duplicate contact email (D-reject-duplicate-vendors)', () => {
+    const withEmail = {
+      name: 'Deepa Staffing',
+      city: 'Pune',
+      contactName: 'Deepa',
+      contactPhone: '9876543210',
+      contactEmail: ' Deepa@Example.com ',
+    } as CreateVendorDto;
+    const taken = new ConflictException(
+      'A vendor with this email is already registered.',
+    );
+
+    beforeEach(() => {
+      vendor.create.mockResolvedValue({ ...row, code: 12 });
+      user.findFirst.mockResolvedValue({ id: 'mgr-1' });
+      vendor.findFirst.mockResolvedValue(null);
+    });
+
+    it('a public registration whose email a live vendor of the agency has is 409 and writes nothing', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-other' });
+      await expect(
+        service.registerPublicly(
+          { agencyId: 'ag-pub', ownerId: 'own-1' },
+          withEmail,
+        ),
+      ).rejects.toThrow(taken);
+      expect(vendor.create).not.toHaveBeenCalled();
+    });
+
+    it('matches trimmed and case-insensitively, among live vendors of the same agency only', async () => {
+      await service.registerPublicly(
+        { agencyId: 'ag-pub', ownerId: 'own-1' },
+        withEmail,
+      );
+      expect(vendor.findFirst).toHaveBeenCalledWith({
+        where: {
+          agencyId: 'ag-pub',
+          archivedAt: null,
+          contactEmail: { equals: 'Deepa@Example.com', mode: 'insensitive' },
+        },
+        select: { id: true },
+      });
+      expect(vendor.create).toHaveBeenCalled();
+    });
+
+    it('takes the per-agency advisory lock before the check and the insert', async () => {
+      await service.registerPublicly(
+        { agencyId: 'ag-pub', ownerId: 'own-1' },
+        withEmail,
+      );
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+      const [strings, ...values] = executeRaw.mock.calls[0];
+      expect(strings.join('?')).toContain(
+        "pg_advisory_xact_lock(hashtext('vendor_email'), hashtext(?))",
+      );
+      expect(values).toEqual(['ag-pub']);
+      expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        vendor.findFirst.mock.invocationCallOrder[0],
+      );
+      expect(vendor.findFirst.mock.invocationCallOrder[0]).toBeLessThan(
+        vendor.create.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('a shared link and a staff add refuse the same email', async () => {
+      vendor.findFirst.mockResolvedValue({ id: 'v-other' });
+      await expect(
+        service.registerThroughLink(
+          {
+            id: 'l-1',
+            agencyId: 'ag-link',
+            ownerId: 'mgr-1',
+            createdById: 'o',
+          },
+          withEmail,
+        ),
+      ).rejects.toThrow(taken);
+      await expect(service.create(boss, withEmail)).rejects.toThrow(taken);
+      expect(vendor.create).not.toHaveBeenCalled();
+    });
+
+    it('no email, a blank email or null skips the lock and the check', async () => {
+      for (const contactEmail of [undefined, null, '  ']) {
+        await service.registerPublicly(
+          { agencyId: 'ag-pub', ownerId: 'own-1' },
+          { ...withEmail, contactEmail },
+        );
+      }
+      expect(executeRaw).not.toHaveBeenCalled();
+      expect(vendor.findFirst).not.toHaveBeenCalled();
+      expect(vendor.create).toHaveBeenCalledTimes(3);
+    });
+
+    describe('staff update', () => {
+      beforeEach(() => {
+        vendor.findFirst.mockResolvedValueOnce({
+          id: 'v-1',
+          ownerId: manager.id,
+        });
+        queryRaw.mockResolvedValue([
+          { ownerId: manager.id, contactEmail: 'old@example.com' },
+        ]);
+      });
+
+      it('a new email that another live vendor has is 409, excluding this vendor, and nothing is written', async () => {
+        vendor.findFirst.mockResolvedValueOnce({ id: 'v-other' });
+        await expect(
+          service.update(manager, 'v-1', { contactEmail: 'Dup@example.com' }),
+        ).rejects.toThrow(taken);
+        expect(vendor.findFirst.mock.calls[1][0].where).toEqual({
+          agencyId: manager.agencyId,
+          archivedAt: null,
+          contactEmail: { equals: 'Dup@example.com', mode: 'insensitive' },
+          id: { not: 'v-1' },
+        });
+        expect(executeRaw).toHaveBeenCalledTimes(1);
+        expect(vendor.update).not.toHaveBeenCalled();
+      });
+
+      it('a free new email is written', async () => {
+        vendor.findFirst.mockResolvedValueOnce(null);
+        vendor.update.mockResolvedValue(row);
+        await service.update(manager, 'v-1', {
+          contactEmail: 'new@example.com',
+        });
+        expect(vendor.update).toHaveBeenCalled();
+      });
+
+      it('the same email in other case, no email in the body or a cleared email is not checked', async () => {
+        vendor.update.mockResolvedValue(row);
+        vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
+        await service.update(manager, 'v-1', {
+          contactEmail: 'OLD@example.com',
+        });
+        await service.update(manager, 'v-1', { city: 'Delhi' });
+        await service.update(manager, 'v-1', { contactEmail: null });
+        expect(executeRaw).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -1542,15 +1542,47 @@ describe('EmployeeDeploymentLifecycleService', () => {
       const args = tx.deductionComponent.findMany.mock.calls[0][0];
       expect(args.where).toEqual({ agencyId: AGENCY, archivedAt: null });
       expect(args.take).toBeGreaterThan(0);
-      expect(tx.earningComponent.findMany.mock.calls[0][0].where).toEqual({
+      const earningArgs = tx.earningComponent.findMany.mock.calls[0][0];
+      expect(earningArgs.where).toEqual({
         agencyId: AGENCY,
         archivedAt: null,
-        active: true,
       });
+      expect(earningArgs.take).toBeGreaterThan(0);
       expect(tx.deductionOverride.findMany.mock.calls[0][0].where).toEqual({
         archivedAt: null,
         userId: USER,
       });
+    });
+
+    it('prices the earning version in force for the exit month, and skips one switched off', async () => {
+      const earning = (
+        id: string,
+        seriesId: string,
+        from: string,
+        over: Record<string, unknown> = {},
+      ) => ({
+        id,
+        seriesId,
+        effectiveFrom: dbDate(from),
+        name: `Allowance ${seriesId}`,
+        kind: 'FLAT_PAISE',
+        value: 1000,
+        capPaise: null,
+        active: true,
+        ...over,
+      });
+      tx.earningComponent.findMany.mockResolvedValueOnce([
+        earning('a1', 'A', '2026-01-01'),
+        earning('a2', 'A', '2026-12-01', { value: 2000 }),
+        earning('a3', 'A', '2027-01-01', { value: 3000 }),
+        earning('b1', 'B', '2026-01-01'),
+        earning('b2', 'B', '2026-11-01', { active: false }),
+        earning('c1', 'C', '2027-01-01'),
+      ]);
+      await run();
+      const passed = vi.mocked(settlementAmounts).mock.calls.at(-1)?.[0]
+        .earningComponents;
+      expect(passed?.map((c) => [c.id, c.value])).toEqual([['a2', 2000]]);
     });
 
     it('sums the year-to-date deduction of a yearly-capped series, and skips the query with none', async () => {

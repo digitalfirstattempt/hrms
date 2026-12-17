@@ -16,6 +16,8 @@ import {
   DEDUCTION_VERSIONS_MAX,
   deductionVersionsForCycle,
   EARNING_COMPONENTS_MAX,
+  EARNING_VERSIONS_MAX,
+  earningVersionsForCycle,
   EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
   TAX_REGIMES,
   TAX_SLABS_MAX,
@@ -910,19 +912,30 @@ export class PayrollService {
       })),
       month,
     ).filter((c) => c.active);
-    const earningComponents = await this.prisma.earningComponent.findMany({
-      where: { agencyId: caller.agencyId, archivedAt: null, active: true },
+    // The earning version in force for this month per component, like the deductions above; a version switched off is skipped.
+    const earningVersions = await this.prisma.earningComponent.findMany({
+      where: { agencyId: caller.agencyId, archivedAt: null },
       select: {
         id: true,
+        seriesId: true,
+        effectiveFrom: true,
         name: true,
         kind: true,
         value: true,
         capPaise: true,
+        active: true,
         sortOrder: true,
       },
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      take: EARNING_COMPONENTS_MAX,
+      take: EARNING_COMPONENTS_MAX * EARNING_VERSIONS_MAX,
     });
+    const earningComponents = earningVersionsForCycle(
+      earningVersions.map((v) => ({
+        ...v,
+        effectiveFrom: fromDbDate(v.effectiveFrom),
+      })),
+      month,
+    ).filter((c) => c.active);
     const employerComponents =
       await this.prisma.employerContributionComponent.findMany({
         // The version in force on the last day of the payslip's month (T-900, D-357), the day the preview uses too: a week that

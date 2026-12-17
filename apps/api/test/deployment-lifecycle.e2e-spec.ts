@@ -910,9 +910,13 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       reason: 'Resigned.',
     }).then((r) => r.expect(201));
     // The component exists only while the draft is worked out, so this file's other settlements never see it.
+    const earningId = randomUUID();
     const component = await prisma.earningComponent.create({
       data: {
         agencyId,
+        id: earningId,
+        seriesId: earningId,
+        effectiveFrom: new Date('2000-01-01'),
         name: `Deepa allowance ${randomUUID().slice(0, 8)}`,
         kind: 'PERCENT_OF_GROSS',
         value: 1000,
