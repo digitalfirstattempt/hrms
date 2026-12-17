@@ -94,7 +94,7 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
   const onConvert = () => {
     convert.mutate(lead.id, {
       onSuccess: (saved) => {
-        toast.success(saved.candidate ? `${saved.name} is now candidate ${candidateCode(saved.candidate.code)}.` : `${saved.name} converted.`);
+        toast.success(saved.candidate ? `${saved.name} saved to candidate ${candidateCode(saved.candidate.code)}.` : `${saved.name} converted.`);
         setConfirm(null);
       },
       onError: (e) => {
@@ -181,8 +181,9 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
           <DialogHeader>
             <DialogTitle>Convert {lead.name} into a candidate?</DialogTitle>
             <DialogDescription>
-              They are added to Candidates with this name, mobile number, email, experience, location, skills and notes, with you as the owner. The lead
-              stays here, marked as a candidate.
+              A new candidate is yours, with this name, mobile number, email, experience, location, skills and notes. If the mobile number or email is
+              already a candidate you can work on (edit), the lead joins that candidate and its owner and details stay; any other match is refused. The
+              lead stays here, marked as a candidate.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

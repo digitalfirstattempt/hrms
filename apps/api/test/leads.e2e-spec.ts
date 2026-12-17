@@ -14,8 +14,8 @@ import {
 const LEAD_PHONE_TAKEN = 'A lead with this phone number already exists.';
 const ALREADY_CONVERTED =
   'This lead is already a candidate. Edit the candidate instead.';
-const CANDIDATE_PHONE_TAKEN =
-  'A candidate with this phone number already exists.';
+const CANDIDATE_DUPLICATE =
+  'A candidate with this phone number or email already exists.';
 
 /** A random Indian mobile number in its stored form (10 digits). */
 function randomPhone(): string {
@@ -362,19 +362,40 @@ describe('Leads (e2e)', () => {
       expect(again.body.message).toBe(ALREADY_CONVERTED);
     });
 
-    it('refuses a lead whose phone is already a candidate, and writes nothing (409)', async () => {
+    it('links a lead whose phone is already a candidate the caller may edit, without a second candidate (T-2488)', async () => {
       const { tlCookie } = await org();
       const phone = randomPhone();
       const lead = await addLead(tlCookie, { phone });
-      await post(tlCookie, '/candidates', {
+      const existing = await post(tlCookie, '/candidates', {
         name: 'Deepa',
         phone,
       }).expect(201);
       const before = await prisma.candidate.count({ where: { phone } });
 
       const res = await post(tlCookie, `/leads/${lead.id}/convert`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.candidate.id).toBe(existing.body.id);
+      expect(res.body.convertedAt).not.toBeNull();
+      expect(await prisma.candidate.count({ where: { phone } })).toBe(before);
+    });
+
+    it('refuses a lead whose phone is an archived candidate, and writes nothing (409, T-2488)', async () => {
+      const { tlCookie } = await org();
+      const phone = randomPhone();
+      const lead = await addLead(tlCookie, { phone });
+      const existing = await post(tlCookie, '/candidates', {
+        name: 'Deepa',
+        phone,
+      }).expect(201);
+      await prisma.candidate.update({
+        where: { id: existing.body.id as string },
+        data: { archivedAt: new Date() },
+      });
+      const before = await prisma.candidate.count({ where: { phone } });
+
+      const res = await post(tlCookie, `/leads/${lead.id}/convert`);
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(CANDIDATE_PHONE_TAKEN);
+      expect(res.body.message).toBe(CANDIDATE_DUPLICATE);
       expect(await prisma.candidate.count({ where: { phone } })).toBe(before);
       const after = await get(tlCookie, `/leads/${lead.id}`);
       expect(after.body).toMatchObject({ candidate: null, convertedAt: null });
