@@ -621,14 +621,14 @@ export function useDecideReplacementDays(requirementId: string) {
 export type ClientTrackerParams = NonNullable<operations["SubmissionsController_clientTracker"]["parameters"]["query"]>;
 
 /**
- * One page of a client's aligned candidates with their client form answers and the client's live fields
- * (`GET /submissions/client-tracker`, T-2465). Under the slug, so Fill client form refreshes it.
+ * One page of aligned candidates with their client form answers (`GET /submissions/client-tracker`, T-2465): of one
+ * client with its live fields when `clientId` is set, else of every client in the caller's scope (T-2492). Under the
+ * slug, so Fill client form refreshes it.
  */
-export function useClientTracker(params: ClientTrackerParams | null) {
+export function useClientTracker(params: ClientTrackerParams) {
   return useQuery({
     queryKey: [REQUIREMENTS, "client-tracker", params],
-    queryFn: () => unwrap(api.GET("/submissions/client-tracker", { params: { query: params ?? { clientId: "" } } })),
-    enabled: params !== null,
+    queryFn: () => unwrap(api.GET("/submissions/client-tracker", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

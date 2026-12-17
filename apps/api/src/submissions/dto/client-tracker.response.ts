@@ -1,4 +1,12 @@
-import { STAGES, type Page, type Stage } from '@fa/shared';
+import {
+  POST_INTERVIEW_STATUSES,
+  STAGES,
+  SUBMISSION_STATUSES,
+  type Page,
+  type PostInterviewStatus,
+  type Stage,
+  type SubmissionStatus,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
 import { SubmissionClientFieldAnswer } from './submission.response.js';
@@ -31,7 +39,16 @@ export class ClientTrackerCandidate {
   dateOfBirth: string | null;
 }
 
-/** The job the candidate was aligned to. `code` is shown as REQ-0001. */
+/** A person (or client, or vendor) named on a tracker row. */
+export class ClientTrackerPerson {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** The job the candidate was aligned to and its client (the Client column with no client chosen, T-2492). `code` is shown as REQ-0001. */
 export class ClientTrackerRequirement {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -41,20 +58,14 @@ export class ClientTrackerRequirement {
 
   @ApiProperty()
   title: string;
-}
 
-/** A person named on a tracker row. */
-export class ClientTrackerPerson {
-  @ApiProperty({ format: 'uuid' })
-  id: string;
-
-  @ApiProperty()
-  name: string;
+  @ApiProperty({ type: ClientTrackerPerson })
+  client: ClientTrackerPerson;
 }
 
 /**
- * One aligned candidate of a client (T-2465): who aligned them (`owner`), the vendor they came from, the interview (the
- * first one still to come, else the latest) and the client form answers as stored (a label snapshot per answered field).
+ * One aligned candidate of a client (T-2465): who aligned them (`owner`), the vendor they came from, the stage and its
+ * statuses (T-2492), the latest interview round and the client form answers as stored (a label snapshot per answered field).
  */
 export class ClientTrackerRow {
   /** The submission id. */
@@ -63,6 +74,14 @@ export class ClientTrackerRow {
 
   @ApiProperty({ enum: STAGES })
   stage: Stage;
+
+  /** The status within the stage (T-2492): Dropped with Not interested shows "Not interested" (`lineupStageLabel`). */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  status: SubmissionStatus | null;
+
+  /** The outcome after the interview (T-2492), null until one is set. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  postInterviewStatus: PostInterviewStatus | null;
 
   /** When the candidate was put forward. */
   @ApiProperty({ format: 'date-time' })
@@ -80,8 +99,13 @@ export class ClientTrackerRow {
   @ApiProperty({ type: ClientTrackerPerson, nullable: true })
   vendor: ClientTrackerPerson | null;
 
+  /** The latest round, past or upcoming (a cancelled round never counts, D-22492); null when none was booked. */
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   interviewAt: string | null;
+
+  /** True when `interviewAt` is a round still scheduled and still to come; false when it is past (or not scheduled). */
+  @ApiProperty()
+  interviewUpcoming: boolean;
 
   @ApiProperty({ type: [SubmissionClientFieldAnswer] })
   clientFieldAnswers: SubmissionClientFieldAnswer[];
@@ -89,8 +113,8 @@ export class ClientTrackerRow {
 
 /**
  * A page of the tracker, plus the client's live form fields in form order (the table's answer columns). The fields are
- * empty when the caller has no submission of the client in scope (`total` 0), so they never describe a client the caller
- * does not work with.
+ * empty when no client is chosen (T-2492: the answer columns are one client's), and when the caller has no submission of
+ * the client in scope (`total` 0), so they never describe a client the caller does not work with.
  */
 export class ClientTrackerPage implements Page<ClientTrackerRow> {
   @ApiProperty({ type: [ClientCustomFieldResponse] })

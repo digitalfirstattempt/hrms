@@ -18,10 +18,19 @@ async function check(query: Record<string, unknown>) {
   };
 }
 
-describe('ClientTrackerQuery (T-2465)', () => {
-  it('needs a client', async () => {
-    const { fields } = await check({});
-    expect(fields).toEqual({ clientId: ['Choose a client.'] });
+describe('ClientTrackerQuery (T-2465, T-2492)', () => {
+  it('accepts no client: every client in scope (T-2492)', async () => {
+    const { dto, fields } = await check({});
+    expect(fields).toEqual({});
+    expect(dto.clientId).toBeUndefined();
+    expect(dto.requirementId).toBeUndefined();
+  });
+
+  it('accepts a requirement on its own (T-2492)', async () => {
+    const { dto, fields } = await check({ requirementId: ID });
+    expect(fields).toEqual({});
+    expect(dto).toMatchObject({ requirementId: ID });
+    expect(dto.clientId).toBeUndefined();
   });
 
   it('accepts a client with a requirement, search and paging', async () => {
@@ -45,9 +54,14 @@ describe('ClientTrackerQuery (T-2465)', () => {
   it('refuses a client or requirement that is not a uuid', async () => {
     const { fields } = await check({ clientId: 'x', requirementId: 'y' });
     expect(fields).toEqual({
-      clientId: ['Choose a client.'],
+      clientId: ['Choose a valid client.'],
       requirementId: ['Choose a valid requirement.'],
     });
+  });
+
+  it('refuses an empty client: the web leaves the key out for all clients', async () => {
+    const { fields } = await check({ clientId: '' });
+    expect(fields).toEqual({ clientId: ['Choose a valid client.'] });
   });
 
   it('refuses an unknown filter', async () => {

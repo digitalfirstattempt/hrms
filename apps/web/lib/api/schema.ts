@@ -18834,22 +18834,27 @@ export interface components {
             experienceMonths: number | null;
             dateOfBirth: string | null;
         };
+        ClientTrackerPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         ClientTrackerRequirement: {
             /** Format: uuid */
             id: string;
             code: number;
             title: string;
-        };
-        ClientTrackerPerson: {
-            /** Format: uuid */
-            id: string;
-            name: string;
+            client: components["schemas"]["ClientTrackerPerson"];
         };
         ClientTrackerRow: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
+            /** @enum {string|null} */
+            postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** Format: date-time */
             createdAt: string;
             candidate: components["schemas"]["ClientTrackerCandidate"];
@@ -18858,6 +18863,7 @@ export interface components {
             vendor: components["schemas"]["ClientTrackerPerson"] | null;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewUpcoming: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
         };
         ClientTrackerPage: {
@@ -41330,12 +41336,12 @@ export interface operations {
     };
     SubmissionsController_clientTracker: {
         parameters: {
-            query: {
+            query?: {
                 page?: number;
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                clientId: string;
+                clientId?: string;
                 requirementId?: string;
             };
             header?: never;
@@ -41352,7 +41358,7 @@ export interface operations {
                     "application/json": components["schemas"]["ClientTrackerPage"];
                 };
             };
-            /** @description No client, or an invalid filter. */
+            /** @description An invalid filter. */
             400: {
                 headers: {
                     [name: string]: unknown;

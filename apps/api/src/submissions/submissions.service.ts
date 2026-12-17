@@ -351,10 +351,15 @@ function toResponse(
   };
 }
 
-/** A client tracker row (T-2465): the candidate as the client form asks for them, the job, who aligned and the vendor. */
+/**
+ * A client tracker row (T-2465): the candidate as the client form asks for them, the job and its client, who aligned,
+ * the vendor, the stage with its statuses and the latest round (T-2492).
+ */
 const TRACKER_SELECT = {
   id: true,
   stage: true,
+  status: true,
+  postInterviewStatus: true,
   createdAt: true,
   clientFieldAnswers: true,
   candidate: {
@@ -370,11 +375,19 @@ const TRACKER_SELECT = {
       vendor: { select: { id: true, name: true } },
     },
   },
-  requirement: { select: { id: true, code: true, title: true } },
+  requirement: {
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      client: { select: { id: true, name: true } },
+    },
+  },
   owner: PERSON,
-  // The latest round; the first one still to come is read apart for the page (`clientTracker`).
+  // The latest round, past or upcoming; a cancelled booking never took place (T-2492, D-22492).
   interviews: {
-    select: { scheduledAt: true },
+    where: { status: { not: 'CANCELLED' } },
+    select: { scheduledAt: true, status: true },
     orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
@@ -384,22 +397,25 @@ type TrackerRow = Prisma.SubmissionGetPayload<{
   select: typeof TRACKER_SELECT;
 }>;
 
-/** One tracker row; `upcoming` is the first round still to come, which wins over the latest one. */
-export function toTrackerRow(
-  row: TrackerRow,
-  upcoming: Date | undefined,
-): ClientTrackerRow {
+/** One tracker row; the latest round is upcoming only while it is still scheduled and not yet past `now` (T-2492). */
+export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
   const { vendor, dateOfBirth, ...candidate } = row.candidate;
-  const at = upcoming ?? row.interviews[0]?.scheduledAt ?? null;
+  const round = row.interviews[0];
   return {
     id: row.id,
     stage: row.stage,
+    status: row.status,
+    postInterviewStatus: row.postInterviewStatus,
     createdAt: row.createdAt.toISOString(),
     candidate: { ...candidate, dateOfBirth: fromDbDate(dateOfBirth) },
     requirement: row.requirement,
     owner: row.owner,
     vendor,
-    interviewAt: at ? at.toISOString() : null,
+    interviewAt: round ? round.scheduledAt.toISOString() : null,
+    interviewUpcoming:
+      round !== undefined &&
+      round.status === 'SCHEDULED' &&
+      round.scheduledAt.getTime() >= now.getTime(),
     clientFieldAnswers: clientFieldAnswersOf(row.clientFieldAnswers),
   };
 }
@@ -662,10 +678,12 @@ export class SubmissionsService {
   }
 
   /**
-   * `GET /submissions/client-tracker` (T-2465): every live submission of one client in the caller's `submissionScope`
-   * (a Recruiter their own), with the candidate's contact details, who aligned them, the vendor, the interview and the
-   * stored client form answers, and the client's live form fields. Newest put forward first. A page with rows writes one `CLIENT_TRACKER` list read (the
-   * contact details of many candidates, D-22465a).
+   * `GET /submissions/client-tracker` (T-2465, T-2492): every live submission in the caller's `submissionScope` (a
+   * Recruiter their own), of one client when `clientId` is given, else of every client in scope. Each row has the
+   * candidate's contact details, the job and its client, who aligned them, the vendor, the stage with its statuses, the
+   * latest round and the stored client form answers; the client's live form fields come only with a client. Newest put
+   * forward first. A page with rows writes one `CLIENT_TRACKER` list read (the contact details of many candidates,
+   * D-22465a).
    */
   async clientTracker(
     caller: Caller,
@@ -674,12 +692,14 @@ export class SubmissionsService {
     const filters: Prisma.SubmissionWhereInput[] = [
       submissionScope(caller),
       LIVE_SUBMISSION,
-      { requirement: { clientId: query.clientId } },
     ];
+    if (query.clientId)
+      filters.push({ requirement: { clientId: query.clientId } });
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };
+    const now = new Date();
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.submission.findMany({
         where,
@@ -689,9 +709,10 @@ export class SubmissionsService {
       }),
       this.prisma.submission.count({ where }),
     ]);
-    // The client's live form fields name the answer columns; only for a caller who works with the client (rows in scope).
+    // The client's live form fields name the answer columns: only with a client, and only for a caller who works with
+    // it (rows in scope).
     const fields =
-      total > 0
+      query.clientId && total > 0
         ? await this.prisma.clientCustomField.findMany({
             where: {
               clientId: query.clientId,
@@ -703,20 +724,7 @@ export class SubmissionsService {
             take: CLIENT_CUSTOM_FIELDS_MAX,
           })
         : [];
-    const upcoming = new Map<string, Date>();
     if (rows.length > 0) {
-      // At most one row per submission of this page (`distinct`): the first scheduled round from now on.
-      const next = await this.prisma.interview.findMany({
-        where: {
-          submissionId: { in: rows.map((r) => r.id) },
-          status: 'SCHEDULED',
-          scheduledAt: { gte: new Date() },
-        },
-        select: { submissionId: true, scheduledAt: true },
-        orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
-        distinct: ['submissionId'],
-      });
-      for (const n of next) upcoming.set(n.submissionId, n.scheduledAt);
       await recordSensitiveListRead(
         this.prisma,
         caller.id,
@@ -727,7 +735,7 @@ export class SubmissionsService {
     }
     return {
       fields,
-      items: rows.map((row) => toTrackerRow(row, upcoming.get(row.id))),
+      items: rows.map((row) => toTrackerRow(row, now)),
       total,
       page: query.page,
       pageSize: query.pageSize,
