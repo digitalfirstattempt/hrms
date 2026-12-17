@@ -4,6 +4,7 @@ import { TIMESHEET_APPROVER_MAX, TIMESHEET_DAY_STATUS_LABEL, TIMESHEET_NOTE_MAX,
 import { CheckCircle2, RotateCcw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
@@ -11,7 +12,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { TicketEvidence } from "@/components/patterns/ticket-evidence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
@@ -36,17 +37,29 @@ export function TimesheetSheet({ id, mayWrite, onOpenChange }: { id: string | nu
   const { data, error, isPending } = useTimesheet(id);
   return (
     <Sheet open={id !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent size="lg">
         {error ? (
-          <div className="p-4">
-            <LoadError error={error} compact />
-          </div>
+          <>
+            <SheetHeader>
+              <SheetTitle>Timesheet</SheetTitle>
+              <SheetDescription className="sr-only">The timesheet could not be loaded.</SheetDescription>
+            </SheetHeader>
+            <SheetBody>
+              <LoadError error={error} compact />
+            </SheetBody>
+          </>
         ) : isPending || !data ? (
-          <div className="grid gap-3 p-4">
-            <SheetTitle className="sr-only">Timesheet</SheetTitle>
-            <Skeleton className="h-8" />
-            <Skeleton className="h-40" />
-          </div>
+          <>
+            <SheetHeader>
+              <SheetTitle className="sr-only">Timesheet</SheetTitle>
+              <SheetDescription className="sr-only">Loading the timesheet.</SheetDescription>
+              <Skeleton className="h-6 w-48" />
+            </SheetHeader>
+            <SheetBody className="gap-3">
+              <Skeleton className="h-8" />
+              <Skeleton className="h-40" />
+            </SheetBody>
+          </>
         ) : (
           <Detail key={data.id} sheet={data} mayWrite={mayWrite} />
         )}
@@ -67,23 +80,37 @@ function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
           {sheet.client.name} <span className="font-mono">{clientCode(sheet.client.code)}</span> · {sheet.deployment.site} · {formatMonth(sheet.month)}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
-        <section aria-label="Summary" className="grid gap-2">
-          <div className="flex flex-wrap items-center gap-2">
+      <SheetBody>
+        <section aria-label="Summary" className="grid gap-4 rounded-lg border p-4">
+          <div>
             <StatusBadge tone={STATUS_TONE[sheet.status]}>{TIMESHEET_STATUS_LABEL[sheet.status]}</StatusBadge>
-            <span className="text-sm text-muted-foreground">
-              {summary.present} present · {summary.halfDays} half · {summary.absent} absent · {summary.leave} leave · {summary.holiday} holiday · {summary.weekOff} week off
-            </span>
           </div>
-          <p className="text-sm">
-            Worked {minutesLabel(summary.workedMinutes)}
-            {summary.missing > 0 && <span className="text-warning"> · {summary.missing} {summary.missing === 1 ? "day" : "days"} still to record</span>}
-          </p>
-          {sheet.verification && (
-            <p className="text-xs text-muted-foreground">
-              Verified by {sheet.verification.by.name}, {formatDateTimeWithYear(sheet.verification.at)}
-            </p>
-          )}
+          <DetailList
+            items={[
+              { label: "Worked", value: <span className="tabular">{minutesLabel(summary.workedMinutes)}</span> },
+              summary.missing > 0 && {
+                label: "Still to record",
+                value: (
+                  <span className="text-warning tabular">
+                    {summary.missing} {summary.missing === 1 ? "day" : "days"}
+                  </span>
+                ),
+              },
+              sheet.verification && { label: "Verified by", value: `${sheet.verification.by.name}, ${formatDateTimeWithYear(sheet.verification.at)}` },
+            ]}
+          />
+          {/* The day counts are short numbers: two columns on a phone too, so the summary stays compact. */}
+          <DetailList
+            className="grid-cols-2"
+            items={[
+              { label: "Present", value: <span className="tabular">{summary.present}</span> },
+              { label: "Half day", value: <span className="tabular">{summary.halfDays}</span> },
+              { label: "Absent", value: <span className="tabular">{summary.absent}</span> },
+              { label: "Leave", value: <span className="tabular">{summary.leave}</span> },
+              { label: "Holiday", value: <span className="tabular">{summary.holiday}</span> },
+              { label: "Week off", value: <span className="tabular">{summary.weekOff}</span> },
+            ]}
+          />
         </section>
 
         {sheet.approval && (
@@ -161,7 +188,7 @@ function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
             ))}
           </ol>
         </section>
-      </div>
+      </SheetBody>
     </>
   );
 }
@@ -207,12 +234,14 @@ function ApprovalForm({ sheet }: { sheet: Timesheet }) {
       className="grid gap-3 rounded-lg bg-muted/50 p-3"
     >
       <h3 className="text-sm font-medium">Record the client&apos;s approval</h3>
-      <Field id="approverName" label="Approved by" required hint="The person at the client who approved.">
-        <Input id="approverName" required maxLength={TIMESHEET_APPROVER_MAX} autoComplete="off" value={approverName} onChange={(event) => setApproverName(event.target.value)} />
-      </Field>
-      <Field id="approvedOn" label="Approved on" required>
-        <Input id="approvedOn" type="date" required min={`${sheet.month}-01`} max={todayInIndia()} value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
-      </Field>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+        <Field id="approverName" label="Approved by" required hint="The person at the client who approved.">
+          <Input id="approverName" required maxLength={TIMESHEET_APPROVER_MAX} autoComplete="off" value={approverName} onChange={(event) => setApproverName(event.target.value)} />
+        </Field>
+        <Field id="approvedOn" label="Approved on" required>
+          <Input id="approvedOn" type="date" required min={`${sheet.month}-01`} max={todayInIndia()} value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
+        </Field>
+      </div>
       <Field id="approvalNote" name="note" label="Note">
         <Textarea id="approvalNote" rows={2} maxLength={TIMESHEET_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} />
       </Field>

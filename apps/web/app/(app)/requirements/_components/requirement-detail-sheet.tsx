@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
@@ -43,7 +43,7 @@ import { RequirementVendorResponses } from "./requirement-vendor-responses";
 import { RequirementVendorVisibility } from "./requirement-vendor-visibility";
 import { RequirementVisibilityAccess } from "./requirement-visibility-access";
 
-/** One requirement in a right-hand sheet: every field and who is assigned. Edit and archive for the Owner and Managers. */
+/** One requirement in a centered dialog: every field and who is assigned. Edit and archive for the Owner and Managers. */
 export function RequirementDetailSheet({
   requirementId,
   onOpenChange,
@@ -55,7 +55,7 @@ export function RequirementDetailSheet({
 }) {
   return (
     <Sheet open={requirementId !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="xl">
         {requirementId && (
           <RequirementDetail key={requirementId} requirementId={requirementId} onClose={() => onOpenChange(false)} onEdit={onEdit} />
         )}
@@ -87,9 +87,9 @@ function RequirementDetail({
           <SheetTitle>Requirement</SheetTitle>
           <SheetDescription className="sr-only">The requirement could not be loaded.</SheetDescription>
         </SheetHeader>
-        <div className="mx-4">
+        <SheetBody>
           <LoadError error={error} compact />
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -101,11 +101,11 @@ function RequirementDetail({
           <SheetDescription className="sr-only">Loading the requirement.</SheetDescription>
           <Skeleton className="h-6 w-48" />
         </SheetHeader>
-        <div className="grid gap-2 px-4">
+        <SheetBody className="gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-8" />
           ))}
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -129,7 +129,7 @@ function RequirementDetail({
 
   return (
     <>
-      <SheetHeader className="pr-12">
+      <SheetHeader>
         <p className="font-mono text-xs text-muted-foreground">{requirementCode(req.code)}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{req.title}</SheetTitle>
@@ -160,7 +160,7 @@ function RequirementDetail({
           )}
         </div>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         {req.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             {/* Who archived it is recorded from T-461 on; older archives name no one (D-068). */}
@@ -200,7 +200,7 @@ function RequirementDetail({
         <RequirementPayoutTerms requirement={req} canEdit={canManage(me.role) && !archived} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}
-      </div>
+      </SheetBody>
       {canNotify && (
         <BroadcastFormSheet
           open={notifying}

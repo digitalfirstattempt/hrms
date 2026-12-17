@@ -4,6 +4,7 @@ import { canDecideRequirementCommercial, REQUIREMENT_COMMERCIAL_LABEL, REQUIREME
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { StatusBadge } from "@/components/patterns/status-badge";
@@ -50,6 +51,8 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
       onError: (e) => toast.error(errorMessage(e)),
     });
 
+  const sourcingFee = sourcingFeeText(requirement.client);
+
   return (
     <section aria-labelledby="fee-terms-heading" className="grid gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -60,28 +63,27 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
       </div>
       <p className="text-sm text-muted-foreground">{TEXT[status]}</p>
       {status === "REJECTED" && requirement.commercialNote && <p className="text-sm break-words">Reason: {requirement.commercialNote}</p>}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Sourcing fee</dt>
-        <dd className="tabular">{sourcingFeeText(requirement.client)}</dd>
-        <dt className="text-muted-foreground">Fee basis</dt>
-        <dd>{requirement.feeCtcBasis ? REQUIREMENT_SALARY_BASIS_LABEL[requirement.feeCtcBasis] : requirementFeeBasisOptionLabel(requirement.client.feeCtcBasis)}</dd>
-        <dt className="text-muted-foreground">Payment terms</dt>
-        <dd className="tabular">{requirement.paymentTermsDays == null ? "Client's credit days" : `${requirement.paymentTermsDays} days after the invoice`}</dd>
-        <dt className="text-muted-foreground">Salary slabs</dt>
-        <dd>
-          {slabs.length === 0 ? (
-            <span className="text-muted-foreground">—</span>
-          ) : (
-            <ul className="grid gap-1">
-              {slabs.map((slab, i) => (
-                <li key={i} className="tabular">
-                  {slabText(slab)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </dd>
-      </dl>
+      <DetailList
+        items={[
+          { label: "Sourcing fee", value: sourcingFee && <span className="tabular">{sourcingFee}</span> },
+          { label: "Fee basis", value: requirement.feeCtcBasis ? REQUIREMENT_SALARY_BASIS_LABEL[requirement.feeCtcBasis] : requirementFeeBasisOptionLabel(requirement.client.feeCtcBasis) },
+          { label: "Payment terms", value: <span className="tabular">{requirement.paymentTermsDays == null ? "Client's credit days" : `${requirement.paymentTermsDays} days after the invoice`}</span> },
+          {
+            label: "Salary slabs",
+            wide: true,
+            value:
+              slabs.length === 0 ? null : (
+                <ul className="grid gap-1">
+                  {slabs.map((slab, i) => (
+                    <li key={i} className="tabular">
+                      {slabText(slab)}
+                    </li>
+                  ))}
+                </ul>
+              ),
+          },
+        ]}
+      />
       {canDecide && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" disabled={decide.isPending} onClick={() => run({ action: "approve" }, "Fee terms approved.")}>
@@ -110,9 +112,9 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
 }
 
 /** The client's one-time sourcing fee: flat, or a percent against what it is a share of (T-2321, FLOW-006). */
-function sourcingFeeText(client: Requirement["client"]): string {
+function sourcingFeeText(client: Requirement["client"]): string | null {
   if (client.sourcingFeePaise != null) return formatPaise(client.sourcingFeePaise);
-  if (client.sourcingFeeBasisPoints == null) return "—";
+  if (client.sourcingFeeBasisPoints == null) return null;
   const phrase = sourcingBasisPhrase(client.sourcingFeeCtcBasis, client.feeCtcBasis);
   return `${basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of ${phrase}${client.sourcingFeeCtcBasis == null ? " (the fee basis)" : ""}`;
 }

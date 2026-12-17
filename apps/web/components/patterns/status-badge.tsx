@@ -37,14 +37,14 @@ export type Tone = keyof typeof TONES;
 
 export function StatusBadge({ tone = "neutral", children }: { tone?: Tone; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex h-5 items-center rounded-full px-2 text-xs font-medium", TONES[tone])}>{children}</span>
+    <span className={cn("inline-flex h-5 shrink-0 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap", TONES[tone])}>{children}</span>
   );
 }
 
 /** A stage pill with the name already known (the vendor portal gets it from the API, it cannot read the agency's rules). */
 export function StageLabelBadge({ stage, label }: { stage: Stage; label: string }) {
   return (
-    <span className="inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-xs font-medium">
+    <span className="inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs font-medium whitespace-nowrap">
       <span className={cn("size-1.5 rounded-full", STAGE_DOT[stage])} />
       {label}
     </span>

@@ -11,7 +11,7 @@ import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { vendorCode } from "@/lib/codes";
@@ -33,14 +33,14 @@ function summary(result: CandidateImportResult) {
 }
 
 /**
- * Import candidates from a CSV or Excel file (T-840, F-107), in a right-hand sheet. Three steps: choose the file, check
+ * Import candidates from a CSV or Excel file (T-840, F-107), in a dialog. Three steps: choose the file, check
  * which column fills which field (the API suggests one), then check the rows or import. Good rows are added as
  * candidates you own; the rest are listed with the reason and can be downloaded as an error report to fix and upload again.
  */
 export function CandidateImportSheet({ open, onOpenChange, onImported }: { open: boolean; onOpenChange: (open: boolean) => void; onImported?: () => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      <SheetContent size="xl">
         <SheetHeader>
           <SheetTitle>Import candidates</SheetTitle>
           <SheetDescription>Add many candidates from a CSV or Excel file. Each one is owned by you.</SheetDescription>
@@ -103,8 +103,8 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
 
   if (!read || !file) {
     return (
-      <Form error={preview.error} className="flex flex-1 flex-col" onSubmit={onChoose}>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+      <Form error={preview.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onChoose}>
+        <SheetBody className="gap-4">
           <Field id="import-file" label="File" required error={fileError}>
             <Input
               key={round}
@@ -130,8 +130,8 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
             </div>
           </div>
           <FormErrorNote />
-        </div>
-        <SheetFooter className="sm:flex-row sm:justify-end">
+        </SheetBody>
+        <SheetFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -174,8 +174,8 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
   const imported = result !== null && !result.validateOnly;
 
   return (
-    <Form error={run.error} className="flex flex-1 flex-col" onSubmit={(event) => event.preventDefault()}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={run.error} className="flex min-h-0 flex-1 flex-col" onSubmit={(event) => event.preventDefault()}>
+      <SheetBody className="gap-4">
         <p className="text-sm">
           <span className="font-medium">{file.name}</span>
           <span className="text-muted-foreground">
@@ -183,7 +183,7 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
             · {read.format === "XLSX" ? "Excel" : "CSV"} · {candidates(read.rowCount)}
           </span>
         </p>
-        <fieldset className="grid gap-3" disabled={imported}>
+        <fieldset className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-3 sm:grid-cols-2" disabled={imported}>
           <legend className="mb-1 text-sm font-medium">Which column fills each field?</legend>
           {CANDIDATE_IMPORT_FIELDS.map((field) => {
             const sample = read.sample.map((row) => row[read.headers.indexOf(mapped(field.key) ?? "")] ?? "").filter(Boolean);
@@ -221,7 +221,7 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
           })}
         </fieldset>
         {fields.data && fields.data.items.length > 0 && (
-          <fieldset className="grid gap-3" disabled={imported}>
+          <fieldset className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-3 sm:grid-cols-2" disabled={imported}>
             <legend className="mb-1 text-sm font-medium">Custom fields (optional)</legend>
             {fields.data.items.map((field) => {
               const column = customMapping[field.id];
@@ -303,8 +303,8 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
         )}
         <FormErrorNote />
         {result && <ImportResult result={result} headers={read.headers} />}
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={imported ? onClose : reset}>
           {imported ? "Close" : "Choose another file"}
         </Button>

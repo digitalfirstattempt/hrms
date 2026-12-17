@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
 import { DecisionDialog, type DecisionAction } from "@/components/patterns/decision-dialog";
+import { DetailList } from "@/components/patterns/detail-list";
 import { Field } from "@/components/patterns/field";
 import { StatusTimeline } from "@/components/patterns/status-timeline";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatRelativeTime } from "@/lib/datetime";
 
 const RECRUITERS = [
@@ -18,10 +20,12 @@ const MINUTE = 60_000;
 
 /**
  * The feedback kit on /design (T-2387, D-22387): PT-10 confirm and decision dialogs, PT-13 status timeline and the
- * PT-14 relative times. Nothing here calls the API; a confirm just closes the dialog.
+ * PT-14 relative times, and a detail dialog with `DetailList` groups (D-22500). Nothing here calls the API; a confirm
+ * just closes the dialog.
  */
 export function FeedbackKit() {
   const [confirm, setConfirm] = useState(false);
+  const [detail, setDetail] = useState(false);
   const [decision, setDecision] = useState<DecisionAction | null>(null);
   const [blocked, setBlocked] = useState(true);
   const [recruiter, setRecruiter] = useState("");
@@ -50,6 +54,9 @@ export function FeedbackKit() {
           <Button variant="outline" onClick={() => setDecision("request-changes")}>
             Request changes
           </Button>
+          <Button variant="outline" onClick={() => setDetail(true)}>
+            Detail dialog
+          </Button>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-primary" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} />
@@ -71,6 +78,42 @@ export function FeedbackKit() {
           nextSteps="We check your documents within two working days."
         />
       </div>
+
+      <Sheet open={detail} onOpenChange={setDetail}>
+        <SheetContent size="lg">
+          <SheetHeader>
+            <SheetTitle>Deepa Textiles</SheetTitle>
+            <SheetDescription>Textiles · Pune</SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded-lg border p-4">
+              <DetailList
+                title="Overview"
+                items={[
+                  { label: "Manager", value: "Deepa" },
+                  { label: "Industry", value: "Textiles" },
+                  { label: "Onboarding owner", value: null },
+                  { label: "Target joinings", value: 0 },
+                ]}
+              />
+              <DetailList
+                title="Billing"
+                items={[
+                  { label: "GSTIN", value: "27ABCDE1234F1Z5", mono: true },
+                  { label: "Payment days", value: 30 },
+                  { label: "Billing address", value: "7 Sample Lane, Pune, Maharashtra 411002", wide: true },
+                ]}
+              />
+            </div>
+          </SheetBody>
+          <SheetFooter>
+            <Button variant="outline" onClick={() => setDetail(false)}>
+              Close
+            </Button>
+            <Button onClick={() => setDetail(false)}>Edit</Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <ConfirmDialog
         open={confirm}

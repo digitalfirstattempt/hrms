@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { pageParam, useListParams } from "@/lib/list-params";
@@ -101,7 +101,7 @@ export function MySeats() {
         )}
       </CardContent>
       <Sheet open={adding} onOpenChange={setAdding}>
-        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md">
+        <SheetContent>
           <SheetHeader>
             <SheetTitle>Add recruiter</SheetTitle>
             <SheetDescription>They sign in at the same page with this email and password.</SheetDescription>
@@ -186,28 +186,30 @@ function AddSeatForm({ onDone }: { onDone: () => void }) {
     );
   };
   return (
-    <Form error={create.error} onSubmit={onSubmit} aria-label="Add recruiter" className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6">
-      <Field id="seat-name" name="name" label="Name" required>
-        <Input id="seat-name" name="name" required maxLength={120} autoComplete="off" placeholder="Deepa" />
-      </Field>
-      <Field id="seat-email" name="email" label="Email" required>
-        <Input id="seat-email" name="email" type="email" required maxLength={254} autoComplete="off" placeholder="deepa@agency.example" />
-      </Field>
-      <Field id="seat-password" name="password" label="Password" required hint="At least 8 characters. Share it with the recruiter yourself.">
-        <Input id="seat-password" name="password" type="password" required minLength={8} maxLength={256} autoComplete="new-password" />
-      </Field>
-      <Field id="seat-add-cap" name="maxOpenSubmissions" label="Open submission limit" hint="Optional. Leave empty for no limit.">
-        <Input id="seat-add-cap" name="cap" type="number" inputMode="numeric" min={1} max={100000} step={1} />
-      </Field>
-      <FormErrorNote />
-      <div className="flex justify-end gap-2">
+    <Form error={create.error} onSubmit={onSubmit} aria-label="Add recruiter" className="flex min-h-0 flex-1 flex-col">
+      <SheetBody className="gap-4">
+        <Field id="seat-name" name="name" label="Name" required>
+          <Input id="seat-name" name="name" required maxLength={120} autoComplete="off" placeholder="Deepa" />
+        </Field>
+        <Field id="seat-email" name="email" label="Email" required>
+          <Input id="seat-email" name="email" type="email" required maxLength={254} autoComplete="off" placeholder="deepa@agency.example" />
+        </Field>
+        <Field id="seat-password" name="password" label="Password" required hint="At least 8 characters. Share it with the recruiter yourself.">
+          <Input id="seat-password" name="password" type="password" required minLength={8} maxLength={256} autoComplete="new-password" />
+        </Field>
+        <Field id="seat-add-cap" name="maxOpenSubmissions" label="Open submission limit" hint="Optional. Leave empty for no limit.">
+          <Input id="seat-add-cap" name="cap" type="number" inputMode="numeric" min={1} max={100000} step={1} />
+        </Field>
+        <FormErrorNote />
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" disabled={create.isPending}>
           {create.isPending ? "Adding…" : "Add recruiter"}
         </Button>
-      </div>
+      </SheetFooter>
     </Form>
   );
 }

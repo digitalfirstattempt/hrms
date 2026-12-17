@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { LoadError } from "@/components/patterns/load-error";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
@@ -18,8 +18,8 @@ const DOCUMENT_TONE: Record<JoiningDocumentStatus, Tone> = { PENDING: "warning",
 export function JoiningDocumentsSheet({ joining, onOpenChange }: { joining: Joining | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={joining !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
-        <SheetHeader className="pr-12">
+      <SheetContent>
+        <SheetHeader>
           <SheetTitle>Joining documents{joining ? `: ${joining.submission.candidate.name}` : ""}</SheetTitle>
           <SheetDescription>{joining ? `Joining on ${formatBusinessDate(joining.joiningDate)}. Mark each document when it arrives, or waive it.` : "Documents to collect."}</SheetDescription>
         </SheetHeader>
@@ -35,21 +35,27 @@ function DocumentList({ id }: { id: string }) {
   const set = useSetJoiningDocument(id);
   const canTick = canScheduleJoining(me.role);
 
-  if (error) return <div className="px-4"><LoadError error={error} /></div>;
+  if (error) {
+    return (
+      <SheetBody>
+        <LoadError error={error} />
+      </SheetBody>
+    );
+  }
   if (isPending) {
     return (
-      <div className="grid gap-2 px-4">
+      <SheetBody className="gap-2">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-14" />
         ))}
-      </div>
+      </SheetBody>
     );
   }
   const change = (item: JoiningDocument, status: JoiningDocumentStatus) =>
     set.mutate({ documentType: item.documentType, status }, { onError: (e) => toast.error(errorMessage(e)) });
 
   return (
-    <div className="grid gap-3 px-4 pb-4">
+    <SheetBody className="gap-3">
       <p className="text-sm text-muted-foreground" aria-live="polite">
         {data.pendingCount === 0 ? "Every document is in." : `${data.pendingCount} of ${data.items.length} still pending.`}
       </p>
@@ -77,6 +83,6 @@ function DocumentList({ id }: { id: string }) {
           </li>
         ))}
       </ul>
-    </div>
+    </SheetBody>
   );
 }

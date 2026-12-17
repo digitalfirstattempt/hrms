@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
@@ -35,7 +35,7 @@ export function PayoutLedgerSheet({
 }) {
   return (
     <Sheet open={payout !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Payments and adjustments</SheetTitle>
           <SheetDescription>Everything recorded against this payout.</SheetDescription>
@@ -79,7 +79,7 @@ function PaymentRow({ payment, canReverse, onReverse }: { payment: VendorPayoutP
 function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayout; canWrite: boolean; onReversePayment: (payout: VendorPayout, payment: { id: string; amountPaise: number }) => void }) {
   const { data, isPending, error } = usePayoutLedger(payout.id);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-6">
+    <SheetBody className="gap-5">
       <div className="grid gap-1 rounded-md border bg-primary-soft px-3 py-2 text-sm">
         <span className="flex flex-wrap items-baseline justify-between gap-2">
           <span className="min-w-0 truncate font-medium">{payout.vendor.name}</span>
@@ -150,7 +150,7 @@ function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayo
       )}
 
       {canWrite && payout.status === "DUE" && <AdjustForm payout={payout} />}
-    </div>
+    </SheetBody>
   );
 }
 

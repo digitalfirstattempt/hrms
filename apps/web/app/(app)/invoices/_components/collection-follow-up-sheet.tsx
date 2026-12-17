@@ -21,7 +21,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { formatBusinessDate, formatDateTime, formatDateTimeWithYear, shiftDay, todayInIndia } from "@/lib/datetime";
@@ -46,7 +46,7 @@ const COMMITMENT_TONE: Record<CommitmentStatus, "info" | "success" | "danger" | 
   CANCELLED: "neutral",
 };
 
-/** The follow-up of one overdue invoice: reminders, promises to pay and escalations (T-861, D-177 to D-179). */
+/** The follow-up of one overdue invoice, in a dialog: reminders, promises to pay and escalations (T-861, D-177 to D-179). */
 export function FollowUpSheet({
   row,
   canWrite,
@@ -60,7 +60,7 @@ export function FollowUpSheet({
 }) {
   return (
     <Sheet open={row !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         {row && <FollowUp key={row.invoiceId} row={row} canWrite={canWrite} canResolve={canResolve} />}
       </SheetContent>
     </Sheet>
@@ -79,7 +79,7 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
           {row.standing === "OVERDUE" ? ` · ${row.daysOverdue} ${row.daysOverdue === 1 ? "day" : "days"} overdue` : ` · ${INVOICE_STANDING_LABEL[row.standing].toLowerCase()}, close what is still open`}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-xs text-muted-foreground">Invoice still owed of {formatPaise(row.totalPaise)}</p>
@@ -113,7 +113,7 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
 
         <Commitments row={row} canWrite={canWrite} />
         <Escalations row={row} canWrite={canWrite} canResolve={canResolve} />
-      </div>
+      </SheetBody>
       <InvoiceEmailDialog
         invoice={reminding ? { id: row.invoiceId, number: row.number, client: { name: row.clientName } } : null}
         kind="REMINDER"

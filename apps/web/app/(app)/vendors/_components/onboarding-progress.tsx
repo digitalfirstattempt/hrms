@@ -11,11 +11,12 @@ import {
   type VendorOnboardingState,
 } from "@fa/shared";
 import { useState } from "react";
+import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { Stepper } from "@/components/patterns/stepper";
-import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { SheetBody, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { vendorCode } from "@/lib/codes";
@@ -26,7 +27,6 @@ import { VendorOnboardingBadge } from "@/components/patterns/vendor-onboarding-b
 import { VendorStatusBadge } from "./vendor-status-badge";
 
 const TIMELINE_PAGE_SIZE = 10;
-const NONE = <span className="text-muted-foreground">—</span>;
 
 /** Which step of the four-step track a state sits on. Display only: the state itself is the API's. */
 function trackIndex(state: VendorOnboardingState): number {
@@ -46,19 +46,37 @@ function trackIndex(state: VendorOnboardingState): number {
 }
 
 /**
- * One vendor's onboarding progress (T-878, F-145, D-402 to D-404) for the tracker's sheet: the derived state with what it
+ * One vendor's onboarding progress (T-878, F-145, D-402 to D-404) for the tracker's dialog: the derived state with what it
  * means, the track, the three checks, the open document requests and the timeline. It prints what the API sends and works
  * out nothing.
  */
 export function OnboardingProgress({ vendorId }: { vendorId: string }) {
   const { data, isPending, error } = useVendorOnboardingDetail(vendorId);
-  if (error) return <LoadError error={error} />;
+  if (error) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>Vendor onboarding</SheetTitle>
+          <SheetDescription className="sr-only">The vendor&apos;s onboarding could not be loaded.</SheetDescription>
+        </SheetHeader>
+        <SheetBody>
+          <LoadError error={error} />
+        </SheetBody>
+      </>
+    );
+  }
   if (isPending) {
     return (
-      <div className="grid gap-3 p-4">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-24" />
-      </div>
+      <>
+        <SheetHeader>
+          <SheetTitle className="sr-only">Vendor onboarding</SheetTitle>
+          <SheetDescription className="sr-only">Loading the vendor&apos;s onboarding.</SheetDescription>
+          <Skeleton className="h-6 w-48" />
+        </SheetHeader>
+        <SheetBody>
+          <Skeleton className="h-24" />
+        </SheetBody>
+      </>
     );
   }
   const decided = data.state === "APPROVED" || data.state === "REJECTED";
@@ -68,17 +86,17 @@ export function OnboardingProgress({ vendorId }: { vendorId: string }) {
     { key: "verification", label: "In verification" },
     { key: "decision", label: decided ? VENDOR_ONBOARDING_STATE_LABEL[data.state] : "Decision" },
   ];
-  const fields: [string, React.ReactNode][] = [
-    ["Type", VENDOR_TYPE_LABEL[data.vendorType]],
-    ["Manager", data.ownerName],
-    ["Started", formatDateTimeWithYear(data.startedAt)],
-    ["Submitted", data.submittedAt ? formatDateTimeWithYear(data.submittedAt) : NONE],
-    ["Decided", data.decidedAt ? formatDateTimeWithYear(data.decidedAt) : NONE],
+  const fields: DetailItem[] = [
+    { label: "Type", value: VENDOR_TYPE_LABEL[data.vendorType] },
+    { label: "Manager", value: data.ownerName },
+    { label: "Started", value: formatDateTimeWithYear(data.startedAt) },
+    { label: "Submitted", value: data.submittedAt && formatDateTimeWithYear(data.submittedAt) },
+    { label: "Decided", value: data.decidedAt && formatDateTimeWithYear(data.decidedAt) },
   ];
   const open = data.openRequests;
   return (
     <>
-      <SheetHeader className="pr-12">
+      <SheetHeader>
         <p className="font-mono text-xs text-muted-foreground">{vendorCode(data.code)}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{data.name}</SheetTitle>
@@ -87,18 +105,11 @@ export function OnboardingProgress({ vendorId }: { vendorId: string }) {
         </div>
         <SheetDescription>{data.city}</SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         {data.archived && <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">This vendor is archived. Its history stays here.</p>}
         <p className="text-sm">{vendorOnboardingHint(data.state, data.vendorStatus)}</p>
         <Stepper label="Onboarding progress" steps={steps} current={trackIndex(data.state)} />
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          {fields.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <DetailList items={fields} />
         <section aria-label="Checks" className="grid gap-2">
           <h3 className="text-overline uppercase text-muted-foreground">Checks</h3>
           <ul className="grid gap-1 text-sm">
@@ -118,7 +129,7 @@ export function OnboardingProgress({ vendorId }: { vendorId: string }) {
         </section>
         <Timeline vendorId={vendorId} />
         <p className="text-xs text-muted-foreground">{VENDOR_ONBOARDING_RULE}</p>
-      </div>
+      </SheetBody>
     </>
   );
 }

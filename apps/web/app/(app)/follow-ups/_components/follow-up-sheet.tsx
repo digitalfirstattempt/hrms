@@ -6,7 +6,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { todayInIndia } from "@/lib/datetime";
 import { CandidatePicker } from "./candidate-picker";
@@ -16,7 +16,7 @@ import { useCreateFollowUp, type FollowUpCandidate } from "./queries";
 export function FollowUpSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Add follow-up</SheetTitle>
           <SheetDescription>A call or WhatsApp message you need to make on a date.</SheetDescription>
@@ -47,8 +47,8 @@ function FollowUpForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={create.isError ? "follow-up-error" : undefined}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={create.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit} aria-describedby={create.isError ? "follow-up-error" : undefined}>
+      <SheetBody className="gap-4">
         <div className="grid gap-2">
           <Label htmlFor="title">
             Who and why
@@ -76,8 +76,8 @@ function FollowUpForm({ onDone }: { onDone: () => void }) {
           <Textarea id="notes" name="notes" rows={3} maxLength={2000} placeholder="Phone number, what to ask" />
         </div>
         <FormErrorNote id="follow-up-error" />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

@@ -4,11 +4,12 @@ import { SUBMISSION_STATUS_LABEL, canPrepareOfferLetter, type SubmissionStatus }
 import { MoveRight, Pencil } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
+import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
 import { Pager } from "@/components/patterns/pager";
 import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
@@ -37,7 +38,7 @@ export function SubmissionSheet({
 }) {
   return (
     <Sheet open={submissionId !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         {submissionId && <SubmissionDetail key={submissionId} submissionId={submissionId} onMove={onMove} />}
       </SheetContent>
     </Sheet>
@@ -56,9 +57,9 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
           <SheetTitle>Candidate</SheetTitle>
           <SheetDescription className="sr-only">The candidate could not be loaded.</SheetDescription>
         </SheetHeader>
-        <div className="mx-4">
+        <SheetBody>
           <LoadError error={error} compact />
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -70,33 +71,35 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
           <SheetDescription className="sr-only">Loading the candidate.</SheetDescription>
           <Skeleton className="h-6 w-48" />
         </SheetHeader>
-        <div className="grid gap-2 px-4">
+        <SheetBody className="gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-8" />
           ))}
-        </div>
+        </SheetBody>
       </>
     );
   }
 
-  const fields: [string, React.ReactNode][] = [
-    [
-      "Requirement",
-      <span key="req">
-        {sub.requirement.title} <span className="font-mono text-xs text-muted-foreground">{requirementCode(sub.requirement.code)}</span>
-      </span>,
-    ],
-    ["Client", sub.requirement.client.name],
-    ["Current company", sub.candidate.currentCompany],
-    ["Worked by", sub.owner.name],
-    ...(sub.rejectionReason ? [["Dropped because", sub.rejectionReason.label] as [string, React.ReactNode]] : []),
-    ["In this stage", `${formatAge(ageInDays(sub.stageSince))} (since ${formatDateTime(sub.stageSince)})`],
-    ["Put forward", formatDateTime(sub.createdAt)],
+  const fields: (DetailItem | false | null)[] = [
+    {
+      label: "Requirement",
+      value: (
+        <>
+          {sub.requirement.title} <span className="font-mono text-xs font-normal text-muted-foreground">{requirementCode(sub.requirement.code)}</span>
+        </>
+      ),
+    },
+    { label: "Client", value: sub.requirement.client.name },
+    { label: "Current company", value: sub.candidate.currentCompany },
+    { label: "Worked by", value: sub.owner.name },
+    sub.rejectionReason && { label: "Dropped because", value: sub.rejectionReason.label },
+    { label: "In this stage", value: `${formatAge(ageInDays(sub.stageSince))} (since ${formatDateTime(sub.stageSince)})` },
+    { label: "Put forward", value: formatDateTime(sub.createdAt) },
   ];
 
   return (
     <>
-      <SheetHeader className="pr-12">
+      <SheetHeader>
         <p className="font-mono text-xs text-muted-foreground">{candidateCode(sub.candidate.code)}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{sub.candidate.name}</SheetTitle>
@@ -113,7 +116,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
           </Button>
         </div>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         {sub.pendingRequest && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-warning-soft px-3 py-2 text-sm">
             <StatusBadge tone="warning">Pending approval</StatusBadge>
@@ -126,19 +129,12 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
             </Link>
           </div>
         )}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          {fields.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-            </div>
-          ))}
-        </dl>
+        <DetailList items={fields} />
         <ClientAnswers answers={sub.clientFieldAnswers} />
         {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
         <StageHistory submissionId={sub.id} />
         <EarlierAttempts submissionId={sub.id} />
-      </div>
+      </SheetBody>
     </>
   );
 }
@@ -283,18 +279,6 @@ function RemarkEdits({ submissionId, changeId, count }: { submissionId: string; 
 function ClientAnswers({ answers }: { answers: Submission["clientFieldAnswers"] }) {
   if (answers.length === 0) return null;
   return (
-    <section aria-labelledby="client-answers-heading" className="grid gap-2">
-      <h3 id="client-answers-heading" className="text-overline text-muted-foreground uppercase">
-        Client&apos;s questions
-      </h3>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-        {clientAnswerRows(answers).map((row, index) => (
-          <div key={`${row.label}-${index}`} className="contents">
-            <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className="break-words">{row.value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <DetailList title="Client's questions" items={clientAnswerRows(answers)} />
   );
 }

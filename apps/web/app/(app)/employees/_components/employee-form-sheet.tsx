@@ -23,7 +23,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { managerOptions } from "./org";
 import { useCreateEmployee, useUpdateEmployee, type Employee, type OrgNode } from "./queries";
 
@@ -34,7 +34,7 @@ function assignableRoles(me: Me): readonly Role[] {
   return ROLES.filter((role) => canAssignRole(me.role, role));
 }
 
-/** Create (no `employee`) or edit form, in a right-hand sheet. Only shown to the Owner and Managers. */
+/** Create (no `employee`) or edit form, in a centered dialog. Only shown to the Owner and Managers. */
 export function EmployeeFormSheet({
   open,
   onOpenChange,
@@ -50,7 +50,7 @@ export function EmployeeFormSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{employee ? "Edit employee" : "Add employee"}</SheetTitle>
           <SheetDescription>
@@ -119,62 +119,60 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
   };
 
   return (
-    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "employee-error" : undefined}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <Field id="name" label="Full name" required>
-          <Input id="name" name="name" defaultValue={employee?.name} autoComplete="off" required maxLength={120} />
-        </Field>
-        <Field id="email" label="Work email" required error={emailError}>
-          <Input id="email" name="email" type="email" defaultValue={employee?.email} autoComplete="off" required />
-        </Field>
-        {!employee && (
-          <Field id="password" label="First password" required hint="At least 8 characters. They sign in with it.">
-            <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} />
+    <Form error={mutation.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "employee-error" : undefined}>
+      <SheetBody className="gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="name" label="Full name" required>
+            <Input id="name" name="name" defaultValue={employee?.name} autoComplete="off" required maxLength={120} />
           </Field>
-        )}
-        <Field id="role" label="Role" required>
-          <Select value={role} onValueChange={onRoleChange}>
-            <SelectTrigger id="role" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {roles.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {ROLE_LABEL[r]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        {needsManager && (
-          <Field id="reportsTo" name="reportsToId" label="Reports to" required>
-            <Select value={managerId} onValueChange={setReportsToId}>
-              <SelectTrigger id="reportsTo" className="w-full">
-                <SelectValue placeholder={managers.length ? `Choose ${/^[aeiou]/.test(managerLabel) ? "an" : "a"} ${managerLabel}` : "No one available"} />
+          <Field id="email" label="Work email" required error={emailError}>
+            <Input id="email" name="email" type="email" defaultValue={employee?.email} autoComplete="off" required />
+          </Field>
+          {!employee && (
+            <Field id="password" label="First password" required hint="At least 8 characters. They sign in with it.">
+              <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} />
+            </Field>
+          )}
+          <Field id="role" label="Role" required>
+            <Select value={role} onValueChange={onRoleChange}>
+              <SelectTrigger id="role" className="w-full">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {managers.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                    {m.designation ? ` · ${m.designation}` : ""}
+                {roles.map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {ROLE_LABEL[r]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
-        )}
-        <Field id="joiningDate" label="Joining date">
-          <Input id="joiningDate" name="joiningDate" type="date" defaultValue={employee?.joiningDate ?? ""} />
-        </Field>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          {needsManager && (
+            <Field id="reportsTo" name="reportsToId" label="Reports to" required>
+              <Select value={managerId} onValueChange={setReportsToId}>
+                <SelectTrigger id="reportsTo" className="w-full">
+                  <SelectValue placeholder={managers.length ? `Choose ${/^[aeiou]/.test(managerLabel) ? "an" : "a"} ${managerLabel}` : "No one available"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {managers.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                      {m.designation ? ` · ${m.designation}` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          <Field id="joiningDate" label="Joining date">
+            <Input id="joiningDate" name="joiningDate" type="date" defaultValue={employee?.joiningDate ?? ""} />
+          </Field>
           <Field id="department" label="Department">
             <Input id="department" name="department" defaultValue={employee?.department ?? ""} maxLength={80} />
           </Field>
           <Field id="designation" label="Designation">
             <Input id="designation" name="designation" defaultValue={employee?.designation ?? ""} maxLength={80} />
           </Field>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="employeeType" label="Employee type" required>
             <Select value={employeeType} onValueChange={(v) => setEmployeeType(EMPLOYEE_TYPES.find((t) => t === v) ?? employeeType)}>
               <SelectTrigger id="employeeType" className="w-full">
@@ -206,26 +204,26 @@ function EmployeeForm({ employee, tree, me, onDone }: { employee?: Employee; tre
               </SelectContent>
             </Select>
           </Field>
+          <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 sm:col-span-2">
+            <legend className="mb-2 text-sm font-medium">Shift</legend>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+              <Field id="shiftStart" label="Starts">
+                <Input id="shiftStart" name="shiftStart" type="time" defaultValue={employee?.shiftStart ?? ""} />
+              </Field>
+              <Field id="shiftEnd" label="Ends">
+                <Input id="shiftEnd" name="shiftEnd" type="time" defaultValue={employee?.shiftEnd ?? ""} />
+              </Field>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isShiftExempt(role)
+                ? "India time. The Owner can always sign in, whatever the shift."
+                : "India time. They can sign in and use the app only during it. An end before the start runs overnight. Leave both empty for no limit."}
+            </p>
+          </fieldset>
         </div>
-        <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-          <legend className="mb-2 text-sm font-medium">Shift</legend>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-            <Field id="shiftStart" label="Starts">
-              <Input id="shiftStart" name="shiftStart" type="time" defaultValue={employee?.shiftStart ?? ""} />
-            </Field>
-            <Field id="shiftEnd" label="Ends">
-              <Input id="shiftEnd" name="shiftEnd" type="time" defaultValue={employee?.shiftEnd ?? ""} />
-            </Field>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {isShiftExempt(role)
-              ? "India time. The Owner can always sign in, whatever the shift."
-              : "India time. They can sign in and use the app only during it. An end before the start runs overnight. Leave both empty for no limit."}
-          </p>
-        </fieldset>
         <FormErrorNote id="employee-error" />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

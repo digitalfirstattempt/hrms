@@ -22,7 +22,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorBroadcastKindBadge } from "@/components/patterns/vendor-broadcast-kind-badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
@@ -154,7 +154,7 @@ function BroadcastsList() {
       </div>
       <BroadcastFormSheet open={composing} onOpenChange={setComposing} onSent={(b) => { setComposing(false); setOpenId(b.id); }} />
       <Sheet open={open !== null} onOpenChange={(next) => !next && setOpenId(null)}>
-        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{open && <BroadcastDetail key={open.id} broadcast={open} />}</SheetContent>
+        <SheetContent size="lg">{open && <BroadcastDetail key={open.id} broadcast={open} />}</SheetContent>
       </Sheet>
     </>
   );
@@ -173,7 +173,7 @@ function BroadcastDetail({ broadcast }: { broadcast: VendorBroadcast }) {
           Sent {formatDateTimeWithYear(broadcast.createdAt)} by {broadcast.sentByName}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-6">
+      <SheetBody className="gap-5">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <VendorBroadcastKindBadge kind={broadcast.kind} />
           <span className="tabular text-muted-foreground">
@@ -230,7 +230,7 @@ function BroadcastDetail({ broadcast }: { broadcast: VendorBroadcast }) {
           )}
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
         </section>
-      </div>
+      </SheetBody>
     </>
   );
 }

@@ -25,7 +25,7 @@ import { ChangeLog } from "@/components/patterns/change-log";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useCurrentUser } from "@/lib/session";
 import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndia } from "@/lib/datetime";
@@ -38,7 +38,7 @@ export function InterviewSheet({ open, onOpenChange, interview }: { open: boolea
   const title = interview ? `Round ${interview.round}: ${interview.submission.candidate.name}` : "Schedule interview";
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>
@@ -142,140 +142,148 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   };
 
   return (
-    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "interview-error" : undefined}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        {!interview && (
-          <Field id="candidate-search" name="submissionId" label="Candidate" required error={pickError}>
-            <SubmissionPicker
-              id="candidate-search"
-              error={pickError}
-              value={submissionId}
-              onChange={(id) => {
-                setSubmissionId(id);
-                setPickError(null);
-              }}
-            />
-          </Field>
-        )}
-        <div className="grid grid-cols-2 gap-3">
-          <Field id="scheduledAt" label="Date" required>
-            <Input id="scheduledAt" name="scheduledAt" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />
-          </Field>
-          <Field id="scheduledTime" name="scheduledAt" label="Time (India)" hint="Leave empty if not known yet.">
-            <Input id="scheduledTime" type="time" value={time} onChange={(event) => setTime(event.target.value)} />
-          </Field>
-        </div>
-        {interview ? (
-          <Field id="status" label="Status" hint={noShow ? NO_SHOW_HINT[noShow] : undefined}>
-            <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
-              <SelectTrigger id="status" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {INTERVIEW_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {INTERVIEW_STATUS_LABEL[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        ) : (
-          <Field id="round" label="Round">
-            <Input id="round" name="round" type="number" min={1} max={20} placeholder="Next round" />
-          </Field>
-        )}
-        {interview && status === "COMPLETED" && (
-          <Field
-            id="result"
-            label="Result"
-            hint={asksApproval ? RESULT_APPROVAL_HINT : RESULT_HINT}
-          >
-            <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
-              <SelectTrigger id="result" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {!interview.result && <SelectItem value="none">No result yet</SelectItem>}
-                {INTERVIEW_RESULTS.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {INTERVIEW_RESULT_LABEL[r]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
-        <Field id="mode" label="Mode">
-          <Select value={mode || "none"} onValueChange={(v) => setMode(INTERVIEW_MODES.find((m) => m === v) ?? "")}>
-            <SelectTrigger id="mode" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Not recorded</SelectItem>
-              {INTERVIEW_MODES.map((m) => (
-                <SelectItem key={m} value={m}>
-                  {INTERVIEW_MODE_LABEL[m]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field id="location" label="Place or link">
-          <Input
-            id="location"
-            name="location"
-            maxLength={500}
-            autoComplete="off"
-            value={location}
-            onChange={(event) => setLocation(event.target.value)}
-            placeholder="Room 2, or a video link"
-          />
-        </Field>
-        <Field id="interviewerName" label="Interviewer">
-          <Input id="interviewerName" name="interviewerName" maxLength={200} autoComplete="off" value={interviewerName} onChange={(event) => setInterviewerName(event.target.value)} />
-        </Field>
-        <Field id="notes" label="Notes">
-          <Textarea id="notes" name="notes" rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} />
-        </Field>
-        {interview && moved && (
-          <Field id="rescheduleSide" label="Who asked for the new time" required error={sideError}>
-            <Select
-              value={side}
-              onValueChange={(v) => {
-                setSide(RESCHEDULE_SIDES.find((s) => s === v) ?? "");
-                setSideError(null);
-              }}
+    <Form error={mutation.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "interview-error" : undefined}>
+      <SheetBody className="gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          {!interview && (
+            <div className="sm:col-span-2">
+              <Field id="candidate-search" name="submissionId" label="Candidate" required error={pickError}>
+                <SubmissionPicker
+                  id="candidate-search"
+                  error={pickError}
+                  value={submissionId}
+                  onChange={(id) => {
+                    setSubmissionId(id);
+                    setPickError(null);
+                  }}
+                />
+              </Field>
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-4 sm:col-span-2">
+            <Field id="scheduledAt" label="Date" required>
+              <Input id="scheduledAt" name="scheduledAt" type="date" required value={day} onChange={(event) => setDay(event.target.value)} />
+            </Field>
+            <Field id="scheduledTime" name="scheduledAt" label="Time (India)" hint="Leave empty if not known yet.">
+              <Input id="scheduledTime" type="time" value={time} onChange={(event) => setTime(event.target.value)} />
+            </Field>
+          </div>
+          {interview ? (
+            <Field id="status" label="Status" hint={noShow ? NO_SHOW_HINT[noShow] : undefined}>
+              <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
+                <SelectTrigger id="status" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {INTERVIEW_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {INTERVIEW_STATUS_LABEL[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : (
+            <Field id="round" label="Round">
+              <Input id="round" name="round" type="number" min={1} max={20} placeholder="Next round" />
+            </Field>
+          )}
+          {interview && status === "COMPLETED" && (
+            <Field
+              id="result"
+              label="Result"
+              hint={asksApproval ? RESULT_APPROVAL_HINT : RESULT_HINT}
             >
-              <SelectTrigger id="rescheduleSide" className="w-full" aria-invalid={sideError ? true : undefined}>
-                <SelectValue placeholder="Candidate or client" />
+              <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
+                <SelectTrigger id="result" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {!interview.result && <SelectItem value="none">No result yet</SelectItem>}
+                  {INTERVIEW_RESULTS.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {INTERVIEW_RESULT_LABEL[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          <Field id="mode" label="Mode">
+            <Select value={mode || "none"} onValueChange={(v) => setMode(INTERVIEW_MODES.find((m) => m === v) ?? "")}>
+              <SelectTrigger id="mode" className="w-full">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {RESCHEDULE_SIDES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {RESCHEDULE_SIDE_LABEL[s]}
+                <SelectItem value="none">Not recorded</SelectItem>
+                {INTERVIEW_MODES.map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {INTERVIEW_MODE_LABEL[m]}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </Field>
-        )}
-        {interview && (
-          <Field id="note" label={moved ? "Reason for the new time" : newResult ? "Reason for this result" : outcome ? "Reason for this status" : detailsEdited ? "Reason for the edit" : "Reason for the change"} required={reasonRequired}>
+          <Field id="location" label="Place or link">
             <Input
-              id="note"
-              name="note"
+              id="location"
+              name="location"
               maxLength={500}
               autoComplete="off"
-              required={reasonRequired}
-              placeholder={moved ? "Candidate asked for another day" : outcome ? "Candidate did not pick up the call" : detailsEdited ? "Client changed the panel" : "Candidate asked for another day"}
+              value={location}
+              onChange={(event) => setLocation(event.target.value)}
+              placeholder="Room 2, or a video link"
             />
           </Field>
-        )}
+          <Field id="interviewerName" label="Interviewer">
+            <Input id="interviewerName" name="interviewerName" maxLength={200} autoComplete="off" value={interviewerName} onChange={(event) => setInterviewerName(event.target.value)} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field id="notes" label="Notes">
+              <Textarea id="notes" name="notes" rows={3} maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} />
+            </Field>
+          </div>
+          {interview && moved && (
+            <Field id="rescheduleSide" label="Who asked for the new time" required error={sideError}>
+              <Select
+                value={side}
+                onValueChange={(v) => {
+                  setSide(RESCHEDULE_SIDES.find((s) => s === v) ?? "");
+                  setSideError(null);
+                }}
+              >
+                <SelectTrigger id="rescheduleSide" className="w-full" aria-invalid={sideError ? true : undefined}>
+                  <SelectValue placeholder="Candidate or client" />
+                </SelectTrigger>
+                <SelectContent>
+                  {RESCHEDULE_SIDES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {RESCHEDULE_SIDE_LABEL[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          {interview && (
+            <div className="sm:col-span-2">
+              <Field id="note" label={moved ? "Reason for the new time" : newResult ? "Reason for this result" : outcome ? "Reason for this status" : detailsEdited ? "Reason for the edit" : "Reason for the change"} required={reasonRequired}>
+                <Input
+                  id="note"
+                  name="note"
+                  maxLength={500}
+                  autoComplete="off"
+                  required={reasonRequired}
+                  placeholder={moved ? "Candidate asked for another day" : outcome ? "Candidate did not pick up the call" : detailsEdited ? "Client changed the panel" : "Candidate asked for another day"}
+                />
+              </Field>
+            </div>
+          )}
+        </div>
         <FormErrorNote id="interview-error" />
         {interview && <InterviewHistory id={interview.id} />}
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

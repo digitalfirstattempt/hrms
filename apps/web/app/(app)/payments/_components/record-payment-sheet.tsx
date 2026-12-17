@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
@@ -40,7 +40,7 @@ export function RecordPaymentSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Record payment</SheetTitle>
           <SheetDescription>Money a client paid against an invoice. A part payment is fine; the rest stays outstanding.</SheetDescription>
@@ -91,8 +91,8 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
   };
 
   return (
-    <Form error={record.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={record.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="invoice-search" name="invoiceId" label="Invoice" required error={invoiceError}>
           {invoice ? (
             <div className="flex min-w-0 items-center justify-between gap-3 rounded-md border bg-primary-soft px-3 py-2 text-sm">
@@ -157,8 +157,8 @@ function RecordForm({ initial, onDone }: { initial: PayableInvoice | null; onDon
           <Textarea id="notes" name="notes" maxLength={1000} />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

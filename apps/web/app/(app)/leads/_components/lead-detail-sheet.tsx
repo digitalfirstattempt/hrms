@@ -4,11 +4,12 @@ import { LEAD_SOURCE_LABEL } from "@fa/shared";
 import { Archive, Briefcase, Pencil, UserCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
@@ -18,7 +19,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useArchiveLead, useConvertLead, useLead, type Lead } from "./queries";
 import { LeadStatusBadge } from "./lead-status-badge";
 
-/** One lead in a right-hand sheet: every field, and edit, convert to candidate and archive while it is active. */
+/** One lead in a centered dialog: every field, and edit, convert to candidate and archive while it is active. */
 export function LeadDetailSheet({
   leadId,
   onOpenChange,
@@ -32,7 +33,7 @@ export function LeadDetailSheet({
 }) {
   return (
     <Sheet open={leadId !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         {leadId && <LeadDetail key={leadId} leadId={leadId} onClose={() => onOpenChange(false)} onEdit={onEdit} onAssign={onAssign} />}
       </SheetContent>
     </Sheet>
@@ -53,9 +54,9 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
           <SheetTitle>Lead</SheetTitle>
           <SheetDescription className="sr-only">The lead could not be loaded.</SheetDescription>
         </SheetHeader>
-        <div className="mx-4">
+        <SheetBody>
           <LoadError error={error} compact />
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -67,11 +68,11 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
           <SheetDescription className="sr-only">Loading the lead.</SheetDescription>
           <Skeleton className="h-6 w-48" />
         </SheetHeader>
-        <div className="grid gap-2 px-4">
+        <SheetBody className="gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-8" />
           ))}
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -104,19 +105,19 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
     });
   };
 
-  const fields: [string, React.ReactNode][] = [
-    ["Mobile", <span key="phone" className="font-mono">{lead.phone}</span>],
-    ["Email", lead.email],
-    ["Source", LEAD_SOURCE_LABEL[lead.source]],
-    ["Skills", lead.skills],
-    ["Experience", formatExperience(lead.experienceMonths)],
-    ["Location", lead.location],
-    ["Added", `${formatDateTime(lead.createdAt)} by ${who(lead.owner)}`],
+  const fields: DetailItem[] = [
+    { label: "Mobile", value: lead.phone, mono: true },
+    { label: "Email", value: lead.email },
+    { label: "Source", value: LEAD_SOURCE_LABEL[lead.source] },
+    { label: "Skills", value: lead.skills },
+    { label: "Experience", value: formatExperience(lead.experienceMonths) },
+    { label: "Location", value: lead.location },
+    { label: "Added", value: `${formatDateTime(lead.createdAt)} by ${who(lead.owner)}` },
   ];
 
   return (
     <>
-      <SheetHeader className="pr-12">
+      <SheetHeader>
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{lead.name}</SheetTitle>
           <LeadStatusBadge lead={lead} />
@@ -149,7 +150,7 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
           </div>
         )}
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         {lead.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             Archived on {formatDateTime(lead.archivedAt)}. It is hidden from the list and can no longer be changed.
@@ -161,21 +162,14 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
             {who(lead.convertedBy)}. Edit their details in Candidates.
           </p>
         )}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          {fields.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-            </div>
-          ))}
-        </dl>
+        <DetailList items={fields} />
         <section aria-labelledby="notes-heading" className="grid gap-2">
           <h3 id="notes-heading" className="text-sm font-semibold">
             Notes
           </h3>
           {lead.notes ? <p className="text-sm break-words whitespace-pre-line">{lead.notes}</p> : <p className="text-sm text-muted-foreground">No notes yet.</p>}
         </section>
-      </div>
+      </SheetBody>
       <Dialog open={confirm === "convert"} onOpenChange={(isOpen) => !isOpen && setConfirm(null)}>
         <DialogContent>
           <DialogHeader>

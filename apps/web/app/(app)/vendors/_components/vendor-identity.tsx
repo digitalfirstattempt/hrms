@@ -4,6 +4,7 @@ import { canRevealVendorIdentity, VENDOR_IDENTITY_FIELD_LABEL, type VendorIdenti
 import { Eye, EyeOff, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -33,6 +34,8 @@ function secretRows(type: VendorType): SecretRow[] {
   rows.push({ field: "BANK_ACCOUNT", key: "bankAccount", label: VENDOR_IDENTITY_FIELD_LABEL.BANK_ACCOUNT, placeholder: "9 to 18 digits", inputMode: "numeric" });
   return rows;
 }
+
+const NOT_ADDED = <span className="font-normal text-muted-foreground">Not added</span>;
 
 const PLAIN: { key: "bankName" | "ifsc" | "accountHolderName"; field: VendorIdentityField; max: number; mono?: boolean }[] = [
   { key: "bankName", field: "BANK_NAME", max: 80 },
@@ -87,24 +90,21 @@ export function VendorIdentity({ vendor, canWrite }: { vendor: Vendor; canWrite:
             Another vendor of your agency has the same {duplicateLabels(data.duplicates)}. Check that this is not a duplicate vendor before you approve. This note never says whose.
           </ErrorNote>
         )}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
-          {vendor.vendorType === "AGENCY" && (
-            <div className="contents">
-              <dt className="text-muted-foreground">{VENDOR_IDENTITY_FIELD_LABEL.AUTHORIZED_PERSON_NAME}</dt>
-              <dd className="break-words">{data.authorizedPersonName ?? <span className="text-muted-foreground">Not added</span>}</dd>
-            </div>
-          )}
-          {rows.map((row) => (
-            // Keyed on the masked text, so a saved change hides a value that was revealed before.
-            <SecretValue key={`${row.field}-${data[row.key] ?? ""}`} vendorId={vendor.id} row={row} masked={data[row.key]} />
-          ))}
-          {PLAIN.map(({ key, field, mono }) => (
-            <div key={key} className="contents">
-              <dt className="text-muted-foreground">{VENDOR_IDENTITY_FIELD_LABEL[field]}</dt>
-              <dd className={mono ? "break-words font-mono" : "break-words"}>{data[key] ?? <span className="text-muted-foreground">Not added</span>}</dd>
-            </div>
-          ))}
-        </dl>
+        <DetailList
+          items={[
+            vendor.vendorType === "AGENCY" && { label: VENDOR_IDENTITY_FIELD_LABEL.AUTHORIZED_PERSON_NAME, value: data.authorizedPersonName ?? NOT_ADDED },
+            ...rows.map((row) => ({
+              label: row.label,
+              // Keyed on the masked text, so a saved change hides a value that was revealed before.
+              value: <SecretValue key={`${row.field}-${data[row.key] ?? ""}`} vendorId={vendor.id} row={row} masked={data[row.key]} />,
+            })),
+            ...PLAIN.map(({ key, field, mono }) => ({
+              label: VENDOR_IDENTITY_FIELD_LABEL[field],
+              value: data[key] ?? NOT_ADDED,
+              mono: mono === true && data[key] !== null,
+            })),
+          ]}
+        />
         </>
       )}
     </section>
@@ -139,29 +139,26 @@ function SecretValue({ vendorId, row, masked }: { vendorId: string; row: SecretR
     });
 
   return (
-    <div className="contents">
-      <dt className="text-muted-foreground">{row.label}</dt>
-      <dd className="flex min-w-0 items-center justify-between gap-2">
-        {masked === null ? (
-          <span className="text-muted-foreground">Not added</span>
-        ) : (
-          <>
-            <span className="min-w-0 break-all font-mono" aria-live="polite">
-              {value ?? masked}
-            </span>
-            {!mayReveal ? null : value === null ? (
-              <Button type="button" variant="outline" size="sm" disabled={reveal.isPending} aria-label={`Reveal ${row.label}`} onClick={onReveal}>
-                <Eye /> {reveal.isPending ? "Revealing…" : "Reveal"}
-              </Button>
-            ) : (
-              <Button type="button" variant="outline" size="sm" aria-label={`Hide ${row.label}`} onClick={() => setValue(null)}>
-                <EyeOff /> Hide
-              </Button>
-            )}
-          </>
-        )}
-      </dd>
-    </div>
+    <span className="flex min-w-0 items-center justify-between gap-2">
+      {masked === null ? (
+        NOT_ADDED
+      ) : (
+        <>
+          <span className="min-w-0 break-all font-mono" aria-live="polite">
+            {value ?? masked}
+          </span>
+          {!mayReveal ? null : value === null ? (
+            <Button type="button" variant="outline" size="sm" disabled={reveal.isPending} aria-label={`Reveal ${row.label}`} onClick={onReveal}>
+              <Eye /> {reveal.isPending ? "Revealing…" : "Reveal"}
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" size="sm" aria-label={`Hide ${row.label}`} onClick={() => setValue(null)}>
+              <EyeOff /> Hide
+            </Button>
+          )}
+        </>
+      )}
+    </span>
   );
 }
 

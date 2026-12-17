@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCurrentUser } from "@/lib/session";
 import { useSavedBuilderReports } from "./queries";
 import { ScheduleRecipientPicker } from "./schedule-recipient-picker";
@@ -18,11 +18,11 @@ const ALL = "all";
 const SAVED = "saved:";
 const DAYS_OF_MONTH = Array.from({ length: SCHEDULE_MONTH_DAY_MAX }, (_, i) => i + 1);
 
-/** New schedule, in a right-hand sheet (T-811). Owner and Managers only; there is no edit: delete and add again. */
+/** New schedule, in a dialog (T-811). Owner and Managers only; there is no edit: delete and add again. */
 export function ScheduleFormSheet({ open, onOpenChange, builderReportId }: { open: boolean; onOpenChange: (open: boolean) => void; builderReportId?: string }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>New schedule</SheetTitle>
           <SheetDescription>Email a report as a CSV on a weekday or a day of the month.</SheetDescription>
@@ -73,55 +73,57 @@ function ScheduleForm({ builderReportId, onCancel, onSaved }: { builderReportId?
   };
 
   return (
-    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <Field id="kind" label="Report" required>
-          <Select
-            value={source}
-            onValueChange={(v) => {
-              setSource(v);
-              setStatusFilter(ALL);
-              // A saved report goes only to people who may use the builder; a revenue report only to roles that open it (T-2100, D-2172): drop who is ruled out.
-              const next = kinds.find((k) => k === v);
-              setRecipients((chosen) => chosen.filter((r) => (next ? canReceiveReport(r.role, next) : canUseReportBuilder(r.role))));
-            }}
-          >
-            <SelectTrigger id="kind" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {kinds.map((k) => (
-                <SelectItem key={k} value={k}>
-                  {REPORT_LABEL[k]}
-                </SelectItem>
-              ))}
-              {canBuild &&
-                (savedReports.data?.items ?? []).map((r) => (
-                  <SelectItem key={r.id} value={`${SAVED}${r.id}`}>
-                    {r.name} ({BUILDER_DATASET_LABEL[r.dataset]}, saved report)
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        {filter && (
-          <Field id="statusFilter" label={filter.noun === "category" ? "Category" : "Status"}>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger id="statusFilter" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>{filter.noun === "category" ? "All categories" : "All statuses"}</SelectItem>
-                {filter.values.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {filter.label[s]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
+    <Form error={create.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <div className={filter ? "min-w-0" : "min-w-0 sm:col-span-2"}>
+            <Field id="kind" label="Report" required>
+              <Select
+                value={source}
+                onValueChange={(v) => {
+                  setSource(v);
+                  setStatusFilter(ALL);
+                  // A saved report goes only to people who may use the builder; a revenue report only to roles that open it (T-2100, D-2172): drop who is ruled out.
+                  const next = kinds.find((k) => k === v);
+                  setRecipients((chosen) => chosen.filter((r) => (next ? canReceiveReport(r.role, next) : canUseReportBuilder(r.role))));
+                }}
+              >
+                <SelectTrigger id="kind" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {kinds.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {REPORT_LABEL[k]}
+                    </SelectItem>
+                  ))}
+                  {canBuild &&
+                    (savedReports.data?.items ?? []).map((r) => (
+                      <SelectItem key={r.id} value={`${SAVED}${r.id}`}>
+                        {r.name} ({BUILDER_DATASET_LABEL[r.dataset]}, saved report)
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+          {filter && (
+            <Field id="statusFilter" label={filter.noun === "category" ? "Category" : "Status"}>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger id="statusFilter" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>{filter.noun === "category" ? "All categories" : "All statuses"}</SelectItem>
+                  {filter.values.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {filter.label[s]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
           <Field id="frequency" label="How often" required>
             <Select value={frequency} onValueChange={(v) => setFrequency(SCHEDULE_FREQUENCIES.find((f) => f === v) ?? "WEEKLY")}>
               <SelectTrigger id="frequency" className="w-full">
@@ -167,15 +169,17 @@ function ScheduleForm({ builderReportId, onCancel, onSaved }: { builderReportId?
               </Select>
             </Field>
           )}
+          <Field id="time" label="At" required hint={`India time. The report covers ${SCHEDULE_WINDOW_LABEL[frequency]}.`}>
+            <Input id="time" name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
+          </Field>
+          <div className="min-w-0 sm:col-span-2">
+            <ScheduleRecipientPicker kind={savedId ? undefined : kind} builderReportId={savedId} chosen={recipients} onChange={setRecipients} />
+          </div>
         </div>
-        <Field id="time" label="At" required hint={`India time. The report covers ${SCHEDULE_WINDOW_LABEL[frequency]}.`}>
-          <Input id="time" name="time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-        </Field>
-        <ScheduleRecipientPicker kind={savedId ? undefined : kind} builderReportId={savedId} chosen={recipients} onChange={setRecipients} />
         <p className="text-xs text-muted-foreground">The file holds only the rows you can see in this report. If email is not set up on the server, the run shows as failed and nothing is sent.</p>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>

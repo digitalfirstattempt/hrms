@@ -6,9 +6,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorCode } from "@/lib/codes";
 import { errorMessage } from "@/lib/api/errors";
@@ -37,7 +38,7 @@ import { VendorSeats } from "./vendor-seats";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorSuspension } from "./vendor-suspension";
 
-/** One vendor in a right-hand sheet: every field. Edit and archive for the Owner and Managers. */
+/** One vendor in a centered dialog: its fields in groups, then its sections. Edit and archive for the Owner and Managers. */
 export function VendorDetailSheet({
   vendorId,
   onOpenChange,
@@ -49,7 +50,7 @@ export function VendorDetailSheet({
 }) {
   return (
     <Sheet open={vendorId !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="xl">
         {vendorId && <VendorDetail key={vendorId} vendorId={vendorId} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
       </SheetContent>
     </Sheet>
@@ -69,9 +70,9 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           <SheetTitle>Vendor</SheetTitle>
           <SheetDescription className="sr-only">The vendor could not be loaded.</SheetDescription>
         </SheetHeader>
-        <div className="mx-4">
+        <SheetBody>
           <LoadError error={error} compact />
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -83,11 +84,11 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           <SheetDescription className="sr-only">Loading the vendor.</SheetDescription>
           <Skeleton className="h-6 w-48" />
         </SheetHeader>
-        <div className="grid gap-2 px-4">
+        <SheetBody className="gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-8" />
           ))}
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -106,36 +107,44 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
     });
   };
 
-  const fields: [string, React.ReactNode][] = [
-    ["Contact person", vendor.contactName],
-    ["Phone", <span key="phone" className="tabular">{vendor.contactPhone}</span>],
-    ["Email", vendor.contactEmail],
-    ["Alternate mobile", vendor.alternatePhone && <span key="alt" className="tabular">{vendor.alternatePhone}</span>],
-    ["Registered address", vendor.registeredAddress],
-    ["Base city", vendor.city],
-    ["Base state", vendor.baseState],
-    ["Base PIN", vendor.basePin && <span key="pin" className="tabular">{vendor.basePin}</span>],
-    ["Working in", vendor.workingLocations.length > 0 ? vendor.workingLocations.map((l) => `${l.city}, ${l.state}`).join("; ") : null],
-    ["Source", VENDOR_REGISTRATION_SOURCE_LABEL[vendor.registrationSource]],
-    ["GSTIN", vendor.gstin && <span className="font-mono">{vendor.gstin}</span>],
-    [
-      "Payout terms",
-      describePayoutTerms({ kind: vendor.payoutKind, basisPoints: vendor.payoutBasisPoints, flatPaise: vendor.payoutFlatPaise, days: vendor.payoutDays }) ??
+  const overview: DetailItem[] = [
+    { label: "Manager", value: vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name },
+    { label: "Source", value: VENDOR_REGISTRATION_SOURCE_LABEL[vendor.registrationSource] },
+    { label: "Candidates", value: <span className="tabular">{vendor.candidatesCount}</span> },
+    { label: "Added", value: formatDateTime(vendor.createdAt) },
+    { label: "Sourcing capacity", value: formatSourcingCapacity(vendor.sourcingCapacity) },
+    { label: "Specialties", value: vendor.specialties.length > 0 ? vendor.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ") : null },
+    { label: "Preferred cities", value: vendor.preferredCities.length > 0 ? vendor.preferredCities.join(", ") : null, wide: true },
+  ];
+  const contact: DetailItem[] = [
+    { label: "Contact person", value: vendor.contactName },
+    { label: "Email", value: vendor.contactEmail },
+    { label: "Phone", value: <span className="tabular">{vendor.contactPhone}</span> },
+    { label: "Alternate mobile", value: vendor.alternatePhone && <span className="tabular">{vendor.alternatePhone}</span> },
+  ];
+  const location: DetailItem[] = [
+    { label: "Base city", value: vendor.city },
+    { label: "Base state", value: vendor.baseState },
+    { label: "Base PIN", value: vendor.basePin && <span className="tabular">{vendor.basePin}</span> },
+    { label: "Working in", value: vendor.workingLocations.length > 0 ? vendor.workingLocations.map((l) => `${l.city}, ${l.state}`).join("; ") : null },
+    { label: "Registered address", value: vendor.registeredAddress, wide: true },
+  ];
+  const payouts: DetailItem[] = [
+    {
+      label: "Payout terms",
+      value:
+        describePayoutTerms({ kind: vendor.payoutKind, basisPoints: vendor.payoutBasisPoints, flatPaise: vendor.payoutFlatPaise, days: vendor.payoutDays }) ??
         "No payout terms yet. Edit the vendor to set them; until then no payout is raised.",
-    ],
-    ["Payout note", vendor.payoutTerms],
-    ["Replacement period", formatReplacementDays(vendor.replacementDays)],
-    ["Specialties", vendor.specialties.length > 0 ? vendor.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ") : null],
-    ["Preferred cities", vendor.preferredCities.length > 0 ? vendor.preferredCities.join(", ") : null],
-    ["Sourcing capacity", formatSourcingCapacity(vendor.sourcingCapacity)],
-    ["Manager", vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name],
-    ["Candidates", <span key="count" className="tabular">{vendor.candidatesCount}</span>],
-    ["Added", formatDateTime(vendor.createdAt)],
+      wide: true,
+    },
+    { label: "Replacement period", value: formatReplacementDays(vendor.replacementDays) },
+    { label: "GSTIN", value: vendor.gstin, mono: true },
+    { label: "Payout note", value: vendor.payoutTerms, wide: true },
   ];
 
   return (
     <>
-      <SheetHeader className="pr-12">
+      <SheetHeader>
         <p className="font-mono text-xs text-muted-foreground">{vendorCode(vendor.code)}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{vendor.name}</SheetTitle>
@@ -165,20 +174,18 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           )}
         </div>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         {vendor.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             Archived on {formatDateTime(vendor.archivedAt)}. It is hidden from the list and can no longer be edited.
           </p>
         )}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          {fields.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words whitespace-pre-line">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded-lg border p-4">
+          <DetailList title="Overview" items={overview} />
+          <DetailList title="Contact" items={contact} />
+          <DetailList title="Location" items={location} />
+          <DetailList title="Payout and tax" items={payouts} />
+        </div>
         {canWriteVendors(me.role) && <VendorRecruiter vendor={vendor} canWrite={canWrite} />}
         {canManage(me.role) && <VendorCovers vendor={vendor} canSet={canWrite && vendor.recruiter !== null} />}
         <VendorVerification vendor={vendor} canWrite={canWrite} />
@@ -196,7 +203,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         {/* Seat names and emails are the vendor's staff: Owner and Managers only (the API refuses the rest). */}
         {canWriteVendors(me.role) && <VendorSeats vendor={vendor} canWrite={canWrite} />}
         <VendorSuspension vendor={vendor} canWrite={canWrite} />
-      </div>
+      </SheetBody>
       <ArchiveDialog
         open={confirming}
         onOpenChange={setConfirming}

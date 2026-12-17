@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { formatBusinessDay } from "@/lib/datetime";
 import { useReviewFeedback, type Feedback } from "./queries";
@@ -13,7 +13,7 @@ import { useReviewFeedback, type Feedback } from "./queries";
 export function ReviewFeedbackSheet({ feedback, onOpenChange }: { feedback: Feedback | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={feedback !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Review feedback</SheetTitle>
           <SheetDescription>
@@ -44,8 +44,8 @@ function ReviewForm({ feedback, onDone }: { feedback: Feedback; onDone: () => vo
   };
 
   return (
-    <Form error={review.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={review.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <p className="rounded-lg bg-muted px-3 py-2 text-sm break-words whitespace-pre-line">{feedback.body}</p>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <Label htmlFor="feedback-reply">Reply</Label>
@@ -59,8 +59,8 @@ function ReviewForm({ feedback, onDone }: { feedback: Feedback; onDone: () => vo
           />
         </div>
         <FormErrorNote id="review-error" />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

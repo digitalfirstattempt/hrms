@@ -6,7 +6,7 @@ import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { usePublishPolicy, useRevisePolicy, type Policy } from "./queries";
 
@@ -17,7 +17,7 @@ import { usePublishPolicy, useRevisePolicy, type Policy } from "./queries";
 export function PolicyFormSheet({ open, policy, onOpenChange }: { open: boolean; policy: Policy | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{policy ? `Revise ${policy.title}` : "Publish policy"}</SheetTitle>
           <SheetDescription>
@@ -50,8 +50,8 @@ function PolicyForm({ policy, onDone }: { policy: Policy | null; onDone: () => v
   };
 
   return (
-    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={mutation.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="title" label="Title" required>
           <Input id="title" name="title" required maxLength={POLICY_TITLE_MAX} autoComplete="off" defaultValue={policy?.title} placeholder="e.g. Leave policy" />
         </Field>
@@ -59,8 +59,8 @@ function PolicyForm({ policy, onDone }: { policy: Policy | null; onDone: () => v
           <Textarea id="body" name="body" required maxLength={POLICY_BODY_MAX} rows={14} defaultValue={policy?.body} />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

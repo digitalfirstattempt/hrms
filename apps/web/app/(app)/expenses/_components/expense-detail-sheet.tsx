@@ -4,10 +4,11 @@ import { EXPENSE_CATEGORY_LABEL, EXPENSE_STATUS_LABEL, ROLE_LABEL } from "@fa/sh
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
@@ -20,7 +21,7 @@ import { useDecideExpense, type Expense } from "./queries";
 export function ExpenseDetailSheet({ expense, onOpenChange }: { expense: Expense | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={expense !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         {expense && <ExpenseDetail key={expense.id} expense={expense} onDone={() => onOpenChange(false)} />}
       </SheetContent>
     </Sheet>
@@ -58,23 +59,17 @@ function ExpenseDetail({ expense, onDone }: { expense: Expense; onDone: () => vo
           {EXPENSE_CATEGORY_LABEL[expense.category]} · spent {formatBusinessDate(expense.spentOn)}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
+      <SheetBody className="gap-5">
         <div className="flex items-center justify-between gap-3">
           <p className="tabular text-2xl font-semibold tracking-tight">{formatPaiseFixed(expense.amountPaise)}</p>
           <ExpenseStatusBadge status={expense.status} />
         </div>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">Logged by</dt>
-          <dd>
-            {expense.submittedBy.name} · {ROLE_LABEL[expense.submittedBy.role]}
-          </dd>
-          {expense.notes && (
-            <>
-              <dt className="text-muted-foreground">Notes</dt>
-              <dd className="break-words whitespace-pre-line">{expense.notes}</dd>
-            </>
-          )}
-        </dl>
+        <DetailList
+          items={[
+            { label: "Logged by", value: `${expense.submittedBy.name} · ${ROLE_LABEL[expense.submittedBy.role]}` },
+            expense.notes ? { label: "Notes", value: expense.notes, wide: true } : null,
+          ]}
+        />
         <section aria-labelledby="expense-history">
           <h3 id="expense-history" className="text-overline mb-2 text-muted-foreground uppercase">
             History
@@ -116,9 +111,9 @@ function ExpenseDetail({ expense, onDone }: { expense: Expense; onDone: () => vo
             {errorMessage(decide.error)}
           </ErrorNote>
         )}
-      </div>
+      </SheetBody>
       {expense.canDecide && (
-        <SheetFooter className="sm:flex-row sm:justify-end">
+        <SheetFooter>
           <Button type="button" variant="outline" disabled={decide.isPending} onClick={() => onDecide("reject")}>
             <X /> Reject
           </Button>

@@ -21,7 +21,7 @@ import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { todayInIndia } from "@/lib/datetime";
@@ -77,7 +77,7 @@ export function AddSubmissionSheet({
   const canCreateRequirements = useCan("requirements", "create");
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{candidate ? "Add to requirement" : "Add to pipeline"}</SheetTitle>
           <SheetDescription>
@@ -240,115 +240,117 @@ function AddForm({
   };
 
   return (
-    <form onSubmit={(event) => void onSubmit(event)} className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
-      {fixed ? (
-        <p className="text-sm">
-          <span className="text-muted-foreground">Candidate:</span> <span className="font-medium">{fixed.name}</span>
-        </p>
-      ) : (
-        <CandidatePicker
-          selected={candidate}
-          onSelect={(chosen) => {
-            setCandidate(chosen);
-            setRefused(null);
-            setInputs({});
-            setFieldErrors({});
-          }}
-          error={errors.candidate}
-        />
-      )}
-      {gate && !interested && <ErrorNote>{notInterestedMessage(gate.lastContactOutcome)}</ErrorNote>}
-      {stepShown(step, "client") && (
-        <div className="grid gap-2">
-          <ClientPicker
-            source={clientSource(canViewClients)}
-            selected={client}
+    <form onSubmit={(event) => void onSubmit(event)} className="flex min-h-0 flex-1 flex-col">
+      <SheetBody>
+        {fixed ? (
+          <p className="text-sm">
+            <span className="text-muted-foreground">Candidate:</span> <span className="font-medium">{fixed.name}</span>
+          </p>
+        ) : (
+          <CandidatePicker
+            selected={candidate}
             onSelect={(chosen) => {
-              chooseClient(chosen, false);
+              setCandidate(chosen);
+              setRefused(null);
+              setInputs({});
+              setFieldErrors({});
             }}
-            error={errors.client}
+            error={errors.candidate}
           />
-          {showAddClient(canCreateClients) &&
-            (adding === "client" ? (
-              <InlineClientForm
-                onCreated={(created) => chooseClient({ id: created.id, title: created.title, detail: created.detail }, !created.approved)}
-                onCancel={() => setAdding(null)}
-              />
-            ) : (
-              <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => setAdding("client")}>
-                Add client
-              </Button>
-            ))}
-        </div>
-      )}
-      {stepShown(step, "requirement") && client && (
-        <div className="grid gap-2">
-          <RequirementPicker key={client.id} clientId={client.id} selected={requirement} onSelect={chooseRequirement} error={errors.requirement} />
-          {showAddRequirement(canCreateRequirements, client !== null) &&
-            (clientPending ? (
-              <ErrorNote tone="warning">{CLIENT_NOT_APPROVED_FOR_REQUIREMENT}</ErrorNote>
-            ) : adding === "requirement" ? (
-              <InlineRequirementForm clientId={client.id} onCreated={chooseRequirement} onCancel={() => setAdding(null)} />
-            ) : (
-              <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => setAdding("requirement")}>
-                Add requirement
-              </Button>
-            ))}
-        </div>
-      )}
-      {stepShown(step, "details") && requirement && <RequiredFieldsNote fields={requirement.requiredFields ?? []} />}
-      {stepShown(step, "details") && candidateFields.error && <ErrorNote>{errorMessage(candidateFields.error)}</ErrorNote>}
-      {stepShown(step, "details") && missing && missing.length > 0 && (
-        <MissingFieldInputs
-          missing={missing}
-          inputs={inputs}
-          errors={fieldErrors}
-          onChange={(next) => {
-            setInputs((prev) => ({ ...prev, ...next }));
-            setFieldErrors({});
-          }}
-        />
-      )}
-      {stepShown(step, "details") && requirement && (
-        <ClientFieldInputs
-          idPrefix="add"
-          fields={clientFields}
-          answers={clientAnswers}
-          errors={clientErrors}
-          onChange={(fieldId, value) => {
-            setClientAnswers((prev) => ({ ...prev, [fieldId]: value }));
-            setClientErrors((prev) => {
-              const next = { ...prev };
-              delete next[fieldId];
-              return next;
-            });
-          }}
-        />
-      )}
-      {stepShown(step, "details") && requirement && client && (
-        // T-2460: the Owner or the client's Manager adds a question here; it is asked at once (required ones block Add).
-        <AddClientQuestionButton clientId={client.id} onAdded={(field) => setRequirement((prev) => withClientField(prev, field))} />
-      )}
-      {duplicates?.joined && <ErrorNote>This candidate has already joined, so they cannot be put forward again.</ErrorNote>}
-      {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}
-      {duplicates && <ActiveElsewhereNote others={duplicates.activeElsewhere} hidden={duplicates.activeElsewhereHidden} />}
-      <PrescreenAnswers requirementId={interested ? (requirement?.id ?? null) : null} answers={answers} onChange={setAnswers} showErrors={tried} />
-      {stepShown(step, "details") && (
-        <InterviewInputs
-          idPrefix="add"
-          value={{ day: interviewDay, time: interviewTime, mode: interviewMode, interviewer, location: interviewLocation }}
-          onChange={(next) => {
-            if (next.day !== undefined) setInterviewDay(next.day);
-            if (next.time !== undefined) setInterviewTime(next.time);
-            if (next.mode !== undefined) setInterviewMode(next.mode);
-            if (next.interviewer !== undefined) setInterviewer(next.interviewer);
-            if (next.location !== undefined) setInterviewLocation(next.location);
-          }}
-          error={errors.interview}
-        />
-      )}
-      {refused && <ErrorNote>{refused}</ErrorNote>}
-      <SheetFooter className="flex-row justify-end p-0">
+        )}
+        {gate && !interested && <ErrorNote>{notInterestedMessage(gate.lastContactOutcome)}</ErrorNote>}
+        {stepShown(step, "client") && (
+          <div className="grid gap-2">
+            <ClientPicker
+              source={clientSource(canViewClients)}
+              selected={client}
+              onSelect={(chosen) => {
+                chooseClient(chosen, false);
+              }}
+              error={errors.client}
+            />
+            {showAddClient(canCreateClients) &&
+              (adding === "client" ? (
+                <InlineClientForm
+                  onCreated={(created) => chooseClient({ id: created.id, title: created.title, detail: created.detail }, !created.approved)}
+                  onCancel={() => setAdding(null)}
+                />
+              ) : (
+                <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => setAdding("client")}>
+                  Add client
+                </Button>
+              ))}
+          </div>
+        )}
+        {stepShown(step, "requirement") && client && (
+          <div className="grid gap-2">
+            <RequirementPicker key={client.id} clientId={client.id} selected={requirement} onSelect={chooseRequirement} error={errors.requirement} />
+            {showAddRequirement(canCreateRequirements, client !== null) &&
+              (clientPending ? (
+                <ErrorNote tone="warning">{CLIENT_NOT_APPROVED_FOR_REQUIREMENT}</ErrorNote>
+              ) : adding === "requirement" ? (
+                <InlineRequirementForm clientId={client.id} onCreated={chooseRequirement} onCancel={() => setAdding(null)} />
+              ) : (
+                <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => setAdding("requirement")}>
+                  Add requirement
+                </Button>
+              ))}
+          </div>
+        )}
+        {stepShown(step, "details") && requirement && <RequiredFieldsNote fields={requirement.requiredFields ?? []} />}
+        {stepShown(step, "details") && candidateFields.error && <ErrorNote>{errorMessage(candidateFields.error)}</ErrorNote>}
+        {stepShown(step, "details") && missing && missing.length > 0 && (
+          <MissingFieldInputs
+            missing={missing}
+            inputs={inputs}
+            errors={fieldErrors}
+            onChange={(next) => {
+              setInputs((prev) => ({ ...prev, ...next }));
+              setFieldErrors({});
+            }}
+          />
+        )}
+        {stepShown(step, "details") && requirement && (
+          <ClientFieldInputs
+            idPrefix="add"
+            fields={clientFields}
+            answers={clientAnswers}
+            errors={clientErrors}
+            onChange={(fieldId, value) => {
+              setClientAnswers((prev) => ({ ...prev, [fieldId]: value }));
+              setClientErrors((prev) => {
+                const next = { ...prev };
+                delete next[fieldId];
+                return next;
+              });
+            }}
+          />
+        )}
+        {stepShown(step, "details") && requirement && client && (
+          // T-2460: the Owner or the client's Manager adds a question here; it is asked at once (required ones block Add).
+          <AddClientQuestionButton clientId={client.id} onAdded={(field) => setRequirement((prev) => withClientField(prev, field))} />
+        )}
+        {duplicates?.joined && <ErrorNote>This candidate has already joined, so they cannot be put forward again.</ErrorNote>}
+        {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}
+        {duplicates && <ActiveElsewhereNote others={duplicates.activeElsewhere} hidden={duplicates.activeElsewhereHidden} />}
+        <PrescreenAnswers requirementId={interested ? (requirement?.id ?? null) : null} answers={answers} onChange={setAnswers} showErrors={tried} />
+        {stepShown(step, "details") && (
+          <InterviewInputs
+            idPrefix="add"
+            value={{ day: interviewDay, time: interviewTime, mode: interviewMode, interviewer, location: interviewLocation }}
+            onChange={(next) => {
+              if (next.day !== undefined) setInterviewDay(next.day);
+              if (next.time !== undefined) setInterviewTime(next.time);
+              if (next.mode !== undefined) setInterviewMode(next.mode);
+              if (next.interviewer !== undefined) setInterviewer(next.interviewer);
+              if (next.location !== undefined) setInterviewLocation(next.location);
+            }}
+            error={errors.interview}
+          />
+        )}
+        {refused && <ErrorNote>{refused}</ErrorNote>}
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>

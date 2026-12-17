@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { VENDOR_WIZARD_STEPS } from "./vendor-wizard";
@@ -17,12 +17,12 @@ export function VendorDraftsSheet({ open, onOpenChange, onResume }: { open: bool
   const discard = useDiscardVendorDraft();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Saved drafts</SheetTitle>
           <SheetDescription>Vendors you started adding and saved. A draft is not a vendor until you add it.</SheetDescription>
         </SheetHeader>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-4">
+        <SheetBody className="gap-3">
           {drafts.isPending ? (
             <Skeleton className="h-16 w-full" />
           ) : drafts.error ? (
@@ -57,7 +57,7 @@ export function VendorDraftsSheet({ open, onOpenChange, onResume }: { open: bool
               ))}
             </ul>
           )}
-        </div>
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );

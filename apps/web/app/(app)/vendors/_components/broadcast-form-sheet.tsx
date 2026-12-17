@@ -11,7 +11,7 @@ import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { requirementCode, vendorCode } from "@/lib/codes";
@@ -24,7 +24,7 @@ export type BroadcastPrefill = { kind: VendorBroadcastKind; job: PickerOption };
 export function BroadcastFormSheet({ open, onOpenChange, onSent, prefill }: { open: boolean; onOpenChange: (open: boolean) => void; onSent: (broadcast: VendorBroadcast) => void; prefill?: BroadcastPrefill }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>New broadcast</SheetTitle>
           <SheetDescription>Vendors see it in their portal and you see who has opened it. Only vendors the job is shared with can be chosen.</SheetDescription>
@@ -73,43 +73,45 @@ function BroadcastForm({ prefill, onSent, onCancel }: { prefill?: BroadcastPrefi
   };
 
   return (
-    <Form error={send.error} onSubmit={onSubmit} aria-label="New broadcast" className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6">
-      <Field id="broadcast-kind" name="kind" label="What happened" required>
-        <Select
-          value={kind}
-          onValueChange={(v) => {
-            const next = v as VendorBroadcastKind;
-            // A closure is about a closed job, the others about an open one: a chosen job no longer fits.
-            if ((next === "JOB_CLOSED") !== closing) setJob(null);
-            setKind(next);
-          }}
-        >
-          <SelectTrigger id="broadcast-kind" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {VENDOR_BROADCAST_KINDS.map((k) => (
-              <SelectItem key={k} value={k}>
-                {VENDOR_BROADCAST_KIND_LABEL[k]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      <JobPicker key={closing ? "closed" : "open"} status={closing ? "CLOSED" : "OPEN"} selected={job} onSelect={(o) => { setJob(o); setMissing((m) => ({ ...m, job: undefined })); }} error={missing.job} />
-      <VendorChoice chosen={chosen} onToggle={toggle} error={missing.vendors} />
-      <Field id="broadcast-message" name="message" label="Message" hint={`Optional. Up to ${MAX_BROADCAST_MESSAGE} characters.`}>
-        <Textarea id="broadcast-message" name="message" rows={4} maxLength={MAX_BROADCAST_MESSAGE} placeholder="Two openings, start next week." />
-      </Field>
-      <FormErrorNote />
-      <div className="flex justify-end gap-2">
+    <Form error={send.error} onSubmit={onSubmit} aria-label="New broadcast" className="flex min-h-0 flex-1 flex-col">
+      <SheetBody className="gap-4">
+        <Field id="broadcast-kind" name="kind" label="What happened" required>
+          <Select
+            value={kind}
+            onValueChange={(v) => {
+              const next = v as VendorBroadcastKind;
+              // A closure is about a closed job, the others about an open one: a chosen job no longer fits.
+              if ((next === "JOB_CLOSED") !== closing) setJob(null);
+              setKind(next);
+            }}
+          >
+            <SelectTrigger id="broadcast-kind" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VENDOR_BROADCAST_KINDS.map((k) => (
+                <SelectItem key={k} value={k}>
+                  {VENDOR_BROADCAST_KIND_LABEL[k]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <JobPicker key={closing ? "closed" : "open"} status={closing ? "CLOSED" : "OPEN"} selected={job} onSelect={(o) => { setJob(o); setMissing((m) => ({ ...m, job: undefined })); }} error={missing.job} />
+        <VendorChoice chosen={chosen} onToggle={toggle} error={missing.vendors} />
+        <Field id="broadcast-message" name="message" label="Message" hint={`Optional. Up to ${MAX_BROADCAST_MESSAGE} characters.`}>
+          <Textarea id="broadcast-message" name="message" rows={4} maxLength={MAX_BROADCAST_MESSAGE} placeholder="Two openings, start next week." />
+        </Field>
+        <FormErrorNote />
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={send.isPending}>
           {send.isPending ? "Sending…" : `Send to ${chosen.size} ${chosen.size === 1 ? "vendor" : "vendors"}`}
         </Button>
-      </div>
+      </SheetFooter>
     </Form>
   );
 }
@@ -144,7 +146,7 @@ function VendorChoice({ chosen, onToggle, error }: { chosen: Map<string, string>
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">
-        Vendors <span aria-hidden="true">*</span> <span className="font-normal text-muted-foreground">({chosen.size} chosen)</span>
+        Vendors <span className="text-danger" aria-hidden="true">*</span> <span className="font-normal text-muted-foreground">({chosen.size} chosen)</span>
       </legend>
       <Input
         aria-label="Search vendors"

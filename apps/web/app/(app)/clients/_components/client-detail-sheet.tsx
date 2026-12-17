@@ -1,11 +1,11 @@
 "use client";
 
-import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, feeBasisPhrase, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
@@ -15,6 +15,7 @@ import { useCurrentUser } from "@/lib/session";
 import { ClientCommercialEdits } from "./client-commercial-edits";
 import { ClientFeeEdits } from "./client-fee-edits";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
 import { LoadError } from "@/components/patterns/load-error";
 import { ClientApproval } from "./client-approval";
 import { ClientApprovalBadge } from "./client-approval-badge";
@@ -36,7 +37,7 @@ import { useCan } from "@/lib/permissions";
 import { canSeeEscalations, canWriteClients, clientCities } from "./format";
 import { useArchiveClient, useClient, type Client } from "./queries";
 
-/** One client in a right-hand sheet: every field and its contacts. Edit and archive for the Owner and Managers. */
+/** One client in a centered dialog: its fields in groups, then its contacts and sub-lists. Edit and archive for the Owner and Managers. */
 export function ClientDetailSheet({
   clientId,
   onOpenChange,
@@ -48,7 +49,7 @@ export function ClientDetailSheet({
 }) {
   return (
     <Sheet open={clientId !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="xl">
         {clientId && <ClientDetail key={clientId} clientId={clientId} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
       </SheetContent>
     </Sheet>
@@ -71,9 +72,9 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           <SheetTitle>Client</SheetTitle>
           <SheetDescription className="sr-only">The client could not be loaded.</SheetDescription>
         </SheetHeader>
-        <div className="mx-4">
+        <SheetBody>
           <LoadError error={error} compact />
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -85,11 +86,11 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           <SheetDescription className="sr-only">Loading the client.</SheetDescription>
           <Skeleton className="h-6 w-48" />
         </SheetHeader>
-        <div className="grid gap-2 px-4">
+        <SheetBody className="gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-8" />
           ))}
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -111,52 +112,62 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     });
   };
 
-  const fields: [string, React.ReactNode][] = [
-    ["Manager", client.manager.id === me.id ? `${client.manager.name} (you)` : client.manager.name],
-    ["Industry", client.industry],
-    [
-      "Locations",
-      client.locations.length === 0 ? null : (
-        <ul className="grid gap-1">
-          {client.locations.map((l) => (
-            <li key={`${l.city}|${l.state ?? ""}`}>
-              {[l.city, l.state].filter(Boolean).join(", ")}
-              {l.address && <span className="block text-xs text-muted-foreground">{l.address}</span>}
-            </li>
-          ))}
-        </ul>
-      ),
-    ],
-    ["Billing city", client.city],
-    ["Billing state", client.state],
-    ["Billing address", client.address],
-    ["GSTIN", client.gstin && <span className="font-mono">{client.gstin}</span>],
-    ["Service", CLIENT_SERVICE_TYPE_LABEL[client.serviceType]],
-    ["Fee", client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span>],
+  const overview: DetailItem[] = [
+    { label: "Manager", value: client.manager.id === me.id ? `${client.manager.name} (you)` : client.manager.name },
+    { label: "Industry", value: client.industry },
+    { label: "Service", value: CLIENT_SERVICE_TYPE_LABEL[client.serviceType] },
+    { label: "Onboarding owner", value: client.onboardingOwner?.name ?? null },
+    { label: "Added", value: formatDateTime(client.createdAt) },
+    {
+      label: "Locations",
+      wide: true,
+      value:
+        client.locations.length === 0 ? null : (
+          <ul className="grid gap-1">
+            {client.locations.map((l) => (
+              <li key={`${l.city}|${l.state ?? ""}`}>
+                {[l.city, l.state].filter(Boolean).join(", ")}
+                {l.address && <span className="block text-xs font-normal text-muted-foreground">{l.address}</span>}
+              </li>
+            ))}
+          </ul>
+        ),
+    },
+  ];
+  const billing: DetailItem[] = [
+    { label: "Billing city", value: client.city },
+    { label: "Billing state", value: client.state },
+    { label: "GSTIN", value: client.gstin, mono: true },
+    { label: CLIENT_BILLING_CYCLE_FIELD.label, value: client.billingCycle && CLIENT_BILLING_CYCLE_LABEL[client.billingCycle] },
+    { label: "Billing days", value: client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span> },
+    { label: "Payment days", value: client.creditDays === null ? null : <span className="tabular">{client.creditDays}</span> },
+    { label: "Billing address", value: client.address, wide: true },
+  ];
+  const fees: (DetailItem | false)[] = [
+    { label: "Fee", value: client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span> },
     // A Payroll Staffing client has no recruitment fee model: the API sends null and the row is left out (T-2344c).
-    ...(client.feeModel === null ? [] : [["Fee model", CLIENT_FEE_MODEL_LABEL[client.feeModel]] satisfies [string, string]]),
-    [
-      "Sourcing fee",
-      client.sourcingFeePaise !== null ? (
-        <span className="tabular">{formatPaise(client.sourcingFeePaise)}</span>
-      ) : client.sourcingFeeBasisPoints !== null ? (
-        <span className="tabular">{basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of {sourcingBasisPhrase(client.sourcingFeeCtcBasis, client.feeCtcBasis)}
-          {client.sourcingFeeCtcBasis === null && " (the fee basis)"}
-        </span>
-      ) : null,
-    ],
-    ["Billing days", client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span>],
-    ["Payment days", client.creditDays === null ? null : <span className="tabular">{client.creditDays}</span>],
-    [CLIENT_BILLING_CYCLE_FIELD.label, client.billingCycle && CLIENT_BILLING_CYCLE_LABEL[client.billingCycle]],
-    ["Target joinings", client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span>],
-    ["Replacement deadline", client.replacementDeadlineDays === null ? null : <span className="tabular">{client.replacementDeadlineDays} days</span>],
-    ["Replacement conditions", client.replacementConditions],
-    [CLIENT_DROP_PAYOUT_RULE_FIELD.label, CLIENT_DROP_PAYOUT_RULE_LABEL[client.dropPayoutRule]],
-    ["Onboarding owner", client.onboardingOwner?.name ?? null],
-    ["Contract starts", client.contractStartsOn && formatBusinessDay(client.contractStartsOn)],
-    ["Contract ends", client.contractEndsOn && formatBusinessDay(client.contractEndsOn)],
-    ["Closing date", client.closingDate && formatBusinessDay(client.closingDate)],
-    ["Added", formatDateTime(client.createdAt)],
+    client.feeModel !== null && { label: "Fee model", value: CLIENT_FEE_MODEL_LABEL[client.feeModel] },
+    {
+      label: "Sourcing fee",
+      value:
+        client.sourcingFeePaise !== null ? (
+          <span className="tabular">{formatPaise(client.sourcingFeePaise)}</span>
+        ) : client.sourcingFeeBasisPoints !== null ? (
+          <span className="tabular">
+            {basisPointsToPercentInput(client.sourcingFeeBasisPoints)}% of {sourcingBasisPhrase(client.sourcingFeeCtcBasis, client.feeCtcBasis)}
+            {client.sourcingFeeCtcBasis === null && " (the fee basis)"}
+          </span>
+        ) : null,
+    },
+    { label: "Target joinings", value: client.targetJoinings === null ? null : <span className="tabular">{client.targetJoinings}</span> },
+    { label: "Replacement deadline", value: client.replacementDeadlineDays === null ? null : <span className="tabular">{client.replacementDeadlineDays} days</span> },
+    { label: CLIENT_DROP_PAYOUT_RULE_FIELD.label, value: CLIENT_DROP_PAYOUT_RULE_LABEL[client.dropPayoutRule] },
+    { label: "Replacement conditions", value: client.replacementConditions, wide: true },
+  ];
+  const contract: DetailItem[] = [
+    { label: "Contract starts", value: client.contractStartsOn && formatBusinessDay(client.contractStartsOn) },
+    { label: "Contract ends", value: client.contractEndsOn && formatBusinessDay(client.contractEndsOn) },
+    { label: "Closing date", value: client.closingDate && formatBusinessDay(client.closingDate) },
   ];
 
   return (
@@ -185,7 +196,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           </div>
         )}
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         {client.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             {/* Who archived it is recorded from T-461 on; older archives name no one (D-068). */}
@@ -193,14 +204,12 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
             {client.archivedBy && ` by ${client.archivedBy.name}`}. It is hidden from the list and can no longer be edited.
           </p>
         )}
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          {fields.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="break-words whitespace-pre-line">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded-lg border p-4">
+          <DetailList title="Overview" items={overview} />
+          <DetailList title="Billing" items={billing} />
+          <DetailList title="Fees and replacement" items={fees} />
+          <DetailList title="Contract" items={contract} />
+        </div>
         <ClientApproval client={client} canDecide={canApprove} />
         {canSeeClientFee(me.role) && <ClientFeeEdits clientId={client.id} />}
         {canSeeClientFee(me.role) && <ClientCommercialEdits clientId={client.id} />}
@@ -216,7 +225,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         {canReadClientAgreements(me.role) && <ClientDocuments clientId={client.id} canWrite={canWrite} canSeeArchived={canManage(me.role)} />}
         {canReadDeployments(me.role) && <ClientDeployments clientId={client.id} canWrite={canWriteDeployments(me.role) && !archived} maySeeSettlement={canSeeSettlement(me.role)} />}
         <ClientHistory clientId={client.id} />
-      </div>
+      </SheetBody>
       <ArchiveDialog
         open={confirming}
         onOpenChange={setConfirming}

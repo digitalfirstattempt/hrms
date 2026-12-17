@@ -115,7 +115,7 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
         </ul>
       )}
       {unset.length > 0 && (
-        <ul className="grid gap-1">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
           {unset.map((a) => (
             <li key={a.user.id} className="flex items-center gap-3 text-sm">
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.user.name}: no term yet</span>
@@ -127,7 +127,7 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
         </ul>
       )}
       {unsetVendors.length > 0 && (
-        <ul className="grid gap-1">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
           {unsetVendors.map((v) => (
             <li key={v.id} className="flex items-center gap-3 text-sm">
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{v.name} (vendor): no term yet</span>

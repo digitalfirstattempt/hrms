@@ -4,11 +4,12 @@ import { LEAVE_STATUS_LABEL, ROLE_LABEL } from "@fa/shared";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
@@ -19,7 +20,7 @@ import { useChangeLeave, type Leave } from "./queries";
 export function LeaveDetailSheet({ leave, onOpenChange }: { leave: Leave | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={leave !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         {leave && <LeaveDetail key={leave.id} leave={leave} onDone={() => onOpenChange(false)} />}
       </SheetContent>
     </Sheet>
@@ -58,14 +59,18 @@ function LeaveDetail({ leave, onDone }: { leave: Leave; onDone: () => void }) {
           {leave.endDate !== leave.startDate && ` – ${formatBusinessDay(leave.endDate)}`}
         </SheetTitle>
         <SheetDescription>
-          {leave.person.name} · {ROLE_LABEL[leave.person.role]} · {leave.leaveType.name}{leave.leaveType.paid ? "" : " (unpaid)"} · {formatLeaveDays(leave.days)}{halfNote(leave)}
+          {leave.person.name} · {ROLE_LABEL[leave.person.role]}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-sm break-words whitespace-pre-line">{leave.reason}</p>
-          <StatusBadge tone={LEAVE_TONE[leave.status]}>{LEAVE_STATUS_LABEL[leave.status]}</StatusBadge>
-        </div>
+      <SheetBody className="gap-5">
+        <DetailList
+          items={[
+            { label: "Leave type", value: `${leave.leaveType.name}${leave.leaveType.paid ? "" : " (unpaid)"}` },
+            { label: "Days", value: `${formatLeaveDays(leave.days)}${halfNote(leave)}` },
+            { label: "Status", value: <StatusBadge tone={LEAVE_TONE[leave.status]}>{LEAVE_STATUS_LABEL[leave.status]}</StatusBadge> },
+            { label: "Reason", value: leave.reason, wide: true },
+          ]}
+        />
         <section aria-labelledby="leave-history">
           <h3 id="leave-history" className="text-overline mb-2 text-muted-foreground uppercase">
             History
@@ -106,9 +111,9 @@ function LeaveDetail({ leave, onDone }: { leave: Leave; onDone: () => void }) {
             {errorMessage(change.error)}
           </ErrorNote>
         )}
-      </div>
+      </SheetBody>
       {acts && (
-        <SheetFooter className="sm:flex-row sm:justify-end">
+        <SheetFooter>
           {leave.canCancel && (
             <Button type="button" variant="outline" disabled={change.isPending} onClick={() => onAct("cancel")}>
               Cancel leave

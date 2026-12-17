@@ -4,6 +4,7 @@ import { useState } from "react";
 import { DEFAULT_PAGE_SIZE, VENDOR_TICKET_KIND_LABEL, VENDOR_TICKET_STATUS_LABEL, isVendorTicketLive } from "@fa/shared";
 import { LifeBuoy, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
@@ -12,7 +13,7 @@ import { TicketSteps } from "@/components/patterns/ticket-steps";
 import { VendorTicketStatusBadge } from "@/components/patterns/vendor-ticket-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { vendorPayoutCode, vendorTicketCode } from "@/lib/codes";
@@ -78,7 +79,7 @@ export function MyTickets() {
         }}
       />
       <Sheet open={open !== null} onOpenChange={(next) => !next && setOpenId(null)}>
-        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{open && <TicketDetail key={open.id} ticket={open} />}</SheetContent>
+        <SheetContent size="lg">{open && <TicketDetail key={open.id} ticket={open} />}</SheetContent>
       </Sheet>
     </Card>
   );
@@ -115,16 +116,17 @@ function TicketDetail({ ticket }: { ticket: PortalTicket }) {
           {VENDOR_TICKET_KIND_LABEL[ticket.kind]} ticket, raised {formatDateTimeWithYear(ticket.createdAt)}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         <div className="flex flex-wrap items-center gap-2">
           <VendorTicketStatusBadge status={ticket.status} />
-          {ticket.candidate && <span className="text-sm">Candidate: {ticket.candidate.name}</span>}
-          {ticket.payout && (
-            <span className="text-sm">
-              Payout <span className="font-mono">{vendorPayoutCode(ticket.payout.code)}</span> · {formatPaise(ticket.payout.amountPaise)}
-            </span>
-          )}
         </div>
+        <DetailList
+          items={[
+            ticket.candidate && { label: "Candidate", value: ticket.candidate.name },
+            ticket.payout && { label: "Payout", value: vendorPayoutCode(ticket.payout.code), mono: true },
+            ticket.payout && { label: "Amount", value: <span className="tabular">{formatPaise(ticket.payout.amountPaise)}</span> },
+          ]}
+        />
         <p className="text-sm whitespace-pre-wrap">{ticket.description}</p>
         {ticket.resolutionNote && (
           <section aria-label="Decision" className="grid gap-1 rounded-xl border bg-muted/40 p-3">
@@ -157,7 +159,7 @@ function TicketDetail({ ticket }: { ticket: PortalTicket }) {
           </h3>
           <TicketSteps steps={ticket.steps} />
         </section>
-      </div>
+      </SheetBody>
     </>
   );
 }

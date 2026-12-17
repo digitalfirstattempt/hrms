@@ -18,7 +18,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { contactChanges, contactFieldProblems } from "@/lib/contact-fields";
 import { basisPointsToPercentInput, percentInputToBasisPoints } from "@/lib/money";
@@ -66,11 +66,11 @@ function text(form: FormData, name: string) {
   return String(form.get(name) ?? "").trim();
 }
 
-/** Add a prospect (`prospect` null) or edit one, in a right-hand sheet. */
+/** Add a prospect (`prospect` null) or edit one, in a centered dialog. */
 export function ProspectFormSheet({ prospect, open, onOpenChange }: { prospect: ClientProspect | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{prospect ? "Edit prospect" : "Add prospect"}</SheetTitle>
           <SheetDescription>{prospect ? prospect.company : "A company you hope to win as a client."}</SheetDescription>
@@ -128,8 +128,8 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="company" label="Company" required>
           <Input id="company" name="company" required maxLength={160} defaultValue={prospect?.company} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
         </Field>
@@ -175,8 +175,8 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
           <Textarea id="replacementRemarks" name="replacementRemarks" maxLength={CLIENT_PROSPECT_TEXT_MAX} rows={2} defaultValue={prospect?.replacementRemarks ?? ""} placeholder="90 days free replacement" />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
@@ -192,7 +192,7 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
 export function InquiryFormSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Log inquiry</SheetTitle>
           <SheetDescription>It goes to the person set for its client or its source, and starts a prospect.</SheetDescription>
@@ -237,8 +237,8 @@ function InquiryForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={create.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="source" label="Source" required>
           <SourceSelect value={source} onChange={setSource} />
         </Field>
@@ -274,8 +274,8 @@ function InquiryForm({ onDone }: { onDone: () => void }) {
           emptyHint="No client matches."
         />
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

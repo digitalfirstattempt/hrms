@@ -8,7 +8,7 @@ import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-bad
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { receiptCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -26,7 +26,7 @@ type Row = { cash: string; tds: string };
 export function AllocateReceiptSheet({ receipt, onOpenChange }: { receipt: Receipt | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={receipt !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Allocate {receipt ? receiptCode(receipt.code) : "receipt"}</SheetTitle>
           <SheetDescription>
@@ -110,8 +110,8 @@ function AllocateForm({ receipt, onDone }: { receipt: Receipt; onDone: () => voi
   };
 
   return (
-    <Form error={allocate.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={allocate.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         {invoices.error ? (
           <LoadError error={invoices.error} />
         ) : invoices.isPending ? (
@@ -144,8 +144,8 @@ function AllocateForm({ receipt, onDone }: { receipt: Receipt; onDone: () => voi
           </ErrorNote>
         )}
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

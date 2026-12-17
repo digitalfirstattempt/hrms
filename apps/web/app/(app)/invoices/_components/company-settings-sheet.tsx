@@ -3,12 +3,13 @@
 import { canEditCompanySettings, type Role } from "@fa/shared";
 import Link from "next/link";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCompanySettings, useSaveCompanySettings, type CompanySettings } from "./queries";
 
 /**
@@ -21,7 +22,7 @@ export function CompanySettingsSheet({ open, onOpenChange, role }: { open: boole
   const canEdit = canEditCompanySettings(role);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent size="sm">
         <SheetHeader>
           <SheetTitle>Company GST details</SheetTitle>
           <SheetDescription>
@@ -31,29 +32,24 @@ export function CompanySettingsSheet({ open, onOpenChange, role }: { open: boole
           </SheetDescription>
         </SheetHeader>
         {error ? (
-          <div className="mx-4">
+          <SheetBody>
             <LoadError error={error} compact />
-          </div>
+          </SheetBody>
         ) : isPending ? (
-          <p className="px-4 text-sm text-muted-foreground">Loading…</p>
+          <SheetBody>
+            <p className="text-sm text-muted-foreground">Loading…</p>
+          </SheetBody>
         ) : canEdit ? (
-          <>
-            <SettingsForm settings={data} onDone={() => onOpenChange(false)} />
-            <p className="px-4 pb-4 text-sm text-muted-foreground">
-              The legal name, address, bank details, HSN/SAC code and the invoice footer are in{" "}
-              <Link href="/settings?section=company" className="font-medium text-primary underline-offset-4 hover:underline">
-                Settings
-              </Link>
-              .
-            </p>
-          </>
+          <SettingsForm settings={data} onDone={() => onOpenChange(false)} />
         ) : (
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 text-sm">
-            <dt className="text-muted-foreground">GSTIN</dt>
-            <dd className="font-mono">{data.gstin ?? "Not set"}</dd>
-            <dt className="text-muted-foreground">State</dt>
-            <dd>{data.state ?? "Not set"}</dd>
-          </dl>
+          <SheetBody>
+            <DetailList
+              items={[
+                { label: "GSTIN", value: data.gstin ?? "Not set", mono: true },
+                { label: "State", value: data.state ?? "Not set" },
+              ]}
+            />
+          </SheetBody>
         )}
       </SheetContent>
     </Sheet>
@@ -79,8 +75,8 @@ function SettingsForm({ settings, onDone }: { settings: CompanySettings; onDone:
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="gstin" label="GSTIN" required>
           <Input id="gstin" name="gstin" required maxLength={15} defaultValue={settings.gstin ?? ""} placeholder="27AAPFU0939F1ZV" autoComplete="off" className="font-mono uppercase" />
         </Field>
@@ -88,8 +84,15 @@ function SettingsForm({ settings, onDone }: { settings: CompanySettings; onDone:
           <Input id="state" name="state" required maxLength={80} defaultValue={settings.state ?? ""} placeholder="Maharashtra" autoComplete="off" />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+        <p className="text-sm text-muted-foreground">
+          The legal name, address, bank details, HSN/SAC code and the invoice footer are in{" "}
+          <Link href="/settings?section=company" className="font-medium text-primary underline-offset-4 hover:underline">
+            Settings
+          </Link>
+          .
+        </p>
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

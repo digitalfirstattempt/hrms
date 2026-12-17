@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailList } from "@/components/patterns/detail-list";
 import { LoadError } from "@/components/patterns/load-error";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
@@ -13,7 +14,7 @@ import { useJoiningPayouts } from "./queries";
 export function JoiningPayouts({ id, hasVendor }: { id: string; hasVendor: boolean }) {
   const { data, isPending, error, refetch } = useJoiningPayouts(id);
   return (
-    <section aria-labelledby="joining-payouts-title" className="grid gap-3 border-b px-4 pb-4">
+    <section aria-labelledby="joining-payouts-title" className="grid gap-3 border-b pb-4">
       <h3 id="joining-payouts-title" className="text-sm font-medium">
         Payouts
       </h3>
@@ -34,42 +35,44 @@ function PayoutLines({ data, hasVendor }: { data: NonNullable<ReturnType<typeof 
   const vendor = lines.vendorPayout ? vendorPayoutView(data.vendorPayout ?? null, hasVendor) : null;
   const notRaised = incentiveStateLabel(data);
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-      {fee && (
-        <>
-          <dt className="text-muted-foreground">Client fee</dt>
-          <dd>
-            <span className="tabular font-medium">{fee.amount}</span>
-            <span className="block text-xs text-muted-foreground">{fee.detail}</span>
-          </dd>
-        </>
-      )}
-      <dt className="text-muted-foreground">Incentive</dt>
-      <dd>
-        {notRaised ? (
-          <span className="text-muted-foreground">{notRaised}</span>
-        ) : (
-          <ul className="grid gap-1">
-            {data.incentives.map((incentive) => (
-              <li key={incentive.id}>
-                <span className="tabular font-medium">{formatPaise(incentive.amountPaise)}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {incentive.recipient.name} · {incentiveStatusLabel(incentive)} · due {formatBusinessDate(incentive.dueOn)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </dd>
-      {vendor && (
-        <>
-          <dt className="text-muted-foreground">Vendor payout</dt>
-          <dd>
-            <span className="tabular font-medium">{vendor.amount}</span>
-            <span className="block text-xs text-muted-foreground">{vendor.detail}</span>
-          </dd>
-        </>
-      )}
-    </dl>
+    <DetailList
+      items={[
+        fee && {
+          label: "Client fee",
+          value: (
+            <>
+              <span className="tabular">{fee.amount}</span>
+              <span className="block text-xs font-normal text-muted-foreground">{fee.detail}</span>
+            </>
+          ),
+        },
+        {
+          label: "Incentive",
+          value: notRaised ? (
+            <span className="font-normal text-muted-foreground">{notRaised}</span>
+          ) : (
+            <ul className="grid gap-1">
+              {data.incentives.map((incentive) => (
+                <li key={incentive.id}>
+                  <span className="tabular">{formatPaise(incentive.amountPaise)}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {incentive.recipient.name} · {incentiveStatusLabel(incentive)} · due {formatBusinessDate(incentive.dueOn)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ),
+        },
+        vendor && {
+          label: "Vendor payout",
+          value: (
+            <>
+              <span className="tabular">{vendor.amount}</span>
+              <span className="block text-xs font-normal text-muted-foreground">{vendor.detail}</span>
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

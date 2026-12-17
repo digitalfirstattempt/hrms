@@ -6,12 +6,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
@@ -56,7 +57,7 @@ const TABS = [
   { value: "merge", label: "Merge" },
 ] as const;
 
-/** One candidate in a right-hand sheet, in tabs: every field and the resume, the history, the interviews and the notes; edit and archive in the header. */
+/** One candidate in a centered dialog, in tabs: every field and the resume, the history, the interviews and the notes; edit and archive in the header. */
 export function CandidateDetailSheet({
   candidateId,
   onOpenChange,
@@ -68,7 +69,7 @@ export function CandidateDetailSheet({
 }) {
   return (
     <Sheet open={candidateId !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="xl">
         {candidateId && <CandidateDetail key={candidateId} candidateId={candidateId} onClose={() => onOpenChange(false)} onEdit={onEdit} />}
       </SheetContent>
     </Sheet>
@@ -168,9 +169,9 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           <SheetTitle>Candidate</SheetTitle>
           <SheetDescription className="sr-only">The candidate could not be loaded.</SheetDescription>
         </SheetHeader>
-        <div className="mx-4">
+        <SheetBody>
           <LoadError error={error} compact />
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -182,11 +183,11 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           <SheetDescription className="sr-only">Loading the candidate.</SheetDescription>
           <Skeleton className="h-6 w-48" />
         </SheetHeader>
-        <div className="grid gap-2 px-4">
+        <SheetBody className="gap-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-8" />
           ))}
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -218,38 +219,44 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     });
   };
 
-  const fields: [string, React.ReactNode][] = [
-    ["Phone", <span key="phone" className="tabular">{candidate.phone}</span>],
-    ["Email", candidate.email],
-    ["Current company", candidate.currentCompany],
-    ["Experience", formatExperience(candidate.experienceMonths)],
-    ["Current CTC", candidate.currentCtcPaise === null ? null : <span key="cur" className="tabular">{formatPaise(candidate.currentCtcPaise)}</span>],
-    ["Expected CTC", candidate.expectedCtcPaise === null ? null : <span key="exp" className="tabular">{formatPaise(candidate.expectedCtcPaise)}</span>],
-    [
-      "Notice period",
-      candidate.noticePeriodDays === null ? null : candidate.noticePeriodDays === 0 ? "Can join at once" : `${candidate.noticePeriodDays} days`,
-    ],
-    ["Location", candidate.currentLocation],
-    ["Education", candidate.education],
-    ["Skills", candidate.skills],
-    ["Date of birth", candidate.dateOfBirth === null ? null : <span key="dob" className="tabular">{`${formatBusinessDay(candidate.dateOfBirth)}${ageLabel(candidate.dateOfBirth)}`}</span>],
-    ["Gender", candidate.gender && CANDIDATE_GENDER_LABEL[candidate.gender]],
-    ["Source", candidate.source && CANDIDATE_SOURCE_LABEL[candidate.source]],
-    ["Sector", candidate.sector],
-    ["CV shared with", candidate.cvSharedWith ?? "Not shared"],
-    ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
-    ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
-    ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
-    ...(canSeeVendorSeats(me.role) ? [["Recruiter seat", candidate.vendorSeat?.name] as [string, React.ReactNode]] : []),
-    ["Remark for the vendor", candidate.vendor && candidate.vendorRemark],
-    ["Profile note", candidate.notes],
-    ...(customFields.data?.items ?? []).map((f): [string, React.ReactNode] => [f.label, customValueLabel(f, candidate.customFields[f.id])]),
-    ["Added", formatDateTime(candidate.createdAt)],
+  const contact: DetailItem[] = [
+    { label: "Phone", value: <span className="tabular">{candidate.phone}</span> },
+    { label: "Email", value: candidate.email },
+    { label: "Location", value: candidate.currentLocation },
   ];
+  const career: DetailItem[] = [
+    { label: "Current company", value: candidate.currentCompany },
+    { label: "Experience", value: formatExperience(candidate.experienceMonths) },
+    { label: "Current CTC", value: candidate.currentCtcPaise === null ? null : <span className="tabular">{formatPaise(candidate.currentCtcPaise)}</span> },
+    { label: "Expected CTC", value: candidate.expectedCtcPaise === null ? null : <span className="tabular">{formatPaise(candidate.expectedCtcPaise)}</span> },
+    {
+      label: "Notice period",
+      value: candidate.noticePeriodDays === null ? null : candidate.noticePeriodDays === 0 ? "Can join at once" : `${candidate.noticePeriodDays} days`,
+    },
+    { label: "Sector", value: candidate.sector },
+    { label: "Education", value: candidate.education },
+    { label: "Skills", value: candidate.skills, wide: true },
+  ];
+  const personal: DetailItem[] = [
+    { label: "Date of birth", value: candidate.dateOfBirth === null ? null : <span className="tabular">{`${formatBusinessDay(candidate.dateOfBirth)}${ageLabel(candidate.dateOfBirth)}`}</span> },
+    { label: "Gender", value: candidate.gender && CANDIDATE_GENDER_LABEL[candidate.gender] },
+    { label: "Two-wheeler", value: candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No" },
+  ];
+  const sourcing: (DetailItem | false)[] = [
+    { label: "Owner", value: candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name },
+    { label: "Source", value: candidate.source && CANDIDATE_SOURCE_LABEL[candidate.source] },
+    { label: "Vendor", value: candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})` },
+    canSeeVendorSeats(me.role) && { label: "Recruiter seat", value: candidate.vendorSeat?.name },
+    { label: "CV shared with", value: candidate.cvSharedWith ?? "Not shared" },
+    { label: "Added", value: formatDateTime(candidate.createdAt) },
+    { label: "Remark for the vendor", value: candidate.vendor && candidate.vendorRemark, wide: true },
+    { label: "Profile note", value: candidate.notes, wide: true },
+  ];
+  const custom: DetailItem[] = (customFields.data?.items ?? []).map((f) => ({ label: f.label, value: customValueLabel(f, candidate.customFields[f.id]) }));
 
   return (
     <>
-      <SheetHeader className="pr-12">
+      <SheetHeader>
         <p className="font-mono text-xs text-muted-foreground">{candidateCode(candidate.code)}</p>
         <SheetTitle>{candidate.name}</SheetTitle>
         <SheetDescription>{[candidate.currentCompany, candidate.currentLocation].filter(Boolean).join(" · ") || "Candidate details."}</SheetDescription>
@@ -265,7 +272,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           </div>
         )}
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6">
+      <SheetBody className="gap-4">
         {candidate.archivedAt && (
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
             Archived on {formatDateTime(candidate.archivedAt)}. They are hidden from the list and can no longer be edited.
@@ -288,14 +295,13 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
             ))}
           </TabsList>
           <TabsContent value="details" className="grid grid-cols-[minmax(0,1fr)] gap-6 pt-2">
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-              {fields.map(([label, value]) => (
-                <div key={label} className="contents">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="break-words whitespace-pre-line">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-                </div>
-              ))}
-            </dl>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded-lg border p-4">
+              <DetailList title="Contact" items={contact} />
+              <DetailList title="Career" items={career} />
+              <DetailList title="Personal" items={personal} />
+              <DetailList title="Sourcing" items={sourcing} />
+              <DetailList title="More details" items={custom} />
+            </div>
             {canWhatsApp && !archived && <WhatsAppAction phone={candidate.phone} />}
             <AddToRequirementAction candidate={{ id: candidate.id, name: candidate.name }} archived={archived} />
             <PipelineSection candidateId={candidate.id} />
@@ -360,7 +366,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
             </TabsContent>
           )}
         </Tabs>
-      </div>
+      </SheetBody>
       <ArchiveDialog
         open={confirming}
         onOpenChange={setConfirming}

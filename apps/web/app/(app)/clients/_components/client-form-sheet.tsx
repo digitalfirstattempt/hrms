@@ -5,9 +5,10 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 import { clientFormSave, firstProblemField, formText, type ClientFormProblems } from "./client-body";
 import { ClientAgreements } from "./client-agreements";
 import { ClientApproval } from "./client-approval";
@@ -20,12 +21,31 @@ import { canWriteClients } from "./format";
 import { useCreateClient, useUpdateClient, type Client } from "./queries";
 
 /**
- * Add client (`client` null) or edit client, in a right-hand sheet, as tabs picked by the Client Type (T-2347, D-22347).
+ * Add client (`client` null) or edit client, in a centered dialog, as tabs picked by the Client Type (T-2347, D-22347).
  * The list adds through the `/clients/new` wizard (T-2447, D-22447) and opens this sheet to edit; both share the fields
- * (`useClientFormFields`) and the body builder (`clientFormSave`).
+ * (`useClientFormFields`) and the body builder (`clientFormSave`). Short fields sit two to a row (`HALF_WIDTH`).
  * The first save of a new client keeps the sheet open on the saved client (the caller passes it back as `client`), which
  * opens the Contact & HR and Agreement & documents tabs. Owner and Managers only.
  */
+/** Fields short enough to sit two to a row in the dialog; every other block (groups, addresses, lists) spans the row. */
+const HALF_WIDTH = new Set([
+  "name",
+  "serviceType",
+  "industry",
+  "managerId",
+  "onboardingOwnerId",
+  "gstin",
+  "feeModel",
+  "feePaise",
+  "feeCtcBasis",
+  "targetJoinings",
+  "replacementDeadlineDays",
+  "billingCycle",
+  "creditDays",
+  "billingDays",
+  "closingDate",
+]);
+
 export function ClientFormSheet({
   client,
   open,
@@ -39,7 +59,8 @@ export function ClientFormSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      {/* A fixed height: the panel keeps its size and the tab row stays put when a shorter tab opens. */}
+      <SheetContent size="xl" className="h-[min(56rem,calc(100dvh-2rem))]">
         <SheetHeader>
           <SheetTitle>{client ? "Edit client" : "Add client"}</SheetTitle>
           <SheetDescription>
@@ -119,43 +140,54 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
   const canWrite = canWriteClients(me.role) && live?.archivedAt == null;
 
   return (
-    <div className="flex flex-1 flex-col">
-      <Tabs value={activeTab} onValueChange={(v) => setTab(tabs.find((t) => t === v) ?? "company")} className="min-w-0 px-4">
-        <TabsList aria-label="Client form sections" className="w-full justify-start overflow-x-auto">
-          {tabs.map((t) => (
-            <TabsTrigger key={t} value={t} disabled={locked(t)} className="flex-none">
-              {CLIENT_FORM_TAB_LABEL[t]}
-              {errorTabs.has(t) && (
-                <>
-                  <span aria-hidden className="size-1.5 rounded-full bg-danger" />
-                  <span className="sr-only">, has errors</span>
-                </>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <Form id={formId} error={save.error} noValidate onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-          {/* Every tab's inputs stay mounted (hidden when not open), so one FormData holds the client and Save works from any tab. */}
-          {tabs.map((t) => (
-            <TabsContent key={t} value={t} forceMount hidden={activeTab !== t} data-client-tab={t} className="grid grid-cols-[minmax(0,1fr)] gap-4 pt-2">
-              {tabNote(t) && <p className="text-sm text-muted-foreground">{tabNote(t)}</p>}
-              {blocks.filter(([field, node]) => node && tabOf(field) === t).map(([, node]) => node)}
-            </TabsContent>
-          ))}
-          <FormErrorNote />
-        </Form>
-        {/* The client's own sections write through their own routes, outside the client form (a form never nests a form). */}
-        {live && activeTab === tabOf("commercial") && canReadClientCommercial(me.role) && <ClientCommercialTerms clientId={live.id} canWrite={canWrite} />}
-        {live && activeTab === "contacts" && <ClientContacts clientId={live.id} canWrite={canWrite} />}
-        {live && activeTab === "agreement" && canReadClientAgreements(me.role) && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-            <ClientAgreements clientId={live.id} canWrite={canWrite} />
-            <ClientDocuments clientId={live.id} canWrite={canWrite} canSeeArchived={canManage(me.role)} />
-          </div>
-        )}
-        {live && activeTab === "approval" && <ClientApproval client={live} canDecide={canApprove && live.archivedAt == null} />}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <Tabs value={activeTab} onValueChange={(v) => setTab(tabs.find((t) => t === v) ?? "company")} className="min-h-0 min-w-0 flex-1 gap-0">
+        {/* The tab row stays in view while the fields scroll under it. On a narrow screen it scrolls sideways; its scrollbar is hidden so it never covers the tabs. */}
+        <div className="shrink-0 px-5 pt-4">
+          <TabsList aria-label="Client form sections" className="w-full justify-start overflow-x-auto [scrollbar-width:none]">
+            {tabs.map((t) => (
+              <TabsTrigger key={t} value={t} disabled={locked(t)} className="flex-none">
+                {CLIENT_FORM_TAB_LABEL[t]}
+                {errorTabs.has(t) && (
+                  <>
+                    <span aria-hidden className="size-1.5 rounded-full bg-danger" />
+                    <span className="sr-only">, has errors</span>
+                  </>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        <SheetBody>
+          <Form id={formId} error={save.error} noValidate onSubmit={onSubmit} className="grid grid-cols-[minmax(0,1fr)] gap-4">
+            {/* Every tab's inputs stay mounted (hidden when not open), so one FormData holds the client and Save works from any tab. */}
+            {tabs.map((t) => (
+              <TabsContent key={t} value={t} forceMount hidden={activeTab !== t} data-client-tab={t} className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+                {tabNote(t) && <p className="text-sm text-muted-foreground sm:col-span-2">{tabNote(t)}</p>}
+                {blocks
+                  .filter(([field, node]) => node && tabOf(field) === t)
+                  .map(([field, node]) => (
+                    <div key={field} className={cn("min-w-0", !HALF_WIDTH.has(field) && "sm:col-span-2")}>
+                      {node}
+                    </div>
+                  ))}
+              </TabsContent>
+            ))}
+            <FormErrorNote />
+          </Form>
+          {/* The client's own sections write through their own routes, outside the client form (a form never nests a form). */}
+          {live && activeTab === tabOf("commercial") && canReadClientCommercial(me.role) && <ClientCommercialTerms clientId={live.id} canWrite={canWrite} />}
+          {live && activeTab === "contacts" && <ClientContacts clientId={live.id} canWrite={canWrite} />}
+          {live && activeTab === "agreement" && canReadClientAgreements(me.role) && (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+              <ClientAgreements clientId={live.id} canWrite={canWrite} />
+              <ClientDocuments clientId={live.id} canWrite={canWrite} canSeeArchived={canManage(me.role)} />
+            </div>
+          )}
+          {live && activeTab === "approval" && <ClientApproval client={live} canDecide={canApprove && live.archivedAt == null} />}
+        </SheetBody>
       </Tabs>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           {client ? "Close" : "Cancel"}
         </Button>

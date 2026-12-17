@@ -17,7 +17,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { SupportRequestStatusBadge } from "@/components/patterns/support-request-status-badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { supportRequestCode } from "@/lib/codes";
@@ -40,7 +40,7 @@ const NOBODY = "nobody";
 export function RequestSheet({ request, platform, onOpenChange }: { request: SupportRequest | null; platform: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={request !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{request && <Request key={request.id} request={request} platform={platform} />}</SheetContent>
+      <SheetContent size="lg">{request && <Request key={request.id} request={request} platform={platform} />}</SheetContent>
     </Sheet>
   );
 }
@@ -57,7 +57,7 @@ function Request({ request, platform }: { request: SupportRequest; platform: boo
           {SUPPORT_REQUEST_CATEGORY_LABEL[request.category]} · {platform ? `${request.agency.name}, ` : ""}raised by {request.raisedBy.name} on {formatDateTimeWithYear(request.createdAt)}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         <div className="flex flex-wrap items-center gap-2">
           <SupportRequestStatusBadge status={request.status} />
           {platform ? (
@@ -67,17 +67,17 @@ function Request({ request, platform }: { request: SupportRequest; platform: boo
           )}
         </div>
         <section aria-label="What was asked" className="grid gap-1">
-          <h3 className="text-overline text-muted-foreground uppercase">What was asked</h3>
+          <h3 className="text-overline tracking-wider text-muted-foreground uppercase">What was asked</h3>
           <p className="text-sm whitespace-pre-wrap">{request.description}</p>
         </section>
         {request.resolutionNote && (
           <section aria-label="How it ended" className="grid gap-1">
-            <h3 className="text-overline text-muted-foreground uppercase">How it ended</h3>
+            <h3 className="text-overline tracking-wider text-muted-foreground uppercase">How it ended</h3>
             <p className="text-sm whitespace-pre-wrap">{request.resolutionNote}</p>
           </section>
         )}
         <section aria-labelledby="support-files" className="grid gap-2">
-          <h3 id="support-files" className="text-overline text-muted-foreground uppercase">
+          <h3 id="support-files" className="text-overline tracking-wider text-muted-foreground uppercase">
             Attachments
           </h3>
           <TicketEvidence
@@ -110,7 +110,7 @@ function Request({ request, platform }: { request: SupportRequest; platform: boo
           />
         </section>
         <section aria-labelledby="support-history" className="grid gap-2">
-          <h3 id="support-history" className="text-overline text-muted-foreground uppercase">
+          <h3 id="support-history" className="text-overline tracking-wider text-muted-foreground uppercase">
             History
           </h3>
           <ol className="grid gap-2" aria-label="Request history">
@@ -131,7 +131,7 @@ function Request({ request, platform }: { request: SupportRequest; platform: boo
           </ol>
         </section>
         {request.canAct && (platform ? <PlatformActions request={request} /> : <WithdrawAction request={request} />)}
-      </div>
+      </SheetBody>
     </>
   );
 }

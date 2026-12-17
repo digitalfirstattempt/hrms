@@ -9,7 +9,7 @@ import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { saveBlob } from "@/lib/save-blob";
 import { attendanceErrorReport } from "./attendance-import-report";
@@ -32,7 +32,7 @@ function downloadTemplate() {
 }
 
 /**
- * Import attendance days from a CSV file (T-2301, NEW-087, T-1911), in a right-hand sheet. The file is checked in the browser
+ * Import attendance days from a CSV file (T-2301, NEW-087, T-1911), in a dialog. The file is checked in the browser
  * (columns, row count) before it goes. "Check rows" (T-2319, D-22319) sends it with `?dryRun=true`: the API runs every check
  * (unknown person, a day that already has attendance, out of scope, a bad time) and lists each refused row with its line and
  * reason, saving nothing. Import then gives the same list and saves the good rows.
@@ -40,7 +40,7 @@ function downloadTemplate() {
 export function AttendanceImportSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      <SheetContent size="xl">
         <SheetHeader>
           <SheetTitle>Import attendance from CSV</SheetTitle>
           <SheetDescription>Record days for people in your attendance scope. A day that already has attendance is never changed.</SheetDescription>
@@ -106,8 +106,8 @@ function ImportForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Form error={importDays.error ?? checkRows.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={importDays.error ?? checkRows.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="attendance-import-file" label="CSV file" required error={fileError}>
           <Input
             key={round}
@@ -135,8 +135,8 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         {preview?.ok && <PreviewTable preview={preview} />}
         <FormErrorNote />
         {result && <ImportResult result={result} />}
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {result ? "Close" : "Cancel"}
         </Button>

@@ -151,7 +151,7 @@ function OnboardingList() {
         )}
       </div>
       <Sheet open={openId !== null} onOpenChange={(next) => !next && setParams({ open: null })}>
-        <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{openId && <OnboardingProgress key={openId} vendorId={openId} />}</SheetContent>
+        <SheetContent size="lg">{openId && <OnboardingProgress key={openId} vendorId={openId} />}</SheetContent>
       </Sheet>
     </>
   );

@@ -4,6 +4,7 @@ import { canWriteEmployeeIdentity, IDENTITY_FIELD_LABEL, type IdentitySecretFiel
 import { Eye, EyeOff, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -75,29 +76,27 @@ export function EmployeeIdentity({ employeeId, employeeName }: { employeeId: str
   );
 }
 
+/** "Not added" for a value the employee has not given yet. */
+const NOT_ADDED = <span className="font-normal text-muted-foreground">Not added</span>;
+
 function IdentityValues({ employeeId, identity }: { employeeId: string; identity: Identity }) {
-  const plain: [string, string | null][] = [
-    ["Bank name", identity.bankName],
-    ["IFSC code", identity.ifsc],
-    ["Account holder", identity.accountHolderName],
-  ];
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
-      {SECRET_ROWS.map(({ field, key }) => (
-        // Keyed on the masked text, so a saved change hides a value that was revealed before.
-        <SecretRow key={`${field}-${identity[key] ?? ""}`} employeeId={employeeId} field={field} masked={identity[key]} />
-      ))}
-      {plain.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="break-words">{value ?? <span className="text-muted-foreground">Not added</span>}</dd>
-        </div>
-      ))}
-    </dl>
+    <DetailList
+      items={[
+        ...SECRET_ROWS.map(({ field, key }) => ({
+          label: IDENTITY_FIELD_LABEL[field],
+          // Keyed on the masked text, so a saved change hides a value that was revealed before.
+          value: <SecretValue key={`${field}-${identity[key] ?? ""}`} employeeId={employeeId} field={field} masked={identity[key]} />,
+        })),
+        { label: "Bank name", value: identity.bankName ?? NOT_ADDED },
+        { label: "IFSC code", value: identity.ifsc ?? NOT_ADDED, mono: identity.ifsc !== null },
+        { label: "Account holder", value: identity.accountHolderName ?? NOT_ADDED },
+      ]}
+    />
   );
 }
 
-function SecretRow({ employeeId, field, masked }: { employeeId: string; field: IdentitySecretField; masked: string | null }) {
+function SecretValue({ employeeId, field, masked }: { employeeId: string; field: IdentitySecretField; masked: string | null }) {
   const reveal = useRevealIdentity();
   const [value, setValue] = useState<string | null>(null);
   const label = IDENTITY_FIELD_LABEL[field];
@@ -122,28 +121,25 @@ function SecretRow({ employeeId, field, masked }: { employeeId: string; field: I
     );
 
   return (
-    <div className="contents">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 items-center justify-between gap-2">
-        {masked === null ? (
-          <span className="text-muted-foreground">Not added</span>
-        ) : (
-          <>
-            <span className="min-w-0 break-all font-mono" aria-live="polite">
-              {value ?? masked}
-            </span>
-            {value === null ? (
-              <Button type="button" variant="outline" size="sm" disabled={reveal.isPending} aria-label={`Reveal ${label}`} onClick={onReveal}>
-                <Eye /> {reveal.isPending ? "Revealing…" : "Reveal"}
-              </Button>
-            ) : (
-              <Button type="button" variant="outline" size="sm" aria-label={`Hide ${label}`} onClick={() => setValue(null)}>
-                <EyeOff /> Hide
-              </Button>
-            )}
-          </>
-        )}
-      </dd>
-    </div>
+    <span className="flex min-w-0 items-center justify-between gap-2">
+      {masked === null ? (
+        NOT_ADDED
+      ) : (
+        <>
+          <span className="min-w-0 break-all font-mono" aria-live="polite">
+            {value ?? masked}
+          </span>
+          {value === null ? (
+            <Button type="button" variant="outline" size="sm" disabled={reveal.isPending} aria-label={`Reveal ${label}`} onClick={onReveal}>
+              <Eye /> {reveal.isPending ? "Revealing…" : "Reveal"}
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" size="sm" aria-label={`Hide ${label}`} onClick={() => setValue(null)}>
+              <EyeOff /> Hide
+            </Button>
+          )}
+        </>
+      )}
+    </span>
   );
 }

@@ -4,7 +4,7 @@ import { ROLE_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
@@ -14,7 +14,7 @@ import { usePolicyChanges, type Policy } from "./queries";
 export function PolicyHistorySheet({ policy, onOpenChange }: { policy: Policy | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={policy !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Version history</SheetTitle>
           <SheetDescription>{policy?.title ?? ""}</SheetDescription>
@@ -30,7 +30,7 @@ function HistoryList({ policy }: { policy: Policy }) {
   const { data, isPending, error } = usePolicyChanges(policy.id, page);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-4">
+    <SheetBody className="gap-3">
       {error ? (
         <ErrorNote variant="plain" size="xs">
           {errorMessage(error)}
@@ -64,6 +64,6 @@ function HistoryList({ policy }: { policy: Policy }) {
           <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
         </>
       )}
-    </div>
+    </SheetBody>
   );
 }

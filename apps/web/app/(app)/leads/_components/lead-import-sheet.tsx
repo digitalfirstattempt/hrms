@@ -8,7 +8,7 @@ import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { saveBlob } from "@/lib/save-blob";
 import { useImportLeads, type LeadImportResult } from "./queries";
@@ -29,14 +29,14 @@ function downloadTemplate() {
 }
 
 /**
- * Import leads from a CSV file (T-308, D-034), in a right-hand sheet. The good rows are added; rows
+ * Import leads from a CSV file (T-308, D-034), in a dialog. The good rows are added; rows
  * with a bad or taken phone (or another invalid field) are listed with the reason and the sheet
  * stays open so they can be fixed in the file and imported again.
  */
 export function LeadImportSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      <SheetContent size="xl">
         <SheetHeader>
           <SheetTitle>Import leads from CSV</SheetTitle>
           <SheetDescription>Add many leads at once. Each one is owned by you.</SheetDescription>
@@ -72,8 +72,8 @@ function ImportForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Form error={importLeads.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={importLeads.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="import-file" label="CSV file" required error={fileError}>
           <Input
             key={round}
@@ -101,8 +101,8 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         </div>
         <FormErrorNote />
         {result && <ImportResult result={result} />}
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {result ? "Close" : "Cancel"}
         </Button>

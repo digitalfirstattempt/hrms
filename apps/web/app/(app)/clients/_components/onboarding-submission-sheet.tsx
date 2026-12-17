@@ -10,6 +10,7 @@ import { Check, Download, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -17,7 +18,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
@@ -36,7 +37,7 @@ const REASON_MAX = 500;
 export function OnboardingSubmissionSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   return (
     <Sheet open={id !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{id && <Detail key={id} id={id} />}</SheetContent>
+      <SheetContent size="lg">{id && <Detail key={id} id={id} />}</SheetContent>
     </Sheet>
   );
 }
@@ -45,17 +46,30 @@ function Detail({ id }: { id: string }) {
   const { data, isPending, error } = useOnboardingSubmission(id);
   if (error) {
     return (
-      <div className="p-4">
-        <LoadError error={error} />
-      </div>
+      <>
+        <SheetHeader>
+          <SheetTitle>Onboarding submission</SheetTitle>
+          <SheetDescription className="sr-only">The submission could not be loaded.</SheetDescription>
+        </SheetHeader>
+        <SheetBody>
+          <LoadError error={error} />
+        </SheetBody>
+      </>
     );
   }
   if (isPending) {
     return (
-      <div className="grid gap-3 p-4">
-        <Skeleton className="h-8" />
-        <Skeleton className="h-32" />
-      </div>
+      <>
+        <SheetHeader>
+          <SheetTitle className="sr-only">Onboarding submission</SheetTitle>
+          <SheetDescription className="sr-only">Loading the submission.</SheetDescription>
+          <Skeleton className="h-6 w-48" />
+        </SheetHeader>
+        <SheetBody className="gap-3">
+          <Skeleton className="h-8" />
+          <Skeleton className="h-32" />
+        </SheetBody>
+      </>
     );
   }
   return <Body submission={data} />;
@@ -65,13 +79,6 @@ function Body({ submission }: { submission: OnboardingSubmission }) {
   const me = useCurrentUser();
   const download = useDownloadOnboardingDocument();
   const pending = submission.status === "PENDING";
-  const fields: [string, string | null][] = [
-    ["Industry", submission.industry],
-    ["GSTIN", submission.gstin],
-    ["Address", submission.address],
-    ["City", submission.city],
-    ["State", submission.state],
-  ];
 
   return (
     <>
@@ -81,7 +88,7 @@ function Body({ submission }: { submission: OnboardingSubmission }) {
           <span className="font-mono">{clientOnboardingCode(submission.code)}</span> · sent {formatDateTimeWithYear(submission.submittedAt)}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         <div className="flex flex-wrap items-center gap-2">
           <OnboardingStatusBadge status={submission.status} />
           {submission.decidedBy && submission.decidedAt && (
@@ -100,25 +107,23 @@ function Body({ submission }: { submission: OnboardingSubmission }) {
           </p>
         )}
 
-        <section aria-labelledby="onb-company" className="grid gap-2">
-          <h3 id="onb-company" className="text-overline text-muted-foreground uppercase">
-            Company
-          </h3>
-          <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-            {fields.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className={`break-words ${label === "GSTIN" ? "font-mono" : ""}`}>{value ?? "—"}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <DetailList
+          title="Company"
+          className="rounded-lg border p-4"
+          items={[
+            { label: "Industry", value: submission.industry },
+            { label: "GSTIN", value: submission.gstin, mono: true },
+            { label: "City", value: submission.city },
+            { label: "State", value: submission.state },
+            { label: "Address", value: submission.address, wide: true },
+          ]}
+        />
 
         <section aria-labelledby="onb-contacts" className="grid gap-2">
           <h3 id="onb-contacts" className="text-overline text-muted-foreground uppercase">
             Contacts
           </h3>
-          <ul className="grid gap-2">
+          <ul className="grid gap-2 sm:grid-cols-2">
             {submission.contacts.map((c) => (
               <li key={c.id} className="grid gap-0.5 rounded-md border px-3 py-2 text-sm">
                 <span className="font-medium">
@@ -140,7 +145,7 @@ function Body({ submission }: { submission: OnboardingSubmission }) {
           {submission.documents.length === 0 ? (
             <p className="text-sm text-muted-foreground">No documents yet.</p>
           ) : (
-            <ul className="grid gap-2">
+            <ul className="grid gap-2 sm:grid-cols-2">
               {submission.documents.map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
                   <span className="min-w-0">
@@ -170,7 +175,7 @@ function Body({ submission }: { submission: OnboardingSubmission }) {
         {pending && submission.matches.length > 0 && <Matches matches={submission.matches} truncated={submission.matchesTruncated} />}
 
         {pending && <Decision submission={submission} meIsOwner={isOwner(me.role)} />}
-      </div>
+      </SheetBody>
     </>
   );
 }

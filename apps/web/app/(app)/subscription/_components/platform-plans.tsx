@@ -9,7 +9,7 @@ import { Pager } from "@/components/patterns/pager";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +32,7 @@ function limitText(value: number | null): string {
 }
 
 /**
- * The plan catalogue as the platform edits it (T-1520, D-803): every plan with its prices and limits, a sheet to add or
+ * The plan catalogue as the platform edits it (T-1520, D-803): every plan with its prices and limits, a dialog to add or
  * edit one, and the log of every change. Shown only to a platform admin; the API answers 403 to anyone else.
  */
 export function PlatformPlans() {
@@ -131,7 +131,7 @@ function PlanChanges() {
 function PlanSheet({ plan, onClose }: { plan: PlatformPlan | "new" | null; onClose: () => void }) {
   return (
     <Sheet open={plan !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         {plan !== null && <PlanForm key={plan === "new" ? "new" : plan.id} plan={plan === "new" ? null : plan} onClose={onClose} />}
       </SheetContent>
     </Sheet>
@@ -144,6 +144,7 @@ function PlanForm({ plan, onClose }: { plan: PlatformPlan | null; onClose: () =>
   return (
     <Form
       error={save.error}
+      className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -179,19 +180,23 @@ function PlanForm({ plan, onClose }: { plan: PlatformPlan | null; onClose: () =>
             : "A new plan is offered to agencies at once unless you switch it off."}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid gap-4 px-4">
-        {!plan && (
-          <Field id="plan-code" name="code" label="Code" required hint="Capital letters, digits and underscore. It never changes.">
-            <Input id="plan-code" name="code" required maxLength={30} className="font-mono uppercase" />
-          </Field>
-        )}
-        <Field id="plan-name" name="name" label="Name" required>
-          <Input id="plan-name" name="name" required maxLength={60} defaultValue={plan?.name} />
-        </Field>
-        <Field id="plan-description" name="description" label="Description" required>
-          <Textarea id="plan-description" name="description" required rows={2} maxLength={300} defaultValue={plan?.description} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <SheetBody className="gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          {!plan && (
+            <Field id="plan-code" name="code" label="Code" required hint="Capital letters, digits and underscore. It never changes.">
+              <Input id="plan-code" name="code" required maxLength={30} className="font-mono uppercase" />
+            </Field>
+          )}
+          <div className={plan ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+            <Field id="plan-name" name="name" label="Name" required>
+              <Input id="plan-name" name="name" required maxLength={60} defaultValue={plan?.name} />
+            </Field>
+          </div>
+          <div className="min-w-0 sm:col-span-2">
+            <Field id="plan-description" name="description" label="Description" required>
+              <Textarea id="plan-description" name="description" required rows={2} maxLength={300} defaultValue={plan?.description} />
+            </Field>
+          </div>
           <Field id="plan-monthly" name="monthlyPaise" label="Monthly price (₹)" required error={priceError.monthly}>
             <Input id="plan-monthly" name="monthly" inputMode="decimal" required defaultValue={plan ? paiseToRupeeInput(plan.monthlyPaise) : ""} className="tabular" />
           </Field>
@@ -199,8 +204,8 @@ function PlanForm({ plan, onClose }: { plan: PlatformPlan | null; onClose: () =>
             <Input id="plan-yearly" name="yearly" inputMode="decimal" required defaultValue={plan ? paiseToRupeeInput(plan.yearlyPaise) : ""} className="tabular" />
           </Field>
         </div>
-        <fieldset className="grid gap-3 sm:grid-cols-2">
-          <legend className="mb-1 text-sm font-medium">Limits (empty is no limit)</legend>
+        <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <legend className="mb-3 pt-2 text-sm font-medium">Limits (empty is no limit)</legend>
           {LIMIT_FIELDS.map((f) => (
             <Field key={f.key} id={`plan-${f.key}`} name={f.key} label={f.label}>
               <Input id={`plan-${f.key}`} name={f.key} type="number" min={f.min} step={1} defaultValue={plan?.[f.key] ?? ""} className="tabular" />
@@ -211,8 +216,8 @@ function PlanForm({ plan, onClose }: { plan: PlatformPlan | null; onClose: () =>
           <input type="checkbox" name="active" className="size-4 accent-primary" defaultChecked={plan?.active ?? true} />
           Offered to agencies
         </label>
-      </div>
-      <FormErrorNote />
+        <FormErrorNote />
+      </SheetBody>
       <SheetFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
