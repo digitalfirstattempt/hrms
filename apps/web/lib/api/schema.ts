@@ -34898,6 +34898,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                outcome?: "aligned" | "selected" | "rejected" | "joined";
             };
             header?: never;
             path: {
@@ -41248,6 +41249,7 @@ export interface operations {
                 candidateId?: string;
                 clientId?: string;
                 requirementId?: string;
+                outcome?: "aligned" | "selected" | "rejected" | "joined";
                 origin?: "VENDOR" | "STAFF";
                 /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";

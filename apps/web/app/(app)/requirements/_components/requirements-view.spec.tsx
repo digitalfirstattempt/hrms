@@ -150,3 +150,49 @@ describe("RequirementsView terms columns (T-2491)", () => {
     }
   });
 });
+
+describe("RequirementsView position counts (T-2466, T-2493)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "RECRUITER";
+    mocks.termsHidden = false;
+    mocks.params = {};
+  });
+  afterEach(cleanup);
+
+  const countsCell = () => cellUnder("Aligned / Sel / Rej / Joined");
+
+  it("renders each count as a link to that bucket of the requirement's candidates", () => {
+    show([requirement({ counts: { aligned: 7, selected: 2, rejected: 1, joined: 3 } })]);
+    const cell = countsCell();
+    expect(cell.textContent).toBe("7 / 2 / 1 / 3");
+    const links = within(cell).getAllByRole("link");
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["7", "/requirements/r1?outcome=aligned"],
+      ["2", "/requirements/r1?outcome=selected"],
+      ["1", "/requirements/r1?outcome=rejected"],
+      ["3", "/requirements/r1?outcome=joined"],
+    ]);
+    expect(links[1].getAttribute("aria-label")).toBe("2 selected, open the candidates");
+    expect(cell.querySelector("[title]")?.getAttribute("title")).toBe("7 aligned, 2 selected, 1 rejected, 3 joined");
+  });
+
+  it("keeps a zero count as plain text, not a link", () => {
+    show([requirement({ counts: { aligned: 4, selected: 0, rejected: 0, joined: 0 } })]);
+    const cell = countsCell();
+    expect(cell.textContent).toBe("4 / 0 / 0 / 0");
+    expect(within(cell).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/requirements/r1?outcome=aligned"]);
+  });
+
+  it("has no link when every count is zero", () => {
+    show([requirement({ counts: { aligned: 0, selected: 0, rejected: 0, joined: 0 } })]);
+    expect(within(countsCell()).queryAllByRole("link")).toEqual([]);
+  });
+
+  it("shows a dash when the API sent no counts", () => {
+    show([requirement({ counts: null })]);
+    expect(countsCell().textContent).toBe("—");
+    expect(within(countsCell()).queryAllByRole("link")).toEqual([]);
+  });
+});

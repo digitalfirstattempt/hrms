@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_PAGE_SIZE,
+  POSITION_OUTCOMES,
   REQUIREMENT_APPROVAL_LABEL,
   REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_PRIORITIES,
@@ -16,6 +17,7 @@ import {
 } from "@fa/shared";
 import { ClipboardList, Lock, Plus } from "lucide-react";
 import Link from "next/link";
+import { Fragment } from "react";
 import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
@@ -36,7 +38,8 @@ import { salaryRangeText } from "@/lib/salary";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
-import { canAssignRequirements, canWriteRequirements, paymentTermsText, positionCountsLabel, positionCountsText } from "./format";
+import { canAssignRequirements, canWriteRequirements, paymentTermsText, positionCountsLabel } from "./format";
+import { PositionCountLink } from "./position-count-link";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements } from "./queries";
 import { RequirementFeeLine } from "./requirement-facts";
@@ -230,8 +233,14 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     <TableCell className="tabular text-right">{req.openings}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">
                       {req.counts ? (
-                        <span title={positionCountsLabel(req.counts)} aria-label={positionCountsLabel(req.counts)}>
-                          {positionCountsText(req.counts)}
+                        // Each count opens the candidates behind it (T-2493, D-22493); a zero stays plain text.
+                        <span title={positionCountsLabel(req.counts)}>
+                          {POSITION_OUTCOMES.map((outcome, i) => (
+                            <Fragment key={outcome}>
+                              {i > 0 && " / "}
+                              <PositionCountLink requirementId={req.id} outcome={outcome} count={req.counts?.[outcome] ?? 0} />
+                            </Fragment>
+                          ))}
                         </span>
                       ) : (
                         <span className="text-muted-foreground">—</span>

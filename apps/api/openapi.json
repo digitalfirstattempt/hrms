@@ -8908,6 +8908,20 @@
                 "DROPPED"
               ]
             }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aligned",
+                "selected",
+                "rejected",
+                "joined"
+              ]
+            }
           }
         ],
         "responses": {
@@ -18122,6 +18136,20 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aligned",
+                "selected",
+                "rejected",
+                "joined"
+              ]
             }
           },
           {

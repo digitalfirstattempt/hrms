@@ -1,6 +1,8 @@
 import {
   canSeeRequirementFee,
   canSeeRequirementTerms,
+  POSITION_OUTCOME_LABEL,
+  POSITION_OUTCOMES,
   REQUIREMENT_GENDER_LABEL,
   REQUIREMENT_SALARY_BASIS_LABEL,
   requirementFeeBasisOptionLabel,
@@ -12,6 +14,7 @@ import { formatPaise } from "@/lib/money";
 import { salaryRangeText } from "@/lib/salary";
 import { clientNameText, filledRuleText, paymentTermsText } from "./format";
 import { FeePercentText } from "./fee-percent-text";
+import { PositionCountLink } from "./position-count-link";
 import { yearsRange } from "./jd-fields";
 import type { Requirement } from "./queries";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
@@ -75,14 +78,12 @@ export function requirementFactSections(req: Requirement, role: Role): FactSecti
       title: "Role",
       facts: [
         { label: "Openings", value: <span className="tabular">{req.joinedCount} joined of {req.openings}</span> },
-        // Candidates you can see on this job by outcome (T-2466, D-22466).
+        // Candidates you can see on this job by outcome (T-2466, D-22466); each count opens them (T-2493, D-22493).
         ...(req.counts
-          ? [
-              { label: "Aligned", value: <span className="tabular">{req.counts.aligned}</span> },
-              { label: "Selected", value: <span className="tabular">{req.counts.selected}</span> },
-              { label: "Rejected", value: <span className="tabular">{req.counts.rejected}</span> },
-              { label: "Joined", value: <span className="tabular">{req.counts.joined}</span> },
-            ]
+          ? POSITION_OUTCOMES.map((outcome) => ({
+              label: POSITION_OUTCOME_LABEL[outcome],
+              value: <PositionCountLink requirementId={req.id} outcome={outcome} count={req.counts?.[outcome] ?? 0} />,
+            }))
           : []),
         { label: "Priority", value: <RequirementPriorityBadge priority={req.priority} /> },
         { label: "Location", value: req.location },
