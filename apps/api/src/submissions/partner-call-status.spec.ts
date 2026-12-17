@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import type { RecordScope, Role } from '@fa/shared';
 import { partnerSubmissionScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -655,45 +655,60 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
           if (cond !== null && typeof cond === 'object' && 'not' in cond) {
             return value !== (cond as { not: unknown }).not;
           }
+          // A case-insensitive `equals` (the BRANCH record scope's branch match).
+          if (cond !== null && typeof cond === 'object' && 'equals' in cond) {
+            return (
+              typeof value === 'string' &&
+              value.toLowerCase() ===
+                String((cond as { equals: unknown }).equals).toLowerCase()
+            );
+          }
           return matches(cond, value);
         },
       );
     }
 
+    type StoredOpts = {
+      ownerId?: string;
+      assigned?: string[];
+      agencyId?: string;
+      vendorId?: string | null;
+      /** The row owner's line and branch (a TL's team member, a branch colleague; T-2486). */
+      ownerReportsToId?: string | null;
+      ownerBranch?: string | null;
+      /** The vendor's Manager and the client's Manager (default OTHER). */
+      vendorOwnerId?: string;
+      clientManagerId?: string;
+    };
+
     /** The stored submission: a vendor's candidate on OTHER's client, owned by `ownerId`, with these people on the job. */
-    const stored = (
-      opts: {
-        ownerId?: string;
-        assigned?: string[];
-        agencyId?: string;
-        vendorId?: string | null;
-      } = {},
-    ) => ({
+    const stored = (opts: StoredOpts = {}) => ({
       id: SUBMISSION,
       archivedAt: null,
       ownerId: opts.ownerId ?? OTHER,
-      owner: { id: opts.ownerId ?? OTHER, reportsToId: null },
+      owner: {
+        id: opts.ownerId ?? OTHER,
+        reportsToId: opts.ownerReportsToId ?? null,
+        branch: opts.ownerBranch ?? null,
+        agencyId: AGENCY,
+      },
       candidate: {
         archivedAt: null,
         vendorId: opts.vendorId === undefined ? VENDOR_ID : opts.vendorId,
-        vendor: { ownerId: OTHER },
+        vendor: { ownerId: opts.vendorOwnerId ?? OTHER },
       },
       requirement: {
         archivedAt: null,
         assignments: (opts.assigned ?? []).map((userId) => ({ userId })),
-        client: { agencyId: opts.agencyId ?? AGENCY, managerId: OTHER },
+        client: {
+          agencyId: opts.agencyId ?? AGENCY,
+          managerId: opts.clientManagerId ?? OTHER,
+        },
       },
     });
 
     /** `setup`, with the row lookup answering only when the real `where` matches the stored row. */
-    function scoped(
-      opts: {
-        ownerId?: string;
-        assigned?: string[];
-        agencyId?: string;
-        vendorId?: string | null;
-      } = {},
-    ) {
+    function scoped(opts: StoredOpts = {}) {
       const ctx = setup({
         ownerId: opts.ownerId,
         // The rights read answers the caller's own assignments on the job.
@@ -808,6 +823,134 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
           status: 'CONTACTED',
         }),
       ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+    });
+
+    describe('only the Owner, the vendor, the row and job recruiters and the two Managers read it (T-2486, D-22486)', () => {
+      const REPORT = '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d';
+      type Wide = ReturnType<typeof as> & {
+        recordScope?: RecordScope;
+        branch?: string;
+      };
+      const expect404 = async (
+        caller: Wide,
+        ctx: ReturnType<typeof scoped>,
+      ) => {
+        await expect(
+          ctx.service.setCallStatus(caller, SUBMISSION, {
+            status: 'CONTACTED',
+          }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        await expect(
+          ctx.service.callLog(caller, SUBMISSION, { page: 1, pageSize: 20 }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(ctx.tx.submission.update).not.toHaveBeenCalled();
+        expect(ctx.tx.submissionCallChange.create).not.toHaveBeenCalled();
+        expect(ctx.prisma.submissionCallChange.findMany).not.toHaveBeenCalled();
+      };
+      const expectRead = async (
+        caller: Wide,
+        ctx: ReturnType<typeof scoped>,
+      ) => {
+        const page = await ctx.service.callLog(caller, SUBMISSION, {
+          page: 1,
+          pageSize: 20,
+        });
+        expect(page).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
+        expect(
+          ctx.prisma.submissionCallChange.findMany.mock.calls[0]?.[0].where,
+        ).toEqual({ submissionId: SUBMISSION });
+        await ctx.service.setCallStatus(caller, SUBMISSION, {
+          status: 'CONTACTED',
+        });
+        expect(ctx.tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+      };
+
+      it('a TL gets 404 on a row of their team member (the team no longer reaches it)', async () => {
+        const ctx = scoped({ ownerId: REPORT, ownerReportsToId: ME });
+        await expect404(as('TL'), ctx);
+        const where = ctx.prisma.submission.findFirst.mock.calls[0]?.[0].where;
+        expect(where).toEqual(whereFor('TL'));
+        expect(JSON.stringify(where)).not.toContain('reportsToId');
+      });
+
+      it('a TL with record scope TEAM still gets 404 on the team member’s row', async () => {
+        await expect404(
+          { ...as('TL'), recordScope: 'TEAM' as const },
+          scoped({ ownerId: REPORT, ownerReportsToId: ME }),
+        );
+      });
+
+      it('a BRANCH-scope Recruiter gets 404 on a branch colleague’s row', async () => {
+        const ctx = scoped({ ownerId: REPORT, ownerBranch: 'pune' });
+        await expect404(
+          {
+            ...as('RECRUITER'),
+            recordScope: 'BRANCH' as const,
+            branch: 'Pune',
+          },
+          ctx,
+        );
+        expect(
+          JSON.stringify(ctx.prisma.submission.findFirst.mock.calls[0]?.[0]),
+        ).not.toContain('branch');
+      });
+
+      it.each<Role>(['TL', 'RECRUITER'])(
+        'an AGENCY-scope %s gets 404 on another recruiter’s row of the agency',
+        async (role) => {
+          await expect404(
+            { ...as(role), recordScope: 'AGENCY' as const },
+            scoped({ ownerId: REPORT }),
+          );
+        },
+      );
+
+      it('an unassigned Recruiter gets 404 even when someone else is on the job', async () => {
+        await expect404(
+          as('RECRUITER'),
+          scoped({ ownerId: REPORT, assigned: [REPORT] }),
+        );
+      });
+
+      it('the Owner reads the row and its call log', async () => {
+        await expectRead(as('BOSS'), scoped({ ownerId: REPORT }));
+      });
+
+      it('the vendor’s Manager reads it on another Manager’s client', async () => {
+        await expectRead(
+          as('MANAGER'),
+          scoped({
+            ownerId: REPORT,
+            vendorOwnerId: ME,
+            clientManagerId: OTHER,
+          }),
+        );
+      });
+
+      it('the client’s Manager reads it for a vendor another Manager owns', async () => {
+        await expectRead(
+          as('MANAGER'),
+          scoped({
+            ownerId: REPORT,
+            vendorOwnerId: OTHER,
+            clientManagerId: ME,
+          }),
+        );
+      });
+
+      it.each<Role>(['TL', 'RECRUITER'])(
+        'a %s assigned to the job reads it even with a wide record scope',
+        async (role) => {
+          await expectRead(
+            { ...as(role), recordScope: 'AGENCY' as const },
+            scoped({ ownerId: REPORT, assigned: [ME] }),
+          );
+        },
+      );
+
+      it('the row’s own recruiter reads it without being on the job', async () => {
+        await expectRead(as('RECRUITER'), scoped({ ownerId: ME }));
+      });
     });
   });
 });

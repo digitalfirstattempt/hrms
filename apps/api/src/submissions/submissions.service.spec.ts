@@ -441,13 +441,84 @@ describe('SubmissionsService', () => {
         expect(page.pageSize).toBe(20);
       });
 
-      it('a TL lists their team’s vendor submissions and those of the jobs they are put on (T-2483)', async () => {
+      it('a TL lists only their own vendor submissions and those of the jobs they are put on, not the team’s (T-2486, D-22486)', async () => {
         await listVendor('TL');
-        const scope = submissionScope(as('TL'));
-        expect(scope).toHaveProperty('owner');
-        expect(whereOf()).toEqual({
-          AND: [{ OR: [scope, ASSIGNED] }, ACTIVE, VENDOR],
-        });
+        // The plain pipeline still reaches the team; the partner tab does not.
+        expect(submissionScope(as('TL'))).toHaveProperty('owner');
+        const where = { AND: [RECRUITER_PARTNER, ACTIVE, VENDOR] };
+        expect(whereOf()).toEqual(where);
+        expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+        expect(JSON.stringify(whereOf())).not.toContain('reportsToId');
+      });
+
+      it.each([
+        ['RECRUITER', 'BRANCH', 'Pune'],
+        ['TL', 'BRANCH', 'Pune'],
+        ['RECRUITER', 'AGENCY', null],
+        ['TL', 'AGENCY', null],
+        ['RECRUITER', 'TEAM', null],
+      ] as const)(
+        'a %s with record scope %s gets the narrow partner where, not the wider reach (T-2486)',
+        async (role, recordScope, branch) => {
+          const wide = { ...as(role), recordScope, branch, reportsToId: OTHER };
+          await service.list(wide, { origin: 'VENDOR', page: 1, pageSize: 20 });
+          const where = { AND: [RECRUITER_PARTNER, ACTIVE, VENDOR] };
+          expect(whereOf()).toEqual(where);
+          expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+          // The plain list keeps the wider record scope (T-865).
+          prisma.submission.findMany.mockClear();
+          await service.list(wide, { page: 1, pageSize: 20 });
+          expect(whereOf()).toEqual({ AND: [submissionScope(wide), ACTIVE] });
+          expect(submissionScope(wide)).not.toEqual({ ownerId: ME });
+        },
+      );
+
+      it.each([
+        ['an unassigned Recruiter', { ...as('RECRUITER'), id: OTHER }],
+        [
+          'a BRANCH-scope Recruiter',
+          {
+            ...as('RECRUITER'),
+            recordScope: 'BRANCH' as const,
+            branch: 'Pune',
+          },
+        ],
+        [
+          'an AGENCY-scope Recruiter',
+          { ...as('RECRUITER'), recordScope: 'AGENCY' as const },
+        ],
+        ['a TL over the row’s owner', as('TL')],
+      ])(
+        '%s outside the narrow scope gets an empty page',
+        async (_label, caller) => {
+          prisma.submission.findMany.mockResolvedValueOnce([]);
+          prisma.submission.count.mockResolvedValueOnce(0);
+          const page = await service.list(caller, {
+            origin: 'VENDOR',
+            page: 1,
+            pageSize: 20,
+          });
+          expect(page).toMatchObject({ items: [], total: 0, page: 1 });
+          expect((whereOf() as { AND: unknown[] }).AND[0]).toEqual({
+            OR: [
+              { ownerId: caller.id },
+              {
+                requirement: {
+                  assignments: { some: { userId: caller.id } },
+                  client: { agencyId: caller.agencyId },
+                },
+              },
+            ],
+          });
+        },
+      );
+
+      it('an assigned Recruiter who does not own the row still lists it', async () => {
+        await listVendor('RECRUITER');
+        const scope = (whereOf() as { AND: { OR: unknown[] }[] }).AND[0];
+        expect(scope.OR).toContainEqual(ASSIGNED);
+        const page = await listVendor('RECRUITER');
+        expect(page.items).toHaveLength(1);
       });
 
       it('the plain list (no origin) keeps the Recruiter on their own rows, with no assignment term (T-2483)', async () => {
