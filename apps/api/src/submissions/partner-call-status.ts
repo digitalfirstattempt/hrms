@@ -3,6 +3,7 @@ import {
   type ApplicationCallStatus,
   type Role,
 } from '@fa/shared';
+import { recordCallOutcome } from '../candidates/call-outcome-contact.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -128,12 +129,16 @@ export async function partnerCallPeople(
 /**
  * The one writer of a partner application's call status (T-2474, D-22472 pattern): under a row lock it sets the status
  * with who and when and logs a `submission_call_changes` row. The same status again changes nothing and logs nothing,
- * whatever the note (returns false). The first call also sets Picked by.
+ * whatever the note (returns false). The first call also sets Picked by. A real change is also copied to the
+ * candidate's contact log in the same transaction (T-2494, D-22494, `recordCallOutcome`; submission locked first, then
+ * the candidate), so Candidates shows it as the last outcome.
  */
 export async function setPartnerCallStatus(
   db: PrismaService,
   change: {
     submissionId: string;
+    candidateId: string;
+    agencyId: string;
     to: ApplicationCallStatus;
     changedById: string;
     note: string | null;
@@ -168,6 +173,13 @@ export async function setPartnerCallStatus(
         note: change.note,
         changedById: change.changedById,
       },
+    });
+    await recordCallOutcome(tx, {
+      candidateId: change.candidateId,
+      agencyId: change.agencyId,
+      status: change.to,
+      contactedById: change.changedById,
+      note: change.note,
     });
     return true;
   });

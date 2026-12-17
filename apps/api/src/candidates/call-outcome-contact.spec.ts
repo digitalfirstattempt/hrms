@@ -1,0 +1,127 @@
+import { APPLICATION_CALL_STATUSES, CONTACT_OUTCOMES } from '@fa/shared';
+import { recordCallOutcome } from './call-outcome-contact.js';
+
+const CANDIDATE = '8d9e0f1a-2b3c-4d5e-8f6a-7b8c9d0e1f2a';
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+
+/** A transaction client whose candidate is live in the agency (`locked`) with this newest contact outcome. */
+function txMock(lastOutcome: string | null = null, locked = true) {
+  return {
+    $queryRaw: vi.fn().mockResolvedValue(locked ? [{ id: CANDIDATE }] : []),
+    candidateContact: {
+      findFirst: vi
+        .fn()
+        .mockResolvedValue(lastOutcome ? { outcome: lastOutcome } : null),
+      create: vi.fn().mockResolvedValue({}),
+    },
+  };
+}
+
+const call = (over: object = {}) => ({
+  candidateId: CANDIDATE,
+  agencyId: AGENCY,
+  status: 'INTERESTED' as const,
+  contactedById: ME,
+  note: 'Wants Pune',
+  ...over,
+});
+
+describe('recordCallOutcome (T-2494, D-22494)', () => {
+  it('every call status is a contact outcome, written as it is', () => {
+    for (const status of APPLICATION_CALL_STATUSES) {
+      expect(CONTACT_OUTCOMES).toContain(status);
+    }
+  });
+
+  it('locks the live candidate in the caller’s agency, then writes one CALL contact with the outcome and note', async () => {
+    const tx = txMock();
+    await expect(recordCallOutcome(tx as never, call())).resolves.toBe(true);
+    const [sql, ...params] = tx.$queryRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    const text = sql.join('?');
+    expect(text).toContain('FROM "candidates"');
+    expect(text).toContain('"agencyId" = ?');
+    expect(text).toContain('"archivedAt" IS NULL');
+    expect(text).toContain('FOR UPDATE');
+    expect(params).toEqual([CANDIDATE, AGENCY]);
+    expect(tx.candidateContact.findFirst).toHaveBeenCalledWith({
+      where: { candidateId: CANDIDATE },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { outcome: true },
+    });
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+    expect(tx.candidateContact.create).toHaveBeenCalledWith({
+      data: {
+        candidateId: CANDIDATE,
+        contactedById: ME,
+        channel: 'CALL',
+        outcome: 'INTERESTED',
+        note: 'Wants Pune',
+      },
+    });
+  });
+
+  it.each(APPLICATION_CALL_STATUSES)(
+    'writes %s for a candidate never contacted, with a null note',
+    async (status) => {
+      const tx = txMock();
+      await recordCallOutcome(tx as never, call({ status, note: null }));
+      expect(tx.candidateContact.create.mock.calls[0]?.[0].data).toMatchObject({
+        outcome: status,
+        note: null,
+        channel: 'CALL',
+      });
+    },
+  );
+
+  it.each(APPLICATION_CALL_STATUSES)(
+    'writes nothing when the newest outcome is already %s',
+    async (status) => {
+      const tx = txMock(status);
+      await expect(
+        recordCallOutcome(tx as never, call({ status })),
+      ).resolves.toBe(false);
+      expect(tx.candidateContact.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['NOT_INTERESTED', 'INTERESTED'],
+    ['INTERESTED', 'NOT_CONNECTED'],
+    // A manual re-engagement outcome the call statuses never set.
+    ['CALL_BACK_LATER', 'CONTACTED'],
+    ['DO_NOT_CONTACT', 'INTERESTED'],
+  ] as const)(
+    'writes when the newest outcome %s differs from %s',
+    async (last, status) => {
+      const tx = txMock(last);
+      await expect(
+        recordCallOutcome(tx as never, call({ status })),
+      ).resolves.toBe(true);
+      expect(tx.candidateContact.create.mock.calls[0]?.[0].data.outcome).toBe(
+        status,
+      );
+    },
+  );
+
+  it('writes nothing for an archived candidate or one of another agency (the lock finds no row)', async () => {
+    const tx = txMock(null, false);
+    await expect(recordCallOutcome(tx as never, call())).resolves.toBe(false);
+    expect(tx.candidateContact.findFirst).not.toHaveBeenCalled();
+    expect(tx.candidateContact.create).not.toHaveBeenCalled();
+  });
+
+  it('skips the re-engagement rules: it reads no submission, vendor or cool-down, so a partner candidate in a live pipeline still gets the row', async () => {
+    const tx = txMock('NOT_CONNECTED');
+    // Only the lock, the newest contact and the create are touched; `blockReason` would read submissions too.
+    await expect(
+      recordCallOutcome(tx as never, call({ status: 'INTERESTED' })),
+    ).resolves.toBe(true);
+    expect(Object.keys(tx)).toEqual(['$queryRaw', 'candidateContact']);
+    expect(tx.candidateContact.findFirst).toHaveBeenCalledTimes(1);
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+  });
+});

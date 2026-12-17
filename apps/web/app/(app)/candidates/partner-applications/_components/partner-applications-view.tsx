@@ -197,7 +197,7 @@ function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: bo
     <>
       <TableRow>
         <TableCell className="whitespace-normal sm:whitespace-nowrap">
-          <EntityCell name={row.candidate.name} href={`/candidates/pipeline?candidate=${row.candidate.id}`} secondary={<span className="font-mono">{candidateCode(row.candidate.code)}</span>} />
+          <EntityCell name={row.candidate.name} href={`/candidates/pipeline?candidate=${row.candidate.id}&origin=VENDOR`} secondary={<span className="font-mono">{candidateCode(row.candidate.code)}</span>} />
           <div className="mt-2 space-y-1 text-xs text-muted-foreground sm:hidden">
             <span className="block">{vendorLabel(row.candidate.vendor)}</span>
             <span className="block">{stageText}</span>
