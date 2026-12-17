@@ -70442,6 +70442,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "lineupDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
           "candidate": {
             "$ref": "#/components/schemas/LineupCandidate"
           },
@@ -70539,6 +70544,18 @@
             "type": "number",
             "nullable": true
           },
+          "dueOn": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "dueInDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "replacement": {
+            "type": "boolean"
+          },
           "clientFeePaise": {
             "type": "number",
             "nullable": true
@@ -70550,9 +70567,6 @@
           "billed": {
             "type": "boolean"
           },
-          "replacement": {
-            "type": "boolean"
-          },
           "billable": {
             "type": "boolean"
           }
@@ -70561,6 +70575,7 @@
           "id",
           "interviewAt",
           "updatedAt",
+          "lineupDate",
           "candidate",
           "requirement",
           "owner",
@@ -70576,7 +70591,10 @@
           "vendorRemark",
           "managerRemark",
           "payoutPaise",
-          "paymentTermsDays"
+          "paymentTermsDays",
+          "dueOn",
+          "dueInDays",
+          "replacement"
         ]
       },
       "LineupPage": {
@@ -93025,6 +93043,11 @@
             "type": "string",
             "nullable": true
           },
+          "lineupDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-13"
+          },
           "interviewAt": {
             "type": "string",
             "format": "date-time",
@@ -93088,6 +93111,18 @@
             "nullable": true,
             "example": "2026-12-03"
           },
+          "employeeCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-02-10"
+          },
+          "replacement": {
+            "type": "boolean"
+          },
           "vendorRemark": {
             "type": "string",
             "nullable": true
@@ -93097,6 +93132,15 @@
             "nullable": true
           },
           "payoutPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "dueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-01-30"
+          },
+          "dueInDays": {
             "type": "number",
             "nullable": true
           },
@@ -93111,6 +93155,7 @@
           "name",
           "phone",
           "currentLocation",
+          "lineupDate",
           "interviewAt",
           "job",
           "stage",
@@ -93118,9 +93163,14 @@
           "status",
           "postInterviewStatus",
           "joiningDate",
+          "employeeCode",
+          "lastWorkingDay",
+          "replacement",
           "vendorRemark",
           "managerRemark",
           "payoutPaise",
+          "dueOn",
+          "dueInDays",
           "paymentDays"
         ]
       },

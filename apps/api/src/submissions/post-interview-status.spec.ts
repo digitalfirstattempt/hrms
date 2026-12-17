@@ -16,7 +16,10 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import { NO_SUBMISSION } from './submission-messages.js';
 import {
+  latestPostInterviewChanges,
   latestPostInterviewNotes,
+  latestStageMoves,
+  lineupDateOf,
   POST_INTERVIEW_CHANGED,
   setPostInterviewStatus,
 } from './post-interview-status.js';
@@ -119,7 +122,9 @@ describe('setPostInterviewStatus (T-2469, D-22469)', () => {
 });
 
 describe('latestPostInterviewNotes (T-2469)', () => {
-  const db = (rows: { submissionId: string; note: string | null }[]) => ({
+  const db = (
+    rows: { submissionId: string; note: string | null; createdAt?: Date }[],
+  ) => ({
     submissionPostInterviewChange: {
       findMany: vi.fn().mockResolvedValue(rows),
     },
@@ -142,7 +147,7 @@ describe('latestPostInterviewNotes (T-2469)', () => {
       where: { submissionId: { in: ['s-1', 's-3'] } },
       distinct: ['submissionId'],
       orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
-      select: { submissionId: true, note: true },
+      select: { submissionId: true, note: true, createdAt: true },
     });
     expect(notes.get('s-1')).toBe('Shared on mail');
     expect(notes.get('s-3')).toBeNull();
@@ -162,6 +167,123 @@ describe('latestPostInterviewNotes (T-2469)', () => {
     expect(
       prisma.submissionPostInterviewChange.findMany,
     ).not.toHaveBeenCalled();
+  });
+});
+
+describe('latestPostInterviewChanges (T-2496, D-22496)', () => {
+  it('gives the latest change of each submission with its note and when it was made', async () => {
+    const at = new Date('2026-12-12T09:30:00Z');
+    const prisma = {
+      submissionPostInterviewChange: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { submissionId: 's-1', note: null, createdAt: at },
+          ]),
+      },
+    };
+    const latest = await latestPostInterviewChanges(
+      prisma as unknown as PrismaService,
+      [
+        { id: 's-1', postInterviewStatus: 'SELECTED' },
+        { id: 's-2', postInterviewStatus: null },
+      ],
+    );
+    expect(prisma.submissionPostInterviewChange.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { submissionId: { in: ['s-1'] } },
+        select: { submissionId: true, note: true, createdAt: true },
+      }),
+    );
+    expect(latest.get('s-1')).toEqual({ note: null, at });
+    expect(latest.has('s-2')).toBe(false);
+  });
+
+  it('reads nothing when no row has an outcome', async () => {
+    const prisma = { submissionPostInterviewChange: { findMany: vi.fn() } };
+    const latest = await latestPostInterviewChanges(
+      prisma as unknown as PrismaService,
+      [{ id: 's-1', postInterviewStatus: null }],
+    );
+    expect(latest.size).toBe(0);
+    expect(
+      prisma.submissionPostInterviewChange.findMany,
+    ).not.toHaveBeenCalled();
+  });
+});
+
+describe('latestStageMoves (T-2496, D-22496)', () => {
+  it('reads the latest move into each row’s current stage from another stage, one per submission', async () => {
+    const at = new Date('2026-12-09T05:00:00Z');
+    const prisma = {
+      submissionStageChange: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ submissionId: 's-1', createdAt: at }]),
+      },
+    };
+    const moves = await latestStageMoves(prisma as unknown as PrismaService, [
+      { id: 's-1', stage: 'JOINED' },
+      { id: 's-2', stage: 'SELECTED' },
+    ]);
+    expect(prisma.submissionStageChange.findMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          {
+            submissionId: 's-1',
+            toStage: 'JOINED',
+            OR: [{ fromStage: null }, { fromStage: { not: 'JOINED' } }],
+          },
+          {
+            submissionId: 's-2',
+            toStage: 'SELECTED',
+            OR: [{ fromStage: null }, { fromStage: { not: 'SELECTED' } }],
+          },
+        ],
+      },
+      distinct: ['submissionId'],
+      orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { submissionId: true, createdAt: true },
+    });
+    expect(moves.get('s-1')).toBe(at);
+    expect(moves.has('s-2')).toBe(false);
+  });
+
+  it('reads nothing with no rows', async () => {
+    const prisma = { submissionStageChange: { findMany: vi.fn() } };
+    const moves = await latestStageMoves(
+      prisma as unknown as PrismaService,
+      [],
+    );
+    expect(moves.size).toBe(0);
+    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('lineupDateOf (T-2496, D-22496)', () => {
+  const OUTCOME = new Date('2026-12-12T20:00:00Z');
+  const MOVED = new Date('2026-12-09T05:00:00Z');
+
+  it('takes the outcome change over the stage move, as an India day', () => {
+    // 20:00 UTC on 12 Dec is 13 Dec in India.
+    expect(lineupDateOf(OUTCOME, MOVED)).toBe('2026-12-13');
+  });
+
+  it('falls back to the stage move', () => {
+    expect(lineupDateOf(undefined, MOVED)).toBe('2026-12-09');
+  });
+
+  it('is null with neither', () => {
+    expect(lineupDateOf(undefined, undefined)).toBeNull();
+  });
+
+  it('counts 18:29 UTC as the same India day and 18:30 UTC as the next', () => {
+    expect(lineupDateOf(new Date('2026-12-31T18:29:59Z'), undefined)).toBe(
+      '2026-12-31',
+    );
+    expect(lineupDateOf(new Date('2026-12-31T18:30:00Z'), undefined)).toBe(
+      '2027-01-01',
+    );
   });
 });
 

@@ -29,6 +29,19 @@ export function formatDateTimeWithYear(value: string) {
 }
 
 /**
+ * A payout's due day in words from the API's days left (T-2496, negative once past): "Due in 10 days", "Due today",
+ * "Overdue by 3 days"; null when there is no due day, so the caller shows a dash or nothing.
+ */
+export function dueText(days: number | null | undefined): string | null {
+  if (days === null || days === undefined) return null;
+  const n = Math.abs(days);
+  const unit = n === 1 ? "day" : "days";
+  if (days < 0) return `Overdue by ${n} ${unit}`;
+  if (days === 0) return "Due today";
+  return `Due in ${n} ${unit}`;
+}
+
+/**
  * `YYYY-MM-DD` business date as "9 Oct 2026", or "—" for no date. It has no time, so it is read as
  * UTC. With the weekday ("Fri, 9 Oct, 2026") it is `formatBusinessDay`; see `docs/design-system.md` → Dates and money.
  */

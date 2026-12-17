@@ -18899,6 +18899,8 @@ export interface components {
             interviewAt: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description YYYY-MM-DD */
+            lineupDate: string | null;
             candidate: components["schemas"]["LineupCandidate"];
             requirement: components["schemas"]["LineupRequirement"];
             owner: components["schemas"]["LineupRef"];
@@ -18920,10 +18922,13 @@ export interface components {
             managerRemark: string | null;
             payoutPaise: number | null;
             paymentTermsDays: number | null;
+            /** @description YYYY-MM-DD */
+            dueOn: string | null;
+            dueInDays: number | null;
+            replacement: boolean;
             clientFeePaise?: number | null;
             vendorPayoutPaise?: number | null;
             billed?: boolean;
-            replacement?: boolean;
             billable?: boolean;
         };
         LineupPage: {
@@ -24773,6 +24778,8 @@ export interface components {
             /** @example 9876543210 */
             phone: string;
             currentLocation: string | null;
+            /** @example 2026-12-13 */
+            lineupDate: string | null;
             /** Format: date-time */
             interviewAt: string | null;
             job: components["schemas"]["VendorSubmissionJob"] | null;
@@ -24785,9 +24792,16 @@ export interface components {
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** @example 2026-12-03 */
             joiningDate: string | null;
+            employeeCode: string | null;
+            /** @example 2027-02-10 */
+            lastWorkingDay: string | null;
+            replacement: boolean;
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
+            /** @example 2027-01-30 */
+            dueOn: string | null;
+            dueInDays: number | null;
             paymentDays: number | null;
         };
         VendorLineupPage: {

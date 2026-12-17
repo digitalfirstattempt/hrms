@@ -2812,7 +2812,7 @@ describe('InterviewsService: reads', () => {
           { createdAt: 'desc' },
           { id: 'desc' },
         ],
-        select: { submissionId: true, note: true },
+        select: { submissionId: true, note: true, createdAt: true },
       });
       expect(page.items.map((i) => i.submission.postInterviewNote)).toEqual([
         'HR liked the trial',

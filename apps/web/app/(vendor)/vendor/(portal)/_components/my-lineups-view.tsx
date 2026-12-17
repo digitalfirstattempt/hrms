@@ -5,6 +5,7 @@ import { ClipboardList, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
@@ -23,8 +24,8 @@ import { vendorLineupCells } from "./my-lineups";
 import { usePortalLineups, useSetPortalReferenceRemark, type VendorLineupRow } from "./queries";
 
 /**
- * The vendor's Lineups (T-2471, D-22471): its own candidates after the interview, with the outcome, the day joined, both
- * remarks (its own editable) and, for the main login, its own payout and payment days. Search and page live in the URL.
+ * The vendor's Lineups (T-2471, D-22471): its own candidates after the interview, with the Date (D-22496), the outcome,
+ * the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search and page live in the URL.
  */
 export function MyLineups() {
   const vendor = useCurrentVendor();
@@ -59,7 +60,7 @@ export function MyLineups() {
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Job</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Outcome</TableHead>
-                  <TableHead className="hidden text-overline uppercase sm:table-cell">DOJ</TableHead>
+                  <TableHead className="hidden text-overline uppercase sm:table-cell">DOJ · Emp ID · LWD</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Remarks</TableHead>
                   {vendor.isMain && <TableHead className="hidden text-overline uppercase sm:table-cell">Payout</TableHead>}
                   <TableHead className="text-right text-overline uppercase">Actions</TableHead>
@@ -71,20 +72,45 @@ export function MyLineups() {
                   return (
                     <TableRow key={row.id}>
                       <TableCell className="hidden tabular text-muted-foreground sm:table-cell">{srNo(data.page, data.pageSize, index)}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.interview}</TableCell>
+                      <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.date}</TableCell>
                       <TableCell className="whitespace-normal">
                         <span className="block font-medium">{row.name}</span>
                         <span className="block text-xs text-muted-foreground">
                           <span className="tabular">{row.phone}</span> · {cells.location}
                         </span>
                         <span className="mt-1 block text-xs text-muted-foreground sm:hidden">
-                          {cells.outcome} · DOJ {cells.joiningDate}
+                          {cells.outcome} · DOJ {cells.joiningDate} · Emp ID <span className="font-mono">{cells.employeeCode}</span> · LWD {cells.lastWorkingDay}
                         </span>
-                        <span className="mt-1 block text-xs text-muted-foreground md:hidden">Interview {cells.interview}</span>
+                        {cells.replacement && (
+                          <span className="mt-1 block sm:hidden">
+                            <StatusBadge tone="warning">{cells.replacement}</StatusBadge>
+                          </span>
+                        )}
+                        {cells.payout !== null && (
+                          <span className="mt-1 block text-xs text-muted-foreground tabular sm:hidden">
+                            Payout {cells.payout}
+                            {cells.due && ` · ${cells.due}`}
+                          </span>
+                        )}
+                        <span className="mt-1 block text-xs text-muted-foreground md:hidden">
+                          Date {cells.date} · Interview {cells.interview}
+                        </span>
                       </TableCell>
-                      <TableCell className="hidden whitespace-normal md:table-cell">{cells.job}</TableCell>
-                      <TableCell className="hidden whitespace-normal sm:table-cell">{cells.outcome}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">{cells.joiningDate}</TableCell>
+                      <TableCell className="hidden whitespace-normal md:table-cell">
+                        {cells.job}
+                        <span className="block text-xs text-muted-foreground">Interview {cells.interview}</span>
+                      </TableCell>
+                      <TableCell className="hidden whitespace-normal sm:table-cell">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span>{cells.outcome}</span>
+                          {cells.replacement && <StatusBadge tone="warning">{cells.replacement}</StatusBadge>}
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden whitespace-nowrap text-sm tabular sm:table-cell">
+                        <span className="block">{cells.joiningDate}</span>
+                        <span className="block font-mono text-xs text-muted-foreground">{cells.employeeCode}</span>
+                        <span className="block text-xs text-muted-foreground">LWD {cells.lastWorkingDay}</span>
+                      </TableCell>
                       <TableCell className="hidden max-w-64 whitespace-normal text-sm lg:table-cell">
                         <span className="block">
                           <span className="text-muted-foreground">Yours: </span>
@@ -98,6 +124,7 @@ export function MyLineups() {
                       {vendor.isMain && (
                         <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">
                           <span className="block">{cells.payout}</span>
+                          {cells.due && <span className="block text-xs text-muted-foreground">{cells.due}</span>}
                           <span className="block text-xs text-muted-foreground">Payment {cells.paymentDays}</span>
                         </TableCell>
                       )}

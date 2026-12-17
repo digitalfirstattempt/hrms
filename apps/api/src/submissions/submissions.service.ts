@@ -125,6 +125,7 @@ import {
   assertManagerRemarkWriter,
   assertReferenceRemarkWriter,
   lineupsWhere,
+  replacedJoiningIds,
   shapeLineupMoney,
 } from './lineups.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
@@ -148,7 +149,10 @@ import {
 } from './partner-call-status.js';
 import { partnerCandidateDetails } from './partner-candidate-details.js';
 import {
+  latestPostInterviewChanges,
   latestPostInterviewNotes,
+  latestStageMoves,
+  lineupDateOf,
   setPostInterviewStatus,
 } from './post-interview-status.js';
 import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
@@ -189,6 +193,11 @@ export const CANDIDATE_JOINED =
 /** How long the same job stays blocked after a candidate is dropped from it (T-1727, FLOW-023, D-1727). */
 export const SAME_JOB_BLOCK_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The live incentive statuses still owed (T-2496): the Lineups due day counts these only, never paid money. */
+const UNPAID_INCENTIVE_STATUSES: ReadonlySet<string> = new Set([
+  'PENDING',
+  'APPROVED',
+]);
 
 /**
  * Finds the submission that still blocks putting a candidate forward on a job (any owner, the same
@@ -445,11 +454,19 @@ type LineupRead = Prisma.SubmissionGetPayload<{
   select: typeof LINEUP_SELECT;
 }>;
 
-/** One Lineups row without its money (`shapeLineupMoney` adds it). */
+/** One Lineups row without its money (`shapeLineupMoney` adds it) or its Date (`lineupDate`, read apart). */
 export function toLineupRow(
   row: LineupRead,
   note: string | null,
-): Omit<LineupRow, 'payoutPaise' | 'paymentTermsDays'> {
+): Omit<
+  LineupRow,
+  | 'payoutPaise'
+  | 'paymentTermsDays'
+  | 'dueOn'
+  | 'dueInDays'
+  | 'replacement'
+  | 'lineupDate'
+> {
   const { vendor, ...candidate } = row.candidate;
   const { requirement } = row;
   const at = row.interviews[0]?.scheduledAt ?? null;
@@ -720,8 +737,10 @@ export class SubmissionsService {
   /**
    * `GET /submissions/lineups` (T-2471, D-22475 lines 6 and 11): the rows after the interview in the caller's
    * `submissionScope` (`lineupsWhere`), most recently changed first. Every reader gets the joining's DOJ, emp ID and
-   * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) and the payment days; the Owner
-   * and Managers also get the client fee, the vendor payout, Billed and Replacement (`joiningAmountsOf`, T-2464),
+   * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) with its earliest stored due day
+   * and the days left (T-2496), the payment days, the Replacement label (no money, D-22496) and the row's Date
+   * (`latestPostInterviewChanges`, else `latestStageMoves`: the latest move into the current stage); the Owner
+   * and Managers also get the client fee, the vendor payout and Billed (`joiningAmountsOf`, T-2464),
    * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable joinings only
    * (`joiningMoneyTotal`, one read capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480,
    * T-2484). The payout is null when the joining has no live incentive (T-2484). Every per-row money read is bounded by
@@ -730,6 +749,7 @@ export class SubmissionsService {
   async lineups(
     caller: LineupCaller,
     query: LineupsQuery,
+    now: Date = new Date(),
   ): Promise<LineupPage> {
     const where = lineupsWhere(caller, query);
     const [rows, total] = await this.prisma.$transaction([
@@ -745,36 +765,50 @@ export class SubmissionsService {
       row.joining ? [row.joining.id] : [],
     );
     const money = canSeeLineupMoney(caller.role);
-    const [notes, amounts, sums, billed, replaced, billable, feeTotal] =
-      await Promise.all([
-        latestPostInterviewNotes(this.prisma, rows),
-        money
-          ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
-          : Promise.resolve(null),
-        // Every role's payout comes from here, so a joining with no live incentive is null, not 0 (T-2484).
-        this.ownPayouts(caller, joiningIds),
-        money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
-        money
-          ? this.replacedOf(joiningIds)
-          : Promise.resolve(new Set<string>()),
-        money
-          ? billableJoiningIds(this.prisma, joiningIds)
-          : Promise.resolve(new Set<string>()),
-        // The fee total runs over the whole filter, not only this page (T-2471), billable joinings only (T-2484).
-        money
-          ? joiningMoneyTotal(this.prisma, this.revisions, caller, {
-              submission: where,
-            })
-          : Promise.resolve(null),
-      ]);
+    const [
+      outcomes,
+      moves,
+      amounts,
+      sums,
+      billed,
+      replaced,
+      billable,
+      feeTotal,
+    ] = await Promise.all([
+      latestPostInterviewChanges(this.prisma, rows),
+      latestStageMoves(this.prisma, rows),
+      money
+        ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
+        : Promise.resolve(null),
+      // Every role's payout comes from here, so a joining with no live incentive is null, not 0 (T-2484).
+      this.ownPayouts(caller, joiningIds),
+      money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
+      // A label for every role, no money (D-22496).
+      replacedJoiningIds(this.prisma, joiningIds),
+      money
+        ? billableJoiningIds(this.prisma, joiningIds)
+        : Promise.resolve(new Set<string>()),
+      // The fee total runs over the whole filter, not only this page (T-2471), billable joinings only (T-2484).
+      money
+        ? joiningMoneyTotal(this.prisma, this.revisions, caller, {
+            submission: where,
+          })
+        : Promise.resolve(null),
+    ]);
+    const today = indiaDay(now);
     const items = rows.map((row): LineupRow => {
       const jid = row.joining?.id ?? null;
       const a = jid ? amounts?.get(jid) : undefined;
+      const own = jid ? sums.get(jid) : undefined;
+      const outcome = outcomes.get(row.id);
       return {
-        ...toLineupRow(row, notes.get(row.id) ?? null),
+        ...toLineupRow(row, outcome?.note ?? null),
+        lineupDate: lineupDateOf(outcome?.at, moves.get(row.id)),
         ...shapeLineupMoney(caller.role, {
           hasJoining: jid !== null,
-          incentivePaise: jid ? (sums.get(jid) ?? null) : null,
+          incentivePaise: own?.amountPaise ?? null,
+          dueOn: own?.dueOn ?? null,
+          today,
           paymentTermsDays: row.requirement.paymentTermsDays,
           clientCreditDays: row.requirement.client.creditDays,
           clientFeePaise: a?.clientFeePaise ?? null,
@@ -804,14 +838,19 @@ export class SubmissionsService {
     };
   }
 
-  /** The live incentives of these joinings in the caller's payout scope, summed per joining (T-2471: own payout). */
+  /**
+   * The live incentives of these joinings in the caller's payout scope, summed per joining (T-2471: own payout), with
+   * the earliest stored `dueOn` among the unpaid ones (PENDING, APPROVED; T-2496), so the due day belongs to the payout
+   * shown and money already paid never reads as overdue. Null `dueOn` when every live incentive is paid. One `groupBy`
+   * per joining and status, bounded by the page's joinings.
+   */
   private async ownPayouts(
     caller: LineupCaller,
     joiningIds: readonly string[],
-  ): Promise<Map<string, number>> {
+  ): Promise<Map<string, { amountPaise: number; dueOn: string | null }>> {
     if (joiningIds.length === 0) return new Map();
     const groups = await this.prisma.incentive.groupBy({
-      by: ['joiningId'],
+      by: ['joiningId', 'status'],
       where: {
         AND: [
           { joiningId: { in: [...joiningIds] } },
@@ -820,14 +859,27 @@ export class SubmissionsService {
         ],
       },
       _sum: { amountPaise: true },
+      _min: { dueOn: true },
     });
-    return new Map(
-      groups.flatMap((g) =>
-        g.joiningId === null
-          ? []
-          : [[g.joiningId, g._sum.amountPaise ?? 0] as const],
-      ),
-    );
+    const out = new Map<
+      string,
+      { amountPaise: number; dueOn: string | null }
+    >();
+    for (const g of groups) {
+      if (g.joiningId === null) continue;
+      const prev = out.get(g.joiningId) ?? { amountPaise: 0, dueOn: null };
+      const due = UNPAID_INCENTIVE_STATUSES.has(g.status)
+        ? fromDbDate(g._min.dueOn ?? null)
+        : null;
+      out.set(g.joiningId, {
+        amountPaise: prev.amountPaise + (g._sum.amountPaise ?? 0),
+        dueOn:
+          prev.dueOn === null || (due !== null && due < prev.dueOn)
+            ? (due ?? prev.dueOn)
+            : prev.dueOn,
+      });
+    }
+    return out;
   }
 
   /**
@@ -864,22 +916,6 @@ export class SubmissionsService {
       if (viaJoining) billed.add(viaJoining);
     }
     return billed;
-  }
-
-  /** The joinings that are the original of a replacement case that is not cancelled (T-2471, D-22475 line 6). */
-  private async replacedOf(
-    joiningIds: readonly string[],
-  ): Promise<Set<string>> {
-    if (joiningIds.length === 0) return new Set();
-    const cases = await this.prisma.replacementCase.findMany({
-      where: {
-        originalJoiningId: { in: [...joiningIds] },
-        status: { not: 'CANCELLED' },
-      },
-      select: { originalJoiningId: true },
-      take: joiningIds.length,
-    });
-    return new Set(cases.map((c) => c.originalJoiningId));
   }
 
   /**

@@ -8,6 +8,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   name: "Deepa",
   phone: "9876543210",
   currentLocation: null,
+  lineupDate: null,
   interviewAt: null,
   job: null,
   stage: "SELECTED",
@@ -15,9 +16,14 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   status: null,
   postInterviewStatus: null,
   joiningDate: null,
+  employeeCode: null,
+  lastWorkingDay: null,
+  replacement: false,
   vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
+  dueOn: null,
+  dueInDays: null,
   paymentDays: null,
   ...over,
 });
@@ -25,16 +31,42 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
 describe("vendorLineupCells (T-2471)", () => {
   it("shows dashes for missing values and the stage when there is no outcome", () => {
     expect(vendorLineupCells(row(), true)).toEqual({
+      date: "—",
       interview: "—",
       location: "—",
       job: "—",
       outcome: "Selected",
       joiningDate: "—",
+      employeeCode: "—",
+      lastWorkingDay: "—",
+      replacement: null,
       vendorRemark: "—",
       managerRemark: "—",
       payout: "—",
+      due: null,
       paymentDays: "—",
     });
+  });
+
+  it("shows its own candidate's Emp ID and LWD, a dash when blank (T-2496)", () => {
+    expect(vendorLineupCells(row({ employeeCode: "EMP-42", lastWorkingDay: "2027-01-31" }), false)).toMatchObject({
+      employeeCode: "EMP-42",
+      lastWorkingDay: "31 Jan 2027",
+    });
+    expect(vendorLineupCells(row({ employeeCode: "  " }), true).employeeCode).toBe("—");
+  });
+
+  it("gives the main login its payout's due day and a seat none (T-2496)", () => {
+    expect(vendorLineupCells(row({ dueOn: "2026-12-26", dueInDays: 10 }), true).due).toBe("Due in 10 days");
+    expect(vendorLineupCells(row({ dueOn: "2026-12-16", dueInDays: 0 }), true).due).toBe("Due today");
+    expect(vendorLineupCells(row({ dueOn: "2026-12-13", dueInDays: -3 }), true).due).toBe("Overdue by 3 days");
+    expect(vendorLineupCells(row({ dueOn: "2026-12-26", dueInDays: 10 }), false).due).toBeNull();
+  });
+
+  it("labels a replaced joining Replacement for the main login and a seat (D-22496)", () => {
+    expect(vendorLineupCells(row({ replacement: true }), true).replacement).toBe("Replacement");
+    expect(vendorLineupCells(row({ replacement: true }), false).replacement).toBe("Replacement");
+    expect(vendorLineupCells(row({ replacement: false }), true).replacement).toBeNull();
   });
 
   it("formats the job, outcome, DOJ, payout and days", () => {
@@ -61,8 +93,15 @@ describe("vendorLineupCells (T-2471)", () => {
     expect(vendorLineupCells(row({ paymentDays: 1 }), true).paymentDays).toBe("1 day");
   });
 
-  it("shows the interview date for the Date column (T-2484)", () => {
-    expect(vendorLineupCells(row({ interviewAt: "2026-11-20T05:00:00.000Z" }), true).interview).toBe("20 Nov, 10:30 am");
+  it("shows the interview time separate from the Date (T-2484, T-2496)", () => {
+    const cells = vendorLineupCells(row({ interviewAt: "2026-11-20T05:00:00.000Z" }), true);
+    expect(cells.interview).toBe("20 Nov, 10:30 am");
+    expect(cells.date).toBe("—");
+  });
+
+  it("shows the row's Date as a business day, for a seat too (T-2496, D-22496)", () => {
+    expect(vendorLineupCells(row({ lineupDate: "2026-12-13" }), true).date).toBe("13 Dec 2026");
+    expect(vendorLineupCells(row({ lineupDate: "2026-12-13" }), false).date).toBe("13 Dec 2026");
   });
 
   it("names a Dropped / Not interested row Not interested, over its Rejected outcome (T-2484)", () => {
