@@ -6,6 +6,7 @@ import {
   type Role,
 } from '@fa/shared';
 import { submissionScope } from '../common/data-scope.js';
+import { daysBetween } from '../common/date-only.js';
 import {
   LIVE_SUBMISSION,
   submissionSearch,
@@ -14,6 +15,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { shapeJoiningAmounts } from '../joinings/joining-payouts.js';
 import { IN_FORCE_INVOICE_LINE } from '../joinings/joinings.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 import type { LineupsQuery } from './dto/lineups.query.js';
 
 /** 403 when someone other than the submission's owner writes the remark by reference (T-2471; the vendor has its own, T-2480). */
@@ -91,18 +93,32 @@ export type LineupMoney = {
   payoutPaise: number | null;
   /** The job's payment days, else the client's credit days (D-22475 line 8: every reader of the job). */
   paymentTermsDays: number | null;
+  /** The earliest stored due day of those live incentives (`YYYY-MM-DD`, T-2496); null with no payout. */
+  dueOn: string | null;
+  /** Days from today (India) to `dueOn`: 0 is today, negative is overdue; null with no `dueOn`. */
+  dueInDays: number | null;
+  /** The joining is the original of a replacement case not cancelled: a label for every role, no money (D-22496). */
+  replacement: boolean;
   clientFeePaise?: number | null;
   vendorPayoutPaise?: number | null;
   billed?: boolean;
-  replacement?: boolean;
   billable?: boolean;
 };
 
+/** Days from `today` to `dueOn` (both `YYYY-MM-DD`; negative = overdue), null with no due day (T-2496). */
+export function dueInDaysFrom(
+  today: string,
+  dueOn: string | null,
+): number | null {
+  return dueOn === null ? null : daysBetween(today, dueOn);
+}
+
 /**
- * Shapes one Lineups row's money for the caller's role (T-2471, D-22475 lines 6 and 11), over `shapeJoiningAmounts`
- * (T-2464). Every role gets its own payout (null with no live incentive, T-2484) and the payment days. The client fee,
- * the vendor payout, Billed, Replacement and Billable (T-2484) are added for `canSeeLineupMoney` (Owner, Manager) only; for any other role the keys are left out,
- * never sent as null, so a Recruiter's row has no trace of them.
+ * Shapes one Lineups row's money for the caller's role (T-2471, D-22475 lines 6 and 11, D-22496), over
+ * `shapeJoiningAmounts` (T-2464). Every role gets its own payout (null with no live incentive, T-2484), its due day and
+ * days left (T-2496), the payment days and the Replacement label (a label, no money, D-22496). The client fee, the
+ * vendor payout, Billed and Billable (T-2484) are added for `canSeeLineupMoney` (Owner, Manager) only; for any other
+ * role the keys are left out, never sent as null, so a Recruiter's row has no trace of them.
  */
 export function shapeLineupMoney(
   role: Role,
@@ -118,6 +134,10 @@ export function shapeLineupMoney(
     replacement: boolean;
     /** The joining is billable (`BILLABLE_JOINING`, T-2484); false with no joining. */
     billable: boolean;
+    /** The earliest stored `dueOn` of the caller's live incentives on the joining, or null (T-2496). */
+    dueOn: string | null;
+    /** Today in India (`YYYY-MM-DD`), for `dueInDays`. */
+    today: string;
   },
 ): LineupMoney {
   const amounts = shapeJoiningAmounts({
@@ -127,9 +147,13 @@ export function shapeLineupMoney(
     vendorPayout: pieces.vendorPayout,
     incentivePaise: pieces.incentivePaise ?? 0,
   });
+  const dueOn = pieces.hasJoining ? pieces.dueOn : null;
   const base: LineupMoney = {
     payoutPaise: pieces.hasJoining ? pieces.incentivePaise : null,
     paymentTermsDays: amounts.paymentTermsDays,
+    dueOn,
+    dueInDays: dueInDaysFrom(pieces.today, dueOn),
+    replacement: pieces.hasJoining && pieces.replacement,
   };
   if (!canSeeLineupMoney(role)) return base;
   return {
@@ -137,9 +161,29 @@ export function shapeLineupMoney(
     clientFeePaise: amounts.clientFeePaise,
     vendorPayoutPaise: amounts.vendorPayoutPaise,
     billed: pieces.billed,
-    replacement: pieces.replacement,
     billable: pieces.hasJoining && pieces.billable,
   };
+}
+
+/**
+ * The joinings that are the original of a replacement case that is not cancelled (T-2471, D-22475 line 6): the
+ * Replacement label of a Lineups row, staff and vendor portal alike (D-22496). `joiningIds` are one page's joinings
+ * already read in the caller's scope, so the read is bounded by them.
+ */
+export async function replacedJoiningIds(
+  db: PrismaService,
+  joiningIds: readonly string[],
+): Promise<Set<string>> {
+  if (joiningIds.length === 0) return new Set();
+  const cases = await db.replacementCase.findMany({
+    where: {
+      originalJoiningId: { in: [...joiningIds] },
+      status: { not: 'CANCELLED' },
+    },
+    select: { originalJoiningId: true },
+    take: joiningIds.length,
+  });
+  return new Set(cases.map((c) => c.originalJoiningId));
 }
 
 /** Throws 403 unless the caller owns the submission (the staff side of the remark by reference, T-2471). */

@@ -1,6 +1,6 @@
 import { lineupOutcomeLabel } from "@fa/shared";
 import { requirementCode } from "@/lib/codes";
-import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { dueText, formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import type { VendorLineupRow } from "./queries";
 
@@ -16,11 +16,18 @@ export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
     // One label with staff Lineups: Dropped / Not interested reads "Not interested" (T-2484).
     outcome: lineupOutcomeLabel(row, row.stageLabel),
     joiningDate: formatBusinessDate(row.joiningDate),
+    // Its own candidate's EMP ID and last working day (T-2496, D-22496).
+    employeeCode: row.employeeCode?.trim() ? row.employeeCode : DASH,
+    lastWorkingDay: formatBusinessDate(row.lastWorkingDay),
+    // A label only, no money (D-22496); every login sees it.
+    replacement: row.replacement ? "Replacement" : null,
     // The vendor's own remark, its own column (T-2480): staff never overwrite it.
     vendorRemark: row.vendorRemark?.trim() ? row.vendorRemark : DASH,
     managerRemark: row.managerRemark?.trim() ? row.managerRemark : DASH,
     // A recruiter seat never gets the payout (D-22375): the column says so instead of a dash.
     payout: isMain ? (row.payoutPaise === null ? DASH : formatPaise(row.payoutPaise)) : null,
+    // Its own payout's due day (T-2496): the main login only, and nothing under the payout when there is none.
+    due: isMain ? dueText(row.dueInDays) : null,
     paymentDays: isMain ? (row.paymentDays === null ? DASH : row.paymentDays === 1 ? "1 day" : `${row.paymentDays} days`) : null,
   };
 }

@@ -15,9 +15,14 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   status: null,
   postInterviewStatus: null,
   joiningDate: null,
+  employeeCode: null,
+  lastWorkingDay: null,
+  replacement: false,
   vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
+  dueOn: null,
+  dueInDays: null,
   paymentDays: null,
   ...over,
 });
@@ -30,11 +35,36 @@ describe("vendorLineupCells (T-2471)", () => {
       job: "—",
       outcome: "Selected",
       joiningDate: "—",
+      employeeCode: "—",
+      lastWorkingDay: "—",
+      replacement: null,
       vendorRemark: "—",
       managerRemark: "—",
       payout: "—",
+      due: null,
       paymentDays: "—",
     });
+  });
+
+  it("shows its own candidate's Emp ID and LWD, a dash when blank (T-2496)", () => {
+    expect(vendorLineupCells(row({ employeeCode: "EMP-42", lastWorkingDay: "2027-01-31" }), false)).toMatchObject({
+      employeeCode: "EMP-42",
+      lastWorkingDay: "31 Jan 2027",
+    });
+    expect(vendorLineupCells(row({ employeeCode: "  " }), true).employeeCode).toBe("—");
+  });
+
+  it("gives the main login its payout's due day and a seat none (T-2496)", () => {
+    expect(vendorLineupCells(row({ dueOn: "2026-12-26", dueInDays: 10 }), true).due).toBe("Due in 10 days");
+    expect(vendorLineupCells(row({ dueOn: "2026-12-16", dueInDays: 0 }), true).due).toBe("Due today");
+    expect(vendorLineupCells(row({ dueOn: "2026-12-13", dueInDays: -3 }), true).due).toBe("Overdue by 3 days");
+    expect(vendorLineupCells(row({ dueOn: "2026-12-26", dueInDays: 10 }), false).due).toBeNull();
+  });
+
+  it("labels a replaced joining Replacement for the main login and a seat (D-22496)", () => {
+    expect(vendorLineupCells(row({ replacement: true }), true).replacement).toBe("Replacement");
+    expect(vendorLineupCells(row({ replacement: true }), false).replacement).toBe("Replacement");
+    expect(vendorLineupCells(row({ replacement: false }), true).replacement).toBeNull();
   });
 
   it("formats the job, outcome, DOJ, payout and days", () => {

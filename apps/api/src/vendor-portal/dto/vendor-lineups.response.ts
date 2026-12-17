@@ -13,8 +13,9 @@ import { VendorSubmissionJob } from './vendor-submission.response.js';
 /**
  * One of the vendor's own candidates after the interview (T-2471, D-22471, Book1 LINEUPS vendor view). Only what the
  * vendor may see: its candidate's details, the job when the vendor may see it (`job`, the T-2396 rule), the outcome
- * or stage, the day joined (once Joined, D-22468), both remarks, and its own payout and payment days. Never the client
- * fee, billing, staff, EMP ID or last working day. `payoutPaise` and `paymentDays` are null for a recruiter seat.
+ * or stage, the day joined (once Joined, D-22468), the EMP ID and last working day of its own candidate's joining and
+ * the Replacement label (T-2496, D-22496), both remarks, and its own payout, due day and payment days. Never the client
+ * fee, billing or staff. `payoutPaise`, `dueOn`, `dueInDays` and `paymentDays` are null for a recruiter seat.
  */
 export class VendorLineupRow {
   /** The submission id. */
@@ -58,6 +59,18 @@ export class VendorLineupRow {
   @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
   joiningDate: string | null;
 
+  /** The EMP ID the client gave its candidate on joining (T-2496); null before one is recorded. */
+  @ApiProperty({ type: String, nullable: true })
+  employeeCode: string | null;
+
+  /** Its candidate's last working day (`YYYY-MM-DD`, T-2496); null while still working or before a joining. */
+  @ApiProperty({ type: String, nullable: true, example: '2027-02-10' })
+  lastWorkingDay: string | null;
+
+  /** The joining is the original of a replacement case that is not cancelled: a label only, no money (D-22496). */
+  @ApiProperty()
+  replacement: boolean;
+
   /** The vendor's own remark (editable; T-2480, its own column, never the staff owner's remark). */
   @ApiProperty({ type: String, nullable: true })
   vendorRemark: string | null;
@@ -69,6 +82,14 @@ export class VendorLineupRow {
   /** The live payout for this placement, amount plus adjustment, in paise; null before one is raised or for a seat. */
   @ApiProperty({ type: Number, nullable: true })
   payoutPaise: number | null;
+
+  /** The live payout's stored due day (`YYYY-MM-DD`, T-2496); null before one is raised or for a seat. */
+  @ApiProperty({ type: String, nullable: true, example: '2027-01-30' })
+  dueOn: string | null;
+
+  /** Days from today (India) to `dueOn`: 0 is today, negative is overdue; null with no `dueOn`. */
+  @ApiProperty({ type: Number, nullable: true })
+  dueInDays: number | null;
 
   /** Days after joining the payout falls due under the vendor's terms; null when none agreed or for a seat. */
   @ApiProperty({ type: Number, nullable: true })

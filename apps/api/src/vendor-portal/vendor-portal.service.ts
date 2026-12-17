@@ -75,7 +75,11 @@ import { submissionCheck } from './submit-for-approval.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { agreementOn } from '../vendors/commercial-terms.js';
-import { LINEUP_ROW } from '../submissions/lineups.js';
+import {
+  dueInDaysFrom,
+  LINEUP_ROW,
+  replacedJoiningIds,
+} from '../submissions/lineups.js';
 import type { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
 import type {
   VendorLineupPage,
@@ -238,8 +242,8 @@ export function vendorJoiningDate(
 
 /**
  * A vendor Lineups row (T-2471, D-22471): the vendor's own candidate, the job (sent only when visible, T-2396), the
- * outcome, the joining day and both remarks; the vendor's standard payout days for the payment days. No staff, fee,
- * billing, EMP ID or last working day is selected.
+ * outcome, the joining day, EMP ID and last working day of its own candidate's joining (T-2496, D-22496) and both
+ * remarks; the vendor's standard payout days for the payment days. No staff, fee or billing is selected.
  */
 const LINEUP_SELECT = {
   id: true,
@@ -267,7 +271,14 @@ const LINEUP_SELECT = {
       client: { select: { name: true } },
     },
   },
-  joining: { select: { id: true, joiningDate: true } },
+  joining: {
+    select: {
+      id: true,
+      joiningDate: true,
+      employeeCode: true,
+      lastWorkingDay: true,
+    },
+  },
   interviews: {
     select: { scheduledAt: true },
     orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
@@ -1012,8 +1023,10 @@ export class VendorPortalService {
   /**
    * The vendor's own Lineups (T-2471, D-22471): its candidates after the interview, most recently changed first. The
    * main login also gets its own payout per row (the latest payout not cancelled in `vendorPayoutPortalScope`, amount
-   * plus adjustment) and the payment days of its terms on the joining day (the agreement version in force, else the
-   * standard terms); a recruiter seat gets null for both and no payout is read for it (D-22375).
+   * plus adjustment) with that payout's stored due day and days left (T-2496), and the payment days of its terms on
+   * the joining day (the agreement version in force, else the standard terms); a recruiter seat gets null for all of
+   * them and no payout is read for it (D-22375). Every login gets the EMP ID and last working day of its own
+   * candidates' joinings and the Replacement label, with no fee or money (T-2496, D-22496).
    */
   async lineups(
     vendor: VendorSession,
@@ -1061,6 +1074,7 @@ export class VendorPortalService {
                   joiningId: true,
                   amountPaise: true,
                   adjustmentPaise: true,
+                  dueOn: true,
                 },
               }),
           this.prisma.vendorCommercialAgreement.findMany({
@@ -1070,13 +1084,24 @@ export class VendorPortalService {
           }),
         ])
       : [[], []];
+    // A label for every login, no money (D-22496); the joinings are this login's own (`vendorCandidateScope`).
+    const replaced = await replacedJoiningIds(this.prisma, joiningIds);
     const payoutBy = new Map(
-      payouts.map((p) => [p.joiningId, p.amountPaise + p.adjustmentPaise]),
+      payouts.map((p) => [
+        p.joiningId,
+        {
+          amountPaise: p.amountPaise + p.adjustmentPaise,
+          dueOn: fromDbDate(p.dueOn),
+        },
+      ]),
     );
     const today = indiaDay(now);
     const items = rows.map((row): VendorLineupRow => {
       const joinedOn = row.joining ? fromDbDate(row.joining.joiningDate) : null;
       const at = row.interviews[0]?.scheduledAt ?? null;
+      const payout =
+        vendor.isMain && row.joining ? payoutBy.get(row.joining.id) : undefined;
+      const dueOn = payout?.dueOn ?? null;
       return {
         id: row.id,
         candidateId: row.candidate.id,
@@ -1096,12 +1121,14 @@ export class VendorPortalService {
         status: row.status,
         postInterviewStatus: row.postInterviewStatus,
         joiningDate: vendorJoiningDate(row),
+        employeeCode: row.joining?.employeeCode ?? null,
+        lastWorkingDay: fromDbDate(row.joining?.lastWorkingDay ?? null),
+        replacement: row.joining !== null && replaced.has(row.joining.id),
         vendorRemark: row.vendorRemark,
         managerRemark: row.managerRemark,
-        payoutPaise:
-          vendor.isMain && row.joining
-            ? (payoutBy.get(row.joining.id) ?? null)
-            : null,
+        payoutPaise: payout?.amountPaise ?? null,
+        dueOn,
+        dueInDays: dueInDaysFrom(today, dueOn),
         paymentDays: vendor.isMain
           ? (agreementOn(versions, joinedOn ?? today)?.payoutDays ??
             row.candidate.vendor?.payoutDays ??

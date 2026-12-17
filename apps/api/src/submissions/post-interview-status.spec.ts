@@ -16,6 +16,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import { NO_SUBMISSION } from './submission-messages.js';
 import {
+  latestPostInterviewChanges,
   latestPostInterviewNotes,
   POST_INTERVIEW_CHANGED,
   setPostInterviewStatus,
@@ -119,7 +120,9 @@ describe('setPostInterviewStatus (T-2469, D-22469)', () => {
 });
 
 describe('latestPostInterviewNotes (T-2469)', () => {
-  const db = (rows: { submissionId: string; note: string | null }[]) => ({
+  const db = (
+    rows: { submissionId: string; note: string | null; createdAt?: Date }[],
+  ) => ({
     submissionPostInterviewChange: {
       findMany: vi.fn().mockResolvedValue(rows),
     },
@@ -142,7 +145,7 @@ describe('latestPostInterviewNotes (T-2469)', () => {
       where: { submissionId: { in: ['s-1', 's-3'] } },
       distinct: ['submissionId'],
       orderBy: [{ submissionId: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
-      select: { submissionId: true, note: true },
+      select: { submissionId: true, note: true, createdAt: true },
     });
     expect(notes.get('s-1')).toBe('Shared on mail');
     expect(notes.get('s-3')).toBeNull();
@@ -159,6 +162,48 @@ describe('latestPostInterviewNotes (T-2469)', () => {
       [...rows],
     );
     expect(notes.size).toBe(0);
+    expect(
+      prisma.submissionPostInterviewChange.findMany,
+    ).not.toHaveBeenCalled();
+  });
+});
+
+describe('latestPostInterviewChanges (T-2496, D-22496)', () => {
+  it('gives the latest change of each submission with its note and when it was made', async () => {
+    const at = new Date('2026-12-12T09:30:00Z');
+    const prisma = {
+      submissionPostInterviewChange: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { submissionId: 's-1', note: null, createdAt: at },
+          ]),
+      },
+    };
+    const latest = await latestPostInterviewChanges(
+      prisma as unknown as PrismaService,
+      [
+        { id: 's-1', postInterviewStatus: 'SELECTED' },
+        { id: 's-2', postInterviewStatus: null },
+      ],
+    );
+    expect(prisma.submissionPostInterviewChange.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { submissionId: { in: ['s-1'] } },
+        select: { submissionId: true, note: true, createdAt: true },
+      }),
+    );
+    expect(latest.get('s-1')).toEqual({ note: null, at });
+    expect(latest.has('s-2')).toBe(false);
+  });
+
+  it('reads nothing when no row has an outcome', async () => {
+    const prisma = { submissionPostInterviewChange: { findMany: vi.fn() } };
+    const latest = await latestPostInterviewChanges(
+      prisma as unknown as PrismaService,
+      [{ id: 's-1', postInterviewStatus: null }],
+    );
+    expect(latest.size).toBe(0);
     expect(
       prisma.submissionPostInterviewChange.findMany,
     ).not.toHaveBeenCalled();

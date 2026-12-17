@@ -198,6 +198,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
         <TableHeader>
           <TableRow>
             <TableHead className="hidden w-12 text-overline uppercase sm:table-cell">Sr no</TableHead>
+            <TableHead className="hidden text-overline uppercase sm:table-cell">Date</TableHead>
             <TableHead className="text-overline uppercase">Candidate</TableHead>
             <TableHead className="hidden text-overline uppercase md:table-cell">Client / position</TableHead>
             <TableHead className="hidden text-overline uppercase lg:table-cell">Reference</TableHead>
@@ -217,6 +218,11 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             const actions = lineupActions(row, me);
             const shown = outcomeBadges(row);
             const feeHint = clientFeeHint(row);
+            const badges = labels.map((label) => (
+              <StatusBadge key={label} tone={label === "Billed" ? "success" : "warning"}>
+                {label}
+              </StatusBadge>
+            ));
             const outcome = (
               <span className="inline-flex flex-wrap gap-1">
                 {shown.stage && <StatusBadge>{lineupStageLabel(row, stageName(row.stage))}</StatusBadge>}
@@ -226,6 +232,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             return (
               <TableRow key={row.id} className="group">
                 <TableCell className="hidden tabular text-muted-foreground sm:table-cell">{srNo(data.page, data.pageSize, index)}</TableCell>
+                <TableCell className="hidden whitespace-nowrap text-sm tabular sm:table-cell">{cells.date}</TableCell>
                 <TableCell className="whitespace-normal sm:whitespace-nowrap">
                   <EntityCell
                     name={row.candidate.name}
@@ -237,10 +244,15 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                     }
                   />
                   <div className="mt-2 space-y-1 text-xs text-muted-foreground sm:hidden">
+                    <span className="block tabular">Date {cells.date}</span>
                     <span className="block">{cells.clientPosition}</span>
-                    <span className="block">{outcome}</span>
+                    <span className="flex flex-wrap items-center gap-1">
+                      {outcome}
+                      {badges}
+                    </span>
                     <span className="block tabular">
                       DOJ {cells.joiningDate} · Payout {cells.payout}
+                      {cells.due && ` · ${cells.due}`}
                     </span>
                   </div>
                 </TableCell>
@@ -252,11 +264,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                 <TableCell className="hidden whitespace-normal sm:table-cell">
                   <div className="flex flex-wrap items-center gap-1">
                     {outcome}
-                    {labels.map((label) => (
-                      <StatusBadge key={label} tone={label === "Billed" ? "success" : "warning"}>
-                        {label}
-                      </StatusBadge>
-                    ))}
+                    {badges}
                   </div>
                   {row.postInterviewNote && <span className="mt-1 block text-xs text-muted-foreground">{row.postInterviewNote}</span>}
                 </TableCell>
@@ -283,6 +291,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                 </TableCell>
                 <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">
                   <span className="block">{cells.payout}</span>
+                  {cells.due && <span className="block text-xs text-muted-foreground">{cells.due}</span>}
                   <span className="block text-xs text-muted-foreground">Payment {cells.paymentDays}</span>
                 </TableCell>
                 {columns.has("clientFee") && (

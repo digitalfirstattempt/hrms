@@ -10,7 +10,7 @@ import {
 } from "@fa/shared";
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
-import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { dueText, formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
@@ -62,6 +62,8 @@ export function daysText(days: number | null | undefined): string {
 /** The text of every cell of a row (the table and the phone layout read the same). */
 export function lineupCells(row: LineupRow) {
   return {
+    // The Date column (T-2496, D-22496): the day of the latest outcome change, else of the move into the stage.
+    date: formatBusinessDate(row.lineupDate),
     interview: row.interviewAt ? formatDateTime(row.interviewAt) : DASH,
     phone: row.candidate.phone,
     location: dash(row.candidate.currentLocation),
@@ -74,13 +76,18 @@ export function lineupCells(row: LineupRow) {
     vendorRemark: vendorRemarkText(row),
     managerRemark: dash(row.managerRemark),
     payout: moneyText(row.payoutPaise),
+    // The caller's own payout's due day (T-2496); null with no payout, so the cell shows nothing under it.
+    due: dueText(row.dueInDays),
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),
     vendorPayout: moneyText(row.vendorPayoutPaise),
   };
 }
 
-/** The Billed and Replacement labels of a row (D-22475 line 6); only what the API sent, never guessed from a missing key. */
+/**
+ * The Billed and Replacement labels of a row (D-22475 line 6); only what the API sent, never guessed from a missing key.
+ * Replacement comes for every role (D-22496), Billed for the Owner and Managers only.
+ */
 export function lineupLabels(row: Pick<LineupRow, "billed" | "replacement">): string[] {
   const labels: string[] = [];
   if (row.billed === true) labels.push("Billed");
@@ -111,11 +118,12 @@ export function clientFeeHint(row: Pick<LineupRow, "billable" | "clientFeePaise"
 }
 
 /**
- * The table's columns for a role: Sr no first; the Client fee and Vendor payout columns only for the Owner and Managers
+ * The table's columns for a role: Sr no, then Date (T-2496); the Client fee and Vendor payout columns only for the Owner and Managers
  * (the API sends them to them only).
  */
 export type LineupColumn =
   | "srNo"
+  | "date"
   | "candidate"
   | "clientPosition"
   | "reference"
@@ -128,7 +136,7 @@ export type LineupColumn =
   | "actions";
 
 export function lineupColumns(role: Role): LineupColumn[] {
-  const columns: LineupColumn[] = ["srNo", "candidate", "clientPosition", "reference", "outcome", "joining", "remarks", "payout"];
+  const columns: LineupColumn[] = ["srNo", "date", "candidate", "clientPosition", "reference", "outcome", "joining", "remarks", "payout"];
   if (canSeeLineupMoney(role)) columns.push("clientFee", "vendorPayout");
   columns.push("actions");
   return columns;
