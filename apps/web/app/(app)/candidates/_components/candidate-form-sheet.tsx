@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
@@ -22,7 +22,7 @@ import { duplicateWarning } from "./duplicate-warning";
 import { experienceFromResume, experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
 import { useCheckDuplicates, useCreateCandidate, useParseResume, useUpdateCandidate, useUploadResume, type Candidate } from "./queries";
 
-/** Add an interested candidate (`candidate` null) or edit one, in a right-hand sheet. */
+/** Add an interested candidate (`candidate` null) or edit one, in a dialog. */
 export function CandidateFormSheet({
   candidate,
   open,
@@ -36,7 +36,7 @@ export function CandidateFormSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{candidate ? "Edit candidate" : "Add candidate"}</SheetTitle>
           <SheetDescription>{candidate ? candidate.name : "Only the name and mobile number are required. You can fill in the rest later."}</SheetDescription>
@@ -177,12 +177,12 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
   const busy = save.isPending || upload.isPending;
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <Field id="name" label="Full name" required>
-          <Input id="name" name="name" required maxLength={120} defaultValue={candidate?.name} placeholder="Deepa" autoComplete="off" />
-        </Field>
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="name" label="Full name" required>
+            <Input id="name" name="name" required maxLength={120} defaultValue={candidate?.name} placeholder="Deepa" autoComplete="off" />
+          </Field>
           <Field id="phone" label="Mobile number" required error={problems.phone ?? warnings.phone}>
             <Input
               id="phone"
@@ -219,33 +219,31 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               {...invalidProps("email", problems.email ?? warnings.email ?? null)}
             />
           </Field>
-        </div>
-        <Field id="currentCompany" label="Current company">
-          <Input id="currentCompany" name="currentCompany" maxLength={120} defaultValue={candidate?.currentCompany ?? ""} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
-        </Field>
-        <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-          <legend className="mb-2 text-sm leading-none font-medium">Experience</legend>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-            <Field id="expYears" name="experienceMonths" label="Years" error={errors.experience}>
-              <Input
-                id="expYears"
-                name="expYears"
-                type="number"
-                min={0}
-                max={50}
-                step={1}
-                defaultValue={experience.years}
-                placeholder="2"
-                className="tabular"
-                {...invalidProps("expYears", errors.experience ?? null)}
-              />
-            </Field>
-            <Field id="expMonths" label="Months">
-              <Input id="expMonths" name="expMonths" type="number" min={0} max={11} step={1} defaultValue={experience.months} placeholder="6" className="tabular" />
-            </Field>
-          </div>
-        </fieldset>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="currentCompany" label="Current company">
+            <Input id="currentCompany" name="currentCompany" maxLength={120} defaultValue={candidate?.currentCompany ?? ""} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
+          </Field>
+          <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 sm:col-span-2">
+            <legend className="mb-2 text-sm leading-none font-medium">Experience</legend>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+              <Field id="expYears" name="experienceMonths" label="Years" error={errors.experience}>
+                <Input
+                  id="expYears"
+                  name="expYears"
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={1}
+                  defaultValue={experience.years}
+                  placeholder="2"
+                  className="tabular"
+                  {...invalidProps("expYears", errors.experience ?? null)}
+                />
+              </Field>
+              <Field id="expMonths" label="Months">
+                <Input id="expMonths" name="expMonths" type="number" min={0} max={11} step={1} defaultValue={experience.months} placeholder="6" className="tabular" />
+              </Field>
+            </div>
+          </fieldset>
           <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" error={errors.currentCtc}>
             <Input
               id="currentCtc"
@@ -270,8 +268,6 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               {...invalidProps("expectedCtc", errors.expectedCtc ?? null)}
             />
           </Field>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="noticePeriodDays" label="Notice period (days)">
             <Input
               id="noticePeriodDays"
@@ -288,8 +284,6 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
           <Field id="currentLocation" label="Current location">
             <Input id="currentLocation" name="currentLocation" maxLength={80} defaultValue={candidate?.currentLocation ?? ""} placeholder="Pune" />
           </Field>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="education" label="Education">
             <Input id="education" name="education" maxLength={120} defaultValue={candidate?.education ?? ""} placeholder="B.Com" autoComplete="off" />
           </Field>
@@ -305,11 +299,9 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               </SelectContent>
             </Select>
           </Field>
-        </div>
-        <Field id="skills" label="Skills">
-          <Input id="skills" name="skills" maxLength={CANDIDATE_SKILLS_MAX} defaultValue={candidate?.skills ?? ""} placeholder="Tally, GST filing, Excel" autoComplete="off" />
-        </Field>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="skills" label="Skills">
+            <Input id="skills" name="skills" maxLength={CANDIDATE_SKILLS_MAX} defaultValue={candidate?.skills ?? ""} placeholder="Tally, GST filing, Excel" autoComplete="off" />
+          </Field>
           <Field id="dateOfBirth" label="Date of birth">
             <Input id="dateOfBirth" name="dateOfBirth" type="date" max={todayInIndia()} defaultValue={candidate?.dateOfBirth ?? ""} className="tabular" />
           </Field>
@@ -328,8 +320,6 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               </SelectContent>
             </Select>
           </Field>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="source" label="Source" hint={candidate?.vendor ? "A candidate a vendor sent stays Vendor." : undefined}>
             <Select value={source} onValueChange={(v) => setSource(CANDIDATE_SOURCES.find((s) => s === v) ?? "unknown")} disabled={Boolean(candidate?.vendor)}>
               <SelectTrigger id="source" className="w-full">
@@ -345,69 +335,75 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
               </SelectContent>
             </Select>
           </Field>
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="sector" label="Sector">
             <Input id="sector" name="sector" maxLength={CANDIDATE_SECTOR_MAX} defaultValue={candidate?.sector ?? ""} placeholder="Retail" autoComplete="off" />
           </Field>
           <Field id="cvSharedWith" label="CV shared with">
             <Input id="cvSharedWith" name="cvSharedWith" maxLength={CANDIDATE_CV_SHARED_WITH_MAX} defaultValue={candidate?.cvSharedWith ?? ""} placeholder="Leave empty if not shared" autoComplete="off" />
           </Field>
-        </div>
-        {candidate?.vendor && (
-          <Field id="vendorRemark" label={`Remark for ${candidate.vendor.name}`}>
-            <Textarea
-              id="vendorRemark"
-              name="vendorRemark"
-              maxLength={500}
-              rows={2}
-              defaultValue={candidate.vendorRemark ?? ""}
-              placeholder="Round 1 on Monday at 11 am"
-              aria-describedby="vendorRemark-hint"
-            />
-            <p id="vendorRemark-hint" className="text-xs text-muted-foreground">
-              The vendor sees this in their portal next to the candidate. Keep internal notes below.
-            </p>
-          </Field>
-        )}
-        <Field id="notes" label="Notes">
-          <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={candidate?.notes ?? ""} placeholder="What they are looking for, when to call" />
-        </Field>
-        <CustomFieldInputs
-          fields={live}
-          texts={texts}
-          errors={customErrors}
-          onChange={(id, text) => {
-            setTyped((t) => ({ ...t, [id]: text }));
-            setCustomErrors((e) => ({ ...e, [id]: "" }));
-          }}
-        />
-        <Field id="resume" label={candidate?.resume ? "Replace resume" : "Resume"} error={errors.resume}>
-          <Input
-            id="resume"
-            name="resume"
-            type="file"
-            accept={RESUME_ACCEPT}
-            onChange={(e) => {
-              const file = e.target.files?.[0] ?? null;
-              setResume(file);
-              if (file && !resumeProblem(file)) fillFromResume(file);
-              else setParsedNote(null);
-              setErrors((prev) => ({ ...prev, resume: file ? (resumeProblem(file) ?? undefined) : undefined }));
-            }}
-            {...invalidProps("resume", errors.resume ?? null)}
-          />
-          <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB. A PDF or DOCX also fills the empty fields above.</p>
-          {parse.isPending && <p className="text-xs text-muted-foreground">Reading the resume…</p>}
-          {parsedNote && (
-            <p role="status" className="text-xs text-muted-foreground">
-              {parsedNote}
-            </p>
+          {candidate?.vendor && (
+            <div className="sm:col-span-2">
+              <Field id="vendorRemark" label={`Remark for ${candidate.vendor.name}`}>
+                <Textarea
+                  id="vendorRemark"
+                  name="vendorRemark"
+                  maxLength={500}
+                  rows={2}
+                  defaultValue={candidate.vendorRemark ?? ""}
+                  placeholder="Round 1 on Monday at 11 am"
+                  aria-describedby="vendorRemark-hint"
+                />
+                <p id="vendorRemark-hint" className="text-xs text-muted-foreground">
+                  The vendor sees this in their portal next to the candidate. Keep internal notes below.
+                </p>
+              </Field>
+            </div>
           )}
-        </Field>
+          <div className="sm:col-span-2">
+            <Field id="notes" label="Notes">
+              <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={candidate?.notes ?? ""} placeholder="What they are looking for, when to call" />
+            </Field>
+          </div>
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden sm:col-span-2">
+            <CustomFieldInputs
+              fields={live}
+              texts={texts}
+              errors={customErrors}
+              onChange={(id, text) => {
+                setTyped((t) => ({ ...t, [id]: text }));
+                setCustomErrors((e) => ({ ...e, [id]: "" }));
+              }}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <Field id="resume" label={candidate?.resume ? "Replace resume" : "Resume"} error={errors.resume}>
+              <Input
+                id="resume"
+                name="resume"
+                type="file"
+                accept={RESUME_ACCEPT}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  setResume(file);
+                  if (file && !resumeProblem(file)) fillFromResume(file);
+                  else setParsedNote(null);
+                  setErrors((prev) => ({ ...prev, resume: file ? (resumeProblem(file) ?? undefined) : undefined }));
+                }}
+                {...invalidProps("resume", errors.resume ?? null)}
+              />
+              <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB. A PDF or DOCX also fills the empty fields above.</p>
+              {parse.isPending && <p className="text-xs text-muted-foreground">Reading the resume…</p>}
+              {parsedNote && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {parsedNote}
+                </p>
+              )}
+            </Field>
+          </div>
+        </div>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>

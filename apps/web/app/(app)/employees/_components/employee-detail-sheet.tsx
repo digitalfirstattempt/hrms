@@ -1,8 +1,10 @@
 "use client";
 
 import { EMPLOYEE_TYPE_LABEL, LOGIN_WINDOW_ROLES, canManageAssets, canReadDeployments, canSeeSettlement, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity, isOwner } from "@fa/shared";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { EmployeeAssets } from "./employee-assets";
@@ -17,11 +19,11 @@ import { RoleBadge } from "./role-badge";
 import type { Employee } from "./queries";
 
 /**
- * One employee in a right-hand sheet: the profile fields the directory already shows, their
+ * One employee in a centered dialog: the profile fields the directory already shows, their
  * identity and bank details (T-407, D-096) and documents (T-408, D-056) for the roles that may read them, and their role, line and archive
  * history for the people who may edit them (`canSeeHistory`, T-450, D-060). Where the caller may
  * read the person's company assets (T-774, D-105: their own, or the Owner and a Manager for the people
- * they may edit) the sheet has an Assets tab, and the Owner, Managers and Accounts get a Deployment tab (T-897, D-270); assign and take back follow `canSeeHistory` too, and
+ * they may edit) the dialog has an Assets tab, and the Owner, Managers and Accounts get a Deployment tab (T-897, D-270); assign and take back follow `canSeeHistory` too, and
  * an archived person only gets Take back. The checks only hide the sections; the API answers 403 or
  * 404 to anyone else.
  */
@@ -35,15 +37,15 @@ export function EmployeeDetailSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const me = useCurrentUser();
-  const fields: [string, React.ReactNode][] = employee
+  const fields: DetailItem[] = employee
     ? [
-        ["Email", employee.email],
-        ["Reports to", employee.reportsTo?.name],
-        ["Designation", employee.designation],
-        ["Department", employee.department],
-        ["Branch", employee.branch],
-        ["Type", EMPLOYEE_TYPE_LABEL[employee.employeeType]],
-        ["Joined", employee.joiningDate ? formatBusinessDate(employee.joiningDate) : null],
+        { label: "Email", value: employee.email },
+        { label: "Reports to", value: employee.reportsTo?.name },
+        { label: "Designation", value: employee.designation },
+        { label: "Department", value: employee.department },
+        { label: "Branch", value: employee.branch },
+        { label: "Type", value: EMPLOYEE_TYPE_LABEL[employee.employeeType] },
+        { label: "Joined", value: employee.joiningDate ? formatBusinessDate(employee.joiningDate) : null },
       ]
     : [];
   const mayManageAssets = canManageAssets(me.role) && canSeeHistory;
@@ -53,14 +55,9 @@ export function EmployeeDetailSheet({
   const windowsShown = employee !== null && employee.id !== me.id && canSeeHistory && LOGIN_WINDOW_ROLES.some((r) => r === me.role);
   const profile = employee && (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-        {fields.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="break-words">{value ?? <span className="text-muted-foreground">—</span>}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="rounded-lg border p-4">
+        <DetailList items={fields} />
+      </div>
       {canReadEmployeeIdentity(me, employee.id) && <EmployeeIdentity key={`identity-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />}
       {canReadEmployeeDocuments(me, employee.id) && <EmployeeDocuments key={employee.id} employeeId={employee.id} employeeName={employee.name} />}
       {isOwner(me.role) && employee.archivedAt === null && <EmployeeRecordAccess key={`access-${employee.id}-${employee.recordScope ?? ""}-${employee.branch ?? ""}`} employee={employee} />}
@@ -73,13 +70,14 @@ export function EmployeeDetailSheet({
   );
   return (
     <Sheet open={employee !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
-        <SheetHeader className="pr-12">
+      {/* With tabs, a fixed height: the panel keeps its size when a shorter tab opens, so the tab row does not move. */}
+      <SheetContent size="lg" className={cn((assetsShown || deploymentsShown) && "h-[min(56rem,calc(100dvh-2rem))]")}>
+        <SheetHeader>
           <SheetTitle>{employee?.name ?? "Employee"}</SheetTitle>
           <SheetDescription className="flex items-center gap-2">{employee ? <RoleBadge role={employee.role} /> : "Employee details."}</SheetDescription>
         </SheetHeader>
         {employee && (
-          <div className="px-4 pb-6">
+          <SheetBody>
             {assetsShown || deploymentsShown ? (
               <Tabs key={employee.id} defaultValue="profile">
                 <TabsList>
@@ -104,7 +102,7 @@ export function EmployeeDetailSheet({
             ) : (
               profile
             )}
-          </div>
+          </SheetBody>
         )}
       </SheetContent>
     </Sheet>

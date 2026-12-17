@@ -7,14 +7,14 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { usePolicyPending, type Policy } from "./queries";
 
 /** Who in the caller's scope has not yet acknowledged the current version of a policy. */
 export function PolicyPendingSheet({ policy, onOpenChange }: { policy: Policy | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={policy !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Still to acknowledge</SheetTitle>
           <SheetDescription>{policy ? `${policy.title}, version ${policy.version}` : ""}</SheetDescription>
@@ -30,7 +30,7 @@ function PendingList({ policy }: { policy: Policy }) {
   const { data, isPending, error } = usePolicyPending(policy.id, page);
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-4">
+    <SheetBody className="gap-3">
       {error ? (
         <LoadError error={error} />
       ) : isPending ? (
@@ -54,6 +54,6 @@ function PendingList({ policy }: { policy: Policy }) {
           <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
         </>
       )}
-    </div>
+    </SheetBody>
   );
 }

@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTime } from "@/lib/datetime";
 import { useReplacementEmails, type ReplacementCase } from "./queries";
@@ -19,7 +19,7 @@ import { useReplacementEmails, type ReplacementCase } from "./queries";
 export function ReplacementEmailsSheet({ row, onOpenChange }: { row: ReplacementCase | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={row !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Reminder emails</SheetTitle>
           <SheetDescription>{row ? `${row.originalJoining.candidate.name} · ${row.client.name}` : "Every reminder email sent for this case."}</SheetDescription>
@@ -33,11 +33,29 @@ export function ReplacementEmailsSheet({ row, onOpenChange }: { row: Replacement
 function Body({ id }: { id: string }) {
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useReplacementEmails(id, page, DEFAULT_PAGE_SIZE);
-  if (error) return <div className="px-4 pb-6"><LoadError error={error} /></div>;
-  if (isPending) return <div className="px-4 pb-6"><Skeleton className="h-24" /></div>;
-  if (data.items.length === 0) return <EmptyState compact icon={Mail} title="No reminder emailed yet." hint="Use Email reminder on an open case." />;
+  if (error) {
+    return (
+      <SheetBody>
+        <LoadError error={error} />
+      </SheetBody>
+    );
+  }
+  if (isPending) {
+    return (
+      <SheetBody>
+        <Skeleton className="h-24" />
+      </SheetBody>
+    );
+  }
+  if (data.items.length === 0) {
+    return (
+      <SheetBody>
+        <EmptyState compact icon={Mail} title="No reminder emailed yet." hint="Use Email reminder on an open case." />
+      </SheetBody>
+    );
+  }
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-6">
+    <SheetBody className="gap-3">
       <ul className="grid gap-3">
         {data.items.map((a) => (
           <li key={a.id} className="grid gap-1 rounded-md border p-3 text-sm">
@@ -53,6 +71,6 @@ function Body({ id }: { id: string }) {
         ))}
       </ul>
       <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
-    </div>
+    </SheetBody>
   );
 }

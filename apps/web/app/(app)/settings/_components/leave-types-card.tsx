@@ -14,7 +14,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useLeaveTypes, useSaveLeaveType, type LeaveType } from "./leave-policy-queries";
@@ -116,7 +116,7 @@ export function LeaveTypesCard() {
 function LeaveTypeSheet({ editing, onClose }: { editing: LeaveType | "new" | null; onClose: () => void }) {
   return (
     <Sheet open={editing !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{editing === "new" ? "Add leave type" : "Edit leave type"}</SheetTitle>
           <SheetDescription>Changes apply to new requests at once. Leave already counted keeps its days.</SheetDescription>
@@ -158,74 +158,78 @@ function LeaveTypeForm({ type, onClose }: { type: LeaveType | null; onClose: () 
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <Field id="name" label="Name" required>
-          <Input id="name" name="name" required maxLength={MAX_LEAVE_NAME_LENGTH} defaultValue={type?.name ?? ""} placeholder="Casual leave" />
-        </Field>
-        <Field id="paid" label="Pay">
-          <Select
-            value={paid ? "paid" : "unpaid"}
-            onValueChange={(v) => {
-              setPaid(v === "paid");
-              // Unpaid leave has no allowance, so nothing to carry or pro-rate either.
-              if (v === "unpaid") {
-                setAllowance("");
-                setCarry("");
-                setProrate(false);
-              }
-            }}
-          >
-            <SelectTrigger id="paid" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="paid">Paid</SelectItem>
-              <SelectItem value="unpaid">Unpaid</SelectItem>
-            </SelectContent>
-          </Select>
-        </Field>
-        <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid} checked={paid && compOff} onChange={(e) => setCompOff(e.target.checked)} />
-          <span>
-            Comp-off leave
-            <span className="block text-xs text-muted-foreground">Its days are the comp-off earned by working on a holiday: a full day, or half for a short day. One type can be comp-off.</span>
-          </span>
-        </label>
-        <Field id="yearlyAllowanceDays" label="Days a year" hint={!paid ? "Unpaid leave has no yearly allowance." : compOff ? "Comp-off days come from holiday work." : "Leave empty for no limit."}>
-          <Input
-            id="yearlyAllowanceDays"
-            name="yearlyAllowanceDays"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={366}
-            step={1}
-            disabled={!paid || compOff}
-            value={compOff ? "" : allowance}
-            onChange={(e) => {
-              setAllowance(e.target.value);
-              if (e.target.value.trim() === "") {
-                setCarry("");
-                setProrate(false);
-              }
-            }}
-          />
-        </Field>
-        <Field id="carryForwardDays" label="Carry forward (days)" hint="The most unused days of last year that add to this year. Leave empty for none. Needs a yearly allowance.">
-          <Input id="carryForwardDays" name="carryForwardDays" type="number" inputMode="numeric" min={0} max={366} step={1} disabled={!paid || compOff || allowance.trim() === ""} value={compOff ? "" : carry} onChange={(e) => setCarry(e.target.value)} />
-        </Field>
-        <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid || compOff || allowance.trim() === ""} checked={!compOff && prorate} onChange={(e) => setProrate(e.target.checked)} />
-          <span>
-            Pro-rate the first year
-            <span className="block text-xs text-muted-foreground">A person who joins during the year gets the allowance by the months left, joining month included.</span>
-          </span>
-        </label>
-        <ChoiceGroup legend="For employee types" hint="Tick none for every type." options={EMPLOYEE_TYPES} labels={EMPLOYEE_TYPE_LABEL} chosen={employeeTypes} onChange={setEmployeeTypes} />
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="name" label="Name" required>
+            <Input id="name" name="name" required maxLength={MAX_LEAVE_NAME_LENGTH} defaultValue={type?.name ?? ""} placeholder="Casual leave" />
+          </Field>
+          <Field id="paid" label="Pay">
+            <Select
+              value={paid ? "paid" : "unpaid"}
+              onValueChange={(v) => {
+                setPaid(v === "paid");
+                // Unpaid leave has no allowance, so nothing to carry or pro-rate either.
+                if (v === "unpaid") {
+                  setAllowance("");
+                  setCarry("");
+                  setProrate(false);
+                }
+              }}
+            >
+              <SelectTrigger id="paid" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="paid">Paid</SelectItem>
+                <SelectItem value="unpaid">Unpaid</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid} checked={paid && compOff} onChange={(e) => setCompOff(e.target.checked)} />
+            <span>
+              Comp-off leave
+              <span className="block text-xs text-muted-foreground">Its days are the comp-off earned by working on a holiday: a full day, or half for a short day. One type can be comp-off.</span>
+            </span>
+          </label>
+          <Field id="yearlyAllowanceDays" label="Days a year" hint={!paid ? "Unpaid leave has no yearly allowance." : compOff ? "Comp-off days come from holiday work." : "Leave empty for no limit."}>
+            <Input
+              id="yearlyAllowanceDays"
+              name="yearlyAllowanceDays"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={366}
+              step={1}
+              disabled={!paid || compOff}
+              value={compOff ? "" : allowance}
+              onChange={(e) => {
+                setAllowance(e.target.value);
+                if (e.target.value.trim() === "") {
+                  setCarry("");
+                  setProrate(false);
+                }
+              }}
+            />
+          </Field>
+          <Field id="carryForwardDays" label="Carry forward (days)" hint="The most unused days of last year that add to this year. Leave empty for none. Needs a yearly allowance.">
+            <Input id="carryForwardDays" name="carryForwardDays" type="number" inputMode="numeric" min={0} max={366} step={1} disabled={!paid || compOff || allowance.trim() === ""} value={compOff ? "" : carry} onChange={(e) => setCarry(e.target.value)} />
+          </Field>
+          <label className="flex min-h-9 cursor-pointer items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" className="mt-0.5 size-4 accent-primary" disabled={!paid || compOff || allowance.trim() === ""} checked={!compOff && prorate} onChange={(e) => setProrate(e.target.checked)} />
+            <span>
+              Pro-rate the first year
+              <span className="block text-xs text-muted-foreground">A person who joins during the year gets the allowance by the months left, joining month included.</span>
+            </span>
+          </label>
+          <div className="min-w-0 sm:col-span-2">
+            <ChoiceGroup legend="For employee types" hint="Tick none for every type." options={EMPLOYEE_TYPES} labels={EMPLOYEE_TYPE_LABEL} chosen={employeeTypes} onChange={setEmployeeTypes} />
+          </div>
+        </div>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>

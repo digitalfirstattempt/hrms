@@ -6,7 +6,7 @@ import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatMonth } from "@/lib/datetime";
 import { useSetTarget, type LeaderboardRow } from "./queries";
 
@@ -14,7 +14,7 @@ import { useSetTarget, type LeaderboardRow } from "./queries";
 export function TargetSheet({ row, month, onOpenChange }: { row: LeaderboardRow | null; month: string; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={row !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Set targets</SheetTitle>
           <SheetDescription>{row ? `${row.name}, ${formatMonth(month)}` : "Targets for one month."}</SheetDescription>
@@ -56,8 +56,8 @@ function TargetForm({ row, month, onDone }: { row: LeaderboardRow; month: string
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="submissionsTarget" label="Submissions target" hint="Candidates put forward this month. Leave 0 for no target.">
           <Input id="submissionsTarget" name="submissionsTarget" type="number" inputMode="numeric" min={0} max={MAX_MONTHLY_TARGET} step={1} defaultValue={row.submissionsTarget} />
         </Field>
@@ -71,8 +71,8 @@ function TargetForm({ row, month, onDone }: { row: LeaderboardRow; month: string
           <Input id="dailyJoiningsTarget" name="dailyJoiningsTarget" type="number" inputMode="numeric" min={0} max={MAX_DAILY_TARGET} step={1} defaultValue={row.dailyJoiningsTarget} />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

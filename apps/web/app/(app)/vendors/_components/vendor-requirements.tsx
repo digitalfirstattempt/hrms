@@ -55,8 +55,8 @@ export function VendorRequirements({ vendor, canWrite }: { vendor: Vendor; canWr
       ) : data.items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No requirements shared yet.</p>
       ) : (
-        <div className="grid gap-2" aria-busy={isFetching}>
-          <ul className="grid gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-busy={isFetching}>
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
             {data.items.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
                 <div className="min-w-0">
@@ -111,7 +111,7 @@ function SharePicker({ vendor, onDone }: { vendor: Vendor; onDone: () => void })
       ) : options.data.items.length === 0 ? (
         <p className="text-xs text-muted-foreground">No open requirements found.</p>
       ) : (
-        <ul className="grid gap-1" aria-label="Open requirements">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label="Open requirements">
           {options.data.items.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-2 rounded-md border bg-card px-3 py-2 text-sm">
               <span className="min-w-0">

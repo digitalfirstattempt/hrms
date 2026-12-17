@@ -14,7 +14,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SheetFooter } from "@/components/ui/sheet";
+import { SheetBody, SheetFooter } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
@@ -571,9 +571,9 @@ export function VendorForm({
   }
 
   return (
-    <Form ref={formRef} error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">{fieldSections}</div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+    <Form ref={formRef} error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">{fieldSections}</SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>

@@ -9,6 +9,7 @@ import {
   REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT,
   type Role,
 } from "@fa/shared";
+import { DetailList } from "@/components/patterns/detail-list";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { salaryRangeText } from "@/lib/salary";
@@ -116,25 +117,10 @@ export function requirementFactSections(req: Requirement, role: Role): FactSecti
 /** The requirement's facts as titled sections of label / value rows (T-2448, CH-22). */
 export function RequirementFacts({ requirement, role }: { requirement: Requirement; role: Role }) {
   return (
-    <div className="grid gap-5">
-      {requirementFactSections(requirement, role).map((section) => {
-        const id = `requirement-facts-${section.title.toLowerCase().replace(/\W+/g, "-")}`;
-        return (
-          <section key={section.title} aria-labelledby={id} className="grid gap-2">
-            <h3 id={id} className="text-overline tracking-wider text-muted-foreground uppercase">
-              {section.title}
-            </h3>
-            <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-              {section.facts.map((fact) => (
-                <div key={fact.label} className="contents">
-                  <dt className="text-muted-foreground">{fact.label}</dt>
-                  <dd className="break-words">{fact.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        );
-      })}
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded-lg border p-4">
+      {requirementFactSections(requirement, role).map((section) => (
+        <DetailList key={section.title} title={section.title} items={section.facts} />
+      ))}
     </div>
   );
 }

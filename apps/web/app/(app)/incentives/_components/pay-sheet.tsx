@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { incentiveCode } from "@/lib/codes";
 import { todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
@@ -22,7 +22,7 @@ import { usePayIncentive, type Incentive } from "./queries";
 export function PaySheet({ incentive, onOpenChange }: { incentive: Incentive | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={incentive !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Pay incentive now</SheetTitle>
           <SheetDescription>Record a payment made outside payroll. It will not appear on a payslip.</SheetDescription>
@@ -54,8 +54,8 @@ function PayForm({ incentive, onDone }: { incentive: Incentive; onDone: () => vo
   };
 
   return (
-    <Form error={pay.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={pay.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <div className="grid gap-1 rounded-md border bg-primary-soft px-3 py-2 text-sm">
           <span className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="min-w-0 truncate font-medium">{incentive.recipient.name}</span>
@@ -89,8 +89,8 @@ function PayForm({ incentive, onDone }: { incentive: Incentive; onDone: () => vo
           <Input id="incentive-reference" name="reference" maxLength={100} placeholder="UTR or cheque number" autoComplete="off" />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

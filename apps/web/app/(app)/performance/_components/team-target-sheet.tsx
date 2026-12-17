@@ -6,7 +6,7 @@ import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { formatMonth } from "@/lib/datetime";
 import { useSetTeamTarget, type TeamRow } from "./queries";
 
@@ -14,7 +14,7 @@ import { useSetTeamTarget, type TeamRow } from "./queries";
 export function TeamTargetSheet({ row, month, onOpenChange }: { row: TeamRow | null; month: string; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={row !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent size="sm">
         <SheetHeader>
           <SheetTitle>Set team target</SheetTitle>
           <SheetDescription>{row ? `${row.teamLead.name}'s team, ${formatMonth(month)}` : "Team targets for one month."}</SheetDescription>
@@ -54,8 +54,8 @@ function TeamTargetForm({ row, month, onDone }: { row: TeamRow; month: string; o
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="teamSubmissionsTarget" label="Team submissions target" hint="Candidates the whole team puts forward this month. Leave 0 for no target.">
           <Input id="teamSubmissionsTarget" name="submissionsTarget" type="number" inputMode="numeric" min={0} max={MAX_TEAM_TARGET} step={1} defaultValue={row.submissionsTarget} />
         </Field>
@@ -63,8 +63,8 @@ function TeamTargetForm({ row, month, onDone }: { row: TeamRow; month: string; o
           <Input id="teamJoiningsTarget" name="joiningsTarget" type="number" inputMode="numeric" min={0} max={MAX_TEAM_TARGET} step={1} defaultValue={row.joiningsTarget} />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

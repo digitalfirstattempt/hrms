@@ -11,7 +11,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
@@ -49,7 +49,7 @@ export function RaiseInvoiceSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetContent size="xl">
         <SheetHeader>
           <SheetTitle>Raise invoice</SheetTitle>
           <SheetDescription>
@@ -152,8 +152,8 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
   };
 
   return (
-    <Form error={raise.error ?? saveDraft.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={raise.error ?? saveDraft.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         {settingsMissing && (
           <ErrorNote tone="warning">
             Your agency&apos;s GSTIN and state are not set yet. The Owner sets them under Company GST before an invoice can be raised.
@@ -248,29 +248,33 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
           <Field id="dueDate" label="Due date">
             <Input id="dueDate" name="dueDate" type="date" />
           </Field>
+          <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">
+            Leave the due date empty for {client?.creditDays ?? data?.defaultDueDays ?? "the default number of"} days after the invoice date{client?.creditDays != null ? ` (${client.name}'s credit days)` : ""}.
+          </p>
+          <div className="grid min-w-0 content-start gap-2">
+            <Field id="placeOfSupplyCode" label="Place of supply">
+              <Select value={supplyState} onValueChange={setSupplyState}>
+                <SelectTrigger id="placeOfSupplyCode" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="client">State of the client GSTIN</SelectItem>
+                  {GST_STATES.map((state) => (
+                    <SelectItem key={state.code} value={state.code}>
+                      {state.name} ({state.code})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <p className="text-xs text-muted-foreground">A state other than ours means IGST; our own state means CGST and SGST. A saved draft always uses the client&apos;s state.</p>
+          </div>
+          <div className="sm:col-span-2">
+            <Field id="notes" label="Notes on the invoice">
+              <Textarea id="notes" name="notes" maxLength={1000} placeholder="Payment details, purchase order number" />
+            </Field>
+          </div>
         </div>
-        <p className="-mt-2 text-xs text-muted-foreground">
-          Leave the due date empty for {client?.creditDays ?? data?.defaultDueDays ?? "the default number of"} days after the invoice date{client?.creditDays != null ? ` (${client.name}'s credit days)` : ""}.
-        </p>
-        <Field id="placeOfSupplyCode" label="Place of supply">
-          <Select value={supplyState} onValueChange={setSupplyState}>
-            <SelectTrigger id="placeOfSupplyCode" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="client">State of the client GSTIN</SelectItem>
-              {GST_STATES.map((state) => (
-                <SelectItem key={state.code} value={state.code}>
-                  {state.name} ({state.code})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <p className="-mt-2 text-xs text-muted-foreground">A state other than ours means IGST; our own state means CGST and SGST. A saved draft always uses the client&apos;s state.</p>
-        <Field id="notes" label="Notes on the invoice">
-          <Textarea id="notes" name="notes" maxLength={1000} placeholder="Payment details, purchase order number" />
-        </Field>
 
         <EligibilityPanel body={eligibilityBody} reason={overrideReason} onReason={setOverrideReason} />
 
@@ -286,8 +290,8 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
           </p>
         </div>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

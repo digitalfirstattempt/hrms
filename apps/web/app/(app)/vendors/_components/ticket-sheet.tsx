@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { VENDOR_TICKET_KIND_LABEL, VENDOR_TICKET_NOTE_MAX, VENDOR_TICKET_OUTCOMES, VENDOR_TICKET_STATUS_LABEL, type VendorTicketOutcome } from "@fa/shared";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { TicketEvidence } from "@/components/patterns/ticket-evidence";
@@ -10,7 +11,7 @@ import { TicketSteps } from "@/components/patterns/ticket-steps";
 import { VendorTicketStatusBadge } from "@/components/patterns/vendor-ticket-status-badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { vendorPayoutCode, vendorTicketCode } from "@/lib/codes";
@@ -29,7 +30,7 @@ import {
 export function TicketSheet({ ticket, onOpenChange }: { ticket: VendorTicket | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={ticket !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{ticket && <Ticket key={ticket.id} ticket={ticket} />}</SheetContent>
+      <SheetContent size="lg">{ticket && <Ticket key={ticket.id} ticket={ticket} />}</SheetContent>
     </Sheet>
   );
 }
@@ -46,16 +47,17 @@ function Ticket({ ticket }: { ticket: VendorTicket }) {
           {VENDOR_TICKET_KIND_LABEL[ticket.kind]} ticket from {ticket.vendor.name}, raised {formatDateTimeWithYear(ticket.createdAt)}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+      <SheetBody>
         <div className="flex flex-wrap items-center gap-2">
           <VendorTicketStatusBadge status={ticket.status} />
-          {ticket.candidate && <span className="text-sm">Candidate: {ticket.candidate.name}</span>}
-          {ticket.payout && (
-            <span className="text-sm">
-              Payout <span className="font-mono">{vendorPayoutCode(ticket.payout.code)}</span> · {formatPaise(ticket.payout.amountPaise)}
-            </span>
-          )}
         </div>
+        <DetailList
+          items={[
+            ticket.candidate && { label: "Candidate", value: ticket.candidate.name },
+            ticket.payout && { label: "Payout", value: vendorPayoutCode(ticket.payout.code), mono: true },
+            ticket.payout && { label: "Amount", value: <span className="tabular">{formatPaise(ticket.payout.amountPaise)}</span> },
+          ]}
+        />
         <section aria-label="What the vendor says" className="grid gap-1">
           <h3 className="text-overline text-muted-foreground uppercase">What the vendor says</h3>
           <p className="text-sm whitespace-pre-wrap">{ticket.description}</p>
@@ -89,7 +91,7 @@ function Ticket({ ticket }: { ticket: VendorTicket }) {
         </section>
 
         {ticket.canAct && <Actions ticket={ticket} />}
-      </div>
+      </SheetBody>
     </>
   );
 }

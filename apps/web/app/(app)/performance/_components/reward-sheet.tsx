@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { currentMonthInIndia, formatMonth } from "@/lib/datetime";
 import { monthChoices } from "./format";
@@ -22,7 +22,7 @@ const MONTH_CHOICES = 12;
 export function RewardSheet({ open, month, onOpenChange }: { open: boolean; month: string; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Give a reward</SheetTitle>
           <SheetDescription>A badge or note for a team lead or recruiter. They see it under Performance.</SheetDescription>
@@ -62,8 +62,8 @@ function RewardForm({ month: viewed, onDone }: { month: string; onDone: () => vo
   };
 
   return (
-    <Form error={grant.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={grant.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="recipientId" label="Who gets it" required error={missing}>
           <RecipientPicker
             id="recipientId"
@@ -99,8 +99,8 @@ function RewardForm({ month: viewed, onDone }: { month: string; onDone: () => vo
           <Input id="gift" name="gift" maxLength={MAX_REWARD_GIFT} placeholder="Movie voucher" />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

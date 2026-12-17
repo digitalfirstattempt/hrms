@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useSendFeedback } from "./queries";
 
@@ -12,7 +12,7 @@ import { useSendFeedback } from "./queries";
 export function SendFeedbackSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent size="sm">
         <SheetHeader>
           <SheetTitle>Send today&apos;s feedback</SheetTitle>
           <SheetDescription>Your team lead or manager reads it and may reply. You can send one update a day.</SheetDescription>
@@ -41,8 +41,8 @@ function SendForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <Form error={send.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4">
+    <Form error={send.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-2">
         <Label htmlFor="feedback-body">
           Today&apos;s update
           <span className="text-danger" aria-hidden>
@@ -59,8 +59,8 @@ function SendForm({ onDone }: { onDone: () => void }) {
           aria-describedby={send.isError ? "feedback-error" : undefined}
         />
         <FormErrorNote id="feedback-error" />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

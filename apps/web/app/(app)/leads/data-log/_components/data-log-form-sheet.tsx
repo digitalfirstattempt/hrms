@@ -8,15 +8,15 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateDataLogEntry, useUpdateDataLogEntry, type DataLogEntry } from "./queries";
 
-/** Add a row (`entry` null) or edit one, in a right-hand sheet. */
+/** Add a row (`entry` null) or edit one, in a dialog. */
 export function DataLogFormSheet({ entry, open, onOpenChange }: { entry: DataLogEntry | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>{entry ? "Edit row" : "Add to data log"}</SheetTitle>
           <SheetDescription>{entry ? entry.name : "Someone you are tracking. Only you and the managers above you can see your data log."}</SheetDescription>
@@ -60,8 +60,8 @@ function DataLogForm({ entry, onCancel, onSaved }: { entry: DataLogEntry | null;
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="name" label="Full name" required>
           <Input id="name" name="name" required maxLength={120} defaultValue={entry?.name} placeholder="Deepa" autoComplete="off" />
         </Field>
@@ -107,8 +107,8 @@ function DataLogForm({ entry, onCancel, onSaved }: { entry: DataLogEntry | null;
           <Textarea id="remark" name="remark" maxLength={DATA_LOG_REMARK_MAX} rows={4} defaultValue={entry?.remark ?? ""} placeholder="What they said, when to call" />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>

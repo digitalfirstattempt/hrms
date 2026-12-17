@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { usePostAnnouncement } from "./queries";
 
@@ -19,7 +19,7 @@ import { usePostAnnouncement } from "./queries";
 export function PostAnnouncementSheet({ open, onOpenChange, audience }: { open: boolean; onOpenChange: (open: boolean) => void; audience: string }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Post announcement</SheetTitle>
           <SheetDescription>{audience}</SheetDescription>
@@ -63,8 +63,8 @@ function PostForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <Form error={post.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={post.isError ? "announcement-error" : undefined}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={post.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit} aria-describedby={post.isError ? "announcement-error" : undefined}>
+      <SheetBody className="gap-4">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <Label htmlFor="announcement-title">
             {optionKeys ? "Question" : "Title"}
@@ -145,8 +145,8 @@ function PostForm({ onDone }: { onDone: () => void }) {
           </Button>
         )}
         <FormErrorNote id="announcement-error" />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

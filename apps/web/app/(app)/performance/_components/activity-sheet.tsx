@@ -10,7 +10,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,12 +35,12 @@ export function ActivitySheet({
   const { data, error } = usePersonDailyCounts(person?.userId ?? null, month);
   return (
     <Sheet open={person !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-xl">
+      <SheetContent size="xl">
         <SheetHeader>
           <SheetTitle>Calls and activity</SheetTitle>
           <SheetDescription>{person ? `${person.name}, ${formatMonth(month)}` : "One person's logged days."}</SheetDescription>
         </SheetHeader>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4">
+        <SheetBody className="gap-4">
           {error ? (
             <LoadError error={error} />
           ) : !data ? (
@@ -51,7 +51,7 @@ export function ActivitySheet({
               {canCorrect && person && <CorrectForm key={`${person.userId}-${month}`} userId={person.userId} month={month} data={data} />}
             </>
           )}
-        </div>
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );
@@ -59,7 +59,7 @@ export function ActivitySheet({
 
 function Days({ data }: { data: PersonDailyCounts }) {
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       {data.locked && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Lock className="size-4" aria-hidden /> Locked since {formatBusinessDate(data.editableUntil)}.

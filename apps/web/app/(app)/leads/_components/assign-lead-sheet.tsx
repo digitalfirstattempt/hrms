@@ -8,7 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import type { PickerOption } from "@/components/patterns/option-picker";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { candidateCode } from "@/lib/codes";
 import { assignStopped, type Refusal } from "./assign-each";
 import { useAssignLeads, type Lead } from "./queries";
@@ -45,7 +45,7 @@ export function AssignLeadSheet({
   const stageLabel = useStageName();
   return (
     <Sheet open={leads !== null && leads.length > 0} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Assign to requirement</SheetTitle>
           <SheetDescription>{assignHint(leads ?? [], stageLabel)}</SheetDescription>
@@ -135,32 +135,34 @@ function AssignForm({
   };
 
   return (
-    <Form onSubmit={onSubmit} error={assign.error} className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
-      {leads.length > 1 && refused.length === 0 && (
-        <section aria-labelledby="assign-leads-heading" className="grid gap-2">
-          <h3 id="assign-leads-heading" className="text-overline uppercase text-muted-foreground">
-            {leadCount(leads.length)}
-          </h3>
-          <ul className="flex flex-wrap gap-1.5">
-            {leads.map((lead) => (
-              <li key={lead.id} className="max-w-full truncate rounded-md border px-2 py-0.5 text-xs">
-                {lead.name}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {refused.length > 0 && <RefusedLeads refused={refused} />}
-      <RequirementPicker
-        selected={requirement}
-        onSelect={(option) => {
-          setRequirement(option);
-          setError(undefined);
-        }}
-        error={error}
-      />
-      <FormErrorNote />
-      <SheetFooter className="flex-row justify-end p-0">
+    <Form onSubmit={onSubmit} error={assign.error} className="flex min-h-0 flex-1 flex-col">
+      <SheetBody>
+        {leads.length > 1 && refused.length === 0 && (
+          <section aria-labelledby="assign-leads-heading" className="grid gap-2">
+            <h3 id="assign-leads-heading" className="text-overline uppercase text-muted-foreground">
+              {leadCount(leads.length)}
+            </h3>
+            <ul className="flex flex-wrap gap-1.5">
+              {leads.map((lead) => (
+                <li key={lead.id} className="max-w-full truncate rounded-md border px-2 py-0.5 text-xs">
+                  {lead.name}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {refused.length > 0 && <RefusedLeads refused={refused} />}
+        <RequirementPicker
+          selected={requirement}
+          onSelect={(option) => {
+            setRequirement(option);
+            setError(undefined);
+          }}
+          error={error}
+        />
+        <FormErrorNote />
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           {refused.length > 0 ? "Done" : "Cancel"}
         </Button>

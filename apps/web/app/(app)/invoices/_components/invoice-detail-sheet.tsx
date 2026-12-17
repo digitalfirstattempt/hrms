@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { DetailList } from "@/components/patterns/detail-list";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTime, formatMonth } from "@/lib/datetime";
@@ -20,7 +21,7 @@ import { StatusBadge } from "@/components/patterns/status-badge";
 import { InvoiceReconciliation } from "./invoice-reconciliation";
 import { EMAILS_SHOWN, useDownloadInvoice, useInvoice, useInvoiceEmails, useInvoicePayments, type Invoice } from "./queries";
 
-/** One invoice: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
+/** One invoice in a dialog: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
 export function InvoiceDetailSheet({
   id,
   canWrite,
@@ -34,7 +35,7 @@ export function InvoiceDetailSheet({
 }) {
   return (
     <Sheet open={id !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         {id && <InvoiceDetail key={id} id={id} canWrite={canWrite} onVoid={onVoid} />}
       </SheetContent>
     </Sheet>
@@ -48,10 +49,11 @@ function InvoiceDetail({ id, canWrite, onVoid }: { id: string; canWrite: boolean
       <>
         <SheetHeader>
           <SheetTitle>Invoice</SheetTitle>
+          <SheetDescription className="sr-only">The invoice could not be loaded.</SheetDescription>
         </SheetHeader>
-        <div className="mx-4">
+        <SheetBody>
           <LoadError error={error} compact />
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -60,12 +62,13 @@ function InvoiceDetail({ id, canWrite, onVoid }: { id: string; canWrite: boolean
       <>
         <SheetHeader>
           <SheetTitle>Invoice</SheetTitle>
+          <SheetDescription className="sr-only">Loading the invoice.</SheetDescription>
         </SheetHeader>
-        <div className="grid gap-3 px-4">
+        <SheetBody className="gap-3">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-8" />
           ))}
-        </div>
+        </SheetBody>
       </>
     );
   }
@@ -86,7 +89,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           Invoiced {formatBusinessDate(invoice.invoiceDate)} · due {formatBusinessDate(invoice.dueDate)}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
+      <SheetBody className="gap-5">
         <div className="flex items-center justify-between gap-3">
           <p className="tabular text-2xl font-semibold tracking-tight">{formatPaise(invoice.totalPaise)}</p>
           <span className="flex flex-wrap items-center justify-end gap-2">
@@ -97,8 +100,8 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           </span>
         </div>
 
-        <section aria-label="Amounts" className="rounded-md bg-muted px-3 py-2 text-sm">
-          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+        <section aria-label="Amounts" className="rounded-lg border bg-muted/50 px-4 py-3 text-sm">
+          <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1.5">
             <dt className="text-muted-foreground">Subtotal</dt>
             <dd className="tabular text-right">{formatPaise(invoice.subtotalPaise)}</dd>
             {invoice.exemptPaise > 0 && (
@@ -123,10 +126,10 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
               </>
             )}
             {invoice.taxStatement && (
-              <dd className="col-span-2 border-t pt-1 text-xs text-muted-foreground">{invoice.taxStatement}</dd>
+              <dd className="col-span-2 border-t pt-1.5 text-xs text-muted-foreground">{invoice.taxStatement}</dd>
             )}
-            <dt className="border-t pt-1 font-medium">Total</dt>
-            <dd className="tabular border-t pt-1 text-right font-semibold">{formatPaise(invoice.totalPaise)}</dd>
+            <dt className="border-t pt-1.5 font-medium">Total</dt>
+            <dd className="tabular -ml-6 border-t pt-1.5 pl-6 text-right font-semibold">{formatPaise(invoice.totalPaise)}</dd>
             {invoice.settledPaise > 0 && (
               <>
                 <dt className="text-muted-foreground">Received</dt>
@@ -176,28 +179,15 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
 
         {canWrite && <EmailList invoiceId={invoice.id} />}
 
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">Client GSTIN</dt>
-          <dd className="font-mono">{invoice.clientGstin}</dd>
-          <dt className="text-muted-foreground">Our GSTIN</dt>
-          <dd className="font-mono">{invoice.companyGstin}</dd>
-          {invoice.statutory.placeOfSupply && (
-            <>
-              <dt className="text-muted-foreground">Place of supply</dt>
-              <dd>
-                {invoice.statutory.placeOfSupply} · {invoice.interState ? "IGST" : "CGST + SGST"}
-              </dd>
-            </>
-          )}
-          <dt className="text-muted-foreground">Raised by</dt>
-          <dd>{invoice.createdBy.name}</dd>
-          {invoice.notes && (
-            <>
-              <dt className="text-muted-foreground">Notes</dt>
-              <dd className="break-words whitespace-pre-line">{invoice.notes}</dd>
-            </>
-          )}
-        </dl>
+        <DetailList
+          items={[
+            { label: "Client GSTIN", value: invoice.clientGstin, mono: true },
+            { label: "Our GSTIN", value: invoice.companyGstin, mono: true },
+            invoice.statutory.placeOfSupply ? { label: "Place of supply", value: `${invoice.statutory.placeOfSupply} · ${invoice.interState ? "IGST" : "CGST + SGST"}` } : null,
+            { label: "Raised by", value: invoice.createdBy.name },
+            invoice.notes ? { label: "Notes", value: invoice.notes, wide: true } : null,
+          ]}
+        />
 
         {invoice.eligibilityOverride && (
           <section aria-label="Eligibility override" className="rounded-md bg-warning-soft px-3 py-2 text-sm">
@@ -221,8 +211,8 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
             <p className="mt-1 break-words">“{invoice.voided.reason}”</p>
           </section>
         )}
-      </div>
-      <SheetFooter className="sm:flex-row sm:flex-wrap sm:justify-end">
+      </SheetBody>
+      <SheetFooter className="sm:flex-wrap">
         <Button type="button" variant="outline" onClick={() => download.mutate(invoice, { onError: (err) => toast.error(errorMessage(err)) })} disabled={download.isPending}>
           <Download /> {download.isPending ? "Preparing…" : "Download PDF"}
         </Button>

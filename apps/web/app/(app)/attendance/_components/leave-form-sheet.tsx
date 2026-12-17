@@ -9,17 +9,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { todayInIndia } from "@/lib/datetime";
 import { balanceLabel, leaveCode } from "./format";
 import { useCreateLeave, useLeaveBalances } from "./queries";
 
-/** "Ask for leave" in a right-hand sheet. It stays pending until the person's manager (or the Owner) decides. */
+/** "Ask for leave" in a dialog. It stays pending until the person's manager (or the Owner) decides. */
 export function LeaveFormSheet({ open, onOpenChange, onDone }: { open: boolean; onOpenChange: (open: boolean) => void; onDone: () => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Ask for leave</SheetTitle>
           <SheetDescription>First and last day included, up to {MAX_LEAVE_DAYS} at a time; the first or last day can be a half day. Weekly offs and holidays are not counted. Your manager approves it.</SheetDescription>
@@ -70,8 +70,8 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
   };
 
   return (
-    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={create.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field
           id="leaveTypeId"
           label="Leave type"
@@ -141,8 +141,8 @@ function LeaveForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => v
           <Textarea id="reason" name="reason" required maxLength={500} placeholder="Family function, doctor's appointment" />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>

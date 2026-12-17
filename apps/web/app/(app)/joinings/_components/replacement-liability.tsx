@@ -4,7 +4,7 @@ import { canDecideVendorLiability, canRecordVendorLiability } from "@fa/shared";
 import { PayoutLiabilitySheet } from "@/app/(app)/payments/_components/payout-liability-sheet";
 import { useVendorPayoutList } from "@/app/(app)/payments/_components/queries";
 import { LoadError } from "@/components/patterns/load-error";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useCurrentUser } from "@/lib/session";
 import type { ReplacementCase } from "./queries";
 
@@ -28,14 +28,14 @@ function Loaded({ row, onOpenChange }: { row: ReplacementCase; onOpenChange: (op
   if (!data && !error) return null;
   return (
     <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Replacement liability</SheetTitle>
           <SheetDescription>{row.originalJoining.candidate.name} · {row.client.name}</SheetDescription>
         </SheetHeader>
-        <div className="px-4 pb-6 text-sm text-muted-foreground">
-          {error ? <LoadError error={error} /> : "This placement has no vendor payout, so there is no vendor liability to record."}
-        </div>
+        <SheetBody className="text-sm text-muted-foreground">
+          {error ? <LoadError error={error} /> : <p>This placement has no vendor payout, so there is no vendor liability to record.</p>}
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );

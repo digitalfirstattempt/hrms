@@ -4,6 +4,7 @@ import { JOINING_STATUS_LABEL, MAX_PAGE_SIZE, canWriteReplacementCases, type Joi
 import { useState } from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { JoiningStatusBadge } from "@/components/patterns/status-badge";
@@ -101,7 +102,7 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
   };
 
   return (
-    <section aria-labelledby="joining-status-title" className="grid gap-3 border-b px-4 pb-4">
+    <section aria-labelledby="joining-status-title" className="grid gap-3 border-b pb-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="joining-status-title" className="text-sm font-medium">
           Status
@@ -215,26 +216,34 @@ export function JoiningRemarksSection({ joining, onDone }: { joining: Joining; o
     );
   };
   return (
-    <section aria-labelledby="joining-remarks-title" className="grid gap-3 border-b px-4 pb-4">
+    <section aria-labelledby="joining-remarks-title" className="grid gap-3 border-b pb-4">
       <h3 id="joining-remarks-title" className="text-sm font-medium">
         Remarks
       </h3>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">Preliminary</dt>
-        <dd className="break-words">{joining.preliminaryRemark ?? "None from the recruiter"}</dd>
-        {joining.finalRemark && joining.finalRemarkAt && (
-          <>
-            <dt className="text-muted-foreground">Final</dt>
-            <dd className="break-words">
-              {joining.finalRemark}
-              <span className="block text-xs text-muted-foreground">
-                {joining.finalRemarkBy ? `${joining.finalRemarkBy.name}, ` : ""}
-                {formatDateTimeWithYear(joining.finalRemarkAt)}
-              </span>
-            </dd>
-          </>
-        )}
-      </dl>
+      <DetailList
+        items={[
+          {
+            label: "Preliminary",
+            value: joining.preliminaryRemark ?? <span className="font-normal text-muted-foreground">None from the recruiter</span>,
+            wide: true,
+          },
+          joining.finalRemark && joining.finalRemarkAt
+            ? {
+                label: "Final",
+                value: (
+                  <>
+                    {joining.finalRemark}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {joining.finalRemarkBy ? `${joining.finalRemarkBy.name}, ` : ""}
+                      {formatDateTimeWithYear(joining.finalRemarkAt)}
+                    </span>
+                  </>
+                ),
+                wide: true,
+              }
+            : null,
+        ]}
+      />
       {joining.decidesOutcome && (
         <Form error={patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={patch.isError ? "remark-error" : undefined}>
           <Field id="finalRemark" label="Final remark" hint="The joining outcome in your words. Leave empty to clear it.">

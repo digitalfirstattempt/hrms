@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailList } from "@/components/patterns/detail-list";
 import { LoadError } from "@/components/patterns/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { capReached, formatCapUse } from "@/lib/vendor-caps";
@@ -10,7 +11,7 @@ export function VendorCapsSection({ vendor }: { vendor: Vendor }) {
   const caps = useVendorCaps(vendor.id);
   return (
     <section aria-labelledby="vendor-caps" className="grid gap-2">
-      <h3 id="vendor-caps" className="text-sm font-medium">
+      <h3 id="vendor-caps" className="text-sm font-semibold">
         Submission limits
       </h3>
       {caps.isPending ? (
@@ -19,14 +20,15 @@ export function VendorCapsSection({ vendor }: { vendor: Vendor }) {
         <LoadError error={caps.error} onRetry={() => caps.refetch()} />
       ) : (
         <>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">Active jobs</dt>
-            <dd className={capReached(caps.data.activeJobs, caps.data.maxActiveJobs) ? "text-danger" : undefined}>
-              <span className="tabular">{formatCapUse(caps.data.activeJobs, caps.data.maxActiveJobs)}</span>
-            </dd>
-            <dt className="text-muted-foreground">Open per job</dt>
-            <dd>{caps.data.maxOpenPerJob === null ? "No limit" : <span className="tabular">{caps.data.maxOpenPerJob} at most</span>}</dd>
-          </dl>
+          <DetailList
+            items={[
+              {
+                label: "Active jobs",
+                value: <span className={capReached(caps.data.activeJobs, caps.data.maxActiveJobs) ? "tabular text-danger" : "tabular"}>{formatCapUse(caps.data.activeJobs, caps.data.maxActiveJobs)}</span>,
+              },
+              { label: "Open per job", value: caps.data.maxOpenPerJob === null ? "No limit" : <span className="tabular">{caps.data.maxOpenPerJob} at most</span> },
+            ]}
+          />
           {caps.data.jobs.length > 0 && (
             <ul className="grid gap-1 text-sm">
               {caps.data.jobs.map((job) => (

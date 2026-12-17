@@ -8,13 +8,13 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { contactChanges, contactFieldProblems } from "@/lib/contact-fields";
 import { experienceInputToMonths, monthsToExperienceInput } from "./format";
 import { useCreateLead, useUpdateLead, type Lead } from "./queries";
 
-/** Add lead (`lead` null) or edit an open lead, in a right-hand sheet. */
+/** Add lead (`lead` null) or edit an open lead, in a dialog. */
 export function LeadFormSheet({
   lead,
   open,
@@ -28,7 +28,7 @@ export function LeadFormSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>{lead ? "Edit lead" : "Add lead"}</SheetTitle>
           <SheetDescription>{lead ? lead.name : "Someone sourced from a job portal, referral or walk-in. Convert them into a candidate once screened."}</SheetDescription>
@@ -84,12 +84,12 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <Field id="name" label="Full name" required>
-          <Input id="name" name="name" required maxLength={120} defaultValue={lead?.name} placeholder="Deepa" autoComplete="off" />
-        </Field>
+    <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="name" label="Full name" required>
+            <Input id="name" name="name" required maxLength={120} defaultValue={lead?.name} placeholder="Deepa" autoComplete="off" />
+          </Field>
           <Field id="phone" label="Mobile number" required error={problems.phone ?? null}>
             <Input id="phone" name="phone" type="tel" required maxLength={20} defaultValue={lead?.phone} placeholder="98765 43210" autoComplete="off" className="font-mono" />
           </Field>
@@ -107,11 +107,9 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
               </SelectContent>
             </Select>
           </Field>
-        </div>
-        <Field id="email" label="Email" error={problems.email ?? null}>
-          <Input id="email" name="email" type="email" maxLength={254} defaultValue={lead?.email ?? ""} placeholder="deepa@example.com" autoComplete="off" />
-        </Field>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="email" label="Email" error={problems.email ?? null}>
+            <Input id="email" name="email" type="email" maxLength={254} defaultValue={lead?.email ?? ""} placeholder="deepa@example.com" autoComplete="off" />
+          </Field>
           <Field id="experience" name="experienceMonths" label="Experience (years)" error={experienceError}>
             <Input
               id="experience"
@@ -127,16 +125,20 @@ function LeadForm({ lead, onCancel, onSaved }: { lead: Lead | null; onCancel: ()
           <Field id="location" label="Location">
             <Input id="location" name="location" maxLength={80} defaultValue={lead?.location ?? ""} placeholder="Pune" />
           </Field>
+          <div className="sm:col-span-2">
+            <Field id="skills" label="Skills">
+              <Input id="skills" name="skills" maxLength={200} defaultValue={lead?.skills ?? ""} placeholder="Field sales, BFSI" autoComplete="off" />
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field id="notes" label="Notes">
+              <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={lead?.notes ?? ""} placeholder="What they are looking for, when to call" />
+            </Field>
+          </div>
         </div>
-        <Field id="skills" label="Skills">
-          <Input id="skills" name="skills" maxLength={200} defaultValue={lead?.skills ?? ""} placeholder="Field sales, BFSI" autoComplete="off" />
-        </Field>
-        <Field id="notes" label="Notes">
-          <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={lead?.notes ?? ""} placeholder="What they are looking for, when to call" />
-        </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>

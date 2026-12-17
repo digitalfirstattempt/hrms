@@ -9,7 +9,7 @@ import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
@@ -22,7 +22,7 @@ const PICKER_ROWS = 8;
 export function RaiseTicketSheet({ open, onOpenChange, onRaised }: { open: boolean; onOpenChange: (open: boolean) => void; onRaised: (ticket: PortalTicket) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Raise a ticket</SheetTitle>
           <SheetDescription>Tell First Attempt what looks wrong. You can attach proof once the ticket is raised.</SheetDescription>
@@ -63,48 +63,50 @@ function RaiseForm({ onRaised, onCancel }: { onRaised: (ticket: PortalTicket) =>
   };
 
   return (
-    <Form error={raise.error} onSubmit={onSubmit} aria-label="Raise a ticket" className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6">
-      <Field id="ticket-kind" label="About" required>
-        <Select
-          value={kind}
-          onValueChange={(v) => {
-            setKind(v as VendorTicketKind);
-            setTarget(null);
-            setMissing(undefined);
-          }}
-        >
-          <SelectTrigger id="ticket-kind" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {VENDOR_TICKET_KINDS.map((k) => (
-              <SelectItem key={k} value={k}>
-                {VENDOR_TICKET_KIND_LABEL[k]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-      {kind === "PAYOUT" ? (
-        <PayoutReference key="payout" selected={target} onSelect={(o) => { setTarget(o); setMissing(undefined); }} error={missing} />
-      ) : (
-        <SubmissionReference key="submission" selected={target} onSelect={(o) => { setTarget(o); setMissing(undefined); }} error={missing} />
-      )}
-      <Field id="ticket-subject" name="subject" label="Subject" required>
-        <Input id="ticket-subject" name="subject" required maxLength={VENDOR_TICKET_SUBJECT_MAX} placeholder="Payout not received" />
-      </Field>
-      <Field id="ticket-description" name="description" label="What is wrong" required>
-        <Textarea id="ticket-description" name="description" required rows={5} maxLength={VENDOR_TICKET_DESCRIPTION_MAX} placeholder="The candidate joined on 3 Nov but the payout is still not paid." />
-      </Field>
-      <FormErrorNote />
-      <div className="flex justify-end gap-2">
+    <Form error={raise.error} onSubmit={onSubmit} aria-label="Raise a ticket" className="flex min-h-0 flex-1 flex-col">
+      <SheetBody className="gap-4">
+        <Field id="ticket-kind" label="About" required>
+          <Select
+            value={kind}
+            onValueChange={(v) => {
+              setKind(v as VendorTicketKind);
+              setTarget(null);
+              setMissing(undefined);
+            }}
+          >
+            <SelectTrigger id="ticket-kind" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VENDOR_TICKET_KINDS.map((k) => (
+                <SelectItem key={k} value={k}>
+                  {VENDOR_TICKET_KIND_LABEL[k]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {kind === "PAYOUT" ? (
+          <PayoutReference key="payout" selected={target} onSelect={(o) => { setTarget(o); setMissing(undefined); }} error={missing} />
+        ) : (
+          <SubmissionReference key="submission" selected={target} onSelect={(o) => { setTarget(o); setMissing(undefined); }} error={missing} />
+        )}
+        <Field id="ticket-subject" name="subject" label="Subject" required>
+          <Input id="ticket-subject" name="subject" required maxLength={VENDOR_TICKET_SUBJECT_MAX} placeholder="Payout not received" />
+        </Field>
+        <Field id="ticket-description" name="description" label="What is wrong" required>
+          <Textarea id="ticket-description" name="description" required rows={5} maxLength={VENDOR_TICKET_DESCRIPTION_MAX} placeholder="The candidate joined on 3 Nov but the payout is still not paid." />
+        </Field>
+        <FormErrorNote />
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={raise.isPending}>
           {raise.isPending ? "Raising…" : "Raise ticket"}
         </Button>
-      </div>
+      </SheetFooter>
     </Form>
   );
 }

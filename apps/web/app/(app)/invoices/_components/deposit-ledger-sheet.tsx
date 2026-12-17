@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { formatBusinessDate, formatDateTimeWithYear, todayInIndia } from "@/lib/datetime";
@@ -52,7 +52,7 @@ const ENTRY_TONE: Record<DepositEntryKind, "success" | "warning" | "neutral" | "
 export function DepositLedgerSheet({ deposit, onOpenChange }: { deposit: Deposit | null; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={deposit !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">{deposit && <Ledger key={deposit.id} deposit={deposit} />}</SheetContent>
+      <SheetContent size="lg">{deposit && <Ledger key={deposit.id} deposit={deposit} />}</SheetContent>
     </Sheet>
   );
 }
@@ -75,7 +75,7 @@ function Ledger({ deposit }: { deposit: Deposit }) {
           {deposit.agreementTitle ? ` · ${deposit.agreementTitle}` : ""}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid gap-4 px-4 pb-4">
+      <SheetBody className="gap-4">
         <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/40 p-3">
           <div>
             <p className="text-xs text-muted-foreground">Held now</p>
@@ -144,7 +144,7 @@ function Ledger({ deposit }: { deposit: Deposit }) {
             <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
           </>
         )}
-      </div>
+      </SheetBody>
       <Dialog open={reversing !== null} onOpenChange={(open) => !open && setReversing(null)}>
         <DialogContent>{reversing && <ReverseForm deposit={deposit} entry={reversing} onDone={() => setReversing(null)} />}</DialogContent>
       </Dialog>

@@ -7,7 +7,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorCode } from "@/lib/codes";
 import { useClampPage } from "@/lib/pagination";
@@ -30,14 +30,14 @@ export function VisibilityRankingSheet() {
           <ListOrdered /> Priority ranking
         </Button>
       </SheetTrigger>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Priority ranking</SheetTitle>
           <SheetDescription>
             Vendors by success rate (placed divided by supplied, over all time). Only priority vendors get a head start on jobs published to every vendor.
           </SheetDescription>
         </SheetHeader>
-        <div className="grid gap-3 px-4 pb-4">
+        <SheetBody className="gap-3">
           {error ? (
             <LoadError error={error} />
           ) : isPending ? (
@@ -52,7 +52,7 @@ export function VisibilityRankingSheet() {
               {data.items.length === 0 ? (
                 <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">No vendors yet.</p>
               ) : (
-                <ol className="grid gap-2">
+                <ol className="grid grid-cols-[minmax(0,1fr)] gap-2">
                   {data.items.map((row) => (
                     <li key={row.id} className="flex items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2 text-sm">
                       <div className="min-w-0">
@@ -63,7 +63,7 @@ export function VisibilityRankingSheet() {
                           <span className="font-mono">{vendorCode(row.code)}</span> · {row.placed} placed of {row.supplied} supplied · {formatPercent(row.successPercent)}
                         </p>
                       </div>
-                      <Badge variant={row.tier === "PRIORITY" ? "default" : "outline"}>{VENDOR_VISIBILITY_TIER_LABEL[row.tier]}</Badge>
+                      <Badge variant={row.tier === "PRIORITY" ? "default" : "outline"} className="shrink-0">{VENDOR_VISIBILITY_TIER_LABEL[row.tier]}</Badge>
                     </li>
                   ))}
                 </ol>
@@ -71,7 +71,7 @@ export function VisibilityRankingSheet() {
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
             </>
           )}
-        </div>
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );

@@ -4,6 +4,7 @@ import { DEFAULT_PAGE_SIZE, ROLE_LABEL, SHORTFALL_STATUS_LABEL, type ShortfallSt
 import { Check, Clock, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
@@ -11,7 +12,7 @@ import { Pager } from "@/components/patterns/pager";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -107,11 +108,11 @@ export function ShortfallBoard() {
   );
 }
 
-/** One shortfall in a side sheet: its result, and approve or reject for the person's manager. The team board opens it too (T-1690). */
+/** One shortfall in a dialog: its result, and approve or reject for the person's manager. The team board opens it too (T-1690). */
 export function ShortfallSheet({ row, onClose }: { row: Shortfall | null; onClose: () => void }) {
   return (
     <Sheet open={row !== null} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         {row && <ShortfallDetail key={row.id} row={row} onDone={onClose} />}
       </SheetContent>
     </Sheet>
@@ -145,20 +146,19 @@ function ShortfallDetail({ row, onDone }: { row: Shortfall; onDone: () => void }
       <SheetHeader>
         <SheetTitle>{row.person.name}</SheetTitle>
         <SheetDescription>
-          {ROLE_LABEL[row.person.role]} · {formatBusinessDay(row.day)} · {formatMinutes(row.shortMinutes)} under the {formatMinutes(row.targetMinutes)} target
+          {ROLE_LABEL[row.person.role]}
         </SheetDescription>
       </SheetHeader>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <div>
-          <StatusBadge tone={SHORTFALL_TONE[row.status]}>{SHORTFALL_STATUS_LABEL[row.status]}</StatusBadge>
-        </div>
-        {row.decidedBy && (
-          <p className="text-sm">
-            Decided by {row.decidedBy.name}
-            {row.decidedAt ? ` on ${formatDateTime(row.decidedAt)}` : ""}.
-            {row.note && <span className="mt-1 block break-words text-muted-foreground">“{row.note}”</span>}
-          </p>
-        )}
+      <SheetBody className="gap-4">
+        <DetailList
+          items={[
+            { label: "Day", value: formatBusinessDay(row.day) },
+            { label: "Short by", value: `${formatMinutes(row.shortMinutes)} under the ${formatMinutes(row.targetMinutes)} target` },
+            { label: "Status", value: <StatusBadge tone={SHORTFALL_TONE[row.status]}>{SHORTFALL_STATUS_LABEL[row.status]}</StatusBadge> },
+            row.decidedBy && { label: "Decided by", value: `${row.decidedBy.name}${row.decidedAt ? ` on ${formatDateTime(row.decidedAt)}` : ""}` },
+            row.decidedBy && row.note ? { label: "Remark", value: `“${row.note}”`, wide: true } : null,
+          ]}
+        />
         {row.canDecide && (
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
             <Label htmlFor="shortfall-note">Remark</Label>
@@ -179,9 +179,9 @@ function ShortfallDetail({ row, onDone }: { row: Shortfall; onDone: () => void }
           </div>
         )}
         {decide.isError && <ErrorNote>{errorMessage(decide.error)}</ErrorNote>}
-      </div>
+      </SheetBody>
       {row.canDecide && (
-        <SheetFooter className="sm:flex-row sm:justify-end">
+        <SheetFooter>
           <Button type="button" variant="outline" disabled={decide.isPending} onClick={() => onAct("reject")}>
             <X /> Reject (full day)
           </Button>

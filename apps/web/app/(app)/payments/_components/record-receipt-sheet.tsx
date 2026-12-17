@@ -9,7 +9,7 @@ import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { receiptCode } from "@/lib/codes";
 import { todayInIndia } from "@/lib/datetime";
@@ -23,7 +23,7 @@ import { useCreateReceipt, useReceiptClients, type Receipt } from "./queries";
 export function RecordReceiptSheet({ open, onOpenChange, onRecorded }: { open: boolean; onOpenChange: (open: boolean) => void; onRecorded: (receipt: Receipt) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>Record receipt</SheetTitle>
           <SheetDescription>Money a client paid. Allocate it to their invoices next, or later.</SheetDescription>
@@ -64,8 +64,8 @@ function ReceiptForm({ onDone, onRecorded }: { onDone: () => void; onRecorded: (
   };
 
   return (
-    <Form error={create.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={create.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <OptionPicker
           id="clientId"
           label="Client"
@@ -111,8 +111,8 @@ function ReceiptForm({ onDone, onRecorded }: { onDone: () => void; onRecorded: (
           <Textarea id="notes" name="notes" maxLength={1000} />
         </Field>
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

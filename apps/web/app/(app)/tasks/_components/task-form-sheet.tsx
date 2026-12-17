@@ -8,11 +8,11 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useAssignees, useCreateTask, useUpdateTask, type Assignee, type Task } from "./queries";
 
-/** Create (no `task`) or edit form for a task, in a right-hand sheet. Giving it to someone else notifies them. */
+/** Create (no `task`) or edit form for a task, in a dialog. Giving it to someone else notifies them. */
 export function TaskFormSheet({
   open,
   onOpenChange,
@@ -26,7 +26,7 @@ export function TaskFormSheet({
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto sm:max-w-md">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>{task ? "Edit task" : "Add task"}</SheetTitle>
           <SheetDescription>
@@ -73,8 +73,8 @@ function TaskForm({ task, meId, onDone }: { task?: Task; meId: string; onDone: (
   };
 
   return (
-    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "task-error" : undefined}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={mutation.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit} aria-describedby={mutation.isError ? "task-error" : undefined}>
+      <SheetBody className="gap-4">
         <Field id="title" label="Task" required>
           <Input id="title" name="title" defaultValue={task?.title} autoComplete="off" required maxLength={200} placeholder="Send three CVs to the client" />
         </Field>
@@ -109,8 +109,8 @@ function TaskForm({ task, meId, onDone }: { task?: Task; meId: string; onDone: (
           </Field>
         )}
         <FormErrorNote id="task-error" />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

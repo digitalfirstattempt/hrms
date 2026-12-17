@@ -17,7 +17,7 @@ import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay, todayInIndia } from "@/lib/datetime";
@@ -34,7 +34,7 @@ const TONE: Record<PayoutLiability["status"], Tone> = { PROPOSED: "warning", APP
 export function PayoutLiabilitySheet({ payout, canRecord, canDecide, onOpenChange }: { payout: VendorPayout | null; canRecord: boolean; canDecide: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={payout !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Replacement liability</SheetTitle>
           <SheetDescription>What the vendor owes back when a placed candidate leaves inside the replacement period.</SheetDescription>
@@ -49,7 +49,7 @@ function Body({ payout, canRecord, canDecide }: { payout: VendorPayout; canRecor
   const { data, isPending, error } = usePayoutLedger(payout.id);
   const live = data?.liabilities.some((l) => l.status !== "REJECTED") ?? false;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-6">
+    <SheetBody className="gap-5">
       <div className="grid gap-1 rounded-md border bg-primary-soft px-3 py-2 text-sm">
         <span className="min-w-0 truncate font-medium">{payout.vendor.name}</span>
         <span className="text-xs text-muted-foreground">
@@ -72,7 +72,7 @@ function Body({ payout, canRecord, canDecide }: { payout: VendorPayout; canRecor
           {canRecord && !live && payout.status !== "CANCELLED" && <RecordForm payout={payout} />}
         </>
       )}
-    </div>
+    </SheetBody>
   );
 }
 
@@ -86,7 +86,7 @@ function LiabilityCard({ liability: l, payout, canRecord, canDecide }: { liabili
     }
     step.mutate(
       { id: l.id, step: which, note: note.trim() || undefined },
-      { onSuccess: (r) => toast.success(which === "approve" ? "Liability approved." : which === "reject" ? "Liability rejected." : "Claw-back marked as recovered."), onError: (e) => toast.error(e.message) },
+      { onSuccess: () => toast.success(which === "approve" ? "Liability approved." : which === "reject" ? "Liability rejected." : "Claw-back marked as recovered."), onError: (e) => toast.error(e.message) },
     );
   };
   return (
@@ -162,7 +162,7 @@ function RecordForm({ payout }: { payout: VendorPayout }) {
     const form = new FormData(event.currentTarget);
     record.mutate(
       { id: payout.id, body: { reason, droppedOn: String(form.get("droppedOn") ?? ""), note: String(form.get("note") ?? "").trim() || null } },
-      { onSuccess: (r) => toast.success("Liability recorded. It waits for approval.") },
+      { onSuccess: () => toast.success("Liability recorded. It waits for approval.") },
     );
   };
   return (

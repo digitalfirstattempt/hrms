@@ -18,7 +18,7 @@ import type { PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
@@ -27,11 +27,11 @@ import { useCreateRule, useUpdateRule, type IncentiveRule } from "./queries";
 
 type TierDraft = { key: number; from: string; amount: string };
 
-/** Add a rule (`rule` null) or edit one, in a right-hand sheet. The type, who it is for and the first month are fixed once it exists. */
+/** Add a rule (`rule` null) or edit one, in a dialog. The type, who it is for and the first month are fixed once it exists. */
 export function RuleSheet({ rule, open, onOpenChange }: { rule: IncentiveRule | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent>
         <SheetHeader>
           <SheetTitle>{rule ? "Edit incentive rule" : "Add incentive rule"}</SheetTitle>
           <SheetDescription>
@@ -122,8 +122,8 @@ function RuleForm({ rule, onDone }: { rule: IncentiveRule | null; onDone: () => 
   };
 
   return (
-    <Form error={mutation.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+    <Form error={mutation.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+      <SheetBody className="gap-4">
         <Field id="name" label="Name" required error={errors.name}>
           <Input id="name" name="name" defaultValue={rule?.name ?? ""} maxLength={80} placeholder="Monthly joining bonus" autoComplete="off" />
         </Field>
@@ -226,8 +226,8 @@ function RuleForm({ rule, onDone }: { rule: IncentiveRule | null; onDone: () => 
           </Field>
         )}
         <FormErrorNote />
-      </div>
-      <SheetFooter className="sm:flex-row sm:justify-end">
+      </SheetBody>
+      <SheetFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

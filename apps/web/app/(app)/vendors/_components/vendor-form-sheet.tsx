@@ -5,7 +5,7 @@ import type { Vendor } from "./queries";
 import { VendorForm } from "./vendor-form";
 
 /**
- * Edit vendor in a right-hand sheet (every section at once). Owner and Managers only. Adding a vendor is the full-page
+ * Edit vendor in a centered dialog (every section at once). Owner and Managers only. Adding a vendor is the full-page
  * wizard at `/vendors/new` (T-2386, D-22386).
  */
 export function VendorFormSheet({
@@ -21,7 +21,7 @@ export function VendorFormSheet({
 }) {
   return (
     <Sheet open={open && vendor !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent size="lg">
         <SheetHeader>
           <SheetTitle>Edit vendor</SheetTitle>
           <SheetDescription>{vendor?.name}</SheetDescription>
