@@ -72,6 +72,8 @@ const ALREADY_SUSPENDED = 'This vendor is already suspended.';
 const NOT_SUSPENDED = 'This vendor is not suspended.';
 const CHANGED =
   'This vendor was changed by someone else. Reload and try again.';
+export const EMAIL_REGISTERED =
+  'A vendor with this email is already registered.';
 export const LOGIN_EXISTS = 'This vendor already has a portal login.';
 export const NO_LOGIN = 'This vendor has no portal login yet.';
 export const LOGIN_EMAIL_TAKEN =
@@ -556,6 +558,32 @@ export class VendorsService {
     return { code: row.code };
   }
 
+  /**
+   * One live vendor per contact email in an agency, compared trimmed and case-insensitively. The check and the write
+   * run under a per-agency advisory lock held to the end of the transaction, so two parallel submits cannot both pass.
+   * `exceptId` is the vendor being edited.
+   */
+  private async assertEmailFree(
+    tx: Prisma.TransactionClient,
+    agencyId: string,
+    email: string | null | undefined,
+    exceptId?: string,
+  ): Promise<void> {
+    const wanted = email?.trim();
+    if (!wanted) return;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('vendor_email'), hashtext(${agencyId}))`;
+    const taken = await tx.vendor.findFirst({
+      where: {
+        agencyId,
+        archivedAt: null,
+        contactEmail: { equals: wanted, mode: 'insensitive' },
+        ...(exceptId && { id: { not: exceptId } }),
+      },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException(EMAIL_REGISTERED);
+  }
+
   private async insert(
     tx: Prisma.TransactionClient,
     dto: Omit<CreateVendorDto, 'customFields'>,
@@ -573,6 +601,7 @@ export class VendorsService {
       ) => Promise<void>;
     },
   ): Promise<VendorRow> {
+    await this.assertEmailFree(tx, ctx.agencyId, dto.contactEmail);
     const { workingLocations, ...fields } = dto;
     const selfRegistered = ctx.source !== 'STAFF';
     const created = await tx.vendor.create({
@@ -635,10 +664,11 @@ export class VendorsService {
           ownerId: string;
           status: VendorStatus;
           gstin: string | null;
+          contactEmail: string | null;
           customFields: Prisma.JsonValue;
         }[]
       >`
-        SELECT "ownerId", "status", "gstin", "customFields" FROM "vendors"
+        SELECT "ownerId", "status", "gstin", "contactEmail", "customFields" FROM "vendors"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
@@ -648,6 +678,14 @@ export class VendorsService {
       // A suspended vendor leaves that state only by a reinstate, which is logged (T-854).
       if (before.status === 'SUSPENDED' && dto.status !== undefined) {
         throw new ConflictException(MUST_REINSTATE);
+      }
+      // A changed contact email must not match another live vendor of the agency.
+      if (
+        dto.contactEmail &&
+        dto.contactEmail.trim().toLowerCase() !==
+          before.contactEmail?.trim().toLowerCase()
+      ) {
+        await this.assertEmailFree(tx, caller.agencyId, dto.contactEmail, id);
       }
       if (namesPayoutTerms(dto)) {
         // The terms must hold together as a whole (T-702, D-100): checked against what the

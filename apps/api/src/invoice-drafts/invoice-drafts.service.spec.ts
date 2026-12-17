@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import type { InvoiceDraftStatus, Role } from '@fa/shared';
@@ -74,6 +75,7 @@ function row(over: Record<string, unknown> = {}) {
 function visibleRow(over: Record<string, unknown> = {}) {
   return {
     status: 'DRAFT',
+    submittedById: null,
     clientId: CLIENT,
     joiningIds: ['j1'],
     submissionIds: ['s1'],
@@ -984,12 +986,16 @@ describe('InvoiceDraftsService.approve and reject', () => {
       status?: InvoiceDraftStatus;
       note?: string | null;
       submittedBy?: { id: string; name: string } | null;
+      submittedById?: string | null;
       who?: ReturnType<typeof as>;
     } = {},
   ) => {
     const s = setup();
     s.prisma.invoiceDraft.findFirst.mockResolvedValue(
-      visibleRow({ status: over.status ?? 'PENDING' }),
+      visibleRow({
+        status: over.status ?? 'PENDING',
+        submittedById: over.submittedById ?? null,
+      }),
     );
     s.tx.invoiceDraft.findUniqueOrThrow.mockResolvedValue(
       row({
@@ -1076,8 +1082,10 @@ describe('InvoiceDraftsService.approve and reject', () => {
   });
 
   it('sends nothing when the submitter decides their own draft or is unknown', async () => {
-    const own = await decide('approve', {
+    const own = await decide('reject', {
+      note: 'x',
       submittedBy: { id: ME, name: 'Deepa' },
+      submittedById: ME,
     });
     await own.result;
     expect(sent()).toEqual([]);
@@ -1085,6 +1093,39 @@ describe('InvoiceDraftsService.approve and reject', () => {
     const none = await decide('approve', { submittedBy: null });
     await none.result;
     expect(sent()).toEqual([]);
+  });
+
+  it('blocks the submitter from approving their own draft with 403', async () => {
+    const { s, result } = await decide('approve', { submittedById: ME });
+    await expect(result).rejects.toThrow(
+      new ForbiddenException(
+        'You cannot approve an invoice draft you submitted yourself.',
+      ),
+    );
+    expect(s.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('blocks an Owner who submitted the draft too', async () => {
+    const { result } = await decide('approve', {
+      submittedById: ME,
+      who: as('BOSS', ME),
+    });
+    await expect(result).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('lets another approver approve a draft someone else submitted', async () => {
+    const { s, result } = await decide('approve', { submittedById: OTHER });
+    await result;
+    expect(s.tx.invoiceDraft.updateMany).toHaveBeenCalled();
+  });
+
+  it('lets the submitter reject their own draft', async () => {
+    const { s, result } = await decide('reject', {
+      note: 'Changed my mind',
+      submittedById: ME,
+    });
+    await result;
+    expect(s.tx.invoiceDraft.updateMany).toHaveBeenCalled();
   });
 
   it.each<InvoiceDraftStatus>([

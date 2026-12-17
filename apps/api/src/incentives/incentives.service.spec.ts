@@ -48,6 +48,21 @@ describe('IncentivesService', () => {
       await expect(call).rejects.toThrow(ForbiddenException);
     },
   );
+
+  it("refuses pay on the caller's own incentive with the same sentence", async () => {
+    await expect(
+      service.pay(caller, 'id', {
+        paidOn: '2026-11-02',
+        method: 'UPI',
+      } as never),
+    ).rejects.toThrow("You can't decide on your own incentive.");
+  });
+
+  it("refuses reverse on the caller's own incentive with the same sentence", async () => {
+    await expect(service.reverse(caller, 'id', 'Mistake.')).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
 });
 
 describe('incentiveSelect (T-1730)', () => {

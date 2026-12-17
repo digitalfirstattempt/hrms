@@ -160,7 +160,7 @@ const AUDITED: Record<string, number> = {
   'vendors/vendor-requirements.service.ts': 1,
   'vendors/vendor-seats.service.ts': 1,
   'vendors/vendor-verification.service.ts': 4,
-  'vendors/vendors.service.ts': 13,
+  'vendors/vendors.service.ts': 14,
 };
 
 const CALL =

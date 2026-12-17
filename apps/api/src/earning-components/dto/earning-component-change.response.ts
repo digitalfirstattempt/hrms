@@ -10,7 +10,11 @@ import {
 } from '../../common/pay-component/pay-component.response.js';
 
 /** A component's fields as an audit row kept them (D-083). */
-export class EarningFieldsResponse extends PayComponentFieldsResponse {}
+export class EarningFieldsResponse extends PayComponentFieldsResponse {
+  /** The version's first day, `YYYY-MM-DD`; null on rows written before versions existed. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  effectiveFrom: string | null;
+}
 
 export class EarningChangeActor extends PayComponentChangeActor {}
 

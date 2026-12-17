@@ -4680,27 +4680,34 @@ enum EarningKind {
 /// shape as `DeductionComponent`: `value` is basis points for PERCENT_OF_GROSS and paise for FLAT_PAISE; `capPaise` is an
 /// optional monthly ceiling on a percentage. No rows ship. Archived, never deleted.
 model EarningComponent {
-  id          String      @id @default(uuid())
+  id            String      @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId    String
-  agency      Agency      @relation(fields: [agencyId], references: [id])
-  name        String
-  kind        EarningKind
-  value       Int
-  capPaise    Int?
-  active      Boolean     @default(true)
+  agencyId      String
+  agency        Agency      @relation(fields: [agencyId], references: [id])
+  name          String
+  kind          EarningKind
+  value         Int
+  capPaise      Int?
+  /// First day (India business date) this version is in force; a payroll cycle uses the version in force on its month (like `DeductionComponent`).
+  effectiveFrom DateTime    @db.Date
+  /// 1 for the first version of a component, +1 for each later version.
+  version       Int         @default(1)
+  /// Groups the versions of one component; the id of its first version.
+  seriesId      String
+  active        Boolean     @default(true)
   /// Order on the payslip, lowest first.
-  sortOrder   Int         @default(0)
-  archivedAt  DateTime?
-  createdById String
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  sortOrder     Int         @default(0)
+  archivedAt    DateTime?
+  createdById   String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   createdBy User                     @relation("EarningComponentCreatedBy", fields: [createdById], references: [id])
   changes   EarningComponentChange[]
   lines     PayslipEarning[]
 
-  @@unique([agencyId, name], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, name, effectiveFrom], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([seriesId, version])
   @@index([createdById])
   @@index([agencyId])
   @@map("earning_components")

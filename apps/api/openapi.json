@@ -82321,6 +82321,20 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "number"
+          },
+          "seriesId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inForce": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -82331,7 +82345,11 @@
           "capPaise",
           "active",
           "sortOrder",
-          "updatedAt"
+          "updatedAt",
+          "effectiveFrom",
+          "version",
+          "seriesId",
+          "inForce"
         ]
       },
       "EarningComponentPage": {
@@ -82385,6 +82403,11 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
@@ -82393,7 +82416,8 @@
           "value",
           "capPaise",
           "active",
-          "sortOrder"
+          "sortOrder",
+          "effectiveFrom"
         ]
       },
       "EarningChangeActor": {
@@ -82516,6 +82540,11 @@
             "minimum": 0,
             "maximum": 1000,
             "default": 0
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
           }
         },
         "required": [
@@ -82558,6 +82587,11 @@
             "minimum": 0,
             "maximum": 1000,
             "default": 0
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
           }
         }
       },

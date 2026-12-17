@@ -451,7 +451,7 @@ export class IncentivesService {
   /**
    * Pays an approved incentive by hand, outside payroll (D-119): the whole amount, on `paidOn` (not
    * in the future, not before the day it was approved), with the method and a reference. 409 when it is
-   * not approved or its candidate left Joined.
+   * not approved or its candidate left Joined, 403 for your own.
    */
   async pay(
     caller: Caller,
@@ -464,6 +464,7 @@ export class IncentivesService {
       throw new BadRequestException("The date paid can't be in the future.");
     }
     const found = await this.find(caller, id);
+    this.assertNotOwn(caller, found.recipientId);
     this.assertStatus(found.status, ['APPROVED'], 'paid');
     this.assertNotHeld(found.heldAt);
     const approvedDay = found.approvedAt ? indiaDay(found.approvedAt) : null;
@@ -502,6 +503,7 @@ export class IncentivesService {
     reason: string,
   ): Promise<IncentiveResponse> {
     const found = await this.find(caller, id);
+    this.assertNotOwn(caller, found.recipientId);
     this.assertStatus(found.status, ['PAID'], 'reversed');
     if (found.paidVia === 'PAYSLIP') {
       throw new ConflictException(

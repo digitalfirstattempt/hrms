@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
   hashOnboardingToken,
   LINK_NOT_AVAILABLE,
@@ -400,6 +400,20 @@ describe('VendorRegistrationPublicService.register (shared link)', () => {
     expect(storeRegistrationDocuments).not.toHaveBeenCalled();
     expect(s.vendors.registerThroughLink).not.toHaveBeenCalled();
     expect(removeStored).not.toHaveBeenCalled();
+  });
+
+  it('a duplicate vendor email is the 409 and the stored files are removed', async () => {
+    const s = withLink();
+    const stored = [{ key: 'k1' }] as never;
+    vi.mocked(storeRegistrationDocuments).mockResolvedValue(stored);
+    const taken = new ConflictException(
+      'A vendor with this email is already registered.',
+    );
+    s.vendors.registerThroughLink.mockRejectedValue(taken);
+    await expect(s.service.register(token, dto(), undefined, now)).rejects.toBe(
+      taken,
+    );
+    expect(removeStored).toHaveBeenCalledWith(expect.anything(), stored);
   });
 
   it('notifies staff only when files were stored', async () => {

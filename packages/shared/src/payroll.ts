@@ -108,6 +108,15 @@ export const EARNING_COMPONENT_ACTION_LABEL = PAY_COMPONENT_ACTION_LABEL;
 /** Most earning components that may exist at once (archived ones don't count): they all print on one payslip page. */
 export const EARNING_COMPONENTS_MAX = 12;
 
+/** Most versions one earning component may have, so the payroll read stays bounded (mirrors `DEDUCTION_VERSIONS_MAX`). */
+export const EARNING_VERSIONS_MAX = 50;
+
+/** The `effectiveFrom` of an earning's first version when none is given: it applies to every payroll month. */
+export const EARNING_FROM_THE_START = DEDUCTION_FROM_THE_START;
+
+/** The version of each earning series in force for payroll month `month` (`YYYY-MM`): same rule as deductions. */
+export const earningVersionsForCycle = deductionVersionsForCycle;
+
 export const EARNING_NAME_MAX = PAY_COMPONENT_NAME_MAX;
 
 /** Who changes the employer contribution components (T-754, D-086): the Owner only. */

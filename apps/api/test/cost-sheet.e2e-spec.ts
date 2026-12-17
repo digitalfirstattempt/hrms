@@ -121,9 +121,13 @@ describe('Monthly payroll cost sheet (e2e)', () => {
     );
     await deploy(second.id, e5.id, boss.id, 'Goa', '2032-05-11');
 
+    const earningId = randomUUID();
     const component = await prisma.earningComponent.create({
       data: {
         agencyId,
+        id: earningId,
+        seriesId: earningId,
+        effectiveFrom: new Date('2000-01-01'),
         name: `Deepa conveyance ${randomUUID().slice(0, 8)}`,
         kind: 'FLAT_PAISE',
         value: 50_000,
