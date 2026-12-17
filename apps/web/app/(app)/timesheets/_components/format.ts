@@ -1,6 +1,6 @@
 import { TIMESHEET_DAY_MAX_MINUTES, TIMESHEET_DAY_STATUSES, TIMESHEET_DAY_STATUS_LABEL, TIMESHEET_WORKED_STATUSES, type TimesheetDayStatus, type TimesheetStatus } from "@fa/shared";
 import type { Tone } from "@/components/patterns/status-badge";
-import { shiftDay } from "@/lib/datetime";
+import { shiftDay, todayInIndia } from "@/lib/datetime";
 
 export const STATUS_TONE: Record<TimesheetStatus, Tone> = { DRAFT: "neutral", VERIFIED: "info", CLIENT_APPROVED: "success" };
 
@@ -36,6 +36,22 @@ export function expectedDays(month: string, startsOn: string, endsOn: string | n
   const days: string[] = [];
   for (let day = from; day <= to; day = shiftDay(day, 1)) days.push(day);
   return days;
+}
+
+/** One day in the editor: a status (`""` = not recorded yet) and the hours as typed. */
+export type DayRow = { status: TimesheetDayStatus | ""; hours: string };
+
+/**
+ * "Fill empty days as Present, 8h": every day still empty on or before `today` (India) becomes Present, 8 hours. Later
+ * days stay empty, because the API takes only Holiday or Week off for a day that has not come yet. Filled days are kept.
+ */
+export function fillEmptyDays(rows: Record<string, DayRow>, days: string[], today = todayInIndia()): Record<string, DayRow> {
+  return Object.fromEntries(
+    days.map((day) => {
+      const row = rows[day] ?? { status: "", hours: "" };
+      return [day, row.status === "" && day <= today ? { status: "PRESENT", hours: "8" } : row];
+    }),
+  );
 }
 
 export type CsvDay = { day: string; status: TimesheetDayStatus; minutes: number | null };
