@@ -109,7 +109,7 @@ describe("paletteEntries", () => {
 
 describe("searchButtonLabel", () => {
   it("names what it searches for a role that searches candidates", () => {
-    expect(searchButtonLabel(true)).toBe("Search candidates, jobs, clients or jump to…");
+    expect(searchButtonLabel(true)).toBe("Search candidates or jump to…");
   });
 
   it("names only modules for a role that cannot search candidates", () => {
@@ -120,7 +120,7 @@ describe("searchButtonLabel", () => {
 describe("CommandMenu", () => {
   it("shows what the topbar search finds on its button (PT-2)", () => {
     render(<CommandMenu sections={navForRole("RECRUITER").sections} />);
-    expect(screen.getByRole("button", { name: "Search" }).textContent).toContain("Search candidates, jobs, clients or jump to…");
+    expect(screen.getByRole("button", { name: "Search" }).textContent).toContain("Search candidates or jump to…");
   });
 
   it("shows the modules-only words for Accounts, who cannot open Candidates", () => {

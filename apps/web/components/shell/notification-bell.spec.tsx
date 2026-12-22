@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   count: 1,
   items: [] as unknown[],
   sound: vi.fn(),
+  more: false,
+  fetchNext: vi.fn(),
   prefs: undefined as { soundMuted: boolean } | undefined,
 }));
 
@@ -20,7 +22,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "RECRUITER" }) }));
 vi.mock("@/lib/notifications", () => ({
   useUnreadCount: () => ({ data: { count: mocks.count } }),
-  useLatestNotifications: () => ({ error: null, isPending: false, data: { items: mocks.items, total: mocks.items.length, page: 1, pageSize: 10 } }),
+  useLatestNotifications: () => ({ error: null, isPending: false, data: mocks.items, hasNextPage: mocks.more, isFetchingNextPage: false, fetchNextPage: mocks.fetchNext }),
   useMarkNotificationRead: () => ({ mutate: mocks.markRead }),
   useMarkAllNotificationsRead: () => ({ mutate: mocks.markAll, isPending: false }),
   useNotificationPreferences: () => ({ data: mocks.prefs }),
@@ -49,6 +51,8 @@ beforeEach(() => {
   installDomPolyfills();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
+  mocks.more = false;
+  mocks.fetchNext.mockReset();
   mocks.count = 1;
   mocks.prefs = { soundMuted: false };
   mocks.items = [
@@ -140,5 +144,24 @@ describe("NotificationBell menu (PT-14)", () => {
     render(<NotificationBell />);
     await openMenu();
     expect(screen.getByText("You have no notifications yet.")).toBeTruthy();
+  });
+
+  it("loads the next page with Show more and keeps the menu open (T-2387a)", async () => {
+    mocks.more = true;
+    const user = userEvent.setup();
+    render(<NotificationBell />);
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Show more" }));
+    expect(mocks.fetchNext).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("menuitem", { name: "Show more" })).toBeTruthy();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("has no Show more on the last page", async () => {
+    const user = userEvent.setup();
+    render(<NotificationBell />);
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+    await screen.findAllByRole("menuitem");
+    expect(screen.queryByRole("menuitem", { name: "Show more" })).toBeNull();
   });
 });

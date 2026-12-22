@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { cleanup, act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useNotificationPreferences, useNotificationSound, useSetNotificationPreferences } from "./notifications";
+import { useLatestNotifications, useNotificationPreferences, useNotificationSound, useSetNotificationPreferences } from "./notifications";
 
 const mocks = vi.hoisted(() => ({ play: vi.fn(), get: vi.fn(), put: vi.fn() }));
 vi.mock("@/lib/notification-sound", async (importOriginal) => ({
@@ -98,5 +98,23 @@ describe("notification preference hooks (T-2433)", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mocks.put).toHaveBeenCalledWith("/notifications/preferences", { body: { soundMuted: true } });
     expect(client.getQueryData(["notification-preferences"])).toEqual({ soundMuted: true });
+  });
+});
+
+describe("useLatestNotifications (T-2387a)", () => {
+  const page = (n: number, ids: string[]) => ({ data: { items: ids.map((id) => ({ id })), total: 12, page: n, pageSize: 10 }, response: { ok: true, status: 200 } });
+
+  it("adds the next page, shows a row that moved between pages once, and stops at the last page", async () => {
+    mocks.get.mockReset();
+    mocks.get.mockResolvedValueOnce(page(1, ["a", "b"])).mockResolvedValueOnce(page(2, ["b", "c"]));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useLatestNotifications(true), { wrapper });
+    await waitFor(() => expect(result.current.data?.map((n) => n.id)).toEqual(["a", "b"]));
+    expect(result.current.hasNextPage).toBe(true);
+    await act(async () => void (await result.current.fetchNextPage()));
+    await waitFor(() => expect(result.current.data?.map((n) => n.id)).toEqual(["a", "b", "c"]));
+    expect(mocks.get.mock.calls[1]![1]).toEqual({ params: { query: { page: 2, pageSize: 10 } } });
+    expect(result.current.hasNextPage).toBe(false);
   });
 });

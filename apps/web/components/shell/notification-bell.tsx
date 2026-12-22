@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 /**
  * Topbar bell: unread count badge and the latest in-app notifications (D-019), laid out as the notifications menu
  * (PT-14, T-2387): "Notifications" + "Mark all read", each item its kind as a bold title, one line of the message,
- * the relative time and an unread dot. "View all" waits for a full notifications page (T-2387a).
+ * the relative time and an unread dot. "Show more" adds the next page inside the menu (T-2387a).
  */
 export function NotificationBell() {
   const router = useRouter();
@@ -92,10 +92,11 @@ export function NotificationBell() {
             <Skeleton className="h-10" />
             <Skeleton className="h-10" />
           </div>
-        ) : latest.data.items.length === 0 ? (
+        ) : latest.data.length === 0 ? (
           <p className="px-2 py-6 text-center text-sm text-muted-foreground">You have no notifications yet.</p>
         ) : (
-          latest.data.items.map((notification) => (
+          <>
+          {latest.data.map((notification) => (
             <DropdownMenuItem
               key={notification.id}
               data-unread={notification.readAt ? undefined : ""}
@@ -116,7 +117,20 @@ export function NotificationBell() {
               </span>
               <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", notification.readAt ? "bg-transparent" : "bg-primary")} />
             </DropdownMenuItem>
-          ))
+          ))}
+          {latest.hasNextPage && (
+            <DropdownMenuItem
+              className="justify-center font-medium text-primary"
+              disabled={latest.isFetchingNextPage}
+              onSelect={(event) => {
+                event.preventDefault();
+                void latest.fetchNextPage();
+              }}
+            >
+              {latest.isFetchingNextPage ? "Loading…" : "Show more"}
+            </DropdownMenuItem>
+          )}
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
