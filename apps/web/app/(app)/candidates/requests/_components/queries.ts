@@ -32,9 +32,6 @@ export function useChangeStageRequest() {
       if (action === "approve") return unwrap(api.POST("/stage-change-requests/{id}/approve", { params, body: { note: note || null } }));
       return unwrap(api.POST("/stage-change-requests/{id}/cancel", { params, body: { note: note || null } }));
     },
-    onSettled: () => {
-      invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: CANDIDATES });
-    },
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }

@@ -43,9 +43,8 @@ describe("useLogCandidateContact (T-2443)", () => {
     await act(async () => {
       await result.current.mutateAsync(body);
     });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "list"] });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "contacts", "cand1"] });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "reengagement"] });
+    // The whole slug: the list, the contact log, re-engagement and Not interested (T-2507).
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates"] });
     expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand1", null])).toBeUndefined();
   });
 
@@ -87,9 +86,7 @@ describe("useLogCandidateContacts (T-2458)", () => {
     await act(async () => {
       await result.current.mutateAsync(bulk);
     });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "list"] });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "contacts"] });
-    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates", "reengagement"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates"] });
     expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand1", null])).toBeUndefined();
     expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand2", null])).toBeUndefined();
   });

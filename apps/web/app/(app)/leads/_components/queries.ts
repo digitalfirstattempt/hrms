@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { invalidateStageDependents } from "@/lib/query-keys";
 import { assignEach } from "./assign-each";
 
 export type Lead = components["schemas"]["LeadResponse"];
@@ -72,8 +73,7 @@ export function useConvertLead() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/leads/{id}/convert", { params: { path: { id } } })),
-    onSuccess: () =>
-      Promise.all([queryClient.invalidateQueries({ queryKey: [LEADS] }), queryClient.invalidateQueries({ queryKey: ["candidates"] })]),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -88,8 +88,7 @@ export function useAssignLeads() {
   return useMutation({
     mutationFn: ({ leads, requirementId }: { leads: readonly Lead[]; requirementId: string }) =>
       assignEach(leads, (lead) => unwrap(api.POST("/leads/{id}/assign", { params: { path: { id: lead.id } }, body: { requirementId } }))),
-    onSettled: () =>
-      Promise.all([queryClient.invalidateQueries({ queryKey: [LEADS] }), queryClient.invalidateQueries({ queryKey: ["candidates"] })]),
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }
 
