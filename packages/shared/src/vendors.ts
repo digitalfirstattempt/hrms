@@ -53,8 +53,12 @@ export const VENDOR_PAYOUT_KIND_LABEL: Record<VendorPayoutKind, string> = {
 export const VENDOR_PAYOUT_STATUSES = ["DUE", "PAID", "CANCELLED"] as const;
 export type VendorPayoutStatus = (typeof VENDOR_PAYOUT_STATUSES)[number];
 
+/**
+ * `DUE` reads "Unpaid": the stored status only says the payout is not paid in full. Whether it is due, overdue, on hold or
+ * waits for the client is its standing (`VENDOR_EARNINGS_BUCKETS`), which every payout row shows (T-2507).
+ */
 export const VENDOR_PAYOUT_STATUS_LABEL: Record<VendorPayoutStatus, string> = {
-  DUE: "Due",
+  DUE: "Unpaid",
   PAID: "Paid",
   CANCELLED: "Cancelled",
 };
@@ -150,16 +154,17 @@ export const VENDOR_PAYOUT_APPROVAL_LABEL: Record<VendorPayoutApprovalState, str
 
 /**
  * The dashboard card's four payout buckets (T-2311, FLOW-050): the counts of `GET /payments/overview` and the `bucket`
- * filter of `GET /vendor-payouts` that lists the same rows.
+ * filter of `GET /vendor-payouts` that lists the same rows. Due and overdue here go by the stored day, the earliest by the
+ * vendor's terms (D-22311), not by the payout's standing, so the labels say "by terms" (T-2507).
  */
 export const VENDOR_PAYOUT_BUCKETS = ["PENDING_APPROVAL", "DUE", "OVERDUE", "RELEASED"] as const;
 export type VendorPayoutBucket = (typeof VENDOR_PAYOUT_BUCKETS)[number];
 
 export const VENDOR_PAYOUT_BUCKET_LABEL: Record<VendorPayoutBucket, string> = {
   PENDING_APPROVAL: "Pending approval",
-  DUE: "Due",
-  OVERDUE: "Overdue",
-  RELEASED: "Released",
+  DUE: "Due by terms",
+  OVERDUE: "Overdue by terms",
+  RELEASED: "Paid",
 };
 
 /** Longest reason text on a hold or a revoked approval. */

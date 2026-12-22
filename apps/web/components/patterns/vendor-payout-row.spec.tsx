@@ -35,7 +35,7 @@ describe("VendorPayoutRow: the status the vendor sees (T-2507)", () => {
   it.each([
     ["DUE", "2026-12-10", "Due", "Due 10 Dec 2026"],
     ["OVERDUE", "2026-12-10", "Overdue", "Due since 10 Dec 2026"],
-    ["EXPECTED", null, "Expected", "Due 3 Dec 2026, once the client pays"],
+    ["EXPECTED", null, "Expected", "Once the client pays · By terms: 3 Dec 2026"],
   ] as const)("a %s payout", (bucket, payableOn, badge, text) => {
     render(<VendorPayoutRow title="Deepa" payout={payout({ bucket, payableOn })} />);
     expect(screen.getByText(badge)).toBeTruthy();

@@ -11,8 +11,8 @@ const BUCKET_TONE: Record<VendorEarningsBucket, Tone> = { EXPECTED: "info", DUE:
 
 /**
  * The status pill of a vendor payout (T-702). With the API's `bucket`, an unpaid payout reads where it stands (T-2412,
- * T-2507): Expected, Due, Overdue or On hold, the same on the vendor's Payouts page and staff's vendor and candidate
- * sheets. Without it (the Payments page, which has its own approval pill) it is the stored Due, Paid or Cancelled.
+ * T-2507): Expected, Due, Overdue or On hold, the same on the vendor's Payouts page and every staff payout row. Without
+ * it, it is the stored Unpaid, Paid or Cancelled.
  */
 export function VendorPayoutStatusBadge({ status, bucket = null }: { status: VendorPayoutStatus; bucket?: VendorEarningsBucket | null }) {
   if (status !== "DUE" || bucket === null) return <StatusBadge tone={TONE[status]}>{VENDOR_PAYOUT_STATUS_LABEL[status]}</StatusBadge>;

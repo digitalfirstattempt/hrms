@@ -120,7 +120,7 @@ describe("payoutDueText (T-2412)", () => {
     // The payable day is the API's: 7 days after the client's receipt, not the stored day (T-2507).
     expect(text("OVERDUE", "2026-12-10")).toBe("Due since 10 Dec 2026");
     expect(text("DUE", "2026-12-20")).toBe("Due 20 Dec 2026");
-    expect(text("EXPECTED")).toBe("Due 3 Dec 2026, once the client pays");
+    expect(text("EXPECTED")).toBe("Once the client pays · By terms: 3 Dec 2026");
     expect(text("HELD")).toBe("On hold, not due yet");
     expect(text("RECEIVED")).toBe("Nothing left to pay");
     expect(text(null)).toBe("No payment due");

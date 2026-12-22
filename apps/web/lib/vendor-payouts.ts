@@ -81,18 +81,17 @@ export function describeJobPayoutTerm(term: JobPayoutTermFacts): string[] {
 }
 
 /**
- * The date line of an unpaid payout (T-2412, T-2507), on the vendor's Payouts page and the staff's vendor and candidate
- * sheets, from the API's `bucket` and `payableOn` (the day the released part falls due). `dueOn` is only the earliest
- * day by the terms, so it is shown only while the payout waits for the client.
+ * When an unpaid payout is due (T-2412, T-2507), from the API's `bucket` and `payableOn` (the day the released part falls
+ * due). The one wording on the vendor's Payouts page and every staff payout row and sheet.
  */
-export function payoutDueText({ bucket, payableOn, dueOn }: { bucket: VendorEarningsBucket | null; payableOn: string | null; dueOn: string }): string {
+export function payoutDueDay({ bucket, payableOn }: { bucket: VendorEarningsBucket | null; payableOn: string | null }): string {
   switch (bucket) {
     case "OVERDUE":
       return `Due since ${formatBusinessDate(payableOn)}`;
     case "DUE":
       return `Due ${formatBusinessDate(payableOn)}`;
     case "EXPECTED":
-      return `Due ${formatBusinessDate(dueOn)}, once the client pays`;
+      return "Once the client pays";
     case "HELD":
       return "On hold, not due yet";
     case "RECEIVED":
@@ -100,4 +99,14 @@ export function payoutDueText({ bucket, payableOn, dueOn }: { bucket: VendorEarn
     case null:
       return "No payment due";
   }
+}
+
+/** The stored `dueOn`, always named: only the earliest day by the vendor's terms, never the day a payout is due (T-2507). */
+export function payoutTermsDay(dueOn: string): string {
+  return `By terms: ${formatBusinessDate(dueOn)}`;
+}
+
+/** `payoutDueDay` as one line, with the terms' day while the payout waits for the client. */
+export function payoutDueText(payout: { bucket: VendorEarningsBucket | null; payableOn: string | null; dueOn: string }): string {
+  return payout.bucket === "EXPECTED" ? `${payoutDueDay(payout)} · ${payoutTermsDay(payout.dueOn)}` : payoutDueDay(payout);
 }

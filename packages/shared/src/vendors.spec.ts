@@ -51,7 +51,8 @@ describe("vendors shared logic", () => {
     expect(VENDOR_PAYOUT_STATUSES).toEqual(["DUE", "PAID", "CANCELLED"]);
     expect(VENDOR_PAYOUT_EVENT_KINDS).toEqual(["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED", "PART_PAID", "PART_REVERSED", "ADJUSTED", "APPROVED", "APPROVAL_REVOKED", "HELD", "RELEASED", "LIABILITY_RECORDED", "LIABILITY_APPROVED", "LIABILITY_REJECTED", "CLAWBACK_RECOVERED", "REPRICED", "CLAWBACK_OFFSET"]);
     for (const kind of VENDOR_PAYOUT_KINDS) expect(VENDOR_PAYOUT_KIND_LABEL[kind]).toBeTruthy();
-    for (const status of VENDOR_PAYOUT_STATUSES) expect(VENDOR_PAYOUT_STATUS_LABEL[status]).toBeTruthy();
+    // The stored status only says whether it is paid; Due and Overdue are the payout's standing (T-2507).
+    expect(VENDOR_PAYOUT_STATUSES.map((s) => VENDOR_PAYOUT_STATUS_LABEL[s])).toEqual(["Unpaid", "Paid", "Cancelled"]);
   });
 
   it("lets the Owner and a Manager write agreement versions, and Accounts read them", () => {
@@ -88,7 +89,8 @@ describe("payout approval", () => {
 
   it("lists the four payout buckets with labels", () => {
     expect([...VENDOR_PAYOUT_BUCKETS]).toEqual(["PENDING_APPROVAL", "DUE", "OVERDUE", "RELEASED"]);
-    for (const bucket of VENDOR_PAYOUT_BUCKETS) expect(VENDOR_PAYOUT_BUCKET_LABEL[bucket]).toBeTruthy();
+    // Due and Overdue here go by the stored day (D-22311), so the label says so (T-2507).
+    expect(VENDOR_PAYOUT_BUCKETS.map((b) => VENDOR_PAYOUT_BUCKET_LABEL[b])).toEqual(["Pending approval", "Due by terms", "Overdue by terms", "Paid"]);
   });
 
   it("lets the Owner and a Manager approve, and Accounts hold but not approve", () => {

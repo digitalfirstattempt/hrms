@@ -38,7 +38,7 @@ describe("vendorPayoutView (T-2366)", () => {
   it("shows the owed amount, the vendor and what is left to pay", () => {
     expect(vendorPayoutView(PAYOUT, true)).toEqual({
       amount: formatPaise(1_000_000),
-      detail: `Deepa Vendors · Due, ${formatPaise(700_000)} to pay`,
+      detail: `Deepa Vendors · Unpaid, ${formatPaise(700_000)} to pay`,
     });
   });
 
