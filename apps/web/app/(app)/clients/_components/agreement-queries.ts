@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
 
 export type ClientAgreement = components["schemas"]["ClientAgreementResponse"];
@@ -34,7 +35,7 @@ export function useCreateAgreement(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateAgreementBody) => unwrap(api.POST("/clients/{clientId}/agreements", { params: { path: { clientId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -43,7 +44,7 @@ export function useUpdateAgreement(clientId: string) {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateAgreementBody }) =>
       unwrap(api.PATCH("/clients/{clientId}/agreements/{id}", { params: { path: { clientId, id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -51,7 +52,7 @@ export function useArchiveAgreement(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/agreements/{id}/archive", { params: { path: { clientId, id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -72,7 +73,7 @@ export function useUploadAgreementVersion(clientId: string) {
           },
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 

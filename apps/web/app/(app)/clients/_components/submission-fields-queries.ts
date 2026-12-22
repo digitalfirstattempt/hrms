@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
 
 export type SetSubmissionFieldsBody = components["schemas"]["SetClientSubmissionFieldsDto"];
@@ -13,6 +14,6 @@ export function useSetClientSubmissionFields(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: SetSubmissionFieldsBody) => unwrap(api.PUT("/clients/{clientId}/submission-fields", { params: { path: { clientId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }

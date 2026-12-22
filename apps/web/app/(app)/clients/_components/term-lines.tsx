@@ -1,42 +1,38 @@
-import { STAFFING_FEE_BASE_LABEL } from "@fa/shared";
-import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
+import { feeBasisPhrase, type ClientFeeCtcBasis } from "@fa/shared";
+import { feeTermsText, milestoneText, slabText } from "@/lib/fee-terms";
+import { formatPaise } from "@/lib/money";
 import type { ClientCommercial } from "./commercial-queries";
 
 type Terms = Pick<ClientCommercial, "model" | "feePaise" | "feeBasisPoints" | "minFeePaise" | "feeBase" | "slabs" | "milestones">;
 
-const percent = (bps: number) => `${basisPointsToPercentInput(bps)}%`;
-
-/** The terms in words, one line per rule, shared by the current terms and a past version. */
-export function TermLines({ terms }: { terms: Terms }) {
+/**
+ * The terms in words, one line per rule, shared by the current terms and a past version. `basis` is what a percentage is
+ * taken of; leave it out for terms that do not keep it (a version, a revision), which then say "CTC" only.
+ */
+export function TermLines({ terms, basis }: { terms: Terms; basis?: ClientFeeCtcBasis | null }) {
   const min = terms.minFeePaise === null ? null : `Minimum ${formatPaise(terms.minFeePaise)}`;
+  const fee = terms.model === "SLAB" ? null : feeTermsText(terms, basis === undefined ? "CTC" : feeBasisPhrase(basis));
   return (
     <ul className="grid gap-0.5 text-sm">
-      {terms.model === "FLAT" && <li>{terms.feePaise === null ? "No fee agreed yet" : `${formatPaise(terms.feePaise)} per placement`}</li>}
-      {terms.model === "PER_HEAD" && terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} per head, per month</li>}
-      {terms.model === "RETAINER" && terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} a month, whatever the head count</li>}
-      {(terms.model === "MARKUP" || terms.model === "COST_PLUS") && terms.feeBasisPoints !== null && terms.feeBase !== null && (
+      {fee !== null && (
         <li>
-          {percent(terms.feeBasisPoints)} {terms.model === "MARKUP" ? "markup" : "margin"} on {STAFFING_FEE_BASE_LABEL[terms.feeBase].toLowerCase()}
+          {fee}
           {terms.model === "COST_PLUS" && ", employer cost passed through"}
         </li>
       )}
-      {terms.model === "PERCENT_OF_CTC" && terms.feeBasisPoints !== null && <li>{percent(terms.feeBasisPoints)} of annual CTC</li>}
+      {terms.model === "FLAT" && fee === null && <li>No fee agreed yet</li>}
       {terms.model === "SLAB" &&
         terms.slabs.map((s, i) => (
           <li key={i} className="tabular">
-            {s.upToCtcPaise === null ? "Above that" : `Up to ${formatPaise(s.upToCtcPaise)}`}: {s.flatPaise !== null ? formatPaise(s.flatPaise) : `${percent(s.basisPoints ?? 0)} of CTC`}
+            {slabText(s)}
           </li>
         ))}
-      {terms.model === "MILESTONE" && (
-        <>
-          {terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} in instalments</li>}
-          {terms.milestones.map((m, i) => (
-            <li key={i}>
-              {m.label}: {percent(m.shareBasisPoints)}, {m.afterDays === 0 ? "on joining" : `${m.afterDays} days after joining`}
-            </li>
-          ))}
-        </>
-      )}
+      {terms.model === "MILESTONE" &&
+        terms.milestones.map((m, i) => (
+          <li key={i}>
+            {milestoneText(m)}
+          </li>
+        ))}
       {min && <li className="text-muted-foreground">{min}</li>}
     </ul>
   );

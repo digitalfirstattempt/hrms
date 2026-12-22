@@ -1,4 +1,5 @@
 import {
+  CLIENT_COMMERCIAL_FIELD_LABEL,
   CLIENT_BILLING_CYCLE_FIELD,
   CLIENT_BILLING_CYCLE_LABEL,
   CLIENT_COMMERCIAL_MODEL_LABEL,
@@ -136,9 +137,9 @@ export function clientReviewSections(text: ClientFormText, c: ClientFormChoices,
           .join("; ") || null,
     },
     { field: "gstin", label: "GSTIN", value: text("gstin").toUpperCase() || null },
-    { field: "feeModel", label: "Fee earned", value: CLIENT_FEE_MODEL_LABEL[c.feeModel], shown: shows("feeModel") },
+    { field: "feeModel", label: CLIENT_COMMERCIAL_FIELD_LABEL.feeModel, value: CLIENT_FEE_MODEL_LABEL[c.feeModel], shown: shows("feeModel") },
     { field: "feePaise", label: "Fee", value: moneyText(text("fee")), shown: !newPayroll },
-    { field: "feeCtcBasis", label: "Fee worked out on", value: c.feeCtcBasis ? CLIENT_FEE_CTC_BASIS_LABEL[c.feeCtcBasis] : "Not set" },
+    { field: "feeCtcBasis", label: CLIENT_COMMERCIAL_FIELD_LABEL.feeCtcBasis, value: c.feeCtcBasis ? CLIENT_FEE_CTC_BASIS_LABEL[c.feeCtcBasis] : "Not set" },
     { field: "targetJoinings", label: "Target joinings", value: text("targetJoinings") || null, shown: shows("targetJoinings") },
     {
       field: "sourcingFeePaise",

@@ -10,6 +10,7 @@ import {
   type Role,
 } from "@fa/shared";
 import { DetailList } from "@/components/patterns/detail-list";
+import { billingFeeText } from "@/lib/fee-terms";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { salaryRangeText } from "@/lib/salary";
@@ -44,7 +45,25 @@ export function RequirementFeeLine({ requirement: req }: { requirement: Requirem
       </span>
     );
   }
+  // The job's own slabs price before its flat fee, as on the invoice.
+  if (req.feeSlabs && req.feeSlabs.length > 0) {
+    return (
+      <span>
+        Slabs by annual CTC
+        {amount !== null && <span className="tabular">, else {formatPaise(amount)}</span>}
+      </span>
+    );
+  }
   if (amount !== null) return <span className="tabular">{formatPaise(amount)}</span>;
+  // The fee billing charges the client (its active agreement first), on the job's own basis when set (T-2507).
+  if (req.client.billingTerms) {
+    return (
+      <span>
+        {CLIENT_FEE_TEXT}
+        <span className="text-muted-foreground"> · {billingFeeText(req.client.billingTerms, req.feeCtcBasis) ?? "no fee agreed yet"}</span>
+      </span>
+    );
+  }
   // The job's own basis when set, else the client's ("Same as client (monthly CTC)"); a bare "Same as client" adds nothing.
   const basis = req.feeCtcBasis ? REQUIREMENT_SALARY_BASIS_LABEL[req.feeCtcBasis] : requirementFeeBasisOptionLabel(req.client.feeCtcBasis);
   return (

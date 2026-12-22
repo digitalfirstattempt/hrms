@@ -2,6 +2,7 @@ import { MAX_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type Client = components["schemas"]["ClientResponse"];
@@ -76,7 +77,7 @@ export function useCreateClient() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateClientBody) => unwrap(api.POST("/clients", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -84,7 +85,7 @@ export function useUpdateClient() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateClientBody }) => unwrap(api.PATCH("/clients/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -93,7 +94,7 @@ export function useArchiveClient() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/clients/{id}/archive", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -116,7 +117,7 @@ export function useCreateContact(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateContactBody) => unwrap(api.POST("/clients/{clientId}/contacts", { params: { path: { clientId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -126,7 +127,7 @@ export function useUpdateContact(clientId: string) {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateContactBody }) =>
       unwrap(api.PATCH("/clients/{clientId}/contacts/{id}", { params: { path: { clientId, id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -134,7 +135,7 @@ export function useArchiveContact(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/contacts/{id}/archive", { params: { path: { clientId, id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -178,7 +179,7 @@ export function useRaiseEscalation(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (note: string) => unwrap(api.POST("/clients/{clientId}/escalations", { params: { path: { clientId } }, body: { note } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -188,7 +189,7 @@ export function useResolveEscalation(clientId: string) {
   return useMutation({
     mutationFn: ({ id, note }: { id: string; note: string }) =>
       unwrap(api.POST("/clients/{clientId}/escalations/{id}/resolve", { params: { path: { clientId, id } }, body: { note } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -206,7 +207,7 @@ export function useDecideApproval(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: DecideApprovalBody) => unwrap(api.POST("/clients/{id}/approval", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -241,7 +242,7 @@ export function useCreateClientCover(clientId: string) {
   return useMutation({
     mutationFn: (body: components["schemas"]["CreateClientCoverDto"]) =>
       unwrap(api.POST("/clients/{id}/covers", { params: { path: { id: clientId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -250,6 +251,6 @@ export function useCancelClientCover(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (coverId: string) => unwrap(api.POST("/clients/{id}/covers/{coverId}/cancel", { params: { path: { id: clientId, coverId } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CLIENTS] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }

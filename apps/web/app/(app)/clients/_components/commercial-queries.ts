@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
 
 export type ClientCommercial = components["schemas"]["ClientCommercialResponse"];
@@ -45,7 +46,7 @@ export function useSetCommercial(clientId: string) {
   return useMutation({
     mutationFn: (body: SetCommercialBody) => unwrap(api.PUT("/clients/{clientId}/commercial-terms", { params: { path: { clientId } }, body })),
     // The client's flat fee shows in the list and the sheet too.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -82,6 +83,6 @@ export function useDecideRevision(clientId: string) {
       if (decision.action === "reject") return unwrap(api.POST("/clients/{clientId}/fee-revisions/{id}/reject", { params, body: { note: decision.note } }));
       return unwrap(api.POST("/clients/{clientId}/fee-revisions/{id}/cancel", { params }));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }

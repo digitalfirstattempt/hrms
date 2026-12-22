@@ -160,7 +160,7 @@ export function CommercialTermsFields({
         </Field>
       )}
       {(model === "PERCENT_OF_CTC" || model === "MARKUP" || model === "COST_PLUS") && (
-        <Field id={id("rate")} name={name("feeBasisPoints")} label={model === "PERCENT_OF_CTC" ? "Share of annual CTC (%)" : model === "MARKUP" ? "Markup (%)" : "Margin (%)"} required>
+        <Field id={id("rate")} name={name("feeBasisPoints")} label={model === "PERCENT_OF_CTC" ? "Share of CTC (%)" : model === "MARKUP" ? "Markup (%)" : "Margin (%)"} required>
           <Input id={id("rate")} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="8.33" />
         </Field>
       )}

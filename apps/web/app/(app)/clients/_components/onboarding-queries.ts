@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type OnboardingInvite = components["schemas"]["OnboardingInviteResponse"];
@@ -70,7 +71,7 @@ export function useApproveOnboarding(id: string) {
       unwrap(api.POST("/client-onboarding/submissions/{id}/approve", { params: { path: { id } }, body })),
     onSuccess: () => {
       toast.success("Approved. The client was added.");
-      return Promise.all([queryClient.invalidateQueries({ queryKey: [ONBOARDING] }), queryClient.invalidateQueries({ queryKey: ["clients"] })]);
+      return Promise.all([queryClient.invalidateQueries({ queryKey: [ONBOARDING] }), invalidateClients(queryClient)]);
     },
   });
 }

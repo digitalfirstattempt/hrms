@@ -2,6 +2,7 @@ import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type ClientProspect = components["schemas"]["ClientProspectResponse"];
@@ -43,7 +44,7 @@ export function useInquiryRoutes(enabled: boolean) {
 /** Every write refreshes prospects, inquiries and the Clients list (a convert adds a client). */
 function useRefresh() {
   const queryClient = useQueryClient();
-  return () => Promise.all([queryClient.invalidateQueries({ queryKey: PROSPECTS }), queryClient.invalidateQueries({ queryKey: ["clients"] })]);
+  return () => Promise.all([queryClient.invalidateQueries({ queryKey: PROSPECTS }), invalidateClients(queryClient)]);
 }
 
 export function useCreateProspect() {

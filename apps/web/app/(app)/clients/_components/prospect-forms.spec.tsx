@@ -8,6 +8,7 @@ import { InquiryFormSheet, ProspectFormSheet } from "./prospect-forms";
 import type { ClientProspect } from "./prospect-queries";
 
 const mocks = vi.hoisted(() => ({ calls: [] as { kind: string; input: Record<string, unknown> }[] }));
+vi.mock("./service-type-options", () => ({ useServiceTypeOptions: () => ["RECRUITMENT", "PAYROLL_STAFFING"] }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./prospect-queries", () => {
   const mutation = (kind: string) => () => ({
@@ -119,5 +120,27 @@ describe("InquiryFormSheet phone and email (T-2441a)", () => {
     await replace(user, /^Email/, "deepa@example.test");
     await user.click(screen.getByRole("button", { name: /Log inquiry|Save|Send/ }));
     expect(mocks.calls[0]).toMatchObject({ kind: "inquiry", input: { email: "deepa@example.test", phone: null } });
+  });
+});
+
+describe("ProspectFormSheet of a converted prospect (T-2507)", () => {
+  it("locks what the client keeps now and leaves it out of the save", async () => {
+    const user = userEvent.setup();
+    render(<ProspectFormSheet prospect={{ ...stored, clientId: "c1" }} open onOpenChange={() => undefined} />);
+    for (const label of [/^Company/, /^Industry/, /^Location/]) {
+      expect(screen.getByLabelText<HTMLInputElement>(label).disabled).toBe(true);
+    }
+    await user.type(screen.getByLabelText(/^Contact person/), "Deepa");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const body = (mocks.calls[0]!.input as { body: Record<string, unknown> }).body;
+    expect(body.contactName).toBe("Deepa");
+    for (const key of ["company", "industry", "location", "clientType"]) expect(body).not.toHaveProperty(key);
+  });
+
+  it("still sends them for a prospect that is not a client", async () => {
+    const user = userEvent.setup();
+    render(<ProspectFormSheet prospect={{ ...stored, clientId: null }} open onOpenChange={() => undefined} />);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((mocks.calls[0]!.input as { body: Record<string, unknown> }).body).toMatchObject({ company: "Deepa Textiles", industry: null, location: null, clientType: null });
   });
 });

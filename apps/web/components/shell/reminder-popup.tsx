@@ -88,7 +88,8 @@ export function ReminderPopup<T extends ReminderItem>({
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
-      className="fixed inset-x-3 bottom-3 z-40 grid gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-lg sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[26rem]"
+      // `bottom-20` keeps it above the action bar at the foot of a form, so it never covers Save or Continue (T-2507).
+      className="fixed inset-x-3 bottom-20 z-40 grid gap-4 rounded-xl border bg-card p-4 text-card-foreground shadow-lg sm:inset-x-auto sm:right-4 sm:w-[26rem]"
     >
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary" aria-hidden>
