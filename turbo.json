@@ -17,6 +17,23 @@
         "!**/*.md"
       ]
     },
+    "@fa/web#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**"
+      ],
+      "env": [
+        "NEXT_PUBLIC_*"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "$TURBO_ROOT$/.env"
+      ]
+    },
     "dev": {
       "dependsOn": [
         "^build"
