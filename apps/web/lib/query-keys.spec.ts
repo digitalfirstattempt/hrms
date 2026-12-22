@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { COUNTED_EVERYWHERE_KEYS, DASHBOARD_KEY, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
+import { REPORTS_KEY, DASHBOARD_KEY, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
 
 describe("invalidateStaffOptions", () => {
   it("invalidates the prefix of every option list built from the employee list", async () => {
@@ -35,9 +35,9 @@ describe("invalidateStageDependents", () => {
   });
 });
 
-describe("COUNTED_EVERYWHERE_KEYS", () => {
-  it("is the dashboard and the reports (T-2507)", () => {
-    expect(COUNTED_EVERYWHERE_KEYS).toEqual([["dashboard"], ["reports"]]);
+describe("REPORTS_KEY", () => {
+  it("is the prefix of every report query (T-2507)", () => {
+    expect(REPORTS_KEY).toEqual(["reports"]);
   });
 });
 
