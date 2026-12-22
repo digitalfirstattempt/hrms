@@ -18,7 +18,7 @@ import { useLeadChannels } from "./queries";
  * Sourcing channels (T-771, D-102): one read-only row per lead source with the leads added, the
  * candidates made, and the submissions and joinings of those candidates in a window. The API counts
  * every number with the Reports code and the caller's data scope; this page only prints them. The
- * window lives in the URL (`from`, `to`; empty = this month so far).
+ * window lives in the URL (`from`, `to`; empty = this whole month).
  */
 export function ChannelsView() {
   const me = useCurrentUser();

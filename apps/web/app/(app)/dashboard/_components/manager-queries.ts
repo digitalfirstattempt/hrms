@@ -13,11 +13,11 @@ const TASKS_SHOWN = 6;
  * may not read the route (the API answers 403) from asking.
  */
 
-/** Hiring progress per client: `GET /reports/CLIENT`, read by column key. */
+/** Hiring progress per client, most joinings first: `GET /reports/CLIENT`, read by column key. */
 export function useClientProgress(enabled: boolean) {
   return useQuery({
     queryKey: [...DASHBOARD_KEY, "client-progress"],
-    queryFn: () => unwrap(api.GET("/reports/{kind}", { params: { path: { kind: "CLIENT" }, query: { page: 1, pageSize: SHOWN } } })),
+    queryFn: () => unwrap(api.GET("/reports/{kind}", { params: { path: { kind: "CLIENT" }, query: { sort: "joinings", page: 1, pageSize: SHOWN } } })),
     enabled,
   });
 }

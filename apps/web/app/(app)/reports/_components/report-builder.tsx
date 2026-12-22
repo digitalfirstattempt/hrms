@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BUILDER_CUSTOM_ENTITY,
   BUILDER_DATASETS,
   BUILDER_DATASET_LABEL,
   BUILDER_DATASET_PURPOSE,
@@ -33,7 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
-import { useCandidateFields } from "@/lib/candidate-fields";
+import { useCustomFields } from "@/lib/custom-field-list";
 import { todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
@@ -62,9 +63,10 @@ export function ReportBuilder() {
   const [scheduling, setScheduling] = useState<string | null>(null);
 
   const dataset = BUILDER_DATASETS.find((d) => d === searchParams.get("dataset")) ?? BUILDER_DATASETS[0];
-  // Candidates also offer one column per live custom field (T-986, D-933).
-  const customFields = useCandidateFields(dataset === "CANDIDATES");
-  const offered = [...builderColumnsFor(me.role, dataset), ...(dataset === "CANDIDATES" ? (customFields.data?.items ?? []).map(customBuilderColumn) : [])];
+  // Candidates, jobs, clients and vendors also offer one column per live custom field, as the API does (T-986, D-22407).
+  const entity = BUILDER_CUSTOM_ENTITY[dataset];
+  const customFields = useCustomFields(entity ?? "CANDIDATE", entity !== undefined);
+  const offered = [...builderColumnsFor(me.role, dataset), ...(entity ? (customFields.data?.items ?? []).map(customBuilderColumn) : [])];
   const asked = new Set((searchParams.get("cols") ?? "").split(","));
   const picked = offered.filter((c) => asked.has(c.key));
   // Nothing (valid) in the URL means the dataset's starting columns.

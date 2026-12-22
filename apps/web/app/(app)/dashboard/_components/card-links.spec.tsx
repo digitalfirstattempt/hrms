@@ -108,11 +108,16 @@ describe("HiringProgress", () => {
           { id: "1", cells: ["Deepa Foods", null, 0] },
           { id: "2", cells: ["Deepa Mills", 0, 0] },
           { id: "3", cells: ["Deepa Tools", 33.3, 1] },
+          { id: "others", cells: ["Other clients", 50, 4] },
         ],
+        total: 12,
       },
     });
     render(<HiringProgress />);
     expect(screen.getByRole("heading", { name: /Hiring progress this month/ })).toBeTruthy();
+    // The Others row is no client, and the card says it is cut and how it is ordered (T-2508).
+    expect(screen.queryByText("Other clients")).toBeNull();
+    expect(screen.getByText(/^Showing 3 of 12 clients, most joinings first\./)).toBeTruthy();
     expect(screen.getByText("—")).toBeTruthy();
     expect(screen.getByText("0%")).toBeTruthy();
     expect(screen.getByText("33.3%")).toBeTruthy();

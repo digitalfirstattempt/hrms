@@ -63,7 +63,7 @@ export function VendorFunnel() {
                     <span>Supplied {v.supplied}</span>
                     <span>Submitted {v.submitted}</span>
                     <span>Shortlisted {v.shortlisted}</span>
-                    <span>Selected {v.selected}</span>
+                    <span>Ever selected {v.selected}</span>
                     <span>Placed {v.placed}</span>
                     <span>Success {formatPercent(v.successPercent)}</span>
                   </p>

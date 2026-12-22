@@ -38,7 +38,7 @@ export function ActivitySheet({
       <SheetContent size="xl">
         <SheetHeader>
           <SheetTitle>Calls and activity</SheetTitle>
-          <SheetDescription>{person ? `${person.name}, ${formatMonth(month)}` : "One person's logged days."}</SheetDescription>
+          <SheetDescription>{person ? `${person.name}, ${formatMonth(month)}, as logged by hand` : "One person's logged days."}</SheetDescription>
         </SheetHeader>
         <SheetBody className="gap-4">
           {error ? (

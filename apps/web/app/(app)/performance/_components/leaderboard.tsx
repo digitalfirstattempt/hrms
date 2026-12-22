@@ -98,7 +98,7 @@ export function Leaderboard({
                 <TableHead className="text-overline uppercase">Today</TableHead>
                 {DAILY_COUNT_KINDS.map((kind) => (
                   <TableHead key={kind} className="text-right text-overline uppercase">
-                    {DAILY_COUNT_LABEL[kind]}
+                    Logged {DAILY_COUNT_LABEL[kind].toLowerCase()}
                   </TableHead>
                 ))}
                 <TableHead className="text-right text-overline uppercase">
@@ -165,8 +165,8 @@ export function Leaderboard({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. {data && `Score is ${pointsText(data.points)} (the Owner sets the points). `}Ranked by {sort === "score" ? "score, then joinings, then submissions" : "joinings, then submissions"}; a tie shares a rank. The interviews under a score are every round dated in the month, also the ones still to come; Reports counts them up to its end date. Badges: first joining, 5 joinings in the month and top score of
-        the people listed here. Calls, lineups, interviews and selections are what each person typed in for their days of the month. Today is the India day: submissions put forward and joinings dated today, against the daily goals set with the targets (the first meter is submissions, the second joinings). Months are counted in India time.
+        Only {person}s are ranked here; work by anyone else is in the Others row of Reports. Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. {data && `Score is ${pointsText(data.points)} (the Owner sets the points). `}Ranked by {sort === "score" ? "score, then joinings, then submissions" : "joinings, then submissions"}; a tie shares a rank. The interviews under a score are every round dated in the month, also the ones still to come, as Reports counts them for the whole month. Badges: first joining, 5 joinings in the month and top score of
+        the people listed here, which can be someone else than rank 1 by joinings. The Logged columns are what each person typed in for their days of the month, not counted from the pipeline. Today is the India day: submissions put forward and joinings dated today, against the daily goals set with the targets (the first meter is submissions, the second joinings). Months are counted in India time.
       </p>
       <ActivitySheet person={viewing} month={month} canCorrect={isOwner(me.role)} onOpenChange={(open) => !open && setViewing(null)} />
       <TargetSheet row={editing} month={month} onOpenChange={(open) => !open && setEditing(null)} />
