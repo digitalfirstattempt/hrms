@@ -27,7 +27,6 @@ export type PayoutLiability = components["schemas"]["VendorPayoutLiabilityRespon
 export type AdjustPayoutBody = components["schemas"]["AdjustPayoutDto"];
 
 const PAYMENTS = "payments";
-/** The vendors module's key prefix: a vendor payout changes what the vendor is owed there, so both refresh. */
 
 /** What is pending, split into client outstanding and vendor payouts due (`GET /payments/overview`, T-778). */
 export function usePaymentOverview() {
