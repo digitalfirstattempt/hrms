@@ -1,27 +1,87 @@
 import type { VendorPayoutBucket } from '@fa/shared';
-import { toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { EARNINGS_SELECT, earningsPayout } from './payout-earnings-read.js';
+import { payoutStanding } from './payout-earnings.js';
+
+/** Payouts read per batch while their standings are worked out. */
+export const PAYABLE_BATCH = 500;
+
+/** A live client invoice line that has a receipt: only then can a payout that waits for the client be released. */
+const RECEIVED_LINE = {
+  some: {
+    archivedAt: null,
+    invoice: { payments: { some: { archivedAt: null } } },
+  },
+} as const satisfies Prisma.InvoiceLineListRelationFilter;
+
+/** Every payout that can be payable: unpaid, not held, and with a client receipt or no need to wait for one. */
+const MAY_BE_PAYABLE: Prisma.VendorPayoutWhereInput = {
+  status: 'DUE',
+  heldAt: null,
+  OR: [
+    { needsClientPaid: false },
+    { joining: { invoiceLines: RECEIVED_LINE } },
+    { joining: { submission: { invoiceLines: RECEIVED_LINE } } },
+  ],
+};
 
 /**
- * The dashboard card's four payout counts (T-2311, FLOW-050; `VENDOR_PAYOUT_BUCKETS`, each also the `bucket` filter of
- * `GET /vendor-payouts`). The `where` of one bucket on `today` (`YYYY-MM-DD`), the one definition behind the overview counts and the list
- * filter, so a count drills down to exactly its rows. Pending approval: `DUE`, not approved, not held (the approval
- * states `PENDING` and `ELIGIBLE`). Due: `DUE`, not held, due day today or later. Overdue: `DUE`, not held, due day
- * passed (the payout's own due day, the day `VENDOR_PAYOUT_OVERDUE` waits for). Released: `PAID`.
+ * The payouts under `scope` that are Due and Overdue on `today` (`YYYY-MM-DD`), by `payoutStanding`: the status each row
+ * and the vendor's portal show (T-2507c). A payout still waiting for the client is in neither. Read in id batches, so the
+ * answer never depends on a page.
  */
-export function payoutBucketWhere(
+export async function payablePayoutIds(
+  db: Pick<Prisma.TransactionClient, 'vendorPayout'>,
+  scope: Prisma.VendorPayoutWhereInput,
+  today: string,
+): Promise<{ DUE: string[]; OVERDUE: string[] }> {
+  const ids: { DUE: string[]; OVERDUE: string[] } = { DUE: [], OVERDUE: [] };
+  let cursor: string | undefined;
+  for (;;) {
+    const rows = await db.vendorPayout.findMany({
+      where: { AND: [scope, MAY_BE_PAYABLE] },
+      select: EARNINGS_SELECT,
+      orderBy: { id: 'asc' },
+      take: PAYABLE_BATCH,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    for (const row of rows) {
+      const { bucket } = payoutStanding(earningsPayout(row), today);
+      if (bucket === 'DUE' || bucket === 'OVERDUE') ids[bucket].push(row.id);
+    }
+    if (rows.length < PAYABLE_BATCH) return ids;
+    cursor = rows[rows.length - 1].id;
+  }
+}
+
+/** Pending approval: unpaid, not approved, not held (the approval states `PENDING` and `ELIGIBLE`). */
+export const PENDING_APPROVAL_WHERE = {
+  status: 'DUE',
+  approvedAt: null,
+  heldAt: null,
+} as const satisfies Prisma.VendorPayoutWhereInput;
+
+export const RELEASED_WHERE = {
+  status: 'PAID',
+} as const satisfies Prisma.VendorPayoutWhereInput;
+
+/**
+ * The `where` of one of the dashboard card's four payout counts (T-2311, FLOW-050; `VENDOR_PAYOUT_BUCKETS`) for the
+ * `bucket` filter of `GET /vendor-payouts`: the same definitions as the overview counts, so a count opens exactly its rows.
+ */
+export async function payoutBucketWhere(
+  db: Pick<Prisma.TransactionClient, 'vendorPayout'>,
+  scope: Prisma.VendorPayoutWhereInput,
   bucket: VendorPayoutBucket,
   today: string,
-): Prisma.VendorPayoutWhereInput {
-  const day = toDbDate(today);
+): Promise<Prisma.VendorPayoutWhereInput> {
   switch (bucket) {
     case 'PENDING_APPROVAL':
-      return { status: 'DUE', approvedAt: null, heldAt: null };
+      return PENDING_APPROVAL_WHERE;
     case 'DUE':
-      return { status: 'DUE', heldAt: null, dueOn: { gte: day } };
     case 'OVERDUE':
-      return { status: 'DUE', heldAt: null, dueOn: { lt: day } };
+      return { id: { in: (await payablePayoutIds(db, scope, today))[bucket] } };
     case 'RELEASED':
-      return { status: 'PAID' };
+      return RELEASED_WHERE;
   }
 }

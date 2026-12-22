@@ -44,8 +44,8 @@ export function ReceivablePayable() {
         </div>
         <div className="mt-3 grid gap-3 @sm:grid-cols-2 @4xl:grid-cols-4">
           <StatCard label="Payouts pending approval" icon={Hourglass} tone="warning" value={data && String(data.payoutPendingApprovalCount)} error={isError} href="/payments?tab=vendors&bucket=PENDING_APPROVAL" />
-          <StatCard label="Payouts due by terms" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />
-          <StatCard label="Payouts overdue by terms" icon={TriangleAlert} tone="danger" value={data && String(data.payoutOverdueCount)} error={isError} href="/payments?tab=vendors&bucket=OVERDUE" />
+          <StatCard label="Payouts due" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />
+          <StatCard label="Payouts overdue" icon={TriangleAlert} tone="danger" value={data && String(data.payoutOverdueCount)} error={isError} href="/payments?tab=vendors&bucket=OVERDUE" />
           <StatCard label="Payouts paid" icon={CircleCheck} tone="success" value={data && String(data.payoutReleasedCount)} error={isError} href="/payments?tab=vendors&bucket=RELEASED" />
         </div>
       </div>

@@ -66,11 +66,11 @@ export class PaymentOverviewResponse {
   @ApiProperty()
   payoutPendingApprovalCount: number;
 
-  /** Payouts `DUE` whose due day is today or later, not held. */
+  /** Payouts whose status is Due (`payoutStanding`, T-2507c): a released part is unpaid and not late. */
   @ApiProperty()
   payoutDueCount: number;
 
-  /** Payouts `DUE` past their due day, not held. */
+  /** Payouts whose status is Overdue (`payoutStanding`, T-2507c): a released part is unpaid past its due day. */
   @ApiProperty()
   payoutOverdueCount: number;
 

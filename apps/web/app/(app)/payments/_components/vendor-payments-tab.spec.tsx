@@ -127,7 +127,7 @@ describe("Vendor payments row: what the vendor sees, the terms day only by name 
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["All statuses", "Unpaid", "Paid", "Cancelled"]);
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("combobox", { name: "Filter by payout group" }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["All groups", "Pending approval", "Due by terms", "Overdue by terms", "Paid"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["All groups", "Pending approval", "Due", "Overdue", "Paid"]);
   });
 });
 
