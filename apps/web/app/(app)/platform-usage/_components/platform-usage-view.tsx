@@ -49,7 +49,7 @@ function Body({ title, description }: { title: string; description: string }) {
 function Drill({ agencyId, setParams }: { agencyId: string; setParams: SetParams }) {
   const { data, error, refetch } = usePlatformAgencyUsage(agencyId);
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <Button variant="ghost" size="sm" onClick={() => setParams({ agency: null })}>
           <ArrowLeft className="size-4" /> All agencies
@@ -75,7 +75,7 @@ function List({ q, page, setParams }: { q: string; page: number; setParams: SetP
   const { data, error, refetch } = usePlatformUsage({ page, q: q || undefined });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <SearchBox value={q} onSearch={(value) => setParams({ q: value || null, page: null })} placeholder="Search agencies" label="Search agencies" />
       <p className="text-sm text-muted-foreground">{CUSTOMER_AGENCIES_NOTE}</p>
       {error ? (

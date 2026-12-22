@@ -13,11 +13,21 @@ export class DashboardAgencies {
   })
   total: number;
 
-  @ApiProperty()
-  active: number;
+  @ApiProperty({
+    description:
+      'Agencies by access state now, as the Subscription page shows them (T-2508). An agency with no subscription is in none of the four.',
+  })
+  fullAccess: number;
+
+  @ApiProperty({ description: 'Lapsed, still with full access for now.' })
+  grace: number;
+
+  @ApiProperty({ description: 'Lapsed, read only.' })
+  readOnly: number;
 
   @ApiProperty({
-    description: 'Agencies the platform suspended (T-826 sets this).',
+    description:
+      'Suspended, by the platform or because the grace time ran out.',
   })
   suspended: number;
 
