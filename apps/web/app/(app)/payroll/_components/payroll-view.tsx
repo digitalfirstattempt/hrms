@@ -160,7 +160,14 @@ function PayslipList({ title, purpose, switcher }: { title: string; purpose: str
                     <TableCell className="whitespace-nowrap">{payslipPeriod(payslip)}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{payslip.earningsPaise > 0 ? `+ ${formatPaise(payslip.earningsPaise)}` : "–"}</TableCell>
-                    <TableCell className="tabular text-right whitespace-nowrap">{payslip.deductionsPaise > 0 ? `− ${formatPaise(payslip.deductionsPaise)}` : "–"}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">
+                      {payslip.deductionsPaise > 0 ? `− ${formatPaise(payslip.deductionsPaise)}` : payslip.unpaidLeavePaise > 0 ? null : "–"}
+                      {payslip.unpaidLeavePaise > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          Unpaid leave − {formatPaise(payslip.unpaidLeavePaise)}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="tabular text-right font-medium whitespace-nowrap">{formatPaise(payslip.netPaise)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex flex-wrap justify-end gap-2">

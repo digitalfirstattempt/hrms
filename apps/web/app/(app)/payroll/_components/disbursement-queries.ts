@@ -3,6 +3,7 @@ import type { BankFileLayout } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { saveBlob } from "@/lib/save-blob";
 import { unwrap } from "@/lib/api/errors";
+import { invalidatePayroll } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type ReconciliationRow = components["schemas"]["ReconciliationRow"];
@@ -36,7 +37,7 @@ export function useRecordDisbursement() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: RecordDisbursementBody) => unwrap(api.POST("/payroll-disbursements", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 
@@ -44,7 +45,7 @@ export function useBatchDisbursement() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: BatchDisbursementBody) => unwrap(api.POST("/payroll-disbursements/batch", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 
@@ -53,7 +54,7 @@ export function useReverseDisbursement() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/payroll-disbursements/{id}/reverse", { params: { path: { id } }, body: { reason } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 
@@ -62,7 +63,7 @@ export function useApprovePayslips() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: { month: string } | { payslipIds: string[] }) => unwrap(api.POST("/payroll-disbursements/approve", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 
@@ -71,7 +72,7 @@ export function useRevokePayslipApproval() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: { payslipIds: string[]; reason: string }) => unwrap(api.POST("/payroll-disbursements/revoke-approval", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 
@@ -126,6 +127,6 @@ export function useStatementImport(dryRun: boolean) {
       };
       return unwrap(dryRun ? api.POST("/payroll-disbursements/statement/preview", options) : api.POST("/payroll-disbursements/statement", options));
     },
-    onSuccess: () => (dryRun ? undefined : queryClient.invalidateQueries({ queryKey: [PAYROLL] })),
+    onSuccess: () => (dryRun ? undefined : invalidatePayroll(queryClient)),
   });
 }

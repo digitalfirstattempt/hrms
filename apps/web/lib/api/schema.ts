@@ -30929,8 +30929,9 @@ export interface operations {
     };
     AttendanceController_exportDay: {
         parameters: {
-            query: {
-                date: string;
+            query?: {
+                /** @description The day. Left out: each person's own business day now, so an overnight shift after midnight still shows the day it started. */
+                date?: string;
             };
             header?: never;
             path?: never;

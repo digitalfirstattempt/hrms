@@ -1,5 +1,7 @@
 import { APP_SETTINGS, type AppSettingKey, type Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { onOpenDay } from '../attendance/attendance-day.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DashboardService } from './dashboard.service.js';
@@ -30,7 +32,7 @@ function setup() {
     interview: model(),
     joining: model(),
     attendanceDay: model(),
-    user: model(),
+    user: { ...model(), fields: { shiftEndMinute: 'shiftEndMinute' } },
     leaveRequest: model(),
     expense: model(),
     payslip: model(),
@@ -182,6 +184,30 @@ describe('DashboardService', () => {
     ]);
     expect(body.pipeline).toHaveLength(8);
   });
+
+  it.each(['BOSS', 'RECRUITER'] as const)(
+    'counts check-ins of a %s on the business day of each person, not on the India date (T-2507)',
+    async (role) => {
+      const { service, db } = setup();
+      // 02:00 in India on 15 Oct: an overnight shift is still on the 14th.
+      const now = new Date('2026-10-14T20:30:00.000Z');
+      await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        now,
+      );
+      expect(
+        (db.attendanceDay.count.mock.calls[0][0] as { where: { AND: unknown } })
+          .where.AND,
+      ).toContainEqual(
+        onOpenDay(now, db.user.fields as unknown as Prisma.UserFieldRefs),
+      );
+    },
+  );
 
   it('gives a Manager expenses but leaves payroll out', async () => {
     const { keys } = await keysFor('MANAGER');

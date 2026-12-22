@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import { invalidateEmployees } from "@/lib/query-keys";
 
 export type BulkExitBody = components["schemas"]["BulkExitDeploymentsDto"];
 export type BulkExitResponse = components["schemas"]["BulkExitResponse"];
@@ -24,6 +25,6 @@ export function useBulkExit() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: BulkExitBody) => unwrap(api.POST("/deployments/bulk-exit", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["employees"] }),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }

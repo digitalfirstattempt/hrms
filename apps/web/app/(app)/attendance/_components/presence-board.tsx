@@ -9,7 +9,7 @@ import { SearchBox } from "@/components/patterns/search-box";
 import { PresenceBadge } from "@/components/patterns/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatTime } from "@/lib/datetime";
+import { formatTimeOrDate } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { usePresence } from "./queries";
@@ -65,10 +65,10 @@ export function PresenceBoard() {
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-2">
                       <PresenceBadge status={row.status} />
-                      {row.breakStartedAt && <span className="tabular text-xs text-muted-foreground">since {formatTime(row.breakStartedAt)}</span>}
+                      {row.breakStartedAt && <span className="tabular text-xs text-muted-foreground">since {formatTimeOrDate(row.breakStartedAt)}</span>}
                     </div>
                   </TableCell>
-                  <TableCell className="tabular whitespace-nowrap text-muted-foreground">{row.lastActiveAt ? formatTime(row.lastActiveAt) : "—"}</TableCell>
+                  <TableCell className="tabular whitespace-nowrap text-muted-foreground">{row.lastActiveAt ? formatTimeOrDate(row.lastActiveAt) : "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

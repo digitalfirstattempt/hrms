@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidatePayroll } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type SettlementPaymentRow = components["schemas"]["SettlementPaymentRow"];
@@ -24,7 +25,7 @@ export function usePaySettlement() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: PaySettlementBody) => unwrap(api.POST("/settlement-payments", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 
@@ -33,6 +34,6 @@ export function useReverseSettlementPayment() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/settlement-payments/{id}/reverse", { params: { path: { id } }, body: { reason } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }

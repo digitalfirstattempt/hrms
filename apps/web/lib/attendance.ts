@@ -6,6 +6,7 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { isIdle } from "@/lib/idle";
+import { invalidateAttendance } from "@/lib/query-keys";
 
 export type TodayAttendance = components["schemas"]["TodayAttendanceResponse"];
 
@@ -53,7 +54,7 @@ export function useAutoAttendance() {
         // A 409 or 403 means the day moved on elsewhere; the read below shows the truth.
       } finally {
         busy.current = false;
-        await queryClient.invalidateQueries({ queryKey: [ATTENDANCE] });
+        await invalidateAttendance(queryClient);
       }
     },
     [queryClient],

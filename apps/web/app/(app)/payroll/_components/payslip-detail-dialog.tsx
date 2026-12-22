@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { describeRate } from "@/lib/deductions";
 import { formatPaiseFixed } from "@/lib/money";
-import { payslipCode, payslipPeriodPhrase } from "./format";
+import { earningHint, payslipCode, payslipPeriodPhrase } from "./format";
 import type { Payslip } from "./queries";
 
 /**
@@ -28,7 +28,7 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
               {payslip.earnings.length > 0 && (
                 <>
                   {payslip.earnings.map((line) => (
-                    <Row key={line.name} label={line.name} hint={line.incentive ? "Approved incentives" : describeRate(line)} amount={`+ ${formatPaiseFixed(line.amountPaise)}`} />
+                    <Row key={line.name} label={line.name} hint={earningHint(line)} amount={`+ ${formatPaiseFixed(line.amountPaise)}`} />
                   ))}
                   <Row label="Total earnings" amount={formatPaiseFixed(payslip.totalEarningsPaise)} muted />
                 </>

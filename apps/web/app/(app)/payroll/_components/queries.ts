@@ -2,6 +2,7 @@ import type { StatutoryLayout } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidatePayroll } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 import { saveBlob } from "@/lib/save-blob";
 import { payslipFileName } from "./format";
@@ -40,7 +41,7 @@ export function useRunPayroll() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (period: PayrollPeriod) => unwrap(api.POST("/payslips/run", { body: period })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 
@@ -53,7 +54,7 @@ export function useVoidPayslip() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/payslips/{id}/void", { params: { path: { id } }, body: { reason } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+    onSuccess: () => invalidatePayroll(queryClient),
   });
 }
 

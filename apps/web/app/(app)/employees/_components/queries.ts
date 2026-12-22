@@ -4,7 +4,7 @@ import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-p
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
-import { invalidateStaffOptions } from "@/lib/query-keys";
+import { invalidateEmployees } from "@/lib/query-keys";
 
 export type Employee = components["schemas"]["EmployeeResponse"];
 export type OrgNode = components["schemas"]["OrgNode"];
@@ -56,7 +56,7 @@ export function useCreateEmployee() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateEmployeeBody) => unwrap(api.POST("/employees", { body })),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }), invalidateStaffOptions(queryClient)]),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }
 
@@ -66,7 +66,7 @@ export function useSetSalary() {
   return useMutation({
     mutationFn: ({ id, salaryPaise, basicSalaryPaise, noticePeriodDays }: { id: string; salaryPaise: number | null; basicSalaryPaise?: number | null; noticePeriodDays?: number | null }) =>
       unwrap(api.PATCH("/employees/{id}/salary", { params: { path: { id } }, body: { salaryPaise, basicSalaryPaise, noticePeriodDays } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }
 
@@ -76,7 +76,7 @@ export function useSetRecordAccess() {
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string; recordScope: RecordScope | null; branch: string | null }) =>
       unwrap(api.PATCH("/employees/{id}/record-access", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }
 
@@ -86,7 +86,7 @@ export function useUpdateEmployee() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateEmployeeBody }) =>
       unwrap(api.PATCH("/employees/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }), invalidateStaffOptions(queryClient)]),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }
 
@@ -277,7 +277,7 @@ export function useCreateDeployment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateDeploymentBody) => unwrap(api.POST("/deployments", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "deployments"] }),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }
 
@@ -286,7 +286,7 @@ export function useUpdateDeployment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateDeploymentBody }) => unwrap(api.PATCH("/deployments/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "deployments"] }),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }
 
@@ -329,7 +329,7 @@ function useLifecycleWrite<TVars, TData>(write: (vars: TVars) => Promise<TData>)
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: write,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+    onSuccess: () => invalidateEmployees(queryClient),
   });
 }
 

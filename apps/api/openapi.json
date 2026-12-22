@@ -3203,8 +3203,9 @@
         "parameters": [
           {
             "name": "date",
-            "required": true,
+            "required": false,
             "in": "query",
+            "description": "The day. Left out: each person's own business day now, so an overnight shift after midnight still shows the day it started.",
             "schema": {
               "format": "date",
               "type": "string"

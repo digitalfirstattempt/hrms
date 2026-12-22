@@ -12,13 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
-import { formatMonth } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useMyPayslipsOpen } from "@/lib/my-payslips";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { payslipCode, payslipFileName } from "../../payroll/_components/format";
+import { payslipCode, payslipFileName, payslipPeriod, payslipPeriodPhrase } from "../../payroll/_components/format";
 import { useDownloadMyPayslip, useMyPayslips, type MyPayslip } from "./queries";
 
 /**
@@ -36,7 +35,12 @@ export function MyPayslipsView() {
   if (status.error) return <LoadError error={status.error} onRetry={() => status.refetch()} />;
   if (!status.data) return <Skeleton className="h-64" />;
   if (!status.data.enabled) {
-    return <EmptyState icon={Lock} title="Payslips are not open yet" hint="Your payslips are not available here. Ask the Owner or Accounts for a copy." />;
+    return (
+      <>
+        <PageHeader title={item.title} description={item.purpose} />
+        <EmptyState icon={Lock} title="Payslips are not open yet" hint="Your payslips are not available here. Ask the Owner or Accounts for a copy." />
+      </>
+    );
   }
   return <OwnPayslips title={item.title} purpose={item.purpose} />;
 }
@@ -53,7 +57,7 @@ function OwnPayslips({ title, purpose }: { title: string; purpose: string }) {
 
   const onDownload = (payslip: MyPayslip) =>
     download.mutate(
-      { id: payslip.id, fileName: payslipFileName(payslip.code, payslip.month) },
+      { id: payslip.id, fileName: payslipFileName(payslip.code, payslip.weekStart ?? payslip.month) },
       { onError: (err) => toast.error(errorMessage(err)) },
     );
 
@@ -81,8 +85,9 @@ function OwnPayslips({ title, purpose }: { title: string; purpose: string }) {
             <Table aria-busy={isFetching}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-overline uppercase">Month</TableHead>
+                  <TableHead className="text-overline uppercase">Period</TableHead>
                   <TableHead className="text-overline text-right uppercase">Gross pay</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Net pay</TableHead>
                   <TableHead className="text-overline text-right uppercase">Payslip</TableHead>
                 </TableRow>
               </TableHeader>
@@ -90,17 +95,18 @@ function OwnPayslips({ title, purpose }: { title: string; purpose: string }) {
                 {data.items.map((payslip) => (
                   <TableRow key={payslip.id}>
                     <TableCell>
-                      <span className="block font-medium whitespace-nowrap">{formatMonth(payslip.month)}</span>
+                      <span className="block font-medium whitespace-nowrap">{payslipPeriod(payslip)}</span>
                       <span className="block font-mono text-xs text-muted-foreground">{payslipCode(payslip.code)}</span>
                     </TableCell>
-                    <TableCell className="tabular text-right font-medium whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
+                    <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
+                    <TableCell className="tabular text-right font-medium whitespace-nowrap">{formatPaise(payslip.netPaise)}</TableCell>
                     <TableCell className="text-right">
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => onDownload(payslip)}
                         disabled={download.isPending && download.variables?.id === payslip.id}
-                        aria-label={`Download payslip ${payslipCode(payslip.code)}, ${formatMonth(payslip.month)}`}
+                        aria-label={`Download payslip ${payslipCode(payslip.code)}, ${payslipPeriodPhrase(payslip)}`}
                       >
                         <Download /> PDF
                       </Button>
