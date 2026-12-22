@@ -2,7 +2,6 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   VENDOR_LIABILITY_REASON_LABEL,
   type PayoutJoiningStatus,
-  type VendorEarningsBucket,
 } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { vendorPayoutPortalScope } from '../common/data-scope.js';
@@ -20,9 +19,13 @@ import { payoutTotals } from './payout-totals.js';
 import {
   addPayout,
   emptyBuckets,
-  type PayoutForEarnings,
+  type PayoutStanding,
 } from './payout-earnings.js';
-import { EARNINGS_SELECT, earningsPayout } from './payout-earnings-read.js';
+import {
+  EARNINGS_SELECT,
+  earningsPayout,
+  readPayoutStandings,
+} from './payout-earnings-read.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { VendorAgreementFileService } from '../vendors/vendor-agreement-file.service.js';
 
@@ -98,28 +101,9 @@ export function joiningStatusOf(joining: {
   return joining.droppedOn ? 'DROPPED' : 'ACTIVE';
 }
 
-/**
- * Which earnings figure one payout counts in (T-2412): `addPayout` on this payout alone, the rule the figures add up, so
- * a row and the figures cannot disagree. Split across several, the most pressing wins: Overdue, Due, Held, Expected;
- * nothing left owed is Received. Cancelled counts nowhere, so null.
- */
-export function payoutBucket(
-  payout: PayoutForEarnings,
-  today: string,
-): VendorEarningsBucket | null {
-  if (payout.status === 'CANCELLED') return null;
-  const b = emptyBuckets();
-  addPayout(b, payout, today);
-  if (b.overduePaise > 0) return 'OVERDUE';
-  if (b.duePaise > 0) return 'DUE';
-  if (b.heldPaise > 0) return 'HELD';
-  if (b.expectedPaise > 0) return 'EXPECTED';
-  return 'RECEIVED';
-}
-
 function toResponse(
   row: PortalRow,
-  bucket: VendorEarningsBucket | null,
+  standing: PayoutStanding | undefined,
 ): PortalPayoutResponse {
   const {
     joining,
@@ -135,7 +119,8 @@ function toResponse(
   return {
     ...fields,
     onHold: heldAt !== null && fields.status === 'DUE',
-    bucket,
+    bucket: standing?.bucket ?? null,
+    payableOn: standing?.payableOn ?? null,
     agreementVersion: agreement?.version ?? null,
     hasAgreementPdf: Boolean(agreement?.pdfKey),
     candidateName: joining.submission.candidate.name,
@@ -220,7 +205,7 @@ export class VendorPortalPayoutsService {
 
   /**
    * Latest due day first; the totals cover all the vendor's payouts, whatever page is shown. Each row carries its
-   * `bucket` (T-2412), read with `EARNINGS_SELECT` for the page's ids only, in the same read transaction.
+   * `bucket` and `payableOn` (T-2412, T-2507; `readPayoutStandings`), in the same read transaction.
    */
   async list(
     vendor: Pick<VendorSession, 'id'>,
@@ -228,7 +213,7 @@ export class VendorPortalPayoutsService {
     now: Date = new Date(),
   ): Promise<PortalPayoutPage> {
     const where = vendorPayoutPortalScope(vendor.id);
-    const [rows, total, totals, earningRows] = await this.prisma.$transaction(
+    const [rows, total, totals, standings] = await this.prisma.$transaction(
       async (tx) => {
         const [page, count, sums] = await Promise.all([
           tx.vendorPayout.findMany({
@@ -240,23 +225,18 @@ export class VendorPortalPayoutsService {
           tx.vendorPayout.count({ where }),
           payoutTotals(tx, where),
         ]);
-        const forBuckets =
-          page.length === 0
-            ? []
-            : await tx.vendorPayout.findMany({
-                where: { AND: [where, { id: { in: page.map((r) => r.id) } }] },
-                select: EARNINGS_SELECT,
-              });
-        return [page, count, sums, forBuckets] as const;
+        const read = await readPayoutStandings(
+          tx,
+          where,
+          page.map((r) => r.id),
+          indiaDay(now),
+        );
+        return [page, count, sums, read] as const;
       },
       READ_TRANSACTION,
     );
-    const today = indiaDay(now);
-    const bucketOf = new Map(
-      earningRows.map((r) => [r.id, payoutBucket(earningsPayout(r), today)]),
-    );
     return {
-      items: rows.map((row) => toResponse(row, bucketOf.get(row.id) ?? null)),
+      items: rows.map((row) => toResponse(row, standings.get(row.id))),
       total,
       page: query.page,
       pageSize: query.pageSize,

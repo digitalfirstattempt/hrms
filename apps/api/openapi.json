@@ -93803,6 +93803,19 @@
             ],
             "nullable": true
           },
+          "droppedAs": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DONE",
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "JOINING",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
           "joiningDate": {
             "type": "string",
             "nullable": true,
@@ -93832,6 +93845,17 @@
             "type": "number",
             "nullable": true
           },
+          "payoutBucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
+          },
           "dueOn": {
             "type": "string",
             "nullable": true,
@@ -93859,6 +93883,7 @@
           "stageLabel",
           "status",
           "postInterviewStatus",
+          "droppedAs",
           "joiningDate",
           "employeeCode",
           "lastWorkingDay",
@@ -93866,6 +93891,7 @@
           "vendorRemark",
           "managerRemark",
           "payoutPaise",
+          "payoutBucket",
           "dueOn",
           "dueInDays",
           "paymentDays"
@@ -95884,6 +95910,22 @@
               "CANCELLED"
             ]
           },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
+          },
+          "payableOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -96038,6 +96080,8 @@
           "receiptDueOn",
           "dueOn",
           "status",
+          "bucket",
+          "payableOn",
           "paidOn",
           "method",
           "reference",
@@ -96967,6 +97011,11 @@
             ],
             "nullable": true
           },
+          "payableOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -97028,6 +97077,7 @@
           "status",
           "onHold",
           "bucket",
+          "payableOn",
           "paidOn",
           "method",
           "reference",

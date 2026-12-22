@@ -775,6 +775,7 @@ describe('VendorPortalService', () => {
       where: { archivedAt: null },
       select: {
         stage: true,
+        status: true,
         rejectionReason: {
           select: { vendorFeedback: true, vendorStatus: true },
         },
@@ -2166,6 +2167,27 @@ describe('VendorPortalService', () => {
       expect(Object.keys(items[0].rejection ?? {})).toEqual(['vendorFeedback']);
     });
 
+    it.each([
+      ['REJECTED', 'Rejected'],
+      ['NOT_INTERESTED', 'Not interested'],
+      ['NO_SHOW', 'Dropped'],
+    ] as const)(
+      'with no reason names a %s drop %s, as Lineups does (T-2507)',
+      async (status, statusLabel) => {
+        candidate.findMany.mockResolvedValue([
+          {
+            ...row,
+            submissions: [
+              { ...row.submissions[0], stage: 'DROPPED' as const, status },
+            ],
+          },
+        ]);
+        candidate.count.mockResolvedValue(1);
+        const { items } = await service.list(vendor, query());
+        expect(items[0].statusLabel).toBe(statusLabel);
+      },
+    );
+
     it('shows plain Dropped for a drop with no reason', async () => {
       candidate.findMany.mockResolvedValue([
         {
@@ -2396,11 +2418,13 @@ describe('VendorPortalService', () => {
       stage: string,
       changes: { toStage: string; day: number }[],
       vendorStatus: string | null = null,
+      status: string | null = null,
     ) {
       candidate.findFirst.mockResolvedValue({
         submissions: [
           {
             stage,
+            status,
             rejectionReason: vendorStatus ? { vendorStatus } : null,
             stageChanges: [...changes]
               .sort((a, b) => b.day - a.day)
@@ -2428,6 +2452,7 @@ describe('VendorPortalService', () => {
             take: 1,
             select: {
               stage: true,
+              status: true,
               rejectionReason: { select: { vendorStatus: true } },
               stageChanges: {
                 orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -2498,6 +2523,25 @@ describe('VendorPortalService', () => {
       );
       const res = await service.statusHistory(vendor, 'cand-1', query());
       expect(res.items.map((i) => i.status)).toEqual(['REJECTED', 'SCHEDULED']);
+    });
+
+    it('names a rejection with no reason by the status within Dropped, on the last drop only (T-2507)', async () => {
+      log(
+        'DROPPED',
+        [
+          { toStage: 'DROPPED', day: 1 },
+          { toStage: 'INTERVIEW_SCHEDULED', day: 2 },
+          { toStage: 'DROPPED', day: 3 },
+        ],
+        null,
+        'REJECTED',
+      );
+      const res = await service.statusHistory(vendor, 'cand-1', query());
+      expect(res.items.map((i) => i.status)).toEqual([
+        'REJECTED',
+        'SCHEDULED',
+        'DROPPED',
+      ]);
     });
 
     it('shows plain Dropped for a drop with no reason, and for an earlier drop of a candidate not dropped now', async () => {
@@ -2810,6 +2854,7 @@ describe('VendorPortalService', () => {
       stage: 'JOINED',
       status: null as string | null,
       postInterviewStatus: 'SELECTED',
+      rejectionReason: null as { vendorStatus: string } | null,
       vendorRemark: 'Joined on time',
       managerRemark: 'Billed',
       candidate: {
@@ -2841,6 +2886,25 @@ describe('VendorPortalService', () => {
       ...extra,
     });
 
+    /** One payout as both of the page's reads see it: the amounts, then what `payoutStanding` reads. */
+    const livePayout = (over: Record<string, unknown> = {}) => ({
+      id: 'pay-1',
+      joiningId: 'join-1',
+      status: 'DUE',
+      heldAt: null,
+      kind: 'FLAT',
+      basisPoints: null,
+      amountPaise: 900_000,
+      adjustmentPaise: 100_000,
+      paidPaise: 0,
+      dueOn: new Date('2026-12-31T00:00:00Z'),
+      seatEligibleOn: null,
+      needsClientPaid: false,
+      liabilities: [],
+      joining: { invoiceLines: [], submission: { invoiceLines: [] } },
+      ...over,
+    });
+
     beforeEach(() => {
       lineupSubmission.findMany.mockReset();
       lineupSubmission.findMany.mockResolvedValue([lineup()]);
@@ -2850,15 +2914,7 @@ describe('VendorPortalService', () => {
       lineupSubmission.update.mockReset();
       commercialAgreement.findMany.mockReset();
       commercialAgreement.findMany.mockResolvedValue([]);
-      vendorPayout.findMany.mockResolvedValue([
-        {
-          joiningId: 'join-1',
-          amountPaise: 900_000,
-          adjustmentPaise: 100_000,
-          status: 'DUE',
-          dueOn: new Date('2026-12-31T00:00:00Z'),
-        },
-      ]);
+      vendorPayout.findMany.mockResolvedValue([livePayout()]);
       replacementCase.findMany.mockReset();
       replacementCase.findMany.mockResolvedValue([]);
       // 20:00 UTC on 12 Dec is 13 Dec in India.
@@ -3133,6 +3189,7 @@ describe('VendorPortalService', () => {
         stageLabel: 'Joined',
         status: null,
         postInterviewStatus: 'SELECTED',
+        droppedAs: null,
         joiningDate: '2026-12-01',
         employeeCode: 'EMP-42',
         lastWorkingDay: null,
@@ -3140,7 +3197,8 @@ describe('VendorPortalService', () => {
         vendorRemark: 'Joined on time',
         managerRemark: 'Billed',
         payoutPaise: 1_000_000,
-        // Its own payout's stored due day, 15 days after 16 Dec (T-2496).
+        payoutBucket: 'DUE',
+        // The day its payout falls due, 15 days after 16 Dec (T-2496).
         dueOn: '2026-12-31',
         dueInDays: 15,
         paymentDays: 60,
@@ -3154,12 +3212,35 @@ describe('VendorPortalService', () => {
       ])
         expect(key in page.items[0]).toBe(false);
       expect(vendorPayout.findMany.mock.calls[0][0].select).toEqual({
+        id: true,
         joiningId: true,
         amountPaise: true,
         adjustmentPaise: true,
-        status: true,
-        dueOn: true,
       });
+    });
+
+    it('says how a dropped row ended, as My submissions does (T-2507)', async () => {
+      const dropped = { stage: 'DROPPED', joining: null };
+      lineupSubmission.findMany.mockResolvedValue([
+        lineup({ ...dropped, status: 'REJECTED' }),
+        // Selected, then dropped: its Selected outcome must not hide the drop.
+        lineup({ ...dropped, status: null }),
+        lineup({
+          ...dropped,
+          status: 'REJECTED',
+          rejectionReason: { vendorStatus: 'NOT_INTERESTED' },
+        }),
+      ]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items.map((i) => i.droppedAs)).toEqual([
+        'REJECTED',
+        'DROPPED',
+        'NOT_INTERESTED',
+      ]);
     });
 
     describe('EMP ID, LWD, due day and Replacement (T-2496, D-22496)', () => {
@@ -3228,13 +3309,7 @@ describe('VendorPortalService', () => {
           dueInDays: null,
         });
         vendorPayout.findMany.mockResolvedValue([
-          {
-            joiningId: 'join-1',
-            amountPaise: 900_000,
-            adjustmentPaise: 0,
-            status: 'DUE',
-            dueOn: new Date('2026-12-14T00:00:00Z'),
-          },
+          livePayout({ dueOn: new Date('2026-12-14T00:00:00Z') }),
         ]);
         page = await service.lineups(vendor, { page: 1, pageSize: 20 }, NOW);
         expect(page.items[0]).toMatchObject({
@@ -3243,15 +3318,37 @@ describe('VendorPortalService', () => {
         });
       });
 
+      it.each([
+        ['waits for the client', { needsClientPaid: true }, 'EXPECTED'],
+        ['is on hold', { heldAt: new Date('2026-12-10T06:00:00Z') }, 'HELD'],
+      ])(
+        'gives a payout that %s its Payouts status and no due day (T-2507)',
+        async (_name, over, bucket) => {
+          vendorPayout.findMany.mockResolvedValue([
+            livePayout({ dueOn: new Date('2026-12-01T00:00:00Z'), ...over }),
+          ]);
+          const page = await service.lineups(
+            vendor,
+            { page: 1, pageSize: 20 },
+            NOW,
+          );
+          expect(page.items[0]).toMatchObject({
+            payoutPaise: 1_000_000,
+            payoutBucket: bucket,
+            dueOn: null,
+            dueInDays: null,
+          });
+        },
+      );
+
       it('gives a paid payout no due day, so it never reads as overdue, but keeps the amount', async () => {
         vendorPayout.findMany.mockResolvedValue([
-          {
-            joiningId: 'join-1',
-            amountPaise: 900_000,
+          livePayout({
             adjustmentPaise: 50_000,
+            paidPaise: 950_000,
             status: 'PAID',
             dueOn: new Date('2026-12-01T00:00:00Z'),
-          },
+          }),
         ]);
         const page = await service.lineups(
           vendor,

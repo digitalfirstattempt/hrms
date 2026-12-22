@@ -3,7 +3,6 @@ import {
   CLIENT_CUSTOM_FIELD_TYPES,
   CLIENT_FIELDS_INVALID,
   CLIENT_FIELDS_MISSING,
-  CONFIDENTIAL_CLIENT_LABEL,
   clientFieldAnswer,
   clientFieldAnswerProblems,
   clientFieldInvalidSentence,
@@ -12,6 +11,7 @@ import {
   type ClientCustomFieldRule,
   type ClientCustomFieldType,
 } from '@fa/shared';
+import { maskClientName } from '../common/client-name.js';
 
 /** One stored answer: the field's label and type copied when it was given, so it still reads after the field changes. */
 export interface ClientFieldAnswerSnapshot {
@@ -19,30 +19,6 @@ export interface ClientFieldAnswerSnapshot {
   label: string;
   type: ClientCustomFieldType;
   value: string;
-}
-
-/** Legal endings a question usually leaves out: "worked at Deepa Textiles" names "Deepa Textiles Pvt Ltd". */
-const LEGAL_ENDINGS = ['pvt', 'private', 'ltd', 'limited', 'llp', 'inc'];
-
-/**
- * Every place a text names this client, as whole words in any case, with any spacing or punctuation between the words
- * and with or without the legal ending. Whole words only, so a client called "Star" does not turn "Start date" into
- * nonsense that gives the name away. Null when the name has no letter or digit.
- */
-function clientNamePattern(name: string): RegExp | null {
-  const words: string[] = name.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-  while (
-    words.length > 1 &&
-    LEGAL_ENDINGS.includes(words[words.length - 1].toLowerCase())
-  ) {
-    words.pop();
-  }
-  if (words.length === 0) return null;
-  const gap = '[^\\p{L}\\p{M}\\p{N}]';
-  return new RegExp(
-    `(?<![\\p{L}\\p{M}\\p{N}])${words.join(`${gap}*`)}(?:${gap}+(?:${LEGAL_ENDINGS.join('|')}))*(?![\\p{L}\\p{M}\\p{N}])`,
-    'giu',
-  );
 }
 
 /**
@@ -56,9 +32,7 @@ export function maskedClientFields<
   fields: readonly T[],
   clientName: string,
 ): (Omit<T, 'options'> & { options: string[] })[] {
-  const pattern = clientNamePattern(clientName);
-  const mask = (text: string) =>
-    pattern ? text.replace(pattern, CONFIDENTIAL_CLIENT_LABEL) : text;
+  const mask = (text: string) => maskClientName(text, clientName);
   return fields.map((field) => {
     const options: string[] = [];
     for (const option of field.options) {

@@ -12,6 +12,7 @@ type Person = { email: string; archivedAt: Date | null };
 type Change = { fromStage: string | null; toStage: string };
 
 type Opts = {
+  hideClient?: boolean;
   setUp?: boolean;
   reportsTo?: Person | null;
   clientManager?: Person;
@@ -53,6 +54,7 @@ function setup(opts: Opts = {}) {
           candidate: { name: 'Deepa', vendor: opts.vendor ?? null },
           requirement: {
             title: 'Dev',
+            showClientName: !opts.hideClient,
             client: { name: 'Acme', manager: opts.clientManager ?? clientMgr },
           },
         });
@@ -101,6 +103,16 @@ describe('SelectedConfirmationService recipients (T-2364)', () => {
     await svc.send('s1');
     expect(sent[0]?.to).toBe('rec@x.test, mapped@x.test, vendor@x.test');
     expect(sent[0]?.cc).toEqual(['boss@x.test']);
+  });
+
+  it('never names a hidden client in a mail the vendor gets (T-2507)', async () => {
+    const { svc, sent } = setup({
+      hideClient: true,
+      vendor: { contactEmail: 'vendor@x.test', recruiter: null },
+    });
+    await svc.send('s1');
+    expect(sent[0]?.subject).toBe('Selected: Deepa at Confidential Client');
+    expect(sent[0]?.text).not.toContain('Acme');
   });
 
   it('skips an archived mapped recruiter and a vendor with no contact email', async () => {

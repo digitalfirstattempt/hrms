@@ -2,10 +2,14 @@ import {
   POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_STATUSES,
+  VENDOR_CANDIDATE_STATUSES,
+  VENDOR_EARNINGS_BUCKETS,
   type Page,
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
+  type VendorCandidateStatus,
+  type VendorEarningsBucket,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { VendorSubmissionJob } from './vendor-submission.response.js';
@@ -64,6 +68,10 @@ export class VendorLineupRow {
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;
 
+  /** How a Dropped row ended, the same word as My submissions (T-2507, `vendorCandidateStatus`); null at any other stage. */
+  @ApiProperty({ enum: VENDOR_CANDIDATE_STATUSES, nullable: true })
+  droppedAs: VendorCandidateStatus | null;
+
   /** The day joined (`YYYY-MM-DD`), at Joined and after a drop that followed it; null before Joined (D-22502). */
   @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
   joiningDate: string | null;
@@ -92,7 +100,11 @@ export class VendorLineupRow {
   @ApiProperty({ type: Number, nullable: true })
   payoutPaise: number | null;
 
-  /** The live payout's stored due day (`YYYY-MM-DD`, T-2496) while it is DUE; null once paid, before one is raised or for a seat. */
+  /** Where that payout stands, as on the Payouts page (T-2507, `payoutStanding`); null with no payout or for a seat. */
+  @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
+  payoutBucket: VendorEarningsBucket | null;
+
+  /** The day the payout falls due (`YYYY-MM-DD`, T-2507: `payableOn` of the Payouts page) while DUE or OVERDUE; null while expected, held or paid, before one is raised or for a seat. */
   @ApiProperty({ type: String, nullable: true, example: '2027-01-30' })
   dueOn: string | null;
 

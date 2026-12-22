@@ -15,6 +15,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   stageLabel: "Selected",
   status: null,
   postInterviewStatus: null,
+  droppedAs: null,
   joiningDate: null,
   employeeCode: null,
   lastWorkingDay: null,
@@ -22,6 +23,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
+  payoutBucket: null,
   dueOn: null,
   dueInDays: null,
   paymentDays: null,
@@ -63,6 +65,13 @@ describe("vendorLineupCells (T-2471)", () => {
     expect(vendorLineupCells(row({ dueOn: "2026-12-26", dueInDays: 10 }), false).due).toBeNull();
   });
 
+  it("says why a payout has no due day yet, as on the Payouts page (T-2507)", () => {
+    expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "EXPECTED" }), true).due).toBe("Once the client pays");
+    expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "HELD" }), true).due).toBe("On hold");
+    expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "RECEIVED" }), true).due).toBeNull();
+    expect(vendorLineupCells(row({ payoutBucket: "EXPECTED" }), false).due).toBeNull();
+  });
+
   it("labels a replaced joining Replacement for the main login and a seat (D-22496)", () => {
     expect(vendorLineupCells(row({ replacement: true }), true).replacement).toBe("Replacement");
     expect(vendorLineupCells(row({ replacement: true }), false).replacement).toBe("Replacement");
@@ -82,7 +91,7 @@ describe("vendorLineupCells (T-2471)", () => {
       true,
     );
     expect(cells).toMatchObject({
-      job: "Confidential client · REQ-0012 Telecaller",
+      job: "Confidential Client · REQ-0012 Telecaller",
       outcome: "HR select",
       joiningDate: "15 Dec 2026",
       payout: "₹10,000",
@@ -104,10 +113,12 @@ describe("vendorLineupCells (T-2471)", () => {
     expect(vendorLineupCells(row({ lineupDate: "2026-12-13" }), false).date).toBe("13 Dec 2026");
   });
 
-  it("names a Dropped / Not interested row Not interested, over its Rejected outcome (T-2484)", () => {
-    const cells = vendorLineupCells(row({ stage: "DROPPED", stageLabel: "Dropped", status: "NOT_INTERESTED", postInterviewStatus: "REJECTED" }), true);
-    expect(cells.outcome).toBe("Not interested");
-    expect(vendorLineupCells(row({ stage: "DROPPED", stageLabel: "Dropped", status: "NO_SHOW" }), true).outcome).toBe("Dropped");
+  it("names a dropped row by the API's one word for how it ended, over any earlier outcome (T-2484, T-2507)", () => {
+    const outcome = (droppedAs: VendorLineupRow["droppedAs"], postInterviewStatus: VendorLineupRow["postInterviewStatus"]) =>
+      vendorLineupCells(row({ stage: "DROPPED", stageLabel: "Dropped", droppedAs, postInterviewStatus }), true).outcome;
+    expect(outcome("NOT_INTERESTED", "REJECTED")).toBe("Not interested");
+    expect(outcome("REJECTED", null)).toBe("Rejected");
+    expect(outcome("DROPPED", "SELECTED")).toBe("Dropped");
   });
 
   it("shows the vendor's own remark (T-2480)", () => {

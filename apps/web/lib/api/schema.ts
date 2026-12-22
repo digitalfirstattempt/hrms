@@ -24914,6 +24914,8 @@ export interface components {
             status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** @enum {string|null} */
+            droppedAs: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED" | null;
             /** @example 2026-12-03 */
             joiningDate: string | null;
             employeeCode: string | null;
@@ -24923,6 +24925,8 @@ export interface components {
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
+            /** @enum {string|null} */
+            payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2027-01-30 */
             dueOn: string | null;
             dueInDays: number | null;
@@ -25420,6 +25424,10 @@ export interface components {
             dueOn: string;
             /** @enum {string} */
             status: "DUE" | "PAID" | "CANCELLED";
+            /** @enum {string|null} */
+            bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            /** @example 2026-12-03 */
+            payableOn: string | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25700,6 +25708,8 @@ export interface components {
             onHold: boolean;
             /** @enum {string|null} */
             bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            /** @example 2026-12-03 */
+            payableOn: string | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;

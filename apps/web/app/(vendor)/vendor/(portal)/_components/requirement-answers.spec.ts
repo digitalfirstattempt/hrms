@@ -3,7 +3,7 @@ import type { AssignedRequirement } from "./queries";
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 
-import { clientProblem, requirementPayload, toChoice } from "./requirement-answers";
+import { clientProblem, customFieldProblems, requirementPayload, toChoice } from "./requirement-answers";
 
 const job = (over: Partial<AssignedRequirement> = {}): AssignedRequirement => ({
   id: "r1",
@@ -53,6 +53,20 @@ describe("requirementPayload (T-2406, D-22406)", () => {
   it("refuses a number field that is not a number, naming it, and sends nothing", () => {
     const choice = toChoice(job({ requiredCustomFields: [bikes] }));
     expect(requirementPayload(choice, {}, { "f-bikes": "two" }, {})).toEqual({ errors: { "f-bikes": "Enter a number for Bikes." } });
+  });
+});
+
+describe("customFieldProblems (T-2507)", () => {
+  const fields = [qualification, bikes];
+
+  it("names each required field that is blank or does not fit its type", () => {
+    expect(customFieldProblems(fields, { "f-qual": "  ", "f-bikes": "two" })).toEqual({ "f-qual": "Fill in Qualification.", "f-bikes": "Enter a number for Bikes." });
+    expect(customFieldProblems([{ ...qualification, type: "MULTISELECT" }], { "f-qual": [] })).toEqual({ "f-qual": "Fill in Qualification." });
+  });
+
+  it("is empty when all are filled, zero and No included, and with no fields", () => {
+    expect(customFieldProblems([...fields, { ...bikes, id: "f-own", type: "BOOLEAN" }], { "f-qual": "BA", "f-bikes": "0", "f-own": "no" })).toEqual({});
+    expect(customFieldProblems([], {})).toEqual({});
   });
 });
 

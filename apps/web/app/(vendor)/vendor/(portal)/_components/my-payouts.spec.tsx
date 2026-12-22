@@ -27,6 +27,7 @@ const payout = (over: Partial<PortalPayout>): PortalPayout => ({
   status: "DUE",
   onHold: false,
   bucket: "DUE",
+  payableOn: "2026-12-03",
   paidOn: null,
   method: null,
   reference: null,
@@ -44,14 +45,14 @@ afterEach(cleanup);
 
 describe("PayoutRow", () => {
   it("shows Overdue and Due since from the API's bucket (T-2412)", () => {
-    render(<PayoutRow payout={payout({ bucket: "OVERDUE", dueOn: "2026-12-03" })} />);
+    render(<PayoutRow payout={payout({ bucket: "OVERDUE", payableOn: "2026-12-10" })} />);
     expect(screen.getByText("Overdue")).toBeTruthy();
-    expect(screen.getByText("Due since 3 Dec 2026")).toBeTruthy();
+    expect(screen.getByText("Due since 10 Dec 2026")).toBeTruthy();
     expect(screen.queryByText("Due")).toBeNull();
   });
 
   it("shows Due for a due bucket and Expected, once the client pays, for an expected one (T-2412)", () => {
-    render(<PayoutRow payout={payout({ bucket: "DUE", dueOn: "2026-12-20" })} />);
+    render(<PayoutRow payout={payout({ bucket: "DUE", payableOn: "2026-12-20" })} />);
     expect(screen.getByText("Due")).toBeTruthy();
     expect(screen.getByText("Due 20 Dec 2026")).toBeTruthy();
     cleanup();
@@ -60,11 +61,11 @@ describe("PayoutRow", () => {
     expect(screen.getByText("Due 3 Dec 2026, once the client pays")).toBeTruthy();
   });
 
-  it("a held payout shows On hold and its status, never Overdue (T-2412)", () => {
+  it("a held payout shows On hold only, never Due or Overdue (T-2412, T-2507)", () => {
     render(<PayoutRow payout={payout({ bucket: "HELD", onHold: true, dueOn: "2026-12-03" })} />);
     expect(screen.getByText("On hold")).toBeTruthy();
-    expect(screen.getByText("Due")).toBeTruthy();
-    expect(screen.getByText("Due 3 Dec 2026")).toBeTruthy();
+    expect(screen.queryByText("Due")).toBeNull();
+    expect(screen.getByText("On hold, not due yet")).toBeTruthy();
   });
 
   it("a paid payout shows Paid and its day, and a cancelled one its status (T-2412)", () => {
@@ -74,11 +75,11 @@ describe("PayoutRow", () => {
     cleanup();
     render(<PayoutRow payout={payout({ status: "CANCELLED", bucket: null, dueOn: "2026-12-03" })} />);
     expect(screen.getByText("Cancelled")).toBeTruthy();
-    expect(screen.getByText("Due 3 Dec 2026")).toBeTruthy();
+    expect(screen.getByText("No payment due")).toBeTruthy();
   });
 
-  it("shows an On hold badge beside the status while the payout is held (T-1720, FLOW-048)", () => {
-    render(<PayoutRow payout={payout({ onHold: true })} />);
+  it("shows an On hold badge while the payout is held (T-1720, FLOW-048)", () => {
+    render(<PayoutRow payout={payout({ onHold: true, bucket: "HELD", payableOn: null })} />);
     expect(screen.getByText("On hold")).toBeTruthy();
   });
 

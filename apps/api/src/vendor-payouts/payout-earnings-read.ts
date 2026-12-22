@@ -1,6 +1,10 @@
 import { fromDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { PayoutForEarnings } from './payout-earnings.js';
+import {
+  payoutStanding,
+  type PayoutForEarnings,
+  type PayoutStanding,
+} from './payout-earnings.js';
 
 /** The placement's live client invoice with its receipts, for the release (T-1711). */
 export const EARNINGS_LINE = {
@@ -56,7 +60,7 @@ export type EarningsRow = Prisma.VendorPayoutGetPayload<{
   select: typeof EARNINGS_SELECT;
 }>;
 
-/** One `EARNINGS_SELECT` row as `addPayout` and `payoutEligible` read it: days as `YYYY-MM-DD`, the joining's invoice else the submission's. */
+/** One `EARNINGS_SELECT` row as `addPayout` and `payoutStanding` read it: days as `YYYY-MM-DD`, the joining's invoice else the submission's. */
 export function earningsPayout(row: EarningsRow): PayoutForEarnings {
   const line =
     row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
@@ -76,4 +80,25 @@ export function earningsPayout(row: EarningsRow): PayoutForEarnings {
         }
       : null,
   };
+}
+
+/**
+ * The standing (`payoutStanding`) of each payout in `ids` that `where` allows (T-2412, T-2507), by payout id. `ids` is one
+ * page, so the read is bounded. The client invoice is read whoever asks: release is a fact of the payout, and only the
+ * bucket and day leave the API.
+ */
+export async function readPayoutStandings(
+  db: Pick<Prisma.TransactionClient, 'vendorPayout'>,
+  where: Prisma.VendorPayoutWhereInput,
+  ids: readonly string[],
+  today: string,
+): Promise<Map<string, PayoutStanding>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.vendorPayout.findMany({
+    where: { AND: [where, { id: { in: [...ids] } }] },
+    select: EARNINGS_SELECT,
+  });
+  return new Map(
+    rows.map((row) => [row.id, payoutStanding(earningsPayout(row), today)]),
+  );
 }

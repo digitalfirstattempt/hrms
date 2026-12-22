@@ -138,7 +138,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
       label: "Payout terms",
       value:
         describePayoutTerms({ kind: vendor.payoutKind, basisPoints: vendor.payoutBasisPoints, flatPaise: vendor.payoutFlatPaise, days: vendor.payoutDays }) ??
-        "No payout terms yet. Edit the vendor to set them; until then no payout is raised.",
+        "No payout terms yet. Edit the vendor to set them; until then a payout is raised only on a job with its own vendor payout.",
       wide: true,
     },
     { label: "Replacement period", value: formatReplacementDays(vendor.replacementDays) },

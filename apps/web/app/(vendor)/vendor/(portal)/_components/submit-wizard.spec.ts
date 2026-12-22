@@ -41,8 +41,8 @@ const good: SubmitInput = {
   currentCompany: " Deepa Stores ",
   consent: true,
 };
-const ready: SubmitContext = { resume: file(), questionProblem: null, clientProblem: null };
-const none: SubmitContext = { resume: null, questionProblem: null, clientProblem: null };
+const ready: SubmitContext = { resume: file(), questionProblem: null, clientProblem: null, customProblem: null };
+const none: SubmitContext = { resume: null, questionProblem: null, clientProblem: null, customProblem: null };
 
 /**
  * The body the one-page form (T-701, removed in T-2375) built from its `FormData`, copied from it line for line: the
@@ -81,16 +81,22 @@ describe("validateStep: Select job", () => {
   });
 
   it("holds back a mandatory question left blank, with its sentence", () => {
-    expect(validateStep(0, BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null })).toEqual({ questions: "Answer “Has a bike?”." });
+    expect(validateStep(0, BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null, customProblem: null })).toEqual({ questions: "Answer “Has a bike?”." });
   });
 
   it("holds back the client's own question left blank or wrong, beside the job's (T-2457a)", () => {
-    const context = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: 'Answer "Shift".' };
+    const context = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: 'Answer "Shift".', customProblem: null };
     expect(validateStep(0, BLANK_SUBMIT_INPUT, context)).toEqual({ questions: "Answer “Has a bike?”.", clientFields: 'Answer "Shift".' });
     expect(continueFrom(1, good, { ...none, clientProblem: 'Answer "Shift".' })).toEqual({ step: 0, errors: { clientFields: 'Answer "Shift".' } });
     expect(reviewMissing(good, { ...ready, clientProblem: 'Answer "Shift".' })).toEqual(['Select job: Answer "Shift".']);
     // Only on Select job.
     expect(validateStep(1, good, context)).toEqual({});
+  });
+
+  it("asks for the agency's required fields on Select job and names them on the review (T-2507)", () => {
+    const customProblem = "Fill in Grade.";
+    expect(continueFrom(1, good, { ...none, customProblem })).toEqual({ step: 0, errors: { customFields: customProblem } });
+    expect(reviewMissing(good, { ...ready, customProblem })).toEqual([`Select job: ${customProblem}`]);
   });
 
   it("checks nothing of the candidate or the resume", () => {
@@ -182,11 +188,11 @@ describe("validateStep: Upload resume", () => {
     [file("cv.pdf", 0), "The resume file is empty."],
     [file("cv.docx", RESUME_MAX_BYTES + 1), "The resume must be 2 MB or smaller."],
   ])("refuses a file the API would refuse", (resume, message) => {
-    expect(validateStep(2, good, { resume, questionProblem: null, clientProblem: null })).toEqual({ resume: message });
+    expect(validateStep(2, good, { resume, questionProblem: null, clientProblem: null, customProblem: null })).toEqual({ resume: message });
   });
 
   it("takes a file of exactly 2 MB", () => {
-    expect(validateStep(2, good, { resume: file("cv.DOC", RESUME_MAX_BYTES), questionProblem: null, clientProblem: null })).toEqual({});
+    expect(validateStep(2, good, { resume: file("cv.DOC", RESUME_MAX_BYTES), questionProblem: null, clientProblem: null, customProblem: null })).toEqual({});
   });
 });
 
@@ -203,7 +209,7 @@ describe("firstFailingStep and reviewMissing", () => {
   });
 
   it("finds the first step with a problem, in step order", () => {
-    expect(firstFailingStep(BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Q”.", clientProblem: null })).toEqual({ step: 0, errors: { questions: "Answer “Q”." } });
+    expect(firstFailingStep(BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Q”.", clientProblem: null, customProblem: null })).toEqual({ step: 0, errors: { questions: "Answer “Q”." } });
     expect(firstFailingStep(BLANK_SUBMIT_INPUT, none)?.step).toBe(1);
     expect(firstFailingStep(good, none)).toEqual({ step: 2, errors: { resume: "Choose the resume." } });
   });
@@ -249,7 +255,7 @@ describe("the put-forward gate and the wizard ask for the same fields (T-2396)",
 });
 
 describe("continueFrom and stepDone (T-2396): a job chosen by a link skips no check", () => {
-  const unanswered: SubmitContext = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null };
+  const unanswered: SubmitContext = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null, customProblem: null };
 
   it("goes on to the next step when this step and the ones before it pass", () => {
     expect(continueFrom(0, BLANK_SUBMIT_INPUT, none)).toEqual({ step: 1, errors: {} });

@@ -77,7 +77,10 @@ describe('VendorStatementService', () => {
     liabilities: [],
     joining: {
       joiningDate: toDbDate('2026-04-10'),
-      submission: { candidate },
+      submission: {
+        candidate,
+        requirement: { showClientName: true, client: { name: 'Acme' } },
+      },
     },
     events: [],
     ...extra,
@@ -375,7 +378,11 @@ describe('VendorStatementService', () => {
           id: `s${from + i}`,
           createdAt: new Date('2026-04-02T05:00:00Z'),
           candidate,
-          requirement: { title: 'Telecaller', client: { name: 'Acme' } },
+          requirement: {
+            title: 'Telecaller',
+            showClientName: true,
+            client: { name: 'Acme' },
+          },
         }));
       tx.submission.findMany
         .mockResolvedValueOnce(rows(500))
@@ -401,7 +408,11 @@ describe('VendorStatementService', () => {
           id: `s${i}`,
           createdAt: new Date('2026-04-02T05:00:00Z'),
           candidate,
-          requirement: { title: 'T', client: { name: 'A' } },
+          requirement: {
+            title: 'T',
+            showClientName: true,
+            client: { name: 'A' },
+          },
         })),
       );
       await service.statement(as('BOSS'), VENDOR, query());
@@ -590,6 +601,48 @@ describe('VendorStatementService', () => {
       });
     });
 
+    it('never names a client the job hides from vendors (T-2507)', async () => {
+      const hidden = {
+        title: 'Telecaller',
+        showClientName: false,
+        client: { name: 'Acme Pvt Ltd' },
+      };
+      tx.submission.findMany.mockResolvedValue([
+        {
+          id: 's1',
+          createdAt: new Date('2026-04-05T04:00:00Z'),
+          candidate,
+          requirement: hidden,
+        },
+      ]);
+      tx.vendorPayout.findMany.mockResolvedValue([
+        payout({
+          status: 'CANCELLED',
+          cancelledReason: 'Acme refused the invoice',
+          adjustments: [
+            {
+              id: 'a1',
+              amountPaise: 100,
+              reason: 'Bonus from ACME',
+              createdAt: new Date('2026-04-14T04:00:00Z'),
+            },
+          ],
+          joining: {
+            joiningDate: new Date('2026-04-10T00:00:00Z'),
+            submission: { candidate, requirement: hidden },
+          },
+        }),
+      ]);
+      await service.statement(as('ACCOUNTS'), VENDOR, query());
+      const detail = (kind: string) =>
+        gathered().find((l) => l.kind === kind)?.detail;
+      expect(detail('SUBMISSION')).toBe('Telecaller, Confidential Client');
+      expect(detail('CANCELLATION')).toBe(
+        'Confidential Client refused the invoice',
+      );
+      expect(detail('ADJUSTMENT')).toBe('Bonus from Confidential Client');
+    });
+
     it('dates a cancellation by updatedAt when no cancel event exists', async () => {
       tx.vendorPayout.findMany.mockResolvedValue([
         payout({ status: 'CANCELLED', events: [] }),
@@ -670,7 +723,11 @@ describe('VendorStatementService', () => {
           // 19:30 UTC on the 30th is 1 May in India.
           createdAt: new Date('2026-04-30T19:30:00Z'),
           candidate,
-          requirement: { title: 'Telecaller', client: { name: 'Acme' } },
+          requirement: {
+            title: 'Telecaller',
+            showClientName: true,
+            client: { name: 'Acme' },
+          },
         },
       ]);
       tx.joining.findMany.mockResolvedValue([

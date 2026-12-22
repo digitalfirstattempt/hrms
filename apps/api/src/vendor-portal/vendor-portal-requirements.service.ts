@@ -17,6 +17,7 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
+import { clientNameOf } from '../common/client-name.js';
 import { maskedClientFields } from '../submissions/client-field-answers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
@@ -59,17 +60,6 @@ const JD_SELECT = {
 } satisfies Prisma.RequirementSelect;
 
 type JdRow = Prisma.RequirementGetPayload<{ select: typeof JD_SELECT }>;
-
-/**
- * The client's name as a vendor may see it (T-2054, D-2151): the name only when the requirement shows it, else null,
- * which the portal prints as "Confidential Client". The one rule for the job list and a submission's job (T-2396).
- */
-export function clientNameOf(requirement: {
-  showClientName: boolean;
-  client: { name: string };
-}): string | null {
-  return requirement.showClientName ? requirement.client.name : null;
-}
 
 /** The job as a vendor may see it: the client's name only when the requirement shows it, else null. */
 export function portalJob({ showClientName, client, ...job }: JdRow) {

@@ -186,7 +186,8 @@ export class VendorRecruitersService {
           COUNT(DISTINCT s."id") FILTER (WHERE s."stage"::text = 'JOINED')::int AS "joinings"
         FROM "candidates" c
         LEFT JOIN "submissions" s ON s."candidateId" = c."id" AND s."archivedAt" IS NULL
-        LEFT JOIN "interviews" i ON i."submissionId" = s."id"
+          AND EXISTS (SELECT 1 FROM "requirements" r WHERE r."id" = s."requirementId" AND r."archivedAt" IS NULL)
+        LEFT JOIN "interviews" i ON i."submissionId" = s."id" AND i."status" <> 'CANCELLED'
         WHERE c."vendorRecruiterId" = ${caller.id}
           AND c."agencyId" = ${caller.agencyId}
           AND c."archivedAt" IS NULL

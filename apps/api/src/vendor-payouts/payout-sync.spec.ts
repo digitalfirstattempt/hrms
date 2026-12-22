@@ -134,7 +134,12 @@ describe('syncVendorPayout', () => {
         joiningId: 'j-1',
         candidateName: 'Deepa',
         joiningDay: '2026-11-03',
-        payout: { id: 'p-1', amountPaise: 4_998_000, dueDay: '2026-12-03' },
+        payout: {
+          id: 'p-1',
+          amountPaise: 4_998_000,
+          dueDay: '2026-12-03',
+          waitsForClient: true,
+        },
         priced: false,
       }),
     );

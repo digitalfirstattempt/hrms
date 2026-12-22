@@ -7,7 +7,9 @@ import {
   VENDOR_STATEMENT_EXPORT_MAX_ROWS,
   VENDOR_TICKET_STATUS_LABEL,
   VENDOR_LIABILITY_REASON_LABEL,
+  clientDisplayName,
 } from '@fa/shared';
+import { clientNameOf, maskClientName } from '../common/client-name.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   vendorPayoutScope,
@@ -250,6 +252,13 @@ export class VendorStatementService {
                 submission: {
                   select: {
                     candidate: { select: { id: true, code: true, name: true } },
+                    // Only to keep a hidden client's name out of the staff notes below (T-2507).
+                    requirement: {
+                      select: {
+                        showClientName: true,
+                        client: { select: { name: true } },
+                      },
+                    },
                   },
                 },
               },
@@ -279,7 +288,11 @@ export class VendorStatementService {
             createdAt: true,
             candidate: { select: { id: true, code: true, name: true } },
             requirement: {
-              select: { title: true, client: { select: { name: true } } },
+              select: {
+                title: true,
+                showClientName: true,
+                client: { select: { name: true } },
+              },
             },
           },
           orderBy: { id: 'asc' },
@@ -334,7 +347,12 @@ export class VendorStatementService {
 
     const lines: LedgerLine[] = [];
     for (const p of payouts) {
-      const candidate = p.joining.submission.candidate;
+      const { candidate, requirement } = p.joining.submission;
+      // A staff note may name the client, and the statement is handed to the vendor (D-510): the portal's rule applies.
+      const vendorSafe = (note: string) =>
+        requirement.showClientName
+          ? note
+          : maskClientName(note, requirement.client.name);
       const base = { candidate, code: p.code, detail: null };
       lines.push({
         ...base,
@@ -350,7 +368,7 @@ export class VendorStatementService {
           key: `ADJUSTMENT:${adjustment.id}`,
           date: indiaDay(adjustment.createdAt),
           kind: 'ADJUSTMENT',
-          detail: adjustment.reason,
+          detail: vendorSafe(adjustment.reason),
           amountPaise: adjustment.amountPaise,
           at: adjustment.createdAt.getTime(),
         });
@@ -401,7 +419,7 @@ export class VendorStatementService {
           date: indiaDay(cancelledAt),
           at: cancelledAt.getTime(),
           kind: 'CANCELLATION',
-          detail: p.cancelledReason,
+          detail: p.cancelledReason && vendorSafe(p.cancelledReason),
           amountPaise: -(p.amountPaise + p.adjustmentPaise),
         });
       }
@@ -435,7 +453,7 @@ export class VendorStatementService {
         kind: 'SUBMISSION',
         candidate: s.candidate,
         code: null,
-        detail: `${s.requirement.title}, ${s.requirement.client.name}`,
+        detail: `${s.requirement.title}, ${clientDisplayName(clientNameOf(s.requirement))}`,
         amountPaise: null,
         at: s.createdAt.getTime(),
       });
