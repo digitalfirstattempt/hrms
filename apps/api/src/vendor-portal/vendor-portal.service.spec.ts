@@ -15,6 +15,7 @@ import {
   ALREADY_SUBMITTED,
   type SubmissionsService,
 } from '../submissions/submissions.service.js';
+import { LINEUP_ROW } from '../submissions/lineups.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
@@ -2757,12 +2758,8 @@ describe('VendorPortalService', () => {
             candidate: { archivedAt: null },
             requirement: { archivedAt: null },
           },
-          {
-            OR: [
-              { postInterviewStatus: { not: null } },
-              { stage: { in: ['SELECTED', 'JOINED', 'DROPPED'] } },
-            ],
-          },
+          // The staff rule: a drop by a No show alone is left out (T-2505).
+          LINEUP_ROW,
           { candidate: { name: { contains: 'Dee', mode: 'insensitive' } } },
         ],
       });

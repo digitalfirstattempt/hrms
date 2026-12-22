@@ -18932,6 +18932,7 @@ export interface components {
             dueOn: string | null;
             dueInDays: number | null;
             replacement: boolean;
+            inMonthlySlab: boolean;
             clientFeePaise?: number | null;
             vendorPayoutPaise?: number | null;
             billed?: boolean;
@@ -41398,6 +41399,7 @@ export interface operations {
                 requirementId?: string;
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                label?: "NOT_INTERESTED" | "REPLACEMENT";
                 billed?: boolean;
             };
             header?: never;

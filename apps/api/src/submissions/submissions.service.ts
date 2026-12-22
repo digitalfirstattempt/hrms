@@ -134,9 +134,14 @@ import {
   IN_FORCE_INVOICE_LINE,
   billableJoiningIds,
   joiningAmountsOf,
-  joiningMoneyTotal,
   payoutIncentiveScope,
 } from '../joinings/joinings.service.js';
+import { slabJoiningIds } from '../incentives/slab-membership.js';
+import {
+  lineupFeeTotal,
+  selectionFeesOf,
+  type SelectionFee,
+} from './lineup-selection-fees.js';
 import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
 import type { SetPartnerCallStatusDto } from './dto/set-partner-call-status.dto.js';
 import {
@@ -482,6 +487,7 @@ export function toLineupRow(
   | 'dueOn'
   | 'dueInDays'
   | 'replacement'
+  | 'inMonthlySlab'
   | 'lineupDate'
 > {
   const { vendor, ...candidate } = row.candidate;
@@ -754,10 +760,12 @@ export class SubmissionsService {
    * and the days left (T-2496), the payment days, the Replacement label (no money, D-22496) and the row's Date
    * (`latestPostInterviewChanges`, else `latestStageMoves`: the latest move into the current stage); the Owner
    * and Managers also get the client fee, the vendor payout and Billed (`joiningAmountsOf`, T-2464),
-   * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable joinings only
-   * (`joiningMoneyTotal`, one read capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480,
-   * T-2484). The payout is null when the joining has no live incentive (T-2484). Every per-row money read is bounded by
-   * the page's ids.
+   * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable placements only
+   * (`lineupFeeTotal`, capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480, T-2484). A row
+   * of a client billed per selection takes its fee and Billable from the selection (`selectionFeesOf`, T-2505, D-22505),
+   * with or without a joining. The payout is null when the joining has no live incentive (T-2484); `inMonthlySlab`
+   * (`slabJoiningIds`, T-2505) says when a monthly slab counts it instead. Every per-row money read is bounded by the
+   * page's ids.
    */
   async lineups(
     caller: LineupCaller,
@@ -786,6 +794,8 @@ export class SubmissionsService {
       billed,
       replaced,
       billable,
+      selectionFees,
+      slabs,
       feeTotal,
     ] = await Promise.all([
       latestPostInterviewChanges(this.prisma, rows),
@@ -801,11 +811,18 @@ export class SubmissionsService {
       money
         ? billableJoiningIds(this.prisma, joiningIds)
         : Promise.resolve(new Set<string>()),
-      // The fee total runs over the whole filter, not only this page (T-2471), billable joinings only (T-2484).
       money
-        ? joiningMoneyTotal(this.prisma, this.revisions, caller, {
-            submission: where,
-          })
+        ? selectionFeesOf(
+            this.prisma,
+            this.revisions,
+            rows.map((row) => row.id),
+          )
+        : Promise.resolve(new Map<string, SelectionFee>()),
+      // A label for every role, no amount (T-2505).
+      slabJoiningIds(this.prisma, caller, joiningIds, now),
+      // The fee total runs over the whole filter, not only this page (T-2471), billable placements only (T-2484).
+      money
+        ? lineupFeeTotal(this.prisma, this.revisions, caller, where)
         : Promise.resolve(null),
     ]);
     const today = indiaDay(now);
@@ -814,6 +831,7 @@ export class SubmissionsService {
       const a = jid ? amounts?.get(jid) : undefined;
       const own = jid ? sums.get(jid) : undefined;
       const outcome = outcomes.get(row.id);
+      const selection = selectionFees.get(row.id);
       return {
         ...toLineupRow(row, outcome?.note ?? null),
         lineupDate: lineupDateOf(outcome?.at, moves.get(row.id)),
@@ -824,14 +842,19 @@ export class SubmissionsService {
           today,
           paymentTermsDays: row.requirement.paymentTermsDays,
           clientCreditDays: row.requirement.client.creditDays,
-          clientFeePaise: a?.clientFeePaise ?? null,
+          clientFeePaise: selection
+            ? selection.feePaise
+            : (a?.clientFeePaise ?? null),
           vendorPayout:
             a && a.vendorPayoutPaise !== null
               ? { amountPaise: a.vendorPayoutPaise, adjustmentPaise: 0 }
               : null,
           billed: billed.has(row.id),
           replacement: jid !== null && replaced.has(jid),
-          billable: jid !== null && billable.has(jid),
+          inMonthlySlab: jid !== null && slabs.has(jid),
+          billable: selection
+            ? selection.billable
+            : jid !== null && billable.has(jid),
         }),
       };
     });

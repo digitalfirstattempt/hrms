@@ -48,6 +48,7 @@ import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { priceRevenuePayouts } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { requirementFee } from './selection-fee.js';
 import {
   disputeBase,
   disputesRecordedBetween,
@@ -402,16 +403,6 @@ type SelectionRow = Prisma.SubmissionGetPayload<{
 }>;
 
 type BillingRequirement = JoiningRow['submission']['requirement'];
-
-/**
- * The fee a requirement is billed at: its own, else the client's (D-038). Its own counts only while its fee override is
- * approved (T-2151, D-2451).
- */
-function requirementFee(requirement: BillingRequirement): number | null {
-  const own =
-    requirement.commercialStatus === 'APPROVED' ? requirement.feePaise : null;
-  return own ?? requirement.client.feePaise;
-}
 
 /**
  * The payment terms of a per-selection line's JD (T-2151, D-2451): its own while its override is approved, else null.
