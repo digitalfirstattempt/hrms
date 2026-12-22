@@ -160,16 +160,16 @@ export function JoiningSheetTable({
                     </TableCell>
                   </>
                 )}
-                <TableCell className="hidden whitespace-normal md:table-cell">{row.client}</TableCell>
-                <TableCell className="hidden whitespace-normal lg:table-cell">{row.jd}</TableCell>
+                <TableCell className="hidden min-w-36 whitespace-normal md:table-cell">{row.client}</TableCell>
+                <TableCell className="hidden min-w-40 whitespace-normal lg:table-cell">{row.jd}</TableCell>
                 {drop && (
                   <>
                     <TableCell className="whitespace-nowrap tabular">{drop.dropDate}</TableCell>
-                    <TableCell className="hidden text-sm whitespace-normal md:table-cell">{drop.dropReason}</TableCell>
+                    <TableCell className="hidden min-w-36 text-sm whitespace-normal md:table-cell">{drop.dropReason}</TableCell>
                     <TableCell className="hidden whitespace-nowrap md:table-cell">{drop.previousStage}</TableCell>
                     <TableCell className="hidden whitespace-nowrap lg:table-cell">{drop.when}</TableCell>
                     <TableCell className="hidden whitespace-nowrap xl:table-cell">{drop.replacementRequired}</TableCell>
-                    <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{drop.payoutHold}</TableCell>
+                    <TableCell className="hidden min-w-60 text-sm whitespace-normal xl:table-cell">{drop.payoutHold}</TableCell>
                   </>
                 )}
                 {showContact && (
@@ -178,9 +178,9 @@ export function JoiningSheetTable({
                     <TableCell className="hidden whitespace-normal xl:table-cell">{row.location}</TableCell>
                   </>
                 )}
-                <TableCell className="hidden text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
-                <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.referenceRemark}</TableCell>
-                <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.vendorRemark}</TableCell>
+                <TableCell className="hidden min-w-40 text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
+                <TableCell className="hidden min-w-40 max-w-60 text-sm whitespace-normal xl:table-cell">{row.referenceRemark}</TableCell>
+                <TableCell className="hidden min-w-40 max-w-60 text-sm whitespace-normal xl:table-cell">{row.vendorRemark}</TableCell>
                 <TableCell className={cn("whitespace-nowrap tabular", joiningDateColumn)}>{row.joiningDate}</TableCell>
                 {dates && (
                   <TableCell className="hidden whitespace-nowrap lg:table-cell">
@@ -202,7 +202,7 @@ export function JoiningSheetTable({
                 <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{row.replacementPeriod}</TableCell>
                 <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.payoutStatus}</TableCell>
                 <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.confirmation}</TableCell>
-                <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.managerRemark}</TableCell>
+                <TableCell className="hidden min-w-40 max-w-60 text-sm whitespace-normal xl:table-cell">{row.managerRemark}</TableCell>
                 {hasActions && <RowActions joining={joining} canEdit={canEdit} onEdit={() => onEdit(joining)} />}
               </TableRow>
             );
