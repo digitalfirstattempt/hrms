@@ -22,6 +22,8 @@ export type VendorSession = {
   id: string;
   /** The vendor's agency (tenant, T-822, D-600): a portal read of staff-side data is bound to it. */
   agencyId: string;
+  /** That agency's own name, printed wherever the portal names it (T-2508). */
+  agencyName: string;
   code: number;
   name: string;
   contactName: string;

@@ -36,24 +36,17 @@ import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
 import { createNotifications } from '../common/create-notifications.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { emptyBuckets } from '../vendor-payouts/payout-earnings.js';
-import { addIncentive, invoicePaid } from './incentive-earnings.js';
+import {
+  addIncentive,
+  earningsIncentive,
+  INCENTIVE_EARNINGS_SELECT,
+} from './incentive-earnings.js';
 import { incentiveApprovedMessage } from '../notifications/incentive-notices.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 
 /** Incentives read per batch by `earnings`. */
 const EARNINGS_BATCH = 500;
-
-/** The placement's live client invoice line, for whether the client has paid (T-2155). */
-const EARNINGS_LINE = {
-  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
-  select: {
-    invoice: {
-      select: { totalPaise: true, settledPaise: true, offsetPaise: true },
-    },
-  },
-  take: 1,
-} as const satisfies Prisma.Joining$invoiceLinesArgs;
 
 const NOT_FOUND = 'This incentive was not found.';
 
@@ -182,47 +175,13 @@ export class IncentivesService {
           recipientId: caller.id,
           status: { in: ['PENDING', 'APPROVED', 'PAID'] },
         },
-        select: {
-          id: true,
-          status: true,
-          heldAt: true,
-          amountPaise: true,
-          dueOn: true,
-          receiptOn: true,
-          joining: {
-            select: {
-              invoiceLines: EARNINGS_LINE,
-              submission: { select: { invoiceLines: EARNINGS_LINE } },
-            },
-          },
-        },
+        select: INCENTIVE_EARNINGS_SELECT,
         orderBy: { id: 'asc' },
         take: EARNINGS_BATCH,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
-      for (const row of rows) {
-        const line = row.joining
-          ? (row.joining.invoiceLines[0] ??
-            row.joining.submission.invoiceLines[0] ??
-            null)
-          : null;
-        addIncentive(
-          buckets,
-          {
-            status: row.status,
-            heldAt: row.heldAt,
-            amountPaise: row.amountPaise,
-            dueOn: fromDbDate(row.dueOn),
-            // A receipt row is client money already received, whatever the rest of the invoice is (T-2333).
-            clientPaid: row.receiptOn
-              ? true
-              : row.joining
-                ? line !== null && invoicePaid(line.invoice)
-                : null,
-          },
-          today,
-        );
-      }
+      for (const row of rows)
+        addIncentive(buckets, earningsIncentive(row), today);
       if (rows.length < EARNINGS_BATCH) break;
       cursor = rows[rows.length - 1]?.id;
     }

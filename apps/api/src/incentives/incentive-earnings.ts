@@ -1,4 +1,11 @@
-import type { EarningsBuckets } from '../vendor-payouts/payout-earnings.js';
+import type { VendorEarningsBucket } from '@fa/shared';
+import { fromDbDate } from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import {
+  emptyBuckets,
+  pressingBucket,
+  type EarningsBuckets,
+} from '../vendor-payouts/payout-earnings.js';
 import { percentOfFeePaise, receivedFeePaise } from './incentive-amount.js';
 
 /** One incentive as the buckets read it (T-2155). `clientPaid` is null for a slab row, which has no one joining. */
@@ -46,6 +53,90 @@ export function invoicePaid(invoice: {
     invoice.settledPaise >= invoice.totalPaise &&
     invoice.offsetPaise < invoice.totalPaise
   );
+}
+
+/** The placement's live client invoice line, for whether the client has paid (T-2155). */
+const EARNINGS_LINE = {
+  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+  select: {
+    invoice: {
+      select: { totalPaise: true, settledPaise: true, offsetPaise: true },
+    },
+  },
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
+
+/** What the buckets read of one incentive: My incentives' figures and the staff Lineups due day read the same columns (T-2508). */
+export const INCENTIVE_EARNINGS_SELECT = {
+  id: true,
+  status: true,
+  heldAt: true,
+  amountPaise: true,
+  dueOn: true,
+  receiptOn: true,
+  joining: {
+    select: {
+      invoiceLines: EARNINGS_LINE,
+      submission: { select: { invoiceLines: EARNINGS_LINE } },
+    },
+  },
+} satisfies Prisma.IncentiveSelect;
+
+/** One `INCENTIVE_EARNINGS_SELECT` row as `addIncentive` reads it. */
+export function earningsIncentive(
+  row: Prisma.IncentiveGetPayload<{ select: typeof INCENTIVE_EARNINGS_SELECT }>,
+): IncentiveForEarnings {
+  const line = row.joining
+    ? (row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0])
+    : undefined;
+  return {
+    status: row.status,
+    heldAt: row.heldAt,
+    amountPaise: row.amountPaise,
+    dueOn: fromDbDate(row.dueOn),
+    // A receipt row is client money already received, whatever the rest of the invoice is (T-2333).
+    clientPaid: row.receiptOn
+      ? true
+      : row.joining
+        ? line !== undefined && invoicePaid(line.invoice)
+        : null,
+  };
+}
+
+/** Several incentives of one joining as one line of money (T-2508). */
+export type IncentivesStanding = {
+  amountPaise: number;
+  /** The most pressing figure they count in, as on My incentives; null with no live incentive. */
+  bucket: VendorEarningsBucket | null;
+  /** The earliest due day of those due or overdue; null while they only wait, are on hold or are paid. */
+  dueOn: string | null;
+};
+
+/** Where live incentives stand together on `today`, by `addIncentive`: the rule of My incentives' figures (T-2508, D-22508c). */
+export function incentivesStanding(
+  incentives: readonly IncentiveForEarnings[],
+  today: string,
+): IncentivesStanding {
+  const all = emptyBuckets();
+  let amountPaise = 0;
+  let dueOn: string | null = null;
+  for (const incentive of incentives) {
+    amountPaise += incentive.amountPaise;
+    addIncentive(all, incentive, today);
+    const own = emptyBuckets();
+    addIncentive(own, incentive, today);
+    if (
+      own.duePaise + own.overduePaise > 0 &&
+      (dueOn === null || incentive.dueOn < dueOn)
+    ) {
+      dueOn = incentive.dueOn;
+    }
+  }
+  return {
+    amountPaise,
+    bucket: incentives.length === 0 ? null : pressingBucket(all),
+    dueOn,
+  };
 }
 
 /**

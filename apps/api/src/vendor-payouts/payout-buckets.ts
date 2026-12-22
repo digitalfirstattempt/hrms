@@ -27,7 +27,7 @@ const MAY_BE_PAYABLE: Prisma.VendorPayoutWhereInput = {
 
 /**
  * The payouts under `scope` that are Due and Overdue on `today` (`YYYY-MM-DD`), by `payoutStanding`: the status each row
- * and the vendor's portal show (T-2507c). A payout still waiting for the client is in neither. Read in id batches, so the
+ * and the vendor's portal show (T-2507c). A payout still waiting for the client or its replacement period is in neither. Read in id batches, so the
  * answer never depends on a page.
  */
 export async function payablePayoutIds(
@@ -61,12 +61,33 @@ export const PENDING_APPROVAL_WHERE = {
   heldAt: null,
 } as const satisfies Prisma.VendorPayoutWhereInput;
 
+/** On hold: unpaid and held. */
+export const HELD_WHERE = {
+  status: 'DUE',
+  heldAt: { not: null },
+} as const satisfies Prisma.VendorPayoutWhereInput;
+
+/**
+ * Expected (T-2508): every other unpaid payout, so Expected, Due, Overdue and On hold add up to Unpaid. `payable` is
+ * `payablePayoutIds` of the same scope and day.
+ */
+export function expectedWhere(payable: {
+  DUE: string[];
+  OVERDUE: string[];
+}): Prisma.VendorPayoutWhereInput {
+  return {
+    status: 'DUE',
+    heldAt: null,
+    id: { notIn: [...payable.DUE, ...payable.OVERDUE] },
+  };
+}
+
 export const RELEASED_WHERE = {
   status: 'PAID',
 } as const satisfies Prisma.VendorPayoutWhereInput;
 
 /**
- * The `where` of one of the dashboard card's four payout counts (T-2311, FLOW-050; `VENDOR_PAYOUT_BUCKETS`) for the
+ * The `where` of one of the dashboard card's payout counts (T-2311, FLOW-050; `VENDOR_PAYOUT_BUCKETS`) for the
  * `bucket` filter of `GET /vendor-payouts`: the same definitions as the overview counts, so a count opens exactly its rows.
  */
 export async function payoutBucketWhere(
@@ -81,6 +102,10 @@ export async function payoutBucketWhere(
     case 'DUE':
     case 'OVERDUE':
       return { id: { in: (await payablePayoutIds(db, scope, today))[bucket] } };
+    case 'EXPECTED':
+      return expectedWhere(await payablePayoutIds(db, scope, today));
+    case 'HELD':
+      return HELD_WHERE;
     case 'RELEASED':
       return RELEASED_WHERE;
   }

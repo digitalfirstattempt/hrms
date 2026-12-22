@@ -25,6 +25,7 @@ import {
   LIVE_AGREEMENTS_SELECT,
 } from '../vendors/commercial-terms.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
+import { payoutOwnDay } from './payout-earnings.js';
 import {
   jdTermAmountPaise,
   jdTermFor,
@@ -425,6 +426,14 @@ async function raiseForJoining(
     vendorTerms ? (terms.payoutDays ?? 0) : 0,
   );
   const needsClientPaid = vendorTerms ? terms.requireClientPaid : true;
+  const replacementEndsOn =
+    replacementDays === null
+      ? null
+      : replacementPeriodEnd(joiningDay, replacementDays);
+  const seatEligibleOn =
+    !vendorTerms || terms.minSeatDays === null
+      ? null
+      : addDays(joiningDay, terms.minSeatDays);
   const created = await tx.vendorPayout.create({
     data: {
       vendorId: vendor.id,
@@ -437,16 +446,10 @@ async function raiseForJoining(
       // The period the terms in force guard the placement for (T-995, D-390); none agreed means none.
       // The job's own replacement days win, else the client's, else the vendor's or agreement's (T-2308, T-2345, D-22345).
       // Stored at raise and never recomputed when the job's or client's days change later.
-      replacementEndsOn:
-        replacementDays === null
-          ? null
-          : toDbDate(replacementPeriodEnd(joiningDay, replacementDays)),
+      replacementEndsOn: replacementEndsOn && toDbDate(replacementEndsOn),
       // The conditions of the terms in force (T-1004, D-970), copied so a later version never moves them.
       needsClientPaid,
-      seatEligibleOn:
-        !vendorTerms || terms.minSeatDays === null
-          ? null
-          : toDbDate(addDays(joiningDay, terms.minSeatDays)),
+      seatEligibleOn: seatEligibleOn && toDbDate(seatEligibleOn),
       events: {
         create: {
           kind: 'CREATED',
@@ -462,7 +465,12 @@ async function raiseForJoining(
   await tellVendor({
     id: created.id,
     amountPaise: rate.amountPaise,
-    dueDay,
+    // The day the Payouts page will show, never one inside the replacement period (T-2508).
+    dueDay: payoutOwnDay({
+      dueOn: dueDay,
+      seatEligibleOn,
+      replacementEndsOn,
+    }),
     // An invoiced placement releases by the client's receipts whatever the terms say (`addPayout`).
     waitsForClient: needsClientPaid || revenuePaise !== null,
   });

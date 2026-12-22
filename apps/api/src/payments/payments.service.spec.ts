@@ -742,10 +742,14 @@ describe('PaymentsService.overview', () => {
       paidPaise: 0,
       dueOn: new Date(`${dueOn}T00:00:00.000Z`),
       seatEligibleOn: null,
+      replacementEndsOn: null,
       needsClientPaid: false,
       liabilities: [],
       joining: { invoiceLines: [], submission: { invoiceLines: [] } },
     }));
+
+  const EXPECTED = 7;
+  const HELD = 8;
 
   function overviewPrisma(
     invoiceSum: object,
@@ -774,11 +778,14 @@ describe('PaymentsService.overview', () => {
       },
       vendorPayout: {
         groupBy: vi.fn().mockResolvedValue(groups),
-        // pending approval, released: called in that order.
-        count: vi
-          .fn()
-          .mockResolvedValueOnce(counts[0])
-          .mockResolvedValueOnce(counts[3]),
+        // Each count by its `where`: pending approval, expected (the rest of the unpaid), held, released.
+        count: vi.fn(({ where }: { where: { AND: object[] } }) => {
+          const own = where.AND[1] as Record<string, unknown>;
+          if (own.status === 'PAID') return Promise.resolve(counts[3]);
+          if ('approvedAt' in own) return Promise.resolve(counts[0]);
+          if ('id' in own) return Promise.resolve(EXPECTED);
+          return Promise.resolve(HELD);
+        }),
         // Released, unpaid payouts: `counts[1]` due far ahead, `counts[2]` long past.
         findMany: vi
           .fn()
@@ -829,9 +836,12 @@ describe('PaymentsService.overview', () => {
       clientPaymentPaise: 900_000,
       vendorPayoutsDuePaise: 700_000,
       totalPendingPaise: 4_700_000,
+      payoutUnpaidCount: 2,
       payoutPendingApprovalCount: 3,
+      payoutExpectedCount: EXPECTED,
       payoutDueCount: 4,
       payoutOverdueCount: 5,
+      payoutHeldCount: HELD,
       payoutReleasedCount: 6,
     });
   });
@@ -853,9 +863,12 @@ describe('PaymentsService.overview', () => {
       clientPaymentPaise: 0,
       vendorPayoutsDuePaise: 0,
       totalPendingPaise: 0,
+      payoutUnpaidCount: 0,
       payoutPendingApprovalCount: 0,
+      payoutExpectedCount: EXPECTED,
       payoutDueCount: 0,
       payoutOverdueCount: 0,
+      payoutHeldCount: HELD,
       payoutReleasedCount: 0,
     });
   });
@@ -890,7 +903,7 @@ describe('PaymentsService.overview', () => {
       JSON.stringify(prisma.vendorPayout.groupBy.mock.calls[0]?.[0]),
     ).toContain(ME);
     // Every payout count is over the same payout scope (T-2311).
-    expect(prisma.vendorPayout.count).toHaveBeenCalledTimes(2);
+    expect(prisma.vendorPayout.count).toHaveBeenCalledTimes(4);
     expect(prisma.vendorPayout.findMany).toHaveBeenCalledTimes(1);
     for (const call of [
       ...prisma.vendorPayout.count.mock.calls,
@@ -915,7 +928,25 @@ describe('PaymentsService.overview', () => {
     const wheres = prisma.vendorPayout.count.mock.calls.map((c) =>
       JSON.stringify(c[0]),
     );
-    expect(wheres[0]).toContain('"approvedAt":null');
-    expect(wheres[1]).toContain('"status":"PAID"');
+    expect(wheres.some((w) => w.includes('"approvedAt":null'))).toBe(true);
+    expect(wheres.some((w) => w.includes('"status":"PAID"'))).toBe(true);
+  });
+
+  it('counts expected as the unpaid payouts that are not payable and not held, so the cards add up to unpaid (T-2508)', async () => {
+    const prisma = overviewPrisma(
+      { totalPaise: 0, settledPaise: 0 },
+      [DUE],
+      [0, 1, 1, 0],
+    );
+    await service(prisma).overview(ACCOUNTS);
+    const own = prisma.vendorPayout.count.mock.calls.map(
+      ([args]) => args.where.AND[1],
+    );
+    expect(own).toContainEqual({
+      status: 'DUE',
+      heldAt: null,
+      id: { notIn: ['2099-01-01-0', '2020-01-01-0'] },
+    });
+    expect(own).toContainEqual({ status: 'DUE', heldAt: { not: null } });
   });
 });

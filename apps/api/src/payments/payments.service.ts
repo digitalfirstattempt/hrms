@@ -26,8 +26,10 @@ import { IncentiveRaiseService } from '../incentives/incentive-raise.service.js'
 import { notifyReceiptPosted } from './receipt-notices.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  HELD_WHERE,
   PENDING_APPROVAL_WHERE,
   RELEASED_WHERE,
+  expectedWhere,
   payablePayoutIds,
 } from '../vendor-payouts/payout-buckets.js';
 import { payoutTotals } from '../vendor-payouts/payout-totals.js';
@@ -133,7 +135,7 @@ export class PaymentsService {
   ) {}
 
   /**
-   * The pending amount split in two (T-778, D-103), plus the four payout counts (T-2311): what clients still owe (`invoiceTotals` over
+   * The pending amount split in two (T-778, D-103), plus the payout counts (T-2311, T-2508: expected, due, overdue and held add up to unpaid): what clients still owe (`invoiceTotals` over
    * `invoiceScope` and `owingWhere`, as the Outstanding tab) and what vendors are still owed
    * (`payoutTotals` over `vendorPayoutScope`, as the Vendor payments tab), read in one
    * transaction so the parts and their sum are one moment. No second sum.
@@ -178,6 +180,7 @@ export class PaymentsService {
       vendor,
       pending,
       payable,
+      held,
       released,
       cash,
     ] = await this.prisma.$transaction(
@@ -193,7 +196,13 @@ export class PaymentsService {
           invoiceTotals(tx, invoiceScope(caller)),
           payoutTotals(tx, vendorPayoutScope(caller)),
           payoutCount(tx, PENDING_APPROVAL_WHERE),
-          payablePayoutIds(tx, vendorPayoutScope(caller), today),
+          payablePayoutIds(tx, vendorPayoutScope(caller), today).then(
+            async (ids) => ({
+              ...ids,
+              expected: await payoutCount(tx, expectedWhere(ids)),
+            }),
+          ),
+          payoutCount(tx, HELD_WHERE),
           payoutCount(tx, RELEASED_WHERE),
           // The unfiltered `list()` total, so the dashboard card and the list it opens agree (T-2507).
           tx.payment.aggregate({
@@ -219,9 +228,12 @@ export class PaymentsService {
       clientPaymentPaise: cash._sum.amountPaise ?? 0,
       vendorPayoutsDuePaise: vendor.duePaise,
       totalPendingPaise: client.outstandingPaise + vendor.duePaise,
+      payoutUnpaidCount: vendor.dueCount,
       payoutPendingApprovalCount: pending,
+      payoutExpectedCount: payable.expected,
       payoutDueCount: payable.DUE.length,
       payoutOverdueCount: payable.OVERDUE.length,
+      payoutHeldCount: held,
       payoutReleasedCount: released,
     };
   }

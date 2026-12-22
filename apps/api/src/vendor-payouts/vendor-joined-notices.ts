@@ -141,7 +141,8 @@ export async function notifyVendorJoined(
  * (`REPRICED`; the vendor hears only its own amount, never the fee), the drop hold started (`HELD`) or ended
  * (`RELEASED`), or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
  * the correction of the joined notice's amount), or its joining moved into a month below the slab's first tier
- * (`CANCELLED_SLAB`). `eventId` is the payout event the change wrote: one notice per event.
+ * (`CANCELLED_SLAB`), or a payment the vendor was told of was reversed (`PAYMENT_REVERSED`, T-2508; `cancelled` when the
+ * payout went with it). `eventId` is the payout event the change wrote: one notice per event.
  */
 export type VendorPayoutChange =
   | {
@@ -149,6 +150,12 @@ export type VendorPayoutChange =
       eventId: string;
       fromPaise: number;
       toPaise: number;
+    }
+  | {
+      kind: 'PAYMENT_REVERSED';
+      eventId: string;
+      amountPaise: number;
+      cancelled: boolean;
     }
   | {
       kind: 'HELD' | 'RELEASED' | 'CANCELLED_REPLACEMENT' | 'CANCELLED_SLAB';
@@ -174,6 +181,12 @@ export function vendorPayoutChangeMessage(
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): the joining date moved to another month, so it is paid at that month's slab tier.`;
     case 'REPRICED':
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}).`;
+    case 'PAYMENT_REVERSED':
+      return `The payment of ${formatRupees(change.amountPaise)} for ${facts.candidateName}${job} was reversed, so it no longer counts as paid. ${
+        change.cancelled
+          ? 'The payout is cancelled because the candidate is no longer joined.'
+          : 'The amount is owed to you again.'
+      }`;
     case 'HELD':
       return `${payout} is on hold: the candidate left within the replacement period. It is released once a replacement joins or the agency settles it.`;
     case 'RELEASED':

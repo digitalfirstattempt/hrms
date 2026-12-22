@@ -80,6 +80,29 @@ export const VENDOR_EARNINGS_BUCKET_LABEL: Record<VendorEarningsBucket, string> 
 };
 
 /**
+ * The stage filter of the vendor's Lineups (T-2508, D-22508c): the portal dashboard's Selected and Joined cards count these
+ * rows and open the page with the same filter. Both mean now: a candidate who left the stage is in neither.
+ */
+export const VENDOR_LINEUP_STAGES = ["SELECTED_OR_JOINED", "JOINED"] as const;
+export type VendorLineupStage = (typeof VENDOR_LINEUP_STAGES)[number];
+
+export const VENDOR_LINEUP_STAGE_LABEL: Record<VendorLineupStage, string> = {
+  SELECTED_OR_JOINED: "Selected or joined now",
+  JOINED: "Joined now",
+};
+
+/** Days after the client's receipt that the vendor or recruiter payout falls due (T-1651, Excel FLOW-047). */
+export const RECEIPT_PAYOUT_DAYS = 7;
+
+/**
+ * What the Expected part of a vendor payout waits for (T-2508, D-22508c): the client's payment, the end of the replacement
+ * period, or the decision on a proposed replacement liability. The vendor is told only "review" for the last one: a
+ * liability not approved yet is staff's (D-510).
+ */
+export const VENDOR_PAYOUT_WAITS = ["CLIENT", "REPLACEMENT_PERIOD", "REVIEW"] as const;
+export type VendorPayoutWait = (typeof VENDOR_PAYOUT_WAITS)[number];
+
+/**
  * Whether a vendor's commission is safe to pay today (T-849, F-116, D-297; gates T-995, D-390). Worked out on every read, never
  * stored. A `DUE` payout is `NOT_YET_DUE` until both its due day and the end of its replacement period have come,
  * `BLOCKED` once they have while the client has not paid the invoice in full or a replacement liability is still being
@@ -144,7 +167,7 @@ export const VENDOR_PAYOUT_APPROVAL_STATES = ["PENDING", "ELIGIBLE", "APPROVED",
 export type VendorPayoutApprovalState = (typeof VENDOR_PAYOUT_APPROVAL_STATES)[number];
 
 export const VENDOR_PAYOUT_APPROVAL_LABEL: Record<VendorPayoutApprovalState, string> = {
-  PENDING: "Pending",
+  PENDING: "Not eligible yet",
   ELIGIBLE: "Eligible",
   APPROVED: "Approved",
   HELD: "Held",
@@ -153,17 +176,19 @@ export const VENDOR_PAYOUT_APPROVAL_LABEL: Record<VendorPayoutApprovalState, str
 };
 
 /**
- * The dashboard card's four payout buckets (T-2311, FLOW-050): the counts of `GET /payments/overview` and the `bucket`
+ * The dashboard card's payout buckets (T-2311, FLOW-050, T-2508): the counts of `GET /payments/overview` and the `bucket`
  * filter of `GET /vendor-payouts` that lists the same rows. Due and Overdue are the payout's standing, the status its row and
  * the vendor's portal show (T-2507c): a payout still waiting for the client is in neither.
  */
-export const VENDOR_PAYOUT_BUCKETS = ["PENDING_APPROVAL", "DUE", "OVERDUE", "RELEASED"] as const;
+export const VENDOR_PAYOUT_BUCKETS = ["PENDING_APPROVAL", "EXPECTED", "DUE", "OVERDUE", "HELD", "RELEASED"] as const;
 export type VendorPayoutBucket = (typeof VENDOR_PAYOUT_BUCKETS)[number];
 
 export const VENDOR_PAYOUT_BUCKET_LABEL: Record<VendorPayoutBucket, string> = {
-  PENDING_APPROVAL: "Pending approval",
+  PENDING_APPROVAL: "Not approved yet",
+  EXPECTED: "Expected",
   DUE: "Due",
   OVERDUE: "Overdue",
+  HELD: "On hold",
   RELEASED: "Paid",
 };
 

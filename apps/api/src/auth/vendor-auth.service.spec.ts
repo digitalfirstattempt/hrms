@@ -36,7 +36,18 @@ const row = {
     contactName: 'Deepa',
     ownerId: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
     verificationStatus: 'APPROVED' as const,
+    agency: { name: 'Kumar Staffing' },
   },
+};
+
+/** The session of `row`: the agency's name on its own (T-2508), never the relation. */
+const { agency, ...ownVendor } = row.vendor;
+const session = {
+  ...ownVendor,
+  agencyName: agency.name,
+  email: row.email,
+  userId: row.id,
+  isMain: true,
 };
 
 describe('VendorAuthService', () => {
@@ -73,12 +84,7 @@ describe('VendorAuthService', () => {
         's3cret-pass',
         IP,
       );
-      expect(vendor).toEqual({
-        ...row.vendor,
-        email: row.email,
-        userId: row.id,
-        isMain: true,
-      });
+      expect(vendor).toEqual(session);
       const payload = await jwt.verifyAsync<Record<string, unknown>>(token);
       expect(payload).toMatchObject({
         sub: row.id,
@@ -185,12 +191,7 @@ describe('VendorAuthService', () => {
         typ: 'vendor',
         ver: UPDATED.getTime(),
       });
-      await expect(service.vendorFromToken(token)).resolves.toEqual({
-        ...row.vendor,
-        email: row.email,
-        userId: row.id,
-        isMain: true,
-      });
+      await expect(service.vendorFromToken(token)).resolves.toEqual(session);
     });
 
     it('refuses a staff token (no typ) without a lookup', async () => {
@@ -248,12 +249,7 @@ describe('VendorAuthService', () => {
   });
 
   describe('changePassword (T-706)', () => {
-    const vendor = {
-      ...row.vendor,
-      email: row.email,
-      userId: row.id,
-      isMain: true,
-    };
+    const vendor = session;
     const LATER = new Date(UPDATED.getTime() + 5000);
 
     it('hashes the new password, guards on the old hash and returns a token for the new version', async () => {

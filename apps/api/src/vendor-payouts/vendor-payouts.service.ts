@@ -68,13 +68,14 @@ import {
   type VendorLiabilityBalanceRow,
 } from './payout-clawback-offset.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
+import { notifyVendorPayoutChange } from './vendor-joined-notices.js';
 import {
   approvalTotals,
   commissionTotals,
   payoutTotals,
 } from './payout-totals.js';
 import { payoutBucketWhere } from './payout-buckets.js';
-import type { PayoutStanding } from './payout-earnings.js';
+import { NO_STANDING, type PayoutStanding } from './payout-earnings.js';
 import { readPayoutStandings } from './payout-earnings-read.js';
 import type { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 
@@ -511,8 +512,7 @@ function toResponse(
       : { openPaise: 0, liabilityId: null };
   return {
     ...fields,
-    bucket: standing?.bucket ?? null,
-    payableOn: standing?.payableOn ?? null,
+    ...(standing ?? NO_STANDING),
     vendor,
     vendorOpenClawbackPaise: offered.openPaise > 0 ? offered.openPaise : null,
     openClawbackLiabilityId: offered.openPaise > 0 ? offered.liabilityId : null,
@@ -881,7 +881,7 @@ export class VendorPayoutsService {
    * candidate is no longer at Joined (they left after the payment), the payout is cancelled instead
    * of owed, as leaving Joined does to a payout still due. The submission row is locked first, then
    * the payout row (the order a stage move takes), so a stage move at the same moment either is seen
-   * here or sees the payout due again.
+   * here or sees the payout due again. The vendor gets one portal notice of the reversal (T-2508).
    * 404 outside the caller's scope or for another payout's payment, 409 when there is no payment in force
    * (also when reversed a moment ago).
    */
@@ -971,7 +971,7 @@ export class VendorPayoutsService {
         },
       });
       if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
-      await tx.vendorPayoutEvent.create({
+      const reversal = await tx.vendorPayoutEvent.create({
         data: {
           payoutId: id,
           kind: paidPaise === 0 ? 'REVERSED' : 'PART_REVERSED',
@@ -995,11 +995,19 @@ export class VendorPayoutsService {
           select: { id: true },
         });
       }
-      if (paidPaise > 0) return;
-      const stillJoined = await tx.joining.count({
-        where: { AND: [{ id: payout.joiningId }, JOINED_JOINING] },
+      const cancelled =
+        paidPaise === 0 &&
+        (await tx.joining.count({
+          where: { AND: [{ id: payout.joiningId }, JOINED_JOINING] },
+        })) === 0;
+      // The vendor was told of the payment, so it is told of the reversal too, in the same transaction (T-2508); never the reason.
+      await notifyVendorPayoutChange(tx, id, {
+        kind: 'PAYMENT_REVERSED',
+        eventId: reversal.id,
+        amountPaise: payment.amountPaise,
+        cancelled,
       });
-      if (stillJoined > 0) return;
+      if (!cancelled) return;
       await tx.vendorPayout.update({
         where: { id },
         data: { status: 'CANCELLED', cancelledReason: LEFT_JOINED_REASON },

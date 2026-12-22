@@ -35,7 +35,7 @@ function byDay(a: LedgerLine, b: LedgerLine): number {
  * The statement of a date range (T-853, D-238) from every line a vendor has: the opening balance is
  * the money lines before `from`, the lines of the range come back oldest first each with the
  * balance after it, and the totals are over the whole range. `from` or `to` null leaves that end
- * open. Money lines are earnings (positive), adjustments (either way) and cancellations, TDS and payments (negative).
+ * open. `openClawbackPaise` is every claw-back up to `to` less what was recovered, before `from` too (T-2508). Money lines are earnings (positive), adjustments (either way) and cancellations, TDS and payments (negative).
  */
 export function buildLedger(
   lines: LedgerLine[],
@@ -52,12 +52,16 @@ export function buildLedger(
     deductionsPaise: 0,
     paidPaise: 0,
     closingPaise: 0,
+    openClawbackPaise: 0,
   };
   const inRange: VendorStatementLine[] = [];
   let balance = 0;
   for (const line of sorted) {
     if (to !== null && line.date > to) break;
     const amount = line.amountPaise ?? 0;
+    if (line.kind === 'LIABILITY' || line.kind === 'RECOVERY') {
+      totals.openClawbackPaise -= amount;
+    }
     if (from !== null && line.date < from) {
       balance += amount;
       totals.openingPaise = balance;

@@ -3,11 +3,14 @@ import { ApiProperty } from '@nestjs/swagger';
 /**
  * One person's or one vendor's own money, tied to the client's receipts (T-2155, Excel FLOW-049, D-22155c). The five
  * buckets never overlap: every live payout or incentive is counted once, in integer paise. Expected = owed but the
- * client has not paid for it yet; received = paid out to you; due = the client paid, you are not paid yet and its due
+ * client has not paid for it yet, or a vendor payout inside its replacement period or under review (T-2508); received = paid out to you; due = the client paid, you are not paid yet and its due
  * day has not passed; overdue = the same once the due day passed; held = on hold (a drop or a manager's hold).
  */
 export class EarningsSummaryResponse {
-  @ApiProperty({ description: 'Owed, waiting on the client paying.' })
+  @ApiProperty({
+    description:
+      'Owed, not due yet: waits for the client, or for the replacement period.',
+  })
   expectedPaise: number;
 
   @ApiProperty({ description: 'Already paid out.' })

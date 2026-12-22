@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addPayout,
   emptyBuckets,
+  payoutBlockedBy,
+  payoutOwnDay,
   payoutStanding,
+  pressingBucket,
   type PayoutForEarnings,
 } from './payout-earnings.js';
 
@@ -16,6 +19,8 @@ const base: PayoutForEarnings = {
   paidPaise: 0,
   dueOn: '2026-11-01',
   seatEligibleOn: null,
+  replacementEndsOn: null,
+  liabilityOpen: false,
   needsClientPaid: true,
   invoice: null,
 };
@@ -191,7 +196,7 @@ describe('addPayout (T-2155, FLOW-049, D-22155c)', () => {
 
 /** The timeline's "Payout eligible" step: something is payable. */
 const payoutEligible = (...args: Parameters<typeof payoutStanding>) =>
-  payoutStanding(...args).payableOn !== null;
+  payoutStanding(...args).payablePaise > 0;
 
 describe('payoutEligible (T-2396): the timeline step agrees with the Payouts tiles', () => {
   const invoice = (paise: number, receivedOn = '2026-11-15') => ({
@@ -272,6 +277,8 @@ describe('payoutStanding bucket (T-2412)', () => {
     paidPaise: 0,
     dueOn: '2026-12-20',
     seatEligibleOn: null,
+    replacementEndsOn: null,
+    liabilityOpen: false,
     needsClientPaid: false,
     invoice: null,
     ...over,
@@ -352,7 +359,7 @@ describe('payoutStanding bucket (T-2412)', () => {
       expect(payoutStanding(p(), TODAY).payableOn).toBe('2026-12-20');
       expect(
         payoutStanding(p({ seatEligibleOn: '2026-12-28' }), TODAY),
-      ).toEqual({ bucket: 'DUE', payableOn: '2026-12-28' });
+      ).toMatchObject({ bucket: 'DUE', payableOn: '2026-12-28' });
     });
 
     it('is 7 days after the receipt when that is later than its own day', () => {
@@ -361,7 +368,7 @@ describe('payoutStanding bucket (T-2412)', () => {
           p({ dueOn: '2026-11-01', invoice: invoice('2026-12-10') }),
           TODAY,
         ),
-      ).toEqual({ bucket: 'DUE', payableOn: '2026-12-17' });
+      ).toMatchObject({ bucket: 'DUE', payableOn: '2026-12-17' });
       expect(
         payoutStanding(
           p({ dueOn: '2027-01-20', invoice: invoice('2026-12-10') }),
@@ -380,13 +387,171 @@ describe('payoutStanding bucket (T-2412)', () => {
         ],
       };
       const over = { dueOn: '2026-10-01', invoice: twice };
-      expect(payoutStanding(p(over), TODAY)).toEqual({
+      expect(payoutStanding(p(over), TODAY)).toMatchObject({
         bucket: 'OVERDUE',
         payableOn: '2026-11-08',
       });
-      expect(payoutStanding(p({ ...over, paidPaise: 250_000 }), TODAY)).toEqual(
-        { bucket: 'DUE', payableOn: '2026-12-17' },
-      );
+      expect(
+        payoutStanding(p({ ...over, paidPaise: 250_000 }), TODAY),
+      ).toMatchObject({ bucket: 'DUE', payableOn: '2026-12-17' });
     });
+  });
+});
+
+describe('the replacement period and an open review (T-2508, D-22508c, over D-390)', () => {
+  /** The client paid all of it on 1 Nov, so by the receipt alone it was overdue from 9 Nov. */
+  const released: PayoutForEarnings = {
+    ...base,
+    replacementEndsOn: '2026-11-19',
+    invoice: {
+      totalPaise: 200_000,
+      offsetPaise: 0,
+      receipts: [{ receivedOn: '2026-11-01', paise: 200_000 }],
+    },
+  };
+
+  it('its own day is the latest of the due day, the seat day and the day the period is over', () => {
+    const days = {
+      dueOn: '2026-11-01',
+      seatEligibleOn: '2026-11-05',
+      replacementEndsOn: '2026-11-19',
+    };
+    expect(payoutOwnDay(days)).toBe('2026-11-20');
+    expect(payoutOwnDay({ ...days, seatEligibleOn: '2026-12-01' })).toBe(
+      '2026-12-01',
+    );
+    expect(payoutOwnDay({ ...days, replacementEndsOn: null })).toBe(
+      '2026-11-05',
+    );
+    expect(
+      payoutOwnDay({
+        ...days,
+        seatEligibleOn: null,
+        replacementEndsOn: null,
+      }),
+    ).toBe('2026-11-01');
+  });
+
+  it('is Expected to the last day of the period, Due on the day it is over, Overdue the day after', () => {
+    expect(payoutStanding(released, '2026-11-19')).toEqual({
+      bucket: 'EXPECTED',
+      payableOn: '2026-11-20',
+      payablePaise: 0,
+      expectedPaise: 100_000,
+      waitsFor: 'REPLACEMENT_PERIOD',
+    });
+    expect(payoutStanding(released, '2026-11-20')).toEqual({
+      bucket: 'DUE',
+      payableOn: '2026-11-20',
+      payablePaise: 100_000,
+      expectedPaise: 0,
+      waitsFor: null,
+    });
+    expect(payoutStanding(released, '2026-11-21')).toMatchObject({
+      bucket: 'OVERDUE',
+      payableOn: '2026-11-20',
+    });
+  });
+
+  it('holds back a payout that does not wait for the client too', () => {
+    const free = { ...released, invoice: null, needsClientPaid: false };
+    expect(payoutStanding(free, '2026-11-19')).toMatchObject({
+      bucket: 'EXPECTED',
+      payableOn: '2026-11-20',
+      waitsFor: 'REPLACEMENT_PERIOD',
+    });
+  });
+
+  it('is Expected with no day while a liability is undecided, even after the period', () => {
+    const review = { ...released, liabilityOpen: true };
+    expect(payoutStanding(review, '2026-12-31')).toEqual({
+      bucket: 'EXPECTED',
+      payableOn: null,
+      payablePaise: 0,
+      expectedPaise: 100_000,
+      waitsFor: 'REVIEW',
+    });
+    expect(payoutBlockedBy(review, '2026-12-31')).toBe('REVIEW');
+    expect(payoutBlockedBy(released, '2026-11-20')).toBeNull();
+  });
+
+  it('waits for the client first when no receipt covers what is left', () => {
+    expect(
+      payoutStanding({ ...released, invoice: null }, '2026-11-10'),
+    ).toMatchObject({ payableOn: null, waitsFor: 'CLIENT' });
+    // Half was released and paid: the rest needs the client's next payment.
+    expect(
+      payoutStanding(
+        {
+          ...released,
+          paidPaise: 50_000,
+          invoice: {
+            totalPaise: 200_000,
+            offsetPaise: 0,
+            receipts: [{ receivedOn: '2026-11-01', paise: 100_000 }],
+          },
+        },
+        '2026-11-10',
+      ),
+    ).toMatchObject({ payableOn: null, waitsFor: 'CLIENT' });
+  });
+
+  it('keeps what is paid received, and hold over the period', () => {
+    expect(bucketsOf({ ...released, paidPaise: 40_000 }, '2026-11-10')).toEqual(
+      { ...emptyBuckets(), receivedPaise: 40_000, expectedPaise: 60_000 },
+    );
+    expect(
+      payoutStanding({ ...released, heldAt: new Date() }, '2026-11-10'),
+    ).toMatchObject({ bucket: 'HELD', expectedPaise: 0, waitsFor: null });
+  });
+
+  it('splits a part-released payout: what is due now and what still waits for the client', () => {
+    expect(
+      payoutStanding(
+        {
+          ...released,
+          invoice: {
+            totalPaise: 200_000,
+            offsetPaise: 0,
+            receipts: [{ receivedOn: '2026-11-01', paise: 100_000 }],
+          },
+        },
+        '2026-11-25',
+      ),
+    ).toEqual({
+      bucket: 'OVERDUE',
+      payableOn: '2026-11-20',
+      payablePaise: 50_000,
+      expectedPaise: 50_000,
+      waitsFor: 'CLIENT',
+    });
+  });
+
+  it('gives a cancelled payout nothing', () => {
+    expect(
+      payoutStanding({ ...released, status: 'CANCELLED' }, '2026-11-25'),
+    ).toEqual({
+      bucket: null,
+      payableOn: null,
+      payablePaise: 0,
+      expectedPaise: 0,
+      waitsFor: null,
+    });
+  });
+});
+
+describe('pressingBucket', () => {
+  it.each([
+    [
+      { overduePaise: 1, duePaise: 1, heldPaise: 1, expectedPaise: 1 },
+      'OVERDUE',
+    ],
+    [{ duePaise: 1, heldPaise: 1, expectedPaise: 1 }, 'DUE'],
+    [{ heldPaise: 1, expectedPaise: 1 }, 'HELD'],
+    [{ expectedPaise: 1, receivedPaise: 1 }, 'EXPECTED'],
+    [{ receivedPaise: 1 }, 'RECEIVED'],
+    [{}, 'RECEIVED'],
+  ] as const)('%j is %s', (over, bucket) => {
+    expect(pressingBucket({ ...emptyBuckets(), ...over })).toBe(bucket);
   });
 });

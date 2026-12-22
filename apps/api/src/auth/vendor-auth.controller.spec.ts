@@ -32,6 +32,7 @@ const vendor = {
   contactName: 'Deepa',
   email: 'deepa@vendor.example.com',
   isMain: true,
+  agencyName: 'Kumar Staffing',
   passwordHash: 'x',
   tokenVersion: 3,
 } as unknown as VendorSession;
@@ -82,6 +83,7 @@ describe('VendorAuthController', () => {
         maxAge: 600_000,
       });
       expect(Object.keys(body).sort()).toEqual([
+        'agencyName',
         'code',
         'contactName',
         'email',
@@ -92,6 +94,7 @@ describe('VendorAuthController', () => {
       expect(body).toEqual({
         id: vendor.id,
         code: 7,
+        agencyName: 'Kumar Staffing',
         name: 'Deepa Staffing',
         contactName: 'Deepa',
         email: vendor.email,
@@ -262,6 +265,7 @@ describe('VendorAuthController', () => {
         contactName: 'Deepa',
         email: vendor.email,
         isMain: true,
+        agencyName: 'Kumar Staffing',
       });
       expect(body).not.toHaveProperty('passwordHash');
       expect(body).not.toHaveProperty('tokenVersion');

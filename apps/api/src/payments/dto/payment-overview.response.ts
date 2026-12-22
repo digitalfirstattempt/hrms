@@ -6,7 +6,7 @@ import { ApiProperty } from '@nestjs/swagger';
  * filter; `totalPendingPaise` is their sum.
  */
 export class PaymentOverviewResponse {
-  /** Clients still owe First Attempt: the Outstanding tab's total (issued invoices, settled below total). */
+  /** Clients still owe the agency: the Outstanding tab's total (issued invoices, settled below total). */
   @ApiProperty()
   clientOutstandingPaise: number;
 
@@ -54,7 +54,7 @@ export class PaymentOverviewResponse {
   @ApiProperty()
   clientPaymentPaise: number;
 
-  /** First Attempt still owes vendors: the Vendor payments tab's due total (payouts in status DUE). */
+  /** The agency still owes vendors: the Vendor payments tab's due total (payouts in status DUE). */
   @ApiProperty()
   vendorPayoutsDuePaise: number;
 
@@ -62,9 +62,17 @@ export class PaymentOverviewResponse {
   @ApiProperty()
   totalPendingPaise: number;
 
-  /** Payouts waiting for approval: `DUE`, not approved, not held (T-2311, FLOW-050). Over the caller's payout scope. */
+  /** Payouts not paid in full, the count behind `vendorPayoutsDuePaise` (T-2508): expected + due + overdue + held. */
+  @ApiProperty()
+  payoutUnpaidCount: number;
+
+  /** Payouts not approved yet, eligible or not: `DUE`, not approved, not held (T-2311, FLOW-050). Over the caller's payout scope. */
   @ApiProperty()
   payoutPendingApprovalCount: number;
+
+  /** Payouts whose status is Expected (T-2508): they wait for the client, their replacement period or a review. */
+  @ApiProperty()
+  payoutExpectedCount: number;
 
   /** Payouts whose status is Due (`payoutStanding`, T-2507c): a released part is unpaid and not late. */
   @ApiProperty()
@@ -73,6 +81,10 @@ export class PaymentOverviewResponse {
   /** Payouts whose status is Overdue (`payoutStanding`, T-2507c): a released part is unpaid past its due day. */
   @ApiProperty()
   payoutOverdueCount: number;
+
+  /** Unpaid payouts on hold (T-2508). */
+  @ApiProperty()
+  payoutHeldCount: number;
 
   /** Payouts paid out (`PAID`). */
   @ApiProperty()

@@ -34,8 +34,8 @@ import { VendorAuthService } from './vendor-auth.service.js';
 import { VENDOR_SESSION_COOKIE, type VendorSession } from './vendor-session.js';
 
 function toResponse(vendor: VendorSession): VendorSessionResponse {
-  const { id, code, name, contactName, email, isMain } = vendor;
-  return { id, code, name, contactName, email, isMain };
+  const { id, code, name, contactName, email, isMain, agencyName } = vendor;
+  return { id, code, name, contactName, email, isMain, agencyName };
 }
 
 /**
