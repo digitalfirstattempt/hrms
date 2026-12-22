@@ -292,7 +292,7 @@ function StaffingInvoiceForm() {
 
           <fieldset className="grid gap-2">
             <legend className="text-sm font-medium">Adjustments</legend>
-            <p className="text-xs text-muted-foreground">A credit takes money off before GST, a charge adds it. Credit and debit notes already settle their own invoice and are not carried here.</p>
+            <p className="text-xs text-muted-foreground">A credit takes money off before GST, a charge adds it. To carry a credit or debit note, preview the invoice and tick the note.</p>
             {rows.map((row) => (
               <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-lg border p-2">
                 <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_7rem]">

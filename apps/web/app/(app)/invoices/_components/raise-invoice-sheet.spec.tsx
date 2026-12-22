@@ -115,3 +115,31 @@ describe("RaiseInvoiceSheet: a replacement whose original is billed (T-2506)", (
     expect(confirmBox()).toBeNull();
   });
 });
+
+describe("RaiseInvoiceSheet: Enter and the due date (T-2507)", () => {
+  it("raises on Enter in a field, never saves a draft", async () => {
+    show();
+    await pick(/Deepa Rao/);
+    // The browser submits with the form's first submit button on Enter; jsdom does not, so check that button, then submit with it.
+    const submitter = raiseButton().form!.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    expect(submitter).toBe(raiseButton());
+    act(() => submitter.form!.requestSubmit(submitter));
+    expect(mocks.draft).not.toHaveBeenCalled();
+    expect(mocks.raise).toHaveBeenCalledTimes(1);
+  });
+
+  it("still raises on Enter after a draft was saved from the button", async () => {
+    show();
+    await pick(/Deepa Rao/);
+    await userEvent.click(screen.getByRole("button", { name: "Save as draft" }));
+    expect(mocks.draft).toHaveBeenCalledTimes(1);
+    await userEvent.click(raiseButton());
+    expect(mocks.raise).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the job's own payment terms come first", async () => {
+    show();
+    await pick(/Deepa Rao/);
+    expect(screen.getByText(/the job's approved payment terms, or 30 days after the invoice date/)).toBeTruthy();
+  });
+});

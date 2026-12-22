@@ -81,6 +81,8 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
   const [emailing, setEmailing] = useState<InvoiceEmailKind | null>(null);
   // Each half of the tax is shown at half the rate: CGST 9% and SGST 9% for an 18% invoice.
   const halfRate = invoice.gstRatePercent / 2;
+  /** Settled without money or TDS: credit notes, write-offs and deposit offsets. */
+  const otherSettledPaise = invoice.settledPaise - invoice.receivedPaise - invoice.tdsPaise;
   return (
     <>
       <SheetHeader>
@@ -139,6 +141,12 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
                   <>
                     <dt className="text-muted-foreground">TDS withheld</dt>
                     <dd className="tabular text-right">{formatPaise(invoice.tdsPaise)}</dd>
+                  </>
+                )}
+                {otherSettledPaise > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">Credited, written off or offset</dt>
+                    <dd className="tabular text-right">{formatPaise(otherSettledPaise)}</dd>
                   </>
                 )}
               </>

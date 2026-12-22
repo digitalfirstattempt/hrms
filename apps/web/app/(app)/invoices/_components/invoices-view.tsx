@@ -100,6 +100,8 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const filtered = Boolean(q || standing || costCentre || range);
+  // The service type totals follow the month only, so they say "All" while another filter narrows the list (T-2507).
+  const narrowed = Boolean(q || standing || costCentre);
 
   return (
     <>
@@ -144,7 +146,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
             return (
               <StatCard
                 key={type}
-                label={`${AGREEMENT_SERVICE_TYPE_LABEL[type]} invoiced, before GST (${row?.invoiceCount ?? 0})`}
+                label={`${narrowed ? "All " : ""}${AGREEMENT_SERVICE_TYPE_LABEL[type]} invoiced, before GST (${row?.invoiceCount ?? 0})`}
                 value={byService.data ? formatPaise(row?.subtotalPaise ?? 0) : undefined}
                 error={Boolean(byService.error)}
               />
