@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { payoutDueText } from "@/lib/vendor-payouts";
 import { usePortalPayouts, useRaiseTicket, useSubmissions, type PortalTicket } from "./queries";
 
 const PICKER_ROWS = 8;
@@ -141,7 +142,7 @@ function PayoutReference(props: ReferenceProps) {
   const options = data?.items
     .filter((p) => !needle || p.candidateName.toLowerCase().includes(needle))
     .slice(0, PICKER_ROWS)
-    .map((p) => ({ id: p.id, title: p.candidateName, detail: `${vendorPayoutCode(p.code)} · ${formatPaise(p.amountPaise)} · due ${formatBusinessDate(p.dueOn)}` }));
+    .map((p) => ({ id: p.id, title: p.candidateName, detail: `${vendorPayoutCode(p.code)} · ${formatPaise(p.amountPaise)} · ${payoutDueText(p)}` }));
   return (
     <OptionPicker
       {...props}
