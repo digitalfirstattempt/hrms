@@ -11,7 +11,7 @@ import {
   canAccess,
   findNavItem,
 } from "@fa/shared";
-import { Handshake, Lock } from "lucide-react";
+import { Handshake, Lock, Phone } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { EntityCell } from "@/components/patterns/entity-cell";
@@ -189,6 +189,16 @@ function ProfileText({ row }: { row: PartnerApplication }) {
   );
 }
 
+/** The candidate's number, tap to call (T-2502): the recruiter put on the job calls the candidate from this row. */
+function PhoneLink({ phone }: { phone: string }) {
+  return (
+    <a href={`tel:${phone}`} className="tabular inline-flex items-center gap-1 hover:underline">
+      <Phone className="size-3.5 text-muted-foreground" aria-hidden />
+      {phone}
+    </a>
+  );
+}
+
 function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: boolean; onToggle: () => void }) {
   const stageName = useStageName();
   const { requirement } = row;
@@ -198,6 +208,11 @@ function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: bo
       <TableRow>
         <TableCell className="whitespace-normal sm:whitespace-nowrap">
           <EntityCell name={row.candidate.name} href={`/candidates/pipeline?candidate=${row.candidate.id}&origin=VENDOR`} secondary={<span className="font-mono">{candidateCode(row.candidate.code)}</span>} />
+          {row.partnerCandidate && (
+            <div className="mt-1 text-xs">
+              <PhoneLink phone={row.partnerCandidate.phone} />
+            </div>
+          )}
           <div className="mt-2 space-y-1 text-xs text-muted-foreground sm:hidden">
             <span className="block">{vendorLabel(row.candidate.vendor)}</span>
             <span className="block">{stageText}</span>
@@ -254,6 +269,8 @@ function PartnerProfile({ row }: { row: PartnerApplication }) {
   const p = row.partnerCandidate;
   return (
     <dl className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+      <dt className="text-muted-foreground">Number</dt>
+      <dd>{p ? <PhoneLink phone={p.phone} /> : "—"}</dd>
       <dt className="text-muted-foreground">Location</dt>
       <dd className="break-words">{p?.location ?? "—"}</dd>
       <dt className="text-muted-foreground">Qualification</dt>

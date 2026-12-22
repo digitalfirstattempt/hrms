@@ -109,6 +109,58 @@ export async function latestStageMoves(
   return new Map(changes.map((c) => [c.submissionId, c.createdAt]));
 }
 
+/** How the first stage-log note of a row a vendor put forward itself starts; the vendor's name follows (D-22502). */
+const VENDOR_SUBMIT_NOTE_PREFIX = 'Submitted by vendor ';
+
+/** The first stage-log note of a vendor's own put-forward: `vendorLineupMarks` recognises the row by its start. */
+export function vendorSubmitNote(vendorName: string): string {
+  return `${VENDOR_SUBMIT_NOTE_PREFIX}${vendorName}.`;
+}
+
+/**
+ * What the stage log says of each vendor Lineups row (T-2502, D-22502): `submitted`, the vendor put it forward itself
+ * (the first log row's note starts with `VENDOR_SUBMIT_NOTE_PREFIX`; only the start, because vendors are renamed and a
+ * reuse note may follow; the note as first written, because staff may edit it, `editStageRemark`), and `joined`, it reached Joined at some point. `joinings.droppedOn` is no test for the second:
+ * it is set on every move to Dropped, from Selected too. One read over one page's rows, already read in the caller's
+ * scope, at most two log rows each.
+ */
+export async function vendorLineupMarks(
+  db: PrismaService,
+  rows: readonly { id: string }[],
+): Promise<{ submitted: Set<string>; joined: Set<string> }> {
+  const submitted = new Set<string>();
+  const joined = new Set<string>();
+  if (rows.length === 0) return { submitted, joined };
+  const changes = await db.submissionStageChange.findMany({
+    where: {
+      submissionId: { in: rows.map((row) => row.id) },
+      OR: [{ fromStage: null }, { toStage: 'JOINED' }],
+    },
+    distinct: ['submissionId', 'toStage'],
+    select: {
+      submissionId: true,
+      fromStage: true,
+      toStage: true,
+      note: true,
+      noteEdits: {
+        select: { previousNote: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 1,
+      },
+    },
+  });
+  for (const change of changes) {
+    if (change.toStage === 'JOINED') joined.add(change.submissionId);
+    if (change.fromStage !== null) continue;
+    const [firstEdit] = change.noteEdits;
+    const written = firstEdit ? firstEdit.previousNote : change.note;
+    if (written?.startsWith(VENDOR_SUBMIT_NOTE_PREFIX)) {
+      submitted.add(change.submissionId);
+    }
+  }
+  return { submitted, joined };
+}
+
 /**
  * The Lineups Date of one row (D-22496 item 1): the India day of its latest outcome change, else of its latest move
  * into the current stage, else null. Not `updatedAt`: a remark edit moves that.

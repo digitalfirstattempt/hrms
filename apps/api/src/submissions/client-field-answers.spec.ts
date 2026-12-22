@@ -5,6 +5,7 @@ import {
   clientFieldAnswerSnapshots,
   clientFieldAnswersOf,
   clientFormChangeNote,
+  maskedClientFields,
   mergedClientFieldAnswers,
 } from './client-field-answers.js';
 import {
@@ -65,6 +66,115 @@ describe('clientFieldAnswerSnapshots (T-2457)', () => {
     expect(() => clientFieldAnswerSnapshots(fields, { [A]: 'Night' })).toThrow(
       BadRequestException,
     );
+  });
+});
+
+describe('maskedClientFields (T-2502, D-22502)', () => {
+  const label = (text: string, client: string) =>
+    maskedClientFields([{ label: text, options: [] }], client)[0].label;
+
+  it.each([
+    ['Ever at Deepa Textiles?', 'Ever at Confidential Client?'],
+    [
+      'DEEPA  TEXTILES or deepa-textiles',
+      `Confidential Client or Confidential Client`,
+    ],
+    ['Deepa Textiles Pvt. Ltd. staff?', 'Confidential Client. staff?'],
+    ['Deepa Textiles’s site', 'Confidential Client’s site'],
+    ['DeepaTextiles badge', 'Confidential Client badge'],
+    ['Own bike?', 'Own bike?'],
+    ['', ''],
+  ])('%j reads %j', (text, masked) => {
+    expect(label(text, 'Deepa Textiles Pvt Ltd')).toBe(masked);
+  });
+
+  it('masks whole words only', () => {
+    expect(label('Start date at Star', 'Star')).toBe(
+      'Start date at Confidential Client',
+    );
+  });
+
+  it('treats the name as text, not a pattern, in any script', () => {
+    expect(label('At C++ (India)? Or CC?', 'C++ (India)')).toBe(
+      'At Confidential Client)? Or CC?',
+    );
+    expect(label('दीपा में काम?', 'दीपा')).toBe('Confidential Client में काम?');
+  });
+
+  it('keeps a name that is only a legal ending, and ignores one with no letters', () => {
+    expect(label('At Limited?', 'Limited')).toBe('At Confidential Client?');
+    expect(label('At - ?', '-')).toBe('At - ?');
+    expect(label('At - ?', '')).toBe('At - ?');
+  });
+
+  it('keeps options in order and distinct', () => {
+    expect(
+      maskedClientFields(
+        [
+          {
+            label: 'Where?',
+            options: ['Deepa Textiles', 'Other', 'Deepa Textiles Ltd'],
+          },
+        ],
+        'Deepa Textiles',
+      )[0].options,
+    ).toEqual(['Confidential Client', 'Other', 'Confidential Client (2)']);
+  });
+});
+
+describe('clientFieldAnswerSnapshots for a reader who may not know the client (T-2502)', () => {
+  const CLIENT = 'Deepa Textiles';
+  const naming = [
+    {
+      id: A,
+      label: 'Last site of Deepa Textiles',
+      type: 'CHOICE' as const,
+      options: ['Deepa Textiles', 'Other', 'Deepa Textiles Ltd'],
+      required: true,
+    },
+    {
+      id: B,
+      label: 'Years at Deepa Textiles',
+      type: 'NUMBER' as const,
+      options: [],
+      required: false,
+    },
+  ];
+  const refusalOf = (answers: Record<string, string>) => {
+    try {
+      clientFieldAnswerSnapshots(naming, answers, CLIENT);
+    } catch (e) {
+      return (e as BadRequestException).getResponse();
+    }
+    throw new Error('no throw');
+  };
+
+  it.each([
+    ['Confidential Client', 'Deepa Textiles'],
+    ['Other', 'Other'],
+    ['Confidential Client (2)', 'Deepa Textiles Ltd'],
+  ])(
+    'stores the option shown as %j as %j, with the real label',
+    (sent, real) => {
+      expect(
+        clientFieldAnswerSnapshots(naming, { [A]: sent, [B]: '2' }, CLIENT),
+      ).toEqual([
+        { fieldId: A, label: naming[0].label, type: 'CHOICE', value: real },
+        { fieldId: B, label: naming[1].label, type: 'NUMBER', value: '2' },
+      ]);
+    },
+  );
+
+  it.each([
+    ['CLIENT_FIELDS_MISSING', {}, A],
+    ['CLIENT_FIELDS_INVALID', { [A]: 'Other', [B]: 'x' }, B],
+    // The real option is refused, so a guess never confirms who the client is.
+    ['CLIENT_FIELDS_INVALID', { [A]: 'Deepa Textiles' }, A],
+  ])('%s never quotes the name', (code, answers, fieldId) => {
+    const response = refusalOf(answers);
+    expect(response).toMatchObject({ code, fieldIds: [fieldId] });
+    expect(JSON.stringify(response)).toContain('Confidential Client');
+    expect(JSON.stringify(response)).not.toContain(CLIENT);
   });
 });
 

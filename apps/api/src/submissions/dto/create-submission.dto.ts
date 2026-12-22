@@ -26,7 +26,7 @@ import { trimOrNull } from '../../common/text.js';
 import { INTERVIEW_TIME_MESSAGE } from '../../interviews/dto/create-interview.dto.js';
 import { PrescreenAnswerDto } from '../../prescreening/dto/prescreen-answer.dto.js';
 
-const ANSWERS_MESSAGE = `Send the client's field answers as text by field, at most ${CLIENT_CUSTOM_FIELDS_MAX}, each up to ${CLIENT_CUSTOM_FIELD_ANSWER_MAX} characters.`;
+export const CLIENT_FIELD_ANSWERS_MESSAGE = `Send the client's field answers as text by field, at most ${CLIENT_CUSTOM_FIELDS_MAX}, each up to ${CLIENT_CUSTOM_FIELD_ANSWER_MAX} characters.`;
 
 /** A plain object of field id to text answer, small enough to be one client's fields (T-2457). */
 export function isClientFieldAnswerMap(value: unknown): boolean {
@@ -117,7 +117,7 @@ export class CreateSubmissionDto {
       name: 'isClientFieldAnswerMap',
       validator: { validate: isClientFieldAnswerMap },
     },
-    { message: ANSWERS_MESSAGE },
+    { message: CLIENT_FIELD_ANSWERS_MESSAGE },
   )
   clientFieldAnswers?: Record<string, string>;
 }

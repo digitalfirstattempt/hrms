@@ -1,4 +1,4 @@
-import { CANDIDATE_FIELDS_MAX } from '@fa/shared';
+import { CANDIDATE_FIELDS_MAX, CLIENT_CUSTOM_FIELDS_MAX } from '@fa/shared';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
 import type { FileStorageService } from '../common/file-storage.service.js';
@@ -29,7 +29,11 @@ const job = {
   salaryBasis: 'MONTHLY_CTC',
   description: 'Build APIs.\r\nOn call.',
   showClientName: false,
-  client: { name: 'Deepa Textiles', requiredSubmissionFields: ['resume'] },
+  client: {
+    name: 'Deepa Textiles',
+    requiredSubmissionFields: ['resume'],
+    submissionCustomFields: [] as object[],
+  },
   jdFileName: null,
   jdFileMimeType: null,
   jdFileSizeBytes: null,
@@ -53,6 +57,7 @@ const portalJob = {
   clientName: null,
   requiredSubmissionFields: ['resume'],
   requiredCustomFields: [],
+  clientFields: [],
   jdFile: null,
   myResponse: null,
 };
@@ -129,7 +134,23 @@ describe('VendorPortalRequirementsService.list', () => {
       'vendorResponses',
     ]);
     expect(args.select.client).toEqual({
-      select: { name: true, requiredSubmissionFields: true },
+      select: {
+        name: true,
+        requiredSubmissionFields: true,
+        // Its live questions in form order, capped (T-2457a).
+        submissionCustomFields: {
+          where: { archivedAt: null },
+          select: {
+            id: true,
+            label: true,
+            type: true,
+            options: true,
+            required: true,
+          },
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+          take: CLIENT_CUSTOM_FIELDS_MAX,
+        },
+      },
     });
     // only this vendor's own answer is read
     expect(args.select.vendorResponses).toMatchObject({
@@ -195,6 +216,94 @@ describe('VendorPortalRequirementsService.findOne', () => {
     await expect(service.findOne(vendor, JOB_ID)).rejects.toThrow(
       'This requirement was not found.',
     );
+  });
+});
+
+describe('the client’s own questions (T-2457a, D-22502)', () => {
+  const questions = [
+    {
+      id: '00000000-0000-4000-8000-0000000000c1',
+      label: 'Own bike?',
+      type: 'CHOICE',
+      options: ['Yes', 'No'],
+      required: true,
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000000c2',
+      label: 'Shift',
+      type: 'TEXT',
+      options: [],
+      required: false,
+    },
+  ];
+  const asking = (extra: object = {}) => ({
+    ...job,
+    client: { ...job.client, submissionCustomFields: questions },
+    ...extra,
+  });
+
+  it.each([[false], [true]])(
+    'are sent in form order with publishedToVendors %s, without naming a confidential client',
+    async (publishedToVendors) => {
+      const { prisma, service } = setup();
+      prisma.requirement.findFirst.mockResolvedValue(
+        asking({ publishedToVendors }),
+      );
+      const one = await service.findOne(vendor, JOB_ID);
+      expect(one.clientFields).toEqual(questions);
+      expect(one.clientName).toBeNull();
+      expect(JSON.stringify(one)).not.toContain('Deepa Textiles');
+      expect(one).not.toHaveProperty('client');
+    },
+  );
+
+  const naming = [
+    {
+      ...questions[0],
+      label: 'Worked at DEEPA TEXTILES before?',
+      options: ['Yes, at Deepa Textiles', 'No'],
+    },
+  ];
+
+  it('mask a confidential client’s name in labels and options, one job and list (T-2502)', async () => {
+    const { prisma, service } = setup();
+    const row = asking({
+      client: { ...job.client, submissionCustomFields: naming },
+    });
+    prisma.requirement.findFirst.mockResolvedValue(row);
+    prisma.$transaction.mockResolvedValue([[row], 1]);
+    const masked = [
+      {
+        ...questions[0],
+        label: 'Worked at Confidential Client before?',
+        options: ['Yes, at Confidential Client', 'No'],
+      },
+    ];
+    expect((await service.findOne(vendor, JOB_ID)).clientFields).toEqual(
+      masked,
+    );
+    expect((await service.list(vendor, query())).items[0].clientFields).toEqual(
+      masked,
+    );
+  });
+
+  it('keep the name when the job shows its client', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue(
+      asking({
+        showClientName: true,
+        client: { ...job.client, submissionCustomFields: naming },
+      }),
+    );
+    const one = await service.findOne(vendor, JOB_ID);
+    expect(one.clientFields).toEqual(naming);
+  });
+
+  it('are on every listed job too', async () => {
+    const { prisma, service } = setup();
+    prisma.$transaction.mockResolvedValue([[asking(), job], 2]);
+    const { items } = await service.list(vendor, query());
+    expect(items.map((i) => i.clientFields)).toEqual([questions, []]);
   });
 });
 

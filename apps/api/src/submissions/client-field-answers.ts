@@ -3,6 +3,7 @@ import {
   CLIENT_CUSTOM_FIELD_TYPES,
   CLIENT_FIELDS_INVALID,
   CLIENT_FIELDS_MISSING,
+  CONFIDENTIAL_CLIENT_LABEL,
   clientFieldAnswer,
   clientFieldAnswerProblems,
   clientFieldInvalidSentence,
@@ -18,6 +19,56 @@ export interface ClientFieldAnswerSnapshot {
   label: string;
   type: ClientCustomFieldType;
   value: string;
+}
+
+/** Legal endings a question usually leaves out: "worked at Deepa Textiles" names "Deepa Textiles Pvt Ltd". */
+const LEGAL_ENDINGS = ['pvt', 'private', 'ltd', 'limited', 'llp', 'inc'];
+
+/**
+ * Every place a text names this client, as whole words in any case, with any spacing or punctuation between the words
+ * and with or without the legal ending. Whole words only, so a client called "Star" does not turn "Start date" into
+ * nonsense that gives the name away. Null when the name has no letter or digit.
+ */
+function clientNamePattern(name: string): RegExp | null {
+  const words: string[] = name.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  while (
+    words.length > 1 &&
+    LEGAL_ENDINGS.includes(words[words.length - 1].toLowerCase())
+  ) {
+    words.pop();
+  }
+  if (words.length === 0) return null;
+  const gap = '[^\\p{L}\\p{M}\\p{N}]';
+  return new RegExp(
+    `(?<![\\p{L}\\p{M}\\p{N}])${words.join(`${gap}*`)}(?:${gap}+(?:${LEGAL_ENDINGS.join('|')}))*(?![\\p{L}\\p{M}\\p{N}])`,
+    'giu',
+  );
+}
+
+/**
+ * A confidential client's fields as a vendor may read them (T-2502, D-22502): the client's name in a label or an option
+ * reads "Confidential Client". Options stay in order and distinct (a repeat gets a number), so an answer maps back to
+ * the real option by its place (`clientFieldAnswerSnapshots`).
+ */
+export function maskedClientFields<
+  T extends Pick<ClientCustomFieldRule, 'label' | 'options'>,
+>(
+  fields: readonly T[],
+  clientName: string,
+): (Omit<T, 'options'> & { options: string[] })[] {
+  const pattern = clientNamePattern(clientName);
+  const mask = (text: string) =>
+    pattern ? text.replace(pattern, CONFIDENTIAL_CLIENT_LABEL) : text;
+  return fields.map((field) => {
+    const options: string[] = [];
+    for (const option of field.options) {
+      const masked = mask(option);
+      let shown = masked;
+      for (let n = 2; options.includes(shown); n++) shown = `${masked} (${n})`;
+      options.push(shown);
+    }
+    return { ...field, label: mask(field.label), options };
+  });
 }
 
 function refusal(
@@ -40,35 +91,46 @@ function refusal(
  * answered field in form order, or null when nothing was answered. A missing required answer is a 400
  * `CLIENT_FIELDS_MISSING` and an answer that does not fit its type a 400 `CLIENT_FIELDS_INVALID`, each with the
  * `fieldIds`. Answers to ids that are not live fields of this client (archived, another client's) are ignored.
+ * `hiddenClientName` is the client's name when the one answering may not know it (a vendor on a confidential job,
+ * T-2502): the answers are checked against, and the sentences quote, the masked fields that reader was shown, while the
+ * snapshots keep the real label and option for staff.
  */
 export function clientFieldAnswerSnapshots(
   fields: readonly ClientCustomFieldRule[],
   answers: ClientCustomFieldAnswers,
+  hiddenClientName?: string,
 ): ClientFieldAnswerSnapshot[] | null {
-  const { missing, invalid } = clientFieldAnswerProblems(fields, answers);
+  const asked: readonly ClientCustomFieldRule[] =
+    hiddenClientName === undefined
+      ? fields
+      : maskedClientFields(fields, hiddenClientName);
+  const { missing, invalid } = clientFieldAnswerProblems(asked, answers);
   if (missing.length > 0) {
     throw refusal(
-      clientFieldMissingSentence(fields, missing) ?? '',
+      clientFieldMissingSentence(asked, missing) ?? '',
       CLIENT_FIELDS_MISSING,
       missing,
     );
   }
   if (invalid.length > 0) {
     throw refusal(
-      clientFieldInvalidSentence(fields, invalid) ?? '',
+      clientFieldInvalidSentence(asked, invalid) ?? '',
       CLIENT_FIELDS_INVALID,
       invalid,
     );
   }
   const stored: ClientFieldAnswerSnapshot[] = [];
-  for (const field of fields) {
+  for (const [i, field] of fields.entries()) {
     const value = clientFieldAnswer(answers, field.id);
     if (value !== null) {
       stored.push({
         fieldId: field.id,
         label: field.label,
         type: field.type,
-        value,
+        value:
+          field.type === 'CHOICE'
+            ? field.options[asked[i].options.indexOf(value)]
+            : value,
       });
     }
   }
