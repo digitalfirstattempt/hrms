@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,12 +8,18 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import type { Lead } from "./queries";
 
 const mocks = vi.hoisted(() => ({
+  /** Actions the Owner blocked for this person, as `module.action`. */
+  blocked: [] as string[],
   lead: undefined as unknown,
   convert: vi.fn(),
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/permissions", async () => {
+  const { defaultPermission } = await import("@fa/shared");
+  return { useCan: (m: PermissionModule, a: PermissionAction) => !mocks.blocked.includes(`${m}.${a}`) && defaultPermission("TL", m, a) };
+});
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "TL" }) }));
 vi.mock("./queries", () => ({
   useLead: () => ({ data: mocks.lead, error: null }),
@@ -44,6 +51,7 @@ function lead(over: Partial<Lead> = {}): Lead {
 }
 
 beforeEach(() => {
+  mocks.blocked = [];
   installDomPolyfills();
   mocks.lead = lead();
   mocks.convert.mockReset();
@@ -103,5 +111,19 @@ describe("LeadDetailSheet convert (T-2488)", () => {
     openSheet();
     expect(screen.queryByRole("button", { name: "Convert to candidate" })).toBeNull();
     expect(screen.getByText(/Converted into candidate/).textContent).toContain("CAND-0007");
+  });
+});
+
+describe("LeadDetailSheet with blocked actions (T-2136)", () => {
+  it.each([
+    ["leads.edit", ["Edit", "Convert to candidate"]],
+    ["candidates.create", ["Convert to candidate"]],
+    ["leads.assign", ["Assign to requirement"]],
+    ["leads.delete", ["Archive"]],
+  ])("hides only what %s blocks", (action, hidden) => {
+    mocks.blocked = [action];
+    openSheet();
+    for (const name of ["Edit", "Convert to candidate", "Assign to requirement", "Archive"])
+      expect(screen.queryByRole("button", { name }) === null, name).toBe(hidden.includes(name));
   });
 });

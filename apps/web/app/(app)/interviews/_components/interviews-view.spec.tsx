@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: nav.replace }),
 }));
 
+/** Actions the Owner blocked for this person, as `module.action`. */
+const perms = vi.hoisted(() => ({ blocked: [] as string[] }));
 const hooks = vi.hoisted(() => ({
   useCurrentUser: vi.fn(),
   useInterviews: vi.fn(),
@@ -19,6 +22,10 @@ const hooks = vi.hoisted(() => ({
   useLineupCounts: vi.fn(),
   useInterviewCounts: vi.fn(),
 }));
+vi.mock("@/lib/permissions", async () => {
+  const { defaultPermission } = await import("@fa/shared");
+  return { useCan: (m: PermissionModule, a: PermissionAction) => !perms.blocked.includes(`${m}.${a}`) && defaultPermission(hooks.useCurrentUser().role, m, a) };
+});
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 vi.mock("@/lib/interviews", () => ({
   useInterviews: hooks.useInterviews,
@@ -76,6 +83,7 @@ async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
 const lastReplace = () => nav.replace.mock.calls.at(-1)?.[0] as string | undefined;
 
 beforeEach(() => {
+  perms.blocked = [];
   installDomPolyfills();
   // 9 Dec 2026, 19:00 UTC: already Thursday 10 Dec in India; the India week is 7 to 13 Dec.
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -414,5 +422,13 @@ describe("InterviewsView: other views and states", () => {
     expect(hooks.useInterviews.mock.calls.every((call) => call[3] === false)).toBe(true);
     expect(hooks.useInterviewTotals.mock.calls.every((call) => call[1] === false)).toBe(true);
     expect(hooks.useInterviewCounts.mock.calls.every((call) => call[0] === false)).toBe(true);
+  });
+});
+
+describe("InterviewsView with blocked actions (T-2136)", () => {
+  it("has no Schedule interview button when create is blocked", () => {
+    perms.blocked = ["interviews.create"];
+    setup({});
+    expect(screen.queryByRole("button", { name: "Schedule interview" })).toBeNull();
   });
 });

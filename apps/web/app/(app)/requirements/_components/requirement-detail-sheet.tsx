@@ -23,7 +23,7 @@ import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
 import { canOpenClientTracker, clientTrackerHref } from "./client-tracker-columns";
-import { canAssignRequirements, canWriteRequirements } from "./format";
+import { canAssignRequirements } from "./format";
 import { RequirementFacts } from "./requirement-facts";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
@@ -80,6 +80,9 @@ function RequirementDetail({
   const [confirming, setConfirming] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const canShareVendors = useCan("vendors", "assign");
+  const mayEdit = useCan("requirements", "edit");
+  const mayArchive = useCan("requirements", "delete");
+  const mayAssign = useCan("requirements", "assign");
 
   if (error) {
     return (
@@ -112,8 +115,8 @@ function RequirementDetail({
   }
 
   const archived = req.archivedAt !== null;
-  const canWrite = canWriteRequirements(me.role) && !archived;
-  const canAssign = canAssignRequirements(me.role) && !archived;
+  const canWrite = mayEdit && !archived;
+  const canAssign = mayAssign && canAssignRequirements(me.role) && !archived;
   // A broadcast is about an open or closed job; one on hold has nothing to announce (D-904).
   const canNotify = canBroadcastToVendors(me.role) && req.status !== "ON_HOLD";
 
@@ -153,19 +156,19 @@ function RequirementDetail({
             </Button>
           )}
           {canWrite && (
-            <>
-              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(req)}>
-                <Pencil /> Edit
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
-                <Archive /> Archive
-              </Button>
-              {canNotify && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setNotifying(true)}>
-                  <Megaphone /> Notify vendors
-                </Button>
-              )}
-            </>
+            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(req)}>
+              <Pencil /> Edit
+            </Button>
+          )}
+          {mayArchive && !archived && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+              <Archive /> Archive
+            </Button>
+          )}
+          {canNotify && !archived && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setNotifying(true)}>
+              <Megaphone /> Notify vendors
+            </Button>
           )}
         </div>
       </SheetHeader>
@@ -195,7 +198,7 @@ function RequirementDetail({
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
         {canSeeRequirementHistory(me.role) && <RequirementChanges requirementId={req.id} />}
         {/* Assigned before Approval (T-2454, CH-23). */}
-        <RequirementAssignments requirement={req} canAssign={canAssign} canCover={canAssignRequirements(me.role) && canManage(me.role) && !archived} canShareVendors={canShareVendors} />
+        <RequirementAssignments requirement={req} canAssign={canAssign} canCover={canAssign && canManage(me.role)} canShareVendors={canShareVendors} />
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         {canWrite && <RequirementStatusRequests requirement={req} archived={archived} />}
         {(canWrite || canAskReplacementDays(me.role)) && <RequirementReplacementDays requirement={req} archived={archived} />}
@@ -205,8 +208,8 @@ function RequirementDetail({
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         {req.assignments.some((a) => a.user.id === me.id) && !archived && <RequirementReminderButton requirementId={req.id} />}
-        {canAssignRequirements(me.role) && <RequirementCovers requirement={req} canSet={canManage(me.role) && !archived} />}
-        <RequirementPayoutTerms requirement={req} canEdit={canManage(me.role) && !archived} />
+        {mayAssign && canAssignRequirements(me.role) && <RequirementCovers requirement={req} canSet={canAssign && canManage(me.role)} />}
+        <RequirementPayoutTerms requirement={req} canEdit={canAssign && canManage(me.role)} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}
       </SheetBody>

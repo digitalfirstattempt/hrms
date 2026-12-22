@@ -22,6 +22,7 @@ import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { VendorDetailSheet } from "./vendor-detail-sheet";
 import { VendorDraftsSheet } from "./vendor-drafts-sheet";
@@ -57,6 +58,7 @@ export function VendorsView() {
 function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   const canWrite = canWriteVendors(me.role);
+  const canCreate = useCan("vendors", "create");
   const meIsOwner = isOwner(me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -81,7 +83,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   // The list of saved add-vendor drafts (T-875, D-384); Resume opens the add page on that draft.
   const [draftsOpen, setDraftsOpen] = useState(false);
 
-  useCreatePageFromUrl(canWrite, vendorNewHref());
+  useCreatePageFromUrl(canCreate, vendorNewHref());
 
   // `#resume=<token>` is a draft's resume link (T-875, D-385). A fragment is never sent to a server or copied into a
   // `/login?next=` address; it is read here and removed from the bar at once, for every role (only a writer redeems it).
@@ -112,7 +114,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const filtered = Boolean(q || status || specialty || verification || reviewDue || filesWaiting || ownerId || recruiterParam);
-  const addButton = canWrite && (
+  const addButton = canCreate && (
     <Link href={vendorNewHref()} className={buttonVariants()}>
       <Plus /> Add vendor
     </Link>
@@ -125,7 +127,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
         description={purpose}
         actions={
           <>
-            {canWrite && (
+            {canCreate && (
               <Button variant="outline" onClick={() => setDraftsOpen(true)}>
                 <FileClock /> Drafts
               </Button>
@@ -238,7 +240,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
             hint={
               filtered
                 ? "Try another status, specialty, manager or search."
-                : canWrite
+                : canCreate
                   ? "Add the partner agencies that share candidates with you."
                   : "Vendors show here once the Owner or a manager adds them."
             }

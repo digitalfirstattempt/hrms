@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useCan } from "@/lib/permissions";
 import { formatDateTime } from "@/lib/datetime";
 import {
   useApproveVendor,
@@ -53,6 +54,7 @@ export function VendorVerification({ vendor, canWrite }: { vendor: Vendor; canWr
   const [action, setAction] = useState<Action | null>(null);
   const [page, setPage] = useState(1);
   const events = useVendorVerificationEvents(vendor.id, page);
+  const canApprove = useCan("vendors", "approve") && canWrite;
   const inReview = data?.status === "PENDING_REVIEW" || data?.status === "IN_VERIFICATION";
 
   const verify = (step: VendorVerificationStep) =>
@@ -134,7 +136,7 @@ export function VendorVerification({ vendor, canWrite }: { vendor: Vendor; canWr
           </ul>
           {canWrite && (
             <div className="flex flex-wrap gap-2">
-              {inReview && (
+              {canApprove && inReview && (
                 <>
                   <Button type="button" size="sm" disabled={!data.canApprove} onClick={() => setAction({ kind: "approve" })}>
                     <Check /> Approve vendor

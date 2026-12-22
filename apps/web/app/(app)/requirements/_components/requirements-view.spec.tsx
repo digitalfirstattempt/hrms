@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule, Role } from "@fa/shared";
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
 const mocks = vi.hoisted(() => ({
+  /** Actions the Owner blocked for this person, as `module.action`. */
+  blocked: [] as string[],
   role: "MANAGER",
   /** Every staff role reads the terms today (D-22475); this stands in for a role the API would not send them to. */
   termsHidden: false,
@@ -18,6 +21,10 @@ vi.mock("@fa/shared", async (importOriginal) => {
   return { ...actual, canSeeRequirementTerms: (role: Parameters<typeof actual.canSeeRequirementTerms>[0]) => !mocks.termsHidden && actual.canSeeRequirementTerms(role) };
 });
 vi.mock("@/lib/api/client", () => ({ api: { GET: vi.fn() } }));
+vi.mock("@/lib/permissions", async () => {
+  const { defaultPermission } = await import("@fa/shared");
+  return { useCan: (m: PermissionModule, a: PermissionAction) => !mocks.blocked.includes(`${m}.${a}`) && defaultPermission(mocks.role as Role, m, a) };
+});
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
 vi.mock("@/lib/list-params", () => ({
   useListParams: () => ({ searchParams: { get: (key: string) => mocks.params[key] ?? null }, page: 1, setParams: mocks.setParams }),
@@ -80,6 +87,7 @@ function cellUnder(name: string, row = 0): HTMLElement {
 
 describe("RequirementsView terms columns (T-2491)", () => {
   beforeEach(() => {
+  mocks.blocked = [];
     installDomPolyfills();
     vi.clearAllMocks();
     mocks.role = "MANAGER";
@@ -194,5 +202,17 @@ describe("RequirementsView position counts (T-2466, T-2493)", () => {
     show([requirement({ counts: null })]);
     expect(countsCell().textContent).toBe("—");
     expect(within(countsCell()).queryAllByRole("link")).toEqual([]);
+  });
+});
+
+describe("RequirementsView with create blocked (T-2136)", () => {
+  it("has no Add requirement link", () => {
+    mocks.role = "MANAGER";
+    const first = render(<RequirementsView />);
+    expect(screen.queryAllByRole("link", { name: "Add requirement" }).length).toBeGreaterThan(0);
+    first.unmount();
+    mocks.blocked = ["requirements.create"];
+    render(<RequirementsView />);
+    expect(screen.queryByRole("link", { name: "Add requirement" })).toBeNull();
   });
 });

@@ -296,3 +296,11 @@ describe("In pipeline on the candidates list (T-2476, D-22475)", () => {
     expect(screen.getByRole("combobox", { name: "Filter by pipeline" })).toBeTruthy();
   });
 });
+
+describe("CandidatesView with create blocked (T-2136)", () => {
+  it("has no Add candidate or Import", () => {
+    setup("MANAGER");
+    expect(screen.queryByRole("link", { name: "Add candidate" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+  });
+});
