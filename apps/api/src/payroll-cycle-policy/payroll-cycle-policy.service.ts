@@ -18,15 +18,19 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
 import { POLICY_SUBJECT_SELECT, storedScope } from '../common/policy-scope.js';
 import {
+  addDays,
   fromDbDate,
   indiaDay,
   isRealDay,
+  monthStartOf,
   toDbDate,
 } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { readFrom } from '../payroll/period-reads.js';
+import { approvedSettlementsOf, settledPay } from '../payroll/settled-pay.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreatePayrollCyclePolicyDto } from './dto/create-payroll-cycle-policy.dto.js';
 import type {
@@ -173,12 +177,19 @@ export class PayrollCyclePolicyService {
       select: CYCLE_VERSION_SELECT,
       take: PAYROLL_CYCLE_VERSIONS_MAX,
     });
-    const { version, first, last } = cycleWindow(
+    const {
+      version,
+      first: windowFirst,
+      last,
+    } = cycleWindow(
       rows.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
       month,
       // No person: only agency versions were read, and they reach anyone, so any subject picks the same one.
       subject ?? { id: '', department: null, employeeType: 'FULL_TIME' },
     );
+    const first = subject
+      ? await this.readFromOf(subject.id, month, windowFirst)
+      : windowFirst;
     const cycleStartDay = version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY;
     return {
       month,
@@ -192,6 +203,32 @@ export class PayrollCyclePolicyService {
       version: version?.version ?? null,
       scopeKind: version?.scopeKind ?? 'AGENCY',
     };
+  }
+
+  /** The day a person's payroll month reads from: after the last day their earlier pay read, as the run does (D-1738, T-2507). */
+  private async readFromOf(
+    userId: string,
+    month: string,
+    windowFirst: string,
+  ): Promise<string> {
+    const [lastPayslip, settlements] = await Promise.all([
+      this.prisma.payslip.findFirst({
+        where: {
+          userId,
+          month: toDbDate(monthStartOf(addDays(`${month}-01`, -1))),
+          weekStart: null,
+          archivedAt: null,
+        },
+        select: { readThrough: true },
+      }),
+      approvedSettlementsOf(this.prisma, [userId], month),
+    ]);
+    return readFrom({
+      windowFirst,
+      monthStart: `${month}-01`,
+      lastPayslip,
+      settledThrough: settledPay(settlements, month).lastMonthThrough,
+    });
   }
 
   async create(

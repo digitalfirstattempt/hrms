@@ -21,10 +21,9 @@ import type { AttendanceRulesService } from '../attendance-rules/attendance-rule
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { payslipScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { overtimePaise } from './overtime.js';
+import { OVERTIME_LINE_NAME, overtimePaise } from './overtime.js';
 import {
   monthBounds,
-  OVERTIME_LINE_NAME,
   OVERTIME_LINE_SORT_ORDER,
   PAYROLL_RUN_MAX,
   PayrollService,
@@ -232,10 +231,8 @@ describe('PayrollService', () => {
     taxRegimeConfig: { findMany: ReturnType<typeof vi.fn> };
     deductionOverride: { findMany: ReturnType<typeof vi.fn> };
     employerCostExemption: { findMany: ReturnType<typeof vi.fn> };
-    deploymentSettlement: Record<
-      'findMany' | 'count',
-      ReturnType<typeof vi.fn>
-    >;
+    deploymentSettlement: { findMany: ReturnType<typeof vi.fn> };
+    employeeDeployment: { findMany: ReturnType<typeof vi.fn> };
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
     payrollCyclePolicy: { findMany: ReturnType<typeof vi.fn> };
     leaveRequest: { findMany: ReturnType<typeof vi.fn> };
@@ -284,10 +281,8 @@ describe('PayrollService', () => {
       taxRegimeConfig: { findMany: vi.fn().mockResolvedValue([]) },
       deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
       employerCostExemption: { findMany: vi.fn().mockResolvedValue([]) },
-      deploymentSettlement: {
-        findMany: vi.fn().mockResolvedValue([]),
-        count: vi.fn().mockResolvedValue(0),
-      },
+      deploymentSettlement: { findMany: vi.fn().mockResolvedValue([]) },
+      employeeDeployment: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
       sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
       incentive: {
@@ -596,6 +591,25 @@ describe('PayrollService', () => {
       salaryPaise,
       payslips,
     });
+    /** An approved settlement as `approvedSettlementsOf` reads it: 1 to 10 October, 9 of 27 working days. */
+    const settledRow = (over: Record<string, unknown> = {}) => ({
+      id: 's1',
+      userId: 'gone',
+      month: new Date('2026-10-01T00:00:00.000Z'),
+      lastWorkingDay: new Date('2026-10-10T00:00:00.000Z'),
+      coveredByPayslip: false,
+      monthlySalaryPaise: 2_700_000,
+      workedDays: 9,
+      workingDays: 27,
+      salaryDuePaise: 900_000,
+      earningsPaise: 0,
+      incentivesPaise: 0,
+      unpaidLeaveHalfDays: 0,
+      unpaidLeavePaise: 0,
+      deductionLines: [],
+      tdsPaise: 0,
+      ...over,
+    });
     const created = (...userIds: string[]) =>
       userIds.map((userId) => ({ id: `slip-${userId}`, userId }));
 
@@ -642,6 +656,7 @@ describe('PayrollService', () => {
           {
             userId: 'a',
             month: new Date('2026-10-01T00:00:00.000Z'),
+            readThrough: new Date('2026-10-31T00:00:00.000Z'),
             grossPaise: 3_500_000,
             earningsPaise: 0,
             unpaidLeaveHalfDays: 0,
@@ -1292,18 +1307,17 @@ describe('PayrollService', () => {
 
       it('writes nothing when a settlement for the month was approved after the run read them (T-2507)', async () => {
         prisma.user.findMany.mockResolvedValue([person('a', 100_000)]);
-        prisma.deploymentSettlement.count.mockResolvedValue(1);
+        prisma.deploymentSettlement.findMany
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([settledRow({ userId: 'a' })]);
         await expect(service.run(as('BOSS'), '2026-10', NOW)).rejects.toThrow(
-          'Run payroll again.',
+          'A final settlement was just approved. Run payroll again.',
         );
-        expect(prisma.deploymentSettlement.count).toHaveBeenCalledWith({
-          where: {
-            userId: { in: ['a'] },
-            month: new Date('2026-10-01T00:00:00.000Z'),
-            status: 'APPROVED',
-            coveredByPayslip: false,
-          },
-        });
+        // The key stays free, or an approval by someone in this run would deadlock with it.
+        const lock = prisma.$queryRaw.mock.calls.find((c) =>
+          String(c[0]).includes('FROM "users"'),
+        );
+        expect(String(lock?.[0])).toContain('FOR NO KEY UPDATE');
         expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
       });
 
@@ -1333,7 +1347,11 @@ describe('PayrollService', () => {
           })),
         );
         prisma.deploymentSettlement.findMany.mockResolvedValue([
-          { userId: 'back', month: new Date('2026-09-01T00:00:00.000Z') },
+          settledRow({
+            userId: 'back',
+            month: new Date('2026-09-01T00:00:00.000Z'),
+            lastWorkingDay: new Date('2026-09-28T00:00:00.000Z'),
+          }),
         ]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(
           created('back', 'stayed'),
@@ -1361,9 +1379,7 @@ describe('PayrollService', () => {
           person('gone', 100_000),
           person('ok', 100_000),
         ]);
-        prisma.deploymentSettlement.findMany.mockResolvedValue([
-          { userId: 'gone', month: new Date('2026-10-01T00:00:00.000Z') },
-        ]);
+        prisma.deploymentSettlement.findMany.mockResolvedValue([settledRow()]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('ok'));
         const result = await service.run(as('BOSS'), '2026-10', NOW);
         expect(prisma.deploymentSettlement.findMany).toHaveBeenCalledWith(
@@ -1381,6 +1397,204 @@ describe('PayrollService', () => {
           settled: 1,
           settledPeople: ['Deepa gone'],
         });
+      });
+
+      describe('a person deployed again after a settled exit (T-2507, D-1110)', () => {
+        const again = (over: Record<string, unknown> = {}) => ({
+          userId: 'gone',
+          startsOn: new Date('2026-10-12T00:00:00.000Z'),
+          endsOn: null,
+          ...over,
+        });
+        const data = () =>
+          (
+            prisma.payslip.createManyAndReturn.mock.calls[0][0] as {
+              data: Record<string, unknown>[];
+            }
+          ).data[0];
+        beforeEach(() => {
+          prisma.user.findMany.mockResolvedValue([person('gone', 2_700_000)]);
+          prisma.deploymentSettlement.findMany.mockResolvedValue([
+            settledRow(),
+          ]);
+          prisma.payslip.createManyAndReturn.mockResolvedValue(created('gone'));
+        });
+
+        it('pays the days from the new start to the month end', async () => {
+          prisma.employeeDeployment.findMany.mockResolvedValue([again()]);
+          const result = await service.run(as('BOSS'), '2026-10', NOW);
+          expect(result).toMatchObject({ created: 1, settled: 0 });
+          // 12 to 31 October: 18 of 27 working days.
+          expect(data()).toMatchObject({ grossPaise: 1_800_000 });
+          expect(
+            prisma.employeeDeployment.findMany.mock.calls[0][0].where,
+          ).toMatchObject({
+            userId: { in: ['gone'] },
+            status: { in: ['ACTIVE', 'ENDED'] },
+          });
+        });
+
+        it('takes flat, capped and yearly deductions once, whatever the settlement took', async () => {
+          mockComponents(prisma, [
+            FLAT,
+            {
+              ...FLAT,
+              id: 'pf',
+              name: 'Deepa PF',
+              kind: 'PERCENT_OF_GROSS',
+              value: 1200,
+              capPaise: 180_000,
+            },
+            {
+              ...FLAT,
+              id: 'year',
+              name: 'Deepa yearly',
+              value: 40_000,
+              yearlyCapPaise: 50_000,
+            },
+          ]);
+          prisma.employeeDeployment.findMany.mockResolvedValue([again()]);
+          prisma.deploymentSettlement.findMany.mockResolvedValue([
+            settledRow({
+              deductionLines: [
+                { seriesId: FLAT.id, name: 'x', amountPaise: FLAT.value },
+                { name: 'Deepa PF', amountPaise: 108_000 },
+              ],
+            }),
+            settledRow({
+              id: 's0',
+              month: new Date('2026-06-01T00:00:00.000Z'),
+              lastWorkingDay: new Date('2026-06-10T00:00:00.000Z'),
+              deductionLines: [
+                { seriesId: 'year', name: 'x', amountPaise: 35_000 },
+              ],
+            }),
+          ]);
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(data()).toMatchObject({ deductionsPaise: 72_000 + 15_000 });
+        });
+
+        it('takes only the leave the settlement did not, and none between the deployments', async () => {
+          const leave = (start: string) => ({
+            userId: 'gone',
+            startDate: new Date(`${start}T00:00:00.000Z`),
+            endDate: new Date(`${start}T00:00:00.000Z`),
+            startHalf: false,
+            endHalf: false,
+            halfDays: 2,
+          });
+          prisma.employeeDeployment.findMany.mockResolvedValue([
+            again({ startsOn: new Date('2026-10-20T00:00:00.000Z') }),
+          ]);
+          prisma.leaveRequest.findMany.mockResolvedValue([
+            leave('2026-10-05'),
+            leave('2026-10-15'),
+            leave('2026-10-22'),
+          ]);
+          prisma.deploymentSettlement.findMany.mockResolvedValue([
+            settledRow({ unpaidLeaveHalfDays: 2, unpaidLeavePaise: 40_000 }),
+          ]);
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(data()).toMatchObject({
+            unpaidLeaveHalfDays: 2,
+            // One day of 27, and the 60,000 the settlement could not take.
+            unpaidLeavePaise: 100_000 + 60_000,
+          });
+        });
+
+        it.each([
+          ['no deployment after it', []],
+          [
+            'a deployment that starts on a day off only',
+            [
+              again({
+                startsOn: new Date('2026-10-18T00:00:00.000Z'),
+                endsOn: new Date('2026-10-18T00:00:00.000Z'),
+              }),
+            ],
+          ],
+        ])('skips and names them with %s', async (_, deployments) => {
+          prisma.employeeDeployment.findMany.mockResolvedValue(deployments);
+          const result = await service.run(as('BOSS'), '2026-10', NOW);
+          expect(result).toMatchObject({
+            created: 0,
+            settled: 1,
+            settledPeople: ['Deepa gone'],
+          });
+        });
+
+        it('pays the whole month again when the settlement was covered by a payslip that is void now', async () => {
+          prisma.deploymentSettlement.findMany.mockResolvedValue([
+            settledRow({
+              coveredByPayslip: true,
+              workedDays: 9,
+              salaryDuePaise: 0,
+            }),
+          ]);
+          await service.run(as('BOSS'), '2026-10', NOW);
+          expect(prisma.employeeDeployment.findMany).not.toHaveBeenCalled();
+          expect(data()).toMatchObject({ grossPaise: 2_700_000 });
+        });
+      });
+
+      it('reads each day once when a person moves between departments with different cycles (T-2507)', async () => {
+        // September ran to the 30th in the old department. The new one's cycle is 26 September to 25 October.
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          {
+            version: 1,
+            scopeKind: 'AGENCY',
+            scopeValue: '',
+            effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+            cycleStartDay: 26,
+          },
+        ]);
+        prisma.user.findMany.mockResolvedValue([
+          person('moved', 2_600_000),
+          person('old', 2_600_000),
+        ]);
+        prisma.leaveRequest.findMany.mockResolvedValue(
+          ['moved', 'old'].map((userId) => ({
+            userId,
+            startDate: new Date('2026-09-28T00:00:00.000Z'),
+            endDate: new Date('2026-09-28T00:00:00.000Z'),
+            startHalf: false,
+            endHalf: false,
+            halfDays: 2,
+          })),
+        );
+        prisma.payslip.findMany.mockResolvedValue([
+          {
+            userId: 'moved',
+            readThrough: new Date('2026-09-30T00:00:00.000Z'),
+          },
+          { userId: 'old', readThrough: null },
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(
+          created('moved', 'old'),
+        );
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.findMany.mock.calls[0][0].where).toEqual({
+          userId: { in: ['moved', 'old'] },
+          month: new Date('2026-09-01T00:00:00.000Z'),
+          weekStart: null,
+          archivedAt: null,
+        });
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                userId: 'moved',
+                unpaidLeaveHalfDays: 0,
+                readThrough: new Date('2026-10-25T00:00:00.000Z'),
+              }),
+              // Written before the column: the cycle's own days, as before.
+              expect.objectContaining({
+                userId: 'old',
+                unpaidLeaveHalfDays: 2,
+              }),
+            ],
+          }),
+        );
       });
 
       it('writes nothing when every payslip would be negative', async () => {
@@ -2148,6 +2362,48 @@ describe('PayrollService', () => {
         }),
       );
       // 12 x 100,000 -> tax 98,800; (9,880,000 - 4,939,998) / 6
+      expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [expect.objectContaining({ tdsPaise: 823_334 })],
+        }),
+      );
+    });
+
+    it("counts an earlier settlement's income and TDS refund (T-2507)", async () => {
+      prisma.user.findMany.mockResolvedValue([person('a')]);
+      prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
+      prisma.payslip.groupBy.mockResolvedValue([
+        {
+          userId: 'a',
+          _sum: {
+            grossPaise: 5 * SALARY,
+            earningsPaise: 0,
+            unpaidLeavePaise: 0,
+            tdsPaise: 6 * 823_333 + 50_000,
+          },
+        },
+      ]);
+      prisma.deploymentSettlement.findMany.mockResolvedValue([
+        {
+          id: 's1',
+          userId: 'a',
+          month: new Date('2026-09-01T00:00:00.000Z'),
+          lastWorkingDay: new Date('2026-09-30T00:00:00.000Z'),
+          coveredByPayslip: false,
+          monthlySalaryPaise: SALARY,
+          workedDays: 26,
+          workingDays: 26,
+          salaryDuePaise: SALARY,
+          earningsPaise: 0,
+          incentivesPaise: 0,
+          unpaidLeaveHalfDays: 0,
+          unpaidLeavePaise: 0,
+          deductionLines: [],
+          tdsPaise: -50_000,
+        },
+      ]);
+      await service.run(as('BOSS'), '2026-10', NOW);
+      // The same year as "follows the pay and tax so far this year".
       expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
         expect.objectContaining({
           data: [expect.objectContaining({ tdsPaise: 823_334 })],
@@ -3578,6 +3834,7 @@ describe('PayrollService', () => {
     });
     const day = (hours: number) => ({
       userId: 'a',
+      day: new Date('2026-10-05T00:00:00.000Z'),
       checkInAt: new Date('2026-10-05T04:00:00Z'),
       checkOutAt: new Date(
         new Date('2026-10-05T04:00:00Z').getTime() + hours * 3_600_000,
@@ -3651,7 +3908,7 @@ describe('PayrollService', () => {
             },
             checkOutAt: { not: null },
           },
-          take: PAYROLL_RUN_MAX * 31,
+          take: 62,
         }),
       );
     });

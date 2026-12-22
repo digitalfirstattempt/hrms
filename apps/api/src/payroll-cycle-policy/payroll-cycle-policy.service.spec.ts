@@ -40,6 +40,8 @@ function setup() {
   const prisma = {
     payrollCyclePolicy: policy,
     user: tx.user,
+    payslip: { findFirst: vi.fn().mockResolvedValue(null) },
+    deploymentSettlement: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn(),
   };
   const service = new PayrollCyclePolicyService(
@@ -293,6 +295,14 @@ describe('PayrollCyclePolicyService.forMonth', () => {
     expect(out.version).toBe(2);
     expect(out.scopeKind).toBe('DEPARTMENT');
     expect(out.cycleStartDay).toBe(10);
+    expect(out.first).toBe('2026-11-10');
+    // After a payslip that says how far it read, the preview starts on the day after it, as the run does (T-2507).
+    prisma.payslip.findFirst.mockResolvedValue({
+      readThrough: new Date('2026-11-30T00:00:00.000Z'),
+    });
+    expect((await service.forMonth(as(), '2026-12', PERSON)).first).toBe(
+      '2026-12-01',
+    );
   });
 
   it('falls back to the calendar month and defaults with no version', async () => {

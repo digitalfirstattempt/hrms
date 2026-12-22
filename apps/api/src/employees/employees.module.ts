@@ -4,6 +4,7 @@ import { PresenceModule } from '../presence/presence.module.js';
 import { LeavePolicyModule } from '../leave-policy/leave-policy.module.js';
 import { EmployeeDeploymentLifecycleService } from './employee-deployment-lifecycle.service.js';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
+import { AttendanceRulesModule } from '../attendance-rules/attendance-rules.module.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { EmployeeDocumentsController } from './employee-documents.controller.js';
 import { EmployeeDocumentsService } from './employee-documents.service.js';
@@ -15,7 +16,13 @@ import { EmployeesController } from './employees.controller.js';
 import { EmployeesService } from './employees.service.js';
 
 @Module({
-  imports: [AppSettingsModule, LimitsModule, PresenceModule, LeavePolicyModule],
+  imports: [
+    AppSettingsModule,
+    AttendanceRulesModule,
+    LimitsModule,
+    PresenceModule,
+    LeavePolicyModule,
+  ],
   controllers: [
     EmployeesController,
     EmployeeDocumentsController,

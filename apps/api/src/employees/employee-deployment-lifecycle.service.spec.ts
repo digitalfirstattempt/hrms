@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
+import type { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import { flagUnderCommitment } from '../clients/headcount-commitment.js';
 import { lockClient } from '../clients/lock-client.js';
 import { employeeDeploymentScope } from '../common/data-scope.js';
@@ -29,7 +30,8 @@ vi.mock('../clients/headcount-commitment.js', () => ({
 vi.mock('../incentives/incentive-payroll.js', () => ({
   payableIncentives: vi.fn(),
 }));
-vi.mock('../payroll/unpaid-leave.js', () => ({
+vi.mock('../payroll/unpaid-leave.js', async (original) => ({
+  ...(await original<typeof import('../payroll/unpaid-leave.js')>()),
   workingDaysIn: vi.fn(),
   unpaidHalfDaysIn: vi.fn(),
 }));
@@ -117,6 +119,26 @@ const settlementRow = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** An approved settlement of the same person, as `approvedSettlementsOf` reads it. */
+const settledRow = (over: Record<string, unknown> = {}) => ({
+  id: 's1',
+  userId: USER,
+  month: dbDate('2026-12-01'),
+  lastWorkingDay: dbDate('2026-12-10'),
+  coveredByPayslip: false,
+  monthlySalaryPaise: 3_000_000,
+  workedDays: 9,
+  workingDays: 27,
+  salaryDuePaise: 900_000,
+  earningsPaise: 0,
+  incentivesPaise: 0,
+  unpaidLeaveHalfDays: 0,
+  unpaidLeavePaise: 0,
+  deductionLines: [],
+  tdsPaise: 0,
+  ...over,
+});
+
 const amounts = (over: Record<string, unknown> = {}) => ({
   salaryDuePaise: 521739,
   unpaidLeavePaise: 0,
@@ -147,6 +169,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
     assertTimesheetsHold: Mock;
   };
   let leavePolicy: { rules: Mock };
+  let overtimeFor: Mock;
   let service: EmployeeDeploymentLifecycleService;
   let visibleFind: Mock;
   let eventsFindMany: Mock;
@@ -187,6 +210,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
       },
       user: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({
+          id: USER,
           role: 'RECRUITER',
           department: 'Ops',
           employeeType: 'FULL_TIME',
@@ -201,7 +225,9 @@ describe('EmployeeDeploymentLifecycleService', () => {
       payslip: {
         count: vi.fn().mockResolvedValue(0),
         aggregate: vi.fn().mockResolvedValue({ _sum: {} }),
+        findFirst: vi.fn().mockResolvedValue(null),
       },
+      attendanceDay: { findMany: vi.fn().mockResolvedValue([]) },
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
       deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
       earningComponent: { findMany: vi.fn().mockResolvedValue([]) },
@@ -213,7 +239,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
         upsert: vi.fn().mockResolvedValue(settlementRow()),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         count: vi.fn().mockResolvedValue(0),
-        aggregate: vi.fn().mockResolvedValue({ _sum: {} }),
+        findMany: vi.fn().mockResolvedValue([]),
       },
       incentive: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       incentiveEvent: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
@@ -252,11 +278,13 @@ describe('EmployeeDeploymentLifecycleService', () => {
       assertAgreement: vi.fn().mockResolvedValue(undefined),
       assertTimesheetsHold: vi.fn().mockResolvedValue(undefined),
     };
+    overtimeFor = vi.fn().mockResolvedValue(new Map());
     leavePolicy = { rules: vi.fn().mockResolvedValue({ rules: 'x' }) };
     service = new EmployeeDeploymentLifecycleService(
       prisma as unknown as PrismaService,
       deployments as unknown as EmployeeDeploymentsService,
       leavePolicy as unknown as LeavePolicyService,
+      { overtimeFor } as unknown as AttendanceRulesService,
     );
   });
 
@@ -1059,6 +1087,20 @@ describe('EmployeeDeploymentLifecycleService', () => {
       });
     });
 
+    it('shows a deduction line without its component series (T-2507)', async () => {
+      (
+        prisma.deploymentSettlement as { findUnique: Mock }
+      ).findUnique.mockResolvedValueOnce(
+        settlementRow({
+          deductionLines: [{ seriesId: 'pf', name: 'PF', amountPaise: 1 }],
+        }),
+      );
+      const out = await service.settlement(ACCOUNTS, DEP);
+      expect(out.deductionLines).toStrictEqual([
+        { name: 'PF', amountPaise: 1 },
+      ]);
+    });
+
     it('keeps no notice and no approval as null', async () => {
       (
         prisma.deploymentSettlement as { findUnique: Mock }
@@ -1239,46 +1281,79 @@ describe('EmployeeDeploymentLifecycleService', () => {
       tx.deploymentSettlement.findUnique.mockResolvedValue(
         draft({ workedDays: 17 }),
       );
-      tx.deploymentSettlement.aggregate.mockResolvedValue({
-        _sum: { workedDays: 9, unpaidLeaveHalfDays: 0 },
-      });
-      vi.mocked(workingDaysIn).mockReturnValue(17);
+      tx.deploymentSettlement.findMany.mockResolvedValue([settledRow()]);
+      vi.mocked(workingDaysIn).mockReturnValue(8);
       await expect(service.approve(OWNER, DEP)).rejects.toThrow(
         new ConflictException(
           'Another approved settlement already pays some of these days. Recalculate this settlement first.',
         ),
       );
       expect(queryRaw.mock.calls[0]).toEqual([
-        expect.arrayContaining([expect.stringContaining('FROM "users"')]),
+        // Not FOR UPDATE: that waits for the key-share lock of an approver's foreign key and deadlocks with a run.
+        expect.arrayContaining([
+          expect.stringContaining('FROM "users"'),
+          expect.stringContaining('FOR NO KEY UPDATE'),
+        ]),
         USER,
       ]);
-      expect(tx.deploymentSettlement.aggregate).toHaveBeenCalledWith({
-        where: {
-          userId: USER,
-          month: dbDate('2026-12-01'),
-          status: 'APPROVED',
-          coveredByPayslip: false,
-          deploymentId: { not: DEP },
-        },
-        _sum: { workedDays: true, unpaidLeaveHalfDays: true },
-      });
+      // The days after the settled ones only.
+      expect(workingDaysIn).toHaveBeenLastCalledWith(
+        '2026-12-11',
+        '2026-12-20',
+        { rules: 'x' },
+      );
+      expect(tx.deploymentSettlement.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: { in: [USER] },
+            month: { gte: dbDate('2026-04-01'), lt: dbDate('2027-04-01') },
+            status: 'APPROVED',
+            deploymentId: { not: DEP },
+          },
+        }),
+      );
       expect(tx.deploymentSettlement.updateMany).not.toHaveBeenCalled();
     });
 
     it.each([
-      ['the days left after an earlier exit', 9, 8, 17],
-      ['no days, after a later exit paid them all', 17, 0, 9],
-    ])('approves a draft with %s (T-2507)', async (_, settled, own, days) => {
+      ['the days left after an earlier exit', '2026-12-02', 8],
+      ['no days, after a later exit paid them all', '2026-12-20', 0],
+    ])('approves a draft with %s (T-2507)', async (_, last, own) => {
       tx.deploymentSettlement.findUnique.mockResolvedValue(
         draft({ workedDays: own }),
       );
-      tx.deploymentSettlement.aggregate.mockResolvedValue({
-        _sum: { workedDays: settled, unpaidLeaveHalfDays: 0 },
-      });
-      vi.mocked(workingDaysIn).mockReturnValue(days);
+      tx.deploymentSettlement.findMany.mockResolvedValue([
+        settledRow({ lastWorkingDay: dbDate(last) }),
+      ]);
+      vi.mocked(workingDaysIn).mockReturnValue(8);
       await service.approve(OWNER, DEP);
       expect(tx.deploymentSettlement.updateMany).toHaveBeenCalledTimes(1);
     });
+
+    it.each([
+      ['after', '2026-12-05T04:00:00.001Z', true],
+      ['before', '2026-12-05T04:00:00.000Z', false],
+    ])(
+      "a settlement of another month approved %s the draft was worked out moved the year's tax (T-2507)",
+      async (_, approvedAt, refused) => {
+        tx.deploymentSettlement.findUnique.mockResolvedValue(
+          draft({ computedAt: new Date('2026-12-05T04:00:00.000Z') }),
+        );
+        tx.deploymentSettlement.findMany.mockResolvedValue([
+          settledRow({
+            month: dbDate('2026-11-01'),
+            lastWorkingDay: dbDate('2026-11-10'),
+            approvedAt: new Date(approvedAt),
+          }),
+        ]);
+        const approval = service.approve(OWNER, DEP);
+        if (refused)
+          await expect(approval).rejects.toThrow(
+            'Another settlement was approved after this one was calculated. Recalculate this settlement first.',
+          );
+        else await expect(approval).resolves.toBeDefined();
+      },
+    );
 
     it('refuses when a payslip now pays the month', async () => {
       tx.deploymentSettlement.findUnique.mockResolvedValueOnce(draft());
@@ -1469,53 +1544,198 @@ describe('EmployeeDeploymentLifecycleService', () => {
     });
 
     it.each([
-      ['an earlier exit', 9, 2, 8, 2],
-      ['a later exit', 23, 6, 0, 0],
+      ['an earlier exit', '2026-12-10', 8, 2],
+      ['a later exit', '2026-12-20', 0, 2],
     ])(
       'pays only the days and leave that %s in the month left (T-2507)',
-      async (_, workedDays, unpaidLeaveHalfDays, days, half) => {
-        tx.deploymentSettlement.aggregate.mockResolvedValue({
-          _sum: { workedDays, unpaidLeaveHalfDays },
-        });
-        vi.mocked(workingDaysIn)
-          .mockReturnValueOnce(26)
-          .mockReturnValueOnce(17);
+      async (_, last, days, half) => {
+        tx.deploymentSettlement.findMany.mockResolvedValue([
+          settledRow({ lastWorkingDay: dbDate(last), unpaidLeaveHalfDays: 2 }),
+        ]);
+        vi.mocked(workingDaysIn).mockReturnValueOnce(26).mockReturnValueOnce(8);
         vi.mocked(unpaidHalfDaysIn).mockReturnValueOnce(4);
         await run();
         expect(vi.mocked(settlementAmounts).mock.calls[0][0]).toMatchObject({
           workedDays: days,
           workingDays: 26,
           unpaidHalfDays: half,
+          settled: { days: 9, salaryPaise: 900_000, leaveHalfDays: 2 },
         });
       },
     );
 
-    it.each([
-      ['the day after the last cycle ended', 0, '2026-11-26'],
-      ['the 1st when last month was settled', 1, '2026-12-01'],
-    ])('reads unpaid leave from %s (T-2507)', async (_, settled, from) => {
+    it('counts from the day the person joined again after a settled exit, and still nets its leave (T-2507)', async () => {
+      tx.user.findUniqueOrThrow.mockResolvedValue({
+        id: USER,
+        role: 'RECRUITER',
+        department: 'Ops',
+        employeeType: 'FULL_TIME',
+        salaryPaise: 3000000,
+        paymentFrequency: 'MONTHLY',
+        joiningDate: dbDate('2026-12-13'),
+        noticePeriodDays: 30,
+        taxRegime: 'NEW',
+      });
+      tx.deploymentSettlement.findMany.mockResolvedValue([settledRow()]);
+      await run();
+      expect(workingDaysIn).toHaveBeenNthCalledWith(
+        2,
+        '2026-12-13',
+        '2026-12-15',
+        { rules: 'x' },
+      );
+      expect(unpaidHalfDaysIn).toHaveBeenCalledWith(
+        [],
+        '2026-12-01',
+        '2026-12-15',
+        { rules: 'x' },
+      );
+    });
+
+    it("counts what the year's settlements took against the yearly ceilings, by series or by an old line's name (T-2507)", async () => {
+      tx.deductionComponent.findMany.mockResolvedValueOnce([
+        {
+          id: 'v2',
+          seriesId: 'pt',
+          effectiveFrom: dbDate('2026-01-01'),
+          name: 'Deepa PT',
+          kind: 'FLAT_PAISE',
+          value: 20_000,
+          capPaise: null,
+          yearlyCapPaise: 250_000,
+          appliesToRoles: [],
+          appliesToEmployeeTypes: [],
+          appliesToDepartments: [],
+          active: true,
+        },
+      ]);
+      tx.payslipDeduction.groupBy.mockResolvedValueOnce([
+        { componentId: 'v2', _sum: { amountPaise: 60_000 } },
+      ]);
+      tx.deploymentSettlement.findMany.mockResolvedValue([
+        settledRow({
+          month: dbDate('2026-09-01'),
+          lastWorkingDay: dbDate('2026-09-10'),
+          deductionLines: [{ name: 'Deepa PT', amountPaise: 20_000 }],
+        }),
+        settledRow({
+          id: 's2',
+          deductionLines: [
+            { seriesId: 'pt', name: 'Old name', amountPaise: 20_000 },
+          ],
+        }),
+      ]);
+      await run();
+      const input = vi.mocked(settlementAmounts).mock.calls[0][0];
+      expect(input.paidThisYear).toEqual(new Map([['pt', 100_000]]));
+      expect(input.settled.taken).toEqual(new Map([['pt', 20_000]]));
+    });
+
+    it('takes unpaid leave and overtime by the cycle policy, and overtime from the day after a settled one (T-2507)', async () => {
       tx.payrollCyclePolicy.findMany.mockResolvedValue([
         {
           version: 1,
           scopeKind: 'AGENCY',
           scopeValue: '',
           effectiveFrom: dbDate('2026-01-01'),
-          cycleStartDay: 26,
+          cycleStartDay: 1,
+          overtimeMultiplierBp: 15_000,
+          overtimeStandardMinutes: 480,
+          unpaidLeaveDeducts: false,
         },
       ]);
-      tx.deploymentSettlement.count.mockResolvedValue(settled);
-      await run();
-      expect(unpaidHalfDaysIn).toHaveBeenCalledWith([], from, '2026-12-15', {
-        rules: 'x',
+      const day = (on: string, hours: number) => ({
+        userId: USER,
+        day: dbDate(on),
+        checkInAt: new Date(`${on}T04:00:00.000Z`),
+        checkOutAt: new Date(
+          Date.parse(`${on}T04:00:00.000Z`) + hours * 3_600_000,
+        ),
+        breaks: [],
       });
-      // Salary is still the days of the calendar month.
-      expect(workingDaysIn).toHaveBeenNthCalledWith(
-        2,
-        '2026-12-01',
-        '2026-12-15',
-        { rules: 'x' },
+      tx.attendanceDay.findMany.mockResolvedValue([
+        day('2026-12-11', 10),
+        day('2026-12-12', 7),
+      ]);
+      tx.deploymentSettlement.findMany.mockResolvedValue([settledRow()]);
+      await run();
+      expect(tx.attendanceDay.findMany.mock.calls[0][0].where).toMatchObject({
+        userId: { in: [USER] },
+        day: { gte: dbDate('2026-12-11'), lte: dbDate('2026-12-15') },
+      });
+      expect(vi.mocked(settlementAmounts).mock.calls[0][0]).toMatchObject({
+        unpaidLeaveDeducts: false,
+        // 3,000,000 x 120 minutes x 1.5 / (23 days x 480 minutes)
+        overtimePaise: 48_913,
+      });
+    });
+
+    it('locks the person without their key before it drafts (T-2507)', async () => {
+      await run();
+      expect(queryRaw).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.stringContaining('FROM "users"'),
+          expect.stringContaining('FOR NO KEY UPDATE'),
+        ]),
+        USER,
       );
     });
+
+    it('reads no attendance and pays no overtime when nothing sets a multiplier (T-2507)', async () => {
+      await run();
+      expect(tx.attendanceDay.findMany).not.toHaveBeenCalled();
+      expect(vi.mocked(settlementAmounts).mock.calls[0][0].overtimePaise).toBe(
+        0,
+      );
+    });
+
+    it.each([
+      ['the day after the last cycle ended', false, null, '2026-11-26'],
+      ['the 1st when last month was settled', true, null, '2026-12-01'],
+      [
+        'the day after the last day the last payslip read',
+        false,
+        '2026-11-20',
+        '2026-11-21',
+      ],
+    ])(
+      'reads unpaid leave from %s (T-2507)',
+      async (_, settled, read, from) => {
+        tx.payrollCyclePolicy.findMany.mockResolvedValue([
+          {
+            version: 1,
+            scopeKind: 'AGENCY',
+            scopeValue: '',
+            effectiveFrom: dbDate('2026-01-01'),
+            cycleStartDay: 26,
+          },
+        ]);
+        tx.deploymentSettlement.findMany.mockResolvedValue(
+          settled
+            ? [
+                settledRow({
+                  month: dbDate('2026-11-01'),
+                  lastWorkingDay: dbDate('2026-11-28'),
+                }),
+              ]
+            : [],
+        );
+        tx.payslip.findFirst.mockResolvedValue(
+          read && { readThrough: dbDate(read) },
+        );
+        await run();
+        expect(unpaidHalfDaysIn).toHaveBeenCalledWith([], from, '2026-12-15', {
+          rules: 'x',
+        });
+        // Salary is still the days of the calendar month.
+        expect(workingDaysIn).toHaveBeenNthCalledWith(
+          2,
+          '2026-12-01',
+          '2026-12-15',
+          { rules: 'x' },
+        );
+      },
+    );
 
     it('starts counting at the joining day when the person joined mid-month', async () => {
       tx.user.findUniqueOrThrow.mockResolvedValueOnce({
@@ -1579,6 +1799,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
     it('asks for approved unpaid leave overlapping the period, at most 62 rows, and passes dates as strings', async () => {
       tx.leaveRequest.findMany.mockResolvedValueOnce([
         {
+          userId: USER,
           startDate: dbDate('2026-12-03'),
           endDate: dbDate('2026-12-04'),
           startHalf: false,
@@ -1590,13 +1811,14 @@ describe('EmployeeDeploymentLifecycleService', () => {
       await run();
       expect(tx.leaveRequest.findMany).toHaveBeenCalledWith({
         where: {
-          userId: USER,
+          userId: { in: [USER] },
           status: 'APPROVED',
           leaveType: { paid: false },
           startDate: { lte: dbDate('2026-12-15') },
           endDate: { gte: dbDate('2026-12-01') },
         },
         select: {
+          userId: true,
           startDate: true,
           endDate: true,
           startHalf: true,
@@ -1772,17 +1994,16 @@ describe('EmployeeDeploymentLifecycleService', () => {
 
     it("adds an earlier settlement's income and TDS to the year (T-2507)", async () => {
       tx.taxRegimeConfig.findFirst.mockResolvedValueOnce({ slabs: [] });
-      tx.deploymentSettlement.aggregate
-        .mockResolvedValueOnce({ _sum: {} })
-        .mockResolvedValueOnce({
-          _sum: {
-            salaryDuePaise: 900000,
-            earningsPaise: 50000,
-            incentivesPaise: 30000,
-            unpaidLeavePaise: 20000,
-            tdsPaise: -4000,
-          },
-        });
+      tx.deploymentSettlement.findMany.mockResolvedValue([
+        settledRow({
+          month: dbDate('2026-09-01'),
+          salaryDuePaise: 900000,
+          earningsPaise: 50000,
+          incentivesPaise: 30000,
+          unpaidLeavePaise: 20000,
+          tdsPaise: -4000,
+        }),
+      ]);
       await run();
       expect(vi.mocked(settlementAmounts).mock.calls[0][0].tax).toMatchObject({
         paidThisYearPaise: 960000,
