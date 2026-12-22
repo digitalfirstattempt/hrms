@@ -30,6 +30,7 @@ export function TasksView() {
   const tab: Tab = TABS.find((t) => t === searchParams.get("view")) ?? "tasks";
   const show = TASK_VIEWS.find((v) => v === searchParams.get("show")) ?? "MINE";
   const status = TASK_STATUSES.find((s) => s === searchParams.get("status"));
+  const due = searchParams.get("due") === "DUE";
   const when: MeetingWhen = searchParams.get("when") === "PAST" ? "PAST" : "UPCOMING";
   const q = searchParams.get("q") ?? "";
   const meetingPage = pageParam(searchParams.get("mpage"));
@@ -72,6 +73,7 @@ export function TasksView() {
             me={me}
             view={show}
             status={status}
+            due={due}
             q={q}
             page={page}
             pageSize={DEFAULT_PAGE_SIZE}

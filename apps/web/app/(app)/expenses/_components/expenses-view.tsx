@@ -15,13 +15,14 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { ShowingChip } from "@/components/patterns/showing-chip";
 import { SearchBox } from "@/components/patterns/search-box";
 import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatBusinessDate, monthRange } from "@/lib/datetime";
+import { formatBusinessDate, formatMonth, monthRange } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaiseFixed } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
@@ -55,6 +56,9 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
   const status = EXPENSE_STATUSES.find((s) => s === searchParams.get("status"));
   const month = searchParams.get("month") ?? "";
   const range = monthRange(month);
+  // A link from the Accounts dashboard: approved in this month, whatever day the money was spent (T-2507).
+  const approved = searchParams.get("approved") ?? "";
+  const approvedMonth = monthRange(approved) ? approved : undefined;
 
   const [logging, setLogging] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -62,6 +66,7 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
   const { data, isPending, error, isFetching } = useExpenses({
     q: q || undefined,
     status,
+    approvedMonth,
     from: range?.from,
     to: range?.to,
     page,
@@ -72,7 +77,7 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
 
   // The sheet shows the row from the current list data, so it is never a stale copy.
   const open: Expense | null = data?.items.find((e) => e.id === openId) ?? null;
-  const filtered = Boolean(q || status || range);
+  const filtered = Boolean(q || status || range || approvedMonth);
 
   return (
     <>
@@ -103,6 +108,7 @@ function ExpenseList({ title, purpose }: { title: string; purpose: string }) {
           </Select>
           <DateFilter label="Spent" ariaLabel="Filter by month spent" type="month" value={month} onChange={(value) => setParams({ month: value, page: null })} />
         </div>
+        {approvedMonth && <ShowingChip label={`Approved in ${formatMonth(approvedMonth)}`} onClear={() => setParams({ approved: null, page: null })} />}
 
         {error ? (
           <LoadError error={error} />

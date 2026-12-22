@@ -112,10 +112,11 @@ export function legacyResultChanges(search: { get(key: string): string | null })
  * How a `?status=` reads the API (T-2470). "All" and every tab are rounds before attendance (`phase=PRE_ATTENDANCE`),
  * a tab adds `preAttendance`; Pending is a Scheduled round, so it keeps the phase. A value off the tabs (a KPI card's
  * Selected, an older link's Completed) reads its own status or result without the phase, so its card's count and the
- * list agree (D-22462).
+ * list agree (D-22462). A dashboard `?outcome=` counts attended rounds too, so "All" under one has no phase either and
+ * lists exactly the rounds the dashboard counted (T-2507).
  */
-export function lineupStatusQuery(status: LineupStatus | undefined): Pick<InterviewListFilter, "status" | "result" | "phase" | "preAttendance"> {
-  if (status === undefined) return { phase: "PRE_ATTENDANCE" };
+export function lineupStatusQuery(status: LineupStatus | undefined, outcome?: InterviewListFilter["outcome"]): Pick<InterviewListFilter, "status" | "result" | "phase" | "preAttendance"> {
+  if (status === undefined) return outcome ? {} : { phase: "PRE_ATTENDANCE" };
   if (isTab(status)) return { phase: "PRE_ATTENDANCE", preAttendance: status };
   if (status === "PENDING") return { phase: "PRE_ATTENDANCE", result: status };
   return isStatus(status) ? { status } : { result: status };
@@ -127,7 +128,7 @@ export function lineupStatusQuery(status: LineupStatus | undefined): Pick<Interv
  * rows that tab lists.
  */
 export function lineupTotalFilters(when: When, base: Pick<InterviewListFilter, "q" | "outcome" | "from" | "to"> = {}): InterviewTotalFilter[] {
-  return [{ ...base, when, ...lineupStatusQuery(undefined) }, ...COUNTED_STATUSES.map((status) => ({ ...base, when, ...lineupStatusQuery(status) }))];
+  return [{ ...base, when, ...lineupStatusQuery(undefined, base.outcome) }, ...COUNTED_STATUSES.map((status) => ({ ...base, when, ...lineupStatusQuery(status) }))];
 }
 
 /**

@@ -14,13 +14,15 @@ export type TaskView = (typeof TASK_VIEWS)[number];
 
 /**
  * Due window, by business date in Asia/Kolkata. `OVERDUE` is due before today and not done;
- * `LATER` is due after tomorrow.
+ * `LATER` is due after tomorrow. `DUE` is due today or overdue and not done (T-2507): what the
+ * dashboard's due tiles count.
  */
 export const TASK_DUE_WINDOWS = [
   'OVERDUE',
   'TODAY',
   'TOMORROW',
   'LATER',
+  'DUE',
 ] as const;
 export type TaskDueWindow = (typeof TASK_DUE_WINDOWS)[number];
 
@@ -44,7 +46,7 @@ export class ListTasksQuery extends PaginationQuery {
   @ApiPropertyOptional({ enum: TASK_DUE_WINDOWS })
   @IsOptional()
   @IsIn(TASK_DUE_WINDOWS, {
-    message: 'Choose overdue, today, tomorrow or later.',
+    message: 'Choose overdue, today, tomorrow, later or due.',
   })
   due?: TaskDueWindow;
 }

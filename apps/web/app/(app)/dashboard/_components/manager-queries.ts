@@ -5,6 +5,7 @@ import { DASHBOARD_KEY } from "@/lib/query-keys";
 
 /** How many rows each dashboard list asks for: the page the Figma card shows. */
 export const SHOWN = 5;
+const TASKS_SHOWN = 6;
 
 /**
  * Reads for the Owner and Manager dashboard cards that reuse existing routes (T-1654): every key starts with the
@@ -48,17 +49,11 @@ export function useBillableJoinings(enabled: boolean) {
   });
 }
 
-/** The caller's tasks and follow-ups due today or earlier (`GET /tasks?view=MINE`), open ones only. */
+/** The caller's open tasks due today or earlier (`GET /tasks?view=MINE&due=DUE`), the list "View all" opens (T-2507). */
 export function useTodaysTasks(enabled: boolean) {
   return useQuery({
     queryKey: [...DASHBOARD_KEY, "todays-tasks"],
-    queryFn: async () => {
-      const [today, overdue] = await Promise.all([
-        unwrap(api.GET("/tasks", { params: { query: { view: "MINE", due: "TODAY", page: 1, pageSize: 20 } } })),
-        unwrap(api.GET("/tasks", { params: { query: { view: "MINE", due: "OVERDUE", page: 1, pageSize: 20 } } })),
-      ]);
-      return [...overdue.items, ...today.items].filter((task) => task.status !== "DONE");
-    },
+    queryFn: () => unwrap(api.GET("/tasks", { params: { query: { kind: "TASK", view: "MINE", due: "DUE", page: 1, pageSize: TASKS_SHOWN } } })),
     enabled,
   });
 }

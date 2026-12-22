@@ -12,22 +12,17 @@ import {
   clientScope,
   dailyFeedbackScope,
   interviewScope,
-  joiningScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import { renewalOpenWhere } from '../clients/agreement-expiry.js';
 import { readyToPropose } from '../clients/client-rate-escalations.service.js';
 import { decidablePendingRevision } from '../clients/fee-revisions.js';
-import {
-  addDays,
-  fromDbDate,
-  sentenceDay,
-  toDbDate,
-} from '../common/date-only.js';
+import { addDays, fromDbDate, sentenceDay } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { interviewStartWhere } from '../interviews/schedule-round.js';
 import { fundingShortages } from '../payroll-funding/funding-alert.js';
 import { LIABILITY_TO_RECORD_WHERE } from '../vendor-payouts/payout-liability.js';
+import { joiningsWhere } from '../joinings/joinings.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
 import { billingDueTotal } from '../invoices/billing-due-page.js';
@@ -72,16 +67,12 @@ const COUNTS: Record<
     }),
 
   // `GET /joinings` for tomorrow's India day.
-  JOININGS_TOMORROW: (db, user, ctx) =>
-    db.joining.count({
-      where: {
-        AND: [
-          joiningScope(user),
-          { submission: LIVE_SUBMISSION },
-          { joiningDate: toDbDate(addDays(ctx.today, 1)) },
-        ],
-      },
-    }),
+  JOININGS_TOMORROW: (db, user, ctx) => {
+    const tomorrow = addDays(ctx.today, 1);
+    return db.joining.count({
+      where: joiningsWhere(user, { from: tomorrow, to: tomorrow }),
+    });
+  },
 
   // `GET /interviews?when=PAST&outcome=SCHEDULED`: the time has passed and nobody has marked the round.
   // A day-only round is overdue only once its day is over (T-2157).

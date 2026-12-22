@@ -107,7 +107,10 @@ describe('dashboardAlerts', () => {
     const and = db.joining.count.mock.calls[0][0].where.AND;
     expect(and).toHaveLength(3);
     expect(and).toContainEqual({
-      joiningDate: new Date('2026-10-16T00:00:00.000Z'),
+      joiningDate: {
+        gte: new Date('2026-10-16T00:00:00.000Z'),
+        lt: new Date('2026-10-17T00:00:00.000Z'),
+      },
     });
     expect(JSON.stringify(and)).toContain('archivedAt');
   });

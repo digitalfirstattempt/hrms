@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { ShowingChip } from "@/components/patterns/showing-chip";
 import { SearchBox } from "@/components/patterns/search-box";
 import { useArchiveTask, useTasks, useUpdateTask, type Task, type TaskView } from "./queries";
 import { addPendingTask, isUpdatingTask, NO_PENDING_TASKS, removePendingTask, type PendingTasks } from "./task-writes";
@@ -45,6 +46,7 @@ export function TaskList({
   me,
   view,
   status,
+  due,
   q,
   page,
   pageSize,
@@ -54,13 +56,15 @@ export function TaskList({
   me: { id: string; role: Role };
   view: TaskView;
   status: TaskStatus | undefined;
+  /** Only open tasks due today or overdue, the number on the dashboard's tile (T-2507). */
+  due: boolean;
   q: string;
   page: number;
   pageSize: number;
   onParams: SetParams;
   onEdit: (task: Task) => void;
 }) {
-  const { data, isPending, error, isFetching } = useTasks({ kind: "TASK", view, status, q: q || undefined, page, pageSize });
+  const { data, isPending, error, isFetching } = useTasks({ kind: "TASK", view, status, due: due ? "DUE" : undefined, q: q || undefined, page, pageSize });
   useClampPage(data, (p) => onParams({ page: p > 1 ? String(p) : null }));
   const update = useUpdateTask();
   const [pending, setPending] = useState<PendingTasks>(NO_PENDING_TASKS);
@@ -129,6 +133,7 @@ export function TaskList({
         </Select>
         <SearchBox value={q} onSearch={(value) => onParams({ q: value, page: null })} placeholder="Search tasks" label="Search tasks" />
       </div>
+      {due && <ShowingChip label="Due today or overdue" onClear={() => onParams({ due: null, page: null })} />}
 
       {error ? (
         <LoadError error={error} />
@@ -141,8 +146,8 @@ export function TaskList({
       ) : data.items.length === 0 ? (
         <EmptyState
           icon={ListChecks}
-          title={q || status ? "No tasks match" : "No tasks here yet"}
-          hint={q || status ? "Try another search or status." : "Add a task for yourself or your team."}
+          title={q || status || due ? "No tasks match" : "No tasks here yet"}
+          hint={q || status || due ? "Try another search or status." : "Add a task for yourself or your team."}
         />
       ) : (
         <div className="rounded-xl border bg-card">

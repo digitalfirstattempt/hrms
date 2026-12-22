@@ -43818,6 +43818,7 @@ export interface operations {
                 category?: "TRAVEL" | "FOOD" | "OFFICE_SUPPLIES" | "RENT" | "UTILITIES" | "SOFTWARE" | "MARKETING" | "OTHER";
                 from?: string;
                 to?: string;
+                approvedMonth?: string;
             };
             header?: never;
             path?: never;
@@ -45312,7 +45313,7 @@ export interface operations {
                 kind?: "TASK" | "FOLLOW_UP";
                 status?: "TODO" | "IN_PROGRESS" | "DONE";
                 view?: "MINE" | "CREATED" | "ALL";
-                due?: "OVERDUE" | "TODAY" | "TOMORROW" | "LATER";
+                due?: "OVERDUE" | "TODAY" | "TOMORROW" | "LATER" | "DUE";
             };
             header?: never;
             path?: never;
@@ -46629,7 +46630,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
                 preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
@@ -46728,7 +46729,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
                 preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
@@ -46764,7 +46765,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
                 preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";

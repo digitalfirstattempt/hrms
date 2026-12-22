@@ -1,11 +1,11 @@
 import {
-  INTERVIEW_OUTCOMES,
+  INTERVIEW_OUTCOME_FILTERS,
   INTERVIEW_PHASES,
   INTERVIEW_RESULT_FILTERS,
   INTERVIEW_STATUSES,
   POST_INTERVIEW_STATUSES,
   PRE_ATTENDANCE_STATUSES,
-  type InterviewOutcome,
+  type InterviewOutcomeFilter,
   type InterviewPhase,
   type InterviewResultFilter,
   type InterviewStatus,
@@ -44,11 +44,12 @@ export class ListInterviewsQuery extends PaginationQuery {
   /**
    * The dashboard donut's segments (T-776, D-107): Scheduled and No show by status, Completed and
    * Selected split by the candidate's stage. Cancelled interviews match none.
+   * ALL is every segment: each round that was not cancelled (T-2507).
    */
-  @ApiPropertyOptional({ enum: INTERVIEW_OUTCOMES })
+  @ApiPropertyOptional({ enum: INTERVIEW_OUTCOME_FILTERS })
   @IsOptional()
-  @IsIn(INTERVIEW_OUTCOMES, { message: 'Choose a valid outcome.' })
-  outcome?: InterviewOutcome;
+  @IsIn(INTERVIEW_OUTCOME_FILTERS, { message: 'Choose a valid outcome.' })
+  outcome?: InterviewOutcomeFilter;
 
   /**
    * The interview tracker's result filter (T-2332, FLOW-033 and FLOW-034): Selected, Rejected, Not

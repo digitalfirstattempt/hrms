@@ -112,6 +112,8 @@ describe("legacyResultChanges", () => {
 describe("lineupStatusQuery (T-2470)", () => {
   it("reads All as the rounds before attendance", () => {
     expect(lineupStatusQuery(undefined)).toEqual({ phase: "PRE_ATTENDANCE" });
+    expect(lineupStatusQuery(undefined, "SELECTED")).toEqual({});
+    expect(lineupStatusQuery("NO_SHOW", "ALL")).toEqual({ phase: "PRE_ATTENDANCE", preAttendance: "NO_SHOW" });
   });
 
   it.each(["SCHEDULED", "RESCHEDULED", "NO_SHOW"] as const)("sends the tab %s as preAttendance, inside the phase", (status) => {
@@ -151,7 +153,7 @@ describe("lineupTotalFilters", () => {
   it("narrows every count by the search and the dashboard outcome", () => {
     const filters = lineupTotalFilters("PAST", { q: "deepa", outcome: "SELECTED" });
     expect(filters).toHaveLength(COUNTED_STATUSES.length + 1);
-    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "PAST", phase: "PRE_ATTENDANCE" });
+    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "PAST" });
     for (const filter of filters) expect(filter).toMatchObject({ q: "deepa", outcome: "SELECTED" });
     expect(filters.every((f) => f.when === "PAST")).toBe(true);
   });

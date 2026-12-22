@@ -21789,6 +21789,15 @@
               "format": "date",
               "type": "string"
             }
+          },
+          {
+            "name": "approvedMonth",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23739,7 +23748,8 @@
                 "OVERDUE",
                 "TODAY",
                 "TOMORROW",
-                "LATER"
+                "LATER",
+                "DUE"
               ]
             }
           }
@@ -25803,7 +25813,8 @@
                 "SCHEDULED",
                 "COMPLETED",
                 "NO_SHOW",
-                "SELECTED"
+                "SELECTED",
+                "ALL"
               ]
             }
           },
@@ -26062,7 +26073,8 @@
                 "SCHEDULED",
                 "COMPLETED",
                 "NO_SHOW",
-                "SELECTED"
+                "SELECTED",
+                "ALL"
               ]
             }
           },
@@ -26262,7 +26274,8 @@
                 "SCHEDULED",
                 "COMPLETED",
                 "NO_SHOW",
-                "SELECTED"
+                "SELECTED",
+                "ALL"
               ]
             }
           },

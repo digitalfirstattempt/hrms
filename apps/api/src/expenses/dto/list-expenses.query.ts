@@ -36,4 +36,12 @@ export class ListExpensesQuery extends PaginationQuery {
   @Matches(DATE, { message: 'Enter the to date as YYYY-MM-DD.' })
   @IsISO8601({ strict: true }, { message: 'Enter a real to date.' })
   to?: string;
+
+  /** The India month an expense was approved in and still is Approved (T-2507): the dashboard's Approved this month. */
+  @ApiPropertyOptional({ example: '2026-10' })
+  @IsOptional()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, {
+    message: 'Enter the approval month as YYYY-MM.',
+  })
+  approvedMonth?: string;
 }

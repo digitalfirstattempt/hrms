@@ -10,17 +10,19 @@ import {
   isOwner,
   isRecruiter,
   STAGES,
+  todaysInterviewsHref,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { hasSubmissionWhere } from '../candidates/candidate-stage.js';
 import { contractsEnding } from '../clients/contract-expiry.js';
 import {
   attendancePeopleScope,
   attendanceScope,
+  candidateScope,
   expenseScope,
   interviewScope,
   invoiceScope,
-  joiningScope,
   leaveScope,
   paymentScope,
   payslipScope,
@@ -36,16 +38,18 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import { interviewOutcomeWhere } from '../common/interview-outcome.js';
-import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
+import { approvedInMonthWhere } from '../expenses/approved-in-month.js';
 import { Prisma } from '../generated/prisma/client.js';
 import {
   invoiceTotals,
   issuedBetween,
   standingWhere,
 } from '../invoices/invoice-totals.js';
+import { joiningsWhere } from '../joinings/joinings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { dueWindowWhere } from '../tasks/tasks.service.js';
 import { dashboardAlerts } from './alerts.js';
 import {
   DashboardResponse,
@@ -147,10 +151,11 @@ export class DashboardService {
       await this.openRequirements(db, user, 'Open requirements'),
       await this.submissionsThisWeek(db, user, periods),
       await this.interviewsToday(db, user, periods),
-      // Links to this month's joinings (T-767, T-2432); the month is explicit so the list and the tile count agree
+      // Links to this month's Joined tab (T-767, T-2432, T-2507: the month view also lists joinings still to come and
+      // dropped ones); the month is explicit so the list and the tile count agree
       // across India midnight at month end. The Recruiter's tile has no link, as Joinings is not theirs to open.
       await this.joiningsThisMonth(db, user, periods, 'Joinings this month', {
-        href: `/joinings?view=month&month=${periods.monthStart.slice(0, 7)}`,
+        href: `/joinings?view=joined&month=${periods.monthStart.slice(0, 7)}`,
       }),
     ];
 
@@ -236,8 +241,8 @@ export class DashboardService {
     const due: Prisma.TaskWhereInput = {
       AND: [
         taskScope(user),
-        { assigneeId: user.id, archivedAt: null, status: { not: 'DONE' } },
-        { dueDate: { lte: toDbDate(periods.today) } },
+        { assigneeId: user.id, archivedAt: null },
+        dueWindowWhere('DUE', toDbDate(periods.today)),
       ],
     };
     const tiles = [
@@ -255,13 +260,13 @@ export class DashboardService {
         'tasksDue',
         'My tasks due or overdue',
         await db.task.count({ where: { AND: [due, { kind: 'TASK' }] } }),
-        { href: '/tasks' },
+        { href: '/tasks?due=DUE' },
       ),
       tile(
         'followUpsDue',
         'Follow-ups due or overdue',
         await db.task.count({ where: { AND: [due, { kind: 'FOLLOW_UP' }] } }),
-        { href: '/follow-ups' },
+        { href: '/follow-ups?due=DUE' },
       ),
       tile(
         'checkedInToday',
@@ -279,7 +284,7 @@ export class DashboardService {
 
   /**
    * A Recruiter's own month (T-1735, Excel ORG-009): submissions made and interviews held (not cancelled)
-   * this month, in the caller's scope, so they equal the Candidates and Interviews lists.
+   * this month, in the caller's scope, so they equal the numbers on the Recruiter's Targets & rewards page.
    */
   private async recruiterMonth(
     db: Db,
@@ -307,12 +312,14 @@ export class DashboardService {
         ],
       },
     });
+    // No list holds a month of submissions or rounds; Targets & rewards shows both numbers for this month (T-2507).
+    const href = '/performance';
     return [
       tile('submissionsThisMonth', 'My submissions this month', submissions, {
-        href: '/candidates',
+        href,
       }),
       tile('interviewsThisMonth', 'My interviews this month', interviews, {
-        href: '/interviews',
+        href,
       }),
     ];
   }
@@ -328,28 +335,20 @@ export class DashboardService {
       _count: { _all: true },
       _sum: { amountPaise: true },
     });
+    const month = periods.monthStart.slice(0, 7);
     const approved = await db.expense.aggregate({
       where: {
         AND: [
           expenseScope(user),
-          { archivedAt: null, status: 'APPROVED' },
-          {
-            statusChanges: {
-              some: {
-                toStatus: 'APPROVED',
-                createdAt: {
-                  gte: indiaDayStart(periods.monthStart),
-                  lt: indiaDayStart(nextMonthStartOf(periods.monthStart)),
-                },
-              },
-            },
-          },
+          { archivedAt: null },
+          approvedInMonthWhere(month),
         ],
       },
       _count: { _all: true },
       _sum: { amountPaise: true },
     });
     const expensesHref = '/expenses?status=PENDING';
+    const approvedHref = `/expenses?approved=${month}`;
     return {
       tiles: [
         tile('pendingExpenses', 'Pending expenses', pending._count._all, {
@@ -365,13 +364,13 @@ export class DashboardService {
           'approvedExpensesThisMonth',
           'Expenses approved this month',
           approved._count._all,
-          { href: '/expenses?status=APPROVED' },
+          { href: approvedHref },
         ),
         tile(
           'approvedExpensesAmountThisMonth',
           'Approved this month',
           approved._sum.amountPaise ?? 0,
-          { unit: 'PAISE', href: '/expenses?status=APPROVED' },
+          { unit: 'PAISE', href: approvedHref },
         ),
         ...(await this.payslipTiles(db, user, periods)),
         ...(canSeeInvoiceTiles(user.role)
@@ -544,7 +543,7 @@ export class DashboardService {
     };
   }
 
-  /** Interviews on today's India day that were not cancelled. */
+  /** Interviews on today's India day that were not cancelled: the total of the donut and of the list it links to. */
   private async interviewsToday(
     db: Db,
     user: Caller,
@@ -555,11 +554,13 @@ export class DashboardService {
       where: {
         AND: [
           this.todaysInterviews(user, periods),
-          { status: { not: 'CANCELLED' } },
+          interviewOutcomeWhere('ALL'),
         ],
       },
     });
-    return tile('interviewsToday', label, count);
+    return tile('interviewsToday', label, count, {
+      href: todaysInterviewsHref(),
+    });
   }
 
   /**
@@ -585,7 +586,8 @@ export class DashboardService {
 
   /**
    * Joinings whose joining date falls in this India calendar month, for a live submission at
-   * Joined now (`JOINED_JOINING`, T-432, D-095). `link.href` is where the tile leads, if anywhere.
+   * Joined now (T-432, D-095): the `where` of the Joined tab for the month, so the tile equals the list it opens for
+   * every role (T-2507). `link.href` is where the tile leads, if anywhere.
    */
   private async joiningsThisMonth(
     db: Db,
@@ -595,31 +597,41 @@ export class DashboardService {
     link: { href?: string } = {},
   ): Promise<DashboardTile> {
     const count = await db.joining.count({
-      where: {
-        AND: [
-          joiningScope(user),
-          JOINED_JOINING,
-          {
-            joiningDate: {
-              gte: toDbDate(periods.monthStart),
-              lt: toDbDate(nextMonthStartOf(periods.monthStart)),
-            },
-          },
-        ],
-      },
+      where: joiningsWhere(user, {
+        joined: true,
+        month: periods.monthStart.slice(0, 7),
+      }),
     });
     return tile('joiningsThisMonth', label, count, link);
   }
 
-  /** Live submissions in scope per stage; every stage appears, in `STAGES` order. */
+  /**
+   * How many people the page of each pipeline step lists (T-2394, T-2507), in `STAGES` order. A step opens
+   * Candidates narrowed to the stage, which lists a person once however many submissions they have there;
+   * Selected opens the Selected page, which lists submissions.
+   */
   private async pipeline(db: Db, user: Caller): Promise<PipelineStageCount[]> {
-    const groups = await db.submission.groupBy({
-      by: ['stage'],
-      where: { AND: [submissionScope(user), LIVE_SUBMISSION] },
-      _count: { _all: true },
-    });
-    const counts = new Map(groups.map((g) => [g.stage, g._count._all]));
-    return STAGES.map((stage) => ({ stage, count: counts.get(stage) ?? 0 }));
+    const counts: PipelineStageCount[] = [];
+    for (const stage of STAGES) {
+      const count =
+        stage === 'SELECTED'
+          ? await db.submission.count({
+              where: {
+                AND: [submissionScope(user), LIVE_SUBMISSION, { stage }],
+              },
+            })
+          : await db.candidate.count({
+              where: {
+                AND: [
+                  candidateScope(user),
+                  { archivedAt: null },
+                  hasSubmissionWhere(user, [{ stage }]),
+                ],
+              },
+            });
+      counts.push({ stage, count });
+    }
+    return counts;
   }
 }
 
