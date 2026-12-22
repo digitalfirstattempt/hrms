@@ -46,6 +46,28 @@ export class ReplacementPerson {
   name: string;
 }
 
+export class ReplacementVendor {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** The dropped placement with whose candidate it was: they owe the replacement (T-2506). */
+export class ReplacementOriginalJoining extends ReplacementJoining {
+  /** The recruiter who owned the placement. */
+  @ApiProperty({ type: ReplacementPerson })
+  recruiter: ReplacementPerson;
+
+  /** The vendor who sourced the candidate; null for own sourcing. */
+  @ApiProperty({ type: ReplacementVendor, nullable: true })
+  vendor: ReplacementVendor | null;
+}
+
 /** The last manual reminder email the relay accepted for a case (T-1719 round 2, D-1743). */
 export class ReplacementReminderSent {
   @ApiProperty({ type: String, format: 'date-time' })
@@ -70,8 +92,8 @@ export class ReplacementCaseResponse {
   @ApiProperty({ type: ReplacementClient })
   client: ReplacementClient;
 
-  @ApiProperty({ type: ReplacementJoining })
-  originalJoining: ReplacementJoining;
+  @ApiProperty({ type: ReplacementOriginalJoining })
+  originalJoining: ReplacementOriginalJoining;
 
   /** Set when `status` is FULFILLED. */
   @ApiProperty({ type: ReplacementJoining, nullable: true })

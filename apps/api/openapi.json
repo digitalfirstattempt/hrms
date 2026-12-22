@@ -76416,6 +76416,61 @@
           "name"
         ]
       },
+      "ReplacementVendor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "ReplacementOriginalJoining": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ReplacementCandidate"
+          },
+          "recruiter": {
+            "$ref": "#/components/schemas/ReplacementPerson"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementVendor"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "joiningDate",
+          "candidate",
+          "recruiter",
+          "vendor"
+        ]
+      },
       "ReplacementJoining": {
         "type": "object",
         "properties": {
@@ -76476,7 +76531,7 @@
             "$ref": "#/components/schemas/ReplacementClient"
           },
           "originalJoining": {
-            "$ref": "#/components/schemas/ReplacementJoining"
+            "$ref": "#/components/schemas/ReplacementOriginalJoining"
           },
           "replacementJoining": {
             "nullable": true,

@@ -20466,6 +20466,21 @@ export interface components {
             code: number;
             name: string;
         };
+        ReplacementVendor: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        ReplacementOriginalJoining: {
+            /** Format: uuid */
+            id: string;
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            candidate: components["schemas"]["ReplacementCandidate"];
+            recruiter: components["schemas"]["ReplacementPerson"];
+            vendor: components["schemas"]["ReplacementVendor"] | null;
+        };
         ReplacementJoining: {
             /** Format: uuid */
             id: string;
@@ -20485,7 +20500,7 @@ export interface components {
             /** @enum {string} */
             status: "OPEN" | "FULFILLED" | "CANCELLED";
             client: components["schemas"]["ReplacementClient"];
-            originalJoining: components["schemas"]["ReplacementJoining"];
+            originalJoining: components["schemas"]["ReplacementOriginalJoining"];
             replacementJoining: components["schemas"]["ReplacementJoining"] | null;
             /** @example 2026-11-20 */
             deadlineOn: string;
