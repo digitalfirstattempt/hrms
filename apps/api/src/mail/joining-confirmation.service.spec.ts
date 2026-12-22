@@ -29,6 +29,7 @@ type Opts = {
   vendorEmail?: string;
   sendError?: Error;
   recordError?: Error;
+  hideClient?: boolean;
 };
 
 function setup(
@@ -57,6 +58,7 @@ function setup(
           },
           requirement: {
             title: 'Dev',
+            showClientName: !opts.hideClient,
             client: { name: 'Acme', manager: clientManager },
           },
         });
@@ -116,6 +118,26 @@ describe('JoiningConfirmationService CC', () => {
     await svc.send('s1');
     expect(sent[0]?.to).toBe('rec@x.test');
     expect(sent[0]?.cc).toEqual(['boss@x.test']);
+  });
+
+  it('never names a hidden client in a mail the vendor gets (T-2507)', async () => {
+    const { svc, sent } = setup({ reportsTo: null }, clientManager, {
+      vendorEmail: 'vendor@x.test',
+      hideClient: true,
+    });
+    await svc.send('s1');
+    expect(sent[0]?.subject).toBe(
+      'Joining confirmed: Deepa at Confidential Client',
+    );
+    expect(sent[0]?.text).not.toContain('Acme');
+  });
+
+  it('keeps the name for staff when no vendor gets the mail', async () => {
+    const { svc, sent } = setup({ reportsTo: null }, clientManager, {
+      hideClient: true,
+    });
+    await svc.send('s1');
+    expect(sent[0]?.subject).toBe('Joining confirmed: Deepa at Acme');
   });
 
   it('mails recruiter and vendor, reporting manager in CC', async () => {

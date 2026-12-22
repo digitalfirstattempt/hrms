@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { mailRecipients } from './mail-recipients.js';
+import { mailClientName, mailRecipients } from './mail-recipients.js';
 import { MailSendError, MailService } from './mail.service.js';
 import { selectedMail } from './selected-mail.js';
 
@@ -48,6 +48,7 @@ export class SelectedConfirmationService {
           requirement: {
             select: {
               title: true,
+              showClientName: true,
               client: {
                 select: {
                   name: true,
@@ -73,7 +74,7 @@ export class SelectedConfirmationService {
       await this.mail.send(
         selectedMail({
           candidate: s.candidate.name,
-          client: client.name,
+          client: mailClientName(s.requirement, recipients),
           position: s.requirement.title,
           ...recipients,
         }),

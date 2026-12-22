@@ -55,7 +55,7 @@ import {
   EARNINGS_SELECT,
   earningsPayout,
 } from '../vendor-payouts/payout-earnings-read.js';
-import { clientNameOf } from './vendor-portal-requirements.service.js';
+import { clientNameOf } from '../common/client-name.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
