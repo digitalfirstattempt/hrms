@@ -3530,7 +3530,10 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
 
     it('counts Selected and Joined, as billing and Lineups do', async () => {
       expect(
-        await totalOf(selection('j-1'), selection('j-2', { stage: 'SELECTED' })),
+        await totalOf(
+          selection('j-1'),
+          selection('j-2', { stage: 'SELECTED' }),
+        ),
       ).toBe(6_000_000);
     });
 

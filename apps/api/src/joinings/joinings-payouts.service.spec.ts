@@ -204,7 +204,7 @@ describe('JoiningsService.payouts (T-2366)', () => {
     [{ feePercentBp: 1_000 }, 3_000_000, 'CLIENT'],
     [{ client: { feePaise: null } }, null, null],
   ])(
-    "prices a client billed per selection as its invoice does: %o (T-2505a, T-2507)",
+    'prices a client billed per selection as its invoice does: %o (T-2505a, T-2507)',
     async (over: object, amountPaise, basis) => {
       const fee = feeRow();
       const { requirement } = fee.submission;
