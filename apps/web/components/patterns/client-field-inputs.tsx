@@ -1,13 +1,14 @@
 "use client";
 
 import { CLIENT_CUSTOM_FIELD_ANSWER_MAX, type ClientCustomFieldRule } from "@fa/shared";
-import { Field } from "@/components/patterns/field";
+import { Field, invalidProps } from "@/components/patterns/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 /**
  * The picked requirement's client's own submission fields (T-2457, D-22457): one input per field, by type (text, number,
- * date, a choice), required ones marked. Add to pipeline and the add-candidate wizard's Interested part share it. Nothing
+ * date, a choice), required ones marked. Add to pipeline, the add-candidate wizard's Interested part and
+ * the vendor portal's put-forward (T-2457a) share it. Nothing
  * renders when the client has no fields.
  */
 export function ClientFieldInputs({
@@ -35,7 +36,7 @@ export function ClientFieldInputs({
           <Field key={field.id} id={id} label={field.label} required={field.required} error={errors[field.id]}>
             {field.type === "CHOICE" ? (
               <Select value={value} onValueChange={(next) => onChange(field.id, next)}>
-                <SelectTrigger id={id} className="w-full">
+                <SelectTrigger id={id} className="w-full" {...invalidProps(id, errors[field.id] ?? null)}>
                   <SelectValue placeholder="Choose" />
                 </SelectTrigger>
                 <SelectContent>

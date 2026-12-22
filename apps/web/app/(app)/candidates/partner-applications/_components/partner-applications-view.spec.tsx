@@ -60,7 +60,7 @@ function partner(over: Partial<PartnerApplication> = {}): PartnerApplication {
     pickedBy: null,
     pickedAt: null,
     canLogCall: true,
-    partnerCandidate: { location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null },
+    partnerCandidate: { phone: "9876543210", location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null },
     ...over,
   };
 }
@@ -196,8 +196,31 @@ describe("PartnerCallForm (T-2474)", () => {
   });
 });
 
+describe("PartnerApplicationsView number (T-2502)", () => {
+  it("shows the number under the name as a tap-to-call link, and again in the open row", async () => {
+    const user = userEvent.setup();
+    showList([partner()]);
+    const link = screen.getByRole("link", { name: "9876543210" });
+    expect(link.getAttribute("href")).toBe("tel:9876543210");
+    // In the Candidate cell and never inside a hidden-at-some-width block.
+    expect(link.closest("td")?.textContent).toContain("Deepa Rao");
+    expect(link.closest('[class*="hidden"]')).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open calls of Deepa Rao" }));
+    expect(screen.getByText("Number", { selector: "dt" }).nextElementSibling?.textContent).toBe("9876543210");
+    expect(screen.getAllByRole("link", { name: "9876543210" })).toHaveLength(2);
+  });
+
+  it("a row without the profile still renders, with no link and a dash", async () => {
+    const user = userEvent.setup();
+    showList([partner({ partnerCandidate: undefined })]);
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open calls of Deepa Rao" }));
+    expect(screen.getByText("Number", { selector: "dt" }).nextElementSibling?.textContent).toBe("—");
+  });
+});
+
 describe("PartnerApplicationsView candidate profile (T-2481)", () => {
-  const profile = { location: "Pune", qualification: "B.Com", industry: "Retail", experienceMonths: 30, currentCompany: "Acme", currentCtcPaise: 30000000 };
+  const profile = { phone: "9876543210", location: "Pune", qualification: "B.Com", industry: "Retail", experienceMonths: 30, currentCompany: "Acme", currentCtcPaise: 30000000 };
 
   it("shows location, qualification, industry, experience, company and CTC in the Profile column", () => {
     showList([partner({ partnerCandidate: profile })]);

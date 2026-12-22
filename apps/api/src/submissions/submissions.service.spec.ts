@@ -835,6 +835,8 @@ describe('SubmissionsService', () => {
           id: true,
           candidate: {
             select: {
+              // The Number column (T-2502): the recruiter put on the job calls the candidate.
+              phone: true,
               currentLocation: true,
               education: true,
               sector: true,
@@ -852,6 +854,7 @@ describe('SubmissionsService', () => {
               {
                 id: SUBMISSION,
                 candidate: {
+                  phone: '9876543210',
                   currentLocation: 'Pune',
                   education: 'B.Com',
                   sector: 'Retail',
@@ -868,6 +871,7 @@ describe('SubmissionsService', () => {
             select: PROFILE_SELECT,
           });
           expect(item?.partnerCandidate).toEqual({
+            phone: '9876543210',
             location: 'Pune',
             qualification: 'B.Com',
             industry: 'Retail',
@@ -884,6 +888,7 @@ describe('SubmissionsService', () => {
               {
                 id: SUBMISSION,
                 candidate: {
+                  phone: '9876543210',
                   currentLocation: null,
                   education: null,
                   sector: null,
@@ -895,6 +900,7 @@ describe('SubmissionsService', () => {
             ]);
           const [item] = (await listVendor('BOSS')).items;
           expect(item?.partnerCandidate).toEqual({
+            phone: '9876543210',
             location: null,
             qualification: null,
             industry: null,
@@ -926,6 +932,13 @@ describe('SubmissionsService', () => {
           });
           expect(prisma.submission.findMany).toHaveBeenCalledTimes(1);
           expect(page.items[0]).not.toHaveProperty('partnerCandidate');
+          expect(page.items[0]?.candidate).not.toHaveProperty('phone');
+          // The shared select never reads it (T-2502), so no other list carries it.
+          expect(
+            JSON.stringify(
+              prisma.submission.findMany.mock.calls[0][0].select.candidate,
+            ),
+          ).not.toContain('phone');
         });
       });
 

@@ -15,6 +15,7 @@ type Job = {
   prescreenQuestions: unknown[];
   requiredSubmissionFields: string[];
   requiredCustomFields: { id: string; label: string; type: "TEXT" | "NUMBER"; options: string[]; hint: string | null }[];
+  clientFields: { id: string; label: string; type: "TEXT" | "CHOICE"; options: string[]; required: boolean }[];
 };
 
 const mocks = vi.hoisted(() => ({
@@ -66,12 +67,18 @@ vi.mock("./requirement-answers", async (importActual) => ({
     customTexts = {},
     onCustomTexts,
     customErrors = {},
+    clientAnswers,
+    onClientAnswers,
+    showClientErrors,
   }: {
-    value: { id: string; label: string; requiredCustomFields: { id: string; label: string }[] } | null;
+    value: { id: string; label: string; clientFields: { id: string; label: string }[]; requiredCustomFields: { id: string; label: string }[] } | null;
     questionError?: string;
     customTexts?: Record<string, string>;
     onCustomTexts?: (texts: Record<string, string>) => void;
     customErrors?: Record<string, string>;
+    clientAnswers: Record<string, string>;
+    onClientAnswers: (answers: Record<string, string>) => void;
+    showClientErrors: boolean;
   }) => (
     <>
       <p data-testid="chosen">{value ? `${value.id} ${value.label}` : "none"}</p>
@@ -83,6 +90,13 @@ vi.mock("./requirement-answers", async (importActual) => ({
           {customErrors[f.id] && <span data-testid={`custom-error-${f.id}`}>{customErrors[f.id]}</span>}
         </label>
       ))}
+      {value?.clientFields.map((f) => (
+        <label key={f.id}>
+          {f.label}
+          <input value={clientAnswers[f.id] ?? ""} onChange={(e) => onClientAnswers({ ...clientAnswers, [f.id]: e.target.value })} />
+        </label>
+      ))}
+      {showClientErrors && <p data-testid="client-errors">marked</p>}
     </>
   ),
 }));
@@ -100,6 +114,7 @@ const job = (id: string, title: string, clientName: string | null = "Deepa Texti
   prescreenQuestions: [],
   requiredSubmissionFields: [],
   requiredCustomFields: [],
+  clientFields: [],
 });
 
 const stepHeading = () => screen.getByRole("heading", { level: 2 }).textContent;
@@ -310,6 +325,9 @@ describe("SubmitCandidateWizard review and submit (spec PT-8, PT-10)", () => {
       currentCtcPaise: 24_000_000,
       expectedCtcPaise: 30_000_000,
       noticePeriodDays: 30,
+      education: null,
+      sector: null,
+      currentCompany: null,
       consent: true,
     });
     expect(sent.resume.name).toBe("deepa.pdf");
@@ -515,5 +533,60 @@ describe("SubmitCandidateWizard leave guards", () => {
     expect(mocks.push).not.toHaveBeenCalled();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Discard" }));
     expect(mocks.push).toHaveBeenCalledWith("/vendor/jobs");
+  });
+});
+
+describe("SubmitCandidateWizard client questions and profile (T-2457a, T-2502)", () => {
+  const shift = { id: "c1", label: "Shift", type: "TEXT" as const, options: [], required: true };
+  const confirm = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(primary("Submit candidate"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
+  };
+
+  it("a required client question left blank holds Select job back and is marked; once answered it is read back and sent", async () => {
+    mocks.job = "r1";
+    mocks.items = [{ ...job("r1", "Cook"), clientFields: [shift] }];
+    render(<SubmitCandidateWizard />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Change" }));
+    await user.click(primary("Continue"));
+    expect(stepHeading()).toBe("Select job");
+    expect(screen.getByTestId("client-errors")).toBeTruthy();
+    await user.type(screen.getByLabelText("Shift"), " Night ");
+    await user.click(primary("Continue"));
+    await waitFor(() => expect(stepHeading()).toBe("Candidate details"));
+    await fillToReview();
+    expect(within(screen.getByRole("region", { name: "Select job" })).getByText("Night")).toBeTruthy();
+    await confirm(user);
+    expect((mocks.mutate.mock.calls[0]?.[0] as { requirement: unknown }).requirement).toEqual({ id: "r1", answers: [], clientFieldAnswers: { c1: "Night" } });
+  });
+
+  it("sends the qualification, industry and company typed on the candidate step; none is marked required", async () => {
+    mocks.job = "r1";
+    render(<SubmitCandidateWizard />);
+    const user = userEvent.setup();
+    for (const id of ["education", "sector", "currentCompany"]) expect(document.querySelector(`label[for="${id}"]`)?.textContent).not.toContain("*");
+    await user.type(screen.getByLabelText("Qualification"), "B.Com");
+    await user.type(screen.getByLabelText("Industry"), "Retail");
+    await user.type(screen.getByLabelText("Current company"), "Deepa Stores");
+    await fillToReview();
+    await confirm(user);
+    expect((mocks.mutate.mock.calls[0]?.[0] as { body: unknown }).body).toMatchObject({ education: "B.Com", sector: "Retail", currentCompany: "Deepa Stores" });
+  });
+
+  it("Try again sends the client answers too, as they are now", async () => {
+    mocks.job = "r1";
+    mocks.items = [{ ...job("r1", "Cook"), clientFields: [{ ...shift, required: false }] }];
+    mocks.mutate.mockImplementation((_vars, options: { onError: (error: Error) => void; onSettled: () => void }) => {
+      options.onError(new mocks.NotPutForward({ id: "c9", name: "Deepa" }, "This client needs Shift."));
+      options.onSettled();
+    });
+    render(<SubmitCandidateWizard />);
+    const user = await fillToReview();
+    await confirm(user);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("This client needs Shift."));
+    await user.type(screen.getByLabelText("Shift"), "Day");
+    await user.click(primary("Try again"));
+    expect(mocks.retry.mock.calls[0]?.[0]).toEqual({ id: "c9", requirement: { id: "r1", answers: [], clientFieldAnswers: { c1: "Day" } } });
   });
 });

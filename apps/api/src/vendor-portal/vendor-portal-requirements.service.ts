@@ -4,9 +4,14 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { CANDIDATE_FIELDS_MAX, MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
+import {
+  CANDIDATE_FIELDS_MAX,
+  CLIENT_CUSTOM_FIELDS_MAX,
+  MAX_PRESCREEN_QUESTIONS,
+} from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { isResumeMimeType } from '../candidates/resume-file.js';
+import { CLIENT_CUSTOM_FIELD_ORDER } from '../clients/client-custom-field-select.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -79,6 +84,24 @@ export function portalJob({ showClientName, client, ...job }: JdRow) {
 const requirementSelect = (vendorId: string) =>
   ({
     ...JD_SELECT,
+    // The client's own live questions (T-2457a, D-22502): here and not in `JD_SELECT`, which the JD zip shares.
+    client: {
+      select: {
+        ...JD_SELECT.client.select,
+        submissionCustomFields: {
+          where: { archivedAt: null },
+          select: {
+            id: true,
+            label: true,
+            type: true,
+            options: true,
+            required: true,
+          },
+          orderBy: CLIENT_CUSTOM_FIELD_ORDER,
+          take: CLIENT_CUSTOM_FIELDS_MAX,
+        },
+      },
+    },
     // The JD file's details, never its storage key (T-2151b, D-22151b).
     jdFileName: true,
     jdFileMimeType: true,
@@ -132,6 +155,8 @@ function toResponse(
     ...portalJob(job),
     // A published job skips the agency's required fields (D-945), so the vendor is asked for none there.
     requiredCustomFields: publishedToVendors ? [] : requiredFields,
+    // Asked on a published job too: the put-forward checks them there as well (D-22502).
+    clientFields: job.client.submissionCustomFields,
     jdFile:
       jdFileName && jdFileMimeType && jdFileSizeBytes
         ? {

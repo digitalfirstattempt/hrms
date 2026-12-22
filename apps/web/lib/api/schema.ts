@@ -18754,6 +18754,8 @@ export interface components {
             value: string;
         };
         PartnerCandidateDetails: {
+            /** @example 9876543210 */
+            phone: string;
             location: string | null;
             qualification: string | null;
             industry: string | null;
@@ -24854,7 +24856,12 @@ export interface components {
             phone: string;
             /** @example deepa@example.test */
             email?: string | null;
+            currentCompany?: string | null;
             expectedCtcPaise?: number | null;
+            /** @example B.Com */
+            education?: string | null;
+            /** @example Retail */
+            sector?: string | null;
             /** @example Pune */
             currentLocation: string;
             experienceMonths: number;
@@ -24869,6 +24876,10 @@ export interface components {
             answers?: components["schemas"]["PrescreenAnswerDto"][];
             customFields?: {
                 [key: string]: (string | number | boolean | string[]) | null;
+            };
+            /** @description Field id to answer text. */
+            clientFieldAnswers?: {
+                [key: string]: string;
             };
         };
         PortalQuestion: {
@@ -24888,6 +24899,14 @@ export interface components {
             type: components["schemas"]["CandidateFieldType"];
             options: string[];
             hint: string | null;
+        };
+        PortalClientField: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["ClientCustomFieldType"];
+            options: string[];
+            required: boolean;
         };
         PortalJdFile: {
             fileName: string;
@@ -24916,6 +24935,7 @@ export interface components {
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];
             requiredCustomFields: components["schemas"]["PortalRequiredCustomField"][];
+            clientFields: components["schemas"]["PortalClientField"][];
             jdFile: components["schemas"]["PortalJdFile"] | null;
             myResponse: components["schemas"]["PortalJobResponse"] | null;
         };
@@ -54851,7 +54871,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorSubmissionResponse"];
                 };
             };
-            /** @description A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours. */
+            /** @description A quality gate failed, a pre-screening answer is missing or does not pass, a required answer to the client’s own questions is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), or the requirement is not one of yours. */
             400: {
                 headers: {
                     [name: string]: unknown;

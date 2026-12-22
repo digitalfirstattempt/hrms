@@ -37317,7 +37317,7 @@
             }
           },
           "400": {
-            "description": "A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours."
+            "description": "A quality gate failed, a pre-screening answer is missing or does not pass, a required answer to the client’s own questions is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), or the requirement is not one of yours."
           },
           "401": {
             "description": "No valid vendor session."
@@ -69849,6 +69849,10 @@
       "PartnerCandidateDetails": {
         "type": "object",
         "properties": {
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
           "location": {
             "type": "string",
             "nullable": true
@@ -69875,6 +69879,7 @@
           }
         },
         "required": [
+          "phone",
           "location",
           "qualification",
           "industry",
@@ -93371,11 +93376,25 @@
             "nullable": true,
             "example": "deepa@example.test"
           },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
           "expectedCtcPaise": {
             "type": "number",
             "nullable": true,
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "education": {
+            "type": "string",
+            "nullable": true,
+            "example": "B.Com"
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true,
+            "example": "Retail"
           },
           "currentLocation": {
             "type": "string",
@@ -93446,6 +93465,14 @@
               ],
               "nullable": true
             }
+          },
+          "clientFieldAnswers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "description": "Field id to answer text."
           }
         },
         "required": [
@@ -93530,6 +93557,41 @@
           "type",
           "options",
           "hint"
+        ]
+      },
+      "PortalClientField": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientCustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options",
+          "required"
         ]
       },
       "PortalJdFile": {
@@ -93647,6 +93709,12 @@
               "$ref": "#/components/schemas/PortalRequiredCustomField"
             }
           },
+          "clientFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalClientField"
+            }
+          },
           "jdFile": {
             "nullable": true,
             "type": "object",
@@ -93678,6 +93746,7 @@
           "description",
           "prescreenQuestions",
           "requiredCustomFields",
+          "clientFields",
           "jdFile",
           "myResponse"
         ]

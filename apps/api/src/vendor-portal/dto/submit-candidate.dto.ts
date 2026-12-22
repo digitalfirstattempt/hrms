@@ -32,6 +32,10 @@ export class SubmitCandidateDto extends PickType(CreateCandidateDto, [
   'phone',
   'email',
   'expectedCtcPaise',
+  // Optional profile the partner sheet shows: qualification, industry, current company (T-2502, D-22502).
+  'education',
+  'sector',
+  'currentCompany',
 ] as const) {
   @ApiProperty({ example: 'Pune' })
   @Transform(trim)

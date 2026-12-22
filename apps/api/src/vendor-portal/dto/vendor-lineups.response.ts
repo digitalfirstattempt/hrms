@@ -12,8 +12,8 @@ import { VendorSubmissionJob } from './vendor-submission.response.js';
 
 /**
  * One of the vendor's own candidates after the interview (T-2471, D-22471, Book1 LINEUPS vendor view). Only what the
- * vendor may see: its candidate's details, the job when the vendor may see it (`job`, the T-2396 rule), the row's Date, the outcome
- * or stage, the day joined (once Joined, D-22468), the EMP ID and last working day of its own candidate's joining and
+ * vendor may see: its candidate's details, the job when the vendor may see it (T-2396) or put the row forward itself (D-22502), the
+ * row's Date, the outcome or stage, the day joined (once Joined, D-22468; kept after a later drop, D-22502), the EMP ID and last working day of its own candidate's joining and
  * the Replacement label (T-2496, D-22496), both remarks, and its own payout, due day and payment days. Never the client
  * fee, billing or staff. `payoutPaise`, `dueOn`, `dueInDays` and `paymentDays` are null for a recruiter seat.
  */
@@ -46,6 +46,7 @@ export class VendorLineupRow {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   interviewAt: string | null;
 
+  /** Null for a job staff placed the candidate on and never shared; kept after a close, fill or unshare on the vendor's own row (D-22502). */
   @ApiProperty({ type: VendorSubmissionJob, nullable: true })
   job: VendorSubmissionJob | null;
 
@@ -63,6 +64,7 @@ export class VendorLineupRow {
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;
 
+  /** The day joined (`YYYY-MM-DD`), at Joined and after a drop that followed it; null before Joined (D-22502). */
   @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
   joiningDate: string | null;
 

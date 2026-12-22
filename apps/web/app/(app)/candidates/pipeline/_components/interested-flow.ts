@@ -1,9 +1,7 @@
 import {
   CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   CLIENT_SUBMISSION_FIELD_LABEL,
-  clientFieldAnswer,
   clientFieldAnswerProblems,
-  clientFieldInvalidSentence,
   type ClientCustomFieldRule,
   PIPELINE_GATE_OUTCOME,
   RECRUITING_ROLES,
@@ -16,6 +14,7 @@ import {
 } from "@fa/shared";
 import type { PickerOption } from "@/components/patterns/option-picker";
 import { ApiError } from "@/lib/api/errors";
+export { clientAnswersBody, clientFieldErrors } from "@/lib/client-field-answers";
 import type { components } from "@/lib/api/schema";
 import { formatBusinessDate } from "@/lib/datetime";
 import { interviewTimeValue } from "@/lib/datetime";
@@ -243,36 +242,9 @@ export function withClientField(requirement: PickerOption | null, field: ClientC
   return { ...requirement, clientFields: known ? fields.map((f) => (f.id === rule.id ? rule : f)) : [...fields, rule] };
 }
 
-/**
- * One sentence per client field that blocks the put-forward (T-2457, D-22457): a required field with no answer, or an
- * answer that does not fit its type (the shared check `POST /submissions` runs). Empty when nothing blocks.
- */
-export function clientFieldErrors(fields: readonly ClientCustomFieldRule[], answers: Readonly<Record<string, string>>): Record<string, string> {
-  const { missing, invalid } = clientFieldAnswerProblems(fields, answers);
-  const errors: Record<string, string> = {};
-  for (const field of fields) {
-    if (missing.includes(field.id)) errors[field.id] = `Answer "${field.label}".`;
-    else if (invalid.includes(field.id)) errors[field.id] = clientFieldInvalidSentence(fields, [field.id]) ?? "";
-  }
-  return errors;
-}
-
 /** Whether every required client field has an answer, so the put-forward may be sent. */
 export function clientFieldsAnswered(fields: readonly ClientCustomFieldRule[], answers: Readonly<Record<string, string>>): boolean {
   return clientFieldAnswerProblems(fields, answers).missing.length === 0;
-}
-
-/**
- * The `clientFieldAnswers` of `POST /submissions`: the trimmed answers to this client's fields only (a field of a requirement
- * picked earlier is dropped), or `undefined` when nothing is answered.
- */
-export function clientAnswersBody(fields: readonly ClientCustomFieldRule[], answers: Readonly<Record<string, string>>): Record<string, string> | undefined {
-  const body: Record<string, string> = {};
-  for (const field of fields) {
-    const value = clientFieldAnswer(answers, field.id);
-    if (value !== null) body[field.id] = value;
-  }
-  return Object.keys(body).length > 0 ? body : undefined;
 }
 
 /** The stored answers as label and text rows for the submission sheet (T-2457): a date as "9 Oct 2026", the rest as given. */

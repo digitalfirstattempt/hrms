@@ -1131,8 +1131,9 @@ export class SubmissionsService {
       /** Staff adding by hand: the latest contact must be Interested (T-2057, D-2241). The vendor portal leaves it off. */
       requireInterested?: boolean;
       /**
-       * Staff `POST /submissions` only (T-2457, D-22457): check and store the answers to the client's own submission
-       * fields. The vendor portal, job applications and other paths leave it off: they are not shown the fields.
+       * Staff `POST /submissions` (T-2457, D-22457) and the vendor portal's put-forward (T-2457a, D-22502): check and
+       * store the answers to the client's own submission fields. Job applications and other paths leave it off: they are
+       * not shown the fields.
        */
       askClientFields?: boolean;
     } = {},

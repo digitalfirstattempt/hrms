@@ -15,6 +15,7 @@ import {
   ALREADY_SUBMITTED,
   type SubmissionsService,
 } from '../submissions/submissions.service.js';
+import { vendorSubmitNote } from '../submissions/post-interview-status.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
@@ -27,9 +28,11 @@ import {
   REQUIREMENT_UNAVAILABLE,
   SUBMISSIONS_UNAVAILABLE,
   VendorPortalService,
+  lineupJoiningDate,
   vendorJoiningDate,
 } from './vendor-portal.service.js';
 import {
+  CLIENT_FIELDS_MISSING,
   VENDOR_AGREEMENT_DEFAULT_BODY,
   VENDOR_AGREEMENT_REQUIRED,
   VENDOR_NOT_APPROVED_MESSAGE,
@@ -126,6 +129,7 @@ describe('VendorPortalService', () => {
     count: vi.fn(),
     findFirst: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   };
   // The agency's required-at-submission fields and the candidate row lock (T-2406).
   const customField = { findMany: vi.fn() };
@@ -1034,6 +1038,69 @@ describe('VendorPortalService', () => {
       expect(candidate.update).not.toHaveBeenCalled();
     });
 
+    describe('qualification, industry and current company (T-2502, D-22502)', () => {
+      const profile = {
+        education: 'B.Com',
+        sector: 'Retail',
+        currentCompany: 'Deepa Stores',
+      };
+
+      it('a new candidate stores the three fields', async () => {
+        create.mockResolvedValue({ id: 'cand-1' });
+        candidate.findFirst.mockResolvedValue(row);
+        await service.submit(vendor, { ...dto, ...profile });
+        expect(create.mock.calls[0][1]).toMatchObject(profile);
+        expect(candidate.updateMany).not.toHaveBeenCalled();
+      });
+
+      it('a link fills each field only while it is empty, on the vendor’s own live candidate', async () => {
+        linkableDuplicate.mockResolvedValue('cand-1');
+        candidate.findFirst.mockResolvedValue(row);
+        await service.submit(vendor, { ...dto, ...profile });
+        expect(candidate.updateMany.mock.calls.map(([args]) => args)).toEqual(
+          Object.entries(profile).map(([field, value]) => ({
+            where: {
+              AND: [
+                { id: 'cand-1' },
+                { vendorId: vendor.id },
+                { archivedAt: null },
+                { OR: [{ [field]: null }, { [field]: '' }] },
+              ],
+            },
+            // Nothing else on the candidate: owner, vendor and seat stay.
+            data: { [field]: value },
+          })),
+        );
+        expect(candidate.update).not.toHaveBeenCalled();
+        expect(vendorCandidateLink.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('a seat fills only a candidate it added', async () => {
+        const seat = { ...vendor, isMain: false, userId: 'login-2' };
+        linkableDuplicate.mockResolvedValue('cand-1');
+        candidate.findFirst.mockResolvedValue(row);
+        await service.submit(seat, { ...dto, sector: 'Retail' });
+        expect(candidate.updateMany).toHaveBeenCalledTimes(1);
+        expect(candidate.updateMany.mock.calls[0][0].where.AND[1]).toEqual({
+          vendorId: vendor.id,
+          submittedByVendorUserId: 'login-2',
+        });
+      });
+
+      it('a link writes nothing for fields not sent or blank', async () => {
+        linkableDuplicate.mockResolvedValue('cand-1');
+        candidate.findFirst.mockResolvedValue(row);
+        await service.submit(vendor, dto);
+        await service.submit(vendor, {
+          ...dto,
+          education: null,
+          sector: null,
+          currentCompany: '',
+        });
+        expect(candidate.updateMany).not.toHaveBeenCalled();
+      });
+    });
+
     it('a link writes one vendor link row with the candidate, the vendor and the main login, in the transaction (T-2483)', async () => {
       linkableDuplicate.mockResolvedValue('cand-1');
       candidate.findFirst.mockResolvedValue(row);
@@ -1509,15 +1576,50 @@ describe('VendorPortalService', () => {
       await service.submitToRequirement(vendor, 'cand-1', { ...body, answers });
       expect(createScreened).toHaveBeenCalledWith(
         OWNER,
-        { candidateId: 'cand-1', requirementId: 'req-1', answers },
+        {
+          candidateId: 'cand-1',
+          requirementId: 'req-1',
+          answers,
+          clientFieldAnswers: undefined,
+        },
         {
           db: tx,
           note: `Submitted by vendor ${vendor.name}.`,
           hideKnockout: true,
+          askClientFields: true,
           candidateChecked: true,
           requirementChecked: false,
         },
       );
+    });
+
+    it.each([[false], [true]])(
+      'passes the client’s own answers on and has them checked, published %s (T-2457a)',
+      async (published) => {
+        ready(complete, published);
+        const clientFieldAnswers = { 'field-1': 'Yes' };
+        await service.submitToRequirement(vendor, 'cand-1', {
+          ...body,
+          clientFieldAnswers,
+        });
+        expect(createScreened).toHaveBeenCalledWith(
+          OWNER,
+          expect.objectContaining({ clientFieldAnswers }),
+          expect.objectContaining({ askClientFields: true }),
+        );
+      },
+    );
+
+    it('a missing client answer keeps its 400 code and field ids (T-2457a)', async () => {
+      ready();
+      const refusal = new BadRequestException({
+        code: CLIENT_FIELDS_MISSING,
+        fieldIds: ['field-1'],
+      });
+      createScreened.mockReset().mockRejectedValue(refusal);
+      await expect(
+        service.submitToRequirement(vendor, 'cand-1', body),
+      ).rejects.toBe(refusal);
     });
 
     it('a candidate already in this requirement’s pipeline keeps its 409 refusal (T-2478)', async () => {
@@ -2744,6 +2846,126 @@ describe('VendorPortalService', () => {
       ]);
       submissionStageChange.findMany.mockReset();
       submissionStageChange.findMany.mockResolvedValue([]);
+    });
+
+    /**
+     * The two stage-log reads of a page (T-2502), told apart by the `where`: `latestStageMoves` asks per row and stage,
+     * `vendorLineupMarks` for the page's submission ids.
+     */
+    const stageLog = (
+      moves: object[],
+      marks: { submissionId: string; toStage: string }[],
+    ) =>
+      submissionStageChange.findMany.mockImplementation(
+        (args: { where: { submissionId?: unknown } }) =>
+          Promise.resolve(args.where.submissionId ? marks : moves),
+      );
+    const page1 = (who: VendorSession = vendor) =>
+      service.lineups(who, { page: 1, pageSize: 20 }, NOW);
+    const seat1: VendorSession = { ...vendor, isMain: false, userId: 'seat-1' };
+
+    describe('a row the vendor put forward itself keeps its job (T-2502, D-22502)', () => {
+      const own = [{ submissionId: SUB, toStage: 'INTERESTED' }];
+      // Closed, filled or unshared: the vendor's visibility rule no longer returns the job.
+      beforeEach(() => requirement.findMany.mockResolvedValue([]));
+
+      it.each([
+        ['main login', vendor],
+        ['recruiter seat', seat1],
+      ])('for the %s, with the client name', async (_who, who) => {
+        stageLog([], own);
+        const shown = lineup();
+        shown.requirement.showClientName = true;
+        lineupSubmission.findMany.mockResolvedValue([shown]);
+        expect((await page1(who)).items[0].job).toEqual({
+          title: 'Telecaller',
+          code: 12,
+          clientName: 'Deepa Textiles',
+        });
+      });
+
+      it('still masks a confidential client', async () => {
+        stageLog([], own);
+        expect((await page1()).items[0].job).toEqual({
+          title: 'Telecaller',
+          code: 12,
+          clientName: null,
+        });
+      });
+
+      it('hides a job staff placed the candidate on and never shared, row by row (T-2396)', async () => {
+        lineupSubmission.findMany.mockResolvedValue([
+          lineup(),
+          lineup({ id: 'sub-2' }),
+        ]);
+        stageLog([], own);
+        const { items } = await page1();
+        expect(items[0].job).not.toBeNull();
+        expect(items[1].job).toBeNull();
+      });
+
+      it('having joined does not count as put forward by the vendor', async () => {
+        stageLog([], [{ submissionId: SUB, toStage: 'JOINED' }]);
+        expect((await page1()).items[0].job).toBeNull();
+      });
+
+      it('reads the marks once per page, by its ids, on the start of the first note', async () => {
+        lineupSubmission.findMany.mockResolvedValue([
+          lineup(),
+          lineup({ id: 'sub-2' }),
+        ]);
+        await page1();
+        const reads = submissionStageChange.findMany.mock.calls.filter(
+          ([args]) => args.where.submissionId,
+        );
+        expect(reads).toEqual([
+          [
+            {
+              where: {
+                submissionId: { in: [SUB, 'sub-2'] },
+                OR: [
+                  {
+                    fromStage: null,
+                    note: { startsWith: 'Submitted by vendor ' },
+                  },
+                  { toStage: 'JOINED' },
+                ],
+              },
+              distinct: ['submissionId', 'toStage'],
+              select: { submissionId: true, toStage: true },
+            },
+          ],
+        ]);
+      });
+
+      it('the writer’s note starts with what the reader looks for', () => {
+        expect(vendorSubmitNote('Deepa Staffing')).toBe(
+          'Submitted by vendor Deepa Staffing.',
+        );
+      });
+    });
+
+    describe('DOJ after a drop (T-2502, D-22502)', () => {
+      const joined = [{ submissionId: SUB, toStage: 'JOINED' }];
+
+      it.each([
+        ['Joined', 'JOINED', joined, '2026-12-01'],
+        ['joined, then dropped', 'DROPPED', joined, '2026-12-01'],
+        ['dropped before Joined', 'DROPPED', [], null],
+        ['Selected with a planned day', 'SELECTED', [], null],
+        ['moved back from Joined to Selected', 'SELECTED', joined, null],
+      ])('%s', async (_case, stage, marks, day) => {
+        lineupSubmission.findMany.mockResolvedValue([lineup({ stage })]);
+        stageLog([], marks);
+        expect((await page1()).items[0].joiningDate).toBe(day);
+        expect((await page1(seat1)).items[0].joiningDate).toBe(day);
+      });
+
+      it('is null for a dropped row whose joining is gone', () => {
+        expect(
+          lineupJoiningDate({ stage: 'DROPPED', joining: null }, true),
+        ).toBeNull();
+      });
     });
 
     it('lists only this vendor’s candidates’ live lineup rows, the same where for the count', async () => {

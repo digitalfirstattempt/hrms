@@ -85,6 +85,8 @@ import {
   latestPostInterviewChanges,
   latestStageMoves,
   lineupDateOf,
+  vendorLineupMarks,
+  vendorSubmitNote,
 } from '../submissions/post-interview-status.js';
 import type {
   VendorLineupPage,
@@ -231,7 +233,8 @@ const SUBMISSION_PAYOUT_SELECT = {
 
 /**
  * The day the candidate joined (T-2468, Excel LINEUPS "DOJ"): only once the latest submission is Joined; null before
- * (a Selected candidate's planned day is not shown to the vendor) and after a drop.
+ * (a Selected candidate's planned day is not shown to the vendor) and after a drop. My submissions reads it as is; Lineups
+ * also keeps the day of a placement that joined and was dropped later (`lineupJoiningDate`, D-22502).
  */
 export function vendorJoiningDate(
   latest:
@@ -246,7 +249,25 @@ export function vendorJoiningDate(
 }
 
 /**
- * A vendor Lineups row (T-2471, D-22471): the vendor's own candidate, the job (sent only when visible, T-2396), the
+ * The DOJ of a vendor Lineups row (T-2502, D-22502): the day joined at Joined, and still after a drop when the stage log
+ * says the row had reached Joined; null before Joined and for a drop before it.
+ */
+export function lineupJoiningDate(
+  row: { stage: Stage; joining: { joiningDate: Date } | null },
+  hadJoined: boolean,
+): string | null {
+  if (row.stage === 'DROPPED' && hadJoined) {
+    return row.joining ? fromDbDate(row.joining.joiningDate) : null;
+  }
+  return vendorJoiningDate(row);
+}
+
+/** The optional profile a vendor sends on submit (T-2502, D-22502); a linked candidate gets only the ones it lacks. */
+const PROFILE_FIELDS = ['education', 'sector', 'currentCompany'] as const;
+
+/**
+ * A vendor Lineups row (T-2471, D-22471): the vendor's own candidate, the job (sent when visible, T-2396, or when the
+ * vendor put the row forward itself, D-22502), the
  * outcome, the joining day, EMP ID and last working day of its own candidate's joining (T-2496, D-22496) and both
  * remarks; the vendor's standard payout days for the payment days. No staff, fee or billing is selected.
  */
@@ -578,8 +599,8 @@ export class VendorPortalService {
    * Adds a candidate for the vendor. The candidate has no pipeline entry yet: `submitToRequirement` puts it forward
    * (T-881, D-180). A phone or email that already belongs to one of the caller's own active candidates
    * (`vendorCandidateScope`: the vendor's for the main login, the seat's own for a seat) returns that candidate instead
-   * of a second row (T-2478, D-22475 line 10); nothing on it is changed (vendor, seat, credited recruiter, owner and
-   * fields stay as they are). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
+   * of a second row (T-2478, D-22475 line 10); vendor, seat, credited recruiter, owner and every filled field stay as
+   * they are, and only an empty qualification, industry or current company is filled (`fillEmptyProfile`, D-22502). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
    * an archived one) is a 409 with the vendor-safe sentence. A link writes one append-only `vendor_candidate_links` row
    * (candidate, vendor, the login that submitted) in the same transaction, listed in the Audit Center (T-2483, D-22483).
    */
@@ -604,7 +625,8 @@ export class VendorPortalService {
         ),
       );
       if (existingId) {
-        // The link is the only trace of this submit (nothing on the candidate changes), so it is logged (T-2483).
+        await this.fillEmptyProfile(tx, vendor, existingId, candidate);
+        // The link is the trace of this submit, so it is logged (T-2483).
         await tx.vendorCandidateLink.create({
           data: {
             candidateId: existingId,
@@ -635,10 +657,40 @@ export class VendorPortalService {
   }
 
   /**
+   * Fills the linked candidate's empty profile fields with what the vendor sent (T-2502, D-22502). One conditional
+   * update per field: the `where` holds the field to empty, so a value staff typed, even at the same moment, is never
+   * overwritten. Nothing sent, nothing written.
+   */
+  private async fillEmptyProfile(
+    tx: Prisma.TransactionClient,
+    vendor: VendorSession,
+    candidateId: string,
+    sent: CreateCandidateDto,
+  ): Promise<void> {
+    for (const field of PROFILE_FIELDS) {
+      const value = sent[field];
+      if (!value) continue;
+      await tx.candidate.updateMany({
+        where: {
+          AND: [
+            { id: candidateId },
+            vendorCandidateScope(vendor),
+            { archivedAt: null },
+            { OR: [{ [field]: null }, { [field]: '' }] },
+          ],
+        },
+        data: { [field]: value },
+      });
+    }
+  }
+
+  /**
    * Puts one of the vendor's own candidates into an assigned requirement's pipeline (T-881, D-180).
    * The quality gates run first, in the API: the candidate must have a resume, experience,
    * location, CTCs and notice period (`gateProblem`), and the requirement's pre-screening answers
-   * must pass (D-161, through `SubmissionsService.createScreened`). Any failure is a 400 that
+   * must pass (D-161, through `SubmissionsService.createScreened`), and so must the client's own
+   * submission fields (T-2457a, D-22502: 400 `CLIENT_FIELDS_MISSING` / `CLIENT_FIELDS_INVALID`, on
+   * published jobs too). Any failure is a 400 that
    * names what is missing and leaves nothing behind. The pipeline entry and the answers are one
    * transaction.
    */
@@ -708,11 +760,17 @@ export class VendorPortalService {
       );
       await this.submissions.createScreened(
         owner,
-        { candidateId: id, requirementId: shared.id, answers: dto.answers },
+        {
+          candidateId: id,
+          requirementId: shared.id,
+          answers: dto.answers,
+          clientFieldAnswers: dto.clientFieldAnswers,
+        },
         {
           db: tx,
-          note: `Submitted by vendor ${vendor.name}.`,
+          note: vendorSubmitNote(vendor.name),
           hideKnockout: true,
+          askClientFields: true,
           // The vendor's own candidate (read above), which its recruiter may own while the Manager owns the entry.
           candidateChecked: true,
           // The job was proved against the Manager above; a recruiter owner is never assigned to it, so only the
@@ -1033,7 +1091,9 @@ export class VendorPortalService {
    * the joining day (the agreement version in force, else the standard terms); a recruiter seat gets null for all of
    * them and no payout is read for it (D-22375). Every login gets the EMP ID and last working day of its own
    * candidates' joinings, the Replacement label and the row's Date (the staff Lineups rule, `lineupDateOf`), with no
-   * fee or money (T-2496, D-22496).
+   * fee or money (T-2496, D-22496). A row the vendor put forward itself keeps its job after the job is closed, filled or
+   * unshared, and a placement that joined keeps its DOJ after a drop (T-2502, D-22502); a job staff placed the candidate
+   * on and never shared stays hidden (T-2396).
    */
   async lineups(
     vendor: VendorSession,
@@ -1094,10 +1154,11 @@ export class VendorPortalService {
       : [[], []];
     // The Replacement label and the Date for every login, no money (D-22496); the rows and joinings are this
     // login's own (`vendorCandidateScope`), so the reads are bounded by them.
-    const [replaced, outcomes, moves] = await Promise.all([
+    const [replaced, outcomes, moves, marks] = await Promise.all([
       replacedJoiningIds(this.prisma, joiningIds),
       latestPostInterviewChanges(this.prisma, rows),
       latestStageMoves(this.prisma, rows),
+      vendorLineupMarks(this.prisma, rows),
     ]);
     const payoutBy = new Map(
       payouts.map((p) => [
@@ -1124,18 +1185,19 @@ export class VendorPortalService {
         currentLocation: row.candidate.currentLocation,
         lineupDate: lineupDateOf(outcomes.get(row.id)?.at, moves.get(row.id)),
         interviewAt: at ? at.toISOString() : null,
-        job: visible.has(row.requirement.id)
-          ? {
-              title: row.requirement.title,
-              code: row.requirement.code,
-              clientName: clientNameOf(row.requirement),
-            }
-          : null,
+        job:
+          visible.has(row.requirement.id) || marks.submitted.has(row.id)
+            ? {
+                title: row.requirement.title,
+                code: row.requirement.code,
+                clientName: clientNameOf(row.requirement),
+              }
+            : null,
         stage: row.stage,
         stageLabel: stageName(rules, row.stage),
         status: row.status,
         postInterviewStatus: row.postInterviewStatus,
-        joiningDate: vendorJoiningDate(row),
+        joiningDate: lineupJoiningDate(row, marks.joined.has(row.id)),
         employeeCode: row.joining?.employeeCode ?? null,
         lastWorkingDay: fromDbDate(row.joining?.lastWorkingDay ?? null),
         replacement: row.joining !== null && replaced.has(row.joining.id),

@@ -36,10 +36,13 @@ const good: SubmitInput = {
   currentCtc: "2,40,000",
   expectedCtc: "300000.50",
   notice: "30",
+  education: " B.Com ",
+  sector: " Retail ",
+  currentCompany: " Deepa Stores ",
   consent: true,
 };
-const ready: SubmitContext = { resume: file(), questionProblem: null };
-const none: SubmitContext = { resume: null, questionProblem: null };
+const ready: SubmitContext = { resume: file(), questionProblem: null, clientProblem: null };
+const none: SubmitContext = { resume: null, questionProblem: null, clientProblem: null };
 
 /**
  * The body the one-page form (T-701, removed in T-2375) built from its `FormData`, copied from it line for line: the
@@ -56,6 +59,10 @@ function flatFormBody(typed: SubmitInput) {
     currentCtcPaise: rupeeInputToPaise(text(typed.currentCtc)),
     expectedCtcPaise: rupeeInputToPaise(text(typed.expectedCtc)),
     noticePeriodDays: Number(typed.notice),
+    // The optional profile added after it (T-2502).
+    education: text(typed.education) || null,
+    sector: text(typed.sector) || null,
+    currentCompany: text(typed.currentCompany) || null,
     consent: true,
   };
 }
@@ -74,7 +81,16 @@ describe("validateStep: Select job", () => {
   });
 
   it("holds back a mandatory question left blank, with its sentence", () => {
-    expect(validateStep(0, BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Has a bike?”." })).toEqual({ questions: "Answer “Has a bike?”." });
+    expect(validateStep(0, BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null })).toEqual({ questions: "Answer “Has a bike?”." });
+  });
+
+  it("holds back the client's own question left blank or wrong, beside the job's (T-2457a)", () => {
+    const context = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: 'Answer "Shift".' };
+    expect(validateStep(0, BLANK_SUBMIT_INPUT, context)).toEqual({ questions: "Answer “Has a bike?”.", clientFields: 'Answer "Shift".' });
+    expect(continueFrom(1, good, { ...none, clientProblem: 'Answer "Shift".' })).toEqual({ step: 0, errors: { clientFields: 'Answer "Shift".' } });
+    expect(reviewMissing(good, { ...ready, clientProblem: 'Answer "Shift".' })).toEqual(['Select job: Answer "Shift".']);
+    // Only on Select job.
+    expect(validateStep(1, good, context)).toEqual({});
   });
 
   it("checks nothing of the candidate or the resume", () => {
@@ -166,11 +182,11 @@ describe("validateStep: Upload resume", () => {
     [file("cv.pdf", 0), "The resume file is empty."],
     [file("cv.docx", RESUME_MAX_BYTES + 1), "The resume must be 2 MB or smaller."],
   ])("refuses a file the API would refuse", (resume, message) => {
-    expect(validateStep(2, good, { resume, questionProblem: null })).toEqual({ resume: message });
+    expect(validateStep(2, good, { resume, questionProblem: null, clientProblem: null })).toEqual({ resume: message });
   });
 
   it("takes a file of exactly 2 MB", () => {
-    expect(validateStep(2, good, { resume: file("cv.DOC", RESUME_MAX_BYTES), questionProblem: null })).toEqual({});
+    expect(validateStep(2, good, { resume: file("cv.DOC", RESUME_MAX_BYTES), questionProblem: null, clientProblem: null })).toEqual({});
   });
 });
 
@@ -187,7 +203,7 @@ describe("firstFailingStep and reviewMissing", () => {
   });
 
   it("finds the first step with a problem, in step order", () => {
-    expect(firstFailingStep(BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Q”." })).toEqual({ step: 0, errors: { questions: "Answer “Q”." } });
+    expect(firstFailingStep(BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Q”.", clientProblem: null })).toEqual({ step: 0, errors: { questions: "Answer “Q”." } });
     expect(firstFailingStep(BLANK_SUBMIT_INPUT, none)?.step).toBe(1);
     expect(firstFailingStep(good, none)).toEqual({ step: 2, errors: { resume: "Choose the resume." } });
   });
@@ -233,7 +249,7 @@ describe("the put-forward gate and the wizard ask for the same fields (T-2396)",
 });
 
 describe("continueFrom and stepDone (T-2396): a job chosen by a link skips no check", () => {
-  const unanswered: SubmitContext = { resume: null, questionProblem: "Answer “Has a bike?”." };
+  const unanswered: SubmitContext = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null };
 
   it("goes on to the next step when this step and the ones before it pass", () => {
     expect(continueFrom(0, BLANK_SUBMIT_INPUT, none)).toEqual({ step: 1, errors: {} });
@@ -277,21 +293,25 @@ describe("submitBody", () => {
       currentCtcPaise: 24_000_000,
       expectedCtcPaise: 30_000_050,
       noticePeriodDays: 30,
+      education: "B.Com",
+      sector: "Retail",
+      currentCompany: "Deepa Stores",
       consent: true,
     });
   });
 
   it.each([
     ["all fields", good],
+    ["no profile", { ...good, education: "", sector: " ", currentCompany: "" }],
     ["no email", { ...good, email: "" }],
     ["a fresher who can join at once", { ...good, years: "0", months: "", currentCtc: "0", expectedCtc: "0", notice: "0" }],
     ["months only and paise", { ...good, years: "", months: "11", currentCtc: "₹ 1,200.5", expectedCtc: "0.01" }],
     ["the largest experience", { ...good, years: "50", months: "0" }],
-  ] as const)("sends exactly what the one-page form sent: %s", (_name, typed) => {
+  ] as const)("sends exactly what the one-page form sent, plus the optional profile (T-2502): %s", (_name, typed) => {
     const body = submitBody(typed);
     expect(body).toEqual(flatFormBody(typed));
     expect(Object.keys(body ?? {}).sort()).toEqual(
-      ["consent", "currentCtcPaise", "currentLocation", "email", "expectedCtcPaise", "experienceMonths", "name", "noticePeriodDays", "phone"].sort(),
+      ["consent", "currentCtcPaise", "currentLocation", "email", "expectedCtcPaise", "experienceMonths", "name", "noticePeriodDays", "phone", "education", "sector", "currentCompany"].sort(),
     );
   });
 
@@ -391,6 +411,9 @@ describe("reviewSections", () => {
       "Notice period": "30 days",
       "Current CTC (a year)": "₹2,40,000",
       "Expected CTC (a year)": "₹3,00,000.50",
+      Qualification: "B.Com",
+      Industry: "Retail",
+      "Current company": "Deepa Stores",
     });
   });
 
@@ -405,6 +428,9 @@ describe("reviewSections", () => {
       "Notice period": "Can join at once",
       "Current CTC (a year)": "abc",
       "Expected CTC (a year)": null,
+      Qualification: null,
+      Industry: null,
+      "Current company": null,
     });
     expect(rows(2, sections)).toEqual({ Resume: null, Consent: null });
   });
@@ -428,5 +454,30 @@ describe("isDirty", () => {
     ["an answer", BLANK_SUBMIT_INPUT, null, { q1: "YES" }],
   ] as const)("is dirty with %s", (_name, input, resume, answers) => {
     expect(isDirty(input, resume, answers)).toBe(true);
+  });
+});
+
+describe("qualification, industry and current company (T-2502)", () => {
+  const blank: SubmitInput = { ...good, education: " ", sector: "", currentCompany: "" };
+
+  it("are optional: blanks hold nothing back and are sent as null", () => {
+    expect(validateStep(1, blank, none)).toEqual({});
+    expect(submitBody(blank)).toMatchObject({ education: null, sector: null, currentCompany: null });
+  });
+
+  it("are sent trimmed and read back on the review", () => {
+    expect(submitBody(good)).toMatchObject({ education: "B.Com", sector: "Retail", currentCompany: "Deepa Stores" });
+    const rows = (input: SubmitInput) => reviewSections(input, { jobLabel: null, resumeName: null })[1]?.rows.slice(-3);
+    expect(rows(good)).toEqual([
+      { label: "Qualification", value: "B.Com" },
+      { label: "Industry", value: "Retail" },
+      { label: "Current company", value: "Deepa Stores" },
+    ]);
+    expect(rows(blank)?.map((row) => row.value)).toEqual([null, null, null]);
+  });
+
+  it("a refusal of one opens the candidate step, and of a client answer Select job", () => {
+    for (const field of ["education", "sector", "currentCompany"]) expect(stepOfField(field)).toBe(1);
+    expect(stepOfField("clientFieldAnswers")).toBe(0);
   });
 });

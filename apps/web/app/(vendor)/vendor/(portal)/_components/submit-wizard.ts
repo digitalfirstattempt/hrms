@@ -10,12 +10,12 @@ import type { SubmitCandidateBody } from "./queries";
  * consent, then the review. `fields` are the API properties a step shows, so a refusal opens the right step.
  */
 export const SUBMIT_WIZARD_STEPS = [
-  { key: "job", label: "Select job", subtitle: "Which job it is for", fields: ["requirementId"] },
+  { key: "job", label: "Select job", subtitle: "Which job it is for", fields: ["requirementId", "clientFieldAnswers"] },
   {
     key: "candidate",
     label: "Candidate details",
     subtitle: "Who you are sending",
-    fields: ["name", "phone", "email", "currentLocation", "experienceMonths", "noticePeriodDays", "currentCtcPaise", "expectedCtcPaise"],
+    fields: ["name", "phone", "email", "currentLocation", "experienceMonths", "noticePeriodDays", "currentCtcPaise", "expectedCtcPaise", "education", "sector", "currentCompany"],
   },
   { key: "resume", label: "Upload resume", subtitle: "Their CV and consent", fields: ["consent"] },
   { key: "review", label: "Review & submit", subtitle: "Check everything, then submit", fields: [] },
@@ -35,6 +35,10 @@ export type SubmitInput = {
   expectedCtc: string;
   /** The chosen notice period in days, as the select's text; "" = not chosen. */
   notice: string;
+  /** Optional profile (T-2502): qualification, industry and current company. */
+  education: string;
+  sector: string;
+  currentCompany: string;
   consent: boolean;
 };
 
@@ -48,13 +52,19 @@ export const BLANK_SUBMIT_INPUT: SubmitInput = {
   currentCtc: "",
   expectedCtc: "",
   notice: "",
+  education: "",
+  sector: "",
+  currentCompany: "",
   consent: false,
 };
 
-/** What the checks read beside the typed text: the chosen file and the first mandatory question left blank (a sentence). */
-export type SubmitContext = { resume: File | null; questionProblem: string | null };
+/**
+ * What the checks read beside the typed text: the chosen file, the first mandatory question left blank and the first of
+ * the client's own questions with a missing or wrong answer (sentences; T-2457a).
+ */
+export type SubmitContext = { resume: File | null; questionProblem: string | null; clientProblem: string | null };
 
-export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions", string>>;
+export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions" | "clientFields", string>>;
 
 /**
  * The wizard check that asks for each field of the API's put-forward gate (T-2396; `VENDOR_SUBMISSION_GATE_FIELDS` in
@@ -81,11 +91,12 @@ export function isRequiredField(field: keyof SubmitErrors): boolean {
 /**
  * What is wrong on step `index`, by field: the rules and sentences of the one-page form it replaces (T-701), plus the
  * expected CTC, which the put-forward gate needs (T-2396). The job stays optional (T-708, D-090); a chosen job's
- * mandatory questions must be answered. The API checks all of it again.
+ * mandatory questions, and its client's own required ones (T-2457a), must be answered. The API checks all of it again.
  */
 export function validateStep(index: number, input: SubmitInput, context: SubmitContext): SubmitErrors {
   const errors: SubmitErrors = {};
   if (index === 0 && context.questionProblem) errors.questions = context.questionProblem;
+  if (index === 0 && context.clientProblem) errors.clientFields = context.clientProblem;
   if (index === 1) {
     if (input.name.trim() === "") errors.name = "Enter the full name.";
     if (input.phone.trim() === "") errors.phone = "Enter the mobile number.";
@@ -142,11 +153,11 @@ export function reviewMissing(input: SubmitInput, context: SubmitContext): strin
 }
 
 /**
- * The body of `POST /vendor-portal/submissions`: the same keys and values the one-page form sent (the vendor, owner and
- * stage are never in it). `null` while a candidate field does not pass its check.
+ * The body of `POST /vendor-portal/submissions`: the same keys and values the one-page form sent, plus the optional
+ * profile (T-2502, blank = null); the vendor, owner and stage are never in it. `null` while a candidate field does not pass its check.
  */
 export function submitBody(input: SubmitInput): SubmitCandidateBody | null {
-  if (Object.keys(validateStep(1, input, { resume: null, questionProblem: null })).length > 0 || !input.consent) return null;
+  if (Object.keys(validateStep(1, input, { resume: null, questionProblem: null, clientProblem: null })).length > 0 || !input.consent) return null;
   const experienceMonths = experienceToMonths(input.years, input.months);
   const currentCtcPaise = rupeeInputToPaise(input.currentCtc.trim());
   const expectedCtcPaise = rupeeInputToPaise(input.expectedCtc.trim());
@@ -160,6 +171,9 @@ export function submitBody(input: SubmitInput): SubmitCandidateBody | null {
     currentCtcPaise,
     expectedCtcPaise,
     noticePeriodDays: Number(input.notice),
+    education: input.education.trim() || null,
+    sector: input.sector.trim() || null,
+    currentCompany: input.currentCompany.trim() || null,
     consent: true,
   };
 }
@@ -226,6 +240,9 @@ export function reviewSections(input: SubmitInput, choices: SubmitChoices, answe
         { label: "Notice period", value: input.notice === "" ? null : noticeLabel(Number(input.notice)) },
         { label: "Current CTC (a year)", value: moneyText(input.currentCtc) },
         { label: "Expected CTC (a year)", value: moneyText(input.expectedCtc) },
+        { label: "Qualification", value: input.education.trim() || null },
+        { label: "Industry", value: input.sector.trim() || null },
+        { label: "Current company", value: input.currentCompany.trim() || null },
       ],
     },
     {
