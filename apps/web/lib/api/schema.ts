@@ -20629,6 +20629,7 @@ export interface components {
             reason: string;
         };
         PublicJobResponse: {
+            agencyName: string;
             title: string;
             clientName: string | null;
             location: string | null;
@@ -27325,6 +27326,7 @@ export interface components {
         };
         JobDescriptionStatusResponse: {
             enabled: boolean;
+            aiOff: boolean;
         };
         DraftJobDescriptionDto: {
             /** @example Customer support executive */
@@ -27501,6 +27503,7 @@ export interface components {
             reason: string;
         };
         PublicOnboardingLinkResponse: {
+            agencyName: string;
             companyHint: string | null;
             /** Format: date-time */
             expiresAt: string;
@@ -27779,8 +27782,13 @@ export interface components {
         DashboardAgencies: {
             /** @description Customer agencies (the platform agency is left out). */
             total: number;
-            active: number;
-            /** @description Agencies the platform suspended (T-826 sets this). */
+            /** @description Agencies by access state now, as the Subscription page shows them (T-2508). An agency with no subscription is in none of the four. */
+            fullAccess: number;
+            /** @description Lapsed, still with full access for now. */
+            grace: number;
+            /** @description Lapsed, read only. */
+            readOnly: number;
+            /** @description Suspended, by the platform or because the grace time ran out. */
             suspended: number;
             /** @description Created in the last 30 days. */
             newLast30Days: number;

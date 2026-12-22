@@ -3,7 +3,7 @@ import { NotFoundException, type PipeTransform } from '@nestjs/common';
 
 /** What every refused link answers, whatever the reason (unknown, expired, revoked): nothing to tell apart. */
 export const LINK_NOT_AVAILABLE =
-  'This link is not valid. Ask your First Attempt contact for a new one.';
+  'This link is not valid. Ask the person who sent it for a new one.';
 
 /** A token is 32 random bytes, base64url: 43 characters. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;

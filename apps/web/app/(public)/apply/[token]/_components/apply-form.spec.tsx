@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { ApplyForm } from "./apply-form";
+import { ApplyForm, ApplyPage } from "./apply-form";
 
 const mocks = vi.hoisted(() => ({ bodies: [] as Record<string, unknown>[] }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -12,7 +12,7 @@ vi.mock("./queries", () => ({
   usePublicJob: () => ({
     isPending: false,
     error: null,
-    data: {
+    data: { agencyName: "Deepa Staffing",
       title: "Field sales",
       clientName: null,
       location: null,
@@ -116,4 +116,10 @@ describe("ApplyForm optional profile (T-2481)", () => {
     expect(screen.getByText(/Enter the amount in rupees/)).toBeTruthy();
     expect(screen.getByLabelText(/^Current CTC/).getAttribute("aria-invalid")).toBe("true");
   });
+});
+
+it("puts the agency of the link on the page, not a fixed name (T-2508)", () => {
+  render(<ApplyPage token="t" />);
+  expect(screen.getByText(/^Deepa Staffing · /)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("First Attempt");
 });

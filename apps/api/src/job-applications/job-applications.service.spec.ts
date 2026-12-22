@@ -188,6 +188,11 @@ describe('the Publish on website switch follows the job status', () => {
   it('the public page is looked up only for an open, approved, unarchived job', async () => {
     const { service, requirementFindFirst } = setup(0);
     requirementFindFirst.mockResolvedValue({ title: 'Telecaller' });
+    requirementFindFirst.mockResolvedValue({
+      title: 'Telecaller',
+      showClientName: false,
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
+    });
     await service.publicJob('t');
     expect(requirementFindFirst.mock.calls[0]?.[0]).toMatchObject({
       where: { applyToken: 't', ...open },
@@ -601,7 +606,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
     requirementFindFirst.mockResolvedValue({
       title: 'Telecaller',
       showClientName: false,
-      client: { name: 'Deepa Traders' },
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
     });
     await service.publicJob('t');
     expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
@@ -621,10 +626,12 @@ describe('T-1712: views, notices, resume and conversion', () => {
     requirementFindFirst.mockResolvedValue({
       title: 'Telecaller',
       showClientName: false,
-      client: { name: 'Deepa Traders' },
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
     });
     await expect(service.publicJob('t')).resolves.toMatchObject({
       title: 'Telecaller',
+      agencyName: 'Deepa Staffing',
+      clientName: null,
     });
     await new Promise((r) => setTimeout(r, 0));
     expect(prisma.requirement.updateMany).toHaveBeenCalledTimes(1);
@@ -638,7 +645,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
     requirementFindFirst.mockResolvedValue({
       title: 'Telecaller',
       showClientName: false,
-      client: { name: 'Deepa Traders' },
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
     });
     await expect(service.publicJob('t')).resolves.toMatchObject({
       title: 'Telecaller',
@@ -1646,7 +1653,7 @@ describe('round 2: public page, resume writes, staff link, resume download', () 
     title: 'Telecaller',
     location: 'Pune',
     showClientName,
-    client: { name: 'Deepa Traders' },
+    client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
   });
 
   it('publicJob shows the client name only when the requirement shows it, and never leaks the client object', async () => {

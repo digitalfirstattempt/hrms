@@ -77252,6 +77252,9 @@
       "PublicJobResponse": {
         "type": "object",
         "properties": {
+          "agencyName": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -77301,6 +77304,7 @@
           }
         },
         "required": [
+          "agencyName",
           "title",
           "clientName",
           "location",
@@ -103182,10 +103186,14 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "aiOff": {
+            "type": "boolean"
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "aiOff"
         ]
       },
       "DraftJobDescriptionDto": {
@@ -103819,6 +103827,9 @@
       "PublicOnboardingLinkResponse": {
         "type": "object",
         "properties": {
+          "agencyName": {
+            "type": "string"
+          },
           "companyHint": {
             "type": "string",
             "nullable": true
@@ -103838,6 +103849,7 @@
           }
         },
         "required": [
+          "agencyName",
           "companyHint",
           "expiresAt",
           "submitted",
@@ -104776,12 +104788,21 @@
             "type": "number",
             "description": "Customer agencies (the platform agency is left out)."
           },
-          "active": {
-            "type": "number"
+          "fullAccess": {
+            "type": "number",
+            "description": "Agencies by access state now, as the Subscription page shows them (T-2508). An agency with no subscription is in none of the four."
+          },
+          "grace": {
+            "type": "number",
+            "description": "Lapsed, still with full access for now."
+          },
+          "readOnly": {
+            "type": "number",
+            "description": "Lapsed, read only."
           },
           "suspended": {
             "type": "number",
-            "description": "Agencies the platform suspended (T-826 sets this)."
+            "description": "Suspended, by the platform or because the grace time ran out."
           },
           "newLast30Days": {
             "type": "number",
@@ -104794,7 +104815,9 @@
         },
         "required": [
           "total",
-          "active",
+          "fullAccess",
+          "grace",
+          "readOnly",
           "suspended",
           "newLast30Days",
           "waitingApproval"

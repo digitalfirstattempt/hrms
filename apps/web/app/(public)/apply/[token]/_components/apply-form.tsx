@@ -13,9 +13,10 @@ import {
 } from "@fa/shared";
 import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { PublicPage } from "@/components/patterns/public-page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,19 @@ import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { salaryRangeText } from "@/lib/salary";
 import { useApply, usePublicJob, type PublicJob } from "./queries";
+
+/** The whole page: the agency's name around the job and form, both read from the link once. */
+export function ApplyPage({ token }: { token: string }) {
+  const job = usePublicJob(token);
+  return (
+    <PublicPage agencyName={job.data?.agencyName} purpose="Jobs">
+      {/* The form reads `?source` and `utm_*` from the URL, so it renders below a Suspense boundary. */}
+      <Suspense fallback={<Skeleton className="h-64 w-full max-w-xl" />}>
+        <ApplyForm token={token} />
+      </Suspense>
+    </PublicPage>
+  );
+}
 
 /**
  * The job and the form a person sees from a public apply link (T-1645, D-1190). The link's `source` (or `utm_source`),
