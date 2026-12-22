@@ -47,6 +47,7 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma, type InvoiceKind } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
+import { UNPAID_DEBIT_NOTE } from '../invoice-notes/unpaid-debit-note.js';
 import { priceRevenuePayouts } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { requirementFee } from './selection-fee.js';
@@ -668,7 +669,7 @@ export class InvoicesService {
         _sum: { amountPaise: true, tdsPaise: true },
       }),
       this.prisma.invoiceNote.aggregate({
-        where: { invoiceId, kind: 'DEBIT', paidAt: null },
+        where: { invoiceId, ...UNPAID_DEBIT_NOTE },
         _sum: { totalPaise: true },
       }),
     ]);

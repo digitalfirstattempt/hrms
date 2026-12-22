@@ -89421,6 +89421,10 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "carriedOnNumber": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -89432,7 +89436,8 @@
           "subtotalPaise",
           "totalPaise",
           "disputeId",
-          "paidAt"
+          "paidAt",
+          "carriedOnNumber"
         ]
       },
       "InvoiceReconciliationResponse": {
@@ -89786,6 +89791,12 @@
           "clientReceivedPaise": {
             "type": "number"
           },
+          "clientPaymentCount": {
+            "type": "number"
+          },
+          "clientPaymentPaise": {
+            "type": "number"
+          },
           "vendorPayoutsDuePaise": {
             "type": "number"
           },
@@ -89816,6 +89827,8 @@
           "clientOverdueCount",
           "clientOverduePaise",
           "clientReceivedPaise",
+          "clientPaymentCount",
+          "clientPaymentPaise",
           "vendorPayoutsDuePaise",
           "totalPendingPaise",
           "payoutPendingApprovalCount",

@@ -35,6 +35,8 @@ const OVERVIEW = {
   clientOverdueCount: 1,
   clientOverduePaise: 400_000,
   clientReceivedPaise: 2_200_000,
+  clientPaymentCount: 11,
+  clientPaymentPaise: 1_900_000,
   vendorPayoutsDuePaise: 5_000_000,
   totalPendingPaise: 6_180_000,
   payoutPendingApprovalCount: 3,
@@ -53,7 +55,7 @@ describe("ReceivablePayable", () => {
     const card = (label: string) => screen.getByText(label).closest("a")?.textContent ?? "";
     expect(card("Pending from clients")).toContain(`7 invoices · ${formatPaise(480_000)}`);
     expect(card("Part paid by clients")).toContain(`2 invoices · ${formatPaise(300_000)}`);
-    expect(card("Received from clients")).toContain(`9 invoices · ${formatPaise(2_200_000)}`);
+    expect(card("Received from clients")).toContain(`11 payments · ${formatPaise(1_900_000)}`);
     expect(card("Overdue from clients")).toContain(`1 invoice · ${formatPaise(400_000)}`);
     expect(screen.getByText("Payouts pending approval").closest("a")?.textContent).toContain("3");
     expect(screen.getByText("Payouts due").closest("a")?.textContent).toContain("4");
@@ -66,7 +68,7 @@ describe("ReceivablePayable", () => {
       "/payments?tab=vendors",
       "/payments?tab=outstanding&standing=OPEN",
       "/payments?tab=outstanding&standing=PART_PAID",
-      "/invoices?standing=PAID",
+      "/payments",
       "/payments?tab=outstanding&standing=OVERDUE",
       "/payments?tab=vendors&bucket=PENDING_APPROVAL",
       "/payments?tab=vendors&bucket=DUE",

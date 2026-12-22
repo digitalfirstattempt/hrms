@@ -18,7 +18,7 @@ export type ReceivablesAgingQuery = {
   today: string;
 };
 
-/** The issued invoices that still owe money, an unpaid debit note included (D-972), over the caller's clients (`invoiceClientSql`), as `i` with its age in days. */
+/** The issued invoices that still owe money, an unpaid debit note included (D-972, `UNPAID_DEBIT_NOTE`), over the caller's clients (`invoiceClientSql`), as `i` with its age in days. */
 function unpaid(caller: Caller, query: ReceivablesAgingQuery): Prisma.Sql {
   const client = query.clientId
     ? Prisma.sql`AND i."clientId" = ${query.clientId}`
@@ -37,6 +37,10 @@ function unpaid(caller: Caller, query: ReceivablesAgingQuery): Prisma.Sql {
       FROM "invoice_notes" n
       WHERE n."invoiceId" = i."id" AND n."agencyId" = ${caller.agencyId}
         AND n."kind" = 'DEBIT' AND n."paidAt" IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM "invoice_lines" l
+          WHERE l."noteId" = n."id" AND l."archivedAt" IS NULL
+        )
     ) d ON TRUE
     WHERE ${invoiceClientSql(caller)}
       AND i."agencyId" = ${caller.agencyId}

@@ -2352,7 +2352,13 @@ describe('InvoicesService.findOne', () => {
     expect(
       (prisma.invoiceNote.aggregate as ReturnType<typeof vi.fn>).mock
         .calls[0]?.[0].where,
-    ).toEqual({ invoiceId: id(100), kind: 'DEBIT', paidAt: null });
+    ).toEqual({
+      invoiceId: id(100),
+      kind: 'DEBIT',
+      paidAt: null,
+      // A note carried onto a later invoice is owed there, not twice (T-2507).
+      carriedLines: { none: { archivedAt: null } },
+    });
   });
 
   it('reads the stored eligibility failures entry by entry, dropping malformed ones', async () => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { QueryClientContext, type Mutation } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { unplacedMessages } from "@/lib/api/errors";
 
@@ -24,8 +25,12 @@ export function useFormErrors() {
  * A `<form>` that knows the error its submit failed with (T-019). A validation 400 carries each
  * sentence under the property that failed: a `Field` with that name shows it next to its input,
  * and `FormErrorNote` shows the rest. Pass the mutation's `error`.
+ *
+ * A second submit is ignored while a mutation the first one started is in flight (T-2507): a fast double click lands
+ * before React re-renders the button as disabled, and used to write the record twice. Once that mutation settles,
+ * by success or error, the form submits again.
  */
-export function Form({ error, ...props }: React.ComponentProps<"form"> & { error: unknown }) {
+export function Form({ error, onSubmit, ...props }: React.ComponentProps<"form"> & { error: unknown }) {
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map());
 
   const register = useCallback((name: string) => {
@@ -41,11 +46,26 @@ export function Form({ error, ...props }: React.ComponentProps<"form"> & { error
     return () => bump(-1);
   }, []);
 
+  const queryClient = useContext(QueryClientContext);
+  const started = useRef<Mutation[]>([]);
+
+  const submitOnce = (event: React.SubmitEvent<HTMLFormElement>) => {
+    const isPending = (mutation: Mutation) => mutation.state.status === "pending";
+    if (started.current.some(isPending)) {
+      event.preventDefault();
+      return;
+    }
+    const pending = () => queryClient?.getMutationCache().getAll().filter(isPending) ?? [];
+    const before = new Set(pending());
+    onSubmit?.(event);
+    started.current = pending().filter((mutation) => !before.has(mutation));
+  };
+
   const value = useMemo(() => ({ error, shown: new Set(counts.keys()), register }), [error, counts, register]);
 
   return (
     <FormErrorsContext value={value}>
-      <form {...props} />
+      <form {...props} onSubmit={submitOnce} />
     </FormErrorsContext>
   );
 }

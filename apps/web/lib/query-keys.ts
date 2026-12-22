@@ -6,6 +6,18 @@ type Invalidator = Pick<QueryClient, "invalidateQueries">;
 export const DASHBOARD_KEY = ["dashboard"] as const;
 
 /**
+ * Modules that show what an invoice owes, what was paid or whether a joining is billed (T-2507); literals, same rule as below:
+ * - ["invoices"]: list, sheet, billable, billing due, collections, aging, notes, disputes, write-offs, deposits, drafts
+ * - ["payments"]: tiles, outstanding, receipts; ["joinings"]: Billed badge; ["clients"]: billing figures; ["reports"]
+ */
+export const FINANCE_KEYS = [["invoices"], ["payments"], ["joinings"], ["clients"], ["reports"], DASHBOARD_KEY] as const;
+
+/** Marks every screen with client money stale. Every write that raises, settles or voids an invoice calls it. */
+export function invalidateFinance(queryClient: Invalidator) {
+  return Promise.all(FINANCE_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}
+
+/**
  * Option lists of people, each a key prefix owned by another module's hook (T-718):
  * - `useRecruitingStaff` (requirements/_components/queries.ts): ["requirements", "staff", "TL" | "RECRUITER"]
  * - `useManagerOptions` (clients): ["clients", "managers"]

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { invalidateFinance } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
 
 export type InvoiceSummary = components["schemas"]["InvoiceSummary"];
@@ -225,7 +226,7 @@ export function useWriteOffs(params: WriteOffsParams) {
 /** A decision changes what an invoice owes, so the whole module refreshes with the list. */
 function useRefreshAfterWriteOff() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+  return () => invalidateFinance(queryClient);
 }
 
 /** Asks for a write-off on an invoice (`POST /write-offs`). */
@@ -278,7 +279,7 @@ export function useRaiseInvoiceNote() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: RaiseInvoiceNoteBody) => unwrap(api.POST("/invoice-notes", { body })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+    onSettled: () => invalidateFinance(queryClient),
   });
 }
 
@@ -288,7 +289,7 @@ export function useSetDebitNotePaid() {
   return useMutation({
     mutationFn: ({ id, paid }: { id: string; paid: boolean }) =>
       unwrap(paid ? api.POST("/invoice-notes/{id}/paid", { params: { path: { id } } }) : api.POST("/invoice-notes/{id}/unpaid", { params: { path: { id } } })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+    onSettled: () => invalidateFinance(queryClient),
   });
 }
 
@@ -313,7 +314,7 @@ export function useRaiseStaffingInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: StaffingInvoiceBody) => unwrap(api.POST("/invoices/staffing", { body })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+    onSettled: () => invalidateFinance(queryClient),
   });
 }
 
@@ -338,7 +339,7 @@ export function useInvoiceDraftChanges(id: string | null) {
 /** Every draft step can change the list, the invoice it makes and the billable list, so the whole module refreshes. */
 function useRefreshAfterDraft() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+  return () => invalidateFinance(queryClient);
 }
 
 /** Saves the ticked candidates as a draft (`POST /invoice-drafts`). */
@@ -414,7 +415,7 @@ export function useRaiseInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: RaiseInvoiceBody) => unwrap(api.POST("/invoices", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+    onSuccess: () => invalidateFinance(queryClient),
   });
 }
 
@@ -424,7 +425,7 @@ export function useVoidInvoice() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/invoices/{id}/void", { params: { path: { id } }, body: { reason } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+    onSuccess: () => invalidateFinance(queryClient),
   });
 }
 
@@ -434,7 +435,7 @@ export function useSetBillingDays() {
   return useMutation({
     mutationFn: ({ joiningId, billingDays, note }: { joiningId: string; billingDays: number; note?: string }) =>
       unwrap(api.PATCH("/joinings/{id}/billing-days", { params: { path: { id: joiningId } }, body: { billingDays, note } })),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [INVOICES] }), queryClient.invalidateQueries({ queryKey: ["joinings"] })]),
+    onSuccess: () => invalidateFinance(queryClient),
   });
 }
 
@@ -511,7 +512,7 @@ export function useDepositAgreements(clientId: string | null) {
 /** An offset changes an invoice's balance, so every write refreshes the whole module. */
 function useRefreshAfterDeposit() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+  return () => invalidateFinance(queryClient);
 }
 
 export function useOpenDeposit() {
@@ -567,7 +568,7 @@ export function useBillingDispute(id: string) {
 /** A decision can raise a note that settles the invoice, so the whole module refreshes with the list. */
 function useRefreshAfterDispute() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+  return () => invalidateFinance(queryClient);
 }
 
 /** Records a dispute or deduction on an invoice (`POST /billing-disputes`). */
@@ -661,6 +662,6 @@ export function useRaiseStaffingBulk() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: StaffingBulkRaiseBody) => unwrap(api.POST("/invoices/staffing/bulk", { body })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+    onSettled: () => invalidateFinance(queryClient),
   });
 }

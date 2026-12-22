@@ -72,6 +72,10 @@ export class ReconciliationNote {
   /** When the client paid a debit note; null while unpaid and on a credit note (D-881). */
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   paidAt: string | null;
+
+  /** The later invoice that carries this note and collects it (D-1160); null when none does. */
+  @ApiProperty({ type: String, nullable: true })
+  carriedOnNumber: string | null;
 }
 
 /**
@@ -93,7 +97,7 @@ export class InvoiceReconciliationResponse {
   @ApiProperty({ type: 'integer', minimum: 0 })
   billedPaise: number;
 
-  /** Total of every credit note on the invoice, GST included. */
+  /** What credit notes settled on the invoice, GST included: any excess held or refunded is left out. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   creditedPaise: number;
 

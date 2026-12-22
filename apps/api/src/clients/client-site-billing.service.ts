@@ -317,15 +317,12 @@ export class ClientSiteBillingService {
         ) {
           continue;
         }
-        const oldHadRate =
-          old !== undefined &&
-          (old.ratePaise !== null ||
-            old.rateBasisPoints !== null ||
-            oldFrom !== null);
+        // The start alone moving later keeps the old rate too (T-2144), or the months between fall to the contract price.
         if (
           old &&
-          rateChanged &&
-          oldHadRate &&
+          (old.ratePaise !== null ||
+            old.rateBasisPoints !== null ||
+            (rateChanged && oldFrom !== null)) &&
           asked !== undefined &&
           (oldFrom === null || asked > oldFrom)
         ) {
