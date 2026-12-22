@@ -93,6 +93,10 @@ export class SubscriptionResponse {
   /** What the next renewal charges, in paise; null when the subscription does not renew. */
   @ApiProperty({ type: Number, nullable: true })
   nextRenewalPaise: number | null;
+
+  /** Whether "Renew now" works at this moment: an active plan that renews, in the last days of its period. */
+  @ApiProperty()
+  canRenew: boolean;
 }
 
 export class SubscriptionChangeResponse {

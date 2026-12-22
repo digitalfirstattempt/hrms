@@ -32,7 +32,10 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { reportWindow } from '../reports/report-metrics.js';
-import { SubmissionsService } from '../submissions/submissions.service.js';
+import {
+  CANDIDATE_INCOMPLETE,
+  SubmissionsService,
+} from '../submissions/submissions.service.js';
 import type { AssignLeadDto } from './dto/assign-lead.dto.js';
 import { CreateLeadDto } from './dto/create-lead.dto.js';
 import type { LeadAssignResponse } from './dto/lead-assign.response.js';
@@ -78,6 +81,26 @@ const NOT_FOUND = 'This lead was not found.';
 export const LEAD_PHONE_TAKEN = 'A lead with this phone number already exists.';
 export const ALREADY_CONVERTED =
   'This lead is already a candidate. Edit the candidate instead.';
+/**
+ * A refusal for a missing candidate detail, worded for a lead (T-2507c): the candidate this assign made is rolled back, so
+ * there is no candidate to fill it in on yet. Any other error is returned as it is.
+ */
+function leadIncomplete(error: unknown): unknown {
+  if (!(error instanceof BadRequestException)) return error;
+  const body = error.getResponse();
+  if (
+    typeof body !== 'object' ||
+    !('code' in body) ||
+    body.code !== CANDIDATE_INCOMPLETE
+  ) {
+    return error;
+  }
+  return new BadRequestException({
+    ...body,
+    message: `${error.message} Convert this lead to a candidate first, then fill it in there.`,
+  });
+}
+
 /** The note on the first stage-log row of a submission made by assigning a lead. */
 export const ASSIGNED_FROM_LEAD = 'Assigned from the lead bank.';
 
@@ -344,12 +367,16 @@ export class LeadsService {
         candidateId = converted.candidateId;
         if (converted.created) created = candidateId;
       }
-      const submission = await this.submissions.create(
-        caller,
-        { candidateId, requirementId: dto.requirementId },
-        tx,
-        ASSIGNED_FROM_LEAD,
-      );
+      const submission = await this.submissions
+        .create(
+          caller,
+          { candidateId, requirementId: dto.requirementId },
+          tx,
+          ASSIGNED_FROM_LEAD,
+        )
+        .catch((error: unknown) => {
+          throw created ? leadIncomplete(error) : error;
+        });
       return {
         result: { lead: await this.readLead(tx, id), submission },
         created,

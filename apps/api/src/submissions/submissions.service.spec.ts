@@ -3304,11 +3304,13 @@ describe('SubmissionsService', () => {
       prisma.customField.findMany.mockResolvedValue([
         { id: 'f1', label: 'PAN' },
       ]);
-      await expect(service.create(as('TL'), dto)).rejects.toThrow(
-        new BadRequestException(
-          'Fill in PAN on the candidate before submitting.',
-        ),
-      );
+      await expect(service.create(as('TL'), dto)).rejects.toMatchObject({
+        status: 400,
+        response: {
+          message: 'Fill in PAN on the candidate before submitting.',
+          code: 'CANDIDATE_INCOMPLETE',
+        },
+      });
       expect(prisma.customField.findMany).toHaveBeenCalledWith({
         where: {
           agencyId: as('TL').agencyId,

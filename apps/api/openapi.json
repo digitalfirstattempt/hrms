@@ -51270,6 +51270,9 @@
           "nextRenewalPaise": {
             "type": "number",
             "nullable": true
+          },
+          "canRenew": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -51284,7 +51287,8 @@
           "cancelAtPeriodEnd",
           "cancelledAt",
           "pendingChange",
-          "nextRenewalPaise"
+          "nextRenewalPaise",
+          "canRenew"
         ]
       },
       "SubscriptionPlanList": {
@@ -93183,6 +93187,10 @@
           },
           "canApprove": {
             "type": "boolean"
+          },
+          "approvalBlocker": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -93190,7 +93198,8 @@
           "registrationSource",
           "status",
           "steps",
-          "canApprove"
+          "canApprove",
+          "approvalBlocker"
         ]
       },
       "VendorVerificationEventResponse": {

@@ -535,6 +535,18 @@ function originFilter(origin: SubmissionOrigin): Prisma.SubmissionWhereInput {
     : { candidate: { vendorId: null } };
 }
 
+/** `code` of the 400 for a candidate that lacks a detail the agency or the client asks for before a submission. */
+export const CANDIDATE_INCOMPLETE = 'CANDIDATE_INCOMPLETE';
+
+function candidateIncomplete(message: string): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    message,
+    error: 'Bad Request',
+    code: CANDIDATE_INCOMPLETE,
+  });
+}
+
 /**
  * The candidate pipeline (T-304, D-032). A submission is one candidate put forward for one
  * requirement; its `stage` is the candidate's place in the pipeline for that job. Every stage
@@ -1410,7 +1422,7 @@ export class SubmissionsService {
         take: CANDIDATE_FIELDS_MAX,
       });
       const missing = missingRequiredSentence(required, candidate.customFields);
-      if (missing) throw new BadRequestException(missing);
+      if (missing) throw candidateIncomplete(missing);
     }
     // Extra fields the client requires of every candidate put forward to it (T-2316, D-22316). Runs for the staff path and
     // the vendor portal alike, and unlike the custom fields above it is not skipped on a published job.
@@ -1420,7 +1432,7 @@ export class SubmissionsService {
         requirement.client.requiredSubmissionFields,
       ),
     );
-    if (clientMissing) throw new BadRequestException(clientMissing);
+    if (clientMissing) throw candidateIncomplete(clientMissing);
     const existing = await db.submission.findFirst({
       where: sameJobBlock(candidate.id, requirement.id),
       select: { id: true },

@@ -724,6 +724,44 @@ describe('LeadsService', () => {
       expect(submissions.create).not.toHaveBeenCalled();
     });
 
+    const incomplete = () =>
+      new BadRequestException({
+        statusCode: 400,
+        message: 'Fill in Grade on the candidate before submitting.',
+        error: 'Bad Request',
+        code: 'CANDIDATE_INCOMPLETE',
+      });
+
+    it('tells the person to convert an open lead first when a candidate detail is missing (T-2507c)', async () => {
+      tx.lead.findUniqueOrThrow.mockResolvedValueOnce(lead);
+      submissions.create.mockRejectedValue(incomplete());
+      await expect(
+        service.assign(caller, id, { requirementId }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: {
+          code: 'CANDIDATE_INCOMPLETE',
+          message:
+            'Fill in Grade on the candidate before submitting. Convert this lead to a candidate first, then fill it in there.',
+        },
+      });
+    });
+
+    it('keeps the plain sentence for a lead converted earlier, and any other refusal as it is', async () => {
+      tx.$queryRaw.mockResolvedValue([{ candidateId }]);
+      submissions.create.mockRejectedValue(incomplete());
+      await expect(
+        service.assign(caller, id, { requirementId }),
+      ).rejects.toThrow(/^Fill in Grade on the candidate before submitting\.$/);
+
+      tx.$queryRaw.mockResolvedValue([{ candidateId: null }]);
+      tx.lead.findUniqueOrThrow.mockResolvedValueOnce(lead);
+      submissions.create.mockRejectedValue(new BadRequestException('Closed.'));
+      await expect(
+        service.assign(caller, id, { requirementId }),
+      ).rejects.toThrow(/^Closed\.$/);
+    });
+
     it('passes a submission refusal up so the transaction rolls back', async () => {
       submissions.create.mockRejectedValue(
         new ConflictException('in pipeline'),

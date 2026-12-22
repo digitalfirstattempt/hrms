@@ -95,7 +95,15 @@ function planResponse(
   return { ...plan };
 }
 
-function toResponse(row: Row): SubscriptionResponse {
+/** "Renew now" is open: `now` is in the last days of the period (the window's first moment counts). */
+function inRenewWindow(periodEnd: Date, now: Date): boolean {
+  return (
+    periodEnd.getTime() <=
+    addDays(now, SUBSCRIPTION_RENEW_WINDOW_DAYS).getTime()
+  );
+}
+
+function toResponse(row: Row, now: Date): SubscriptionResponse {
   const renews = row.status === 'ACTIVE' && !row.cancelAtPeriodEnd;
   const next = row.pendingPlan ?? row.plan;
   const nextInterval = row.pendingInterval ?? row.interval;
@@ -118,6 +126,7 @@ function toResponse(row: Row): SubscriptionResponse {
           }
         : null,
     nextRenewalPaise: renews ? priceOf(next, nextInterval) : null,
+    canRenew: renews && inRenewWindow(row.currentPeriodEnd, now),
   };
 }
 
@@ -146,13 +155,16 @@ export class SubscriptionsService {
     return { items: rows.map(planResponse) };
   }
 
-  async current(caller: Caller): Promise<SubscriptionResponse> {
-    await this.startTrial(caller.agencyId, new Date(), caller.id);
+  async current(
+    caller: Caller,
+    now: Date = new Date(),
+  ): Promise<SubscriptionResponse> {
+    await this.startTrial(caller.agencyId, now, caller.id);
     const row = await this.prisma.agencySubscription.findFirstOrThrow({
       where: inAgency(caller),
       select: SELECT,
     });
-    return toResponse(row);
+    return toResponse(row, now);
   }
 
   /**
@@ -403,10 +415,7 @@ export class SubscriptionsService {
           'Withdraw the cancellation first, then renew.',
         );
       }
-      if (
-        row.currentPeriodEnd.getTime() >
-        addDays(now, SUBSCRIPTION_RENEW_WINDOW_DAYS).getTime()
-      ) {
+      if (!inRenewWindow(row.currentPeriodEnd, now)) {
         throw new ConflictException(
           `You can renew in the last ${SUBSCRIPTION_RENEW_WINDOW_DAYS} days of the period.`,
         );
@@ -550,7 +559,7 @@ export class SubscriptionsService {
         where: { id: row.id },
         select: SELECT,
       });
-      return toResponse(after);
+      return toResponse(after, now);
     });
   }
 

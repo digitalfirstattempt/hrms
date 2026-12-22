@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { CLIENT_ONBOARDING_INVITE_DAYS } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientOnboardingInviteScope } from '../common/data-scope.js';
+import { indiaDay, sentenceDay } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -155,7 +156,7 @@ export class OnboardingInvitesService {
       await this.mail.send({
         to,
         subject: 'Your onboarding link',
-        text: `${greeting}\n\nPlease share your company details and documents using this private link:\n${link}\n\nThe link is open until ${row.expiresAt.toISOString().slice(0, 10)}. Please do not forward it.\n`,
+        text: `${greeting}\n\nPlease share your company details and documents using this private link:\n${link}\n\nThe link is open until ${sentenceDay(indiaDay(row.expiresAt))}. Please do not forward it.\n`,
       });
     } catch (err) {
       if (!(err instanceof MailSendError)) throw err;

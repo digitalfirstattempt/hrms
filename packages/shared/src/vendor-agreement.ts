@@ -14,7 +14,7 @@ export const MAX_VENDOR_AGREEMENT_BODY = 20000;
 
 /** Sentence a vendor or reviewer reads when the vendor has not accepted the version in force (T-1717, D-1710). */
 export const VENDOR_AGREEMENT_REQUIRED =
-  'The vendor has not accepted the current vendor agreement. Ask First Attempt to record the acceptance.';
+  'The current vendor agreement is not accepted yet. The vendor accepts it after signing in to the vendor portal.';
 
 /** Sentence shown when the version in force changed after the person opened the review step. */
 export const VENDOR_AGREEMENT_CHANGED =

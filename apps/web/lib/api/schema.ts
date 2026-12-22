@@ -13694,6 +13694,7 @@ export interface components {
             cancelledAt: string | null;
             pendingChange: components["schemas"]["PendingPlanChange"] | null;
             nextRenewalPaise: number | null;
+            canRenew: boolean;
         };
         SubscriptionPlanList: {
             items: components["schemas"]["SubscriptionPlanResponse"][];
@@ -24767,6 +24768,7 @@ export interface components {
             status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED" | "NOT_SUBMITTED";
             steps: components["schemas"]["VendorVerificationStepResponse"][];
             canApprove: boolean;
+            approvalBlocker: string | null;
         };
         VendorVerificationEventResponse: {
             /** Format: uuid */
