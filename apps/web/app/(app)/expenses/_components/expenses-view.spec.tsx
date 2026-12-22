@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExpensesView } from "./expenses-view";
 
 const nav = vi.hoisted(() => ({ replace: vi.fn(), search: "" }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/expenses",
   useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
