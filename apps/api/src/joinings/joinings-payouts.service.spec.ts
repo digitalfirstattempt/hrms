@@ -121,6 +121,7 @@ function mock(
   const service = new JoiningsService(
     prisma as unknown as PrismaService,
     revisions as unknown as FeeRevisionsService,
+    { get: vi.fn().mockResolvedValue(30) } as never,
   );
   return { prisma, revisions, service };
 }

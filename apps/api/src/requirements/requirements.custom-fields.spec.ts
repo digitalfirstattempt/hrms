@@ -57,7 +57,10 @@ describe('RequirementsService custom fields', () => {
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   };
-  const service = new RequirementsService(prisma as unknown as PrismaService);
+  const service = new RequirementsService(
+    prisma as unknown as PrismaService,
+    { get: vi.fn().mockResolvedValue(30) } as never,
+  );
   const dto = { clientId: CLIENT, title: 'Deepa job', openings: 1 };
 
   beforeEach(() => {

@@ -596,6 +596,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
       prisma as unknown as PrismaService,
       {} as PrescreeningService,
       {} as FeeRevisionsService,
+      { get: vi.fn().mockResolvedValue(30) } as never,
     );
     return { prisma, tx, service };
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAskReplacementDays, POSITION_OUTCOME_LABEL, POSITION_OUTCOMES, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, canSeeRequirementTerms, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT, REQUIREMENT_FEE_FIELD, REQUIREMENT_FEE_ROLES, REQUIREMENT_TERMS_ROLES, requirementFeeBasisOptionLabel, requirementFeeBasisPhrase } from "./requirements.js";
+import { countsOwnCandidates, REQUIREMENT_OVERRIDE_STATE_LABEL, REQUIREMENT_OVERRIDE_STATES, canAskReplacementDays, POSITION_OUTCOME_LABEL, POSITION_OUTCOMES, clientDisplayName, CONFIDENTIAL_CLIENT_LABEL, canDecideReplacementDays, canSeeReplacementDays, canSeeRequirementBilling, canSeeRequirementFee, canSeeRequirementHistory, canSeeRequirementTerms, REQUIREMENT_ASSIGN_ROLES, REQUIREMENT_FEE_BASIS_SAME_AS_CLIENT, REQUIREMENT_FEE_FIELD, REQUIREMENT_FEE_ROLES, REQUIREMENT_TERMS_ROLES, requirementFeeBasisOptionLabel, requirementFeeBasisPhrase } from "./requirements.js";
 
 describe("requirementFeeBasisPhrase (T-2323)", () => {
   it("uses the job's basis, else the client's, else annual CTC", () => {
@@ -133,5 +133,16 @@ describe("POSITION_OUTCOMES (T-2493)", () => {
   it("labels every bucket", () => {
     expect(POSITION_OUTCOMES.map((o) => POSITION_OUTCOME_LABEL[o])).toEqual(["Aligned", "Selected", "Rejected", "Joined"]);
     expect(Object.keys(POSITION_OUTCOME_LABEL).sort()).toEqual([...POSITION_OUTCOMES].sort());
+  });
+});
+
+describe("terms in force and own counts (T-2508, D-22508f)", () => {
+  it("labels every override state, and calls none of the held ones approved", () => {
+    expect(Object.keys(REQUIREMENT_OVERRIDE_STATE_LABEL)).toEqual([...REQUIREMENT_OVERRIDE_STATES]);
+    for (const state of ["PENDING", "REJECTED", "JOB_NOT_APPROVED", "NONE"] as const) expect(REQUIREMENT_OVERRIDE_STATE_LABEL[state]).not.toBe("Approved");
+  });
+
+  it("only a Team Lead's and a Recruiter's counts are their own candidates", () => {
+    expect((["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const).filter(countsOwnCandidates)).toEqual(["TL", "RECRUITER"]);
   });
 });

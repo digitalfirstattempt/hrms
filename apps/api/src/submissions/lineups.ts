@@ -126,8 +126,8 @@ export type LineupMoney = {
    * no live incentive (T-2484: no payout is not a payout of ₹0).
    */
   payoutPaise: number | null;
-  /** The job's payment days, else the client's credit days (D-22475 line 8: every reader of the job); the client's terms, not the due day's basis (D-22496). */
-  paymentTermsDays: number | null;
+  /** The job's approved payment days, else the client's credit days, else the agency default (`creditDaysFor`, T-2508; D-22475 line 8: every reader of the job); the client's terms, not the due day's basis (D-22496). */
+  paymentTermsDays: number;
   /** The earliest stored due day of those incentives still unpaid (`YYYY-MM-DD`, T-2496); null with no payout or all paid. */
   dueOn: string | null;
   /** Days from today (India) to `dueOn`: 0 is today, negative is overdue; null with no `dueOn`. */
@@ -168,6 +168,8 @@ export function shapeLineupMoney(
     incentivePaise: number | null;
     paymentTermsDays: number | null;
     clientCreditDays: number | null;
+    /** The agency's `invoices.defaultDueDays`. */
+    defaultDueDays: number;
     clientFeePaise: number | null;
     vendorPayout: { amountPaise: number; adjustmentPaise: number } | null;
     billed: boolean;
@@ -186,6 +188,7 @@ export function shapeLineupMoney(
     clientFeePaise: pieces.clientFeePaise,
     paymentTermsDays: pieces.paymentTermsDays,
     clientCreditDays: pieces.clientCreditDays,
+    defaultDueDays: pieces.defaultDueDays,
     vendorPayout: pieces.vendorPayout,
     incentivePaise: pieces.incentivePaise ?? 0,
   });

@@ -22,7 +22,10 @@ import {
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
-import { BillingTermsResponse } from './billing-terms.response.js';
+import {
+  BillingTermsResponse,
+  PaymentTermsResponse,
+} from './billing-terms.response.js';
 
 /** One place a client hires for (T-2051, D-2130). */
 export class ClientLocationResponse {
@@ -100,6 +103,10 @@ export class ClientResponse {
   /** Days after the invoice date an invoice falls due; null = the Owner's default `invoices.defaultDueDays`. */
   @ApiProperty({ type: Number, nullable: true })
   creditDays: number | null;
+
+  /** The payment days billing uses for the client: its `creditDays`, else the agency default (T-2508). */
+  @ApiProperty({ type: PaymentTermsResponse })
+  paymentTerms: PaymentTermsResponse;
 
   /** Days after a placed candidate drops within which the client expects a replacement; null = none set (T-1650). */
   @ApiProperty({ type: Number, nullable: true })

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { ClientsModule } from '../clients/clients.module.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { LimitsModule } from '../limits/limits.module.js';
@@ -19,7 +20,13 @@ import { RequirementReplacementDaysService } from './requirement-replacement-day
 import { RequirementsService } from './requirements.service.js';
 
 @Module({
-  imports: [MailModule, LimitsModule, ClientsModule, PermissionsModule],
+  imports: [
+    MailModule,
+    LimitsModule,
+    ClientsModule,
+    PermissionsModule,
+    AppSettingsModule,
+  ],
   controllers: [RequirementsController],
   providers: [
     RequirementsService,

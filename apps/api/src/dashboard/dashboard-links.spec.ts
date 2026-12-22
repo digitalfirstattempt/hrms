@@ -16,6 +16,9 @@ import { SubmissionsService } from '../submissions/submissions.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
 import { DashboardService } from './dashboard.service.js';
 
+/** The settings service of the lists; only `invoices.defaultDueDays` is read. */
+const dueDays = { get: () => Promise.resolve(30) } as never;
+
 /**
  * A dashboard number equals the total of the list its link opens (D-22395, T-2507). Each case runs the real list
  * service with the query of the linked page and compares its `where` with the dashboard's, so the two cannot drift.
@@ -137,7 +140,7 @@ const interviews = (role: Role, query: object) =>
   );
 const joinings = (role: Role, query: object) =>
   listWhere('joining', (db) =>
-    new JoiningsService(db, {} as never).list(caller(role), {
+    new JoiningsService(db, {} as never, dueDays).list(caller(role), {
       ...PAGED,
       ...query,
     }),
@@ -277,7 +280,7 @@ describe('a dashboard number and the list it opens', () => {
     expect(hrefOf(body, 'openRequirements')).toBe('/requirements?status=OPEN');
     expect(seen.requirement).toContain(
       await listWhere('requirement', (db) =>
-        new RequirementsService(db).list(caller(role), {
+        new RequirementsService(db, dueDays).list(caller(role), {
           ...PAGED,
           status: 'OPEN',
         }),
@@ -293,7 +296,7 @@ describe('a dashboard number and the list it opens', () => {
         // The Selected page lists submissions (`GET /submissions?stage=SELECTED`).
         expect(seen.submission).toContain(
           await listWhere('submission', (db) =>
-            new SubmissionsService(db, {} as never, {} as never).list(
+            new SubmissionsService(db, {} as never, {} as never, dueDays).list(
               caller(role),
               { ...PAGED, stage },
             ),

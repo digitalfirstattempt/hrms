@@ -3,6 +3,7 @@ import {
   commercialFor,
   feeBaseFor,
   overrideFor,
+  overrideHeldBy,
   snapshotRate,
 } from './rate-snapshot.js';
 
@@ -302,4 +303,19 @@ describe('feeBaseFor (T-2111, D-2380)', () => {
       ),
     ).toEqual({ feeCtcBasis: 'TAKE_HOME', monthlyTakeHomePaise: 7 });
   });
+});
+
+describe('overrideHeldBy (T-2508, D-22508f)', () => {
+  it.each([
+    ['APPROVED', 'APPROVED', null],
+    ['APPROVED', 'PENDING', 'PENDING'],
+    ['NOT_SUBMITTED', 'PENDING', 'PENDING'],
+    ['NOT_SUBMITTED', 'REJECTED', 'REJECTED'],
+    ['PENDING', 'APPROVED', 'JOB_NOT_APPROVED'],
+  ] as const)(
+    'job %s, fee %s: %s',
+    (approvalStatus, commercialStatus, held) => {
+      expect(overrideHeldBy({ approvalStatus, commercialStatus })).toBe(held);
+    },
+  );
 });

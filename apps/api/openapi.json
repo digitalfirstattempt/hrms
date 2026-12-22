@@ -59445,6 +59445,43 @@
           "joined"
         ]
       },
+      "RequirementPaymentTermsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "JOB",
+              "CLIENT",
+              "DEFAULT"
+            ]
+          },
+          "heldDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "heldBy": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "IN_FORCE",
+              "PENDING",
+              "REJECTED",
+              "JOB_NOT_APPROVED"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "days",
+          "source",
+          "heldDays",
+          "heldBy"
+        ]
+      },
       "ClientCustomFieldType": {
         "type": "string",
         "enum": [
@@ -59882,6 +59919,19 @@
               "APPROVED",
               "REJECTED"
             ]
+          },
+          "overrideState": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "IN_FORCE",
+              "PENDING",
+              "REJECTED",
+              "JOB_NOT_APPROVED"
+            ]
+          },
+          "paymentTerms": {
+            "$ref": "#/components/schemas/RequirementPaymentTermsResponse"
           },
           "commercialNote": {
             "type": "string",
@@ -62086,6 +62136,26 @@
           "address"
         ]
       },
+      "PaymentTermsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "JOB",
+              "CLIENT",
+              "DEFAULT"
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "source"
+        ]
+      },
       "ClientManager": {
         "type": "object",
         "properties": {
@@ -62182,6 +62252,9 @@
           "creditDays": {
             "type": "number",
             "nullable": true
+          },
+          "paymentTerms": {
+            "$ref": "#/components/schemas/PaymentTermsResponse"
           },
           "replacementDeadlineDays": {
             "type": "number",
@@ -62416,6 +62489,7 @@
           "locations",
           "billingDays",
           "creditDays",
+          "paymentTerms",
           "replacementDeadlineDays",
           "replacementConditions",
           "billingCycle",
@@ -71093,8 +71167,7 @@
             "nullable": true
           },
           "paymentTermsDays": {
-            "type": "number",
-            "nullable": true
+            "type": "number"
           },
           "dueOn": {
             "type": "string",
@@ -79477,8 +79550,7 @@
             "type": "integer"
           },
           "paymentTermsDays": {
-            "type": "integer",
-            "nullable": true
+            "type": "integer"
           }
         },
         "required": [

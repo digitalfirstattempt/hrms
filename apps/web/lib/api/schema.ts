@@ -15989,6 +15989,14 @@ export interface components {
             rejected: number;
             joined: number;
         };
+        RequirementPaymentTermsResponse: {
+            days: number;
+            /** @enum {string} */
+            source: "JOB" | "CLIENT" | "DEFAULT";
+            heldDays: number | null;
+            /** @enum {string|null} */
+            heldBy: "NONE" | "IN_FORCE" | "PENDING" | "REJECTED" | "JOB_NOT_APPROVED" | null;
+        };
         /** @enum {string} */
         ClientCustomFieldType: "TEXT" | "NUMBER" | "DATE" | "CHOICE";
         ClientCustomFieldResponse: {
@@ -16094,6 +16102,9 @@ export interface components {
             paymentTermsDays?: number | null;
             /** @enum {string} */
             commercialStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            /** @enum {string} */
+            overrideState?: "NONE" | "IN_FORCE" | "PENDING" | "REJECTED" | "JOB_NOT_APPROVED";
+            paymentTerms?: components["schemas"]["RequirementPaymentTermsResponse"];
             commercialNote?: string | null;
             jdFile: components["schemas"]["RequirementJdFileResponse"] | null;
             client: components["schemas"]["RequirementFeeClientSummary"];
@@ -16656,6 +16667,11 @@ export interface components {
             state: string | null;
             address: string | null;
         };
+        PaymentTermsResponse: {
+            days: number;
+            /** @enum {string} */
+            source: "JOB" | "CLIENT" | "DEFAULT";
+        };
         ClientManager: {
             /** Format: uuid */
             id: string;
@@ -16683,6 +16699,7 @@ export interface components {
             locations: components["schemas"]["ClientLocationResponse"][];
             billingDays: number | null;
             creditDays: number | null;
+            paymentTerms: components["schemas"]["PaymentTermsResponse"];
             replacementDeadlineDays: number | null;
             replacementConditions: string | null;
             /** @enum {string|null} */
@@ -18998,7 +19015,7 @@ export interface components {
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
-            paymentTermsDays: number | null;
+            paymentTermsDays: number;
             /** @description YYYY-MM-DD */
             dueOn: string | null;
             dueInDays: number | null;
@@ -21185,7 +21202,7 @@ export interface components {
             clientFeePaise: number | null;
             vendorPayoutPaise: number | null;
             incentivePaise: number;
-            paymentTermsDays: number | null;
+            paymentTermsDays: number;
         };
         JoiningConfirmation: {
             by: components["schemas"]["SubmissionPerson"];

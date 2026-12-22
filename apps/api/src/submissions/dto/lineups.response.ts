@@ -144,11 +144,11 @@ export class LineupRow {
   payoutPaise: number | null;
 
   /**
-   * The job's payment days, else the client's credit days: when the client pays the agency, shown as the client's
+   * The job's approved payment days, else the client's credit days, else the agency default (T-2508): when the client pays the agency, shown as the client's
    * terms. Not what `dueOn` is counted from (D-22496).
    */
-  @ApiProperty({ type: Number, nullable: true })
-  paymentTermsDays: number | null;
+  @ApiProperty({ type: Number })
+  paymentTermsDays: number;
 
   /**
    * The earliest stored due day of the caller's unpaid (pending or approved) incentives on the joining (T-2496),

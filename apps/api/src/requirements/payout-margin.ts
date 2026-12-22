@@ -11,6 +11,7 @@ import {
   requirementFeeInput,
   type JoiningFeeRow,
 } from '../invoices/expected-invoice.js';
+import { heldFeeReason } from './requirement-commercial.js';
 
 /** The requirement columns the margin reads: the fee override, the salary and the client's fee terms (T-2431, CH-04). */
 export const REQUIREMENT_MARGIN_SELECT = {
@@ -83,7 +84,12 @@ export function requirementClientFee(
   const { amountPaise, missing } = expectedAmount(input);
   if (amountPaise !== null)
     return { clientFeePaise: amountPaise, reason: null };
-  if (missing === null) return { clientFeePaise: null, reason: NO_FEE_REASON };
+  if (missing === null) {
+    return {
+      clientFeePaise: null,
+      reason: heldFeeReason(requirement, false) ?? NO_FEE_REASON,
+    };
+  }
   const label = FEE_INPUT_LABEL[missing];
   return {
     clientFeePaise: null,
