@@ -461,8 +461,8 @@ describe("invoice action and amounts (T-2464)", () => {
       joinedAmounts(joining({ amounts: { clientFeePaise: 12_000_000, vendorPayoutPaise: 1_000_000, incentivePaise: 0, paymentTermsDays: 30 } })),
     ).toEqual({ clientFee: "₹1,20,000", vendor: "₹10,000", recruiter: "₹0", paymentDays: "30 days" });
     expect(
-      joinedAmounts(joining({ amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 50, paymentTermsDays: null } })),
-    ).toEqual({ clientFee: "—", vendor: "—", recruiter: "₹0.50", paymentDays: "—" });
+      joinedAmounts(joining({ amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 50, paymentTermsDays: 0 } })),
+    ).toEqual({ clientFee: "—", vendor: "—", recruiter: "₹0.50", paymentDays: "0 days" });
     expect(joinedAmounts(joining({ amounts: { clientFeePaise: 0, vendorPayoutPaise: 0, incentivePaise: 0, paymentTermsDays: 1 } }))?.paymentDays).toBe("1 day");
   });
 

@@ -1,32 +1,35 @@
 "use client";
 
-import { canDecideRequirementCommercial, REQUIREMENT_COMMERCIAL_LABEL, REQUIREMENT_SALARY_BASIS_LABEL, requirementFeeBasisOptionLabel, sourcingBasisPhrase } from "@fa/shared";
+import { canDecideRequirementCommercial, REQUIREMENT_OVERRIDE_STATE_LABEL, REQUIREMENT_SALARY_BASIS_LABEL, requirementFeeBasisOptionLabel, sourcingBasisPhrase, type RequirementOverrideState } from "@fa/shared";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DetailList } from "@/components/patterns/detail-list";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
-import { StatusBadge } from "@/components/patterns/status-badge";
+import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
+import { paymentDaysText } from "./format";
 import { slabText } from "./jd-fields";
 import { useDecideCommercial, type Requirement } from "./queries";
 
 /** Longest reason the API takes. */
 const MAX_REASON = 500;
 
-const TEXT = {
+const TEXT: Record<RequirementOverrideState, string> = {
+  NONE: "This job has no fee terms of its own. Invoices use the client's terms.",
+  IN_FORCE: "Invoices use these terms in place of the client's.",
   PENDING: "Invoices use the client's terms until the Owner or the client's Manager approves these.",
-  APPROVED: "Invoices use these terms in place of the client's.",
   REJECTED: "Invoices use the client's terms. Edit the terms to ask again.",
-} as const;
+  JOB_NOT_APPROVED: "These terms are approved. Invoices use the client's terms until the job is approved too.",
+};
 
-const TONE = { PENDING: "warning", APPROVED: "success", REJECTED: "danger" } as const;
+const TONE: Record<RequirementOverrideState, Tone> = { NONE: "neutral", IN_FORCE: "success", PENDING: "warning", REJECTED: "danger", JOB_NOT_APPROVED: "warning" };
 
 /**
  * The JD's own fee terms beyond the flat fee and percent (T-2151, Excel FLOW-013): fee basis, salary slabs and payment
@@ -38,7 +41,8 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
   const decide = useDecideCommercial(requirement.id);
   const [rejecting, setRejecting] = useState(false);
   const status = requirement.commercialStatus;
-  if (status === undefined) return null;
+  const state = requirement.overrideState;
+  if (status === undefined || state === undefined) return null;
   const canDecide = canDecideRequirementCommercial(me.role) && !archived && status === "PENDING";
   const slabs = requirement.feeSlabs ?? [];
 
@@ -59,15 +63,15 @@ export function RequirementFeeTerms({ requirement, archived }: { requirement: Re
         <h3 id="fee-terms-heading" className="text-sm font-semibold">
           Fee terms for this job
         </h3>
-        <StatusBadge tone={TONE[status]}>{REQUIREMENT_COMMERCIAL_LABEL[status]}</StatusBadge>
+        <StatusBadge tone={TONE[state]}>{REQUIREMENT_OVERRIDE_STATE_LABEL[state]}</StatusBadge>
       </div>
-      <p className="text-sm text-muted-foreground">{TEXT[status]}</p>
+      <p className="text-sm text-muted-foreground">{TEXT[state]}</p>
       {status === "REJECTED" && requirement.commercialNote && <p className="text-sm break-words">Reason: {requirement.commercialNote}</p>}
       <DetailList
         items={[
           { label: "Sourcing fee", value: sourcingFee && <span className="tabular">{sourcingFee}</span> },
           { label: "Fee basis", value: requirement.feeCtcBasis ? REQUIREMENT_SALARY_BASIS_LABEL[requirement.feeCtcBasis] : requirementFeeBasisOptionLabel(requirement.client.feeCtcBasis) },
-          { label: "Payment terms", value: <span className="tabular">{requirement.paymentTermsDays == null ? "Client's credit days" : `${requirement.paymentTermsDays} days after the invoice`}</span> },
+          { label: "Payment terms", value: <span className="tabular">{requirement.paymentTermsDays == null ? (requirement.paymentTerms ? paymentDaysText(requirement.paymentTerms) : "Client's credit days") : `${requirement.paymentTermsDays} days after the invoice`}</span> },
           {
             label: "Salary slabs",
             wide: true,

@@ -15,11 +15,12 @@ afterEach(cleanup);
 
 type Client = Partial<Requirement["client"]>;
 
-function show(client: Client, fee = true) {
+function show(client: Client, fee = true, over: object = {}) {
   const requirement = {
     id: "r1",
     title: "Telecaller for Deepa Foods",
-    ...(fee ? { commercialStatus: "APPROVED", feeSlabs: [], feeCtcBasis: null, paymentTermsDays: null } : {}),
+    ...(fee ? { commercialStatus: "APPROVED", overrideState: "NONE", feeSlabs: [], feeCtcBasis: null, paymentTermsDays: null } : {}),
+    ...over,
     client: { id: "c1", code: 1, name: "Deepa Foods", ...client },
   } as unknown as Requirement;
   return render(<RequirementFeeTerms requirement={requirement} archived={false} />);
@@ -65,5 +66,19 @@ describe("RequirementFeeTerms fee basis (T-2437, CH-25)", () => {
   ] as const)("a job that follows its client (client basis %s) reads '%s'", (basis, text) => {
     show({ feeCtcBasis: basis });
     expect(screen.getByText("Fee basis").nextElementSibling?.textContent).toBe(text);
+  });
+});
+
+describe("RequirementFeeTerms state (T-2508, D-22508f)", () => {
+  it.each([
+    ["NONE", "APPROVED", "Uses the client's terms", /no fee terms of its own/],
+    ["IN_FORCE", "APPROVED", "Approved", /in place of the client's/],
+    ["JOB_NOT_APPROVED", "APPROVED", "Job not approved yet", /until the job is approved too/],
+    ["PENDING", "PENDING", "Fee override waiting for approval", /until the Owner or the client's Manager/],
+    ["REJECTED", "REJECTED", "Fee override rejected", /Edit the terms to ask again/],
+  ] as const)("%s says what invoices use", (overrideState, commercialStatus, badge, text) => {
+    show({}, true, { overrideState, commercialStatus });
+    expect(screen.getByText(badge)).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
   });
 });

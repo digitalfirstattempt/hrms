@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_REVISION_FILTERS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canDecideFeeRevision, findNavItem, isOwner } from "@fa/shared";
+import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_REVISION_FILTERS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canDecideFeeRevision, canSeeClientFee, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -73,6 +73,8 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
+  // The API sends client fees to the fee roles only (T-1762), so the rest get no column of dashes (T-2508).
+  const seesFee = canSeeClientFee(me.role);
   const filtered = Boolean(q || status || approvalStatus || serviceType || feeRevision || managerId);
   const addButton = canCreate ? (
     <Link href={CLIENT_NEW_HREF} className={buttonVariants()}>
@@ -189,7 +191,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Primary contact</TableHead>
                   <TableHead className="text-overline uppercase">Locations</TableHead>
                   <TableHead className="text-overline uppercase">Manager</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Fee</TableHead>
+                  {seesFee && <TableHead className="text-overline text-right uppercase">Fee</TableHead>}
                   <TableHead className="text-overline uppercase">Status</TableHead>
                   <TableHead className="text-overline uppercase">Approval</TableHead>
                 </TableRow>
@@ -230,10 +232,12 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                     </TableCell>
                     <TableCell className="max-w-48 break-words">{clientCities(client) ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell>{client.manager.id === me.id ? `${client.manager.name} (you)` : client.manager.name}</TableCell>
-                    <TableCell className="max-w-56 min-w-32 text-right">
-                      <ClientFee terms={client.billingTerms} />
-                      {client.feeModel !== null && <span className="block text-xs text-muted-foreground">{CLIENT_FEE_MODEL_LABEL[client.feeModel]}</span>}
-                    </TableCell>
+                    {seesFee && (
+                      <TableCell className="max-w-56 min-w-32 text-right">
+                        <ClientFee terms={client.billingTerms} />
+                        {client.feeModel !== null && <span className="block text-xs text-muted-foreground">{CLIENT_FEE_MODEL_LABEL[client.feeModel]}</span>}
+                      </TableCell>
+                    )}
                     <TableCell>
                       <ClientStatusBadge status={client.status} />
                     </TableCell>
