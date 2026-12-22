@@ -16,6 +16,7 @@ import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
@@ -46,6 +47,8 @@ export function LeadsView() {
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function LeadList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
+  const canCreate = useCan("leads", "create");
+  const canAssign = useCan("leads", "assign");
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const source = LEAD_SOURCES.find((s) => s === searchParams.get("source"));
@@ -90,7 +93,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
     });
 
   const filtered = Boolean(q || source || status);
-  const addButton = (
+  const addButton = canCreate && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add lead
     </Button>
@@ -103,9 +106,11 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
         description={purpose}
         actions={
           <>
-            <Button variant="outline" onClick={() => setImporting(true)}>
-              <Upload /> Import CSV
-            </Button>
+            {canCreate && (
+              <Button variant="outline" onClick={() => setImporting(true)}>
+                <Upload /> Import CSV
+              </Button>
+            )}
             {addButton}
           </>
         }
@@ -139,7 +144,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          {selectedLeads.length > 0 && (
+          {canAssign && selectedLeads.length > 0 && (
             <div className="flex items-center gap-2 sm:ml-auto">
               <span className="text-sm font-medium text-primary" aria-live="polite">
                 {selectedLeads.length} selected
@@ -166,7 +171,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
           <EmptyState
             icon={Magnet}
             title={filtered ? "No leads match these filters" : "No leads yet"}
-            hint={filtered ? "Try another source, status or search." : "Add people you sourced from job portals, referrals or walk-ins, then convert them into candidates."}
+            hint={filtered ? "Try another source, status or search." : canCreate ? "Add people you sourced from job portals, referrals or walk-ins, then convert them into candidates." : "Leads show here once someone in your team adds them."}
             action={filtered ? undefined : addButton}
           />
         ) : (
@@ -174,9 +179,11 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
             <Table aria-busy={isFetching}>
               <TableHeader>
                 <TableRow className="group">
-                  <TableHead className="w-0">
-                    <SelectAll leads={data.items} selected={selected} onToggle={() => togglePage(data.items)} />
-                  </TableHead>
+                  {canAssign && (
+                    <TableHead className="w-0">
+                      <SelectAll leads={data.items} selected={selected} onToggle={() => togglePage(data.items)} />
+                    </TableHead>
+                  )}
                   <TableHead className="text-overline uppercase">Lead</TableHead>
                   <TableHead className="text-overline uppercase">Source</TableHead>
                   <TableHead className="text-overline uppercase">Skills</TableHead>
@@ -184,23 +191,27 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Location</TableHead>
                   <TableHead className="text-overline uppercase">Added</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
-                  <TableHead className={cn("w-0", STICKY_ACTION)}>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
+                  {canAssign && (
+                    <TableHead className={cn("w-0", STICKY_ACTION)}>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.items.map((lead) => (
                   <TableRow key={lead.id} data-state={selected[lead.id] ? "selected" : undefined} className="group">
-                    <TableCell>
-                      <input
-                        type="checkbox"
-                        className="block size-4 accent-primary"
-                        checked={Boolean(selected[lead.id])}
-                        onChange={() => toggle(lead)}
-                        aria-label={`Select ${lead.name}`}
-                      />
-                    </TableCell>
+                    {canAssign && (
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          className="block size-4 accent-primary"
+                          checked={Boolean(selected[lead.id])}
+                          onChange={() => toggle(lead)}
+                          aria-label={`Select ${lead.name}`}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <button
                         type="button"
@@ -224,11 +235,13 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
                     <TableCell>
                       <LeadStatusBadge lead={lead} />
                     </TableCell>
-                    <TableCell className={cn("text-right", STICKY_ACTION)}>
-                      <Button type="button" variant="outline" size="sm" aria-label={`Assign ${lead.name} to a requirement`} onClick={() => setAssigning([lead])}>
-                        <Briefcase /> Assign
-                      </Button>
-                    </TableCell>
+                    {canAssign && (
+                      <TableCell className={cn("text-right", STICKY_ACTION)}>
+                        <Button type="button" variant="outline" size="sm" aria-label={`Assign ${lead.name} to a requirement`} onClick={() => setAssigning([lead])}>
+                          <Briefcase /> Assign
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>

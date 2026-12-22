@@ -19,7 +19,9 @@ describeRoutes(LimitsController, [
 describe('LimitsController agency', () => {
   it('reads the usage of the session agency, never a parameter', async () => {
     const snapshot = vi.fn().mockResolvedValue({ plan: 'x' });
-    const controller = new LimitsController({ snapshot } as unknown as LimitsService);
+    const controller = new LimitsController({
+      snapshot,
+    } as unknown as LimitsService);
     const out = await controller.usage({ agencyId: 'agency-1' } as SessionUser);
     expect(snapshot).toHaveBeenCalledWith('agency-1');
     expect(out).toEqual({ plan: 'x' });

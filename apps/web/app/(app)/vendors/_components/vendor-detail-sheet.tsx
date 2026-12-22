@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vendorCode } from "@/lib/codes";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { formatReplacementDays, formatSourcingCapacity } from "./format";
@@ -61,6 +62,9 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
   const me = useCurrentUser();
   const { data: vendor, error } = useVendor(vendorId);
   const archive = useArchiveVendor();
+  const mayEdit = useCan("vendors", "edit");
+  const mayArchive = useCan("vendors", "delete");
+  const mayAssign = useCan("vendors", "assign");
   const [confirming, setConfirming] = useState(false);
 
   if (error) {
@@ -94,7 +98,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
   }
 
   const archived = vendor.archivedAt !== null;
-  const canWrite = canWriteVendors(me.role) && !archived;
+  const canWrite = mayEdit && canWriteVendors(me.role) && !archived;
 
   const onArchive = () => {
     archive.mutate(vendor.id, {
@@ -163,14 +167,14 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </Link>
           )}
           {canWrite && (
-            <>
-              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(vendor)}>
-                <Pencil /> Edit
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
-                <Archive /> Archive
-              </Button>
-            </>
+            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(vendor)}>
+              <Pencil /> Edit
+            </Button>
+          )}
+          {mayArchive && !archived && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+              <Archive /> Archive
+            </Button>
           )}
         </div>
       </SheetHeader>
@@ -198,7 +202,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         <VendorAgreement vendor={vendor} canWrite={canWrite} />
         <VendorDocuments vendor={vendor} canWrite={canWrite} />
         {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}
-        {canWriteVendors(me.role) && <VendorRequirements vendor={vendor} canWrite={canWrite} />}
+        {mayAssign && <VendorRequirements vendor={vendor} canWrite={!archived} />}
         <VendorLogin vendor={vendor} canWrite={canWrite} />
         {/* Seat names and emails are the vendor's staff: Owner and Managers only (the API refuses the rest). */}
         {canWriteVendors(me.role) && <VendorSeats vendor={vendor} canWrite={canWrite} />}

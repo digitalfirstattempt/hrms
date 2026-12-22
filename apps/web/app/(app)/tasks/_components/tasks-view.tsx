@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { pageParam, useListParams } from "@/lib/list-params";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { MeetingFormSheet } from "./meeting-form-sheet";
 import { MeetingList } from "./meeting-list";
@@ -34,6 +35,7 @@ export function TasksView() {
   const q = searchParams.get("q") ?? "";
   const meetingPage = pageParam(searchParams.get("mpage"));
   const maySchedule = canSchedule(me.role);
+  const mayAdd = useCan("tasks", "create");
 
   const [taskSheet, setTaskSheet] = useState<{ open: boolean; task?: Task }>({ open: false });
   const [meetingSheet, setMeetingSheet] = useState<{ open: boolean; meeting?: Meeting }>({ open: false });
@@ -50,9 +52,11 @@ export function TasksView() {
         description={item.purpose}
         actions={
           tab === "tasks" ? (
-            <Button onClick={() => setTaskSheet({ open: true })}>
-              <Plus /> Add task
-            </Button>
+            mayAdd && (
+              <Button onClick={() => setTaskSheet({ open: true })}>
+                <Plus /> Add task
+              </Button>
+            )
           ) : (
             maySchedule && (
               <Button onClick={() => setMeetingSheet({ open: true })}>

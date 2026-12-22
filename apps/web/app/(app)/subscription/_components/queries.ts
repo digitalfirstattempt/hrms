@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { AGENCY_ACCESS_KEY } from "@/lib/agency-access";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { useRefreshAgencyScreens } from "@/lib/platform-agencies";
 import type { components } from "@/lib/api/schema";
 
 export type Subscription = components["schemas"]["SubscriptionResponse"];
@@ -45,17 +46,17 @@ export function useSubscriptionChanges(page: number) {
   });
 }
 
-/** Every subscription write answers the subscription as it is afterwards; the history refreshes too. */
+/** Every subscription write answers the subscription as it is afterwards; every screen that shows the plan refreshes too. */
 function useSubscriptionWrite<TVariables>(send: (variables: TVariables) => Promise<Subscription>) {
   const queryClient = useQueryClient();
+  const refresh = useRefreshAgencyScreens();
   return useMutation({
     mutationFn: send,
     onSuccess: (data) => {
       queryClient.setQueryData([KEY, "current"], data);
-      void queryClient.invalidateQueries({ queryKey: [KEY, "usage"] });
       // A renewal or a new plan changes what the agency may do: the banner re-reads the access state (T-826).
       void queryClient.invalidateQueries({ queryKey: AGENCY_ACCESS_KEY });
-      return queryClient.invalidateQueries({ queryKey: [KEY, "changes"] });
+      return refresh();
     },
   });
 }
@@ -93,7 +94,7 @@ export function usePlatformSubscriptions(page: number, q: string) {
 
 /** Suspend (reason required) or reactivate (note optional) an agency; the platform operator only. */
 export function usePlatformAccessStep() {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshAgencyScreens();
   return useMutation({
     mutationFn: async (input: { agencyId: string; step: "suspend" | "reactivate"; text: string }) => {
       const params = { path: { agencyId: input.agencyId } };
@@ -103,7 +104,7 @@ export function usePlatformAccessStep() {
         await unwrap(api.POST("/platform/subscriptions/{agencyId}/reactivate", { params, body: { note: input.text || null } }));
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY, "platform"] }),
+    onSuccess: refresh,
   });
 }
 
@@ -130,7 +131,7 @@ export function usePlatformPlanChanges(page: number) {
 
 /** Create or edit a plan; the log and the agencies' plan list refresh. */
 export function useSavePlatformPlan() {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshAgencyScreens();
   return useMutation({
     mutationFn: (input: { id?: string; create?: CreatePlanBody; update?: UpdatePlanBody }) => {
       if (input.id && input.update) {
@@ -139,13 +140,13 @@ export function useSavePlatformPlan() {
       if (input.create) return unwrap(api.POST("/platform/subscription-plans", { body: input.create }));
       throw new Error("Nothing to save.");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY] }),
+    onSuccess: refresh,
   });
 }
 
 /** Extend a running trial, or grant free days on an active subscription (platform operator only). */
 export function usePlatformPeriodStep() {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshAgencyScreens();
   return useMutation({
     mutationFn: async (input: { agencyId: string; step: "extend-trial" | "grant-comp"; days: number; text: string }) => {
       const params = { path: { agencyId: input.agencyId } };
@@ -155,6 +156,6 @@ export function usePlatformPeriodStep() {
         await unwrap(api.POST("/platform/subscriptions/{agencyId}/grant-comp", { params, body: { days: input.days, reason: input.text } }));
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY, "platform"] }),
+    onSuccess: refresh,
   });
 }

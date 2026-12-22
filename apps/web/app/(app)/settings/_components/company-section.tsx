@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
@@ -72,7 +73,7 @@ function GstSetup({ settings }: { settings: CompanySettings }) {
         ))}
       </dl>
       <p className="text-xs text-muted-foreground">
-        The GST rate and number prefix are changed under Configuration, further down this page. A change applies to invoices raised after it. The next number is for an invoice dated today.
+        The GST rate and number prefix are changed in the <Link href="/settings?section=configuration" className="underline underline-offset-2">Configuration</Link> section. A change applies to invoices raised after it. The next number is for an invoice dated today.
       </p>
       {settings.missing.length > 0 ? (
         <ErrorNote tone="warning">Invoices cannot be raised yet. Still missing: {settings.missing.join(", ")}.</ErrorNote>

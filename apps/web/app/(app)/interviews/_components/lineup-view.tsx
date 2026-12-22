@@ -39,7 +39,7 @@ const KIND_EMPTY: Record<Lineup, string> = {
  * `?postInterview=` narrows the sheet to one post-interview outcome (T-2469, D-22469) until the Lineups page (T-2471)
  * takes it over; the KPI strip and the report stay the whole range.
  */
-export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit: (interview: Interview) => void }) {
+export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit?: (interview: Interview) => void }) {
   const pathname = usePathname();
   const { searchParams, page, setParams } = useListParams();
   const today = todayInIndia();

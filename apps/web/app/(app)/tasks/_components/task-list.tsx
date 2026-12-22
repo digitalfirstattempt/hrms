@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { useCan } from "@/lib/permissions";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import type { SetParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
@@ -34,7 +35,7 @@ import { addPendingTask, isUpdatingTask, NO_PENDING_TASKS, removePendingTask, ty
 
 const VIEW_LABEL: Record<TaskView, string> = {
   MINE: "Assigned to me",
-  CREATED: "Given by me",
+  CREATED: "Given to others",
   ALL: "Everything I can see",
 };
 
@@ -70,8 +71,12 @@ export function TaskList({
   // A recruiter sees only their own tasks, so "everything" adds nothing for them.
   const views: TaskView[] = isRecruiter(me.role) ? ["MINE", "CREATED"] : ["MINE", "CREATED", "ALL"];
 
+  const mayAdd = useCan("tasks", "create");
+  const mayEdit = useCan("tasks", "edit");
+  const mayRemove = useCan("tasks", "delete");
   const isCreator = (task: Task) => isOwner(me.role) || task.createdBy.id === me.id;
-  const canMove = (task: Task) => isCreator(task) || task.assignee.id === me.id;
+  const canMove = (task: Task) => mayEdit && (isCreator(task) || task.assignee.id === me.id);
+  const canRemove = (task: Task) => mayRemove && isCreator(task);
 
   // mutateAsync, not mutate: per-call callbacks of `mutate` only fire for the latest call, so an earlier task's toast would be lost.
   const setStatus = async (task: Task, value: string) => {
@@ -142,7 +147,7 @@ export function TaskList({
         <EmptyState
           icon={ListChecks}
           title={q || status ? "No tasks match" : "No tasks here yet"}
-          hint={q || status ? "Try another search or status." : "Add a task for yourself or your team."}
+          hint={q || status ? "Try another search or status." : mayAdd ? "Add a task for yourself or your team." : "Tasks show here once someone gives you one."}
         />
       ) : (
         <div className="rounded-xl border bg-card">
@@ -178,7 +183,7 @@ export function TaskList({
                     </TableCell>
                     <TableCell>{task.createdBy.id === me.id ? "You" : task.createdBy.name}</TableCell>
                     <TableCell>
-                      {canMove(task) && (
+                      {(canMove(task) || canRemove(task)) && (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${task.title}`}>
@@ -186,24 +191,30 @@ export function TaskList({
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-auto min-w-48">
-                            <DropdownMenuLabel>Status</DropdownMenuLabel>
-                            <DropdownMenuRadioGroup value={task.status} onValueChange={(v) => setStatus(task, v)}>
-                              {TASK_STATUSES.map((s) => (
-                                <DropdownMenuRadioItem key={s} value={s} disabled={isUpdatingTask(pending, task.id)}>
-                                  {TASK_STATUS_LABEL[s]}
-                                </DropdownMenuRadioItem>
-                              ))}
-                            </DropdownMenuRadioGroup>
-                            {isCreator(task) && (
+                            {canMove(task) && (
+                              <>
+                                <DropdownMenuLabel>Status</DropdownMenuLabel>
+                                <DropdownMenuRadioGroup value={task.status} onValueChange={(v) => setStatus(task, v)}>
+                                  {TASK_STATUSES.map((s) => (
+                                    <DropdownMenuRadioItem key={s} value={s} disabled={isUpdatingTask(pending, task.id)}>
+                                      {TASK_STATUS_LABEL[s]}
+                                    </DropdownMenuRadioItem>
+                                  ))}
+                                </DropdownMenuRadioGroup>
+                              </>
+                            )}
+                            {canMove(task) && isCreator(task) && (
                               <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onSelect={() => onEdit(task)}>
                                   <Pencil /> Edit
                                 </DropdownMenuItem>
-                                <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(task)}>
-                                  <Trash2 /> Remove
-                                </DropdownMenuItem>
                               </>
+                            )}
+                            {canRemove(task) && (
+                              <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(task)}>
+                                <Trash2 /> Remove
+                              </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>

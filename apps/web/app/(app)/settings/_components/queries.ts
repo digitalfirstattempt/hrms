@@ -51,16 +51,9 @@ export function useSetAppSetting() {
   return useMutation({
     mutationFn: ({ key, value }: { key: string; value: AppSetting["value"] }) =>
       unwrap(api.PUT("/settings/app/{key}", { params: { path: { key } }, body: { value } })),
-    // The invoice rate and prefix (T-857) show on the Company details panel and the raise sheet, which are
-    // other modules' queries under the `invoices` prefix: a save here must refresh them (change both sides).
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: [SETTINGS, "app"] }),
-        queryClient.invalidateQueries({ queryKey: ["invoices", "company-settings"] }),
-        queryClient.invalidateQueries({ queryKey: ["invoices", "billable"] }),
-        // The line-up statuses decide what the Interviews line-up counts and sheet show (T-2309).
-        queryClient.invalidateQueries({ queryKey: ["interviews"] }),
-      ]),
+    // A setting changes what other modules read (SLA targets, tax, reminders, line-up statuses, ...), so a save makes
+    // every cached query stale: screens on show refetch now, the rest when they are next opened (T-2507).
+    onSuccess: () => queryClient.invalidateQueries(),
   });
 }
 

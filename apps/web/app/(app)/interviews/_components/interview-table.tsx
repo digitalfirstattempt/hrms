@@ -37,7 +37,8 @@ export function InterviewTable({
   data: { items: Interview[]; page: number; pageSize: number; total: number };
   isFetching: boolean;
   onPage: (page: number) => void;
-  onEdit: (interview: Interview) => void;
+  /** Absent for someone who may not edit rounds: the row then has no edit controls. */
+  onEdit?: (interview: Interview) => void;
 }) {
   return (
     <div className="rounded-xl border bg-card">
@@ -108,7 +109,7 @@ export function InterviewTable({
                         </p>
                       )}
                     </div>
-                    <InterviewQuickEdit interview={interview} />
+                    {onEdit && <InterviewQuickEdit interview={interview} />}
                   </div>
                 </TableCell>
                 <TableCell className="hidden max-w-40 truncate lg:table-cell">{referenceOf(interview)}</TableCell>
@@ -116,7 +117,7 @@ export function InterviewTable({
                   <StageBadge stage={interview.submission.stage} />
                 </TableCell>
                 <TableCell>
-                  <RowActions name={`round ${interview.round} for ${candidate.name}`} edit={{ onClick: () => onEdit(interview) }} />
+                  <RowActions name={`round ${interview.round} for ${candidate.name}`} edit={onEdit && { onClick: () => onEdit(interview) }} />
                 </TableCell>
               </TableRow>
             );

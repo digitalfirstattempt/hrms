@@ -35,10 +35,11 @@ import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { useClampPage } from "@/lib/pagination";
 import { salaryRangeText } from "@/lib/salary";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
-import { canAssignRequirements, canWriteRequirements, paymentTermsText, positionCountsLabel } from "./format";
+import { canAssignRequirements, paymentTermsText, positionCountsLabel } from "./format";
 import { PositionCountLink } from "./position-count-link";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements } from "./queries";
@@ -73,7 +74,7 @@ export function RequirementsView() {
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function RequirementList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const canWrite = canWriteRequirements(me.role);
+  const canCreate = useCan("requirements", "create");
   const canAssign = canAssignRequirements(me.role);
   const seesFee = canSeeRequirementFee(me.role);
   // Payment days and replacement days (T-2491): the roles the API sends the terms to (T-2477, D-22475 line 8).
@@ -96,7 +97,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   const openId = searchParams.get("open");
   const setOpenId = (id: string | null) => setParams({ open: id });
 
-  useCreatePageFromUrl(canWrite, requirementNewHref);
+  useCreatePageFromUrl(canCreate, requirementNewHref);
 
   const { data, isPending, error, isFetching } = useRequirements({
     q: q || undefined,
@@ -112,7 +113,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const filtered = Boolean(q || clientId || status || priority || approval || assigneeId);
-  const addButton = canWrite && (
+  const addButton = canCreate && (
     <Link href={requirementNewHref} className={buttonVariants()}>
       <Plus /> Add requirement
     </Link>
@@ -185,7 +186,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
             hint={
               filtered
                 ? "Try another client, status, approval, priority or search."
-                : canWrite
+                : canCreate
                   ? "Add a requirement for a client, then assign team leads and recruiters to it."
                   : "Requirements show here once you are assigned to one."
             }

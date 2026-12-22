@@ -88,7 +88,7 @@ function PaletteBody({ sections, onGo }: { sections: NavSection[]; onGo: (href: 
 
 /** The topbar search button's words: they say what the palette finds (PT-2, T-2384). */
 export function searchButtonLabel(canSearchCandidates: boolean): string {
-  return canSearchCandidates ? "Search candidates, jobs, clients or jump to…" : "Search modules or jump to…";
+  return canSearchCandidates ? "Search candidates or jump to…" : "Search modules or jump to…";
 }
 
 export function CommandMenu({ sections }: { sections: NavSection[] }) {

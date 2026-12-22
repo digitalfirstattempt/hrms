@@ -235,7 +235,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const panelCount = candidatePanelCount({ location, qualification, industry, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
 
   const filtered = Boolean(q || location || qualification || industry || notice !== undefined || ownerId || stage || lastOutcome || inPipeline !== undefined || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
-  const addButton = (
+  const addButton = canCreate && (
     <Link href={candidateNewHref} className={buttonVariants()}>
       <Plus /> Add candidate
     </Link>
@@ -243,9 +243,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const actions = (
     <>
       <ViewSwitch current="list" />
-      <Button variant="outline" onClick={() => setImporting(true)}>
-        <Upload /> Import
-      </Button>
+      {canCreate && (
+        <Button variant="outline" onClick={() => setImporting(true)}>
+          <Upload /> Import
+        </Button>
+      )}
       {addButton}
     </>
   );

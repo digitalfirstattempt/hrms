@@ -74,7 +74,7 @@ export function UsageAnalyticsPanel({ data }: { data: UsageAnalytics }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <section aria-labelledby="ua-plan" className="grid gap-3">
         <h2 id="ua-plan" className="text-overline uppercase text-muted-foreground">
-          Plan use {data.planCode && <span className="ml-2 font-mono normal-case">{data.planCode}</span>}
+          Plan use {data.planName && <span className="ml-2 normal-case">{data.planName}</span>}
         </h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label="Seats" value={ofLimit(count(usage.seats), limits.seats, count)} />

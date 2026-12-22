@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   setParams: vi.fn(),
   list: { data: undefined as unknown, error: null as unknown, isPending: false, refetch: vi.fn() },
-  entityAsked: "",
+  others: {} as Record<string, number>,
+  archived: undefined as unknown,
+  archivedAsked: {} as { entity?: string; page?: number; enabled?: boolean },
   archive: { mutate: vi.fn(), isPending: false },
   restore: { mutate: vi.fn(), isPending: false },
   reorder: { mutate: vi.fn(), isPending: false },
@@ -16,9 +18,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ get: (k: string) => mocks.params[k] ?? "", setParams: mocks.setParams }) }));
 vi.mock("@/lib/custom-field-list", () => ({
-  useCustomFields: (entity: string) => {
-    mocks.entityAsked = entity;
-    return mocks.list;
+  CUSTOM_FIELD_ENTITIES_IN_FORMS: ["CANDIDATE"],
+  // The other kinds have no live fields unless a test says so.
+  useCustomFields: (entity: string) => (entity === (mocks.params.entity ?? "CANDIDATE") || mocks.params.entity === "nope" ? mocks.list : { data: page([], mocks.others[entity] ?? 0) }),
+  useArchivedCustomFields: (entity: string, n: number, enabled: boolean) => {
+    mocks.archivedAsked = { entity, page: n, enabled };
+    return { data: enabled ? mocks.archived : undefined, error: null, refetch: vi.fn() };
   },
 }));
 vi.mock("./custom-field-queries", () => ({
@@ -38,6 +43,8 @@ beforeEach(() => {
   installDomPolyfills();
   vi.clearAllMocks();
   mocks.params = {};
+  mocks.others = {};
+  mocks.archived = page([]);
   mocks.list = { data: page([f("a", "Alpha"), f("b", "Beta"), f("c", "Gamma")]), error: null, isPending: false, refetch: vi.fn() };
 });
 afterEach(cleanup);
@@ -45,25 +52,37 @@ afterEach(cleanup);
 describe("CustomFieldsSection (settings, T-2424)", () => {
   it("defaults to candidates and shows the used counter and the sensitive-data hint", () => {
     render(<CustomFieldsSection />);
-    expect(mocks.entityAsked).toBe("CANDIDATE");
     expect(screen.getByText(/3\/30 fields used/)).toBeTruthy();
     expect(screen.getByText(/not for sensitive data/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Candidates" }).getAttribute("aria-pressed")).toBe("true");
+    expect(mocks.archivedAsked).toMatchObject({ entity: "CANDIDATE", enabled: false });
   });
 
-  it("reads the entity from the URL and switches it", () => {
+  it("offers only the kinds whose forms show their fields, so nobody adds a field that does nothing (T-2507)", () => {
+    render(<CustomFieldsSection />);
+    for (const name of ["Candidates", "Clients", "Jobs", "Vendors"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add field" })).toBeTruthy();
+    expect(screen.queryByText(/not shown in the/)).toBeNull();
+  });
+
+  it("keeps another kind that already has fields, with a note and without Add field", () => {
+    mocks.others = { CLIENT: 2 };
+    render(<CustomFieldsSection />);
+    expect(screen.queryByRole("button", { name: "Jobs" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clients" }));
+    expect(mocks.setParams).toHaveBeenCalledWith({ entity: "CLIENT" });
+    cleanup();
     mocks.params = { entity: "CLIENT" };
     render(<CustomFieldsSection />);
-    expect(mocks.entityAsked).toBe("CLIENT");
     expect(screen.getByRole("button", { name: "Clients" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Jobs" }));
-    expect(mocks.setParams).toHaveBeenCalledWith({ entity: "REQUIREMENT" });
+    expect(screen.getByText("These fields are not shown in the client forms yet.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add field" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Archive Alpha" })).toBeTruthy();
   });
 
   it("falls back to candidates for an unknown entity", () => {
     mocks.params = { entity: "nope" };
     render(<CustomFieldsSection />);
-    expect(mocks.entityAsked).toBe("CANDIDATE");
+    expect(mocks.archivedAsked.entity).toBe("CANDIDATE");
   });
 
   it("moves a field up and down through the reorder write, and disables the edges", () => {
@@ -104,17 +123,27 @@ describe("CustomFieldsSection (settings, T-2424)", () => {
     expect(screen.getByText(/Required · Required before submitting · Hidden from/)).toBeTruthy();
   });
 
-  it("archives a field, then lists it under Show archived with Restore", () => {
-    mocks.archive.mutate.mockImplementation((_id: string, opts: { onSuccess: () => void }) => opts.onSuccess());
-    mocks.restore.mutate.mockImplementation((_id: string, opts: { onSuccess: () => void }) => opts.onSuccess());
+  it("archives a field, and lists what the API says is archived with Restore (T-2424a)", () => {
+    mocks.archived = page([f("z", "Old field")]);
     render(<CustomFieldsSection />);
-    fireEvent.click(screen.getByLabelText("Show archived"));
-    expect(screen.getByText(/Nothing archived yet/)).toBeTruthy();
+    expect(screen.queryByText("Old field")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Archive Alpha" }));
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect(mocks.archive.mutate.mock.calls[0][0]).toBe("a");
-    fireEvent.click(screen.getByRole("button", { name: "Restore Alpha" }));
-    expect(mocks.restore.mutate.mock.calls[0][0]).toBe("a");
-    expect(screen.queryByRole("button", { name: "Restore Alpha" })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Show archived"));
+    fireEvent.click(screen.getByRole("button", { name: "Restore Old field" }));
+    expect(mocks.restore.mutate.mock.calls[0][0]).toBe("z");
+  });
+
+  it("says when nothing is archived, and pages a long archive", () => {
+    render(<CustomFieldsSection />);
+    fireEvent.click(screen.getByLabelText("Show archived"));
+    expect(screen.getByText("No archived fields.")).toBeTruthy();
+    cleanup();
+    mocks.archived = { items: [f("z", "Old field")], total: 25, page: 1, pageSize: 20 };
+    render(<CustomFieldsSection />);
+    fireEvent.click(screen.getByLabelText("Show archived"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(mocks.archivedAsked.page).toBe(2);
   });
 });

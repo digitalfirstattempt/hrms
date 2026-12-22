@@ -79,7 +79,7 @@ function limitsDb(
       findUnique: vi.fn(() => {
         order.push('limits');
         return Promise.resolve(
-          plan ? { plan: { code: 'PRO', ...plan } } : null,
+          plan ? { plan: { code: 'PRO', name: 'Pro plan', ...plan } } : null,
         );
       }),
     },
@@ -175,6 +175,7 @@ describe('LimitsService.snapshot', () => {
       new Date('2026-12-15T10:00:00Z'),
     );
     expect(out.planCode).toBe('');
+    expect(out.planName).toBe('');
     expect(out.periodStart).toBe('2026-12-01');
   });
 
@@ -193,6 +194,7 @@ describe('LimitsService.snapshot', () => {
       new Date('2026-12-15T10:00:00Z'),
     );
     expect(out.planCode).toBe('PRO');
+    expect(out.planName).toBe('Pro plan');
     expect(out.limits.seats).toBe(10);
     expect(out.usage).toEqual({
       seats: 3,

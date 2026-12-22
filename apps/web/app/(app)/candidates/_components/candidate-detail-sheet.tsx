@@ -20,6 +20,7 @@ import { useCandidateFields } from "@/lib/candidate-fields";
 import { formatExperience } from "@/lib/experience";
 import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
 import { AddToRequirementAction } from "./add-to-requirement-action";
@@ -110,6 +111,8 @@ function WhatsAppAction({ phone }: { phone: string }) {
 
 function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string; onClose: () => void; onEdit: (candidate: Candidate) => void }) {
   const me = useCurrentUser();
+  const canEdit = useCan("candidates", "edit");
+  const canArchive = useCan("candidates", "delete");
   const { data: candidate, error } = useCandidate(candidateId);
   const customFields = useCandidateFields();
   const archive = useArchiveCandidate();
@@ -217,12 +220,16 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
         <SheetDescription>{[candidate.currentCompany, candidate.currentLocation].filter(Boolean).join(" · ") || "Candidate details."}</SheetDescription>
         {!archived && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(candidate)}>
-              <Pencil /> Edit
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
-              <Archive /> Archive
-            </Button>
+            {canEdit && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(candidate)}>
+                <Pencil /> Edit
+              </Button>
+            )}
+            {canArchive && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+                <Archive /> Archive
+              </Button>
+            )}
             <CandidateReassign candidateId={candidate.id} name={candidate.name} ownerName={candidate.owner.name} />
           </div>
         )}
@@ -277,7 +284,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
                   </Button>
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">No resume yet. Use Edit to add one.</p>
+                <p className="text-sm text-muted-foreground">No resume yet.{canEdit && " Use Edit to add one."}</p>
               )}
             </section>
           </TabsContent>

@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { useArchiveLead, useConvertLead, useLead, type Lead } from "./queries";
 import { LeadStatusBadge } from "./lead-status-badge";
@@ -42,6 +43,11 @@ export function LeadDetailSheet({
 
 function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onClose: () => void; onEdit: (lead: Lead) => void; onAssign: (lead: Lead) => void }) {
   const me = useCurrentUser();
+  const canEdit = useCan("leads", "edit");
+  // Converting writes a candidate too, so it needs both (the API asks for both).
+  const canConvert = useCan("candidates", "create") && canEdit;
+  const canAssign = useCan("leads", "assign");
+  const canArchive = useCan("leads", "delete");
   const { data: lead, error } = useLead(leadId);
   const archive = useArchiveLead();
   const convert = useConvertLead();
@@ -125,28 +131,40 @@ function LeadDetail({ leadId, onClose, onEdit, onAssign }: { leadId: string; onC
         <SheetDescription>{[LEAD_SOURCE_LABEL[lead.source], lead.location].filter(Boolean).join(" · ")}</SheetDescription>
         {open && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => setConfirm("convert")}>
-              <UserCheck /> Convert to candidate
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => onAssign(lead)}>
-              <Briefcase /> Assign to requirement
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(lead)}>
-              <Pencil /> Edit
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirm("archive")}>
-              <Archive /> Archive
-            </Button>
+            {canConvert && (
+              <Button type="button" size="sm" onClick={() => setConfirm("convert")}>
+                <UserCheck /> Convert to candidate
+              </Button>
+            )}
+            {canAssign && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onAssign(lead)}>
+                <Briefcase /> Assign to requirement
+              </Button>
+            )}
+            {canEdit && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(lead)}>
+                <Pencil /> Edit
+              </Button>
+            )}
+            {canArchive && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirm("archive")}>
+                <Archive /> Archive
+              </Button>
+            )}
           </div>
         )}
         {active && lead.candidate && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => onAssign(lead)}>
-              <Briefcase /> Assign to requirement
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirm("archive")}>
-              <Archive /> Archive
-            </Button>
+            {canAssign && (
+              <Button type="button" size="sm" onClick={() => onAssign(lead)}>
+                <Briefcase /> Assign to requirement
+              </Button>
+            )}
+            {canArchive && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirm("archive")}>
+                <Archive /> Archive
+              </Button>
+            )}
           </div>
         )}
       </SheetHeader>

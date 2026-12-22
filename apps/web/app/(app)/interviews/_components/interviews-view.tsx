@@ -18,6 +18,7 @@ import { useInterviewCounts, useInterviewTotals, useInterviews, useLineupCounts,
 import { useListParams, type ParamChanges } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { InterviewSheet } from "./interview-sheet";
 import { InterviewTable } from "./interview-table";
@@ -88,7 +89,10 @@ export function InterviewsView() {
   const [sheet, setSheet] = useState<{ interview?: Interview } | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
 
-  useOpenCreateFromUrl(allowed, () => setSheet({}));
+  const canCreate = useCan("interviews", "create");
+  const canEdit = useCan("interviews", "edit");
+  const onEdit = canEdit ? (interview: Interview) => setSheet({ interview }) : undefined;
+  useOpenCreateFromUrl(allowed && canCreate, () => setSheet({}));
   const { data, isPending, error, isFetching, isPlaceholderData } = useInterviews(when, page, DEFAULT_PAGE_SIZE, allowed && list, {
     outcome,
     q,
@@ -157,9 +161,11 @@ export function InterviewsView() {
           </Select>
         }
         primaryAction={
-          <Button onClick={() => setSheet({})}>
-            <Plus /> Schedule interview
-          </Button>
+          canCreate && (
+            <Button onClick={() => setSheet({})}>
+              <Plus /> Schedule interview
+            </Button>
+          )
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -209,9 +215,9 @@ export function InterviewsView() {
         )}
         {list && !status && lineup.data && allCount !== undefined && <LineupCounts counts={lineup.data} listed={allCount} />}
         {view === "WEEK" ? (
-          <InterviewWeek monday={week} onWeek={goWeek} onOpen={(interview) => setSheet({ interview })} enabled={allowed} />
+          <InterviewWeek monday={week} onWeek={goWeek} onOpen={onEdit} enabled={allowed} />
         ) : view === "LINEUP" ? (
-          <LineupView enabled={allowed} onEdit={(interview) => setSheet({ interview })} />
+          <LineupView enabled={allowed} onEdit={onEdit} />
         ) : error ? (
           <LoadError error={error} />
         ) : isPending ? (
@@ -235,7 +241,7 @@ export function InterviewsView() {
             hint="Schedule a round for any candidate in the pipeline."
           />
         ) : (
-          <InterviewTable data={data} isFetching={isFetching} onPage={goPage} onEdit={(interview) => setSheet({ interview })} />
+          <InterviewTable data={data} isFetching={isFetching} onPage={goPage} onEdit={onEdit} />
         )}
       </div>
       <InterviewSheet key={sheet?.interview?.id ?? "new"} open={sheet !== null} onOpenChange={(open) => !open && setSheet(null)} interview={sheet?.interview} />

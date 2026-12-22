@@ -53,8 +53,9 @@ const CLEARED_RETENTION_CLASSES = RETENTION_CLASSES.filter(
   .map((c) => `'${c}'`)
   .join(', ');
 
-/** `FOO_BAR` as `Foo Bar`. */
-const words = (column: string) => `initcap(replace(${column}::text, '_', ' '))`;
+/** `FOO_BAR` as `Foo bar`, the way the app writes a status (T-2507). */
+const words = (column: string) =>
+  `(upper(left(${column}::text, 1)) || lower(substr(replace(${column}::text, '_', ' '), 2)))`;
 /** `from → to`; a missing `from` leaves just `to`. */
 const move = (from: string, to: string) =>
   `concat_ws(' → ', ${words(from)}, ${words(to)})`;

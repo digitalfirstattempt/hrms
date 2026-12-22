@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useListParams } from "@/lib/list-params";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { EmployeeDetailSheet } from "./employee-detail-sheet";
 import { EmployeeDirectory } from "./employee-directory";
@@ -38,6 +39,8 @@ export function EmployeesView() {
   const tree = useMemo(() => orgTree.data ?? [], [orgTree.data]);
   const editable = useMemo(() => editableIds(tree, me), [tree, me]);
   const mayManage = canManage(me.role);
+  const mayAdd = useCan("employees", "create");
+  const mayEdit = useCan("employees", "edit");
   const salaryRole = canSeeSalary(me.role);
   const salaryRule = useSalaryRule(salaryRole).data?.accountsMayTarget;
 
@@ -57,7 +60,7 @@ export function EmployeesView() {
         title={item.title}
         description={item.purpose}
         actions={
-          mayManage && (
+          mayAdd && (
             <Button onClick={() => setSheet({ open: true })} disabled={orgTree.isPending}>
               <UserPlus /> Add employee
             </Button>
@@ -80,7 +83,7 @@ export function EmployeesView() {
             // Only people who may edit others have archived people in reach (`userEditScope`, T-451).
             onArchived={mayManage ? (value) => setParams({ archived: value ? "1" : null, page: null }) : undefined}
             onView={setViewing}
-            canEdit={(employee) => editable.has(employee.id)}
+            canEdit={(employee) => mayEdit && editable.has(employee.id)}
             onEdit={(employee) => setSheet({ open: true, employee })}
             onMove={setMoving}
             showSalary={salaryRole}
