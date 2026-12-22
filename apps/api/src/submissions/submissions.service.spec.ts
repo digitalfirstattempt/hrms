@@ -1923,6 +1923,7 @@ describe('SubmissionsService', () => {
       expect(update).toHaveBeenCalledWith({
         where: { id: SUBMISSION },
         data: {
+          clientFormFilledAt: expect.any(Date),
           clientFieldAnswers: [
             {
               fieldId: F_CHOICE,
