@@ -21,6 +21,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { weekStartOf } from '../dashboard/periods.js';
+import { interviewStartWhere } from '../interviews/schedule-round.js';
 import { ReportsService } from '../reports/reports.service.js';
 import { padded } from './assistant-tools.js';
 
@@ -43,7 +44,8 @@ export type FocusFacts = {
     notMovedForDays: number;
     candidateCodes: string[];
   };
-  interviewsToday: number;
+  /** Today's rounds still to come (T-2508): Scheduled and not started. The dashboard's Interviews today also counts the done ones. */
+  interviewsLeftToday: number;
   overdueFollowUps: number;
   openRequirementsWithNoCandidate: { count: number; codes: string[] };
 };
@@ -69,7 +71,7 @@ export type PipelineCounts = {
 export function isQuiet(facts: FocusFacts): boolean {
   return (
     facts.staleSubmissions.count === 0 &&
-    facts.interviewsToday === 0 &&
+    facts.interviewsLeftToday === 0 &&
     facts.overdueFollowUps === 0 &&
     facts.openRequirementsWithNoCandidate.count === 0
   );
@@ -161,14 +163,15 @@ export class AssistantFacts {
             padded('CAND', r.candidate.code),
           ),
         },
-        // As the dashboard's tile: today's India day, not cancelled, live submissions.
-        interviewsToday: await db.interview.count({
+        // Only what is left to prepare for: a round that is over, missed or cancelled is not (T-2508, D-22508d).
+        interviewsLeftToday: await db.interview.count({
           where: {
             AND: [
               interviewScope(user),
               { submission: LIVE_SUBMISSION },
               { scheduledAt: indiaDayRange(today) },
-              { status: { not: 'CANCELLED' } },
+              { status: 'SCHEDULED' },
+              interviewStartWhere({ gte: now }),
             ],
           },
         }),

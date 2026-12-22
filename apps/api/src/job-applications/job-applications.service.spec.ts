@@ -467,6 +467,35 @@ describe('JobApplicationsService.sourceCounts (FLOW-019 report)', () => {
     expect(JSON.stringify(args.where.AND[0])).toContain('requirement');
   });
 
+  it('takes every filter of the list but the source, so a chip opens the number it shows (T-2508)', async () => {
+    const filters = {
+      q: 'deepa',
+      skill: 'sales',
+      unviewed: true,
+      requirementId: 'r-9',
+      experienceMin: 1,
+      experienceMax: 4,
+      callStatus: 'none' as const,
+    };
+    const { service, groupBy } = countSetup([], 0);
+    await service.sourceCounts(staff, filters);
+    const findMany = vi.fn().mockReturnValue('f');
+    const listed = build({
+      jobApplication: { findMany, count: vi.fn() },
+      $transaction: vi.fn().mockResolvedValue([[], 0]),
+    });
+    await listed.list(staff, {
+      ...filters,
+      source: 'direct',
+      page: 1,
+      pageSize: 20,
+    });
+    const counted = groupBy.mock.calls[0]?.[0].where.AND as object[];
+    const rows = findMany.mock.calls[0]?.[0].where.AND as object[];
+    expect(rows).toEqual([...counted, { source: 'direct' }]);
+    expect(counted.length).toBeGreaterThan(6);
+  });
+
   it('returns the counts most first with the grand total', async () => {
     const { service } = countSetup(
       [

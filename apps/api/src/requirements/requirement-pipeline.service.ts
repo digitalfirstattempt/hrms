@@ -1,4 +1,9 @@
-import { canSeeRequirementBilling, STAGES } from '@fa/shared';
+import {
+  canSeeRequirementBilling,
+  isInterviewNotRecorded,
+  isInterviewPending,
+  STAGES,
+} from '@fa/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { requirementScope, submissionScope } from '../common/data-scope.js';
@@ -39,6 +44,8 @@ const PIPELINE_SELECT = {
       scheduledAt: true,
       timeSet: true,
       status: true,
+      rescheduleCount: true,
+      result: true,
     },
     orderBy: [{ round: 'asc' }, { id: 'asc' }],
     take: MAX_PIPELINE_INTERVIEWS,
@@ -123,6 +130,7 @@ export class RequirementPipelineService {
       const selectedAt = new Map(
         selected.map((s) => [s.submissionId, s._max.createdAt]),
       );
+      const now = new Date();
       const countOf = new Map(counts.map((c) => [c.stage, c._count._all]));
 
       return {
@@ -131,10 +139,22 @@ export class RequirementPipelineService {
             ...row,
             stageSince: (stageChanges[0]?.createdAt ?? createdAt).toISOString(),
             selectedAt: selectedAt.get(row.id)?.toISOString() ?? null,
-            interviews: row.interviews.map((i) => ({
-              ...i,
-              scheduledAt: i.scheduledAt.toISOString(),
-            })),
+            interviews: row.interviews.map(({ result, ...i }) => {
+              const state = [
+                i.status,
+                i.scheduledAt,
+                result,
+                row.stage,
+                now,
+                i.timeSet,
+              ] as const;
+              return {
+                ...i,
+                scheduledAt: i.scheduledAt.toISOString(),
+                pending: isInterviewPending(...state),
+                notRecorded: isInterviewNotRecorded(...state),
+              };
+            }),
             joining: row.joining && {
               id: row.joining.id,
               joiningDate: fromDbDate(row.joining.joiningDate),

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 // The sheet's imports reach the API client, which needs NEXT_PUBLIC_API_URL; the hooks are mocked below.
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "RECRUITER" }) }));
 vi.mock("@/components/patterns/submission-picker", () => ({
   SubmissionPicker: ({ onChange }: { onChange: (id: string) => void }) => (

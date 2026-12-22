@@ -95,7 +95,6 @@ function ApplicationsBody() {
   const params = {
     q: q || undefined,
     skill: skill || undefined,
-    source: source || undefined,
     unviewed: unviewed || undefined,
     requirementId: requirementId || undefined,
     createdFrom: createdFrom || undefined,
@@ -103,15 +102,13 @@ function ApplicationsBody() {
     experienceMin: expFrom ? Number(expFrom) : undefined,
     experienceMax: expTo ? Number(expTo) : undefined,
     callStatus,
-    page,
-    pageSize: DEFAULT_PAGE_SIZE,
   };
-  const { data, isPending, error, isFetching } = useJobApplications(params);
-  const list = JSON.stringify(params);
+  const { data, isPending, error, isFetching } = useJobApplications({ ...params, source: source || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const list = JSON.stringify({ ...params, source, page });
   const openId = opened?.list === list ? opened.id : null;
   const rows = withOpenApplication(data?.items ?? [], openId === null ? null : opened, lastWritten);
-  // Where people came from, for the job and days on screen (FLOW-019); the chips set the Source filter.
-  const sources = useApplicationSourceCounts({ requirementId: requirementId || undefined, createdFrom: createdFrom || undefined, createdTo: createdTo || undefined });
+  // Where people came from, under every other filter on screen (FLOW-019, T-2508); the chips set the Source filter.
+  const sources = useApplicationSourceCounts(params);
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {

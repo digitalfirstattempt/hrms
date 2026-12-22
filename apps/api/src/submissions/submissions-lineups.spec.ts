@@ -1,3 +1,4 @@
+import { LATEST_ROUND } from '../common/interview-outcome.js';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import { plainToInstance } from 'class-transformer';
@@ -750,6 +751,17 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     expect(lineupFeeTotal).not.toHaveBeenCalled();
     expect('clientFeeTotalPaise' in res).toBe(false);
     expect(res.items[0].payoutPaise).toBeNull();
+  });
+
+  it('takes the interview date from the latest round that was not cancelled (T-2508)', async () => {
+    vi.mocked(lineupFeeTotal).mockResolvedValue(total(0));
+    await service.lineups(as('BOSS'), query);
+    const select = prisma.submission.findMany.mock.calls[0][0].select;
+    expect(select.interviews).toEqual(LATEST_ROUND);
+    expect(LATEST_ROUND).toMatchObject({
+      where: { status: { not: 'CANCELLED' } },
+      take: 1,
+    });
   });
 
   it.each<Role>(['BOSS', 'MANAGER'])(

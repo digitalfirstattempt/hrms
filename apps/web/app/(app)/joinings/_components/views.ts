@@ -1,4 +1,4 @@
-import { STAGE_LABEL, VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type Role } from "@fa/shared";
+import { VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type Role, type Stage } from "@fa/shared";
 import { clientFeeHint } from "@/lib/client-fee-hint";
 import { createInvoiceHref, invoiceHref } from "@/lib/invoice-links";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
@@ -183,15 +183,15 @@ export type DroppedRow = {
 /**
  * The drop columns of one dropped placement (T-2362, D-22362). `replacementRequired` is null when the caller
  * may not read the replacement period and no case exists: a dash. The API leaves `payoutHold` out for a role that may
- * not read vendor payouts: a dash.
+ * not read vendor payouts: a dash. `stageLabel` is the agency's name of a stage (`useStageName`, T-2508).
  */
-export function droppedRow(joining: Joining): DroppedRow {
+export function droppedRow(joining: Joining, stageLabel: (stage: Stage) => string): DroppedRow {
   const { previousStage, replacementRequired, payoutHold } = joining;
   const held = payoutHold ? [payoutHold.vendorPayoutHeld ? "Vendor payout" : null, payoutHold.incentiveHeld ? "Incentive" : null].filter((h) => h !== null) : [];
   return {
     dropDate: joining.droppedOn === null ? "—" : formatBusinessDate(joining.droppedOn),
     dropReason: joining.dropReason ?? "—",
-    previousStage: previousStage === null ? "—" : STAGE_LABEL[previousStage],
+    previousStage: previousStage === null ? "—" : stageLabel(previousStage),
     when: joining.droppedAfterJoining ? "After joining" : "Before joining",
     replacementRequired: replacementRequired === null ? "—" : replacementRequired ? "Yes" : "No",
     payoutHold: !payoutHold ? "—" : held.length === 0 ? "Not held" : `${held.join(" and ")} held${payoutHold.reason ? `: ${payoutHold.reason}` : ""}`,

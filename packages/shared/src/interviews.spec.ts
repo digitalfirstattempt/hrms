@@ -18,7 +18,9 @@ import {
   INTERVIEW_MODES,
   INTERVIEW_RESULT_FILTER_LABEL,
   INTERVIEW_RESULT_FILTERS,
+  isInterviewNotRecorded,
   isInterviewPending,
+  INTERVIEW_RESULT_SELECTED_LABEL,
   INTERVIEW_TIME_PATTERN,
   isInterviewDayOnly,
 } from "./interviews.js";
@@ -64,6 +66,20 @@ describe("interview pending state (T-2332, FLOW-033)", () => {
     for (const stage of STAGES) {
       expect(isInterviewPending("SCHEDULED", "2026-12-09T10:00:00Z", null, stage, now)).toBe(stage !== "JOINED" && stage !== "DROPPED");
     }
+  });
+  it("is not recorded exactly where a past round would be pending had the candidate not joined or been dropped (T-2508)", () => {
+    const past = "2026-12-09T10:00:00Z";
+    for (const stage of STAGES) {
+      expect(isInterviewNotRecorded("SCHEDULED", past, null, stage, now)).toBe(stage === "JOINED" || stage === "DROPPED");
+    }
+    expect(isInterviewNotRecorded("SCHEDULED", "2026-12-11T10:00:00Z", null, "DROPPED", now)).toBe(false);
+    expect(isInterviewNotRecorded("SCHEDULED", past, "HOLD", "DROPPED", now)).toBe(false);
+    expect(isInterviewNotRecorded("NO_SHOW", past, null, "DROPPED", now)).toBe(false);
+    expect(isInterviewNotRecorded("SCHEDULED", "2026-12-10T00:00:00Z", null, "DROPPED", now, false)).toBe(false);
+  });
+  it("names the donut's Selected apart from the round's result (T-2508)", () => {
+    expect(INTERVIEW_OUTCOME_LABEL.SELECTED).toBe("Candidate selected");
+    expect(INTERVIEW_RESULT_SELECTED_LABEL).toBe("Result: selected");
   });
   it("has a label for every result filter", () => {
     for (const f of INTERVIEW_RESULT_FILTERS) expect(INTERVIEW_RESULT_FILTER_LABEL[f]).toBeTruthy();

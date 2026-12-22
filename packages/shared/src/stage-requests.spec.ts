@@ -28,7 +28,7 @@ describe("stage-change approval (D-133)", () => {
   });
 
   it("names the stage in the sentence that sends a Recruiter to the request", () => {
-    expect(needsApprovalMessage("DROPPED")).toBe("Moving a candidate to Dropped needs approval. Send a request instead.");
+    expect(needsApprovalMessage("Dropped")).toBe("Moving a candidate to Dropped needs approval. Send a request instead.");
   });
 
   it("labels every status", () => {

@@ -1,3 +1,4 @@
+import { STAGE_LABEL, type Stage } from "@fa/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Joining } from "./queries";
 import type { JoiningCounts } from "./queries";
@@ -336,8 +337,14 @@ describe("the Dropped tab (T-2362)", () => {
       ...over,
     }) as Joining;
 
+  const defaultName = (stage: Stage) => STAGE_LABEL[stage];
+
+  it("names the previous stage as the agency renamed it (T-2508)", () => {
+    expect(droppedRow(joining(), (stage) => (stage === "JOINED" ? "Onboarded" : stage)).previousStage).toBe("Onboarded");
+  });
+
   it("maps only the six drop columns of a drop after joining; the sheet cells come from joinedRow (T-2506)", () => {
-    expect(droppedRow(joining())).toEqual({
+    expect(droppedRow(joining(), defaultName)).toEqual({
       dropDate: "20 Nov 2026",
       dropReason: "Better offer",
       previousStage: "Joined",
@@ -356,6 +363,7 @@ describe("the Dropped tab (T-2362)", () => {
         vendor: null,
         payoutHold: { vendorPayoutHeld: false, incentiveHeld: false, reason: null },
       }),
+      defaultName,
     );
     expect(row).toMatchObject({
       when: "Before joining",
@@ -366,7 +374,7 @@ describe("the Dropped tab (T-2362)", () => {
   });
 
   it("shows a dash for a missing drop date, reason, previous stage and an unknown replacement", () => {
-    const row = droppedRow(joining({ droppedOn: null, dropReason: null, previousStage: null, replacementRequired: null }));
+    const row = droppedRow(joining({ droppedOn: null, dropReason: null, previousStage: null, replacementRequired: null }), defaultName);
     expect(row.dropDate).toBe("—");
     expect(row.dropReason).toBe("—");
     expect(row.previousStage).toBe("—");
@@ -374,16 +382,16 @@ describe("the Dropped tab (T-2362)", () => {
   });
 
   it("names both holds, and a hold with no reason", () => {
-    expect(droppedRow(joining({ payoutHold: { vendorPayoutHeld: true, incentiveHeld: true, reason: "Candidate dropped" } })).payoutHold).toBe(
+    expect(droppedRow(joining({ payoutHold: { vendorPayoutHeld: true, incentiveHeld: true, reason: "Candidate dropped" } }), defaultName).payoutHold).toBe(
       "Vendor payout and Incentive held: Candidate dropped",
     );
-    expect(droppedRow(joining({ payoutHold: { vendorPayoutHeld: false, incentiveHeld: true, reason: null } })).payoutHold).toBe("Incentive held");
+    expect(droppedRow(joining({ payoutHold: { vendorPayoutHeld: false, incentiveHeld: true, reason: null } }), defaultName).payoutHold).toBe("Incentive held");
   });
 
   it("shows a dash when the role may not read payout holds (key left out, D-22362)", () => {
     const hidden = joining();
     delete hidden.payoutHold;
-    expect(droppedRow(hidden).payoutHold).toBe("—");
+    expect(droppedRow(hidden, defaultName).payoutHold).toBe("—");
   });
 });
 

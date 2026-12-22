@@ -16,7 +16,8 @@ export type UpdateInterviewBody = components["schemas"]["UpdateInterviewDto"];
 /** The list read, `useInterviews`, is in `lib/interviews.ts` (the dashboard card uses it too); its key starts with the same slug, so the writes below refresh it. A write refreshes every page that shows the submission, since the stage may move. */
 
 /**
- * Every interview of the week that starts on `monday`, Monday to Sunday in India time, soonest first (T-766).
+ * Every interview of the week that starts on `monday` that was not cancelled, Monday to Sunday in India time, soonest
+ * first (T-766): the rounds the This week card counts (`outcome=ALL`, T-2508).
  * `GET /interviews?from=&to=` is read page by page at `MAX_PAGE_SIZE` until the week's `total` is in, so a busy week
  * never loses a row to the page cap; the range bounds the reads. A row seen on two pages (a write between reads) is kept once.
  */
@@ -26,7 +27,7 @@ export function useInterviewWeek(monday: string, enabled = true) {
   return useQuery({
     queryKey: [INTERVIEWS, "week", { from, to }],
     queryFn: async () => {
-      const read = (page: number) => unwrap(api.GET("/interviews", { params: { query: { from, to, page, pageSize: MAX_PAGE_SIZE } } }));
+      const read = (page: number) => unwrap(api.GET("/interviews", { params: { query: { from, to, outcome: "ALL", page, pageSize: MAX_PAGE_SIZE } } }));
       const first = await read(1);
       const rest = await Promise.all(Array.from({ length: lastPage(first.total, MAX_PAGE_SIZE) - 1 }, (_, i) => read(i + 2)));
       const byId = new Map([first, ...rest].flatMap((page) => page.items).map((interview) => [interview.id, interview]));

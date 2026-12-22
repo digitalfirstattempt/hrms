@@ -1,3 +1,4 @@
+import { LATEST_ROUND } from '../common/interview-outcome.js';
 import {
   BadRequestException,
   ConflictException,
@@ -3111,6 +3112,8 @@ describe('VendorPortalService', () => {
     it('lists only this vendor’s candidates’ live lineup rows, the same where for the count', async () => {
       await service.lineups(vendor, { page: 1, pageSize: 20, q: 'Dee' }, NOW);
       const args = lineupSubmission.findMany.mock.calls[0][0];
+      // A cancelled round never gives the interview date, the same as on the staff lineups (T-2508).
+      expect(args.select.interviews).toEqual(LATEST_ROUND);
       expect(args.where).toEqual({
         AND: [
           { candidate: { vendorId: vendor.id } },

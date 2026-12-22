@@ -5,7 +5,9 @@ import type { UpdateInterviewBody } from "./queries";
 export type UpdatableInterview = { status: InterviewStatus; result: InterviewResult | null; notes: string | null; submission: { stage: Stage } };
 
 /** The hint under Result: what it does to the candidate, or who approves the move for a Recruiter (T-2059, T-2128, D-2371). */
-export const RESULT_HINT = "Moves the candidate: Selected, Rejected or Not interested (Dropped), Hold (Selected hold).";
+export function resultHint(stageLabel: (stage: Stage) => string): string {
+  return `Moves the candidate: Selected, Rejected or Not interested (${stageLabel("DROPPED")}), Hold (${stageLabel("SELECTED")} hold).`;
+}
 export const RESULT_APPROVAL_HINT = "Your Team Lead or Manager approves this move before the candidate moves.";
 
 /** The toast after a save that asks for a move instead of making it. */

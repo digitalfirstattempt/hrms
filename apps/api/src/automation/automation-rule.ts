@@ -6,7 +6,6 @@ import {
   AUTOMATION_FIELDS,
   AUTOMATION_OPS,
   AUTOMATION_TEXT_MAX,
-  STAGE_LABEL,
   STAGES,
   isAutomationEvent,
   type AutomationAction,
@@ -14,6 +13,7 @@ import {
   type AutomationEvent,
   type Stage,
 } from '@fa/shared';
+import type { StageNamer } from '../pipeline-config/pipeline-rules.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -155,11 +155,14 @@ export function actionProblem(
   return null;
 }
 
-/** What the run adds to a message so it says which event it was: the new stage for a move, nothing for the rest. Never a name. */
-export function contextOf(facts: Readonly<Record<string, string>>): string {
+/** What the run adds to a message so it says which event it was: the new stage by the agency's name for a move, nothing for the rest. Never a name. */
+export function contextOf(
+  facts: Readonly<Record<string, string>>,
+  nameOf: StageNamer,
+): string {
   const stage = facts.stage;
   return stage !== undefined && STAGES.some((s) => s === stage)
-    ? ` (new stage: ${STAGE_LABEL[stage as Stage]})`
+    ? ` (new stage: ${nameOf(stage as Stage)})`
     : '';
 }
 

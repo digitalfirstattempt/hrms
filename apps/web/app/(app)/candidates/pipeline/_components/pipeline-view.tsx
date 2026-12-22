@@ -3,14 +3,15 @@
 import {
   ROLE_LABEL,
   STAGES,
-  SUBMISSION_ORIGINS,
   SUBMISSION_ORIGIN_LABEL,
+  SUBMISSION_ORIGINS,
   SUBMISSION_STATUSES,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
   canAccess,
   findNavItem,
   type BoardColumn,
+  type SubmissionOrigin,
 } from "@fa/shared";
 import { Lock, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
@@ -51,6 +52,9 @@ function CandidateFilter({ candidateId, partner, onClear }: { candidateId: strin
     </div>
   );
 }
+
+/** The source filter narrows the board's own cards; the Partner applications page lists more (D-22486), so it has another name (T-2508). */
+const ORIGIN_FILTER_LABEL: Record<SubmissionOrigin, string> = { VENDOR: "Sent by vendors", STAFF: SUBMISSION_ORIGIN_LABEL.STAFF };
 
 /**
  * The pipeline board inside Candidates (T-304): one column per stage in `STAGES` order, each followed by the agency's
@@ -138,7 +142,7 @@ function PipelineBoard() {
               <SelectItem value={ANY}>Any source</SelectItem>
               {SUBMISSION_ORIGINS.map((o) => (
                 <SelectItem key={o} value={o}>
-                  {SUBMISSION_ORIGIN_LABEL[o]}
+                  {ORIGIN_FILTER_LABEL[o]}
                 </SelectItem>
               ))}
             </SelectContent>

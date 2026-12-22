@@ -33,6 +33,7 @@ function fakeTx(
       updateMany: vi.fn(),
     },
     stageRequestStatusChange: { create: vi.fn() },
+    pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
     joining: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
   };
   return { tx, client: tx as unknown as Prisma.TransactionClient };
@@ -231,7 +232,13 @@ describe('moveStage and a pending request (T-816)', () => {
 
   it('closes a pending request asked from the old stage as out of date, with an audit row', async () => {
     const { tx, client } = fakeTx('SCREENING');
-    tx.stageChangeRequest.findFirst.mockResolvedValue({ id: 'req-1' });
+    tx.stageChangeRequest.findFirst.mockResolvedValue({
+      id: 'req-1',
+      submission: { requirement: { client: { agencyId: 'a1' } } },
+    });
+    tx.pipelineStageRule.findMany.mockResolvedValue([
+      { stage: 'SCREENING', label: 'First call', allowedFrom: [] },
+    ]);
     tx.stageChangeRequest.updateMany.mockResolvedValue({ count: 1 });
     await moveStage(client, move);
     expect(tx.stageChangeRequest.findFirst).toHaveBeenCalledWith(
@@ -243,6 +250,10 @@ describe('moveStage and a pending request (T-816)', () => {
         },
       }),
     );
+    // The names in the note are the agency's own (T-2508).
+    expect(tx.pipelineStageRule.findMany.mock.calls[0][0].where).toEqual({
+      agencyId: 'a1',
+    });
     expect(tx.stageChangeRequest.updateMany).toHaveBeenCalledWith({
       where: { id: 'req-1', status: 'PENDING' },
       data: { status: 'OUT_OF_DATE' },
@@ -253,7 +264,7 @@ describe('moveStage and a pending request (T-816)', () => {
         fromStatus: 'PENDING',
         toStatus: 'OUT_OF_DATE',
         changedById: ME,
-        note: 'Candidate moved from Screening to Interview completed meanwhile.',
+        note: 'Candidate moved from First call to Interview completed meanwhile.',
       },
     });
   });

@@ -18,6 +18,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   CANDIDATE_DUPLICATE,
   CandidatesService,
+  createdFilters,
 } from '../candidates/candidates.service.js';
 import { blockReason } from '../candidates/reengagement.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
@@ -205,6 +206,7 @@ export class LeadsService {
       { archivedAt: null },
     ];
     if (query.source) filters.push({ source: query.source });
+    filters.push(...createdFilters(query.createdFrom, query.createdTo));
     if (query.status === 'OPEN') filters.push({ candidateId: null });
     if (query.status === 'CONVERTED') {
       filters.push({ candidateId: { not: null } });

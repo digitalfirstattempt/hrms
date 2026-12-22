@@ -16,14 +16,14 @@ const busy: FocusFacts = {
     notMovedForDays: 7,
     candidateCodes: ['CAND-0001'],
   },
-  interviewsToday: 2,
+  interviewsLeftToday: 2,
   overdueFollowUps: 0,
   openRequirementsWithNoCandidate: { count: 1, codes: ['REQ-0002'] },
 };
 const quiet: FocusFacts = {
   today: '2026-11-01',
   staleSubmissions: { count: 0, notMovedForDays: 7, candidateCodes: [] },
-  interviewsToday: 0,
+  interviewsLeftToday: 0,
   overdueFollowUps: 0,
   openRequirementsWithNoCandidate: { count: 0, codes: [] },
 };
@@ -89,7 +89,7 @@ describe('SuggestionsService', () => {
       generatedAt: noon.toISOString(),
       items: [
         'Follow up on 3 candidates who have not moved for 7 days (CAND-0001).',
-        'Prepare for 2 interviews today.',
+        'Prepare for 2 interviews still to come today.',
         'Find candidates for 1 open job with nobody in the pipeline (REQ-0002).',
       ],
       source: 'RULES',

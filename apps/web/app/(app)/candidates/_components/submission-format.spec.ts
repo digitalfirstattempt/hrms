@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveTargetText, stageAndStatus, submittedOn, vendorLabel } from "./submission-format";
+import { moveTargetText, stageAndStatus, submittedOn, vendorLabel, lineupStageText } from "./submission-format";
 
 describe("vendorLabel", () => {
   it("names the vendor with its code", () => {
@@ -51,5 +51,18 @@ describe("moveTargetText (T-2142)", () => {
 
   it("is the stage alone when no status was asked for", () => {
     expect(moveTargetText({ toStage: "SELECTED", toStatus: null }, name)).toBe("SELECTED");
+  });
+});
+
+describe("lineupStageText (T-2508)", () => {
+  it("shows the status with the stage, so a dropped person reads the same as on the board", () => {
+    expect(lineupStageText({ stage: "DROPPED", status: "REJECTED", postInterviewStatus: null }, "Dropped")).toBe("Dropped · Rejected");
+    expect(lineupStageText({ stage: "DROPPED", status: "NO_SHOW", postInterviewStatus: "SELECTED" }, "Closed")).toBe("Closed · Not attended");
+  });
+
+  it("does not say Rejected twice, keeps Not interested, and is the stage alone with no status", () => {
+    expect(lineupStageText({ stage: "DROPPED", status: "REJECTED", postInterviewStatus: "REJECTED" }, "Dropped")).toBe("Dropped");
+    expect(lineupStageText({ stage: "DROPPED", status: "NOT_INTERESTED", postInterviewStatus: "REJECTED" }, "Dropped")).toBe("Not interested");
+    expect(lineupStageText({ stage: "JOINED", status: null, postInterviewStatus: "SELECTED" }, "Joined")).toBe("Joined");
   });
 });

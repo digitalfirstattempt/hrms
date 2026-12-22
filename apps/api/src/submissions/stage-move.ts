@@ -1,12 +1,8 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import {
-  STAGE_LABEL,
-  STAGES,
-  type Stage,
-  type SubmissionStatus,
-} from '@fa/shared';
+import { STAGES, type Stage, type SubmissionStatus } from '@fa/shared';
 import { indiaDay, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 
 export const MOVED_MEANWHILE =
   'Someone else just moved this candidate. Refresh to see the new stage.';
@@ -162,7 +158,15 @@ async function closeStaleRequest(
       status: 'PENDING',
       fromStage: { not: move.to },
     },
-    select: { id: true, fromStage: true },
+    select: {
+      id: true,
+      fromStage: true,
+      submission: {
+        select: {
+          requirement: { select: { client: { select: { agencyId: true } } } },
+        },
+      },
+    },
   });
   if (!stale) return;
   const { count } = await tx.stageChangeRequest.updateMany({
@@ -170,13 +174,17 @@ async function closeStaleRequest(
     data: { status: 'OUT_OF_DATE' },
   });
   if (count === 0) return;
+  const nameOf = await loadStageNames(
+    tx,
+    stale.submission.requirement.client.agencyId,
+  );
   await tx.stageRequestStatusChange.create({
     data: {
       requestId: stale.id,
       fromStatus: 'PENDING',
       toStatus: 'OUT_OF_DATE',
       changedById: move.changedById,
-      note: `Candidate moved from ${STAGE_LABEL[move.from]} to ${STAGE_LABEL[move.to]} meanwhile.`,
+      note: `Candidate moved from ${nameOf(move.from)} to ${nameOf(move.to)} meanwhile.`,
     },
   });
 }

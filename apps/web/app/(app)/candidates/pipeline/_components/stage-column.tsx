@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { usePipelineConfig } from "@/lib/pipeline-config";
+import { countText } from "@/lib/count-text";
 import { cn } from "@/lib/utils";
 import { columnFilter, type BoardSlot } from "./board-columns";
 import { useStageColumn, type Submission } from "./queries";
@@ -84,7 +85,7 @@ export function StageColumn({
         {customStageId && <span className="truncate text-xs text-muted-foreground">in {stageName(config, stage)}</span>}
         {off && <span className="text-xs text-muted-foreground">(off)</span>}
         {total !== undefined && (
-          <span className="tabular ml-auto text-xs text-muted-foreground">{total === 1 ? "1 candidate" : `${total} candidates`}</span>
+          <span className="tabular ml-auto text-xs text-muted-foreground">{countText(total, "application")}</span>
         )}
       </div>
       {items.length > 0 ? (
@@ -106,7 +107,7 @@ export function StageColumn({
           <Skeleton className="h-24" />
         </div>
       ) : (
-        !error && <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">No candidates here</p>
+        !error && <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">No applications here</p>
       )}
       {/* A failed "Show more" keeps the cards already loaded; the note sits below them and "Show more" retries. */}
       {error && (

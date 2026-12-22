@@ -2620,6 +2620,31 @@ describe('InterviewsService: reads', () => {
       ]);
     });
 
+    it.each([
+      ['SCHEDULED', 'INTERVIEW_SCHEDULED', true, false],
+      ['SCHEDULED', 'JOINED', false, true],
+      ['SCHEDULED', 'DROPPED', false, true],
+      ['CANCELLED', 'DROPPED', false, false],
+    ] as const)(
+      'a past %s round of a candidate at %s: pending %s, not recorded %s (T-2508)',
+      async (status, stage, pending, notRecorded) => {
+        const base = interviewRow({ scheduledAt: T0 });
+        const prisma = listPrisma({
+          interview: {
+            findFirst: vi.fn().mockResolvedValue({
+              ...base,
+              status,
+              result: null,
+              submission: { ...base.submission, stage },
+            }),
+          },
+        });
+        expect(
+          await service(prisma).findOne(caller(), INTERVIEW),
+        ).toMatchObject({ pending, notRecorded });
+      },
+    );
+
     it('shows the original time as the current one for a round never rescheduled, and the pending flag by the clock', async () => {
       const row = {
         ...interviewRow({ scheduledAt: T0 }),

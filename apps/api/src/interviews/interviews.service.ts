@@ -19,6 +19,7 @@ import {
   SUBMISSION_STATUS_LABEL,
   completedRoundPostStatus,
   interviewResultNeedsReason,
+  isInterviewNotRecorded,
   isInterviewPending,
   needsStageApproval,
   type InterviewDetail,
@@ -264,6 +265,14 @@ function toResponse(
     ).toISOString(),
     originalTimeSet: originalTimeSetOf(row),
     pending: isInterviewPending(
+      row.status,
+      row.scheduledAt,
+      row.result,
+      row.submission.stage,
+      new Date(),
+      row.timeSet,
+    ),
+    notRecorded: isInterviewNotRecorded(
       row.status,
       row.scheduledAt,
       row.result,
@@ -684,8 +693,9 @@ export type InterviewCountCard = keyof Omit<
  * (yesterday, last Monday to Sunday). Each is the query the card's link opens, so its count is that list's total:
  * Today the Today view, This week the week calendar, Upcoming the Upcoming view, Pending the Past view's Pending tab,
  * Selected and No show the Past view's tab narrowed to the week. Upcoming and Pending are counts of now (no previous).
- * The Today, Upcoming and Pending lists show only rounds before attendance (T-2470), so those counts take
- * `phase: 'PRE_ATTENDANCE'` too; Selected stays the Completed rounds with that result (its card opens that list).
+ * Today and This week are every round not cancelled, attended ones included, as the dashboard's Interviews today
+ * (`outcome: 'ALL'`, T-2508, D-22508d). The Upcoming and Pending lists show only rounds before attendance (T-2470), so
+ * those counts take `phase: 'PRE_ATTENDANCE'` too; Selected stays the Completed rounds with that result.
  */
 export function interviewCountQueries(today: string): {
   current: Record<InterviewCountCard, InterviewFilters>;
@@ -697,16 +707,16 @@ export function interviewCountQueries(today: string): {
   const yesterday = addDays(today, -1);
   return {
     current: {
-      today: { when: 'TODAY', phase: 'PRE_ATTENDANCE' },
-      thisWeek: { ...week },
+      today: { when: 'TODAY', outcome: 'ALL' },
+      thisWeek: { ...week, outcome: 'ALL' },
       upcoming: { when: 'UPCOMING', phase: 'PRE_ATTENDANCE' },
       pending: { when: 'PAST', result: 'PENDING', phase: 'PRE_ATTENDANCE' },
       selected: { when: 'PAST', ...week, result: 'SELECTED' },
       noShow: { when: 'PAST', ...week, status: 'NO_SHOW' },
     },
     previous: {
-      today: { from: yesterday, to: yesterday, phase: 'PRE_ATTENDANCE' },
-      thisWeek: { ...lastWeek },
+      today: { from: yesterday, to: yesterday, outcome: 'ALL' },
+      thisWeek: { ...lastWeek, outcome: 'ALL' },
       selected: { when: 'PAST', ...lastWeek, result: 'SELECTED' },
       noShow: { when: 'PAST', ...lastWeek, status: 'NO_SHOW' },
     },

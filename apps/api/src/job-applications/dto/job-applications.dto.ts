@@ -18,7 +18,7 @@ import {
   JOB_APPLICATION_SKILLS_MAX,
   JOB_APPLICATION_SOURCE_MAX,
 } from '@fa/shared';
-import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -357,10 +357,13 @@ export class SetRemarkDto {
   remark: string | null;
 }
 
-/** Applications by source (T-1738b, FLOW-019): the same day and job filters as the list. */
-export class ApplicationSourceCountsQuery extends PickType(
+/**
+ * Applications by source (T-1738b, FLOW-019): every filter of the list but the source itself, so a chip's number is the
+ * total of the list it opens (T-2508).
+ */
+export class ApplicationSourceCountsQuery extends OmitType(
   ListJobApplicationsQuery,
-  ['createdFrom', 'createdTo', 'requirementId'] as const,
+  ['source', 'page', 'pageSize'] as const,
 ) {}
 
 /**

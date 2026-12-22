@@ -29,6 +29,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { countText } from "@/lib/count-text";
 import { cn } from "@/lib/utils";
 import { RequirementFeeLine } from "./requirement-facts";
 import { useRequirement, useRequirementPipeline, type PipelineCandidate, type Requirement } from "./queries";
@@ -250,7 +251,7 @@ function Candidates({ req }: { req: Requirement }) {
 function StageHeading({ stage, total }: { stage: Stage; total: number }) {
   const stageLabel = useStageName();
   return (
-    <li className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 first:rounded-t-xl" aria-label={`${stageLabel(stage)}, ${total} candidates`}>
+    <li className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 first:rounded-t-xl" aria-label={`${stageLabel(stage)}, ${countText(total, "application")}`}>
       <span className={cn("size-2 rounded-full", STAGE_DOT[stage])} />
       <span className="text-overline uppercase">{stageLabel(stage)}</span>
       <span className="tabular text-xs text-muted-foreground">{total}</span>
@@ -268,7 +269,7 @@ function CandidateRow({ item, seesBilling }: { item: PipelineCandidate; seesBill
         {item.interviews.map((i) => (
           <li key={i.id} className="flex flex-wrap items-center gap-1.5">
             <span className="tabular text-muted-foreground">Round {i.round}</span>
-            <InterviewStatusBadge status={i.status} />
+            <InterviewStatusBadge interview={i} />
             <span className="tabular text-muted-foreground">{formatInterviewWhen(i.scheduledAt, i.timeSet)}</span>
           </li>
         ))}

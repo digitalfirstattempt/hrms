@@ -1,4 +1,4 @@
-import { AUTOMATION_TEXT_MAX } from '@fa/shared';
+import { AUTOMATION_TEXT_MAX, STAGE_LABEL, type Stage } from '@fa/shared';
 import { parseResults, toRunResponse } from './automation-run-response.js';
 import {
   actionProblem,
@@ -11,6 +11,8 @@ import {
   withContext,
 } from './automation-rule.js';
 import { statusOf, subjectOf } from './automation-runner.service.js';
+
+const defaultName = (stage: Stage) => STAGE_LABEL[stage];
 
 describe('rule snapshots (T-2154, NEW-013, D-22154c)', () => {
   const row = {
@@ -118,10 +120,18 @@ describe('automation rules', () => {
     );
   });
 
+  it('names the stage as the agency renamed it (T-2508)', () => {
+    expect(contextOf({ stage: 'SELECTED' }, () => 'Offer stage')).toBe(
+      ' (new stage: Offer stage)',
+    );
+  });
+
   it('adds the stage, never a name, and keeps the text within its limit', () => {
-    expect(contextOf({ stage: 'SELECTED' })).toBe(' (new stage: Selected)');
-    expect(contextOf({ stage: 'NOPE' })).toBe('');
-    expect(contextOf({})).toBe('');
+    expect(contextOf({ stage: 'SELECTED' }, defaultName)).toBe(
+      ' (new stage: Selected)',
+    );
+    expect(contextOf({ stage: 'NOPE' }, defaultName)).toBe('');
+    expect(contextOf({}, defaultName)).toBe('');
     expect(withContext('Hi', ' (x)')).toBe('Hi (x)');
     const long = withContext('a'.repeat(AUTOMATION_TEXT_MAX), ' (x)');
     expect(long).toHaveLength(AUTOMATION_TEXT_MAX);
