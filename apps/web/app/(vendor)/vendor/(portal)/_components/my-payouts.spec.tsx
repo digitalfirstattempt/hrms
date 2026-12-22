@@ -58,7 +58,7 @@ describe("PayoutRow", () => {
     cleanup();
     render(<PayoutRow payout={payout({ bucket: "EXPECTED", dueOn: "2026-12-03" })} />);
     expect(screen.getByText("Expected")).toBeTruthy();
-    expect(screen.getByText("Due 3 Dec 2026, once the client pays")).toBeTruthy();
+    expect(screen.getByText("Once the client pays · By terms: 3 Dec 2026")).toBeTruthy();
   });
 
   it("a held payout shows On hold only, never Due or Overdue (T-2412, T-2507)", () => {

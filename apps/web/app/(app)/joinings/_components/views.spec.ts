@@ -179,7 +179,7 @@ describe("the Joined tab (T-2361)", () => {
       employeeCode: "EMP-0042",
       ctc: "₹12,00,000",
       replacementPeriod: "90 days",
-      payoutStatus: "Due",
+      payoutStatus: "Unpaid",
       confirmation: "Deepa TL, 2 Nov 2026, 12:00 pm",
       phone: "9876543210",
       location: "Pune",

@@ -13,6 +13,7 @@ import { useCurrentUser } from "@/lib/session";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
+import { payoutDueText } from "@/lib/vendor-payouts";
 import { useMarkPayoutPaid, type VendorPayout } from "./queries";
 
 /**
@@ -101,7 +102,7 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
             <span className="tabular text-base font-semibold">{formatPaise(payout.outstandingPaise)} owed</span>
           </span>
           <span className="text-xs text-muted-foreground">
-            <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · {payout.candidate.name} · joined {formatBusinessDate(payout.joiningDate)} · due {formatBusinessDate(payout.dueOn)}
+            <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · {payout.candidate.name} · joined {formatBusinessDate(payout.joiningDate)} · {payoutDueText(payout)}
           </span>
         </div>
 

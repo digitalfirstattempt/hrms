@@ -15,7 +15,7 @@ function countAndAmount(count: number, paise: number, noun = "invoice") {
 
 /**
  * Receivable and payable (T-2064, FLOW-050, D-2223; T-2311), Owner, Manager and Accounts: what clients still owe on issued
- * invoices, what vendors are still owed on due payouts, and the payout counts pending approval, due, overdue and released.
+ * invoices, what vendors are still owed on due payouts, and the payout counts pending approval, due and overdue by the terms day (D-22311), and paid.
  * Three client cards (T-2314) show invoice count and amount per standing (pending = open, part paid, overdue), each from the
  * same `standingWhere` the invoice list filters with, and link to that list with `standing=`. Received is the cash of every
  * payment in force, the total of the payments list it opens, never an invoice closed by a write-off or credit note (T-2507).
@@ -44,9 +44,9 @@ export function ReceivablePayable() {
         </div>
         <div className="mt-3 grid gap-3 @sm:grid-cols-2 @4xl:grid-cols-4">
           <StatCard label="Payouts pending approval" icon={Hourglass} tone="warning" value={data && String(data.payoutPendingApprovalCount)} error={isError} href="/payments?tab=vendors&bucket=PENDING_APPROVAL" />
-          <StatCard label="Payouts due" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />
-          <StatCard label="Payouts overdue" icon={TriangleAlert} tone="danger" value={data && String(data.payoutOverdueCount)} error={isError} href="/payments?tab=vendors&bucket=OVERDUE" />
-          <StatCard label="Payouts released" icon={CircleCheck} tone="success" value={data && String(data.payoutReleasedCount)} error={isError} href="/payments?tab=vendors&bucket=RELEASED" />
+          <StatCard label="Payouts due by terms" icon={Clock} tone="info" value={data && String(data.payoutDueCount)} error={isError} href="/payments?tab=vendors&bucket=DUE" />
+          <StatCard label="Payouts overdue by terms" icon={TriangleAlert} tone="danger" value={data && String(data.payoutOverdueCount)} error={isError} href="/payments?tab=vendors&bucket=OVERDUE" />
+          <StatCard label="Payouts paid" icon={CircleCheck} tone="success" value={data && String(data.payoutReleasedCount)} error={isError} href="/payments?tab=vendors&bucket=RELEASED" />
         </div>
       </div>
     </DashboardCard>

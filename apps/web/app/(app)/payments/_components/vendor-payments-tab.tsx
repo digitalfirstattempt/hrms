@@ -37,7 +37,7 @@ import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
-import { replacementEligibleNote } from "@/lib/vendor-payouts";
+import { payoutDueDay, payoutTermsDay, replacementEligibleNote } from "@/lib/vendor-payouts";
 import type { ReasonStep } from "./payout-approval-dialog";
 import { useApprovePayoutStep, useNetClawback, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
 
@@ -65,8 +65,8 @@ const STICKY_ACTION =
   "sticky right-0 bg-card group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted";
 
 /**
- * "Vendor payments" on the Payments page (T-514, D-100): one row per placement a vendor is paid for, latest due day
- * first, with what is owed and paid over every match (the API's `totals`). The client invoice that billed the
+ * "Vendor payments" on the Payments page (T-514, D-100): one row per placement a vendor is paid for, latest terms day
+ * first, with the status and due day the vendor sees (`payoutStanding`, T-2507), with what is owed and paid over every match (the API's `totals`). The client invoice that billed the
  * placement shows beside it with its standing; the payout never waits for it. The Owner and Accounts mark a due
  * payout paid (all or part, T-852), open its ledger of payments and adjustments, cancel an unpaid one (T-765) and
  * reverse a payment; a Manager reads their own vendors'.
@@ -161,11 +161,11 @@ export function VendorPaymentsTab({
           </SelectContent>
         </Select>
         <Select value={bucket ?? ALL} onValueChange={(v) => setParams({ bucket: v === ALL ? null : v, page: null })}>
-          <SelectTrigger className="w-full sm:w-44" aria-label="Filter by payout bucket">
+          <SelectTrigger className="w-full sm:w-44" aria-label="Filter by payout group">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All buckets</SelectItem>
+            <SelectItem value={ALL}>All groups</SelectItem>
             {VENDOR_PAYOUT_BUCKETS.map((b) => (
               <SelectItem key={b} value={b}>
                 {VENDOR_PAYOUT_BUCKET_LABEL[b]}
@@ -218,7 +218,7 @@ export function VendorPaymentsTab({
               <TableRow>
                 <TableHead className="text-overline uppercase">Vendor</TableHead>
                 <TableHead className="text-overline uppercase">Joined</TableHead>
-                <TableHead className="text-overline uppercase">Due on</TableHead>
+                <TableHead className="text-overline uppercase">Due</TableHead>
                 <TableHead className="text-overline text-right uppercase">Amount</TableHead>
                 <TableHead className="text-overline uppercase">Status</TableHead>
                 <TableHead className="text-overline uppercase">Client invoice</TableHead>
@@ -239,7 +239,16 @@ export function VendorPaymentsTab({
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{formatBusinessDate(payout.joiningDate)}</TableCell>
-                  <TableCell className={cn("whitespace-nowrap", payout.status === "DUE" && payout.dueOn < today && "font-medium text-danger")}>{formatBusinessDate(payout.dueOn)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {payout.status === "DUE" ? (
+                      <>
+                        <span className={cn("block", payout.bucket === "OVERDUE" && "font-medium text-danger")}>{payoutDueDay(payout)}</span>
+                        <span className="block text-xs text-muted-foreground">{payoutTermsDay(payout.dueOn)}</span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <span className="block font-medium tabular">{formatPaise(payout.amountPaise + payout.adjustmentPaise)}</span>
                     {payout.adjustmentPaise !== 0 && (
@@ -251,14 +260,14 @@ export function VendorPaymentsTab({
                     {payout.tdsPaise !== null && payout.tdsPaise > 0 && <span className="block text-xs text-muted-foreground tabular">TDS {formatPaise(payout.tdsPaise)}</span>}
                   </TableCell>
                   <TableCell className="min-w-32">
-                    <VendorPayoutStatusBadge status={payout.status} />
+                    <VendorPayoutStatusBadge status={payout.status} bucket={payout.bucket} />
                     {payout.status === "PAID" && payout.paidOn && payout.method && (
                       <span className="mt-1 block text-xs text-muted-foreground">
                         {formatBusinessDate(payout.paidOn)} · {PAYMENT_METHOD_LABEL[payout.method]}
                         {payout.reference && ` · ${payout.reference}`}
                       </span>
                     )}
-                    {payout.status === "DUE" && (
+                    {payout.status === "DUE" && payout.approval !== "HELD" && (
                       <span className="mt-1 block">
                         <StatusBadge tone={APPROVAL_TONE[payout.approval]}>{VENDOR_PAYOUT_APPROVAL_LABEL[payout.approval]}</StatusBadge>
                       </span>
