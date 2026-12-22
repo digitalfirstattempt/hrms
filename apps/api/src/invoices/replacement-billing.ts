@@ -10,10 +10,13 @@ export type ReplacementBilling = {
   lineId: string;
 };
 
-/** A placement whose replacement joined: the case is closed by a linked replacement. */
-const REPLACED_JOINING = {
-  replacementCases: { some: { status: 'FULFILLED' } },
-} satisfies Prisma.JoiningWhereInput;
+/**
+ * A placement a REPLACEMENT credit note could be for: it dropped, or it has a replacement case in any status. An open or
+ * cancelled case counts too: a client who got no replacement is owed a credit.
+ */
+const COULD_BE_CREDITED = {
+  OR: [{ stage: 'DROPPED' }, { joining: { replacementCases: { some: {} } } }],
+} satisfies Prisma.SubmissionWhereInput;
 
 const BILLED_LINE_SELECT = {
   where: IN_FORCE_INVOICE_LINE,
@@ -28,13 +31,13 @@ const BILLED_LINE_SELECT = {
           where: { kind: 'CREDIT', reason: 'REPLACEMENT' },
           select: { subtotalPaise: true },
         },
-        // At most MAX_INVOICE_LINES: the lines a replacement credit note of this invoice has to cover.
+        // At most MAX_INVOICE_LINES: every line this invoice's replacement credit notes could be for.
         lines: {
           where: {
             archivedAt: null,
             OR: [
-              { joining: REPLACED_JOINING },
-              { submission: { joining: REPLACED_JOINING } },
+              { joining: { submission: COULD_BE_CREDITED } },
+              { submission: COULD_BE_CREDITED },
             ],
           },
           select: { feePaise: true },
@@ -61,8 +64,9 @@ type BilledLine = Prisma.InvoiceLineGetPayload<{
 }>;
 
 /**
- * Whether the invoice's REPLACEMENT credit notes cover every replaced placement on it. A note belongs to the invoice and
- * names no candidate, so its taxable value must reach the fees of all of them; a part credit leaves the warning on.
+ * Whether the invoice's REPLACEMENT credit notes cover every placement on it they could be for (`COULD_BE_CREDITED`). A
+ * note belongs to the invoice and names no candidate, so only a taxable value that reaches the fees of all of them proves
+ * this one is credited; anything less leaves the warning on, and the raiser confirms.
  */
 function credited({ invoice }: BilledLine): boolean {
   const sum = (amounts: number[]) => amounts.reduce((a, b) => a + b, 0);

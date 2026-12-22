@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { IN_FORCE_INVOICE_LINE } from '../common/in-force-invoice-line.js';
 import { findReplacementBilling } from './replacement-billing.js';
 
-/** A line in force as the read returns it: the note subtotals and the fees of the replaced lines on its invoice. */
+/** A line in force as the read returns it: the note subtotals and the fees of the lines a note could be for. */
 const line = (
   id: string,
-  over: { notes?: number[]; replacedFees?: number[]; number?: string } = {},
+  over: { notes?: number[]; creditableFees?: number[]; number?: string } = {},
 ) => ({
   id: `line-${id}`,
   candidateName: `Deepa ${id}`,
@@ -14,7 +14,9 @@ const line = (
     creditDebitNotes: (over.notes ?? []).map((subtotalPaise) => ({
       subtotalPaise,
     })),
-    lines: (over.replacedFees ?? [1_000_000]).map((feePaise) => ({ feePaise })),
+    lines: (over.creditableFees ?? [1_000_000]).map((feePaise) => ({
+      feePaise,
+    })),
   },
 });
 type Line = ReturnType<typeof line>;
@@ -61,6 +63,19 @@ function db(links: Record<string, Link>) {
         ids,
       ),
   };
+}
+
+/** Whether a plain row meets a Prisma `where` made of equality, nested relations, `some` and `OR`. */
+function matches(row: unknown, where: unknown): boolean {
+  if (typeof where !== 'object' || where === null) return row === where;
+  if (typeof row !== 'object' || row === null) return false;
+  return Object.entries(where).every(([key, want]) => {
+    if (key === 'OR') return (want as unknown[]).some((w) => matches(row, w));
+    if (key === 'some') {
+      return (row as unknown[]).some((item) => matches(item, want));
+    }
+    return matches((row as Record<string, unknown>)[key], want);
+  });
 }
 
 const markOf = (l: Line) => ({
@@ -128,10 +143,19 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
       kind: 'CREDIT',
       reason: 'REPLACEMENT',
     });
-    const replaced = { replacementCases: { some: { status: 'FULFILLED' } } };
+    // Every line such a note could be for: dropped, or with a case in any status, billed per joining or per selection.
+    const couldBeCredited = {
+      OR: [
+        { stage: 'DROPPED' },
+        { joining: { replacementCases: { some: {} } } },
+      ],
+    };
     expect(invoice.lines.where).toEqual({
       archivedAt: null,
-      OR: [{ joining: replaced }, { submission: { joining: replaced } }],
+      OR: [
+        { joining: { submission: couldBeCredited } },
+        { submission: couldBeCredited },
+      ],
     });
   });
 
@@ -154,10 +178,13 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
   });
 
   describe('a REPLACEMENT credit note', () => {
-    const marked = async (notes: number[], replacedFees: number[]) =>
+    const marked = async (notes: number[], creditableFees: number[]) =>
       (
         await db({
-          b: { original: 'a', joiningLine: line('a', { notes, replacedFees }) },
+          b: {
+            original: 'a',
+            joiningLine: line('a', { notes, creditableFees }),
+          },
         }).run(['b'])
       ).has('b');
 
@@ -171,12 +198,105 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
       expect(await marked([400_000, 600_000], [1_000_000])).toBe(false);
     });
 
-    it('covering one of two replaced candidates of the invoice keeps the mark for both', async () => {
+    it('covering one of two such candidates of the invoice keeps the mark for both', async () => {
       expect(await marked([1_000_000], [1_000_000, 1_500_000])).toBe(true);
       expect(await marked([2_500_000], [1_000_000, 1_500_000])).toBe(false);
     });
 
-    it('is needed even when no replaced line is read back', async () => {
+    describe('on an invoice of Rs 10,000 each for A1 (replaced by b) and A2', () => {
+      type Placement = { stage: string; cases: string[] };
+      /** Whether b is marked; A1's and A2's lines count only when the read's own `where` selects them. */
+      const markedWith = async (
+        notes: number[],
+        a2: Placement,
+        perSelection = false,
+      ) => {
+        const row = (placement: Placement) => {
+          const joining = {
+            replacementCases: placement.cases.map((status) => ({ status })),
+          };
+          const submission = { stage: placement.stage, joining };
+          return {
+            archivedAt: null,
+            feePaise: 1_000_000,
+            joining: perSelection ? null : { ...joining, submission },
+            submission: perSelection ? submission : null,
+          };
+        };
+        const rows = [row({ stage: 'DROPPED', cases: ['FULFILLED'] }), row(a2)];
+        const findMany = vi.fn(
+          (args: {
+            select: {
+              originalJoining: {
+                select: {
+                  invoiceLines: {
+                    select: {
+                      invoice: { select: { lines: { where: unknown } } };
+                    };
+                  };
+                };
+              };
+            };
+          }) => {
+            const { where } =
+              args.select.originalJoining.select.invoiceLines.select.invoice
+                .select.lines;
+            const a1 = line('a1', {
+              notes,
+              creditableFees: rows
+                .filter((r) => matches(r, where))
+                .map((r) => r.feePaise),
+            });
+            return Promise.resolve([
+              {
+                replacementJoiningId: 'b',
+                originalJoiningId: 'a1',
+                originalJoining: {
+                  invoiceLines: perSelection ? [] : [a1],
+                  submission: { invoiceLines: perSelection ? [a1] : [] },
+                },
+              },
+            ]);
+          },
+        );
+        const found = await findReplacementBilling(
+          { replacementCase: { findMany } } as unknown as Parameters<
+            typeof findReplacementBilling
+          >[0],
+          ['b'],
+        );
+        return found.has('b');
+      };
+
+      it.each([
+        ['has an open case', { stage: 'DROPPED', cases: ['OPEN'] }],
+        ['has a cancelled case', { stage: 'DROPPED', cases: ['CANCELLED'] }],
+        ['is replaced too', { stage: 'DROPPED', cases: ['FULFILLED'] }],
+        ['dropped with no case', { stage: 'DROPPED', cases: [] }],
+        [
+          'is back at Joined after a cancelled case',
+          { stage: 'JOINED', cases: ['CANCELLED'] },
+        ],
+      ])(
+        'one fee never clears the mark when A2 %s; both fees do',
+        async (_, a2) => {
+          for (const perSelection of [false, true]) {
+            expect(await markedWith([1_000_000], a2, perSelection)).toBe(true);
+            expect(
+              await markedWith([1_000_000, 1_000_000], a2, perSelection),
+            ).toBe(false);
+          }
+        },
+      );
+
+      it('one fee clears it when A2 is still working and never had a case', async () => {
+        const a2 = { stage: 'JOINED', cases: [] };
+        expect(await markedWith([1_000_000], a2)).toBe(false);
+        expect(await markedWith([1_000_000], a2, true)).toBe(false);
+      });
+    });
+
+    it('is needed even when no such line is read back', async () => {
       expect(await marked([], [])).toBe(true);
     });
   });
