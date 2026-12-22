@@ -280,7 +280,7 @@ for (const theme of THEMES) {
       await expect(column).toContainText("1 candidate");
       await expect(page.getByRole("combobox", { name: "Filter by source" })).toHaveText(SUBMISSION_ORIGIN_LABEL.STAFF);
       await page.goto(`/candidates/pipeline?origin=VENDOR&q=${encodeURIComponent(candidateName)}`);
-      await expect(page.getByRole("combobox", { name: "Filter by source" })).toHaveText(SUBMISSION_ORIGIN_LABEL.VENDOR);
+      await expect(page.getByRole("combobox", { name: "Filter by source" })).toHaveText("Sent by vendors");
       await expect(column).toContainText("0 candidates");
       await expectNoSideScroll(page);
       expect(errors).toEqual([]);

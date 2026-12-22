@@ -19,6 +19,7 @@ const hooks = vi.hoisted(() => ({
   useClientProgress: vi.fn(),
 }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => `Our ${stage}` }));
 vi.mock("./queries", () => ({ useDashboard: hooks.useDashboard }));
 vi.mock("@/lib/interviews", () => ({ useInterviews: hooks.useInterviews }));
 vi.mock("./manager-queries", () => hooks);
@@ -43,7 +44,13 @@ describe("dashboard card links", () => {
     });
     render(<InterviewStatusChart />);
     expect(href(/View all/)).toBe("/interviews?when=TODAY&outcome=ALL");
-    expect(href(/^Selected/)).toBe("/interviews?when=TODAY&outcome=SELECTED");
+    expect(href(/^Candidate selected/)).toBe("/interviews?when=TODAY&outcome=SELECTED");
+  });
+
+  it("says what Candidate selected means, by the agency's stage names (T-2508)", () => {
+    hooks.useDashboard.mockReturnValue({ isPending: false, data: { interviewOutcomes: [{ outcome: "SELECTED", count: 3 }] } });
+    render(<InterviewStatusChart />);
+    expect(screen.getByText(/the candidate is now at Our SELECTED or Our JOINED/)).toBeTruthy();
   });
 
   it("reads today's schedule with the same filter as its link, so a cancelled round is in neither", () => {

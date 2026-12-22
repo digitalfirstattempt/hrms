@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, Select
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, isDay, mondayOf, todayInIndia } from "@/lib/datetime";
 import { useInterviewCounts, useInterviewTotals, useInterviews, useLineupCounts, type When } from "@/lib/interviews";
-import { useListParams, type ParamChanges } from "@/lib/list-params";
+import { readListRange, useListParams, type ParamChanges } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { useCan } from "@/lib/permissions";
@@ -39,7 +39,7 @@ import {
   lineupStatusTabs,
   lineupTotalFilters,
   readLineupStatus,
-  readListRange,
+  type LineupStatus,
 } from "./status-tabs";
 
 /** The list tabs are the API's `when`; Week is the calendar (T-766), read by day range; Line-up is the line-up sheet (T-1714). */
@@ -48,6 +48,10 @@ const VIEWS: readonly View[] = ["TODAY", "UPCOMING", "PAST", "WEEK", "LINEUP"];
 const LIST_VIEWS = ["TODAY", "UPCOMING", "PAST"] as const satisfies readonly When[];
 const OTHER_VIEWS = ["WEEK", "LINEUP"] as const satisfies readonly View[];
 const VIEW_LABEL: Record<View, string> = { TODAY: "Today", UPCOMING: "Upcoming", PAST: "Past", WEEK: "Week view", LINEUP: "Day sheet" };
+/** "No scheduled interviews."; the Past list's No result tab reads as a sentence of its own. */
+function emptyStatusTitle(status: LineupStatus, when: When): string {
+  return status === "SCHEDULED" && when === "PAST" ? "No past interviews without a result." : `No ${lineupStatusLabel(status, when).toLowerCase()} interviews.`;
+}
 const WHEN_EMPTY: Record<When, string> = {
   TODAY: "No interviews today.",
   UPCOMING: "No interviews coming up.",
@@ -69,8 +73,9 @@ const WHEN_EMPTY: Record<When, string> = {
  * `?status=`.
  * `?outcome=` narrows a list to what a dashboard number counts (T-776, T-2507): one donut segment, or ALL for every round
  * not cancelled, attended ones included; changing the time choice clears it.
- * The lists hold only rounds before attendance (T-2470, D-22469): the tabs are Scheduled, Rescheduled and Not attended,
- * and "All" and every count send `phase=PRE_ATTENDANCE`. A KPI card's Selected (or an older link's Completed) opens that
+ * The Upcoming and Past lists hold only rounds before attendance (T-2470, D-22469): the tabs are Scheduled, Rescheduled
+ * and Not attended, and "All" and every count send `phase=PRE_ATTENDANCE`. Today's "All" is every round not cancelled,
+ * attended ones included, as the Today card and the dashboard count it (T-2508, D-22508d). A KPI card's Selected (or an older link's Completed) opens that
  * status without a tab, shown as a "Showing" chip with Clear. Attended rounds are on the Day sheet and the Lineups page (T-2471).
  */
 export function InterviewsView() {
@@ -99,7 +104,7 @@ export function InterviewsView() {
     outcome,
     q,
     ...range,
-    ...lineupStatusQuery(status, outcome),
+    ...lineupStatusQuery(status, when, outcome),
   });
   const totals = useInterviewTotals(lineupTotalFilters(when, { q, outcome, ...range }), allowed && list);
   const counts = lineupCounts(totals.map((t) => t.total));
@@ -180,7 +185,7 @@ export function InterviewsView() {
             label="Interview status"
             maxVisible={MAX_VISIBLE_TABS}
             all={{ count: allCount }}
-            tabs={lineupStatusTabs(counts.byStatus, { status, total: listTotal })}
+            tabs={lineupStatusTabs(counts.byStatus, when, { status, total: listTotal })}
             search={{
               value: q ?? "",
               onSearch: (value) => setParams({ q: value || null, page: null }),
@@ -200,7 +205,7 @@ export function InterviewsView() {
             </Button>
           </div>
         )}
-        {isOffTabStatus(status) && <ShowingChip label={lineupStatusLabel(status)} onClear={() => setParams({ status: null, page: null })} />}
+        {isOffTabStatus(status) && <ShowingChip label={lineupStatusLabel(status, when)} onClear={() => setParams({ status: null, page: null })} />}
         {outcome && list && <ShowingChip label={INTERVIEW_OUTCOME_FILTER_LABEL[outcome]} onClear={() => setParams({ outcome: null, page: null })} />}
         {list && !status && lineup.data && allCount !== undefined && <LineupCounts counts={lineup.data} listed={allCount} />}
         {view === "WEEK" ? (
@@ -222,7 +227,7 @@ export function InterviewsView() {
               q
                 ? "No interviews match this search."
                 : status
-                  ? `No ${lineupStatusLabel(status).toLowerCase()} interviews.`
+                  ? emptyStatusTitle(status, when)
                   : outcome && outcome !== "ALL"
                     ? `No ${INTERVIEW_OUTCOME_FILTER_LABEL[outcome].toLowerCase()} interviews here.`
                     : WHEN_EMPTY[when]

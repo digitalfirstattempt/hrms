@@ -27,10 +27,11 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndia } from "@/lib/datetime";
-import { NO_SHOW_HINT, noShowEffect } from "./no-show-hint";
-import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, RESULT_HINT, isOutcomeChange, newResultOf, reasonRequired as needsReason, resultAsksApproval, textDiffers } from "./interview-update";
+import { noShowEffect, noShowHint } from "./no-show-hint";
+import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, resultHint, isOutcomeChange, newResultOf, reasonRequired as needsReason, resultAsksApproval, textDiffers } from "./interview-update";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 import { ClientAnswersDialog } from "@/app/(app)/candidates/pipeline/_components/client-answers-dialog";
 import { isClientFormRequired } from "@/app/(app)/candidates/pipeline/_components/interested-flow";
@@ -57,6 +58,7 @@ export function InterviewSheet({ open, onOpenChange, interview }: { open: boolea
 
 function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: () => void }) {
   const me = useCurrentUser();
+  const stageLabel = useStageName();
   const schedule = useScheduleInterview();
   const update = useUpdateInterview();
   const [submissionId, setSubmissionId] = useState("");
@@ -182,7 +184,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             </Field>
           </div>
           {interview ? (
-            <Field id="status" label="Status" hint={noShow ? NO_SHOW_HINT[noShow] : undefined}>
+            <Field id="status" label="Status" hint={noShow ? noShowHint(noShow, stageLabel) : undefined}>
               <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
                 <SelectTrigger id="status" className="w-full">
                   <SelectValue />
@@ -205,7 +207,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             <Field
               id="result"
               label="Result"
-              hint={asksApproval ? RESULT_APPROVAL_HINT : RESULT_HINT}
+              hint={asksApproval ? RESULT_APPROVAL_HINT : resultHint(stageLabel)}
             >
               <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
                 <SelectTrigger id="result" className="w-full">
@@ -319,7 +321,8 @@ function InterviewHistory({ id }: { id: string }) {
       {(change) => (
         <>
           <span className="flex flex-wrap items-center gap-1.5">
-            <InterviewStatusBadge status={change.toStatus} />
+            {/* A past entry reads the status written then, not whether the round waits for a result now. */}
+            <InterviewStatusBadge interview={{ status: change.toStatus, pending: false, notRecorded: false, rescheduleCount: 0 }} />
             <span className="tabular">{formatInterviewWhen(change.toScheduledAt, change.toTimeSet)}</span>
           </span>
           {change.fromScheduledAt && (change.fromScheduledAt !== change.toScheduledAt || change.fromTimeSet !== change.toTimeSet) && (

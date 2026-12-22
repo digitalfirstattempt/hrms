@@ -46,6 +46,7 @@ import { MarkInterestedAction } from "./mark-interested-action";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
 import { VendorFilter } from "./vendor-filter";
+import { stageAndStatus } from "./submission-format";
 import { ViewSwitch } from "./view-switch";
 
 const ALL = "all";
@@ -557,7 +558,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                         <>
                           <span className="block">{candidate.latestSubmission.clientName}</span>
                           <span className="block text-xs text-muted-foreground">
-                            {candidate.latestSubmission.requirementTitle} · {stageName(candidate.latestSubmission.stage)}
+                            {candidate.latestSubmission.requirementTitle} · {stageAndStatus(stageName(candidate.latestSubmission.stage), candidate.latestSubmission.status)}
                             {candidate.latestSubmission.count > 1 && ` · +${candidate.latestSubmission.count - 1}`}
                           </span>
                         </>

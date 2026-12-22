@@ -225,14 +225,14 @@ describe("Sheet columns on the candidates list (T-2467)", () => {
     expect(screen.getByText("Banking")).toBeTruthy();
   });
 
-  it("shows the newest submission's client and position, +N for the others, and a dash without one", () => {
+  it("shows the newest submission's client and position, +N for the others, and the status with the stage as on the board (T-2508)", () => {
     show([
-      { ...ROWS[0], latestSubmission: { clientName: "Deepa Foods", requirementTitle: "Sales executive", stage: "INTERVIEW", count: 3 } },
-      { ...ROWS[1], latestSubmission: { clientName: "Deepa Bank", requirementTitle: "Teller", stage: "INTERESTED", count: 1 } },
+      { ...ROWS[0], latestSubmission: { clientName: "Deepa Foods", requirementTitle: "Sales executive", stage: "DROPPED", status: "REJECTED", count: 3 } },
+      { ...ROWS[1], latestSubmission: { clientName: "Deepa Bank", requirementTitle: "Teller", stage: "INTERESTED", status: null, count: 1 } },
     ]);
     expect(screen.getByRole("columnheader", { name: "Client / position" })).toBeTruthy();
     expect(screen.getByText("Deepa Foods")).toBeTruthy();
-    expect(screen.getByText(/Sales executive · Our INTERVIEW · \+2/)).toBeTruthy();
+    expect(screen.getByText(/Sales executive · Our DROPPED · Rejected · \+2/)).toBeTruthy();
     expect(screen.getByText("Teller · Our INTERESTED").textContent).not.toContain("+");
   });
 

@@ -37,7 +37,8 @@ const KIND_EMPTY: Record<Lineup, string> = {
  * Below the sheet, the line-up report (T-2060) groups the same range by day, week, recruiter, client or job (`?by=`);
  * Today and This week set the range for the daily and weekly report.
  * `?postInterview=` narrows the sheet to one post-interview outcome (T-2469, D-22469) until the Lineups page (T-2471)
- * takes it over; the KPI strip and the report stay the whole range.
+ * takes it over; the KPI strip and the report stay the whole range. The filter reads "Now: Selected", the candidate's
+ * outcome today, and the card "Result: selected", the round's own result: two facts, so two names (T-2508, D-22508d).
  */
 export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit?: (interview: Interview) => void }) {
   const pathname = usePathname();
@@ -80,10 +81,10 @@ export function LineupView({ enabled, onEdit }: { enabled: boolean; onEdit?: (in
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL_OUTCOMES}>All outcomes</SelectItem>
+            <SelectItem value={ALL_OUTCOMES}>Any outcome now</SelectItem>
             {POST_INTERVIEW_STATUSES.map((s) => (
               <SelectItem key={s} value={s}>
-                {POST_INTERVIEW_STATUS_LABEL[s]}
+                Now: {POST_INTERVIEW_STATUS_LABEL[s]}
               </SelectItem>
             ))}
           </SelectContent>

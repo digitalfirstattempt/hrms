@@ -91,7 +91,7 @@ export function InterviewTable({
                 <TableCell>
                   <div className="flex items-start gap-1">
                     <div>
-                      <InterviewStatusBadge status={interview.status} pending={interview.pending} rescheduleCount={interview.rescheduleCount} />
+                      <InterviewStatusBadge interview={interview} />
                       {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
                       {interview.submission.postInterviewStatus && !isRejectionOvertaken(interview.submission) && (
                         <div className="mt-1">

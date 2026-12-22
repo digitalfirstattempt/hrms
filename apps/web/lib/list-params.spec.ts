@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { listParamsUrl, pageParam, useListParams } from "./list-params";
+import { listParamsUrl, pageParam, useListParams, readListRange } from "./list-params";
 
 const replaceMock = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -68,4 +68,18 @@ describe("useListParams", () => {
     params.setParams({ q: "New", page: "1" });
     expect(replaceMock).toHaveBeenCalledWith("/clients?page=1&q=New", { scroll: false });
   });
+});
+
+describe("readListRange (T-2462)", () => {
+  it("reads a valid range", () => {
+    expect(readListRange(new URLSearchParams("from=2026-12-07&to=2026-12-13"))).toEqual({ from: "2026-12-07", to: "2026-12-13" });
+    expect(readListRange(new URLSearchParams("from=2026-12-07&to=2026-12-07"))).toEqual({ from: "2026-12-07", to: "2026-12-07" });
+  });
+
+  it.each(["", "from=2026-12-07", "to=2026-12-07", "from=2026-12-08&to=2026-12-07", "from=junk&to=2026-12-07", "from=2026-12-07&to=2026-13-40"])(
+    "has no range for %s",
+    (query) => {
+      expect(readListRange(new URLSearchParams(query))).toBeUndefined();
+    },
+  );
 });

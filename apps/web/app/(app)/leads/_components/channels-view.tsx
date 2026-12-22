@@ -83,7 +83,7 @@ function ChannelsTable() {
                 {data.items.map((row) => (
                   <TableRow key={row.source}>
                     <TableCell className="font-medium whitespace-nowrap">
-                      <Link href={`/leads?source=${row.source}`} className="rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                      <Link href={`/leads?source=${row.source}&from=${data.from}&to=${data.to}`} className="rounded-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
                         {LEAD_SOURCE_LABEL[row.source]}
                       </Link>
                     </TableCell>
@@ -109,7 +109,7 @@ function ChannelsTable() {
           </div>
         )}
         <div className="grid gap-1 text-xs text-muted-foreground">
-          <p>Leads are those added in the period; candidates added are leads converted in it. Submissions and joinings are counted as on Reports (a joining counts on its joining date while the candidate is at Joined), for candidates that came from a lead.</p>
+          <p>Leads are those added in the period, archived ones included (the list a channel opens leaves those out); candidates added are leads converted in it. Submissions and joinings are counted as on Reports (a joining counts on its joining date while the candidate is at Joined), for candidates that came from a lead.</p>
           <p>Success % is joinings divided by submissions in the period, so it can pass 100. Only leads and candidates in your scope count.</p>
         </div>
       </div>

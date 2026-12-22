@@ -122,7 +122,7 @@ describe("InterviewsView: status tabs and counts", () => {
     setup({ search: "when=PAST&page=3" });
     expect(tab(/^Rescheduled/).getAttribute("href")).toBe("/interviews?when=PAST&status=RESCHEDULED");
     expect(tab(/^Not attended/).getAttribute("href")).toBe("/interviews?when=PAST&status=NO_SHOW");
-    expect(tab(/^Scheduled/).getAttribute("href")).toBe("/interviews?when=PAST&status=SCHEDULED");
+    expect(tab(/^No result/).getAttribute("href")).toBe("/interviews?when=PAST&status=SCHEDULED");
     expect(tab(/^All/).getAttribute("href")).toBe("/interviews?when=PAST");
   });
 
@@ -181,9 +181,9 @@ describe("InterviewsView: status tabs and counts", () => {
 
   it("shows a status a card opened off the tabs as a Showing chip with Clear, no tab open", async () => {
     const user = setup({ search: "when=PAST&status=SELECTED&page=2" });
-    expect(screen.getByText("Showing").parentElement?.textContent).toContain("Selected");
+    expect(screen.getByText("Showing").parentElement?.textContent).toContain("Result: selected");
     expect(within(statusRow()).queryAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
-    await user.click(screen.getByRole("button", { name: /Clear\s*Selected filter/ }));
+    await user.click(screen.getByRole("button", { name: /Clear\s*Result: selected filter/ }));
     expect(lastReplace()).toBe("/interviews?when=PAST");
   });
 
@@ -230,7 +230,8 @@ describe("InterviewsView: what is read", () => {
 
   it("ignores an unknown status", () => {
     setup({ search: "when=TODAY&status=DONE" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: undefined, q: undefined, ...PRE });
+    // All of Today is every round not cancelled, as the Today card counts it (T-2508).
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: "ALL", q: undefined });
     expect(whenSelect().textContent).toContain("Today");
   });
 

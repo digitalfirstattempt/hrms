@@ -138,7 +138,7 @@ describe("StageColumn (T-2456a)", () => {
     const off = { ...BASE, off: true };
     const onDrop = renderColumn(off, vi.fn(), [off, HR]);
     expect(screen.getByText("(off)")).toBeTruthy();
-    expect(screen.getByText("1 candidate")).toBeTruthy();
+    expect(screen.getByText("1 application")).toBeTruthy();
     drop(screen.getByRole("region", { name: "Screening" }));
     expect(onDrop).not.toHaveBeenCalled();
   });

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { DashboardCard } from "./dashboard-card";
@@ -47,6 +48,7 @@ export function InterviewStatusChart() {
 
 function Chart({ outcomes }: { outcomes: readonly { outcome: InterviewOutcome; count: number }[] }) {
   const router = useRouter();
+  const stageLabel = useStageName();
   const total = outcomes.reduce((sum, o) => sum + o.count, 0);
 
   if (total === 0) {
@@ -99,7 +101,7 @@ function Chart({ outcomes }: { outcomes: readonly { outcome: InterviewOutcome; c
             </Link>
           </li>
         ))}
-        <li className="px-2 pt-1 text-xs text-muted-foreground">Cancelled rounds are not counted. Selected means completed and now at Selected or Joined.</li>
+        <li className="px-2 pt-1 text-xs text-muted-foreground">Cancelled rounds are not counted. Candidate selected means the round was completed and the candidate is now at {stageLabel("SELECTED")} or {stageLabel("JOINED")}.</li>
       </ul>
     </div>
   );

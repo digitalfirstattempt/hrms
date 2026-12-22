@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   list: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
   view: vi.fn(),
   lastWritten: undefined as unknown,
+  sourceFilters: undefined as unknown,
   setCall: vi.fn(),
   setCallError: null as unknown,
   pick: vi.fn(),
@@ -33,7 +34,10 @@ vi.mock("../../_components/queries", () => ({
     mocks.useJobApplications(params);
     return mocks.list;
   },
-  useApplicationSourceCounts: () => ({ data: undefined }),
+  useApplicationSourceCounts: (filters: unknown) => {
+    mocks.sourceFilters = filters;
+    return { data: undefined };
+  },
   useApplicationJobOptions: () => ({ data: { items: [] } }),
   useViewJobApplication: () => ({ mutate: mocks.view }),
   useLastWrittenApplication: () => mocks.lastWritten,
@@ -112,6 +116,17 @@ describe("callFilterFromParam (T-2472)", () => {
     expect(callFilterFromParam("")).toBeUndefined();
     expect(callFilterFromParam("CALL_BACK_LATER")).toBeUndefined();
     expect(callFilterFromParam("interested")).toBeUndefined();
+  });
+});
+
+describe("Applications by source (T-2508)", () => {
+  it("counts the chips under every filter of the list but the source and the page", () => {
+    mocks.params = { q: "deepa", skill: "sales", view: "unviewed", job: "r1", from: "2026-11-01", to: "2026-11-30", expFrom: "1", expTo: "4", call: "none", source: "direct" };
+    render(<ApplicationsView />);
+    const { source, page, pageSize, ...rest } = mocks.useJobApplications.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect({ source, page, pageSize }).toMatchObject({ source: "direct" });
+    expect(mocks.sourceFilters).toEqual(rest);
+    expect(rest).toMatchObject({ q: "deepa", skill: "sales", unviewed: true, requirementId: "r1", callStatus: "none" });
   });
 });
 

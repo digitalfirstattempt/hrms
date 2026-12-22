@@ -1,4 +1,4 @@
-import { INTERVIEW_STATUS_LABEL } from "@fa/shared";
+import { INTERVIEW_RESULT_SELECTED_LABEL, INTERVIEW_STATUS_LABEL } from "@fa/shared";
 import { CalendarClock, CalendarDays, CalendarRange, Hourglass, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { KpiStrip } from "@/components/patterns/kpi-strip";
 import { StatCard, type StatTone } from "@/components/patterns/stat-card";
@@ -10,7 +10,7 @@ const KPI_LOOK: Record<InterviewKpi, { label: string; icon: LucideIcon; tone: St
   thisWeek: { label: "This week", icon: CalendarRange, tone: "info", compare: "vs last week" },
   upcoming: { label: "Upcoming", icon: CalendarClock, tone: "primary", hint: "Not started yet" },
   pending: { label: "Pending outcome", icon: Hourglass, tone: "warning", hint: "Time passed, no result yet" },
-  selected: { label: "Selected", icon: UserCheck, tone: "success", compare: "vs last week" },
+  selected: { label: INTERVIEW_RESULT_SELECTED_LABEL, icon: UserCheck, tone: "success", compare: "vs last week" },
   noShow: { label: INTERVIEW_STATUS_LABEL.NO_SHOW, icon: UserX, tone: "danger", compare: "vs last week" },
 };
 

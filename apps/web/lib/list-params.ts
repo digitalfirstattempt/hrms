@@ -1,4 +1,5 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { isDay } from "@/lib/datetime";
 
 /** Keys to change in the URL: a value sets the key, `null` or `""` removes it. Keys not named stay as they are. */
 export type ParamChanges = Record<string, string | null>;
@@ -37,4 +38,14 @@ export function useListParams() {
     page: pageParam(searchParams.get("page")),
     setParams,
   };
+}
+
+/**
+ * The India day range a list is narrowed to (`?from=&to=`, a KPI card's week, T-2462): both must be days and `to` not
+ * before `from`, else the list has no range.
+ */
+export function readListRange(search: { get(key: string): string | null }): { from: string; to: string } | undefined {
+  const from = search.get("from") ?? "";
+  const to = search.get("to") ?? "";
+  return isDay(from) && isDay(to) && to >= from ? { from, to } : undefined;
 }

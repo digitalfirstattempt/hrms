@@ -43,7 +43,7 @@ describe("LineupKpis (T-2462)", () => {
       ["This week", "12"],
       ["Upcoming", "9"],
       ["Pending outcome", "3"],
-      ["Selected", "5"],
+      ["Result: selected", "5"],
       ["Not attended", "1"],
     ];
     cards.forEach(([label, value], i) => {

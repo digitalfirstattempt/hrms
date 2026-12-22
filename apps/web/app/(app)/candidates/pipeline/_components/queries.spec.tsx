@@ -39,4 +39,10 @@ describe("useStageColumn (T-2456a)", () => {
     expect(client.getQueryCache().findAll({ queryKey: ["candidates", "pipeline", "column", "SCREENING", "c3"] })).toHaveLength(1);
     expect(client.getQueryCache().findAll({ queryKey: ["candidates", "pipeline", "column", "SCREENING", "none"] })).toHaveLength(0);
   });
+
+  it("asks for the board's own scope when only vendor rows are shown, not the Partner tab's wider one (T-2508)", async () => {
+    const { result } = renderHook(() => useStageColumn("SCREENING", "none", undefined, undefined, undefined, "VENDOR"), { wrapper: wrapper(new QueryClient()) });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(get.mock.calls[0][1].params.query).toMatchObject({ origin: "VENDOR", pipeline: true });
+  });
 });
