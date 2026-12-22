@@ -56,6 +56,7 @@ import type { ExportReconciliationQuery } from './dto/export-reconciliation.quer
 import type { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import type {
   ApprovePayslipsResponse,
+  AwaitingApproval,
   RevokePayslipApprovalResponse,
   BatchDisbursementResponse,
   DisbursementPage,
@@ -75,6 +76,22 @@ function requiredMonth(dto: ApprovePayslipsDto): string {
   }
   return dto.month;
 }
+
+/** The month's payslips in force that nobody approved yet: what the approve button counts and what approving a month takes. */
+const awaitingWhere = (month: string) =>
+  ({
+    archivedAt: null,
+    approvedAt: null,
+    month: monthBounds(month).first,
+  }) satisfies Prisma.PayslipWhereInput;
+
+/** The columns `netPayPaise` adds up. */
+const NET_COLUMNS = {
+  grossPaise: true,
+  earningsPaise: true,
+  unpaidLeavePaise: true,
+  deductionsPaise: true,
+} as const;
 
 /** Most payslips one approval touches; a larger month is approved by approving again. */
 const MAX_APPROVE_BATCH = 5000;
@@ -234,7 +251,47 @@ export class PayrollDisbursementsService {
       query,
       pageArgs(query),
     );
-    return { items, total, page: query.page, pageSize: query.pageSize, totals };
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totals,
+      awaitingApproval: await this.awaitingApproval(caller, query.month),
+    };
+  }
+
+  /**
+   * What "Approve for payment" would approve (D-22508b): every payslip of the month in force and not approved that this caller
+   * may approve, whatever the screen's filters show, and how many need another approver. `approve` works on the same rows.
+   */
+  private async awaitingApproval(
+    caller: Caller,
+    month: string,
+  ): Promise<AwaitingApproval> {
+    const [groups, requireSecond] = await Promise.all([
+      this.prisma.payslip.groupBy({
+        by: ['generatedById'],
+        where: { AND: [payslipScope(caller), awaitingWhere(month)] },
+        _count: { _all: true },
+        _sum: NET_COLUMNS,
+        orderBy: { generatedById: 'asc' },
+      }),
+      this.settings.get('payroll.requireSecondApprover', caller.agencyId),
+    ]);
+    const result = { count: 0, netPaise: 0, needOtherApprover: 0 };
+    for (const group of groups) {
+      if (canApprovePayslip(caller, group.generatedById, requireSecond)) {
+        result.count += group._count._all;
+        result.netPaise += netPayPaise({
+          grossPaise: group._sum.grossPaise ?? 0,
+          earningsPaise: group._sum.earningsPaise ?? 0,
+          unpaidLeavePaise: group._sum.unpaidLeavePaise ?? 0,
+          deductionsPaise: group._sum.deductionsPaise ?? 0,
+        });
+      } else result.needOtherApprover += group._count._all;
+    }
+    return result;
   }
 
   /**
@@ -308,13 +365,7 @@ export class PayrollDisbursementsService {
           this.prisma.payslip.count({ where }),
           this.prisma.payslip.aggregate({
             where,
-            _sum: {
-              grossPaise: true,
-              earningsPaise: true,
-              unpaidLeavePaise: true,
-              deductionsPaise: true,
-              disbursedPaise: true,
-            },
+            _sum: { ...NET_COLUMNS, disbursedPaise: true },
           }),
           this.prisma.payslip.groupBy({
             by: ['disbursementState'],
@@ -1071,6 +1122,7 @@ export class PayrollDisbursementsService {
    * Approves payslips in force that are not approved yet (D-339): the month's, or only `payslipIds` (T-1022, D-1121).
    * Whoever ran a payslip cannot approve it unless they are the Owner (and the agency does not require a second
    * approver), so a payslip the caller generated is counted in `needOtherApprover` and left alone.
+   * With `expected`, 409 and nothing approved when the caller's set is no longer the one they confirmed (D-22508b).
    * The write is guarded on `approvedAt IS NULL`, so two approvers racing approve each payslip once.
    */
   async approve(
@@ -1090,14 +1142,15 @@ export class PayrollDisbursementsService {
           payslipScope(caller),
           ids
             ? { archivedAt: null, id: { in: ids } }
-            : {
-                archivedAt: null,
-                approvedAt: null,
-                month: monthBounds(requiredMonth(dto)).first,
-              },
+            : awaitingWhere(requiredMonth(dto)),
         ],
       },
-      select: { id: true, generatedById: true, approvedAt: true },
+      select: {
+        id: true,
+        generatedById: true,
+        approvedAt: true,
+        ...NET_COLUMNS,
+      },
       take: MAX_APPROVE_BATCH + 1,
     });
     if (ids && found.length !== ids.length) {
@@ -1115,6 +1168,16 @@ export class PayrollDisbursementsService {
     const mine = open.filter((p) =>
       canApprovePayslip(caller, p.generatedById, requireSecond),
     );
+    if (
+      dto.expected &&
+      (dto.expected.count !== mine.length ||
+        dto.expected.netPaise !==
+          mine.reduce((sum, p) => sum + netPayPaise(p), 0))
+    ) {
+      throw new ConflictException(
+        'The payslips waiting for approval changed since you opened this page. Check them and approve again.',
+      );
+    }
     const approved = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.payslip.updateManyAndReturn({
         where: {

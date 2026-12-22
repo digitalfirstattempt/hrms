@@ -108,6 +108,21 @@ export class ReconciliationTotals {
   paidCount: number;
 }
 
+/** What the month's "Approve for payment" would approve for this caller, whatever the filters show (D-22508b). */
+export class AwaitingApproval {
+  @ApiProperty({ description: 'Payslips this caller may approve.' })
+  count: number;
+
+  @ApiProperty({ description: 'Their net pay, integer paise.' })
+  netPaise: number;
+
+  @ApiProperty({
+    description:
+      'Payslips the caller ran, which another person must approve. Not in `count`.',
+  })
+  needOtherApprover: number;
+}
+
 export class ReconciliationPage implements Page<ReconciliationRow> {
   @ApiProperty({ type: [ReconciliationRow] })
   items: ReconciliationRow[];
@@ -123,6 +138,9 @@ export class ReconciliationPage implements Page<ReconciliationRow> {
 
   @ApiProperty({ type: ReconciliationTotals })
   totals: ReconciliationTotals;
+
+  @ApiProperty({ type: AwaitingApproval })
+  awaitingApproval: AwaitingApproval;
 }
 
 /** One recorded bank payment, refusal or reversal. */

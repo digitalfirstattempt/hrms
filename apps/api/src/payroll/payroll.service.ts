@@ -45,7 +45,11 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import { createNotifications } from '../common/create-notifications.js';
-import { ownPayslipScope, payslipScope } from '../common/data-scope.js';
+import {
+  ownPayslipScope,
+  payslipScope,
+  settlementScope,
+} from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { POLICY_SUBJECT_SELECT } from '../common/policy-scope.js';
 import { CYCLE_VERSION_SELECT } from '../payroll-cycle-policy/payroll-cycle-policy.service.js';
@@ -70,13 +74,16 @@ import {
   payRulesOf,
   type PayRules,
 } from './pay-rules.js';
+import { partMonthOf, personMonth, type PartMonth } from './part-month.js';
 import { payslipAmounts, type PayslipAmounts } from './payslip-amounts.js';
 import { overtimeMinutesOf, readFrom, unpaidLeavesOf } from './period-reads.js';
 import {
   addTaken,
   approvedSettlementsOf,
   daysPaidAgain,
+  SETTLEMENT_COST_SUM,
   settledPay,
+  settlementCostPaise,
   type DayRange,
   type MonthPart,
   type SettledPay,
@@ -343,6 +350,7 @@ function toVoidResponse(row: VoidRow): PayslipVoidResponse {
 function toResponse(
   row: PayslipRow,
   replaces: VoidRow | undefined,
+  partMonth: PartMonth | null,
 ): PayslipResponse {
   const { user, month, weekStart, createdAt, unpaidLeaveHalfDays, ...fields } =
     row;
@@ -371,6 +379,7 @@ function toResponse(
     createdAt: createdAt.toISOString(),
     employee: { ...user, joiningDate: fromDbDate(user.joiningDate) },
     replaces: replaces ? toVoidResponse(replaces) : null,
+    partMonth,
   };
 }
 
@@ -416,13 +425,13 @@ export class PayrollService {
         ...(query.month ? [{ month: monthBounds(query.month).first }] : []),
       ],
     };
-    return this.page(where, query);
+    return this.page(caller, where, query);
   }
 
   /** One of the caller's own payslips, or 404 (someone else's included). 403 while self-service is off. */
   async findOwn(caller: Caller, id: string): Promise<PayslipResponse> {
     await this.assertSelfService(caller);
-    return this.findInScope(id, ownPayslipScope(caller));
+    return this.findInScope(caller, id, ownPayslipScope(caller));
   }
 
   /** Payslips in force: voided ones are hidden (T-507). */
@@ -438,10 +447,11 @@ export class PayrollService {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({ user: { OR: [{ name: contains }, { email: contains }] } });
     }
-    return this.page({ AND: filters }, query);
+    return this.page(caller, { AND: filters }, query);
   }
 
   private async page(
+    caller: Caller,
     where: Prisma.PayslipWhereInput,
     query: ListPayslipsQuery,
   ): Promise<PayslipPage> {
@@ -459,7 +469,7 @@ export class PayrollService {
       READ_TRANSACTION,
     );
     return {
-      items: await this.withReplaces(rows),
+      items: await this.toResponses(caller, rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -469,7 +479,7 @@ export class PayrollService {
 
   /** A payslip in the caller's scope, or 404. A voided payslip is a 404 too (T-507). */
   async findOne(caller: Caller, id: string): Promise<PayslipResponse> {
-    const payslip = await this.findInScope(id, payslipScope(caller));
+    const payslip = await this.findInScope(caller, id, payslipScope(caller));
     // Someone else's payslip (screen or PDF) is a read the Owner can trace (T-2154, D-22154b).
     if (payslip.employee.id !== caller.id) {
       await recordSensitiveRead(
@@ -484,6 +494,7 @@ export class PayrollService {
   }
 
   private async findInScope(
+    caller: Caller,
     id: string,
     scope: Prisma.PayslipWhereInput,
   ): Promise<PayslipResponse> {
@@ -492,15 +503,19 @@ export class PayrollService {
       select: PAYSLIP_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const [response] = await this.withReplaces([row]);
+    const [response] = await this.toResponses(caller, [row]);
     return response;
   }
 
   /**
-   * The responses, each with the void it re-issues (T-507). Read in a second query, by the page's
+   * The responses, each with the void it re-issues (T-507) and the days it pays when a settlement paid the rest (D-22508b). Read in a second query, by the page's
    * ids: as a nested select inside the list's transaction Prisma runs it in parallel on one connection.
    */
-  private async withReplaces(rows: PayslipRow[]): Promise<PayslipResponse[]> {
+  private async toResponses(
+    caller: Caller,
+    rows: PayslipRow[],
+  ): Promise<PayslipResponse[]> {
+    const parts = await this.partMonthsOf(caller, rows);
     const voids =
       rows.length > 0
         ? await this.prisma.payslipVoid.findMany({
@@ -511,12 +526,80 @@ export class PayrollService {
     const byReplacement = new Map(
       voids.map(({ replacementId, ...audit }) => [replacementId, audit]),
     );
-    return rows.map((row) => toResponse(row, byReplacement.get(row.id)));
+    return rows.map((row) =>
+      toResponse(row, byReplacement.get(row.id), parts.get(row.id) ?? null),
+    );
   }
 
   /**
-   * What a month's payslips in force cost the agency (T-754, D-086): gross + earnings - unpaid leave + employer
-   * contributions, with each contribution's total. Sums in the database over the caller's scope,
+   * Per payslip, the part of the month it pays (`partMonthOf`), for the ones written after a settlement paid the start of their
+   * month. Few payslips are, so the deployments and the calendar are read only for those.
+   */
+  private async partMonthsOf(
+    caller: Caller,
+    rows: PayslipRow[],
+  ): Promise<Map<string, PartMonth>> {
+    const parts = new Map<string, PartMonth>();
+    const monthly = rows.filter((row) => row.weekStart === null);
+    if (monthly.length === 0) return parts;
+    const settlements = await this.prisma.deploymentSettlement.findMany({
+      where: {
+        userId: { in: [...new Set(monthly.map((row) => row.user.id))] },
+        month: { in: monthly.map((row) => row.month) },
+        status: 'APPROVED',
+        coveredByPayslip: false,
+      },
+      select: { userId: true, month: true, lastWorkingDay: true },
+      orderBy: { lastWorkingDay: 'asc' },
+    });
+    if (settlements.length === 0) return parts;
+    // In date order, so the last one set per person and month is the last settled day.
+    const settledOn = new Map(
+      settlements.map((s) => [
+        personMonth(s.userId, s.month),
+        fromDbDate(s.lastWorkingDay),
+      ]),
+    );
+    const deployments = await this.prisma.employeeDeployment.findMany({
+      where: { userId: { in: settlements.map((s) => s.userId) } },
+      select: {
+        userId: true,
+        startsOn: true,
+        endsOn: true,
+        status: true,
+        changes: {
+          select: { toStatus: true, createdAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+    for (const row of monthly) {
+      const lastSettledOn = settledOn.get(personMonth(row.user.id, row.month));
+      if (!lastSettledOn) continue;
+      const monthStart = fromDbDate(row.month);
+      const monthEnd = monthEndOf(monthStart);
+      const rules = await this.leavePolicy.agencyRules(
+        caller.agencyId,
+        monthStart,
+        monthEnd,
+      );
+      const part = partMonthOf({
+        lastSettledOn,
+        writtenAt: row.createdAt,
+        joiningDate: row.user.joiningDate,
+        deployments: deployments.filter((d) => d.userId === row.user.id),
+        rules: dayRulesFor(rules, row.user.department),
+        monthStart,
+        monthEnd,
+      });
+      if (part) parts.set(row.id, part);
+    }
+    return parts;
+  }
+
+  /**
+   * What a month's pay cost the agency (T-754, D-086): the payslips in force (gross + earnings - unpaid leave + employer
+   * contributions, with each contribution's total) and the approved final settlements (D-22508b). Sums in the database over the caller's scope,
    * so it is whole however many payslips there are.
    */
   async costReport(
@@ -530,32 +613,43 @@ export class PayrollService {
         { month: monthBounds(month).first },
       ],
     };
-    const [sum, statutoryPayslips, byName] = await this.prisma.$transaction(
-      [
-        this.prisma.payslip.aggregate({
-          where,
-          _count: { _all: true },
-          _sum: {
-            grossPaise: true,
-            earningsPaise: true,
-            unpaidLeavePaise: true,
-            deductionsPaise: true,
-            employerContributionsPaise: true,
-          },
-        }),
-        this.prisma.payslip.count({
-          where: { AND: [where, STATUTORY_PAYSLIPS] },
-        }),
-        this.prisma.payslipEmployerContribution.groupBy({
-          by: ['name'],
-          where: { payslip: where },
-          _sum: { amountPaise: true },
-          orderBy: { name: 'asc' },
-          take: COST_REPORT_CONTRIBUTIONS_MAX,
-        }),
-      ],
-      READ_TRANSACTION,
-    );
+    const [sum, statutoryPayslips, byName, settled] =
+      await this.prisma.$transaction(
+        [
+          this.prisma.payslip.aggregate({
+            where,
+            _count: { _all: true },
+            _sum: {
+              grossPaise: true,
+              earningsPaise: true,
+              unpaidLeavePaise: true,
+              deductionsPaise: true,
+              employerContributionsPaise: true,
+            },
+          }),
+          this.prisma.payslip.count({
+            where: { AND: [where, STATUTORY_PAYSLIPS] },
+          }),
+          this.prisma.payslipEmployerContribution.groupBy({
+            by: ['name'],
+            where: { payslip: where },
+            _sum: { amountPaise: true },
+            orderBy: { name: 'asc' },
+            take: COST_REPORT_CONTRIBUTIONS_MAX,
+          }),
+          this.prisma.deploymentSettlement.aggregate({
+            where: {
+              AND: [
+                settlementScope(caller),
+                { status: 'APPROVED', month: monthBounds(month).first },
+              ],
+            },
+            _count: { _all: true },
+            _sum: SETTLEMENT_COST_SUM,
+          }),
+        ],
+        READ_TRANSACTION,
+      );
     const totals = {
       grossPaise: sum._sum.grossPaise ?? 0,
       earningsPaise: sum._sum.earningsPaise ?? 0,
@@ -563,6 +657,7 @@ export class PayrollService {
       employerContributionsPaise: sum._sum.employerContributionsPaise ?? 0,
     };
     const deductionsPaise = sum._sum.deductionsPaise ?? 0;
+    const settlementPaise = settlementCostPaise(settled._sum);
     return {
       month,
       payslips: sum._count._all,
@@ -570,7 +665,9 @@ export class PayrollService {
       ...totals,
       deductionsPaise,
       netPaise: netPayPaise({ ...totals, deductionsPaise }),
-      agencyCostPaise: agencyCostPaise(totals),
+      settlements: settled._count._all,
+      settlementPaise,
+      agencyCostPaise: agencyCostPaise(totals) + settlementPaise,
       contributions: byName.map((row) => ({
         name: row.name,
         amountPaise: row._sum.amountPaise ?? 0,

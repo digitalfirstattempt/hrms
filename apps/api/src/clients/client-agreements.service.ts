@@ -22,6 +22,7 @@ import {
   storedFileName,
   type UploadedResume,
 } from '../candidates/resume-file.js';
+import { deployedOn } from '../common/deployed-on.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import {
@@ -168,35 +169,38 @@ type VersionRow = Prisma.ClientAgreementVersionGetPayload<{
   select: typeof VERSION_SELECT;
 }>;
 
-export const AGREEMENT_SELECT = {
-  id: true,
-  clientId: true,
-  kind: true,
-  title: true,
-  status: true,
-  effectiveOn: true,
-  expiresOn: true,
-  renewalStatus: true,
-  committedHeadcount: true,
-  serviceType: true,
-  commercialModel: true,
-  feePaise: true,
-  feeBasisPoints: true,
-  minFeePaise: true,
-  feeBase: true,
-  archivedAt: true,
-  _count: {
-    select: {
-      versions: true,
-      deployments: { where: { status: 'ACTIVE' } },
+/** The columns of an agreement with how many people are deployed on it today (`deployedOn`). */
+export function agreementSelect(today = indiaDay(new Date())) {
+  return {
+    id: true,
+    clientId: true,
+    kind: true,
+    title: true,
+    status: true,
+    effectiveOn: true,
+    expiresOn: true,
+    renewalStatus: true,
+    committedHeadcount: true,
+    serviceType: true,
+    commercialModel: true,
+    feePaise: true,
+    feeBasisPoints: true,
+    minFeePaise: true,
+    feeBase: true,
+    archivedAt: true,
+    _count: {
+      select: {
+        versions: true,
+        deployments: { where: deployedOn(today) },
+      },
     },
-  },
-  versions: {
-    select: VERSION_SELECT,
-    orderBy: { version: 'desc' },
-    take: 1,
-  },
-} satisfies Prisma.ClientAgreementSelect;
+    versions: {
+      select: VERSION_SELECT,
+      orderBy: { version: 'desc' },
+      take: 1,
+    },
+  } satisfies Prisma.ClientAgreementSelect;
+}
 
 const EDITABLE_SELECT = {
   title: true,
@@ -218,7 +222,7 @@ export type EditableAgreement = Prisma.ClientAgreementGetPayload<{
 }>;
 
 export type AgreementRow = Prisma.ClientAgreementGetPayload<{
-  select: typeof AGREEMENT_SELECT;
+  select: ReturnType<typeof agreementSelect>;
 }>;
 
 export type ClientAgreementDownload = {
@@ -320,7 +324,7 @@ export class ClientAgreementsService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.clientAgreement.findMany({
         where,
-        select: AGREEMENT_SELECT,
+        select: agreementSelect(),
         orderBy: [
           { effectiveOn: 'desc' },
           { createdAt: 'desc' },
@@ -382,7 +386,7 @@ export class ClientAgreementsService {
           committedHeadcount: dto.committedHeadcount ?? null,
           ...terms,
         },
-        select: AGREEMENT_SELECT,
+        select: agreementSelect(),
       });
     });
     return this.respond(caller, row);
@@ -438,7 +442,7 @@ export class ClientAgreementsService {
           expiresOn: toDbDate(expiresOn),
           committedHeadcount: dto.committedHeadcount,
         },
-        select: AGREEMENT_SELECT,
+        select: agreementSelect(),
       });
     });
     return this.respond(caller, row);
@@ -466,7 +470,7 @@ export class ClientAgreementsService {
       return tx.clientAgreement.update({
         where: { id },
         data: { archivedAt: new Date(), archivedById: caller.id },
-        select: AGREEMENT_SELECT,
+        select: agreementSelect(),
       });
     });
     return this.respond(caller, row);
@@ -587,7 +591,7 @@ export class ClientAgreementsService {
   ): Promise<ClientAgreementResponse> {
     const row = await this.prisma.clientAgreement.findFirst({
       where: { AND: [{ id, clientId }, clientAgreementScope(caller)] },
-      select: AGREEMENT_SELECT,
+      select: agreementSelect(),
     });
     if (!row) throw new NotFoundException(AGREEMENT_NOT_FOUND);
     return this.respond(caller, row);

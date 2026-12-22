@@ -19,15 +19,17 @@ export const COST_SHEET_EXPORT_LABEL: Record<CostSheetExportFormat, string> = { 
 /** Most client-site rows a download holds. Over it the API answers 400 rather than cut the file short (D-450). */
 export const COST_SHEET_EXPORT_MAX_ROWS = 5000;
 
-/** The parts of a payslip's cost, in integer paise. `adjustmentsPaise` may be negative (unpaid leave taken off). */
+/** The parts of a month's pay cost, in integer paise. `adjustmentsPaise` may be negative (unpaid leave taken off). */
 export interface CostSheetParts {
   grossPaise: number;
   benefitsPaise: number;
   adjustmentsPaise: number;
   employerContributionsPaise: number;
+  /** What the approved final settlements pay for the month (D-22508b). */
+  settlementPaise: number;
 }
 
-/** Total cost to the agency: pay, allowances, adjustments and the employer's statutory share. */
+/** Total cost to the agency: pay, allowances, adjustments, the employer's statutory share and final settlements. */
 export function costSheetTotal(parts: CostSheetParts): number {
-  return parts.grossPaise + parts.benefitsPaise + parts.adjustmentsPaise + parts.employerContributionsPaise;
+  return parts.grossPaise + parts.benefitsPaise + parts.adjustmentsPaise + parts.employerContributionsPaise + parts.settlementPaise;
 }

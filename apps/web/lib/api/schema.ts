@@ -15068,6 +15068,10 @@ export interface components {
             approvedBy: components["schemas"]["PersonSummary"] | null;
             /** Format: date-time */
             approvedAt: string | null;
+            /** @enum {string|null} */
+            paymentState: "UNPAID" | "PAID" | "NOTHING_DUE" | null;
+            /** Format: date */
+            paidOn: string | null;
         };
         DeploymentExitResponse: {
             deployment: components["schemas"]["DeploymentResponse"];
@@ -15416,12 +15420,17 @@ export interface components {
         CostSheetRow: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             approvedTimesheets: number;
             grossPaise: number;
             benefitsPaise: number;
             adjustmentsPaise: number;
             employerContributionsPaise: number;
+            settlementPaise: number;
             totalCostPaise: number;
+            weeklyPaise: number;
             /** Format: uuid */
             clientId: string;
             clientName: string;
@@ -15431,12 +15440,21 @@ export interface components {
         CostSheetFigures: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             approvedTimesheets: number;
             grossPaise: number;
             benefitsPaise: number;
             adjustmentsPaise: number;
             employerContributionsPaise: number;
+            settlementPaise: number;
             totalCostPaise: number;
+            weeklyPaise: number;
+        };
+        CostSheetUndeployed: {
+            people: number;
+            costPaise: number;
         };
         CostSheetPage: {
             items: components["schemas"]["CostSheetRow"][];
@@ -15446,12 +15464,17 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             totals: components["schemas"]["CostSheetFigures"];
+            undeployed: components["schemas"]["CostSheetUndeployed"] | null;
         };
         PayrollFundingRow: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             netPayPaise: number;
             employerCostPaise: number;
+            settlementNetPaise: number;
             requiredPaise: number;
             advanceBalancePaise: number;
             prefundedPaise: number;
@@ -15473,8 +15496,12 @@ export interface components {
         PayrollFundingFigures: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             netPayPaise: number;
             employerCostPaise: number;
+            settlementNetPaise: number;
             requiredPaise: number;
             advanceBalancePaise: number;
             prefundedPaise: number;
@@ -15542,6 +15569,9 @@ export interface components {
         PayrollProfitabilityRow: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             invoicedPaise: number;
             writtenOffPaise: number;
             noteAdjustmentPaise: number;
@@ -15549,6 +15579,8 @@ export interface components {
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;
+            settlementPaise: number;
+            totalCostPaise: number;
             extrasCostPaise: number;
             extrasMarkupPaise: number;
             feeMarginPaise: number;
@@ -15565,6 +15597,9 @@ export interface components {
         PayrollProfitabilityFigures: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             invoicedPaise: number;
             writtenOffPaise: number;
             noteAdjustmentPaise: number;
@@ -15572,6 +15607,8 @@ export interface components {
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;
+            settlementPaise: number;
+            totalCostPaise: number;
             extrasCostPaise: number;
             extrasMarkupPaise: number;
             feeMarginPaise: number;
@@ -15638,12 +15675,21 @@ export interface components {
             partPaidCount: number;
             paidCount: number;
         };
+        AwaitingApproval: {
+            /** @description Payslips this caller may approve. */
+            count: number;
+            /** @description Their net pay, integer paise. */
+            netPaise: number;
+            /** @description Payslips the caller ran, which another person must approve. Not in `count`. */
+            needOtherApprover: number;
+        };
         ReconciliationPage: {
             items: components["schemas"]["ReconciliationRow"][];
             total: number;
             page: number;
             pageSize: number;
             totals: components["schemas"]["ReconciliationTotals"];
+            awaitingApproval: components["schemas"]["AwaitingApproval"];
         };
         DisbursementResponse: {
             /** Format: uuid */
@@ -15731,6 +15777,11 @@ export interface components {
             errorCount: number;
             lines: components["schemas"]["StatementLineResult"][];
         };
+        ExpectedApproval: {
+            count: number;
+            /** @description Integer paise. */
+            netPaise: number;
+        };
         ApprovePayslipsDto: {
             /**
              * @description YYYY-MM. Used when no payslip ids are given.
@@ -15739,6 +15790,8 @@ export interface components {
             month?: string;
             /** @description Approve only these payslips. */
             payslipIds?: string[];
+            /** @description What the approver confirmed. 409 and nothing approved when the payslips waiting are no longer these. */
+            expected?: components["schemas"]["ExpectedApproval"];
         };
         ApprovePayslipsResponse: {
             approved: number;
@@ -15822,7 +15875,7 @@ export interface components {
             /** Format: date-time */
             approvedAt: string | null;
             /** @enum {string} */
-            state: "UNPAID" | "PAID";
+            state: "UNPAID" | "PAID" | "NOTHING_DUE";
             /** @description Payments the bank refused. */
             failedCount: number;
             /** @description Payments the bank took back. */
@@ -19950,6 +20003,14 @@ export interface components {
             /** Format: date-time */
             voidedAt: string;
         };
+        PayslipPartMonth: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            paidDays: number;
+            workingDays: number;
+        };
         PayslipResponse: {
             /** Format: uuid */
             id: string;
@@ -19975,6 +20036,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             replaces: components["schemas"]["PayslipVoidResponse"] | null;
+            partMonth: components["schemas"]["PayslipPartMonth"] | null;
         };
         PayslipPage: {
             items: components["schemas"]["PayslipResponse"][];
@@ -19998,6 +20060,8 @@ export interface components {
             deductionsPaise: number;
             netPaise: number;
             employerContributionsPaise: number;
+            settlements: number;
+            settlementPaise: number;
             agencyCostPaise: number;
             contributions: components["schemas"]["PayrollCostContribution"][];
         };
@@ -33780,6 +33844,8 @@ export interface operations {
                 /** @description YYYY-MM. */
                 month: string;
                 clientId?: string;
+                /** @description true lists one row per client and site (T-1035): revenue follows the invoice's site, or its lines' sites on an invoice for every site. */
+                bySite?: boolean;
                 format: "CSV" | "XLSX";
             };
             header?: never;
@@ -34255,7 +34321,7 @@ export interface operations {
                 q?: string;
                 /** @description YYYY-MM, the exit month. */
                 month: string;
-                state?: "UNPAID" | "PAID";
+                state?: "UNPAID" | "PAID" | "NOTHING_DUE";
             };
             header?: never;
             path?: never;

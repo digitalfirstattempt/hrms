@@ -10,6 +10,8 @@ import {
   NOTHING_SETTLED,
   partOfMonth,
   settledPay,
+  settlementCostPaise,
+  settlementCostSql,
   type SettledRow,
 } from './settled-pay.js';
 import { unpaidLeaveAmount, workingDaysIn } from './unpaid-leave.js';
@@ -288,6 +290,27 @@ describe('payslipAmounts after a settlement', () => {
     expect(out.tdsPaise).toBe(100_000);
     expect(out.deductions.exceedsPay).toBe(false);
     expect(out.netPaise).toBe(0);
+  });
+});
+
+describe('what a settlement costs (T-2508, D-22508b)', () => {
+  const s = {
+    salaryDuePaise: 1_000,
+    earningsPaise: 200,
+    incentivesPaise: 30,
+    unpaidLeavePaise: 100,
+    noticeShortfallPaise: 50,
+  };
+
+  it('is the pay owed less the pay forfeited; deductions and TDS stay in it', () => {
+    expect(settlementCostPaise(s)).toBe(1_080);
+    expect(settlementCostPaise({ ...s, earningsPaise: null })).toBe(880);
+  });
+
+  it('is the same sum in SQL', () => {
+    expect(settlementCostSql('s').sql).toBe(
+      '1 * s."salaryDuePaise" + 1 * s."earningsPaise" + 1 * s."incentivesPaise" + -1 * s."unpaidLeavePaise" + -1 * s."noticeShortfallPaise"',
+    );
   });
 });
 

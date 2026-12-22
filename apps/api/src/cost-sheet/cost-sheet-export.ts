@@ -20,6 +20,8 @@ const COLUMNS: ReportColumn[] = [
   { key: 'site', label: 'Site', format: 'TEXT' },
   { key: 'headcount', label: 'People', format: 'COUNT' },
   { key: 'payslipCount', label: 'People with a payslip', format: 'COUNT' },
+  { key: 'settlementCount', label: 'People settled', format: 'COUNT' },
+  { key: 'weeklyCount', label: 'People paid weekly', format: 'COUNT' },
   { key: 'approvedTimesheets', label: 'Approved timesheets', format: 'COUNT' },
   { key: 'salary', label: 'Salary (INR)', format: 'MONEY' },
   { key: 'benefits', label: 'Benefits (INR)', format: 'MONEY' },
@@ -29,18 +31,28 @@ const COLUMNS: ReportColumn[] = [
     label: 'Employer contributions (INR)',
     format: 'MONEY',
   },
+  { key: 'settlements', label: 'Final settlements (INR)', format: 'MONEY' },
   { key: 'total', label: 'Total cost (INR)', format: 'MONEY' },
+  {
+    key: 'weekly',
+    label: 'Weekly pay not in total (INR)',
+    format: 'MONEY',
+  },
 ];
 
 const figureCells = (f: CostSheetFigures): ReportCell[] => [
   f.headcount,
   f.payslipCount,
+  f.settlementCount,
+  f.weeklyCount,
   f.approvedTimesheets,
   f.grossPaise,
   f.benefitsPaise,
   f.adjustmentsPaise,
   f.employerContributionsPaise,
+  f.settlementPaise,
   f.totalCostPaise,
+  f.weeklyPaise,
 ];
 
 /**

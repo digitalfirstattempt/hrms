@@ -36,6 +36,7 @@ const PAYSLIP: PayslipResponse = {
     role: 'ACCOUNTS',
   },
   replaces: null,
+  partMonth: null,
 };
 
 describe('payslip helpers', () => {
@@ -61,6 +62,29 @@ describe('payslipPdf', () => {
     expect(text).toContain(
       '(Generated on 1 Nov 2026 by Deepa \\(Accounts\\).)',
     );
+  });
+});
+
+describe('payslipPdf for part of a month (T-2508, D-22508b)', () => {
+  it('prints the days it pays and how many of the month they are', () => {
+    const text = payslipPdf({
+      ...PAYSLIP,
+      partMonth: {
+        from: '2026-10-19',
+        to: '2026-10-31',
+        paidDays: 12,
+        workingDays: 27,
+      },
+    }).toString('latin1');
+    expect(text).toContain('(19 Oct 2026 to 31 Oct 2026)');
+    expect(text).toContain(
+      '(12 of 27 working days. The final settlement paid the days before.)',
+    );
+    expect(text).not.toContain('(1 Oct 2026 to 31 Oct 2026)');
+  });
+
+  it('prints no paid days line for a whole month', () => {
+    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain('Paid days');
   });
 });
 

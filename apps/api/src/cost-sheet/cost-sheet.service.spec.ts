@@ -38,12 +38,19 @@ function setup(totals: object, rows: object[]) {
 
 const raw = {
   headcount: 3n,
-  payslipCount: 2n,
+  payslipCount: 1n,
+  settlementCount: 1n,
+  weeklyCount: 1n,
+  unpaidCount: 0n,
   approvedTimesheets: 1n,
   grossPaise: 5_000_000n,
   benefitsPaise: 50_000n,
   adjustmentsPaise: -10_000n,
   employerContributionsPaise: 600_000n,
+  settlementPaise: 1_700_000n,
+  weeklyPaise: 700_000n,
+  undeployedCount: 1n,
+  undeployedPaise: 3_000_000n,
 };
 
 describe('likePattern', () => {
@@ -100,9 +107,14 @@ describe('CostSheetService.list', () => {
       site: 'Pune',
       headcount: 3,
       adjustmentsPaise: -10_000,
-      totalCostPaise: 5_640_000,
+      settlementPaise: 1_700_000,
+      // Weekly pay is stated, never in the total (D-315).
+      weeklyPaise: 700_000,
+      totalCostPaise: 7_340_000,
+      weeklyCount: 1,
+      settlementCount: 1,
     });
-    expect(page.totals.totalCostPaise).toBe(5_640_000);
+    expect(page.totals.totalCostPaise).toBe(7_340_000);
   });
 
   it('adds the Manager scope, the client and the search to the query', async () => {
@@ -115,12 +127,33 @@ describe('CostSheetService.list', () => {
     expect(sql.sql).toContain('"managerId" =');
     expect(sql.sql).toContain('c."id" =');
     expect(sql.sql).toContain('ILIKE');
-    expect(sql.sql).toContain('lower(btrim(v."site"))');
+    expect(sql.sql).toContain('lower(btrim(s."site"))');
     expect(sql.values).toContain('m');
     expect(sql.values).toContain('c1');
     expect(sql.values).toContain('%pune%');
     const paged = queryRaw.mock.calls[1][0] as { values: unknown[] };
     expect(paged.values.slice(-2)).toEqual([5, 5]);
+  });
+
+  describe('the pay of people deployed nowhere (T-2508, D-22508b)', () => {
+    const undeployed = async (
+      caller: typeof BOSS | typeof MANAGER,
+      over: Partial<ListCostSheetQuery> = {},
+    ) => {
+      const { service } = setup({ ...raw, groups: 0n }, []);
+      return (await service.list(caller, query(over))).undeployed;
+    };
+
+    it('is told to a reader of every client', async () => {
+      const told = { people: 1, costPaise: 3_000_000 };
+      expect(await undeployed(BOSS)).toEqual(told);
+    });
+
+    it('is not told to a Manager, nor for one client or a search', async () => {
+      expect(await undeployed(MANAGER)).toBeNull();
+      expect(await undeployed(BOSS, { clientId: 'c1' })).toBeNull();
+      expect(await undeployed(BOSS, { q: 'pune' })).toBeNull();
+    });
   });
 
   it('applies no scope to the Owner', async () => {

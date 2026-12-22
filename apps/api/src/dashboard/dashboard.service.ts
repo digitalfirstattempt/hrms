@@ -495,7 +495,7 @@ export class DashboardService {
       }),
       tile(
         'payslipsGrossThisMonth',
-        'Gross pay this month',
+        'Gross pay on payslips this month',
         payslips._sum.grossPaise ?? 0,
         { unit: 'PAISE', href },
       ),

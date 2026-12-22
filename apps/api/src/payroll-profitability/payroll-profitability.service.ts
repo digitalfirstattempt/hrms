@@ -10,8 +10,12 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import {
   costClientScope,
   likePattern,
-  payrollCtes,
+  payrollSplitCtes,
+  peopleOf,
+  SPLIT_MONEY,
+  SPLIT_PEOPLE,
   type Caller,
+  type RawPeople,
 } from '../cost-sheet/cost-sheet-sql.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -32,9 +36,7 @@ const XLSX_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** What the database sends back for a group: sums arrive as bigint or numeric strings. */
-interface RawFigures {
-  headcount: number | bigint;
-  payslipCount: number | bigint;
+interface RawFigures extends RawPeople {
   invoicedPaise: number | bigint;
   writtenOffPaise: number | bigint;
   noteAdjustmentPaise: number | bigint;
@@ -42,7 +44,8 @@ interface RawFigures {
   grossPaise: number | bigint;
   benefitsPaise: number | bigint;
   adjustmentsPaise: number | bigint;
-  employerCostPaise: number | bigint;
+  employerContributionsPaise: number | bigint;
+  settlementPaise: number | bigint;
   outstandingPaise: number | bigint;
   extrasCostPaise: number | bigint;
   extrasBilledPaise: number | bigint;
@@ -67,12 +70,14 @@ export function profitabilityFigures(
 ): PayrollProfitabilityFigures {
   const invoicedPaise = Number(raw.invoicedPaise);
   const writtenOffPaise = Number(raw.writtenOffPaise);
-  const employerCostPaise = Number(raw.employerCostPaise);
+  const employerCostPaise = Number(raw.employerContributionsPaise);
+  const settlementPaise = Number(raw.settlementPaise);
   const totalCost = costSheetTotal({
     grossPaise: Number(raw.grossPaise),
     benefitsPaise: Number(raw.benefitsPaise),
     adjustmentsPaise: Number(raw.adjustmentsPaise),
     employerContributionsPaise: employerCostPaise,
+    settlementPaise,
   });
   const noteAdjustmentPaise = Number(raw.noteAdjustmentPaise);
   const revenuePaise = invoicedPaise + noteAdjustmentPaise - writtenOffPaise;
@@ -80,15 +85,16 @@ export function profitabilityFigures(
   const extrasMarkupPaise = Number(raw.extrasBilledPaise) - extrasCostPaise;
   const feeMarginPaise = revenuePaise - totalCost - extrasCostPaise;
   return {
-    headcount: Number(raw.headcount),
-    payslipCount: Number(raw.payslipCount),
+    ...peopleOf(raw),
     invoicedPaise,
     writtenOffPaise,
     noteAdjustmentPaise,
     expectedFeePaise: Number(raw.expectedFeePaise),
     revenuePaise,
-    payrollCostPaise: totalCost - employerCostPaise,
+    payrollCostPaise: totalCost - employerCostPaise - settlementPaise,
     employerCostPaise,
+    settlementPaise,
+    totalCostPaise: totalCost,
     extrasCostPaise,
     extrasMarkupPaise,
     feeMarginPaise,
@@ -100,7 +106,7 @@ export function profitabilityFigures(
 /**
  * Client-wise payroll profitability (T-905, F-172, D-345 to D-347). Read-only and derived, no table: for
  * one month, per client, the month's issued STAFFING invoices (by `billingMonth`, never placement invoices, D-1125) with their credit and debit notes (D-1132) and the fee the terms promised (D-1132) against what payroll cost for the people deployed
- * there (the cost sheet's rule, shared through `payrollCtes`). The caller's client scope is applied in the
+ * there (the cost sheet's split and settlements, D-22508b, shared through `payrollSplitCtes`). The caller's client scope is applied in the
  * one query, so a Manager's totals cover only the clients they run.
  */
 @Injectable()
@@ -128,8 +134,8 @@ export class PayrollProfitabilityService {
 
   /**
    * The month's report as a CSV or Excel file (T-1034, D-490): `read` is the same read as the screen's, with the
-   * whole result in one page, so rows and totals are the screen's. Over `COST_SHEET_EXPORT_MAX_ROWS` clients it is
-   * a 400, never a cut-short file.
+   * whole result in one page, so rows and totals are the screen's. `bySite` gives the rows of the
+   * By site view (D-22508b). Over `COST_SHEET_EXPORT_MAX_ROWS` rows it is a 400, never a cut-short file.
    */
   async export(
     caller: Caller,
@@ -141,21 +147,30 @@ export class PayrollProfitabilityService {
     });
     if (total > COST_SHEET_EXPORT_MAX_ROWS) {
       throw new BadRequestException(
-        `This report has ${total} clients and a file holds at most ${COST_SHEET_EXPORT_MAX_ROWS}. Narrow it with a client or a search.`,
+        `This report has ${total} ${query.bySite ? 'client sites' : 'clients'} and a file holds at most ${COST_SHEET_EXPORT_MAX_ROWS}. Narrow it with a client or a search.`,
       );
     }
-    const base = `payroll-profitability-${query.month}`;
+    const base = `payroll-profitability-${query.bySite ? 'by-site-' : ''}${query.month}`;
     if (query.format === 'XLSX') {
       return {
         fileName: `${base}.xlsx`,
         type: XLSX_TYPE,
-        bytes: payrollProfitabilityXlsx(query.month, items, totals, total),
+        bytes: payrollProfitabilityXlsx(
+          query.month,
+          items,
+          totals,
+          total,
+          query.bySite === true,
+        ),
       };
     }
     return {
       fileName: `${base}.csv`,
       type: 'text/csv; charset=utf-8',
-      bytes: Buffer.from(payrollProfitabilityCsv(items, totals, total), 'utf8'),
+      bytes: Buffer.from(
+        payrollProfitabilityCsv(items, totals, total, query.bySite === true),
+        'utf8',
+      ),
     };
   }
 
@@ -169,7 +184,7 @@ export class PayrollProfitabilityService {
     total: number;
     totals: PayrollProfitabilityFigures;
   }> {
-    const bySite = 'bySite' in query && query.bySite === true;
+    const bySite = query.bySite === true;
     const base = bySite
       ? this.scopedBySite(caller, query)
       : this.scoped(caller, query);
@@ -177,9 +192,8 @@ export class PayrollProfitabilityService {
     const [totals, rows] = await this.prisma.$transaction(async (tx) => {
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
           ${base}
-          SELECT COUNT(*)::int AS "groups",
-            COALESCE(SUM("headcount"), 0)::bigint AS "headcount",
-            COALESCE(SUM("payslipCount"), 0)::bigint AS "payslipCount",
+          SELECT money.*, people.*
+          FROM (SELECT COUNT(*)::int AS "groups",
             COALESCE(SUM("invoicedPaise"), 0)::bigint AS "invoicedPaise",
             COALESCE(SUM("writtenOffPaise"), 0)::bigint AS "writtenOffPaise",
             COALESCE(SUM("noteAdjustmentPaise"), 0)::bigint AS "noteAdjustmentPaise",
@@ -187,11 +201,16 @@ export class PayrollProfitabilityService {
             COALESCE(SUM("grossPaise"), 0)::bigint AS "grossPaise",
             COALESCE(SUM("benefitsPaise"), 0)::bigint AS "benefitsPaise",
             COALESCE(SUM("adjustmentsPaise"), 0)::bigint AS "adjustmentsPaise",
-            COALESCE(SUM("employerCostPaise"), 0)::bigint AS "employerCostPaise",
+            COALESCE(SUM("employerContributionsPaise"), 0)::bigint AS "employerContributionsPaise",
+            COALESCE(SUM("settlementPaise"), 0)::bigint AS "settlementPaise",
             COALESCE(SUM("outstandingPaise"), 0)::bigint AS "outstandingPaise",
             COALESCE(SUM("extrasCostPaise"), 0)::bigint AS "extrasCostPaise",
             COALESCE(SUM("extrasBilledPaise"), 0)::bigint AS "extrasBilledPaise"
-          FROM grouped`);
+          FROM grouped) money
+          CROSS JOIN (
+            SELECT ${SPLIT_PEOPLE}
+            FROM split s WHERE s."clientId" IN (SELECT "clientId" FROM grouped)
+          ) people`);
       const pageRows = await tx.$queryRaw<RawRow[]>(Prisma.sql`
           ${base}
           SELECT * FROM grouped
@@ -232,20 +251,15 @@ export class PayrollProfitabilityService {
       ? Prisma.sql`AND c."name" ILIKE ${likePattern(query.q)}`
       : Prisma.empty;
     return Prisma.sql`
-      ${payrollCtes(query.month, caller.agencyId)},
+      ${payrollSplitCtes(query.month, caller.agencyId)},
       cost AS (
-        SELECT m."clientId",
-          COUNT(*)::int AS "headcount",
-          COUNT(pay."userId")::int AS "payslipCount",
-          COUNT(DISTINCT lower(btrim(m."site")))::int AS "siteCount",
-          string_agg(DISTINCT btrim(m."site"), ', ' ORDER BY btrim(m."site")) AS "sites",
-          COALESCE(SUM(pay."grossPaise"), 0)::bigint AS "grossPaise",
-          COALESCE(SUM(pay."earningsPaise" - pay."incentives"), 0)::bigint AS "benefitsPaise",
-          COALESCE(SUM(pay."incentives" - pay."unpaidLeavePaise"), 0)::bigint AS "adjustmentsPaise",
-          COALESCE(SUM(pay."employerContributionsPaise"), 0)::bigint AS "employerCostPaise"
-        FROM main m
-        LEFT JOIN pay ON pay."userId" = m."userId"
-        GROUP BY m."clientId"
+        SELECT s."clientId",
+          COUNT(DISTINCT lower(btrim(s."site")))::int AS "siteCount",
+          string_agg(DISTINCT btrim(s."site"), ', ' ORDER BY btrim(s."site")) AS "sites",
+          ${SPLIT_PEOPLE},
+          ${SPLIT_MONEY}
+        FROM split s
+        GROUP BY s."clientId"
       ),
       rev AS (
         SELECT i."clientId",
@@ -296,6 +310,9 @@ export class PayrollProfitabilityService {
           COALESCE(cost."siteCount", 0) AS "siteCount",
           COALESCE(cost."headcount", 0) AS "headcount",
           COALESCE(cost."payslipCount", 0) AS "payslipCount",
+          COALESCE(cost."settlementCount", 0) AS "settlementCount",
+          COALESCE(cost."weeklyCount", 0) AS "weeklyCount",
+          COALESCE(cost."unpaidCount", 0) AS "unpaidCount",
           COALESCE(rev."invoicedPaise", 0) AS "invoicedPaise",
           COALESCE(wo."writtenOffPaise", 0) AS "writtenOffPaise",
           COALESCE(nt."noteAdjustmentPaise", 0) AS "noteAdjustmentPaise",
@@ -303,7 +320,8 @@ export class PayrollProfitabilityService {
           COALESCE(cost."grossPaise", 0) AS "grossPaise",
           COALESCE(cost."benefitsPaise", 0) AS "benefitsPaise",
           COALESCE(cost."adjustmentsPaise", 0) AS "adjustmentsPaise",
-          COALESCE(cost."employerCostPaise", 0) AS "employerCostPaise",
+          COALESCE(cost."employerContributionsPaise", 0) AS "employerContributionsPaise",
+          COALESCE(cost."settlementPaise", 0) AS "settlementPaise",
           COALESCE(rev."outstandingPaise", 0) AS "outstandingPaise",
           COALESCE(ext."extrasCostPaise", 0) AS "extrasCostPaise",
           COALESCE(ext."extrasBilledPaise", 0) AS "extrasBilledPaise"
@@ -319,8 +337,8 @@ export class PayrollProfitabilityService {
   }
 
   /**
-   * The same CTEs as `scoped`, one row per client and site (T-1035, D-1150). Cost follows the person's main
-   * deployment site. Revenue follows the invoice: one raised for a site goes to that site; one for every site is
+   * The same CTEs as `scoped`, one row per client and site (T-1035, D-1150). Cost follows the
+   * site of each deployment. Revenue follows the invoice: one raised for a site goes to that site; one for every site is
    * split by its lines' sites (the remainder, such as a minimum top-up or an adjustment, is the `''` row). The
    * invoice-level amounts (outstanding, expected fee, write-offs, notes) are shared in proportion to each site's
    * share of the subtotal, rounding down, the leftover paise on the biggest site, so the rows add up to the
@@ -328,7 +346,7 @@ export class PayrollProfitabilityService {
    */
   private scopedBySite(
     caller: Caller,
-    query: ListPayrollProfitabilityQuery,
+    query: ListPayrollProfitabilityQuery | ExportPayrollProfitabilityQuery,
   ): Prisma.Sql {
     const first = toDbDate(`${query.month}-01`);
     const scope = costClientScope(caller);
@@ -343,23 +361,18 @@ export class PayrollProfitabilityService {
     // siteKeyOf: trim, collapse inner spaces, lower case; empty is the no-site label.
     const key = (col: Prisma.Sql) =>
       Prisma.sql`COALESCE(NULLIF(lower(regexp_replace(btrim(${col}), '\\s+', ' ', 'g')), ''), lower(${none}))`;
-    const dep = key(Prisma.sql`m."site"`);
+    const dep = key(Prisma.sql`s."site"`);
     const lineKey = key(Prisma.sql`il."site"`);
     const invKey = key(Prisma.sql`inv."site"`);
     return Prisma.sql`
-      ${payrollCtes(query.month, caller.agencyId)},
+      ${payrollSplitCtes(query.month, caller.agencyId)},
       site_cost AS (
-        SELECT m."clientId", ${dep} AS "siteKey",
-          COALESCE(NULLIF(MIN(btrim(m."site")), ''), ${none}) AS "site",
-          COUNT(*)::int AS "headcount",
-          COUNT(pay."userId")::int AS "payslipCount",
-          COALESCE(SUM(pay."grossPaise"), 0)::bigint AS "grossPaise",
-          COALESCE(SUM(pay."earningsPaise" - pay."incentives"), 0)::bigint AS "benefitsPaise",
-          COALESCE(SUM(pay."incentives" - pay."unpaidLeavePaise"), 0)::bigint AS "adjustmentsPaise",
-          COALESCE(SUM(pay."employerContributionsPaise"), 0)::bigint AS "employerCostPaise"
-        FROM main m
-        LEFT JOIN pay ON pay."userId" = m."userId"
-        GROUP BY m."clientId", ${dep}
+        SELECT s."clientId", ${dep} AS "siteKey",
+          COALESCE(NULLIF(MIN(btrim(s."site")), ''), ${none}) AS "site",
+          ${SPLIT_PEOPLE},
+          ${SPLIT_MONEY}
+        FROM split s
+        GROUP BY s."clientId", ${dep}
       ),
       inv AS (
         SELECT i."id", i."clientId", i."site", i."siteKey" AS "invSiteKey", i."subtotalPaise",
@@ -467,6 +480,9 @@ export class PayrollProfitabilityService {
           1 AS "siteCount",
           COALESCE(site_cost."headcount", 0) AS "headcount",
           COALESCE(site_cost."payslipCount", 0) AS "payslipCount",
+          COALESCE(site_cost."settlementCount", 0) AS "settlementCount",
+          COALESCE(site_cost."weeklyCount", 0) AS "weeklyCount",
+          COALESCE(site_cost."unpaidCount", 0) AS "unpaidCount",
           COALESCE(site_rev."invoicedPaise", 0) AS "invoicedPaise",
           COALESCE(site_rev."writtenOffPaise", 0) AS "writtenOffPaise",
           COALESCE(site_rev."noteAdjustmentPaise", 0) AS "noteAdjustmentPaise",
@@ -474,7 +490,8 @@ export class PayrollProfitabilityService {
           COALESCE(site_cost."grossPaise", 0) AS "grossPaise",
           COALESCE(site_cost."benefitsPaise", 0) AS "benefitsPaise",
           COALESCE(site_cost."adjustmentsPaise", 0) AS "adjustmentsPaise",
-          COALESCE(site_cost."employerCostPaise", 0) AS "employerCostPaise",
+          COALESCE(site_cost."employerContributionsPaise", 0) AS "employerContributionsPaise",
+          COALESCE(site_cost."settlementPaise", 0) AS "settlementPaise",
           COALESCE(site_rev."outstandingPaise", 0) AS "outstandingPaise",
           COALESCE(site_rev."extrasCostPaise", 0) AS "extrasCostPaise",
           COALESCE(site_rev."extrasBilledPaise", 0) AS "extrasBilledPaise"

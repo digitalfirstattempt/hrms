@@ -1,13 +1,30 @@
 import { MONTH_PATTERN } from '@fa/shared';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsInt,
   IsOptional,
   IsUUID,
   Matches,
+  Min,
+  ValidateNested,
 } from 'class-validator';
+
+/** The count and net pay the approver saw and confirmed (D-22508b). */
+export class ExpectedApproval {
+  @ApiProperty()
+  @IsInt({ message: 'Send the number of payslips as a whole number.' })
+  @Min(0, { message: 'The number of payslips cannot be negative.' })
+  count: number;
+
+  @ApiProperty({ description: 'Integer paise.' })
+  @IsInt({ message: 'Send the amount as whole paise.' })
+  @Min(0, { message: 'The amount cannot be negative.' })
+  netPaise: number;
+}
 
 /**
  * `POST /payroll-disbursements/approve` (T-902, D-339; T-1022, D-1121): approves the payslips in force that are not approved yet
@@ -33,4 +50,14 @@ export class ApprovePayslipsDto {
   @ArrayMaxSize(200, { message: 'Choose at most 200 payslips at a time.' })
   @IsUUID('4', { each: true })
   payslipIds?: string[];
+
+  @ApiPropertyOptional({
+    type: ExpectedApproval,
+    description:
+      'What the approver confirmed. 409 and nothing approved when the payslips waiting are no longer these.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ExpectedApproval)
+  expected?: ExpectedApproval;
 }

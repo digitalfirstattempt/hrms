@@ -413,6 +413,10 @@ describe('DashboardService', () => {
     expect(
       body.tiles.find((t) => t.key === 'payslipsGrossThisMonth')?.value,
     ).toBe(0);
+    // Payslips only: final settlements are in the payroll cost, not here (D-22508b).
+    expect(
+      body.tiles.find((t) => t.key === 'payslipsGrossThisMonth')?.label,
+    ).toBe('Gross pay on payslips this month');
   });
 
   it('fills every stage in order, with 0 for the empty ones', async () => {

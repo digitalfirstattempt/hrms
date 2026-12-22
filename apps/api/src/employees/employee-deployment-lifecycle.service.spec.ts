@@ -8,6 +8,7 @@ import type { Role } from '@fa/shared';
 import type { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import { flagUnderCommitment } from '../clients/headcount-commitment.js';
 import { lockClient } from '../clients/lock-client.js';
+import { deployedOn } from '../common/deployed-on.js';
 import { employeeDeploymentScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { payableIncentives } from '../incentives/incentive-payroll.js';
@@ -116,6 +117,7 @@ const settlementRow = (over: Record<string, unknown> = {}) => ({
   computedAt: new Date('2026-12-06T04:00:00.000Z'),
   approvedAt: null,
   approvedBy: null,
+  disbursements: [],
   ...over,
 });
 
@@ -945,6 +947,8 @@ describe('EmployeeDeploymentLifecycleService', () => {
       clientId: CLIENT,
       agreementId: id(30),
       status: 'ACTIVE',
+      startsOn: dbDate('2026-01-01'),
+      endsOn: null,
       client: { id: CLIENT, code: 'CLI-0001', name: 'Acme' },
       agreement: {
         id: id(30),
@@ -973,10 +977,10 @@ describe('EmployeeDeploymentLifecycleService', () => {
       depCount.mockResolvedValueOnce(9).mockResolvedValueOnce(5);
       const out = await service.contractImpact(OWNER, DEP);
       expect(depCount).toHaveBeenNthCalledWith(1, {
-        where: { clientId: CLIENT, status: 'ACTIVE' },
+        where: { clientId: CLIENT, ...deployedOn('2026-12-06') },
       });
       expect(depCount).toHaveBeenNthCalledWith(2, {
-        where: { agreementId: id(30), status: 'ACTIVE' },
+        where: { agreementId: id(30), ...deployedOn('2026-12-06') },
       });
       expect(out).toMatchObject({
         deploymentId: DEP,
@@ -1037,6 +1041,23 @@ describe('EmployeeDeploymentLifecycleService', () => {
       });
     });
 
+    it.each([
+      ['ended yesterday', { endsOn: dbDate('2026-12-05') }],
+      ['has not started yet', { startsOn: dbDate('2026-12-07') }],
+    ])(
+      'someone whose active deployment %s is not in the headcount (D-22508b)',
+      async (_, dates) => {
+        visibleFind.mockResolvedValueOnce(impactRow(dates));
+        depCount.mockResolvedValueOnce(3).mockResolvedValueOnce(5);
+        const out = await service.contractImpact(OWNER, DEP);
+        expect(out).toMatchObject({
+          countsInHeadcount: false,
+          clientHeadcountAfterExit: 3,
+          agreementHeadcountAfterExit: 5,
+        });
+      },
+    );
+
     it('an ON_HOLD person is not in the headcount, so leaving changes nothing', async () => {
       visibleFind.mockResolvedValueOnce(impactRow({ status: 'ON_HOLD' }));
       depCount.mockResolvedValueOnce(3).mockResolvedValueOnce(5);
@@ -1086,6 +1107,42 @@ describe('EmployeeDeploymentLifecycleService', () => {
         approvedAt: '2026-12-06T06:00:00.000Z',
       });
     });
+
+    it.each([
+      ['a draft', {}, null, null],
+      ['approved and not paid', { status: 'APPROVED' }, 'UNPAID', null],
+      [
+        'approved with nothing to pay',
+        { status: 'APPROVED', netPaise: 0 },
+        'NOTHING_DUE',
+        null,
+      ],
+      [
+        'paid',
+        {
+          status: 'APPROVED',
+          disbursements: [{ paidOn: dbDate('2026-12-08') }],
+        },
+        'PAID',
+        '2026-12-08',
+      ],
+    ])(
+      'says what the bank did about %s (D-22508b)',
+      async (_, over, paymentState, paidOn) => {
+        const findUnique = (prisma.deploymentSettlement as { findUnique: Mock })
+          .findUnique;
+        findUnique.mockResolvedValueOnce(settlementRow(over));
+        const out = await service.settlement(OWNER, DEP);
+        expect(out).toMatchObject({ paymentState, paidOn });
+        expect(out).not.toHaveProperty('disbursements');
+        // A failed or reversed payment is not a payment.
+        expect(findUnique.mock.lastCall?.[0].select.disbursements).toEqual({
+          where: { status: 'PAID' },
+          select: { paidOn: true },
+          take: 1,
+        });
+      },
+    );
 
     it('shows a deduction line without its component series (T-2507)', async () => {
       (

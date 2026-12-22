@@ -39,6 +39,10 @@ const query = (over: Partial<ListPayrollFundingQuery> = {}) =>
 const raw = {
   headcount: 3n,
   payslipCount: 2n,
+  settlementCount: 1n,
+  weeklyCount: 0n,
+  unpaidCount: 1n,
+  settlementNetPaise: 0n,
   netPayPaise: 900_000n,
   employerCostPaise: 100_000n,
   advanceBalancePaise: 600_000n,
@@ -84,6 +88,17 @@ describe('fundingFigures', () => {
       surplusPaise: 0,
       disbursedPaise: 800_000,
       exposurePaise: 50_000,
+    });
+  });
+});
+
+describe('fundingFigures with a final settlement (T-2508, D-22508b)', () => {
+  it('needs the net of the settlements too', () => {
+    expect(
+      fundingFigures({ ...raw, settlementNetPaise: 200_000n }),
+    ).toMatchObject({
+      settlementNetPaise: 200_000,
+      requiredPaise: 1_200_000,
     });
   });
 });
