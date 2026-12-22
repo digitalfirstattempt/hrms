@@ -32,6 +32,13 @@ describe("createQueryClient", () => {
     expect(client.getQueryState(SESSION_KEY)?.isInvalidated).toBe(false);
   });
 
+  it("marks every report stale after any successful mutation (T-2507)", async () => {
+    const client = seeded();
+    client.setQueryData(["reports", "EXPENSES", { page: 1 }], { total: 6 });
+    await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
+    expect(client.getQueryState(["reports", "EXPENSES", { page: 1 }])?.isInvalidated).toBe(true);
+  });
+
   it("leaves the dashboard alone when a mutation fails; a 401 still re-checks the session", async () => {
     const client = seeded();
     const failing = new MutationObserver(client, { mutationFn: () => Promise.reject(new ApiError(401, ["Sign in"])) });

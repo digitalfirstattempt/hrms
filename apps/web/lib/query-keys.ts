@@ -6,6 +6,12 @@ type Invalidator = Pick<QueryClient, "invalidateQueries">;
 export const DASHBOARD_KEY = ["dashboard"] as const;
 
 /**
+ * Pages that count every module's records: the dashboard and Reports (T-2507). `QueryProvider` marks them stale after
+ * every successful write, so neither shows a number from before it.
+ */
+export const COUNTED_EVERYWHERE_KEYS = [DASHBOARD_KEY, ["reports"]] as const;
+
+/**
  * Option lists of people, each a key prefix owned by another module's hook (T-718):
  * - `useRecruitingStaff` (requirements/_components/queries.ts): ["requirements", "staff", "TL" | "RECRUITER"]
  * - `useManagerOptions` (clients): ["clients", "managers"]
@@ -37,7 +43,6 @@ export function invalidateStaffOptions(queryClient: Invalidator) {
  * - `SubmissionPicker` (components/patterns): ["submission-picker", { stage, q }]
  * - `useVendorPerformance`: ["vendors", "performance", params] (shortlisted and placed come from stages)
  * - `useLeaderboard` (performance): ["performance", "leaderboard", params]
- * - `useReport` (reports): ["reports", kind, params]
  * - `useLeadChannels` (leads): ["leads", "channels", params] (submissions and joinings per channel)
  * - `useRequirementPipeline` (requirements): ["requirements", "pipeline", id, ...] (a requirement's candidates by stage, T-794)
  * - `useVacancyInventory` (requirements): ["requirements", "inventory", page] (filled vacancies follow Joined, T-838)
@@ -49,7 +54,6 @@ export const STAGE_DEPENDENT_KEYS = [
   ["submission-picker"],
   ["vendors", "performance"],
   ["performance", "leaderboard"],
-  ["reports"],
   ["leads", "channels"],
   ["requirements", "pipeline"],
   ["requirements", "inventory"],

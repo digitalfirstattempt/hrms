@@ -4,7 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider, type Query
 import { useState } from "react";
 import { AGENCY_ACCESS_KEY } from "@/lib/agency-access";
 import { ApiError, isAgencyBlocked, isOutsideShift } from "@/lib/api/errors";
-import { DASHBOARD_KEY } from "@/lib/query-keys";
+import { COUNTED_EVERYWHERE_KEYS } from "@/lib/query-keys";
 import { SESSION_KEY } from "@/lib/session";
 import { VENDOR_PORTAL, VENDOR_SESSION_KEY } from "@/lib/vendor-session";
 
@@ -43,11 +43,13 @@ export function createQueryClient() {
   const queryClient: QueryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: 30_000, retry: shouldRetry } },
     queryCache: new QueryCache({ onError: (error, query) => endSessionOn401(queryClient, error, query.queryKey) }),
-    // Any successful write may change a dashboard count, so the dashboard is marked stale after every one (T-718).
+    // Any successful write may change a dashboard or report number, so both are marked stale after every one (T-718, T-2507).
     // It only refetches while mounted; a download or sign-in mutation costs nothing.
     mutationCache: new MutationCache({
       onError: (error) => endSessionOn401(queryClient, error),
-      onSuccess: () => void queryClient.invalidateQueries({ queryKey: DASHBOARD_KEY }),
+      onSuccess: () => {
+        for (const queryKey of COUNTED_EVERYWHERE_KEYS) void queryClient.invalidateQueries({ queryKey });
+      },
     }),
   });
   return queryClient;

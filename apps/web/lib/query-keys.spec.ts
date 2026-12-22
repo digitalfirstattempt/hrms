@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { DASHBOARD_KEY, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
+import { COUNTED_EVERYWHERE_KEYS, DASHBOARD_KEY, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
 
 describe("invalidateStaffOptions", () => {
   it("invalidates the prefix of every option list built from the employee list", async () => {
@@ -28,11 +28,16 @@ describe("invalidateStageDependents", () => {
       { queryKey: ["submission-picker"] },
       { queryKey: ["vendors", "performance"] },
       { queryKey: ["performance", "leaderboard"] },
-      { queryKey: ["reports"] },
       { queryKey: ["leads", "channels"] },
       { queryKey: ["requirements", "pipeline"] },
       { queryKey: ["requirements", "inventory"] },
     ]);
+  });
+});
+
+describe("COUNTED_EVERYWHERE_KEYS", () => {
+  it("is the dashboard and the reports (T-2507)", () => {
+    expect(COUNTED_EVERYWHERE_KEYS).toEqual([["dashboard"], ["reports"]]);
   });
 });
 
