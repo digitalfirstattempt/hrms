@@ -58,6 +58,7 @@ import {
   firstStepOf,
   LAST_REQUIREMENT_STEP,
   MAX_OPENINGS,
+  changedRequirementFields,
   readRequirementForm,
   REQUIREMENT_REVIEW_STEP,
   REQUIREMENT_STEP_SUBTITLE,
@@ -84,7 +85,7 @@ type Review = { sections: ReviewSection[]; missing: string[] };
  * right. The steps, checks and request body are those of the T-2374 sheet (D-22374). Owner and Managers only.
  */
 export function RequirementWizardForm({
-  requirement,
+  requirement: loaded,
   onCancel,
   onSaved,
   onBack,
@@ -98,6 +99,8 @@ export function RequirementWizardForm({
   /** Called with `true` once anything is typed or chosen, so the page can guard leaving (T-2386b). */
   onDirty?: (dirty: boolean) => void;
 }) {
+  // What the inputs were filled from: a reload of the record behind the open form never changes what counts as edited (T-2507).
+  const [requirement] = useState(loaded);
   const create = useCreateRequirement();
   const update = useUpdateRequirement();
   const save = requirement ? update : create;
@@ -311,7 +314,7 @@ export function RequirementWizardForm({
     };
     if (!requirement && !client) return;
     submitting.current = true;
-    if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess: onUpdated, onError });
+    if (requirement) update.mutate({ id: requirement.id, body: changedRequirementFields(fields, requirement) }, { onSuccess: onUpdated, onError });
     else if (client) {
       const userIds = showSendTo && canSendPeople ? [...sendPeople.keys()] : [];
       const vendorIds = showSendTo && canSendVendors ? [...sendVendors.keys()] : [];
