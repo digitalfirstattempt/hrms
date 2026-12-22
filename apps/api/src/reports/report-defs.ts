@@ -16,6 +16,11 @@ import {
 } from '../common/data-scope.js';
 import { daysBetween, indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  addRequirement,
+  emptyCounts,
+  vacancyRows,
+} from '../requirements/vacancy-counts.js';
 import type {
   ReportCell,
   ReportColumn,
@@ -384,23 +389,23 @@ const clients = defineReport({
   }),
 });
 
-/** Openings still to fill: the sum of `openings` over open requirements the caller can see. */
+/**
+ * Openings still to fill over the open requirements the caller can see (T-2507): the openings less the ones
+ * Joined candidates fill, the same sum as Open vacancies on the Requirements page.
+ */
 async function openOpenings(
   db: Db,
   user: Caller,
   where: Prisma.RequirementWhereInput,
 ): Promise<number> {
-  const sum = await db.requirement.aggregate({
-    where: {
-      AND: [
-        requirementScope(user),
-        { archivedAt: null, status: 'OPEN' },
-        where,
-      ],
-    },
-    _sum: { openings: true },
+  const counts = emptyCounts();
+  const rows = vacancyRows(db, {
+    AND: [requirementScope(user), { archivedAt: null, status: 'OPEN' }, where],
   });
-  return sum._sum.openings ?? 0;
+  for await (const chunk of rows) {
+    for (const job of chunk) addRequirement(counts, job);
+  }
+  return counts.open;
 }
 
 const jobs = defineReport({
