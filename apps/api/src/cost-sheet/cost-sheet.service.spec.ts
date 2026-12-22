@@ -23,16 +23,17 @@ const query = (over: Partial<ListCostSheetQuery> = {}) =>
   ({ month: '2026-10', page: 1, pageSize: 20, ...over }) as ListCostSheetQuery;
 
 function setup(totals: object, rows: object[]) {
+  const executeRaw = vi.fn().mockResolvedValue(0);
   const queryRaw = vi
     .fn()
     .mockResolvedValueOnce([totals])
     .mockResolvedValueOnce(rows);
   const prisma = {
     $transaction: vi.fn((fn: (tx: unknown) => unknown) =>
-      fn({ $queryRaw: queryRaw }),
+      fn({ $queryRaw: queryRaw, $executeRaw: executeRaw }),
     ),
   } as unknown as PrismaService;
-  return { service: new CostSheetService(prisma), queryRaw };
+  return { service: new CostSheetService(prisma), queryRaw, executeRaw };
 }
 
 const raw = {
@@ -52,6 +53,18 @@ describe('likePattern', () => {
 });
 
 describe('CostSheetService.list', () => {
+  it('turns JIT off for its own transaction before the first read', async () => {
+    const { service, queryRaw, executeRaw } = setup({ ...raw, groups: 0n }, []);
+    await service.list(BOSS, query());
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect((executeRaw.mock.calls[0][0] as string[]).join('')).toBe(
+      'SET LOCAL jit = off',
+    );
+    expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      queryRaw.mock.invocationCallOrder[0],
+    );
+  });
+
   it('refuses a role that may not read the sheet instead of leaving it unscoped', async () => {
     const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
     const tl = {

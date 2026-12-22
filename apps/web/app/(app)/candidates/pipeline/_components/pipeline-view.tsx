@@ -29,7 +29,7 @@ import { ViewSwitch } from "../../_components/view-switch";
 import { AddSubmissionSheet } from "./add-submission-sheet";
 import { inColumn, visibleColumns } from "./board-columns";
 import { MoveDialog, type MoveRequest } from "./move-dialog";
-import type { Submission } from "./queries";
+import { usePartnerCandidateName, type Submission } from "./queries";
 import { StageColumn } from "./stage-column";
 import { SubmissionSheet } from "./submission-sheet";
 import { isUuid } from "@/lib/uuid";
@@ -38,12 +38,13 @@ import { isUuid } from "@/lib/uuid";
 const ANY = "any";
 
 /** "Showing only this candidate", with a way back to the whole board. */
-function CandidateFilter({ candidateId, onClear }: { candidateId: string; onClear: () => void }) {
-  const { data } = useCandidate(candidateId);
+function CandidateFilter({ candidateId, partner, onClear }: { candidateId: string; partner: boolean; onClear: () => void }) {
+  const { data, isError } = useCandidate(candidateId);
+  const partnerName = usePartnerCandidateName(candidateId, partner && isError);
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-muted-foreground">Showing only</span>
-      <span className="font-medium">{data?.name ?? "this candidate"}</span>
+      <span className="font-medium">{data?.name ?? partnerName.data ?? "this candidate"}</span>
       <Button type="button" variant="outline" size="sm" onClick={onClear}>
         <X /> Show everyone
       </Button>
@@ -143,7 +144,7 @@ function PipelineBoard() {
             </SelectContent>
           </Select>
         </div>
-        {candidateId && <CandidateFilter candidateId={candidateId} onClear={clearCandidate} />}
+        {candidateId && <CandidateFilter candidateId={candidateId} partner={origin === "VENDOR"} onClear={clearCandidate} />}
         {customStages.error ? (
           <LoadError error={customStages.error} onRetry={() => void customStages.refetch()} />
         ) : customStages.isPending ? (

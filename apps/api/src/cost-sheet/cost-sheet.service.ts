@@ -137,6 +137,8 @@ export class CostSheetService {
     const base = this.scoped(caller, query);
     const { skip, take } = paging;
     const [totals, rows] = await this.prisma.$transaction(async (tx) => {
+      // Postgres overestimates this query and compiles it (JIT) for about a second, twice; it runs in milliseconds.
+      await tx.$executeRaw`SET LOCAL jit = off`;
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
           ${base}
           SELECT COUNT(*)::int AS "groups",

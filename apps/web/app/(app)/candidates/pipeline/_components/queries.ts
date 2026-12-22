@@ -55,6 +55,21 @@ export function useSubmission(id: string) {
   });
 }
 
+/**
+ * The name on a partner application whose candidate record the caller may not open (D-22486 lets them read the application
+ * only). Off while `enabled` is false.
+ */
+export function usePartnerCandidateName(candidateId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...PIPELINE, "partner-name", candidateId],
+    queryFn: async () => {
+      const page = await unwrap(api.GET("/submissions", { params: { query: { origin: "VENDOR", candidateId, page: 1, pageSize: 1 } } }));
+      return page.items[0]?.candidate.name ?? null;
+    },
+    enabled,
+  });
+}
+
 /** One page of a submission's stage log, newest first (`GET /submissions/:id/stage-changes`). */
 export function useStageChanges(id: string, page: number) {
   return useQuery({
