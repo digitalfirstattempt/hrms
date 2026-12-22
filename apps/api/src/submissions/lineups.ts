@@ -2,7 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import {
   canSeeLineupMoney,
   canWriteManagerRemark,
-  LINEUP_STAGES,
+  type LineupLabelFilter,
   type Role,
 } from '@fa/shared';
 import { submissionScope } from '../common/data-scope.js';
@@ -28,12 +28,24 @@ export const NOT_MANAGER_REMARK_WRITER =
 
 /**
  * A row that belongs on Lineups (T-2471, D-22475 line 11): the candidate has a post-interview outcome, or sits at
- * Selected, Joined or Dropped (`LINEUP_STAGES`). Holds no scope builder, so `OR` is safe here.
+ * Selected, Joined or Dropped (`LINEUP_STAGES`). A candidate dropped only by a No show (`NO_SHOW_MOVE`, D-22357) did
+ * not attend, so stays on Interviews (T-2505, D-22505): Dropped / No show counts only with a joining or a move to
+ * Selected or Joined in the stage log. Written as positive clauses: `status` is nullable, and a SQL `NOT (status =
+ * 'NO_SHOW')` would lose the Dropped rows with no status. Holds no scope builder, so `OR` is safe here.
  */
 export const LINEUP_ROW: Prisma.SubmissionWhereInput = {
   OR: [
     { postInterviewStatus: { not: null } },
-    { stage: { in: [...LINEUP_STAGES] } },
+    { stage: { in: ['SELECTED', 'JOINED'] } },
+    {
+      stage: 'DROPPED',
+      OR: [
+        { status: null },
+        { status: { not: 'NO_SHOW' } },
+        { joining: { isNot: null } },
+        { stageChanges: { some: { toStage: { in: ['SELECTED', 'JOINED'] } } } },
+      ],
+    },
   ],
 };
 
@@ -48,11 +60,31 @@ export const BILLED_LINEUP: Prisma.SubmissionWhereInput = {
   ],
 };
 
+/** A replacement case that stands (D-22475 line 6): the Replacement label and its filter read this one rule. */
+const LIVE_REPLACEMENT_CASE = {
+  status: { not: 'CANCELLED' },
+} satisfies Prisma.ReplacementCaseWhereInput;
+
+/**
+ * The rows that carry each label of the `label` filter (T-2505, D-22505): the `where` twins of the row labels, Not
+ * interested (`isLineupNotInterested` in `@fa/shared`) and Replacement (`replacedJoiningIds`). Change each pair together.
+ */
+export const LINEUP_LABEL_WHERE: Record<
+  LineupLabelFilter,
+  Prisma.SubmissionWhereInput
+> = {
+  NOT_INTERESTED: { stage: 'DROPPED', status: 'NOT_INTERESTED' },
+  REPLACEMENT: {
+    joining: { replacementCases: { some: LIVE_REPLACEMENT_CASE } },
+  },
+};
+
 /**
  * The `where` of `GET /submissions/lineups` (T-2471): the caller's `submissionScope` (a Recruiter their own, a TL
  * their team's, a Manager their clients'), live (`LIVE_SUBMISSION`), on Lineups (`LINEUP_ROW`), plus the filters.
  * `billed` (T-2480) applies only for `canSeeLineupMoney` roles, who see the label; any other role's value is ignored,
- * so a Recruiter cannot learn which rows are billed by filtering. The list and its count use the same `where`.
+ * so a Recruiter cannot learn which rows are billed by filtering. `label` (T-2505) applies for every role: every role
+ * sees both labels (D-22496). The list and its count use the same `where`.
  */
 export function lineupsWhere(
   caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
@@ -64,6 +96,7 @@ export function lineupsWhere(
     | 'postInterviewStatus'
     | 'stage'
     | 'billed'
+    | 'label'
   >,
 ): Prisma.SubmissionWhereInput {
   const filters: Prisma.SubmissionWhereInput[] = [
@@ -77,6 +110,7 @@ export function lineupsWhere(
   if (query.postInterviewStatus)
     filters.push({ postInterviewStatus: query.postInterviewStatus });
   if (query.stage) filters.push({ stage: query.stage });
+  if (query.label) filters.push(LINEUP_LABEL_WHERE[query.label]);
   if (query.q) filters.push(submissionSearch(query.q));
   if (query.billed !== undefined && canSeeLineupMoney(caller.role)) {
     filters.push(query.billed ? BILLED_LINEUP : { NOT: BILLED_LINEUP });
@@ -99,6 +133,11 @@ export type LineupMoney = {
   dueInDays: number | null;
   /** The joining is the original of a replacement case not cancelled: a label for every role, no money (D-22496). */
   replacement: boolean;
+  /**
+   * The joining counts in a monthly slab of someone whose payout the caller reads (`slabJoiningIds`, T-2505, D-22505):
+   * the slab pays per month, not per candidate, so the row has no amount of its own. Never an amount.
+   */
+  inMonthlySlab: boolean;
   clientFeePaise?: number | null;
   vendorPayoutPaise?: number | null;
   billed?: boolean;
@@ -132,7 +171,9 @@ export function shapeLineupMoney(
     vendorPayout: { amountPaise: number; adjustmentPaise: number } | null;
     billed: boolean;
     replacement: boolean;
-    /** The joining is billable (`BILLABLE_JOINING`, T-2484); false with no joining. */
+    /** The joining counts in a monthly slab the caller may know of (T-2505). */
+    inMonthlySlab: boolean;
+    /** The joining (`BILLABLE_JOINING`, T-2484) or the selection (`SELECTION_BILLABLE`, T-2505) is billable. */
     billable: boolean;
     /** The earliest stored `dueOn` of the caller's unpaid incentives on the joining, or null (T-2496). */
     dueOn: string | null;
@@ -154,6 +195,7 @@ export function shapeLineupMoney(
     dueOn,
     dueInDays: dueInDaysFrom(pieces.today, dueOn),
     replacement: pieces.hasJoining && pieces.replacement,
+    inMonthlySlab: pieces.hasJoining && pieces.inMonthlySlab,
   };
   if (!canSeeLineupMoney(role)) return base;
   return {
@@ -161,7 +203,7 @@ export function shapeLineupMoney(
     clientFeePaise: amounts.clientFeePaise,
     vendorPayoutPaise: amounts.vendorPayoutPaise,
     billed: pieces.billed,
-    billable: pieces.hasJoining && pieces.billable,
+    billable: pieces.billable,
   };
 }
 
@@ -178,7 +220,7 @@ export async function replacedJoiningIds(
   const cases = await db.replacementCase.findMany({
     where: {
       originalJoiningId: { in: [...joiningIds] },
-      status: { not: 'CANCELLED' },
+      ...LIVE_REPLACEMENT_CASE,
     },
     select: { originalJoiningId: true },
     take: joiningIds.length,

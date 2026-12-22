@@ -14,6 +14,7 @@ import {
   lineupsQuery,
   outcomeBadges,
   outcomeChoices,
+  paidByMonthlySlab,
   moneyText,
   referenceOf,
   srNo,
@@ -49,6 +50,7 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   dueOn: null,
   dueInDays: null,
   replacement: false,
+  inMonthlySlab: false,
   ...over,
 });
 
@@ -260,12 +262,29 @@ describe("clientFeeHint (T-2484, D-22484)", () => {
     expect(clientFeeHint(row({ billable: false }))).toBeNull();
     expect(clientFeeHint(row({ clientFeePaise: 5_000_000 }))).toBeNull();
   });
+  it("says nothing for a Selected row billed per selection, and Not billable once it dropped (T-2505)", () => {
+    expect(clientFeeHint(row({ stage: "SELECTED", joiningDate: null, clientFeePaise: 4_200_000, billable: true }))).toBeNull();
+    expect(clientFeeHint(row({ stage: "DROPPED", clientFeePaise: 4_200_000, billable: false }))).toBe("Not billable");
+  });
   it("still hints a fee of ₹0 that is not billable (0 is a real amount)", () => {
     expect(clientFeeHint(row({ stage: "DROPPED", clientFeePaise: 0, billable: false }))).toBe("Not billable");
   });
   it("shows no payout as a dash, never ₹0 (T-2484: null with no live incentive)", () => {
     expect(lineupCells(row({ payoutPaise: null })).payout).toBe(DASH);
     expect(lineupCells(row({ payoutPaise: 0 })).payout).toBe("₹0");
+  });
+});
+
+describe("monthly slab payout (T-2505, D-22505)", () => {
+  it("says In monthly slab for a joining a slab counts, with no amount of its own", () => {
+    const slab = row({ stage: "JOINED", payoutPaise: null, inMonthlySlab: true });
+    expect(paidByMonthlySlab(slab)).toBe(true);
+    expect(lineupCells(slab).payout).toBe("In monthly slab");
+  });
+  it("keeps the dash with no slab, and a real amount (even ₹0) over the slab text", () => {
+    expect(lineupCells(row({ payoutPaise: null, inMonthlySlab: false })).payout).toBe(DASH);
+    expect(lineupCells(row({ payoutPaise: 250000, inMonthlySlab: true })).payout).toBe("₹2,500");
+    expect(lineupCells(row({ payoutPaise: 0, inMonthlySlab: true })).payout).toBe("₹0");
   });
 });
 
@@ -293,7 +312,7 @@ describe("outcomeChoices (T-2479, D-22479)", () => {
 });
 
 describe("lineupsQuery (T-2480)", () => {
-  const filters = (over: Partial<LineupFilters> = {}): LineupFilters => ({ q: "", outcome: null, client: null, stage: null, billed: null, page: 1, pageSize: 25, ...over });
+  const filters = (over: Partial<LineupFilters> = {}): LineupFilters => ({ q: "", outcome: null, client: null, stage: null, billed: null, label: null, page: 1, pageSize: 25, ...over });
 
   it("sends only the page with no filter", () => {
     expect(lineupsQuery(filters(), "RECRUITER")).toEqual({
@@ -301,6 +320,7 @@ describe("lineupsQuery (T-2480)", () => {
       postInterviewStatus: undefined,
       clientId: undefined,
       stage: undefined,
+      label: undefined,
       billed: undefined,
       page: 1,
       pageSize: 25,
@@ -321,6 +341,14 @@ describe("lineupsQuery (T-2480)", () => {
     const query = lineupsQuery(filters({ outcome: "NOPE", stage: "SOURCED" }), "BOSS");
     expect(query.postInterviewStatus).toBeUndefined();
     expect(query.stage).toBeUndefined();
+  });
+
+  it("sends a known label for every role and drops an unknown one (T-2505)", () => {
+    for (const role of ["BOSS", "MANAGER", "TL", "RECRUITER"] as const) {
+      expect(lineupsQuery(filters({ label: "NOT_INTERESTED" }), role).label).toBe("NOT_INTERESTED");
+      expect(lineupsQuery(filters({ label: "REPLACEMENT" }), role).label).toBe("REPLACEMENT");
+      expect(lineupsQuery(filters({ label: "BILLED" }), role).label).toBeUndefined();
+    }
   });
 
   it("sends Billed as a boolean for the Owner and Managers", () => {

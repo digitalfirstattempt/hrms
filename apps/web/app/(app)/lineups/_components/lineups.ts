@@ -1,4 +1,6 @@
 import {
+  LINEUP_LABEL_FILTERS,
+  LINEUP_LABEL_FILTER_LABEL,
   LINEUP_STAGES,
   POST_INTERVIEW_STATUSES,
   canSeeLineupMoney,
@@ -59,6 +61,17 @@ export function daysText(days: number | null | undefined): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
+/** The payout text of a joining that a monthly slab counts (T-2505, D-22505); the page links it to Incentives. */
+export const IN_MONTHLY_SLAB = "In monthly slab";
+
+/**
+ * Whether the Payout cell says `IN_MONTHLY_SLAB`: the row has no payout of its own and the API says the joining counts
+ * in a slab, which pays per month. A row with an amount (even ₹0) shows the amount.
+ */
+export function paidByMonthlySlab(row: Pick<LineupRow, "payoutPaise" | "inMonthlySlab">): boolean {
+  return row.payoutPaise === null && row.inMonthlySlab;
+}
+
 /** The text of every cell of a row (the table and the phone layout read the same). */
 export function lineupCells(row: LineupRow) {
   return {
@@ -75,7 +88,7 @@ export function lineupCells(row: LineupRow) {
     referenceRemark: dash(row.referenceRemark),
     vendorRemark: vendorRemarkText(row),
     managerRemark: dash(row.managerRemark),
-    payout: moneyText(row.payoutPaise),
+    payout: paidByMonthlySlab(row) ? IN_MONTHLY_SLAB : moneyText(row.payoutPaise),
     // The caller's own payout's due day (T-2496); null with no payout, so the cell shows nothing under it.
     due: dueText(row.dueInDays),
     paymentDays: daysText(row.paymentTermsDays),
@@ -91,7 +104,7 @@ export function lineupCells(row: LineupRow) {
 export function lineupLabels(row: Pick<LineupRow, "billed" | "replacement">): string[] {
   const labels: string[] = [];
   if (row.billed === true) labels.push("Billed");
-  if (row.replacement === true) labels.push("Replacement");
+  if (row.replacement === true) labels.push(LINEUP_LABEL_FILTER_LABEL.REPLACEMENT);
   return labels;
 }
 
@@ -109,7 +122,8 @@ export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stag
 
 /**
  * The hint under a client fee the fee total leaves out (T-2484, D-22484): the API sends `billable: false` for a joining
- * dropped inside the replacement period ("Not billable") or not joined yet ("Not billable yet"). Null when the row is
+ * dropped inside the replacement period, or a dropped selection of a client billed per selection ("Not billable"), or a
+ * joining not joined yet ("Not billable yet"). A live selection of such a client is billable (T-2505). Null when the row is
  * billable, has no fee to show, or the API sent no flag (every role but the Owner and Managers).
  */
 export function clientFeeHint(row: Pick<LineupRow, "billable" | "clientFeePaise" | "stage">): string | null {
@@ -159,7 +173,7 @@ export function lineupActions(row: Pick<LineupRow, "owner">, me: { id: string; r
 export const FEE_TOTAL_CAPPED = "Too many rows to total the client fee. Narrow the filter.";
 
 /**
- * The client fee total over the filter for the Owner and Managers (billable joinings only, T-2484); the capped sentence
+ * The client fee total over the filter for the Owner and Managers (billable joinings and per-selection fees only, T-2484, T-2505); the capped sentence
  * when the API had too many rows to total; null when the API sent neither (every other role).
  */
 export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise" | "clientFeeTotalCapped">): string | null {
@@ -183,21 +197,23 @@ export const BILLED_FILTERS = ["true", "false"] as const;
 export type BilledFilter = (typeof BILLED_FILTERS)[number];
 
 /** The filters read from the URL; anything not in its allowed list is dropped. */
-export type LineupFilters = { q: string; outcome: string | null; client: string | null; stage: string | null; billed: string | null; page: number; pageSize: number };
+export type LineupFilters = { q: string; outcome: string | null; client: string | null; stage: string | null; billed: string | null; label: string | null; page: number; pageSize: number };
 
 /**
  * The `GET /submissions/lineups` query for the URL's filters (T-2471, T-2480): an outcome or stage outside its list is
- * left out, and Billed is sent only for the Owner and Managers (the API ignores it for anyone else; the page hides it).
+ * left out, as is an unknown label (T-2505, every role), and Billed is sent only for the Owner and Managers (the API ignores it for anyone else; the page hides it).
  */
 export function lineupsQuery(filters: LineupFilters, role: Role): LineupsQuery {
   const outcome = POST_INTERVIEW_STATUSES.find((s) => s === filters.outcome);
   const stage = LINEUP_STAGES.find((s) => s === filters.stage);
+  const label = LINEUP_LABEL_FILTERS.find((l) => l === filters.label);
   const billed = canSeeLineupMoney(role) ? BILLED_FILTERS.find((b) => b === filters.billed) : undefined;
   return {
     q: filters.q || undefined,
     postInterviewStatus: outcome,
     clientId: filters.client || undefined,
     stage,
+    label,
     billed: billed === undefined ? undefined : billed === "true",
     page: filters.page,
     pageSize: filters.pageSize,

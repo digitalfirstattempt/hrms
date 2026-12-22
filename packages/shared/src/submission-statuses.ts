@@ -188,7 +188,8 @@ export function completedRoundPostStatus(round: number): PostInterviewStatus {
 /**
  * The stages that put a submission on the Lineups page (T-2471, D-22475 line 11, Book1 LINEUPS) besides a
  * post-interview outcome: the client selected, the candidate joined or dropped. A row is on Lineups when it has a
- * `postInterviewStatus` or sits at one of these.
+ * `postInterviewStatus` or sits at one of these, except a candidate dropped only by a No show (T-2505, D-22505): one
+ * never selected or joined did not attend an interview and stays on Interviews (`LINEUP_ROW` in the API).
  */
 export const LINEUP_STAGES = ["SELECTED", "JOINED", "DROPPED"] as const satisfies readonly Stage[];
 
@@ -221,6 +222,20 @@ export type LineupOutcomeRow = {
 export function isLineupNotInterested(row: Pick<LineupOutcomeRow, "stage" | "status">): boolean {
   return row.stage === "DROPPED" && row.status === "NOT_INTERESTED";
 }
+
+/**
+ * The two Lineups labels that are neither a stage nor a post-interview outcome, as a filter (T-2505, D-22505, Book1
+ * LINEUPS): Not interested (`isLineupNotInterested`) and Replacement (the original of a replacement case not cancelled).
+ * Every role sees both labels (D-22496), so every role may filter by them. `GET /submissions/lineups?label=` takes one.
+ */
+export const LINEUP_LABEL_FILTERS = ["NOT_INTERESTED", "REPLACEMENT"] as const;
+export type LineupLabelFilter = (typeof LINEUP_LABEL_FILTERS)[number];
+
+/** The one wording of each label: the row's badge and the filter read it. */
+export const LINEUP_LABEL_FILTER_LABEL: Record<LineupLabelFilter, string> = {
+  NOT_INTERESTED: SUBMISSION_STATUS_LABEL.NOT_INTERESTED,
+  REPLACEMENT: "Replacement",
+};
 
 /**
  * The stage text of a Lineups row (T-2484): "Not interested" for a Dropped row whose status is Not interested, else

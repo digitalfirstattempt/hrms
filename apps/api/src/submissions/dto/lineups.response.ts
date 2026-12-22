@@ -161,6 +161,13 @@ export class LineupRow {
   @ApiProperty()
   replacement: boolean;
 
+  /**
+   * The joining counts in a monthly slab incentive (T-2505, D-22505) of someone whose payout the caller reads (a
+   * Recruiter: their own). A slab pays per month, so `payoutPaise` stays null for it: no amount is split per candidate.
+   */
+  @ApiProperty()
+  inMonthlySlab: boolean;
+
   @ApiPropertyOptional({ type: Number, nullable: true })
   clientFeePaise?: number | null;
 
@@ -172,8 +179,9 @@ export class LineupRow {
   billed?: boolean;
 
   /**
-   * The client fee is owed (T-2484, D-22484): a joining that is Joined or dropped outside the replacement period. False
-   * for no joining, a joining not joined yet and a drop inside the period: the fee is shown with a "Not billable" hint
+   * The client fee is owed (T-2484, D-22484): a joining that is Joined or dropped outside the replacement period; for a
+   * client billed per selection, a selection at Selected or Joined (T-2505, D-22505), with or without a joining. False
+   * for no placement, a joining not joined yet and a drop inside the period: the fee is shown with a "Not billable" hint
    * and left out of the fee total. Sent with the fee only.
    */
   @ApiPropertyOptional()
@@ -181,7 +189,8 @@ export class LineupRow {
 }
 
 /**
- * A page of Lineups. `clientFeeTotalPaise` (every billable joining of the filter, not only this page, T-2484) and `clientFeeTotalCapped`
+ * A page of Lineups. `clientFeeTotalPaise` (every billable joining and per-selection
+ * fee of the filter, each placement once, not only this page, T-2484, T-2505) and `clientFeeTotalCapped`
  * are sent to the Owner and Managers only.
  */
 export class LineupPage implements Page<LineupRow> {
@@ -197,11 +206,11 @@ export class LineupPage implements Page<LineupRow> {
   @ApiProperty()
   pageSize: number;
 
-  /** Left out when more than `FEE_TOTAL_CAP` joinings match the filter (then `clientFeeTotalCapped` is true). */
+  /** Left out when more than `FEE_TOTAL_CAP` billable placements match the filter (then `clientFeeTotalCapped` is true). */
   @ApiPropertyOptional()
   clientFeeTotalPaise?: number;
 
-  /** True when the filter matches too many joinings to total (T-2480); sent to the Owner and Managers only. */
+  /** True when the filter matches too many placements to total (T-2480); sent to the Owner and Managers only. */
   @ApiPropertyOptional()
   clientFeeTotalCapped?: boolean;
 }

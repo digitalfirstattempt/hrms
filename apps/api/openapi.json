@@ -18440,6 +18440,18 @@
             }
           },
           {
+            "name": "label",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_INTERESTED",
+                "REPLACEMENT"
+              ]
+            }
+          },
+          {
             "name": "billed",
             "required": false,
             "in": "query",
@@ -70622,6 +70634,9 @@
           "replacement": {
             "type": "boolean"
           },
+          "inMonthlySlab": {
+            "type": "boolean"
+          },
           "clientFeePaise": {
             "type": "number",
             "nullable": true
@@ -70660,7 +70675,8 @@
           "paymentTermsDays",
           "dueOn",
           "dueInDays",
-          "replacement"
+          "replacement",
+          "inMonthlySlab"
         ]
       },
       "LineupPage": {
