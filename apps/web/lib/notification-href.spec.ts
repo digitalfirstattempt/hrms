@@ -66,16 +66,16 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "CANDIDATE_DROPPED_AFTER_JOINING", month: null })).toBe("/joinings?view=dropped");
   });
 
-  it("opens a joined notice on Candidates, or on Joinings for Accounts who cannot open Candidates (T-2435)", () => {
-    expect(notificationHref({ kind: "CANDIDATE_JOINED", month: null }, "ACCOUNTS")).toBe("/joinings");
+  it("opens a joined notice on Candidates, or on Billing due for Accounts who cannot open Candidates (T-2435, T-2507)", () => {
+    expect(notificationHref({ kind: "CANDIDATE_JOINED", month: null }, "ACCOUNTS")).toBe("/invoices/billing-due");
     expect(notificationHref({ kind: "CANDIDATE_JOINED", month: null }, "MANAGER")).toBe("/candidates");
     expect(notificationHref({ kind: "CANDIDATE_JOINED", month: null }, "RECRUITER")).toBe("/candidates");
     expect(notificationHref({ kind: "CANDIDATE_JOINED", month: null }, "BOSS")).toBe("/candidates");
     expect(notificationHref({ kind: "CANDIDATE_JOINED", month: null })).toBe("/candidates");
   });
 
-  it("opens a drop notice for Accounts on the dropped view of Joinings (T-2435)", () => {
-    expect(notificationHref({ kind: "CANDIDATE_DROPPED_AFTER_JOINING", month: null }, "ACCOUNTS")).toBe("/joinings?view=dropped");
+  it("opens a drop notice for Accounts, who open neither Joinings nor Candidates, on Billing due (T-2507)", () => {
+    expect(notificationHref({ kind: "CANDIDATE_DROPPED_AFTER_JOINING", month: null }, "ACCOUNTS")).toBe("/invoices/billing-due");
   });
 
   it("opens a reassign notice on Candidates for every role (T-2446a)", () => {

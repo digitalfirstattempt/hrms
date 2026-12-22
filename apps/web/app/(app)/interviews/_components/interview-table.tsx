@@ -1,6 +1,6 @@
 "use client";
 
-import { INTERVIEW_MODE_LABEL, INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL } from "@fa/shared";
+import { INTERVIEW_MODE_LABEL, INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL, isRejectionOvertaken } from "@fa/shared";
 import { EntityCell } from "@/components/patterns/entity-cell";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { PostInterviewStatusBadge } from "@/components/patterns/post-interview-status-badge";
@@ -93,7 +93,7 @@ export function InterviewTable({
                     <div>
                       <InterviewStatusBadge status={interview.status} pending={interview.pending} rescheduleCount={interview.rescheduleCount} />
                       {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
-                      {interview.submission.postInterviewStatus && (
+                      {interview.submission.postInterviewStatus && !isRejectionOvertaken(interview.submission) && (
                         <div className="mt-1">
                           <PostInterviewStatusBadge status={interview.submission.postInterviewStatus} />
                           {interview.submission.postInterviewNote && (

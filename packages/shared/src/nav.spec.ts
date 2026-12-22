@@ -21,7 +21,7 @@ const OLD_SLUG_ROLES: Record<string, Role[] | undefined> = {
   candidates: ["BOSS", "MANAGER", "TL", "RECRUITER"],
   interviews: ["BOSS", "MANAGER", "TL", "RECRUITER"],
   sla: ["BOSS", "MANAGER", "TL", "RECRUITER"],
-  joinings: ["BOSS", "MANAGER", "TL", "ACCOUNTS"],
+  joinings: ["BOSS", "MANAGER", "TL"],
   "follow-ups": ["RECRUITER"],
   leads: ["BOSS", "MANAGER", "TL"],
   vendors: ["BOSS", "MANAGER", "ACCOUNTS"],
@@ -170,7 +170,7 @@ describe("navForRole", () => {
     ],
     ACCOUNTS: [
       "dashboard", CLIENTS_READ,
-      "joinings", VENDORS_ACCOUNTS,
+      VENDORS_ACCOUNTS,
       "employees", ATTENDANCE, "incentives",
       INVOICES_ALL, "payments", "expenses", PAYROLL,
       "announcements", "policies", "chat", "support", "reports",
@@ -264,9 +264,9 @@ describe("navForRole", () => {
     ]);
   });
 
-  it("shows Accounts 8 entries on first load, inside the spec's limit of 9", () => {
-    // The spec counts 9; the tree gives 8 (D-22393). The limit is what matters.
-    expect(firstLoad("ACCOUNTS")).toEqual(["Dashboard", "Clients", "Joinings", "Vendors", "Invoices", "Payments", "Expenses", "Payroll"]);
+  it("shows Accounts 7 entries on first load, inside the spec's limit of 9", () => {
+    // The spec counts 9 (D-22393); Joinings left the list in T-2507. The limit is what matters.
+    expect(firstLoad("ACCOUNTS")).toEqual(["Dashboard", "Clients", "Vendors", "Invoices", "Payments", "Expenses", "Payroll"]);
     expect(firstLoad("ACCOUNTS").length).toBeLessThanOrEqual(9);
   });
 
@@ -303,10 +303,10 @@ describe("navForRole", () => {
     expect(itemsFor("MANAGER").find((i) => i.slug === "vendors")?.children?.map((c) => c.slug)).toContain("vendors/broadcasts");
   });
 
-  it("gives Accounts Joinings and Incentives as entries of their own, in the module's place", () => {
+  it("gives Accounts Incentives as an entry of its own, and no Joinings, which was always empty for it (T-2487)", () => {
     const hiring = navForRole("ACCOUNTS").sections.find((s) => s.title === "Hiring");
-    expect(hiring?.items.map((i) => [i.slug, i.title])).toEqual([["joinings", "Joinings"], ["vendors", "Vendors"]]);
-    expect(hiring?.items[0]?.children).toBeUndefined();
+    expect(hiring?.items.map((i) => [i.slug, i.title])).toEqual([["vendors", "Vendors"]]);
+    expect(itemsFor("ACCOUNTS").some((i) => i.slug === "joinings")).toBe(false);
     const people = navForRole("ACCOUNTS").sections.find((s) => s.title === "People");
     expect(people?.items.map((i) => i.slug)).toEqual(["employees", "attendance", "incentives"]);
     expect(people?.items[2]?.children).toBeUndefined();
@@ -632,7 +632,7 @@ describe("navTrail", () => {
   });
 
   it("finds a moved page for the roles that get it as their own entry", () => {
-    expect(titles("/joinings", "", itemsFor("ACCOUNTS"))).toEqual(["Joinings"]);
+    expect(titles("/joinings", "", itemsFor("ACCOUNTS"))).toEqual([]);
     expect(titles("/incentives", "", itemsFor("ACCOUNTS"))).toEqual(["Incentives"]);
     expect(titles("/cost-sheet", "", itemsFor("MANAGER"))).toEqual(["Cost sheet", "Cost sheet"]);
     expect(titles("/cost-sheet/funding", "", itemsFor("MANAGER"))).toEqual(["Cost sheet", "Funding"]);

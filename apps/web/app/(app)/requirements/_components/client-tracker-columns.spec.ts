@@ -213,6 +213,9 @@ describe("trackerColumns (T-2465)", () => {
       expect(cells([], row({ stage: "DROPPED", status: null }))["Stage"]).toBe(STAGE_LABEL.DROPPED);
     });
 
+    it("leaves out a Rejected outcome the candidate moved past (T-2507)", () => {
+      expect(cells([], row({ stage: "JOINED", postInterviewStatus: "REJECTED" }))["Outcome"]).toBeNull();
+    });
     it.each(POST_INTERVIEW_STATUSES)("reads the outcome %s from the shared labels", (status) => {
       expect(cells([], row({ postInterviewStatus: status }))["Outcome"]).toBe(POST_INTERVIEW_STATUS_LABEL[status]);
     });

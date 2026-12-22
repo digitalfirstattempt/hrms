@@ -1,5 +1,9 @@
 import { ConflictException } from '@nestjs/common';
-import type { PostInterviewStatus, Stage } from '@fa/shared';
+import {
+  REJECTION_OVERTAKEN_STAGES,
+  type PostInterviewStatus,
+  type Stage,
+} from '@fa/shared';
 import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -7,6 +11,21 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 /** The 409 when the post-interview status changed between the read and the write (T-2469). */
 export const POST_INTERVIEW_CHANGED =
   'Someone else just changed this candidate. Refresh to see it.';
+
+/**
+ * The `postInterviewStatus` filter of Lineups, submissions and interviews (T-2507): the stored outcome, but a Rejected one
+ * the candidate has moved past is left out, as the lists do not show it (`isRejectionOvertaken`).
+ */
+export function postInterviewStatusWhere(
+  status: PostInterviewStatus,
+): Prisma.SubmissionWhereInput {
+  return status === 'REJECTED'
+    ? {
+        postInterviewStatus: status,
+        stage: { notIn: [...REJECTION_OVERTAKEN_STAGES] },
+      }
+    : { postInterviewStatus: status };
+}
 
 /**
  * The one writer of `submissions.postInterviewStatus` (T-2469, D-22469), inside the caller's transaction: sets `to`

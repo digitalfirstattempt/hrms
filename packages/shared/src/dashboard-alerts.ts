@@ -61,7 +61,7 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   BILLING_DUE: { label: "Placements due for billing", slug: "invoices", href: "/invoices/billing-due?status=DUE", roles: INVOICE_WRITE_ROLES },
   FEEDBACK_TO_REVIEW: { label: "Daily feedback to review", slug: "feedback", href: "/feedback?status=PENDING", roles: SCHEDULING_ROLES },
   JOININGS_TOMORROW: { label: "Joinings tomorrow", slug: "joinings", href: "/joinings?view=tomorrow", roles: JOINING_WRITE_ROLES },
-  INTERVIEWS_TO_UPDATE: { label: "Interviews to update", slug: "interviews", href: "/interviews?when=PAST&outcome=SCHEDULED", roles: RECRUITING_ROLES },
+  INTERVIEWS_TO_UPDATE: { label: "Interviews to update", slug: "interviews", href: "/interviews?when=PAST&status=PENDING", roles: RECRUITING_ROLES },
   VENDOR_PAYOUTS_DUE: { label: "Vendor payouts due", slug: "payments", href: "/payments?tab=vendors&status=DUE", roles: VENDOR_PAYOUT_WRITE_ROLES },
   VENDOR_LIABILITIES_TO_RECORD: { label: "Vendor liabilities to record", slug: "payments", href: "/payments?tab=vendors&liabilityToRecord=true", roles: VENDOR_LIABILITY_RECORD_ROLES },
   POLICIES_TO_READ: { label: "Policies to read", slug: "policies", href: "/policies", roles: ROLES },

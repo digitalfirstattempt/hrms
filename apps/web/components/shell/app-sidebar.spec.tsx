@@ -181,9 +181,9 @@ describe("AppSidebar children", () => {
     expect(isActive("Selected")).toBe(false);
   });
 
-  it("gives Accounts Joinings as its own entry, with no Lineups module", () => {
-    show("ACCOUNTS", "/joinings");
-    expect(isActive("Joinings")).toBe(true);
+  it("gives Accounts neither Joinings nor the Lineups module (T-2487)", () => {
+    show("ACCOUNTS", "/invoices/billing-due");
+    expect(screen.queryByRole("link", { name: "Joinings" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Lineups pages" })).toBeNull();
   });
 

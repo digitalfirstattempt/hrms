@@ -46,10 +46,11 @@ describe('interviewResultFilterWhere (T-2332)', () => {
       });
     }
   });
-  it('maps Pending to a past Scheduled interview with no result', () => {
+  it('maps Pending to a past Scheduled interview with no result, of a candidate who neither joined nor was dropped (T-2507)', () => {
     expect(interviewResultFilterWhere('PENDING', now)).toEqual({
       status: 'SCHEDULED',
       result: null,
+      submission: { stage: { notIn: ['JOINED', 'DROPPED'] } },
       OR: [
         { timeSet: true, scheduledAt: { lt: now } },
         {

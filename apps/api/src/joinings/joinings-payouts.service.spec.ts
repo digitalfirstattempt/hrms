@@ -198,6 +198,46 @@ describe('payout scopes (T-2366, D-22366)', () => {
 });
 
 describe('JoiningsService.payouts (T-2366)', () => {
+  it.each([
+    [{ feePaise: 4_000_000 }, 4_000_000, 'JD_FLAT'],
+    [{ feePaise: 4_000_000, commercialStatus: 'PENDING' }, 3_000_000, 'CLIENT'],
+    [{ feePercentBp: 1_000 }, 3_000_000, 'CLIENT'],
+    [{ client: { feePaise: null } }, null, null],
+  ])(
+    'prices a client billed per selection as its invoice does: %o (T-2505a, T-2507)',
+    async (over: object, amountPaise, basis) => {
+      const fee = feeRow();
+      const { requirement } = fee.submission;
+      const client = {
+        ...requirement.client,
+        feePaise: 3_000_000,
+        ...('client' in over ? (over.client as object) : {}),
+        feeModel: 'PER_SELECTION',
+      };
+      const { service } = mock({
+        fee: {
+          ...fee,
+          submission: {
+            requirement: {
+              ...requirement,
+              feePaise: null,
+              commercialStatus: 'APPROVED',
+              ...over,
+              client,
+            },
+          },
+        } as unknown as ReturnType<typeof feeRow>,
+      });
+      const result = await service.payouts(caller('BOSS'), JOINING);
+      expect(result.clientFee).toEqual({
+        amountPaise,
+        basis,
+        missing: null,
+        fromSnapshot: false,
+      });
+    },
+  );
+
   it.each(['BOSS', 'MANAGER', 'ACCOUNTS'] as const)(
     'a %s gets the client fee, the incentives and the vendor payout',
     async (role) => {

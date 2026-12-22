@@ -20,7 +20,7 @@ describe("pageCrumbs", () => {
   });
 
   it("follows the role's own tree for a moved page", () => {
-    expect(pageCrumbs("/joinings", { role: "ACCOUNTS" })).toEqual([{ title: "Joinings" }]);
+    expect(pageCrumbs("/joinings", { role: "ACCOUNTS" })).toEqual([]);
     expect(pageCrumbs("/incentives", { role: "ACCOUNTS" })).toEqual([{ title: "Incentives" }]);
     expect(pageCrumbs("/incentives", { role: "RECRUITER" })).toEqual([{ title: "Targets & rewards", href: "/performance" }, { title: "My incentives" }]);
     expect(pageCrumbs("/cost-sheet", { role: "MANAGER" })).toEqual([{ title: "Cost sheet" }]);

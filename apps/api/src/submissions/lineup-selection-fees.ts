@@ -3,8 +3,12 @@ import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  PER_SELECTION,
   requirementFee,
+  SELECTION_BILLABLE,
+  SELECTION_BILLABLE_SELECT,
   SELECTION_FEE_SELECT,
+  selectionBillable,
 } from '../invoices/selection-fee.js';
 import {
   BILLABLE_JOINING,
@@ -15,28 +19,9 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
 
-/** A submission for a client billed per selection (D-052). */
-const PER_SELECTION: Prisma.SubmissionWhereInput = {
-  requirement: { client: { feeModel: 'PER_SELECTION' } },
-};
-
 /** The rest: billed per joining, so priced through their joining. */
 const NOT_PER_SELECTION: Prisma.SubmissionWhereInput = {
   requirement: { client: { feeModel: { not: 'PER_SELECTION' } } },
-};
-
-/**
- * A selection whose client fee is owed (T-2505, D-22505): the Prisma twin of the SELECTION branch of `billableItems`
- * (`invoices/billable-page.ts`), without its billing-days wait and its "not invoiced yet" (the Lineups total is what the
- * filter earns, D-22484, not what can be invoiced today). Change both together. Holds no scope builder; `AND` it next
- * to the caller's scope.
- */
-export const SELECTION_BILLABLE: Prisma.SubmissionWhereInput = {
-  AND: [
-    { archivedAt: null, stage: { in: ['SELECTED', 'JOINED'] } },
-    PER_SELECTION,
-    { stageChanges: { some: { toStage: 'SELECTED' } } },
-  ],
 };
 
 /** The client fee of one per-selection row and whether it is owed. */
@@ -65,13 +50,7 @@ export async function selectionFeesOf(
     },
     select: {
       id: true,
-      stage: true,
-      archivedAt: true,
-      stageChanges: {
-        where: { toStage: 'SELECTED' },
-        select: { id: true },
-        take: 1,
-      },
+      ...SELECTION_BILLABLE_SELECT,
       requirement: { select: SELECTION_FEE_SELECT },
     },
   });
@@ -84,11 +63,7 @@ export async function selectionFeesOf(
       row.id,
       {
         feePaise: requirementFee(row.requirement),
-        // `SELECTION_BILLABLE` in memory.
-        billable:
-          row.archivedAt === null &&
-          (row.stage === 'SELECTED' || row.stage === 'JOINED') &&
-          row.stageChanges.length > 0,
+        billable: selectionBillable(row),
       },
     ]),
   );

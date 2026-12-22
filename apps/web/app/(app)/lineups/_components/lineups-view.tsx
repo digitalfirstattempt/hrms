@@ -14,6 +14,7 @@ import {
   canSeeLineupMoney,
   findNavItem,
   type PostInterviewStatus,
+  isRejectionOvertaken,
 } from "@fa/shared";
 import { ClipboardList, Lock, MessageSquare, MoreVertical, Target } from "lucide-react";
 import Link from "next/link";
@@ -292,7 +293,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                     {outcome}
                     {badges}
                   </div>
-                  {row.postInterviewNote && <span className="mt-1 block text-xs text-muted-foreground">{row.postInterviewNote}</span>}
+                  {row.postInterviewNote && !isRejectionOvertaken(row) && <span className="mt-1 block text-xs text-muted-foreground">{row.postInterviewNote}</span>}
                 </TableCell>
                 <TableCell className="hidden whitespace-nowrap text-sm tabular md:table-cell">
                   <span className="block">{cells.joiningDate}</span>

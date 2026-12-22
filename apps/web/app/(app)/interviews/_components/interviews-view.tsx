@@ -130,12 +130,15 @@ export function InterviewsView() {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
 
+  // The sidebar's own entry, not its module "Lineups", which is also the name of the page after the interview (T-2507).
+  const entry = item.children?.find((c) => c.slug === (view === "LINEUP" ? "interviews?when=LINEUP" : "interviews")) ?? item;
+
   return (
     <>
       <PageHeader
         breadcrumb={pageCrumbs(pathname, { search: searchParams, role: me.role })}
-        title={item.title}
-        description={item.purpose}
+        title={entry.title}
+        description={entry.purpose}
         period={
           <Select value={view} onValueChange={(v) => goView(VIEWS.find((w) => w === v) ?? "UPCOMING")}>
             <SelectTrigger aria-label="When" className="w-40">
