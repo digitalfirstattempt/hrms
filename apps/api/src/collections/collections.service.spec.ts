@@ -430,6 +430,8 @@ describe('CollectionsService.list', () => {
     const out = await s.service.list(as(), page(), NOW);
     expect(out.overdueCount).toBe(6);
     expect(out.overduePaise).toBe(315000);
+    // The part the card names as "incl. debit note" (T-2508).
+    expect(out.overdueDebitOwedPaise).toBe(15000);
     expect(s.invoiceNote.aggregate).toHaveBeenCalledWith({
       where: {
         kind: 'DEBIT',
@@ -449,6 +451,7 @@ describe('CollectionsService.list', () => {
       total: 0,
       overdueCount: 0,
       overduePaise: 0,
+      overdueDebitOwedPaise: 0,
       missedCount: 0,
       escalatedCount: 0,
       page: 1,

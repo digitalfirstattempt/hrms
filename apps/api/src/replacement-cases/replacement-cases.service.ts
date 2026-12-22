@@ -182,6 +182,8 @@ function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
 }
 
 const CASE_EXISTS = 'A replacement case is already open for this joining.';
+export const NEVER_JOINED =
+  'No replacement is owed: the candidate never joined.';
 export const NOT_DROPPED =
   'Only a candidate who has dropped needs a replacement.';
 export const NO_DEADLINE_DAYS =
@@ -223,7 +225,7 @@ export type CaseOpening =
 
 /**
  * Opens the replacement case of the one joining `where` finds (T-1650, T-2062; shared with the drop after joining,
- * T-2365, D-22365): the candidate must be Dropped, the drop day (the joining's `droppedOn`, else the day of the move to
+ * T-2365, D-22365): the candidate must have joined and be Dropped, the drop day (the joining's `droppedOn`, else the day of the move to
  * Dropped) inside the clause (`clauseRefusal`) and a deadline known (`deadlineDays`). The deadline is today (India)
  * plus those days and `openedById` opens it. Never a second case: a case not cancelled for the joining, or one written
  * meanwhile (the partial unique index), is `EXISTS`. Throws nothing of its own; the caller turns a status into a 4xx
@@ -257,6 +259,10 @@ export async function openReplacementCase(
               client: { select: { replacementDeadlineDays: true } },
             },
           },
+          // Any move to Joined: nobody who never joined is replaced (T-2508, D-22508a).
+          _count: {
+            select: { stageChanges: { where: { toStage: 'JOINED' } } },
+          },
           // The move to Dropped: the drop day of a placement dropped before the joining kept one (T-2062).
           stageChanges: {
             where: { toStage: 'DROPPED' },
@@ -273,6 +279,14 @@ export async function openReplacementCase(
     return {
       status: 'REFUSED',
       reason: NOT_DROPPED,
+      joiningId: joining.id,
+      outsideClause: false,
+    };
+  }
+  if (joining.submission._count.stageChanges === 0) {
+    return {
+      status: 'REFUSED',
+      reason: NEVER_JOINED,
       joiningId: joining.id,
       outsideClause: false,
     };

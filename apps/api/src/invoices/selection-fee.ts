@@ -29,6 +29,11 @@ export const PER_SELECTION: Prisma.SubmissionWhereInput = {
   requirement: { client: { feeModel: 'PER_SELECTION' } },
 };
 
+/** The rest: billed per joining, so priced and billed through their joining. */
+export const NOT_PER_SELECTION: Prisma.SubmissionWhereInput = {
+  requirement: { client: { feeModel: { not: 'PER_SELECTION' } } },
+};
+
 /** The stages at which a per-selection client owes the fee. */
 const SELECTION_BILLABLE_STAGES = ['SELECTED', 'JOINED'] as const;
 

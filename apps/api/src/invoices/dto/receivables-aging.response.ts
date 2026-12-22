@@ -12,16 +12,20 @@ export class AgingBucketTotal {
   @ApiProperty({ type: 'integer', minimum: 0 })
   invoiceCount: number;
 
-  /** What they still owe: total less cash and TDS settled, integer paise. */
+  /** What they still owe: total less cash and TDS settled, plus unpaid debit notes, integer paise. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   outstandingPaise: number;
+
+  /** The unpaid debit notes in `outstandingPaise` (D-972), so the screen can say "incl. debit note" (T-2508). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitOwedPaise: number;
 }
 
 export class AgingClient {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  /** The name on the client's latest unpaid invoice. */
+  /** The client's name now (T-2508). */
   @ApiProperty()
   name: string;
 }
@@ -40,6 +44,10 @@ export class ReceivablesAgingRow {
 
   @ApiProperty({ type: 'integer', minimum: 1 })
   outstandingPaise: number;
+
+  /** The unpaid debit notes in `outstandingPaise` (D-972), so the screen can say "incl. debit note" (T-2508). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitOwedPaise: number;
 }
 
 export class ReceivablesAgingPage implements Page<ReceivablesAgingRow> {

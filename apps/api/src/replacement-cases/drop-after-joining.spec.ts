@@ -79,6 +79,7 @@ function joining(over: Record<string, unknown> = {}) {
         replacementDays: 90,
         client: { replacementDeadlineDays: 30 },
       },
+      _count: { stageChanges: 1 },
       stageChanges: [{ createdAt: NOW }],
     },
     ...over,

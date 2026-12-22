@@ -82,8 +82,12 @@ import {
   type EligibilityFailure,
   evaluateEligibility,
 } from './invoice-eligibility.js';
-import { type BillableRef, billablePage } from './billable-page.js';
-import { billingDuePage } from './billing-due-page.js';
+import {
+  type BillableRef,
+  billablePage,
+  billableSelectionTotal,
+} from './billable-page.js';
+import { billingDueIds, billingDuePage } from './billing-due-page.js';
 import {
   creditDaysFor,
   expectedAmount,
@@ -911,12 +915,37 @@ export class InvoicesService {
             select: JOINING_SELECT,
           })
         : [];
-      return { ids, rows, total, counts };
+      const filters = { clientId: query.clientId, q: query.q, today };
+      const selectionCount = await billableSelectionTotal(tx, caller, filters);
+      const dueIds = counts.DUE ? await billingDueIds(tx, caller, filters) : [];
+      const due = dueIds?.length
+        ? await tx.joining.findMany({
+            where: {
+              AND: [{ id: { in: dueIds } }, billableJoiningScope(caller)],
+            },
+            select: JOINING_SELECT,
+          })
+        : [];
+      return {
+        ids,
+        rows,
+        total,
+        counts,
+        selectionCount,
+        due: dueIds && due,
+      };
     }, READ_TRANSACTION);
     const terms = await this.applyFees(
-      found.rows.map((r) => r.submission.requirement),
+      [...found.rows, ...(found.due ?? [])].map(
+        (r) => r.submission.requirement,
+      ),
       today,
     );
+    const blocked = found.due?.filter((row) => {
+      const { requirement } = row.submission;
+      const price = joiningPrice(row, terms.get(requirement.clientId) ?? null);
+      return blockedReason(requirement, price.amountPaise, price.missing);
+    });
     const defaultDueDays = await this.settings.get(
       'invoices.defaultDueDays',
       caller.agencyId,
@@ -941,6 +970,8 @@ export class InvoicesService {
       pageSize: query.pageSize,
       dueCount: found.counts.DUE,
       upcomingCount: found.counts.UPCOMING,
+      blockedCount: blocked?.length ?? null,
+      selectionCount: found.selectionCount,
     };
   }
 

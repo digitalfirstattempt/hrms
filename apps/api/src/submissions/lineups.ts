@@ -7,6 +7,7 @@ import {
 } from '@fa/shared';
 import { submissionScope } from '../common/data-scope.js';
 import { daysBetween } from '../common/date-only.js';
+import { BILLED_SUBMISSION } from '../common/in-force-invoice-line.js';
 import {
   LIVE_SUBMISSION,
   submissionSearch,
@@ -14,7 +15,6 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { shapeJoiningAmounts } from '../joinings/joining-payouts.js';
-import { IN_FORCE_INVOICE_LINE } from '../joinings/joinings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { LineupsQuery } from './dto/lineups.query.js';
 import { postInterviewStatusWhere } from './post-interview-status.js';
@@ -47,17 +47,6 @@ export const LINEUP_ROW: Prisma.SubmissionWhereInput = {
         { stageChanges: { some: { toStage: { in: ['SELECTED', 'JOINED'] } } } },
       ],
     },
-  ],
-};
-
-/**
- * A billed Lineups row (T-2480, D-22475 line 6): an invoice line in force on the submission or on its joining, the
- * same rule as the row's Billed label (`SubmissionsService.billedOf`). Holds no scope builder, so `OR` is safe here.
- */
-export const BILLED_LINEUP: Prisma.SubmissionWhereInput = {
-  OR: [
-    { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
-    { joining: { invoiceLines: { some: IN_FORCE_INVOICE_LINE } } },
   ],
 };
 
@@ -114,7 +103,7 @@ export function lineupsWhere(
   if (query.label) filters.push(LINEUP_LABEL_WHERE[query.label]);
   if (query.q) filters.push(submissionSearch(query.q));
   if (query.billed !== undefined && canSeeLineupMoney(caller.role)) {
-    filters.push(query.billed ? BILLED_LINEUP : { NOT: BILLED_LINEUP });
+    filters.push(query.billed ? BILLED_SUBMISSION : { NOT: BILLED_SUBMISSION });
   }
   return { AND: filters };
 }

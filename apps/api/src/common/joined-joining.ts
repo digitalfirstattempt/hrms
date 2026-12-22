@@ -10,6 +10,15 @@ export const JOINED_SUBMISSION: Prisma.SubmissionWhereInput = {
 };
 
 /**
+ * The submissions whose candidate did join (T-2508, D-22508a): a move to Joined is in the stage log, whatever the stage
+ * now, so a person who joined, was moved back and then dropped still counts. A planned joining date is not a joining.
+ * The SQL twin is `EVER_JOINED_SQL` (`invoices/billable-page.ts`).
+ */
+export const EVER_JOINED_SUBMISSION = {
+  stageChanges: { some: { toStage: 'JOINED' } },
+} satisfies Prisma.SubmissionWhereInput;
+
+/**
  * The one definition of a joining that counts (T-432, D-095): a `joinings` row whose submission is
  * live and at Joined now. Which month it falls in is the row's `joiningDate`, in the India
  * calendar. A scheduled joining, a candidate moved back out of Joined and a dropped one do not

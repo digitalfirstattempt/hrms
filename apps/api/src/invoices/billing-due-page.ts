@@ -79,6 +79,22 @@ export async function billingDuePage(
   return { ids: rows.map((row) => row.id), total, counts };
 }
 
+/** The most due placements the blocked count prices in one read; a wider filter gets no blocked count. */
+export const BLOCKED_COUNT_CAP = 2_000;
+
+/** The ids of every `DUE` placement of the filters, whatever the status filter; null over `BLOCKED_COUNT_CAP` (T-2508). */
+export async function billingDueIds(
+  db: Prisma.TransactionClient,
+  caller: Caller,
+  query: Pick<BillingDuePageQuery, 'today' | 'clientId' | 'q'>,
+): Promise<string[] | null> {
+  const items = dueItems(caller, { ...query, skip: 0, take: 0 });
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT i."id" FROM (${items}) i WHERE i."status" = 'DUE'
+    ORDER BY i."id" LIMIT ${BLOCKED_COUNT_CAP + 1}`;
+  return rows.length > BLOCKED_COUNT_CAP ? null : rows.map((row) => row.id);
+}
+
 /** How many placements are due, for the dashboard alert (T-779): the `DUE` count of `billingDuePage`. */
 export async function billingDueTotal(
   db: Prisma.TransactionClient,

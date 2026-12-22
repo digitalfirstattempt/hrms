@@ -1,5 +1,8 @@
 import { droppedIncentiveKeptPaise } from '@fa/shared';
-import { JOINED_JOINING } from '../common/joined-joining.js';
+import {
+  EVER_JOINED_SUBMISSION,
+  JOINED_JOINING,
+} from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -782,6 +785,7 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
         AND: [
           LIVE_SUBMISSION,
           { stage: 'DROPPED' },
+          EVER_JOINED_SUBMISSION,
           {
             requirement: {
               client: { dropPayoutRule: { in: ['PRO_RATA', 'FULL'] } },
@@ -814,6 +818,12 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
     });
   });
 
+  it('needs a move to Joined in the stage log, whatever came after it (T-2508, D-22508a)', () => {
+    expect(EVER_JOINED_SUBMISSION).toEqual({
+      stageChanges: { some: { toStage: 'JOINED' } },
+    });
+  });
+
   it('never counts a Zero client rule (T-2367aaa)', () => {
     expect(JSON.stringify(DROPPED_PAYABLE_JOINING)).not.toContain('ZERO');
   });
@@ -832,7 +842,9 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
   it('a drop outside the period is a live Dropped joining with a drop day and no case but one a drop-day correction cancelled', () => {
     expect(DROPPED_OUTSIDE_PERIOD_JOINING).toEqual({
       droppedOn: { not: null },
-      submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] },
+      submission: {
+        AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }, EVER_JOINED_SUBMISSION],
+      },
       replacementCases: {
         every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
       },

@@ -36,12 +36,16 @@ function setup(results: unknown[][]) {
 
 const sum = (over: Record<string, unknown> = {}) => ({
   b0: 0n,
+  d0: 0n,
   n0: 0,
   b1: 0n,
+  d1: 0n,
   n1: 0,
   b2: 0n,
+  d2: 0n,
   n2: 0,
   b3: 0n,
+  d3: 0n,
   n3: 0,
   clients: 0,
   ...over,
@@ -86,10 +90,30 @@ describe('receivablesAgingPage: what is sent to the database', () => {
         rows: [],
         total: 0,
         buckets: [
-          { key: 'D0_30', invoiceCount: 0, outstandingPaise: 0 },
-          { key: 'D31_60', invoiceCount: 0, outstandingPaise: 0 },
-          { key: 'D61_90', invoiceCount: 0, outstandingPaise: 0 },
-          { key: 'D90_PLUS', invoiceCount: 0, outstandingPaise: 0 },
+          {
+            key: 'D0_30',
+            invoiceCount: 0,
+            outstandingPaise: 0,
+            debitOwedPaise: 0,
+          },
+          {
+            key: 'D31_60',
+            invoiceCount: 0,
+            outstandingPaise: 0,
+            debitOwedPaise: 0,
+          },
+          {
+            key: 'D61_90',
+            invoiceCount: 0,
+            outstandingPaise: 0,
+            debitOwedPaise: 0,
+          },
+          {
+            key: 'D90_PLUS',
+            invoiceCount: 0,
+            outstandingPaise: 0,
+            debitOwedPaise: 0,
+          },
         ],
         outstandingPaise: 0,
       });
@@ -134,6 +158,16 @@ describe('receivablesAgingPage: what is sent to the database', () => {
     expect(first.values).toContain('a%b');
   });
 
+  it('names and searches a client by its name now, never the one on an old invoice (T-2508)', async () => {
+    const { db, sent } = setup([[sum({ clients: 1 })], []]);
+    await receivablesAgingPage(db, OWNER, { ...BASE, q: 'deepa' });
+    for (const { sql } of sent) {
+      expect(sql).toContain(`c."name" AS "clientName"`);
+      expect(sql).toContain(`IN LOWER(c."name")) > 0`);
+      expect(sql).not.toContain(`i."clientName"`);
+    }
+  });
+
   it('treats an empty search as no search', async () => {
     const { db, sent } = setup([[sum()]]);
     await receivablesAgingPage(db, OWNER, { ...BASE, q: '' });
@@ -160,9 +194,6 @@ describe('receivablesAgingPage: what is sent to the database', () => {
     expect(page.sql).toContain('LIMIT ?');
     expect(page.sql).toContain('OFFSET ?');
     expect(page.values.slice(-2)).toEqual([5, 1]);
-    expect(page.sql).toContain(
-      `ARRAY_AGG(u."clientName" ORDER BY u."invoiceDate" DESC))[1] AS "name"`,
-    );
   });
 });
 
@@ -172,6 +203,7 @@ describe('receivablesAgingPage: the page and totals it returns', () => {
       [
         sum({
           b0: 60000n,
+          d0: 59000n,
           n0: 2,
           b1: 20000n,
           n1: 1,
@@ -186,6 +218,7 @@ describe('receivablesAgingPage: the page and totals it returns', () => {
           name: 'Deepa Ltd',
           invoiceCount: 2,
           owed: 70000n,
+          debit: 59000n,
           b0: 60000n,
           n0: 2,
           b1: 0n,
@@ -201,10 +234,30 @@ describe('receivablesAgingPage: the page and totals it returns', () => {
     expect(out.total).toBe(2);
     expect(out.outstandingPaise).toBe(90000);
     expect(out.buckets).toEqual([
-      { key: 'D0_30', invoiceCount: 2, outstandingPaise: 60000 },
-      { key: 'D31_60', invoiceCount: 1, outstandingPaise: 20000 },
-      { key: 'D61_90', invoiceCount: 0, outstandingPaise: 0 },
-      { key: 'D90_PLUS', invoiceCount: 1, outstandingPaise: 10000 },
+      {
+        key: 'D0_30',
+        invoiceCount: 2,
+        outstandingPaise: 60000,
+        debitOwedPaise: 59000,
+      },
+      {
+        key: 'D31_60',
+        invoiceCount: 1,
+        outstandingPaise: 20000,
+        debitOwedPaise: 0,
+      },
+      {
+        key: 'D61_90',
+        invoiceCount: 0,
+        outstandingPaise: 0,
+        debitOwedPaise: 0,
+      },
+      {
+        key: 'D90_PLUS',
+        invoiceCount: 1,
+        outstandingPaise: 10000,
+        debitOwedPaise: 0,
+      },
     ]);
     expect(out.rows).toEqual([
       {
@@ -212,6 +265,7 @@ describe('receivablesAgingPage: the page and totals it returns', () => {
         invoiceCount: 2,
         bucketPaise: [60000, 0, 0, 10000],
         outstandingPaise: 70000,
+        debitOwedPaise: 59000,
       },
     ]);
   });
@@ -226,6 +280,7 @@ describe('receivablesAgingPage: the page and totals it returns', () => {
           name: 'Deepa Ltd',
           invoiceCount: 1,
           owed: big,
+          debit: 0n,
           b0: 0n,
           b1: 0n,
           b2: big,

@@ -132,4 +132,15 @@ export class BillingDuePage implements Page<BillingDueResponse> {
   /** Placements not yet matured, over the same filters. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   upcomingCount: number;
+
+  /** How many of `dueCount` cannot be invoiced yet (their row has a `blockedReason`, T-2508); null when too many are due to check. */
+  @ApiProperty({ type: 'integer', minimum: 0, nullable: true })
+  blockedCount: number | null;
+
+  /**
+   * Selected candidates ready to bill, of clients billed per selection, over the same filters (T-2508). They are on the
+   * raise sheet, not in this list: `dueCount` plus this is the dashboard's "Invoices to raise".
+   */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  selectionCount: number;
 }
