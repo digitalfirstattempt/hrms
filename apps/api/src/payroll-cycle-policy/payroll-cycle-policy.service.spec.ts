@@ -246,6 +246,23 @@ describe('PayrollCyclePolicyService.forMonth', () => {
     });
   });
 
+  it('shows the days the run reads in the month the start day changed (T-2507)', async () => {
+    const { service, policy } = setup();
+    policy.findMany.mockResolvedValue([
+      {
+        version: 1,
+        scopeKind: 'AGENCY',
+        scopeValue: '',
+        effectiveFrom: new Date('2026-12-05'),
+        cycleStartDay: 7,
+      },
+    ]);
+    expect(await service.forMonth(as(), '2027-01')).toMatchObject({
+      first: '2027-01-01',
+      last: '2027-01-06',
+    });
+  });
+
   it('with a person reads every scope and applies the most specific', async () => {
     const { service, prisma, policy } = setup();
     prisma.user.findFirst.mockResolvedValue({

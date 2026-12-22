@@ -107,6 +107,31 @@ export function scopedCyclePolicyForCycle<T extends CyclePolicyVersion & PolicyS
   return mostSpecific(candidates, subject);
 }
 
+/** What one person's payroll month reads: the version it runs with, the cycle's own days and the days it takes over. */
+export interface CycleWindow<T> {
+  version: T | null;
+  /** The cycle's own first day (`cycleDates`): with `last`, the period a day's pay is worked out on. */
+  cycleFirst: string;
+  /** The day after the cycle before it ended: leave, overtime and attendance are read from here. */
+  first: string;
+  last: string;
+}
+
+/**
+ * The days payroll month `month` reads for a person (T-2507). Cycles follow on from each other: a month starts the day after
+ * the month before it ended, so when the start day changes no day of unpaid leave or overtime is counted in two payslips and
+ * none is left out. In every other month `first` is the cycle's own first day.
+ */
+export function cycleWindow<T extends CyclePolicyVersion & PolicyScope>(versions: readonly T[], month: string, subject: PolicySubject): CycleWindow<T> {
+  const version = scopedCyclePolicyForCycle(versions, month, subject);
+  const cycle = cycleDates(month, version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY);
+  const before = shiftMonth(month, -1);
+  const last = cycleDates(before, scopedCyclePolicyForCycle(versions, before, subject)?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY).last;
+  const next = new Date(`${last}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return { version, cycleFirst: cycle.first, first: next.toISOString().slice(0, 10), last: cycle.last };
+}
+
 /** Of dated scoped versions, the one in force on `day` for each scope (for the list's in-force flag). */
 export function inForcePerScope<T extends CyclePolicyVersion & PolicyScope>(versions: readonly T[], day: string): T[] {
   const byScope = groupByScope(versions);

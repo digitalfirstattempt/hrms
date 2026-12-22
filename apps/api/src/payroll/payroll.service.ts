@@ -26,11 +26,11 @@ import {
   findNavItem,
   netPayPaise,
   type StatutoryLayout,
-  DEFAULT_CYCLE_START_DAY,
   OVERTIME_STANDARD_MINUTES_DEFAULT,
   PAYROLL_CYCLE_VERSIONS_MAX,
-  cycleDates,
-  scopedCyclePolicyForCycle,
+  cycleWindow,
+  departmentKey,
+  type CycleWindow,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -40,6 +40,7 @@ import {
   indiaDay,
   indiaDayStart,
   monthEndOf,
+  monthStartOf,
   monthLabel,
   sentenceDay,
   toDbDate,
@@ -50,7 +51,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { POLICY_SUBJECT_SELECT } from '../common/policy-scope.js';
 import { CYCLE_VERSION_SELECT } from '../payroll-cycle-policy/payroll-cycle-policy.service.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { employerCostInForce } from '../employer-contribution-components/in-force.js';
 import {
   recordSensitiveListRead,
@@ -84,7 +85,11 @@ import {
   type PayableIncentives,
 } from '../incentives/incentive-payroll.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
-import { weekdayOf } from '../leave-policy/working-days.js';
+import {
+  dayRulesFor,
+  weekdayOf,
+  type DayRules,
+} from '../leave-policy/working-days.js';
 import {
   unpaidHalfDaysIn,
   unpaidLeaveAmount,
@@ -120,6 +125,11 @@ interface RunPeriod {
   /** First and last day, `YYYY-MM-DD`, both included. */
   first: string;
   last: string;
+  /**
+   * The first day of the period a day's pay is worked out on. It differs from `first` only in the month after the cycle start
+   * day changed, when `first` is moved so no day is read twice or missed (`cycleWindow`, T-2507).
+   */
+  payFirst: string;
   /** Which part of each month's component amount a payslip carries (D-101). */
   share: MonthShare;
   /** Overtime and leave treatment of the policy version in force (T-1911, D-1911). */
@@ -793,13 +803,16 @@ export class PayrollService {
         take: PAYROLL_CYCLE_VERSIONS_MAX,
       })
     ).map((v) => ({ ...v, effectiveFrom: fromDbDate(v.effectiveFrom) }));
+    type Version = (typeof versions)[number];
     const periodOf = (
-      version: (typeof versions)[number] | null,
+      { version, first, last, cycleFirst }: CycleWindow<Version>,
       userIds?: string[],
     ): RunPeriod => ({
       month,
       weekStart: null,
-      ...cycleDates(month, version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY),
+      first,
+      last,
+      payFirst: cycleFirst,
       share: WHOLE_MONTH,
       pay: version
         ? {
@@ -813,11 +826,11 @@ export class PayrollService {
       ...(userIds && { userIds }),
     });
     const agencyOnly = versions.filter((v) => v.scopeKind === 'AGENCY');
-    const agencyVersion = scopedCyclePolicyForCycle(agencyOnly, month, NOBODY);
+    const agencyWindow = cycleWindow(agencyOnly, month, NOBODY);
     if (agencyOnly.length === versions.length) {
-      return this.generate(caller, periodOf(agencyVersion));
+      return this.generate(caller, periodOf(agencyWindow));
     }
-    // Some versions are scoped: group the monthly people by the version they run on, one run per group.
+    // Some versions are scoped: group the monthly people by the version and the days they run on, one run per group.
     const people = await this.prisma.user.findMany({
       where: {
         ...inAgency(caller),
@@ -838,12 +851,12 @@ export class PayrollService {
     }
     const groups = new Map<
       string,
-      { version: (typeof versions)[number] | null; ids: string[] }
+      { window: CycleWindow<Version>; ids: string[] }
     >();
     for (const person of people) {
-      const version = scopedCyclePolicyForCycle(versions, month, person);
-      const key = version ? `${version.version}` : '';
-      const group = groups.get(key) ?? { version, ids: [] };
+      const window = cycleWindow(versions, month, person);
+      const key = `${window.version?.version ?? ''}|${window.first}`;
+      const group = groups.get(key) ?? { window, ids: [] };
       group.ids.push(person.id);
       groups.set(key, group);
     }
@@ -851,11 +864,11 @@ export class PayrollService {
     for (const group of groups.values()) {
       const result = await this.generate(
         caller,
-        periodOf(group.version, group.ids),
+        periodOf(group.window, group.ids),
       );
       total = total ? mergeRuns(total, result) : result;
     }
-    return total ?? this.generate(caller, periodOf(agencyVersion));
+    return total ?? this.generate(caller, periodOf(agencyWindow));
   }
 
   /**
@@ -885,6 +898,7 @@ export class PayrollService {
       weekStart: week,
       first: week,
       last: addDays(week, 6),
+      payFirst: week,
       share: weekShareOf(week),
       pay: DEFAULT_PAY_RULES,
     });
@@ -977,6 +991,7 @@ export class PayrollService {
         taxRegime: true,
         salaryPaise: true,
         basicSalaryPaise: true,
+        joiningDate: true,
         // The period's payslips, voided ones too; at most one is in force (partial unique index).
         payslips: {
           // A monthly payslip is not a weekly one of the month (for someone who changed frequency).
@@ -1007,12 +1022,28 @@ export class PayrollService {
       toDbDate(period.first),
       toDbDate(period.last),
     );
-    const rules = await this.leavePolicy.rules(
+    // A person's holidays are everyone's plus their department's, so their working days and day rate are too (T-2190a).
+    const agencyRules = await this.leavePolicy.agencyRules(
       caller.agencyId,
-      period.first,
+      period.first < period.payFirst ? period.first : period.payFirst,
       period.last,
     );
-    const workingDays = workingDaysIn(period.first, period.last, rules);
+    const calendars = new Map<
+      string,
+      { rules: DayRules; workingDays: number }
+    >();
+    const calendarOf = (department: string | null) => {
+      const key = departmentKey(department ?? '');
+      const known = calendars.get(key);
+      if (known) return known;
+      const rules = dayRulesFor(agencyRules, department);
+      const calendar = {
+        rules,
+        workingDays: workingDaysIn(period.payFirst, period.last, rules),
+      };
+      calendars.set(key, calendar);
+      return calendar;
+    };
 
     // Overtime minutes per person from the checked-out days of a monthly period (T-1911). A weekly payslip is gross only (D-093).
     // Scoped attendance rules set overtime first (employee > group > department), then the cycle policy decides (T-2331, D-22331).
@@ -1087,19 +1118,25 @@ export class PayrollService {
     // People whose approved final settlement pays their pay for this month (T-1095, D-1110): the run writes no
     // payslip for them and names them. A settlement covered by a live payslip pays no pending salary, so it
     // never skips (a later void of that payslip must still be paid by the re-run).
-    const settledIds = new Set(
-      (
-        await this.prisma.deploymentSettlement.findMany({
-          where: {
-            userId: { in: people.map((p) => p.id) },
-            month: monthDate,
-            status: 'APPROVED',
-            coveredByPayslip: false,
-          },
-          select: { userId: true },
-        })
-      ).map((row) => row.userId),
-    );
+    // One approved for the month before already took that month's unpaid leave, so this month reads leave from its 1st (T-2507).
+    const lastMonth = monthStartOf(addDays(`${month}-01`, -1));
+    const settlements = await this.prisma.deploymentSettlement.findMany({
+      where: {
+        userId: { in: people.map((p) => p.id) },
+        month: { in: [toDbDate(lastMonth), monthDate] },
+        status: 'APPROVED',
+        coveredByPayslip: false,
+      },
+      select: { userId: true, month: true },
+    });
+    const settledIn = (day: string) =>
+      new Set(
+        settlements
+          .filter((s) => fromDbDate(s.month) === day)
+          .map((s) => s.userId),
+      );
+    const settledIds = settledIn(`${month}-01`);
+    const settledLastMonth = settledIn(lastMonth);
     const settledNames: string[] = [];
     const overridesByPerson = new Map<string, DeductionOverrideRule[]>();
     for (const override of overrides) {
@@ -1166,6 +1203,7 @@ export class PayrollService {
         missingSalary += 1;
         continue;
       }
+      const { rules, workingDays } = calendarOf(person.department);
       // Components are monthly amounts: worked out on a month's pay, then this payslip's share (D-101).
       const monthGrossPaise = person.salaryPaise * share.weeks;
       const earnings = computeEarnings(
@@ -1184,9 +1222,15 @@ export class PayrollService {
       );
       // Overtime is pay on top of the salary like incentives, so it moves tax and deductions the same way.
       const incentivePaise = (incentive?.totalPaise ?? 0) + overtimePay;
+      // Nobody is absent before their first day, as in the final settlement (D-355).
+      const leaveFrom = [
+        period.first,
+        fromDbDate(person.joiningDate) ?? '',
+        settledLastMonth.has(person.id) ? `${month}-01` : '',
+      ].reduce((a, b) => (a > b ? a : b));
       const unpaidLeaveHalfDays = unpaidHalfDaysIn(
         unpaidLeaves.get(person.id) ?? [],
-        period.first,
+        leaveFrom,
         period.last,
         rules,
       );
@@ -1311,6 +1355,11 @@ export class PayrollService {
         .map((p) => p.id),
     );
     const created = await this.prisma.$transaction(async (tx) => {
+      await this.assertNotSettled(
+        tx,
+        data.map((d) => d.userId),
+        period,
+      );
       await this.assertYearlyTotalsUnchanged(
         tx,
         components,
@@ -1492,6 +1541,32 @@ export class PayrollService {
       ...totals,
       agencyCostPaise: agencyCostPaise(totals),
     };
+  }
+
+  /**
+   * A final settlement approved after the run read them would pay the month beside this payslip (T-2507). Both sides lock the
+   * person's `users` row, so the second one sees the first; running again skips the person (D-1110). Weekly pay has no settlement.
+   */
+  private async assertNotSettled(
+    tx: Prisma.TransactionClient,
+    userIds: readonly string[],
+    period: Pick<RunPeriod, 'month' | 'weekStart'>,
+  ): Promise<void> {
+    if (period.weekStart) return;
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" IN (${Prisma.join([...userIds])}) ORDER BY "id" FOR UPDATE`;
+    const settled = await tx.deploymentSettlement.count({
+      where: {
+        userId: { in: [...userIds] },
+        month: toDbDate(`${period.month}-01`),
+        status: 'APPROVED',
+        coveredByPayslip: false,
+      },
+    });
+    if (settled > 0) {
+      throw new ConflictException(
+        'A final settlement for this month was just approved. Run payroll again.',
+      );
+    }
   }
 
   /** The Owner's tax rules by regime; a regime with none entered is absent, so its people have no TDS (T-751, D-134). */

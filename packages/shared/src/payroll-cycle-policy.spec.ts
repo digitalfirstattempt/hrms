@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deductionVersionsForCycle } from "./payroll.js";
 import {
+  cycleWindow,
   cycleDates,
   cyclePolicyForCycle,
   cyclePolicyInForce,
@@ -120,5 +121,34 @@ describe("deductionVersionsForCycle (T-2337, D-22337)", () => {
 
   it("does not depend on the order of the versions", () => {
     expect(deductionVersionsForCycle([...list].reverse(), "2026-11").map((x) => x.value)).toEqual([1000]);
+  });
+});
+
+describe("cycleWindow (T-2507)", () => {
+  const person = { id: "p", department: null, employeeType: null };
+  const agency = (effectiveFrom: string, cycleStartDay: number) => ({ scopeKind: "AGENCY" as const, scopeValue: "", effectiveFrom, cycleStartDay });
+  const days = (versions: ReturnType<typeof agency>[], month: string) => {
+    const { first, last, cycleFirst } = cycleWindow(versions, month, person);
+    return [first, last, cycleFirst];
+  };
+
+  it("is the cycle's own days when the start day does not change", () => {
+    expect(days([], "2027-02")).toEqual(["2027-02-01", "2027-02-28", "2027-02-01"]);
+    expect(days([agency("2026-01-01", 26)], "2027-01")).toEqual(["2026-12-26", "2027-01-25", "2026-12-26"]);
+  });
+
+  it.each([
+    ["later (1 to 7)", [agency("2026-12-01", 7)]],
+    ["earlier (7 to 1)", [agency("2026-01-01", 7), agency("2026-12-10", 1)]],
+    ["twice", [agency("2026-01-01", 26), agency("2026-12-01", 5), agency("2027-02-01", 1)]],
+  ])("leaves no gap and no overlap when the start day moves %s", (_, versions) => {
+    const months = ["2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04"].map((m) => cycleWindow(versions, m, person));
+    for (const [i, month] of months.entries()) {
+      if (i === 0) continue;
+      const next = new Date(`${months[i - 1]!.last}T00:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 1);
+      expect(month.first).toBe(next.toISOString().slice(0, 10));
+      expect(month.first <= month.last).toBe(true);
+    }
   });
 });

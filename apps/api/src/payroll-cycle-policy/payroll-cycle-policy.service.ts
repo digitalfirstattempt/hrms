@@ -9,10 +9,9 @@ import {
   DEFAULT_CYCLE_START_DAY,
   OVERTIME_STANDARD_MINUTES_DEFAULT,
   PAYROLL_CYCLE_VERSIONS_MAX,
-  cycleDates,
+  cycleWindow,
   inForcePerScope,
   isEmployeeType,
-  scopedCyclePolicyForCycle,
   type PolicySubject,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -174,7 +173,7 @@ export class PayrollCyclePolicyService {
       select: CYCLE_VERSION_SELECT,
       take: PAYROLL_CYCLE_VERSIONS_MAX,
     });
-    const version = scopedCyclePolicyForCycle(
+    const { version, first, last } = cycleWindow(
       rows.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
       month,
       // No person: only agency versions were read, and they reach anyone, so any subject picks the same one.
@@ -188,7 +187,8 @@ export class PayrollCyclePolicyService {
       overtimeStandardMinutes:
         version?.overtimeStandardMinutes ?? OVERTIME_STANDARD_MINUTES_DEFAULT,
       unpaidLeaveDeducts: version?.unpaidLeaveDeducts ?? true,
-      ...cycleDates(month, cycleStartDay),
+      first,
+      last,
       version: version?.version ?? null,
       scopeKind: version?.scopeKind ?? 'AGENCY',
     };

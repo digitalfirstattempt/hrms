@@ -208,7 +208,10 @@ describe('PayrollService', () => {
     taxRegimeConfig: { findMany: ReturnType<typeof vi.fn> };
     deductionOverride: { findMany: ReturnType<typeof vi.fn> };
     employerCostExemption: { findMany: ReturnType<typeof vi.fn> };
-    deploymentSettlement: { findMany: ReturnType<typeof vi.fn> };
+    deploymentSettlement: Record<
+      'findMany' | 'count',
+      ReturnType<typeof vi.fn>
+    >;
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
     payrollCyclePolicy: { findMany: ReturnType<typeof vi.fn> };
     leaveRequest: { findMany: ReturnType<typeof vi.fn> };
@@ -257,7 +260,10 @@ describe('PayrollService', () => {
       taxRegimeConfig: { findMany: vi.fn().mockResolvedValue([]) },
       deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
       employerCostExemption: { findMany: vi.fn().mockResolvedValue([]) },
-      deploymentSettlement: { findMany: vi.fn().mockResolvedValue([]) },
+      deploymentSettlement: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
       payslipDeduction: { createMany: vi.fn() },
       sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
       incentive: {
@@ -296,7 +302,7 @@ describe('PayrollService', () => {
       {
         get: selfService,
       } as unknown as AppSettingsService,
-      { rules } as unknown as LeavePolicyService,
+      { agencyRules: rules } as unknown as LeavePolicyService,
       {} as unknown as EmployeeIdentityService,
       {
         overtimeFor: vi.fn().mockResolvedValue(new Map()),
@@ -764,6 +770,33 @@ describe('PayrollService', () => {
         });
       });
 
+      it('after the start day moves from 1 to 7, the next month reads leave from the day after the month before ended (T-2507)', async () => {
+        // September is 1 to 30 Sep; October's own cycle is 7 Sep to 6 Oct, but September's payslip has 7 to 30 Sep already.
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          version('2026-08-15', 7),
+        ]);
+        prisma.user.findMany.mockResolvedValue([person('a', 2_600_000)]);
+        prisma.leaveRequest.findMany.mockResolvedValue([
+          {
+            userId: 'a',
+            startDate: new Date('2026-09-14T00:00:00.000Z'),
+            endDate: new Date('2026-09-15T00:00:00.000Z'),
+            startHalf: false,
+            endHalf: false,
+            halfDays: 4,
+          },
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-09', NOW);
+        await service.run(as('BOSS'), '2026-10', NOW);
+        const written = prisma.payslip.createManyAndReturn.mock.calls.map(
+          (call) =>
+            (call[0] as { data: { unpaidLeaveHalfDays: number }[] }).data[0]
+              .unpaidLeaveHalfDays,
+        );
+        expect(written).toEqual([4, 0]);
+      });
+
       it('files the payslip under the cycle month', async () => {
         prisma.payrollCyclePolicy.findMany.mockResolvedValue([
           version('2026-01-01', 26),
@@ -1138,7 +1171,11 @@ describe('PayrollService', () => {
         prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         await service.run(as('BOSS'), '2026-10', NOW);
-        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+        // Only the lock on the people a payslip is written for (T-2507).
+        expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(
+          (prisma.$queryRaw.mock.calls[0] as [string[]])[0].join('?'),
+        ).toContain('FROM "users"');
       });
 
       it('skips a component that does not apply to the person, and honours an override (T-752, D-085)', async () => {
@@ -1229,13 +1266,79 @@ describe('PayrollService', () => {
         });
       });
 
+      it('writes nothing when a settlement for the month was approved after the run read them (T-2507)', async () => {
+        prisma.user.findMany.mockResolvedValue([person('a', 100_000)]);
+        prisma.deploymentSettlement.count.mockResolvedValue(1);
+        await expect(service.run(as('BOSS'), '2026-10', NOW)).rejects.toThrow(
+          'Run payroll again.',
+        );
+        expect(prisma.deploymentSettlement.count).toHaveBeenCalledWith({
+          where: {
+            userId: { in: ['a'] },
+            month: new Date('2026-10-01T00:00:00.000Z'),
+            status: 'APPROVED',
+            coveredByPayslip: false,
+          },
+        });
+        expect(prisma.payslip.createManyAndReturn).not.toHaveBeenCalled();
+      });
+
+      it("does not take last month's leave again from a person settled last month (T-2507)", async () => {
+        // Start day 26: October reads 26 Sep to 25 Oct. The settlement of September already took the leave of 28 Sep.
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          {
+            version: 1,
+            scopeKind: 'AGENCY',
+            scopeValue: '',
+            effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+            cycleStartDay: 26,
+          },
+        ]);
+        prisma.user.findMany.mockResolvedValue([
+          person('back', 2_600_000),
+          person('stayed', 2_600_000),
+        ]);
+        prisma.leaveRequest.findMany.mockResolvedValue(
+          ['back', 'stayed'].map((userId) => ({
+            userId,
+            startDate: new Date('2026-09-28T00:00:00.000Z'),
+            endDate: new Date('2026-09-28T00:00:00.000Z'),
+            startHalf: false,
+            endHalf: false,
+            halfDays: 2,
+          })),
+        );
+        prisma.deploymentSettlement.findMany.mockResolvedValue([
+          { userId: 'back', month: new Date('2026-09-01T00:00:00.000Z') },
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(
+          created('back', 'stayed'),
+        );
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result).toMatchObject({ created: 2, settled: 0 });
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                userId: 'back',
+                unpaidLeaveHalfDays: 0,
+              }),
+              expect.objectContaining({
+                userId: 'stayed',
+                unpaidLeaveHalfDays: 2,
+              }),
+            ],
+          }),
+        );
+      });
+
       it('writes no payslip for a person with an approved settlement for the month and names them (T-1095)', async () => {
         prisma.user.findMany.mockResolvedValue([
           person('gone', 100_000),
           person('ok', 100_000),
         ]);
         prisma.deploymentSettlement.findMany.mockResolvedValue([
-          { userId: 'gone' },
+          { userId: 'gone', month: new Date('2026-10-01T00:00:00.000Z') },
         ]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('ok'));
         const result = await service.run(as('BOSS'), '2026-10', NOW);
@@ -1352,6 +1455,68 @@ describe('PayrollService', () => {
               expect.objectContaining({
                 unpaidLeaveHalfDays: 0,
                 unpaidLeavePaise: 0,
+              }),
+            ],
+          }),
+        );
+      });
+
+      it("uses each person's own holidays for their working days and day rate (T-2190a)", async () => {
+        // Fri 9 Oct is a holiday for Ops only: 26 working days for Ops, 27 for everyone else.
+        rules.mockResolvedValue({
+          weeklyOffs: [0],
+          holidays: new Map([
+            ['2026-10-09', { name: 'Ops day', departments: ['Ops'] }],
+          ]),
+        });
+        prisma.user.findMany.mockResolvedValue([
+          { ...person('a', SALARY), department: 'ops' },
+          { ...person('b', SALARY), department: 'Sales' },
+          { ...person('c', SALARY), department: null },
+        ]);
+        prisma.leaveRequest.findMany.mockResolvedValue(
+          ['a', 'b', 'c'].map((userId) => ({
+            ...leave('2026-10-08', '2026-10-08', 2),
+            userId,
+          })),
+        );
+        prisma.payslip.createManyAndReturn.mockResolvedValue(
+          created('a', 'b', 'c'),
+        );
+        await service.run(as('BOSS'), '2026-10', NOW);
+        const data = (
+          prisma.payslip.createManyAndReturn.mock.calls[0][0] as {
+            data: { unpaidLeaveHalfDays: number; unpaidLeavePaise: number }[];
+          }
+        ).data;
+        expect(
+          data.map((d) => [d.unpaidLeaveHalfDays, d.unpaidLeavePaise]),
+        ).toEqual([
+          [2, 103_846],
+          [2, 100_000],
+          [2, 100_000],
+        ]);
+      });
+
+      it('takes nothing off for unpaid leave dated before the person joined (T-2507)', async () => {
+        prisma.user.findMany.mockResolvedValue([
+          {
+            ...person('a', SALARY),
+            joiningDate: new Date('2026-10-06T00:00:00.000Z'),
+          },
+        ]);
+        // Only 6 Oct, the first day, counts.
+        prisma.leaveRequest.findMany.mockResolvedValue([
+          leave('2026-10-05', '2026-10-06', 4),
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [
+              expect.objectContaining({
+                unpaidLeaveHalfDays: 2,
+                unpaidLeavePaise: 100_000,
               }),
             ],
           }),
@@ -1505,10 +1670,7 @@ describe('PayrollService', () => {
       });
 
       it('copies each earning as a line, with the total on the payslip', async () => {
-        mockEarnings(prisma, [
-          CONVEYANCE,
-          INCENTIVE,
-        ]);
+        mockEarnings(prisma, [CONVEYANCE, INCENTIVE]);
         prisma.user.findMany.mockResolvedValue([person('a', 1_000_000)]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
         await service.run(as('BOSS'), '2026-10', NOW);
@@ -1625,9 +1787,7 @@ describe('PayrollService', () => {
       });
 
       it('still refuses a payslip whose deductions pass gross plus earnings', async () => {
-        mockEarnings(prisma, [
-          { ...CONVEYANCE, value: 1_000 },
-        ]);
+        mockEarnings(prisma, [{ ...CONVEYANCE, value: 1_000 }]);
         mockComponents(prisma, [FLAT_DEDUCTION]);
         prisma.user.findMany.mockResolvedValue([person('a', 15_000)]);
         const result = await service.run(as('BOSS'), '2026-10', NOW);
@@ -2679,7 +2839,9 @@ describe('PayrollService', () => {
         // Week of Mon 5 Oct 2026: Sunday off and a holiday on Tue 6 Oct leave 5 working days.
         rules.mockResolvedValue({
           weeklyOffs: [0],
-          holidays: new Map([['2026-10-06', 'Holiday']]),
+          holidays: new Map([
+            ['2026-10-06', { name: 'Holiday', departments: [] }],
+          ]),
         });
         const leave = (
           startDate: string,
@@ -3141,7 +3303,7 @@ describe('PayrollService', () => {
       withIdentity = new PayrollService(
         prisma as unknown as PrismaService,
         { get: selfService } as unknown as AppSettingsService,
-        { rules } as unknown as LeavePolicyService,
+        { agencyRules: rules } as unknown as LeavePolicyService,
         { revealStatutoryIds: reveal } as unknown as EmployeeIdentityService,
         {
           overtimeFor: vi.fn().mockResolvedValue(new Map()),
@@ -3413,7 +3575,7 @@ describe('PayrollService', () => {
       overtimeService = new PayrollService(
         prisma as unknown as PrismaService,
         { get: selfService } as unknown as AppSettingsService,
-        { rules } as unknown as LeavePolicyService,
+        { agencyRules: rules } as unknown as LeavePolicyService,
         {} as unknown as EmployeeIdentityService,
         { overtimeFor } as unknown as AttendanceRulesService,
       );

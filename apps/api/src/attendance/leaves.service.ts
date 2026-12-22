@@ -429,6 +429,11 @@ export class LeavesService {
           reportsTo: { select: { id: true, archivedAt: true } },
         },
       });
+      if (me.joiningDate && start < me.joiningDate) {
+        throw new BadRequestException(
+          `You joined on ${sentenceDay(fromDbDate(me.joiningDate))}. Leave can't start before that.`,
+        );
+      }
       // Shared lock: an Owner edit of the types that is committing finishes first, so the rules read next are current.
       await lockLeaveTypes(tx, 'shared');
       const type = await tx.leaveType.findFirst({
