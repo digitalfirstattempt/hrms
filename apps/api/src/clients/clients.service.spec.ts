@@ -27,6 +27,9 @@ import type { ClientCoversService } from './client-covers.service.js';
 import type { FeeRevisionsService } from './fee-revisions.service.js';
 import { notifyActivity } from '../common/activity-notice.js';
 
+vi.mock('./billing-terms.js', () => ({
+  billingTermsFor: vi.fn(() => Promise.resolve(new Map())),
+}));
 vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
 
 /** Settings at their registry defaults, like an Owner who changed nothing. */
@@ -72,6 +75,7 @@ const row = {
   contractStartsOn: null,
   contractEndsOn: null,
   contacts: [],
+  agreements: [],
   onboardingOwner: null,
   archivedAt: null,
   createdAt: new Date('2026-10-09T00:00:00.000Z'),
@@ -140,6 +144,7 @@ describe('ClientsService rules', () => {
   let queryRaw: ReturnType<typeof vi.fn>;
   let snapshotCreate: ReturnType<typeof vi.fn>;
   let service: ClientsService;
+  const liveClient = vi.fn();
 
   beforeEach(() => {
     clientFindFirst = vi.fn();
@@ -154,11 +159,12 @@ describe('ClientsService rules', () => {
       client: {
         create,
         update,
-        findUniqueOrThrow: vi.fn().mockResolvedValue({
+        findUniqueOrThrow: liveClient.mockResolvedValue({
           commercialModel: 'FLAT',
           feePaise: null,
           feeBasisPoints: null,
           minFeePaise: null,
+          feeBase: null,
           feeRules: null,
           serviceType: 'RECRUITMENT',
           feeModel: 'PER_JOINING',
@@ -314,6 +320,28 @@ describe('ClientsService rules', () => {
     await service.update(BOSS, id(10), { city: 'Pune' });
     expect(snapshotCreate).not.toHaveBeenCalled();
   });
+
+  it.each([null, 0])(
+    'refuses an Owner fee of %j on a per-head client and writes nothing (T-2507)',
+    async (feePaise) => {
+      clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
+      queryRaw.mockResolvedValueOnce([{ ...LOCKED, feePaise: 100000 }]);
+      liveClient.mockResolvedValue({
+        commercialModel: 'PER_HEAD',
+        feePaise: 100000,
+        feeBasisPoints: null,
+        minFeePaise: null,
+        feeBase: null,
+        feeRules: null,
+        serviceType: 'PAYROLL_STAFFING',
+        feeModel: 'RETAINER',
+      });
+      await expect(
+        service.update(BOSS, id(10), { feePaise }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
 
   it('logs a changed manager and status with from and to, by the caller', async () => {
     clientFindFirst.mockResolvedValue({ id: id(10), managerId: id(5) });
@@ -594,6 +622,7 @@ describe('ClientsService queries and archive', () => {
         phone: '9876543210',
       },
     ],
+    agreements: [],
     archivedAt: null,
     archivedBy: null,
     createdAt: new Date('2026-10-09T00:00:00.000Z'),
@@ -792,6 +821,7 @@ describe('ClientsService queries and archive', () => {
       clientFindFirst.mockResolvedValueOnce({
         ...sampleRow,
         contacts: [],
+        agreements: [],
       });
 
       const result = await service.findOne(BOSS, id(10));
@@ -932,6 +962,7 @@ describe('ClientsService list, findOne, archive and history', () => {
     manager: { id: id(5), name: 'Deepa' },
     closingDate: new Date('2026-10-15T00:00:00.000Z'),
     contacts: [],
+    agreements: [],
     archivedAt: null,
     createdAt: new Date('2026-10-09T00:00:00.000Z'),
   };

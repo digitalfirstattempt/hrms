@@ -7,7 +7,6 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
-  clientAgreementScope,
   clientEscalationScope,
   clientScope,
   dailyFeedbackScope,
@@ -15,7 +14,7 @@ import {
   joiningScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
-import { renewalOpenWhere } from '../clients/agreement-expiry.js';
+import { countContractsToRenew } from '../clients/contract-worklist.js';
 import { readyToPropose } from '../clients/client-rate-escalations.service.js';
 import { decidablePendingRevision } from '../clients/fee-revisions.js';
 import {
@@ -113,15 +112,11 @@ const COUNTS: Record<
   CLIENT_ESCALATIONS_OPEN: (db, user) =>
     db.clientEscalation.count({ where: openEscalations(user) }),
 
-  // `GET /agreement-renewals` (view OPEN): agreements ending within the window or ended, with no decision (T-908).
+  // `GET /agreement-renewals` (view OPEN): the contracts ending within the window or ended, with no decision (T-908, T-2507).
   AGREEMENT_RENEWALS_OPEN: (db, user, ctx) =>
-    db.clientAgreement.count({
-      where: {
-        AND: [
-          clientAgreementScope(user),
-          renewalOpenWhere(ctx.today, ctx.contractAlertDays),
-        ],
-      },
+    countContractsToRenew(db, user, {
+      today: ctx.today,
+      alertDays: ctx.contractAlertDays,
     }),
 
   // `GET /rate-escalations?due=true`: active schedules whose revision may be proposed now (T-908).

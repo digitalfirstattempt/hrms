@@ -18,10 +18,22 @@ export class RenewalClient {
   name: string;
 }
 
-/** A row of the renewal worklist: the agreement and its client. */
-export class AgreementRenewalItem extends ClientAgreementResponse {
+/** A row of the renewal worklist: an agreement, or the contract end date on the client itself (T-2507). */
+export class AgreementRenewalItem {
   @ApiProperty({ type: RenewalClient })
   client: RenewalClient;
+
+  /** Null when the row is the client's own contract end date and no agreement ends in the window. */
+  @ApiProperty({ type: ClientAgreementResponse, nullable: true })
+  agreement: ClientAgreementResponse | null;
+
+  /** The day it ends, `YYYY-MM-DD`; null for a decided agreement with no expiry. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  endsOn: string | null;
+
+  /** Whole India days from today to `endsOn`; negative once past. */
+  @ApiProperty({ type: Number, nullable: true })
+  daysLeft: number | null;
 }
 
 export class AgreementRenewalPage implements Page<AgreementRenewalItem> {

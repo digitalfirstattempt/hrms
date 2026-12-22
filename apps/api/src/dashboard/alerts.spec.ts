@@ -23,6 +23,7 @@ function setup(total = 3) {
     interview: { count: count() },
     vendorPayout: { count: count() },
     clientAgreement: { count: count() },
+    client: { count: vi.fn().mockResolvedValue(0) },
     clientRateEscalation: { count: count() },
     clientEscalation: {
       count: count(),
@@ -236,9 +237,14 @@ describe('renewal alerts (T-908)', () => {
     );
     expect(alertsForRole('ACCOUNTS')).not.toContain('AGREEMENT_RENEWALS_OPEN');
     const { db, run } = setup(2);
-    await run('MANAGER');
+    db.client.count.mockResolvedValue(3);
+    const alerts = await run('MANAGER');
     const and = db.clientAgreement.count.mock.calls[0][0].where.AND;
     expect(JSON.stringify(and)).toContain('2026-10-22'); // today + 7 days
+    // Two agreements and three contract dates on the client itself (T-2507), like the Renewals page.
+    expect(
+      alerts.find((a) => a.kind === 'AGREEMENT_RENEWALS_OPEN')?.count,
+    ).toBe(5);
     expect(db.clientRateEscalation.count).toHaveBeenCalledTimes(1);
   });
 });

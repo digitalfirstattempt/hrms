@@ -64,6 +64,9 @@ const active = (over: Record<string, unknown> = {}) => ({
   industry: 'Textiles',
   location: 'Pune',
   clientType: null,
+  contactName: null,
+  email: null,
+  phone: null,
   owner: { role: 'MANAGER' },
   ...over,
 });
@@ -133,6 +136,7 @@ describe('ClientProspectsService', () => {
   let transaction: ReturnType<typeof vi.fn>;
   let service: ClientProspectsService;
   let tx: unknown;
+  let contactCreate: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     findFirst = vi.fn().mockResolvedValue(prospectRow());
@@ -142,7 +146,9 @@ describe('ClientProspectsService', () => {
     updateMany = vi.fn().mockResolvedValue({ count: 1 });
     changeCreate = vi.fn().mockResolvedValue({});
     clientCreate = vi.fn().mockResolvedValue({ id: id(900) });
+    contactCreate = vi.fn().mockResolvedValue({});
     tx = {
+      clientContact: { create: contactCreate },
       clientProspect: { create, updateMany },
       clientProspectChange: { create: changeCreate },
     };
@@ -561,6 +567,37 @@ describe('ClientProspectsService', () => {
       await service.convert(MANAGER, PID);
       expect(clientCreate.mock.calls[0]![1]).not.toHaveProperty('managerId');
       expect(clientCreate.mock.calls[0]![2]).toBe(tx);
+    });
+
+    it("makes the prospect's contact the client's primary contact, in the same transaction (T-2507)", async () => {
+      findFirst
+        .mockResolvedValueOnce(
+          active({
+            stage: 'WON',
+            contactName: 'Deepa',
+            email: 'deepa@example.com',
+            phone: '9876543210',
+          }),
+        )
+        .mockResolvedValueOnce(prospectRow({ stage: 'WON' }));
+      await service.convert(MANAGER, PID);
+      expect(contactCreate).toHaveBeenCalledWith({
+        data: {
+          clientId: id(900),
+          name: 'Deepa',
+          email: 'deepa@example.com',
+          phone: '9876543210',
+          isPrimary: true,
+        },
+      });
+    });
+
+    it('adds no contact when the prospect names none', async () => {
+      findFirst
+        .mockResolvedValueOnce(active({ stage: 'WON' }))
+        .mockResolvedValueOnce(prospectRow({ stage: 'WON' }));
+      await service.convert(MANAGER, PID);
+      expect(contactCreate).not.toHaveBeenCalled();
     });
 
     it('links the client with a guarded write and returns the prospect', async () => {

@@ -73,6 +73,8 @@ describe('Fee revisions (e2e)', () => {
       data: {
         agencyId,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+        // Both services, so retainer and placement terms are both allowed (T-2344a).
+        serviceType: 'BOTH',
         managerId: manager.id,
         createdById: manager.id,
       },

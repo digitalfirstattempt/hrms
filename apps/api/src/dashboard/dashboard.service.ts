@@ -13,7 +13,7 @@ import {
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { contractsEnding } from '../clients/contract-expiry.js';
+import { contractsEnding } from '../clients/contract-worklist.js';
 import {
   attendancePeopleScope,
   attendanceScope,

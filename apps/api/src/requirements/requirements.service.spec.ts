@@ -31,6 +31,9 @@ import {
 import { notifyActivity } from '../common/activity-notice.js';
 
 vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
+vi.mock('../clients/billing-terms.js', () => ({
+  billingTermsFor: vi.fn(() => Promise.resolve(new Map())),
+}));
 
 // Keeps the real rule but lets a spec see when an edit runs it again.
 vi.mock('./filled-rule.js', async (importOriginal) => {

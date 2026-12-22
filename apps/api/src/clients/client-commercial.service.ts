@@ -9,10 +9,11 @@ import {
 } from './client-commercial-edits.js';
 import {
   applyBillingMinimum,
+  commercialModelRefusal,
   commercialTermsError,
   ignoredMinimumNote,
   isStaffingFeeModel,
-  quoteFee,
+  quoteFeeOnBasis,
   siteKeyOf,
   siteTerms,
   staffingFeeParts,
@@ -34,7 +35,7 @@ import { personShares, type PersonShare } from './staffing-days.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { agreementPricingFor } from './agreement-pricing.js';
+import { billingTermsFor } from './billing-terms.js';
 import { normaliseTerms, sameTerms, termsOf } from './client-commercial.js';
 import type {
   ClientCommercialResponse,
@@ -62,13 +63,14 @@ const TERMS_SELECT = {
   feeRules: true,
 } satisfies Prisma.ClientSelect;
 
-/** The terms columns whose change leaves a `client_commercial_edits` row (T-1914); slabs and instalments are in the snapshot history. */
+/** The terms columns whose change leaves a `client_commercial_edits` row (T-1914); `feeRules` holds the slabs or instalments (T-2507). */
 const COMMERCIAL_TERM_FIELDS = [
   'commercialModel',
   'feePaise',
   'feeBasisPoints',
   'minFeePaise',
   'feeBase',
+  'feeRules',
 ] as const;
 
 /**
@@ -106,12 +108,18 @@ export class ClientCommercialService {
       },
     });
     if (!row) throw new NotFoundException(CLIENT_NOT_FOUND);
+    const today = indiaDay(new Date());
     // The terms in force today: a revision that started on a later day is not on the row until a
     // write runs, so a read answers from the revisions and never writes (D-337).
-    const due = await this.revisions.inForce(clientId, indiaDay(new Date()));
+    const due = await this.revisions.inForce(clientId, today);
+    const billed = (await billingTermsFor(this.prisma, [clientId], today)).get(
+      clientId,
+    );
+    if (!billed) throw new NotFoundException(CLIENT_NOT_FOUND);
     return {
       ...(due && due.revisionId !== null ? due.terms : termsOf(row)),
       version: row.commercialSnapshots[0]?.version ?? 0,
+      billing: billed,
     };
   }
 
@@ -132,9 +140,12 @@ export class ClientCommercialService {
       await this.editable(caller, clientId, tx);
       const current = await tx.client.findUniqueOrThrow({
         where: { id: clientId },
-        select: TERMS_SELECT,
+        select: { ...TERMS_SELECT, serviceType: true },
       });
       if (sameTerms(termsOf(current), next)) return;
+      // The fee model must fit the service, as on create (T-2344a, D-22344).
+      const refusal = commercialModelRefusal(next.model, current.serviceType);
+      if (refusal) throw new BadRequestException(refusal);
       await this.revisions.setNow(tx, clientId, next, caller);
       // The change leaves a before and after row per field (T-1914, D-1914).
       const after = await tx.client.findUniqueOrThrow({
@@ -202,21 +213,18 @@ export class ClientCommercialService {
     };
   }
 
-  /** What the saved terms charge for a placement at `ctcPaise`; 400 when they cannot price it. */
+  /**
+   * What billing charges for a placement (`billingTermsFor`: an active agreement first, D-2020), 400 when the terms
+   * cannot price it. `ctcPaise` is the annual CTC; for a client whose fee is worked out on take-home pay it is the
+   * monthly take-home (T-2507).
+   */
   async quote(
     caller: Caller,
     clientId: string,
     ctcPaise: number,
   ): Promise<ClientFeeQuoteResponse> {
-    const { version: _version, ...terms } = await this.get(caller, clientId);
-    // A recruitment agreement in force with fee terms prices the quote instead (T-1920, D-2020).
-    const agreed = await agreementPricingFor(
-      this.prisma,
-      clientId,
-      'RECRUITMENT',
-      `${indiaDay(new Date()).slice(0, 7)}-01`,
-    );
-    const quote = quoteFee(agreed ? agreed.terms : terms, ctcPaise);
+    const { billing } = await this.get(caller, clientId);
+    const quote = quoteFeeOnBasis(billing, billing.feeCtcBasis, ctcPaise);
     if (!quote) {
       throw new BadRequestException(
         'These terms cannot price this CTC. Set the fee first.',

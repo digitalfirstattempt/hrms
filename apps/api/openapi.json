@@ -59460,6 +59460,119 @@
           "position"
         ]
       },
+      "FeeMilestoneBody": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "afterDays": {
+            "type": "number"
+          },
+          "shareBasisPoints": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "afterDays",
+          "shareBasisPoints"
+        ]
+      },
+      "BillingAgreement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "BillingTermsResponse": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneBody"
+            }
+          },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingAgreement"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "feeBase",
+          "slabs",
+          "milestones",
+          "feeCtcBasis",
+          "agreement"
+        ]
+      },
       "RequirementFeeClientSummary": {
         "type": "object",
         "properties": {
@@ -59518,6 +59631,15 @@
               "TAKE_HOME"
             ],
             "nullable": true
+          },
+          "billingTerms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingTermsResponse"
+              }
+            ]
           },
           "creditDays": {
             "type": "integer",
@@ -62082,6 +62204,15 @@
             ],
             "nullable": true
           },
+          "billingTerms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingTermsResponse"
+              }
+            ]
+          },
           "sourcingFeePaise": {
             "type": "number",
             "nullable": true
@@ -62138,7 +62269,16 @@
           "contractEndsInDays": {
             "type": "number",
             "nullable": true,
-            "description": "Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set."
+            "description": "Whole India days until the contract ends (0 = today, negative = an agreement already past its end) while the client is on the renewal worklist (T-773, T-2507); otherwise null. The chip on the clients list shows exactly when this is set."
+          },
+          "contractEndsFrom": {
+            "type": "string",
+            "enum": [
+              "AGREEMENT",
+              "CLIENT"
+            ],
+            "nullable": true,
+            "description": "What `contractEndsInDays` counts to: the contract end date on the client, or the expiry of an agreement. Null when it is null."
           },
           "approvalStatus": {
             "type": "string",
@@ -62251,6 +62391,7 @@
           "serviceType",
           "feePaise",
           "feeCtcBasis",
+          "billingTerms",
           "sourcingFeePaise",
           "sourcingFeeBasisPoints",
           "requiredSubmissionFields",
@@ -62260,6 +62401,7 @@
           "contractStartsOn",
           "contractEndsOn",
           "contractEndsInDays",
+          "contractEndsFrom",
           "approvalStatus",
           "approvalDecidedBy",
           "approvalDecidedAt",
@@ -63389,25 +63531,6 @@
           "pageSize"
         ]
       },
-      "FeeMilestoneBody": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "afterDays": {
-            "type": "number"
-          },
-          "shareBasisPoints": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "label",
-          "afterDays",
-          "shareBasisPoints"
-        ]
-      },
       "ClientCommercialResponse": {
         "type": "object",
         "properties": {
@@ -63458,6 +63581,9 @@
           },
           "version": {
             "type": "number"
+          },
+          "billing": {
+            "$ref": "#/components/schemas/BillingTermsResponse"
           }
         },
         "required": [
@@ -63468,7 +63594,8 @@
           "feeBase",
           "slabs",
           "milestones",
-          "version"
+          "version",
+          "billing"
         ]
       },
       "ClientCommercialSnapshotResponse": {
@@ -66384,156 +66511,33 @@
       "AgreementRenewalItem": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+          "client": {
+            "$ref": "#/components/schemas/RenewalClient"
           },
-          "clientId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "MSA",
-              "ADDENDUM"
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientAgreementResponse"
+              }
             ]
           },
-          "title": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "DRAFT",
-              "ACTIVE",
-              "TERMINATED"
-            ]
-          },
-          "effectiveOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "expiresOn": {
+          "endsOn": {
             "type": "string",
             "format": "date",
             "nullable": true
           },
-          "expiry": {
-            "$ref": "#/components/schemas/ClientAgreementExpiry"
-          },
-          "renewalStatus": {
-            "type": "string",
-            "enum": [
-              "RENEWED",
-              "NOT_RENEWING",
-              "LAPSED"
-            ],
-            "nullable": true,
-            "description": "Where the renewal stands (T-908, D-364); null = not decided."
-          },
-          "committedHeadcount": {
-            "type": "number",
-            "nullable": true,
-            "description": "Agreed headcount (T-1093, D-1112); null = no commitment."
-          },
-          "serviceType": {
-            "type": "string",
-            "enum": [
-              "RECRUITMENT",
-              "PAYROLL_STAFFING"
-            ],
-            "nullable": true,
-            "description": "The service this contract covers (T-1913); null = not set."
-          },
-          "commercialModel": {
-            "type": "string",
-            "enum": [
-              "FLAT",
-              "PERCENT_OF_CTC",
-              "PER_HEAD",
-              "RETAINER",
-              "MARKUP",
-              "COST_PLUS"
-            ],
-            "nullable": true,
-            "description": "Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates."
-          },
-          "feePaise": {
+          "daysLeft": {
             "type": "number",
             "nullable": true
-          },
-          "feeBasisPoints": {
-            "type": "number",
-            "nullable": true
-          },
-          "minFeePaise": {
-            "type": "number",
-            "nullable": true
-          },
-          "feeBase": {
-            "type": "string",
-            "enum": [
-              "GROSS_PAY",
-              "EMPLOYER_COST"
-            ],
-            "nullable": true
-          },
-          "deployedHeadcount": {
-            "type": "number",
-            "description": "ACTIVE deployments on this agreement now."
-          },
-          "underCommitmentBy": {
-            "type": "number",
-            "nullable": true,
-            "description": "How many people under the commitment; null with none or while it is met."
-          },
-          "versionCount": {
-            "type": "number",
-            "description": "How many files were uploaded."
-          },
-          "currentVersion": {
-            "nullable": true,
-            "description": "The current file. Null until one is uploaded.",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ClientAgreementVersionResponse"
-              }
-            ]
-          },
-          "archivedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "client": {
-            "$ref": "#/components/schemas/RenewalClient"
           }
         },
         "required": [
-          "id",
-          "clientId",
-          "kind",
-          "title",
-          "status",
-          "effectiveOn",
-          "expiresOn",
-          "expiry",
-          "renewalStatus",
-          "committedHeadcount",
-          "serviceType",
-          "commercialModel",
-          "feePaise",
-          "feeBasisPoints",
-          "minFeePaise",
-          "feeBase",
-          "deployedHeadcount",
-          "underCommitmentBy",
-          "versionCount",
-          "currentVersion",
-          "archivedAt",
-          "client"
+          "client",
+          "agreement",
+          "endsOn",
+          "daysLeft"
         ]
       },
       "AgreementRenewalPage": {
@@ -77991,6 +77995,22 @@
           "href"
         ]
       },
+      "ContractEndingAgreement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
       "ContractEndingClient": {
         "type": "object",
         "properties": {
@@ -78004,6 +78024,15 @@
           "name": {
             "type": "string"
           },
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContractEndingAgreement"
+              }
+            ]
+          },
           "contractEndsOn": {
             "type": "string",
             "format": "date"
@@ -78016,6 +78045,7 @@
           "id",
           "code",
           "name",
+          "agreement",
           "contractEndsOn",
           "daysLeft"
         ]

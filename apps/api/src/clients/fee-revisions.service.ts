@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  commercialModelRefusal,
   commercialTermsError,
   isOwner,
   type CommercialTerms,
@@ -219,6 +220,7 @@ export class FeeRevisionsService {
         await lockClient(tx, clientId);
         // Scope was checked before the lock; the client may have moved to another manager since.
         await this.editable(caller, clientId, tx);
+        await this.assertModelFits(tx, clientId, terms);
         return this.createPending(
           tx,
           caller,
@@ -837,6 +839,9 @@ export class FeeRevisionsService {
           `The effective date ${day} has passed. Reject this revision and ask again with a new date.`,
         );
       }
+      // The service type may have changed since the request (T-2344a).
+      if (to === 'APPROVED')
+        await this.assertModelFits(tx, found.clientId, termsOf(current));
       const { count } = await tx.clientFeeRevision.updateMany({
         where: { id: found.id, status: 'PENDING' },
         data: {
@@ -993,6 +998,20 @@ export class FeeRevisionsService {
     });
     if (!found) throw new NotFoundException(REVISION_NOT_FOUND);
     return found;
+  }
+
+  /** 400 when the fee model is not of the client's service type, as on create (T-2344a, D-22344). */
+  private async assertModelFits(
+    tx: Pick<Prisma.TransactionClient, 'client'>,
+    clientId: string,
+    terms: CommercialTerms,
+  ): Promise<void> {
+    const { serviceType } = await tx.client.findUniqueOrThrow({
+      where: { id: clientId },
+      select: { serviceType: true },
+    });
+    const refusal = commercialModelRefusal(terms.model, serviceType);
+    if (refusal) throw new BadRequestException(refusal);
   }
 
   private async visible(

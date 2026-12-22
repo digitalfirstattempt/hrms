@@ -71,3 +71,10 @@ export function agreementFeeModelError(serviceType: AgreementServiceType | null,
   if (!staffing && serviceType !== "RECRUITMENT") return "Flat and percentage of CTC fees belong to a recruitment agreement.";
   return null;
 }
+
+/**
+ * What a row of the renewal worklist ends by (T-2507): the expiry of an agreement, or the contract end date on the client
+ * when no agreement that ends in the window covers it. The dashboard, the clients list and Renewals all use it.
+ */
+export const CONTRACT_END_SOURCES = ["AGREEMENT", "CLIENT"] as const;
+export type ContractEndSource = (typeof CONTRACT_END_SOURCES)[number];

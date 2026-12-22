@@ -452,7 +452,17 @@ export class ClientAgreementsService {
   ): Promise<ClientAgreementResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
-      await this.editable(caller, clientId, id, tx);
+      const current = await this.editable(caller, clientId, id, tx);
+      // An archived agreement prices nothing, so archiving an ACTIVE one with terms is a commercial change (T-2507, D-2171).
+      await writeCommercialEdits(tx, {
+        clientId,
+        rows:
+          current.status === 'ACTIVE'
+            ? agreementEditRows(current, true, NO_TERMS, false)
+            : [],
+        reason: `Agreement archived: ${current.title}`,
+        changedById: caller.id,
+      });
       return tx.clientAgreement.update({
         where: { id },
         data: { archivedAt: new Date(), archivedById: caller.id },

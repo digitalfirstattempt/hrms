@@ -26,7 +26,10 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RESUME_MIME_TYPES } from '../../candidates/resume-file.js';
 import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
-import { FeeSlabBody } from '../../clients/dto/client-commercial.response.js';
+import {
+  BillingTermsResponse,
+  FeeSlabBody,
+} from '../../clients/dto/billing-terms.response.js';
 
 /** The JD file's details (T-2151); the file itself is `GET /requirements/:id/jd-file`. */
 export class RequirementJdFileResponse {
@@ -80,6 +83,10 @@ export class RequirementFeeClientSummary extends RequirementClientSummary {
   /** The client's recurring-fee basis; null = annual CTC. Fee roles only. */
   @ApiPropertyOptional({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
   feeCtcBasis?: ClientFeeCtcBasis | null;
+
+  /** The fee terms billing uses for the client today (T-2507). Fee roles only. */
+  @ApiPropertyOptional({ type: BillingTermsResponse, nullable: true })
+  billingTerms?: BillingTermsResponse | null;
 
   /** Days after the invoice date the client's invoices fall due; null = the agency default (T-2466). Every role that reads the requirement sees it, as the fallback of its payment days (T-2477, D-22475). */
   @ApiPropertyOptional({ type: 'integer', nullable: true })

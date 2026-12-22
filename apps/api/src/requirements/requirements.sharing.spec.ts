@@ -13,6 +13,9 @@ import {
 } from './requirements.service.js';
 
 vi.mock('../common/activity-notice.js', () => ({ notifyActivity: vi.fn() }));
+vi.mock('../clients/billing-terms.js', () => ({
+  billingTermsFor: vi.fn(() => Promise.resolve(new Map())),
+}));
 vi.mock('./requirement-payout-terms.service.js', () => ({
   clearPayoutTermIn: vi.fn(),
 }));

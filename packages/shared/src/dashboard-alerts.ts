@@ -66,7 +66,7 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   VENDOR_LIABILITIES_TO_RECORD: { label: "Vendor liabilities to record", slug: "payments", href: "/payments?tab=vendors&liabilityToRecord=true", roles: VENDOR_LIABILITY_RECORD_ROLES },
   POLICIES_TO_READ: { label: "Policies to read", slug: "policies", href: "/policies", roles: ROLES },
   CLIENT_ESCALATIONS_OPEN: { label: "Open client escalations", slug: "clients", href: "/clients", roles: MANAGEMENT_ROLES },
-  AGREEMENT_RENEWALS_OPEN: { label: "Agreements to renew", slug: "clients", href: "/clients/renewals", roles: RENEWAL_WRITE_ROLES },
+  AGREEMENT_RENEWALS_OPEN: { label: "Contracts to renew", slug: "clients", href: "/clients/renewals", roles: RENEWAL_WRITE_ROLES },
   RATE_ESCALATIONS_DUE: { label: "Rate escalations to propose", slug: "clients", href: "/clients/renewals?tab=escalations&due=1", roles: RENEWAL_WRITE_ROLES },
   FEE_REVISIONS_PENDING: { label: "Fee revisions to decide", slug: "clients", href: "/clients?feeRevision=PENDING", roles: FEE_REVISION_DECIDE_ROLES },
   // Clients whose payroll for a month is short of funds and promises as the payout day nears (T-1162, D-1114).

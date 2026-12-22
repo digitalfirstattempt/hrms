@@ -161,8 +161,7 @@ describe('Contract renewal and rate escalation (e2e)', () => {
         expect(res.status).toBe(200);
         expect(res.body.total).toBe(1);
         expect(res.body.items[0]).toMatchObject({
-          id,
-          renewalStatus: null,
+          agreement: { id, renewalStatus: null },
           client: { id: o.client.id, name: o.client.name },
           expiry: { state: 'EXPIRING', daysLeft: 3 },
         });
@@ -360,7 +359,11 @@ describe('Contract renewal and rate escalation (e2e)', () => {
         o.boss,
         `?q=${encodeURIComponent(o.client.name)}`,
       );
-      expect(open.body.items.map((i: { id: string }) => i.id)).toEqual([soon]);
+      expect(
+        open.body.items.map(
+          (i: { agreement: { id: string } }) => i.agreement.id,
+        ),
+      ).toEqual([soon]);
       const back = await renew(o.boss, o.client.id, late, {
         expiresOn: addDays(today, 365),
       });
@@ -588,9 +591,7 @@ describe('Contract renewal and rate escalation (e2e)', () => {
         expect(list.body.items[0].terms).toMatchObject({ feePaise: 4200000 });
       }
       expect((await get(o.rec, url(o.client.id))).status).toBe(403);
-      expect(
-        (await get(o.rec, `/api/v1/rate-escalations`)).status,
-      ).toBe(403);
+      expect((await get(o.rec, `/api/v1/rate-escalations`)).status).toBe(403);
     });
 
     it('keeps scheduling to the Owner and the client Manager, one active schedule per client', async () => {
