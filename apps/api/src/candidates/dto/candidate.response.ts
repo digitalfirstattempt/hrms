@@ -278,6 +278,13 @@ export class CandidateResponse {
   /** Only in the list (`GET /candidates`, T-2476): a live submission the caller can see is not Dropped or Joined. */
   @ApiPropertyOptional({ type: Boolean })
   inPipeline?: boolean;
+
+  /**
+   * Only in `GET /candidates/:id` (T-2507): false when the caller may read this candidate but not change it (archived,
+   * or outside `candidateWriteScope`, such as a vendor candidate a recruiter works for the vendor's Manager, D-22338a).
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  canEdit?: boolean;
 }
 
 export class CandidatePage implements Page<CandidateResponse> {

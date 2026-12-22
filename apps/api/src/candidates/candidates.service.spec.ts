@@ -1516,6 +1516,29 @@ describe('CandidatesService.findOne', () => {
     );
   });
 
+  it('says whether the caller may change the record, by the write scope (T-2507)', async () => {
+    prisma.candidate.findFirst
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce({ id });
+    expect((await service.findOne(caller, id)).canEdit).toBe(true);
+    expect(prisma.candidate.findFirst).toHaveBeenLastCalledWith({
+      where: { AND: [{ id }, candidateWriteScope(caller)] },
+      select: { id: true },
+    });
+
+    prisma.candidate.findFirst
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce(null);
+    expect((await service.findOne(caller, id)).canEdit).toBe(false);
+  });
+
+  it('never offers an archived record for editing (T-2507)', async () => {
+    prisma.candidate.findFirst
+      .mockResolvedValueOnce({ ...row, archivedAt: new Date() })
+      .mockResolvedValue({ id });
+    expect((await service.findOne(caller, id)).canEdit).toBe(false);
+  });
+
   it('throws NotFoundException when candidate not in scope or not found, and records nothing', async () => {
     prisma.candidate.findFirst.mockResolvedValueOnce(null);
     await expect(service.findOne(caller, id)).rejects.toThrow(

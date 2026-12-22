@@ -92,6 +92,12 @@ describe("StageColumn (T-2456a)", () => {
     expect(screen.getByText("in Screening")).toBeTruthy();
   });
 
+  it("shows the status a waiting request asks for (T-2142)", () => {
+    mocks.items = [card({ pendingRequest: { id: "r1", toStage: "DROPPED", toStatus: "NOT_INTERESTED", requestedBy: { id: "u1", name: "Deepa" }, createdAt: "2026-12-10T05:00:00Z" } })];
+    renderColumn(BASE);
+    expect(screen.getByText(/^Pending approval · .*\(Not interested\)$/)).toBeTruthy();
+  });
+
   it("takes a dropped card", () => {
     const onDrop = renderColumn(HR);
     drop(screen.getByRole("region", { name: "HR call" }));

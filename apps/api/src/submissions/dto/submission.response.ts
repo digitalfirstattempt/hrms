@@ -89,6 +89,10 @@ export class SubmissionPendingRequest {
   @ApiProperty({ enum: STAGES })
   toStage: Stage;
 
+  /** The status within `toStage` asked for, or null (T-2142). */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  toStatus: SubmissionStatus | null;
+
   @ApiProperty({ type: SubmissionPerson })
   requestedBy: SubmissionPerson;
 

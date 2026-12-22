@@ -18132,6 +18132,7 @@ export interface components {
             lastContact?: components["schemas"]["CandidateLastContact"] | null;
             latestSubmission?: components["schemas"]["CandidateLatestSubmission"] | null;
             inPipeline?: boolean;
+            canEdit?: boolean;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -18794,6 +18795,8 @@ export interface components {
             id: string;
             /** @enum {string} */
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             requestedBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -18920,6 +18923,7 @@ export interface components {
             vendor: components["schemas"]["ClientTrackerPerson"] | null;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewTimeSet: boolean;
             interviewUpcoming: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
         };
@@ -18978,6 +18982,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewTimeSet: boolean;
             /** Format: date-time */
             updatedAt: string;
             /** @description YYYY-MM-DD */
@@ -24907,6 +24912,7 @@ export interface components {
             lineupDate: string | null;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewTimeSet: boolean;
             job: components["schemas"]["VendorSubmissionJob"] | null;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";

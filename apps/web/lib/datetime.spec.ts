@@ -100,6 +100,8 @@ describe("interviewTimeValue and formatInterviewWhen (T-2157)", () => {
     expect(formatInterviewWhen("2026-10-09T18:30:00.000Z", false)).toBe(`${formatDay("2026-10-09T18:30:00.000Z")} (time not set)`);
     expect(formatInterviewWhen("2026-10-09T18:30:00.000Z", false)).toContain("10 Oct");
     expect(formatInterviewWhen("2026-10-09T19:00:00.000Z", true)).toBe(formatDateTime("2026-10-09T19:00:00.000Z"));
+    expect(formatInterviewWhen("2026-10-09T19:00:00.000Z", true, true)).toBe(formatDateTimeWithYear("2026-10-09T19:00:00.000Z"));
+    expect(formatInterviewWhen("2026-10-09T18:30:00.000Z", false, true)).toBe(formatInterviewWhen("2026-10-09T18:30:00.000Z", false));
   });
 });
 

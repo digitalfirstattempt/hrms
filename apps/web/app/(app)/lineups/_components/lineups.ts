@@ -12,7 +12,7 @@ import {
 } from "@fa/shared";
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
-import { dueText, formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { dueText, formatBusinessDate, formatInterviewWhen } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
@@ -77,7 +77,7 @@ export function lineupCells(row: LineupRow) {
   return {
     // The Date column (T-2496, D-22496): the day of the latest outcome change, else of the move into the stage.
     date: formatBusinessDate(row.lineupDate),
-    interview: row.interviewAt ? formatDateTime(row.interviewAt) : DASH,
+    interview: row.interviewAt ? formatInterviewWhen(row.interviewAt, row.interviewTimeSet) : DASH,
     phone: row.candidate.phone,
     location: dash(row.candidate.currentLocation),
     clientPosition: clientPosition(row),

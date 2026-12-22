@@ -7,7 +7,7 @@ import { Pager } from "@/components/patterns/pager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
-import { formatDateTimeWithYear, formatInterviewWhen } from "@/lib/datetime";
+import { formatInterviewWhen } from "@/lib/datetime";
 import { useCandidateInterviews, type CandidateInterview } from "./queries";
 
 /** The candidate's interview rounds across every submission, newest first. Scheduling stays on the Interviews page (T-809). */
@@ -44,7 +44,7 @@ export function InterviewRow({ interview }: { interview: CandidateInterview }) {
       </p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">
-          Round <span className="tabular">{interview.round}</span> · {interview.timeSet ? formatDateTimeWithYear(interview.scheduledAt) : formatInterviewWhen(interview.scheduledAt, false)}
+          Round <span className="tabular">{interview.round}</span> · {formatInterviewWhen(interview.scheduledAt, interview.timeSet, true)}
         </p>
         <InterviewStatusBadge status={interview.status} pending={interview.pending} rescheduleCount={interview.rescheduleCount} />
       </div>

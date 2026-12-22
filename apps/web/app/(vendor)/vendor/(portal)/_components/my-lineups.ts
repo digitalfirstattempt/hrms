@@ -1,6 +1,6 @@
 import { lineupOutcomeLabel } from "@fa/shared";
 import { requirementCode } from "@/lib/codes";
-import { dueText, formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { dueText, formatBusinessDate, formatInterviewWhen } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import type { VendorLineupRow } from "./queries";
 
@@ -12,7 +12,7 @@ export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
     // The Date column (T-2496, D-22496): the day of the latest outcome change, else of the move into the stage.
     date: formatBusinessDate(row.lineupDate),
     // The latest interview round, shown under the job, separate from the Date (T-2484).
-    interview: row.interviewAt ? formatDateTime(row.interviewAt) : DASH,
+    interview: row.interviewAt ? formatInterviewWhen(row.interviewAt, row.interviewTimeSet) : DASH,
     location: row.currentLocation?.trim() ? row.currentLocation : DASH,
     job: row.job ? `${row.job.clientName ?? "Confidential client"} · ${requirementCode(row.job.code)} ${row.job.title}` : DASH,
     // One label with staff Lineups: Dropped / Not interested reads "Not interested" (T-2484).

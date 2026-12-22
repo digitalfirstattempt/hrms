@@ -111,6 +111,10 @@ export class ClientTrackerRow {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   interviewAt: string | null;
 
+  /** False when only the day of the interview is known (T-2157): the instant above is then the start of its India day. True otherwise. */
+  @ApiProperty()
+  interviewTimeSet: boolean;
+
   /** True when `interviewAt` is a round still scheduled and still to come; false when it is past (or not scheduled). */
   @ApiProperty()
   interviewUpcoming: boolean;

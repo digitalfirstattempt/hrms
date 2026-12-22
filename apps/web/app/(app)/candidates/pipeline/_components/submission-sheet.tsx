@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { moveTargetText } from "../../_components/submission-format";
 import { placeName } from "./board-columns";
 import { ClientAnswersDialog } from "./client-answers-dialog";
 import { clientAnswerRows, mayFillClientForm } from "./interested-flow";
@@ -129,7 +130,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
             <StatusBadge tone="warning">Pending approval</StatusBadge>
             <span>
               {sub.pendingRequest.requestedBy.name} asked on {formatDateTime(sub.pendingRequest.createdAt)} to move this candidate to{" "}
-              {stageLabel(sub.pendingRequest.toStage)}.
+              {moveTargetText(sub.pendingRequest, stageLabel)}.
             </span>
             <Link href="/candidates/requests" className="font-medium underline underline-offset-2">
               Open requests

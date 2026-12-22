@@ -57,6 +57,7 @@ const row = {
   owner: { id: "u1", name: "Deepa Rao" },
   vendor: null,
   interviewAt: null,
+  interviewTimeSet: true,
   interviewUpcoming: false,
   clientFieldAnswers: [{ fieldId: "f1", label: "Reference by", type: "TEXT", value: "Deepa Kumar" }],
 };
