@@ -116,6 +116,31 @@ const SETTLEMENT_SELECT = {
   approvedBy: { select: PERSON_SELECT },
 } satisfies Prisma.DeploymentSettlementSelect;
 
+/** The figures of a draft that must still be the same when it is approved (T-2507). */
+const DRAFT_FIGURES_SELECT = {
+  monthlySalaryPaise: true,
+  workedDays: true,
+  workingDays: true,
+  coveredByPayslip: true,
+  salaryDuePaise: true,
+  unpaidLeaveHalfDays: true,
+  unpaidLeavePaise: true,
+  earningsPaise: true,
+  incentivesPaise: true,
+  deductionsPaise: true,
+  tdsPaise: true,
+  noticeShortfallPaise: true,
+  netPaise: true,
+} satisfies Prisma.DeploymentSettlementSelect;
+
+type DraftFigures = Prisma.DeploymentSettlementGetPayload<{
+  select: typeof DRAFT_FIGURES_SELECT;
+}>;
+
+const DRAFT_FIGURES = Object.keys(
+  DRAFT_FIGURES_SELECT,
+) as (keyof DraftFigures)[];
+
 type SettlementRow = Prisma.DeploymentSettlementGetPayload<{
   select: typeof SETTLEMENT_SELECT;
 }>;
@@ -141,10 +166,8 @@ const NOT_AN_EXIT =
   'This deployment ended in a transfer, not an exit. A settlement is drafted when the person exits.';
 const PAYSLIP_NOW_COVERS =
   'A payslip now pays this month. Recalculate the settlement first.';
-const DAYS_ALREADY_SETTLED =
-  'Another approved settlement already pays some of these days. Recalculate this settlement first.';
 const DRAFT_OUTDATED =
-  'Another settlement was approved after this one was calculated. Recalculate this settlement first.';
+  'The figures changed since this settlement was calculated. Recalculate this settlement first.';
 const SETTLEMENT_LOCKED = 'An approved settlement cannot be changed.';
 const INCENTIVES_CHANGED =
   'The approved incentives changed. Recalculate the settlement first.';
@@ -632,10 +655,8 @@ export class EmployeeDeploymentLifecycleService {
         select: {
           status: true,
           month: true,
-          workedDays: true,
-          coveredByPayslip: true,
           incentiveIds: true,
-          computedAt: true,
+          ...DRAFT_FIGURES_SELECT,
         },
       });
       if (draft?.status === 'DRAFT' && !draft.coveredByPayslip) {
@@ -648,9 +669,9 @@ export class EmployeeDeploymentLifecycleService {
           },
         });
         if (covered > 0) throw new ConflictException(PAYSLIP_NOW_COVERS);
-        await this.assertDraftCurrent(tx, caller, id, dep, draft);
       }
       if (draft?.status === 'DRAFT') {
+        await this.assertDraftCurrent(tx, caller, id, dep, draft);
         await this.payIncentives(
           tx,
           caller,
@@ -763,38 +784,23 @@ export class EmployeeDeploymentLifecycleService {
   }
 
   /**
-   * 409 when this draft and the approved settlements of the same month together pay more days than were worked, or when one of the
-   * year was approved after the draft was worked out.
+   * 409 when the settlement worked out now is not the draft (T-2507): another settlement, a payslip, leave, the salary or a pay rule
+   * changed since, or an earlier version of the app worked it out. Incentives have their own answer (`payIncentives`).
    */
   private async assertDraftCurrent(
     tx: Tx,
     caller: Caller,
     id: string,
     dep: { userId: string; endsOn: Date | null },
-    draft: { workedDays: number; computedAt: Date },
+    draft: DraftFigures & { incentiveIds: Prisma.JsonValue },
   ): Promise<void> {
     const lastDay = fromDbDate(dep.endsOn);
     if (!lastDay) return;
-    const month = lastDay.slice(0, 7);
-    const others = await approvedSettlementsOf(tx, [dep.userId], month, id);
-    const settled = settledPay(others, month);
-    if (settled.month.through) {
-      const person = await tx.user.findUniqueOrThrow({
-        where: { id: dep.userId },
-        select: { ...POLICY_SUBJECT_SELECT, joiningDate: true },
-      });
-      const { workedDays } = await this.exitMonth(
-        tx,
-        caller,
-        person,
-        lastDay,
-        settled,
-      );
-      if (draft.workedDays > workedDays)
-        throw new ConflictException(DAYS_ALREADY_SETTLED);
-    }
-    // One approved since moved the year's tax and ceilings, or what the month already took.
-    if (others.some((o) => o.approvedAt && o.approvedAt > draft.computedAt))
+    const { data } = await this.draftOf(tx, caller, id, dep.userId, lastDay);
+    if (!data) throw new ConflictException(DRAFT_OUTDATED);
+    const ids = (list: unknown) => [...(list as string[])].sort().join();
+    if (ids(data.incentiveIds) !== ids(draft.incentiveIds)) return;
+    if (DRAFT_FIGURES.some((figure) => data[figure] !== draft[figure]))
       throw new ConflictException(DRAFT_OUTDATED);
   }
 
@@ -877,11 +883,7 @@ export class EmployeeDeploymentLifecycleService {
     });
   }
 
-  /**
-   * Works out and stores the draft for the exit month (D-355): the payslip's own rules for working days,
-   * unpaid leave and deduction components, over the pending salary. Null row plus a note when the person is
-   * paid weekly or has no salary.
-   */
+  /** Works out and stores the draft for the exit month (D-355). Null row plus a note when there is none (`draftOf`). */
   private async writeDraft(
     tx: Tx,
     caller: Caller,
@@ -891,6 +893,36 @@ export class EmployeeDeploymentLifecycleService {
   ): Promise<{ row: SettlementRow | null; note: string }> {
     // `approve` holds the same lock, so a draft never misses a settlement being approved beside it (T-2507).
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+    const { data, note } = await this.draftOf(
+      tx,
+      caller,
+      deploymentId,
+      userId,
+      lastDay,
+    );
+    if (!data) return { row: null, note };
+    const stored = { ...data, computedAt: new Date() };
+    const row = await tx.deploymentSettlement.upsert({
+      where: { deploymentId },
+      create: { ...stored, deploymentId, createdById: caller.id },
+      update: stored,
+      select: SETTLEMENT_SELECT,
+    });
+    return { row, note };
+  }
+
+  /**
+   * What the settlement of an exit comes to now: the payslip's own rules for working days, unpaid leave and deduction components,
+   * over the pending salary. No data plus a note when the person is paid weekly or has no salary. Writes nothing; the caller holds
+   * the person's lock.
+   */
+  private async draftOf(
+    tx: Tx,
+    caller: Caller,
+    deploymentId: string,
+    userId: string,
+    lastDay: string,
+  ) {
     const person = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
@@ -913,10 +945,10 @@ export class EmployeeDeploymentLifecycleService {
       ? fromDbDate(given.noticeGivenOn)
       : null;
     if (person.paymentFrequency !== 'MONTHLY') {
-      return { row: null, note: WEEKLY_NOTE };
+      return { data: null, note: WEEKLY_NOTE };
     }
     if (!person.salaryPaise || person.salaryPaise <= 0) {
-      return { row: null, note: NO_SALARY_NOTE };
+      return { data: null, note: NO_SALARY_NOTE };
     }
     const [versions, overrideRows] = await Promise.all([
       tx.deductionComponent.findMany({
@@ -979,17 +1011,14 @@ export class EmployeeDeploymentLifecycleService {
       overtimeRule.multiplierBp === null
         ? 0
         : ((
-            await overtimeMinutesOf(
-              tx,
-              [
-                {
-                  userId,
-                  standardMinutes: overtimeRule.standardMinutes,
-                  first: overtimeFrom,
-                },
-              ],
-              lastDay,
-            )
+            await overtimeMinutesOf(tx, [
+              {
+                userId,
+                standardMinutes: overtimeRule.standardMinutes,
+                first: overtimeFrom,
+                last: lastDay,
+              },
+            ])
           ).get(userId) ?? 0);
     const covered = await tx.payslip.count({
       where: {
@@ -1170,14 +1199,7 @@ export class EmployeeDeploymentLifecycleService {
       tdsPaise: amounts.tdsPaise,
       tdsRegime: amounts.tdsPaise !== 0 ? person.taxRegime : null,
       netPaise: amounts.netPaise,
-      computedAt: new Date(),
     };
-    const row = await tx.deploymentSettlement.upsert({
-      where: { deploymentId },
-      create: { ...data, deploymentId, createdById: caller.id },
-      update: data,
-      select: SETTLEMENT_SELECT,
-    });
-    return { row, note: '' };
+    return { data, note: '' };
   }
 }

@@ -996,6 +996,7 @@ export class PayrollService {
             : { month: monthDate, weekStart: null },
           select: {
             archivedAt: true,
+            readThrough: true,
             voided: { select: { id: true, replacementId: true } },
           },
         },
@@ -1046,11 +1047,25 @@ export class PayrollService {
     const readFirst = userIds
       .map(readFromOf)
       .reduce((a, b) => (a < b ? a : b), period.first);
+    // The last day read. A payslip written again after a void reads to where the voided one did: the next month started after it,
+    // whatever cycle the person is on now (T-2507).
+    const readThroughOf = new Map(
+      people.map((p) => [
+        p.id,
+        fromDbDate(
+          p.payslips.find((slip) => slip.readThrough)?.readThrough ?? null,
+        ) ?? period.last,
+      ]),
+    );
+    const readLast = [...readThroughOf.values()].reduce(
+      (a, b) => (a > b ? a : b),
+      period.last,
+    );
     const unpaidLeaves = await unpaidLeavesOf(
       this.prisma,
       userIds,
       readFirst,
-      period.last,
+      readLast,
     );
     // A person's holidays are everyone's plus their department's, so their working days and day rate are too (T-2190a).
     // Days after a settlement are priced on the calendar month, as the settlement is (D-355), so its days are read too.
@@ -1062,7 +1077,7 @@ export class PayrollService {
         period.payFirst,
         ...(paidAgain.size > 0 ? [`${month}-01`] : []),
       ].reduce((a, b) => (a < b ? a : b)),
-      paidAgain.size > 0 && monthEnd > period.last ? monthEnd : period.last,
+      paidAgain.size > 0 && monthEnd > readLast ? monthEnd : readLast,
     );
     const calendars = new Map<
       string,
@@ -1102,9 +1117,9 @@ export class PayrollService {
               standardMinutes: overtimeOf(p.id).standardMinutes,
               // A settlement paid the overtime up to its last day.
               first: through ? addDays(through, 1) : readFromOf(p.id),
+              last: readThroughOf.get(p.id) ?? period.last,
             };
           }),
-          period.last,
         );
 
     // Approved incentives each monthly-paid person is owed go on the payslip as one earning line (T-783, D-119).
@@ -1246,18 +1261,19 @@ export class PayrollService {
       // Nobody is absent before their first day, as in the final settlement (D-355), nor between two deployments.
       const joined = fromDbDate(person.joiningDate);
       const from = readFromOf(person.id);
+      const readThrough = readThroughOf.get(person.id) ?? period.last;
       const readRanges: DayRange[] = through
         ? [
             { first: from, last: through },
             ...ranges.map(({ first, last }) => ({
               first,
-              last: last < period.last ? last : period.last,
+              last: last < readThrough ? last : readThrough,
             })),
           ]
         : [
             {
               first: joined && joined > from ? joined : from,
-              last: period.last,
+              last: readThrough,
             },
           ];
       const unpaidLeaveHalfDays = Math.max(
@@ -1336,7 +1352,7 @@ export class PayrollService {
         ...(netPaise <= 0 && { disbursementState: 'PAID' as const }),
         ...(weekStart && { weekStart: toDbDate(weekStart) }),
         // The next month reads from the day after this one (T-2507).
-        ...(!weekStart && { readThrough: toDbDate(period.last) }),
+        ...(!weekStart && { readThrough: toDbDate(readThrough) }),
         grossPaise,
         earningsPaise: amounts.earningsPaise,
         unpaidLeaveHalfDays,

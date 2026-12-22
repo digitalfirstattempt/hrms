@@ -33,7 +33,6 @@ const settled = (over: Partial<SettledRow> = {}): SettledRow => ({
   unpaidLeavePaise: 0,
   deductionLines: [],
   tdsPaise: 0,
-  approvedAt: null,
   ...over,
 });
 

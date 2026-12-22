@@ -1208,9 +1208,24 @@ describe('EmployeeDeploymentLifecycleService', () => {
       status: 'DRAFT',
       month: dbDate('2026-12-01'),
       coveredByPayslip: false,
+      // What the same rules work out now (the mocked `amounts()` and days).
+      monthlySalaryPaise: 3000000,
+      workedDays: 23,
+      workingDays: 23,
+      salaryDuePaise: 521739,
+      unpaidLeaveHalfDays: 0,
+      unpaidLeavePaise: 0,
+      earningsPaise: 0,
+      incentivesPaise: 0,
+      deductionsPaise: 0,
+      tdsPaise: 0,
+      noticeShortfallPaise: 0,
+      netPaise: 521739,
       incentiveIds: [],
       ...over,
     });
+    const OUTDATED =
+      'The figures changed since this settlement was calculated. Recalculate this settlement first.';
 
     it('is a 404 outside the scope and before a lock', async () => {
       visibleFind.mockResolvedValueOnce(null);
@@ -1262,12 +1277,42 @@ describe('EmployeeDeploymentLifecycleService', () => {
       expect(out.id).toBe(id(60));
     });
 
-    it('does not look for a covering payslip when the draft already knows it is covered', async () => {
-      tx.deploymentSettlement.findUnique.mockResolvedValueOnce(
+    it('approves a covered draft while the payslip still covers it, and refuses it once that payslip is void (T-2507)', async () => {
+      tx.deploymentSettlement.findUnique.mockResolvedValue(
         draft({ coveredByPayslip: true }),
       );
-      await service.approve(OWNER, DEP);
-      expect(tx.payslip.count).not.toHaveBeenCalled();
+      tx.payslip.count.mockResolvedValueOnce(1);
+      await expect(service.approve(OWNER, DEP)).resolves.toBeDefined();
+      tx.payslip.count.mockResolvedValueOnce(0);
+      await expect(service.approve(OWNER, DEP)).rejects.toThrow(OUTDATED);
+    });
+
+    it.each([
+      ['no overtime', { earningsPaise: 100, netPaise: 521639 }],
+      ['a deduction taken twice', { deductionsPaise: 20000, netPaise: 501739 }],
+      ['another TDS', { tdsPaise: 500, netPaise: 521239 }],
+      ['unpaid leave the policy pays', { unpaidLeavePaise: 9, netPaise: 1 }],
+      ['another salary', { monthlySalaryPaise: 2900000 }],
+    ])(
+      'refuses a draft that was worked out with %s and writes nothing (T-2507)',
+      async (_, over) => {
+        tx.deploymentSettlement.findUnique.mockResolvedValue(draft(over));
+        await expect(service.approve(OWNER, DEP)).rejects.toThrow(
+          new ConflictException(OUTDATED),
+        );
+        expect(tx.deploymentSettlement.upsert).not.toHaveBeenCalled();
+        expect(tx.deploymentSettlement.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it('refuses a draft when the person has no monthly salary any more (T-2507)', async () => {
+      tx.deploymentSettlement.findUnique.mockResolvedValue(draft());
+      tx.user.findUniqueOrThrow.mockResolvedValue({
+        id: USER,
+        paymentFrequency: 'WEEKLY',
+        salaryPaise: 3000000,
+      });
+      await expect(service.approve(OWNER, DEP)).rejects.toThrow(OUTDATED);
     });
 
     it('locks the person, then refuses a draft that pays days another approved settlement paid (T-2507)', async () => {
@@ -1284,9 +1329,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
       tx.deploymentSettlement.findMany.mockResolvedValue([settledRow()]);
       vi.mocked(workingDaysIn).mockReturnValue(8);
       await expect(service.approve(OWNER, DEP)).rejects.toThrow(
-        new ConflictException(
-          'Another approved settlement already pays some of these days. Recalculate this settlement first.',
-        ),
+        new ConflictException(OUTDATED),
       );
       expect(queryRaw.mock.calls[0]).toEqual([
         // Not FOR UPDATE: that waits for the key-share lock of an approver's foreign key and deadlocks with a run.
@@ -1320,7 +1363,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
       ['no days, after a later exit paid them all', '2026-12-20', 0],
     ])('approves a draft with %s (T-2507)', async (_, last, own) => {
       tx.deploymentSettlement.findUnique.mockResolvedValue(
-        draft({ workedDays: own }),
+        draft({ workedDays: own, workingDays: 8 }),
       );
       tx.deploymentSettlement.findMany.mockResolvedValue([
         settledRow({ lastWorkingDay: dbDate(last) }),
@@ -1329,31 +1372,6 @@ describe('EmployeeDeploymentLifecycleService', () => {
       await service.approve(OWNER, DEP);
       expect(tx.deploymentSettlement.updateMany).toHaveBeenCalledTimes(1);
     });
-
-    it.each([
-      ['after', '2026-12-05T04:00:00.001Z', true],
-      ['before', '2026-12-05T04:00:00.000Z', false],
-    ])(
-      "a settlement of another month approved %s the draft was worked out moved the year's tax (T-2507)",
-      async (_, approvedAt, refused) => {
-        tx.deploymentSettlement.findUnique.mockResolvedValue(
-          draft({ computedAt: new Date('2026-12-05T04:00:00.000Z') }),
-        );
-        tx.deploymentSettlement.findMany.mockResolvedValue([
-          settledRow({
-            month: dbDate('2026-11-01'),
-            lastWorkingDay: dbDate('2026-11-10'),
-            approvedAt: new Date(approvedAt),
-          }),
-        ]);
-        const approval = service.approve(OWNER, DEP);
-        if (refused)
-          await expect(approval).rejects.toThrow(
-            'Another settlement was approved after this one was calculated. Recalculate this settlement first.',
-          );
-        else await expect(approval).resolves.toBeDefined();
-      },
-    );
 
     it('refuses when a payslip now pays the month', async () => {
       tx.deploymentSettlement.findUnique.mockResolvedValueOnce(draft());
@@ -1370,7 +1388,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
       tx.deploymentSettlement.findUnique.mockResolvedValueOnce(
         draft({ incentiveIds: ['i1', 'i2'] }),
       );
-      vi.mocked(payableIncentives).mockResolvedValueOnce(
+      vi.mocked(payableIncentives).mockResolvedValue(
         new Map([[USER, { ids: ['i1'], totalPaise: 100 }]]) as never,
       );
       await expect(service.approve(OWNER, DEP)).rejects.toThrow(
@@ -1383,7 +1401,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
       tx.deploymentSettlement.findUnique.mockResolvedValueOnce(
         draft({ incentiveIds: ['i2', 'i1'] }),
       );
-      vi.mocked(payableIncentives).mockResolvedValueOnce(
+      vi.mocked(payableIncentives).mockResolvedValue(
         new Map([[USER, { ids: ['i1', 'i2'], totalPaise: 100 }]]) as never,
       );
       tx.incentive.updateMany.mockResolvedValueOnce({ count: 2 });
@@ -1392,7 +1410,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
 
     it('refuses when new incentives are owed that the draft did not count', async () => {
       tx.deploymentSettlement.findUnique.mockResolvedValueOnce(draft());
-      vi.mocked(payableIncentives).mockResolvedValueOnce(
+      vi.mocked(payableIncentives).mockResolvedValue(
         new Map([[USER, { ids: ['i9'], totalPaise: 100 }]]) as never,
       );
       await expect(service.approve(OWNER, DEP)).rejects.toThrow(
@@ -1404,7 +1422,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
       tx.deploymentSettlement.findUnique.mockResolvedValueOnce(
         draft({ incentiveIds: ['i1', 'i2'] }),
       );
-      vi.mocked(payableIncentives).mockResolvedValueOnce(
+      vi.mocked(payableIncentives).mockResolvedValue(
         new Map([[USER, { ids: ['i1', 'i2'], totalPaise: 300 }]]) as never,
       );
       tx.incentive.updateMany.mockResolvedValueOnce({ count: 2 });
@@ -1441,7 +1459,7 @@ describe('EmployeeDeploymentLifecycleService', () => {
       tx.deploymentSettlement.findUnique.mockResolvedValueOnce(
         draft({ incentiveIds: ['i1', 'i2'] }),
       );
-      vi.mocked(payableIncentives).mockResolvedValueOnce(
+      vi.mocked(payableIncentives).mockResolvedValue(
         new Map([[USER, { ids: ['i1', 'i2'], totalPaise: 300 }]]) as never,
       );
       tx.incentive.updateMany.mockResolvedValueOnce({ count: 1 });

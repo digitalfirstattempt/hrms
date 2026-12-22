@@ -1597,6 +1597,74 @@ describe('PayrollService', () => {
         );
       });
 
+      it('reads to where the voided payslip read when the department moved to another cycle since (T-2507)', async () => {
+        // The voided payslip ran to 31 October. The new department's cycle ends on the 25th; November started on 1 November.
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          {
+            version: 1,
+            scopeKind: 'AGENCY',
+            scopeValue: '',
+            effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+            cycleStartDay: 26,
+            overtimeMultiplierBp: 10_000,
+            overtimeStandardMinutes: 480,
+          },
+        ]);
+        const voided = (readThrough: string | null) => ({
+          archivedAt: NOW,
+          readThrough: readThrough && new Date(`${readThrough}T00:00:00.000Z`),
+          voided: { id: 'v1', replacementId: null },
+        });
+        prisma.user.findMany.mockResolvedValue([
+          { ...person('moved', 2_600_000), payslips: [voided('2026-10-31')] },
+          { ...person('old', 2_600_000), payslips: [voided(null)] },
+        ]);
+        prisma.leaveRequest.findMany.mockResolvedValue(
+          ['moved', 'old'].map((userId) => ({
+            userId,
+            startDate: new Date('2026-10-26T00:00:00.000Z'),
+            endDate: new Date('2026-10-27T00:00:00.000Z'),
+            startHalf: false,
+            endHalf: false,
+            halfDays: 4,
+          })),
+        );
+        const attendanceDay = {
+          findMany: vi.fn().mockResolvedValue(
+            ['moved', 'old'].map((userId) => ({
+              userId,
+              day: new Date('2026-10-28T00:00:00.000Z'),
+              checkInAt: new Date('2026-10-28T04:00:00.000Z'),
+              checkOutAt: new Date('2026-10-28T14:00:00.000Z'),
+              breaks: [],
+            })),
+          ),
+        };
+        Object.assign(prisma, { attendanceDay });
+        prisma.payslip.createManyAndReturn.mockResolvedValue(
+          created('moved', 'old'),
+        );
+        await service.run(as('BOSS'), '2026-10', NOW);
+        expect(
+          prisma.leaveRequest.findMany.mock.calls[0][0].where.startDate,
+        ).toEqual({ lte: new Date('2026-10-31T00:00:00.000Z') });
+        expect(rules.mock.calls[0][2]).toBe('2026-10-31');
+        const { data } = prisma.payslip.createManyAndReturn.mock
+          .calls[0][0] as { data: Record<string, unknown>[] };
+        expect(data[0]).toMatchObject({
+          userId: 'moved',
+          unpaidLeaveHalfDays: 4,
+          readThrough: new Date('2026-10-31T00:00:00.000Z'),
+        });
+        expect(data[0].earningsPaise).toBeGreaterThan(0);
+        expect(data[1]).toMatchObject({
+          userId: 'old',
+          unpaidLeaveHalfDays: 0,
+          earningsPaise: 0,
+          readThrough: new Date('2026-10-25T00:00:00.000Z'),
+        });
+      });
+
       it('writes nothing when every payslip would be negative', async () => {
         mockComponents(prisma, [FLAT]);
         prisma.user.findMany.mockResolvedValue([person('low', 15_000)]);
