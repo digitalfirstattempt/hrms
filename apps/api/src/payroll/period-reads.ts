@@ -74,13 +74,18 @@ export async function unpaidLeavesOf(
  */
 export async function overtimeMinutesOf(
   db: Pick<Prisma.TransactionClient, 'attendanceDay'>,
-  people: readonly { userId: string; standardMinutes: number; first: string }[],
-  last: string,
+  people: readonly {
+    userId: string;
+    standardMinutes: number;
+    first: string;
+    last: string;
+  }[],
 ): Promise<Map<string, number>> {
   const result = new Map<string, number>();
   if (people.length === 0) return result;
   const byId = new Map(people.map((p) => [p.userId, p]));
   const first = people.map((p) => p.first).sort()[0];
+  const last = people.map((p) => p.last).sort()[people.length - 1];
   const days = await db.attendanceDay.findMany({
     where: {
       userId: { in: people.map((p) => p.userId) },
@@ -98,7 +103,8 @@ export async function overtimeMinutesOf(
   });
   for (const d of days) {
     const person = byId.get(d.userId);
-    if (!person || fromDbDate(d.day) < person.first) continue;
+    const day = fromDbDate(d.day);
+    if (!person || day < person.first || day > person.last) continue;
     const worked = workedMinutes(d.checkInAt, d.checkOutAt, d.breaks);
     result.set(
       d.userId,

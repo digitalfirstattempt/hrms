@@ -88,7 +88,6 @@ const SETTLED_SELECT = {
   unpaidLeavePaise: true,
   deductionLines: true,
   tdsPaise: true,
-  approvedAt: true,
 } satisfies Prisma.DeploymentSettlementSelect;
 
 export type SettledRow = Prisma.DeploymentSettlementGetPayload<{
