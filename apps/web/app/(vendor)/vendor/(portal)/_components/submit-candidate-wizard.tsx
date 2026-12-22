@@ -17,12 +17,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { useBeforeUnload } from "@/lib/before-unload";
-import type { CustomTexts } from "@/lib/custom-fields";
+import { type CustomTexts, customFieldsBody, customValueLabel } from "@/lib/custom-fields";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { vendorSubmissionHref } from "@/lib/vendor-portal-links";
 import { linkedJob, noticeLabel, NOTICE_CHOICES, pinnedJobRows } from "./format";
 import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmitCandidate, type VendorSubmission } from "./queries";
-import { type Answers, blankQuestion, type Choice, clientProblem, RequirementAnswers, requirementPayload, toChoice } from "./requirement-answers";
+import { type Answers, blankQuestion, type Choice, clientProblem, customFieldProblems, RequirementAnswers, requirementPayload, toChoice } from "./requirement-answers";
 import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import {
   BLANK_SUBMIT_INPUT,
@@ -74,9 +74,8 @@ export function SubmitCandidateWizard() {
     if (step === 0) setStep(1);
   }
   const [answers, setAnswers] = useState<Answers>({});
-  // The job's required custom fields (T-2406): typed texts and the browser's own sentence (a non-number) by field id.
+  // The typed values of the job's required custom fields (T-2406), by field id.
   const [customTexts, setCustomTexts] = useState<CustomTexts>({});
-  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
   // The answers to the job's client's own questions (T-2457a), by field id.
   const [clientAnswers, setClientAnswers] = useState<Answers>({});
   const [input, setInput] = useState<SubmitInput>(BLANK_SUBMIT_INPUT);
@@ -99,10 +98,12 @@ export function SubmitCandidateWizard() {
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  const customProblems = requirement ? customFieldProblems(requirement.requiredCustomFields, customTexts) : {};
   const context = {
     resume,
     questionProblem: requirement ? blankQuestion(requirement.questions, answers) : null,
     clientProblem: requirement ? clientProblem(requirement.clientFields, clientAnswers) : null,
+    customProblem: Object.values(customProblems)[0] ?? null,
   };
   const choices = { jobLabel: requirement?.label ?? null, resumeName: resume?.name ?? null };
   // Once the candidate is saved there is nothing typed left to lose.
@@ -132,12 +133,8 @@ export function SubmitCandidateWizard() {
     const body = submitBody(input);
     if (sending.current || !body || !resume) return;
     const chosen = requirement ? requirementPayload(requirement, answers, customTexts, clientAnswers) : null;
-    setCustomErrors(chosen?.errors ?? {});
-    if (chosen?.errors) {
-      setConfirming(false);
-      go(0);
-      return;
-    }
+    // The steps before the review check these fields already.
+    if (chosen?.errors) return;
     sending.current = true;
     setServerError(null);
     submit.mutate(
@@ -183,7 +180,6 @@ export function SubmitCandidateWizard() {
     }
     setErrors({});
     const chosen = requirementPayload(requirement, answers, customTexts, clientAnswers);
-    setCustomErrors(chosen.errors ?? {});
     if (!chosen.payload) return;
     sending.current = true;
     retry.mutate(
@@ -247,7 +243,7 @@ export function SubmitCandidateWizard() {
       questionError={errors.questions}
       customTexts={customTexts}
       onCustomTexts={setCustomTexts}
-      customErrors={customErrors}
+      customErrors={errors.customFields === undefined ? {} : customProblems}
       clientAnswers={clientAnswers}
       onClientAnswers={setClientAnswers}
       showClientErrors={errors.clientFields !== undefined}
@@ -481,6 +477,7 @@ export function SubmitCandidateWizard() {
                   [
                     ...(requirement?.questions ?? []).map((q) => ({ label: q.text, value: answers[q.id] ?? "" })),
                     ...(requirement?.clientFields ?? []).map((f) => ({ label: f.label, value: clientAnswers[f.id] ?? "" })),
+                    ...(requirement?.requiredCustomFields ?? []).map((f) => ({ label: f.label, value: customValueLabel(f, customFieldsBody([f], customTexts).body?.[f.id] ?? undefined) ?? "" })),
                   ],
                 )}
                 onEdit={(index) => go(index)}

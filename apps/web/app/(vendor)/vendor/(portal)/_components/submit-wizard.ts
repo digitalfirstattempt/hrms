@@ -59,12 +59,13 @@ export const BLANK_SUBMIT_INPUT: SubmitInput = {
 };
 
 /**
- * What the checks read beside the typed text: the chosen file, the first mandatory question left blank and the first of
- * the client's own questions with a missing or wrong answer (sentences; T-2457a).
+ * What the checks read beside the typed text: the chosen file, the first mandatory question left blank, the first of
+ * the client's own questions with a missing or wrong answer (T-2457a) and the first of the agency's required fields
+ * that is blank or wrong (T-2507); sentences.
  */
-export type SubmitContext = { resume: File | null; questionProblem: string | null; clientProblem: string | null };
+export type SubmitContext = { resume: File | null; questionProblem: string | null; clientProblem: string | null; customProblem: string | null };
 
-export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions" | "clientFields", string>>;
+export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions" | "clientFields" | "customFields", string>>;
 
 /**
  * The wizard check that asks for each field of the API's put-forward gate (T-2396; `VENDOR_SUBMISSION_GATE_FIELDS` in
@@ -91,12 +92,13 @@ export function isRequiredField(field: keyof SubmitErrors): boolean {
 /**
  * What is wrong on step `index`, by field: the rules and sentences of the one-page form it replaces (T-701), plus the
  * expected CTC, which the put-forward gate needs (T-2396). The job stays optional (T-708, D-090); a chosen job's
- * mandatory questions, and its client's own required ones (T-2457a), must be answered. The API checks all of it again.
+ * mandatory questions, its client's own required ones (T-2457a) and the agency's required fields (T-2507) must be answered. The API checks all of it again.
  */
 export function validateStep(index: number, input: SubmitInput, context: SubmitContext): SubmitErrors {
   const errors: SubmitErrors = {};
   if (index === 0 && context.questionProblem) errors.questions = context.questionProblem;
   if (index === 0 && context.clientProblem) errors.clientFields = context.clientProblem;
+  if (index === 0 && context.customProblem) errors.customFields = context.customProblem;
   if (index === 1) {
     if (input.name.trim() === "") errors.name = "Enter the full name.";
     if (input.phone.trim() === "") errors.phone = "Enter the mobile number.";
@@ -157,7 +159,7 @@ export function reviewMissing(input: SubmitInput, context: SubmitContext): strin
  * profile (T-2502, blank = null); the vendor, owner and stage are never in it. `null` while a candidate field does not pass its check.
  */
 export function submitBody(input: SubmitInput): SubmitCandidateBody | null {
-  if (Object.keys(validateStep(1, input, { resume: null, questionProblem: null, clientProblem: null })).length > 0 || !input.consent) return null;
+  if (Object.keys(validateStep(1, input, { resume: null, questionProblem: null, clientProblem: null, customProblem: null })).length > 0 || !input.consent) return null;
   const experienceMonths = experienceToMonths(input.years, input.months);
   const currentCtcPaise = rupeeInputToPaise(input.currentCtc.trim());
   const expectedCtcPaise = rupeeInputToPaise(input.expectedCtc.trim());
