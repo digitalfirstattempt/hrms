@@ -35,7 +35,8 @@ export function invalidateStaffOptions(queryClient: Invalidator) {
  * - `useBillableJoinings` (invoices): ["invoices", "billable", params]
  * - `useJoinings`: ["joinings", ...] and `useInterviews` (lib/interviews.ts): ["interviews", ...]
  * - `SubmissionPicker` (components/patterns): ["submission-picker", { stage, q }]
- * - `useVendorPerformance`: ["vendors", "performance", params] (shortlisted and placed come from stages)
+ * - the vendors list, sheet and performance: ["vendors", ...] (a move to or out of Joined raises or cancels the payout, T-2507)
+ * - `useMappedVendors`: ["mapped-vendors", "list", page, pageSize] and the Payments vendor payouts: ["payments", "vendor-payouts", params]
  * - `useLeaderboard` (performance): ["performance", "leaderboard", params]
  * - `useReport` (reports): ["reports", kind, params]
  * - `useLeadChannels` (leads): ["leads", "channels", params] (submissions and joinings per channel)
@@ -47,7 +48,9 @@ export const STAGE_DEPENDENT_KEYS = [
   ["joinings"],
   ["interviews"],
   ["submission-picker"],
-  ["vendors", "performance"],
+  ["vendors"],
+  ["mapped-vendors"],
+  ["payments", "vendor-payouts"],
   ["performance", "leaderboard"],
   ["reports"],
   ["leads", "channels"],

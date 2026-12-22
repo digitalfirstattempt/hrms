@@ -51,7 +51,7 @@ export function VendorCommercial({ vendor, canWrite }: { vendor: Vendor; canWrit
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        A placement is paid on the version in force on its joining day. Where no version covers it: {standard ?? "no payout is raised"}.
+        A placement is paid on the version in force on its joining day. Where no version covers it: {standard ?? "a payout is raised only on a job with its own vendor payout"}.
       </p>
       {versions.isPending ? (
         <Skeleton className="h-16 w-full" />
