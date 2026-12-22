@@ -789,7 +789,7 @@ describe('ClientSiteBillingService.set', () => {
       );
     });
 
-    it('writes no earlier row when only the start month moves and the rate is unchanged', async () => {
+    it('keeps the old stretch when only the start month moves later, so the months between keep the site rate (T-2144)', async () => {
       const s = setupFull({
         mode: 'PER_SITE',
         model: 'PER_HEAD',
@@ -799,8 +799,40 @@ describe('ClientSiteBillingService.set', () => {
         mode: 'PER_SITE',
         sites: [{ site: 'Pune', ratePaise: 1000, rateFrom: '2026-05' }],
       });
+      expect(s.db.clientSiteRate.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromMonth: day('2026-01-01'),
+          ratePaise: 1000,
+        }),
+      });
+      expect(s.db.clientBillingSite.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes no earlier row when only the start month moves earlier', async () => {
+      const s = setupFull({
+        mode: 'PER_SITE',
+        model: 'PER_HEAD',
+        sites: [old],
+      });
+      await put(s, {
+        mode: 'PER_SITE',
+        sites: [{ site: 'Pune', ratePaise: 1000, rateFrom: '2025-11' }],
+      });
       expect(s.db.clientSiteRate.create).not.toHaveBeenCalled();
       expect(s.db.clientBillingSite.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes no earlier row when the start month moves on a site with no rate of its own', async () => {
+      const s = setupFull({
+        mode: 'PER_SITE',
+        model: 'PER_HEAD',
+        sites: [{ ...old, ratePaise: null }],
+      });
+      await put(s, {
+        mode: 'PER_SITE',
+        sites: [{ site: 'Pune', rateFrom: '2026-05' }],
+      });
+      expect(s.db.clientSiteRate.create).not.toHaveBeenCalled();
     });
 
     it('refuses a start that is not after the last earlier rate, and accepts a later one', async () => {
