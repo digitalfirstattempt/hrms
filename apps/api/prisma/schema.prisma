@@ -5839,53 +5839,60 @@ model InvoiceSeries {
 /// One joining billed on an invoice, with the fee agreed for it copied at raise time (T-501, D-038).
 /// `archivedAt` is set when the invoice is voided, which frees the joining to be billed again.
 model InvoiceLine {
-  id                String           @id @default(uuid())
-  invoiceId         String
+  id                   String           @id @default(uuid())
+  invoiceId            String
   /// A joining-based line (client billed `PER_JOINING`): the joining and its date. Exactly one of
   /// (`joiningId`, `joiningDate`) and (`submissionId`, `selectedOn`) is set (CHECK, T-513, D-052).
-  joiningId         String?
+  joiningId            String?
   /// A selection-based line (client billed `PER_SELECTION`): the submission and the India day it
   /// was moved to Selected, as they were when the invoice was raised.
-  submissionId      String?
+  submissionId         String?
   /// The candidate, the job and the joining date (or selection day) as they were when the invoice was raised.
-  candidateName     String
-  requirementTitle  String
-  joiningDate       DateTime?        @db.Date
-  selectedOn        DateTime?        @db.Date
+  candidateName        String
+  requirementTitle     String
+  joiningDate          DateTime?        @db.Date
+  selectedOn           DateTime?        @db.Date
   /// The fee for this line: the requirement's own fee, else the client's, integer paise, > 0 (CHECK; an ADJUSTMENT line
   /// may be negative but never zero).
-  feePaise          Int
+  feePaise             Int
   /// A staffing line (T-901, D-348): neither joining nor selection is set, `lineKind` says what it is, and `candidateName`
   /// / `requirementTitle` carry the two print lines (the site, then what is charged). `site` and `headcount` are the
   /// cost-sheet group the line comes from (null on an adjustment, and `site` null for a retainer's one line).
-  lineKind          InvoiceLineKind?
-  site              String?
-  headcount         Int?
+  lineKind             InvoiceLineKind?
+  site                 String?
+  headcount            Int?
   /// A STAFFING_EXTRA line (T-906, D-388): the cost and the markup in basis points that made `feePaise` (cost plus its
   /// markup, 0 basis points = billed at cost). Null on every other line.
-  costPaise         Int?
-  markupBasisPoints Int?
+  costPaise            Int?
+  markupBasisPoints    Int?
   /// A STAFFING_EXTRA line billed at cost as a pure agent (T-1200, D-1135): outside GST value, counted in `invoices.exemptPaise`.
-  pureAgent         Boolean          @default(false)
+  pureAgent            Boolean          @default(false)
   /// The HSN/SAC code printed on this line (T-1908, D-1908): the company's code when the invoice was raised, never read again.
   /// Null on a line raised before T-1908 that has no invoice code either.
-  sacCode           String?
+  sacCode              String?
   /// An ADJUSTMENT line that carries a credit or debit note onto this invoice (T-1073, D-1160): the note it carries. One live
   /// line per note (partial unique index), so a note is carried once; voiding the invoice archives the line and frees the note.
-  noteId            String?
-  archivedAt        DateTime?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  noteId               String?
+  /// The in-force line of the dropped placement this line's candidate replaces, when the raiser confirmed billing the
+  /// replacement in full although it was billed already (T-2506, D-22506). Null on every other line. Who and when are the
+  /// invoice's `createdById` and `createdAt`.
+  replacesBilledLineId String?
+  archivedAt           DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
-  invoice    Invoice      @relation(fields: [invoiceId], references: [id])
-  joining    Joining?     @relation(fields: [joiningId], references: [id], onDelete: Restrict)
-  submission Submission?  @relation(fields: [submissionId], references: [id], onDelete: Restrict)
-  note       InvoiceNote? @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  invoice            Invoice       @relation(fields: [invoiceId], references: [id])
+  joining            Joining?      @relation(fields: [joiningId], references: [id], onDelete: Restrict)
+  submission         Submission?   @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  note               InvoiceNote?  @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  replacesBilledLine InvoiceLine?  @relation("ReplacementBilledLine", fields: [replacesBilledLineId], references: [id], onDelete: SetNull)
+  replacementLines   InvoiceLine[] @relation("ReplacementBilledLine")
 
   @@unique([noteId], where: raw("\"archivedAt\" IS NULL"))
   @@unique([joiningId], where: raw("\"archivedAt\" IS NULL"))
   @@unique([submissionId], where: raw("\"archivedAt\" IS NULL"))
   @@index([invoiceId])
+  @@index([replacesBilledLineId])
   @@map("invoice_lines")
 }
 

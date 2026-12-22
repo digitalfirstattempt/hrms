@@ -507,6 +507,7 @@ export class InvoiceDraftsService {
         dueDate: fromDbDate(found.dueDate),
         notes: found.notes,
         overrideReason: dto.overrideReason,
+        confirmReplacementBilling: dto.confirmReplacementBilling,
       },
       new Date(),
       toIssued,

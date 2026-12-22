@@ -19,6 +19,7 @@ import {
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
+import { ReplacementBillingResponse } from './billable-joining.response.js';
 
 /** The client an invoice is addressed to. */
 export class InvoiceClient {
@@ -335,6 +336,13 @@ export class InvoiceLineResponse {
   /** A pure-agent reimbursement line (T-1200, D-1135): billed at cost and outside GST value. False on every other line. */
   @ApiProperty()
   pureAgent: boolean;
+
+  /**
+   * Set when the raiser confirmed billing this replacement although the placement it replaces was already billed (T-2506):
+   * who that was and on which invoice. Null on every other line.
+   */
+  @ApiProperty({ type: ReplacementBillingResponse, nullable: true })
+  replacementBilling: ReplacementBillingResponse | null;
 }
 
 /** Why and by whom an invoice was voided. */

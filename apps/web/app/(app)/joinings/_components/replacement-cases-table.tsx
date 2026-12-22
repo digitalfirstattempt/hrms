@@ -20,7 +20,7 @@ import { CancelReplacementDialog, LinkReplacementDialog } from "./replacement-ca
 import { ReplacementEmailsSheet } from "./replacement-emails-sheet";
 import { ReplacementLiability } from "./replacement-liability";
 import { useEmailReplacementReminder, useReplacementCases, type ReplacementCase } from "./queries";
-import { replacementDaysLabel } from "./views";
+import { replacementDaysLabel, sourceLabel } from "./views";
 
 /**
  * Replacement cases (T-1745, FLOW-043): who is owed a replacement and by when, with "Email reminder" on an open case, and
@@ -66,6 +66,7 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
         <TableHeader>
           <TableRow>
             <TableHead className="text-overline uppercase">Candidate</TableHead>
+            <TableHead className="hidden text-overline uppercase md:table-cell">Owed by</TableHead>
             <TableHead className="hidden text-overline uppercase sm:table-cell">Replace by</TableHead>
             <TableHead className="hidden text-overline uppercase md:table-cell">Last reminder</TableHead>
             <TableHead className="w-12 sm:w-80">
@@ -81,12 +82,14 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
                 <p className="text-xs whitespace-normal text-muted-foreground">
                   <span className="font-mono">{candidateCode(row.originalJoining.candidate.code)}</span> · {row.client.name}
                 </p>
+                <p className="text-xs whitespace-normal text-muted-foreground md:hidden">Owed by {sourceLabel(row.originalJoining)}</p>
                 {/* On a phone the Replace by column folds in here, so the actions stay in view (T-2410). */}
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:hidden">
                   <span className="tabular">{formatBusinessDate(row.deadlineOn)}</span>
                   <CaseStatus row={row} />
                 </div>
               </TableCell>
+              <TableCell className="hidden text-sm whitespace-normal md:table-cell">{sourceLabel(row.originalJoining)}</TableCell>
               <TableCell className="hidden whitespace-nowrap sm:table-cell">
                 <span className="tabular">{formatBusinessDate(row.deadlineOn)}</span>
                 <span className="mt-1 block">

@@ -11,27 +11,24 @@ import {
   findNavItem,
   isMonth,
 } from "@fa/shared";
-import { FileCheck, FileText, Lock, Pencil, Plus, UserCheck } from "lucide-react";
+import { Lock, Plus, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
-import { Pager } from "@/components/patterns/pager";
-import { JoiningStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { candidateCode } from "@/lib/codes";
-import { currentMonthInIndia, formatBusinessDate, formatBusinessDay } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDay } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
+import { JoiningSheetTable } from "./joining-sheet-table";
 import { ReplacementCasesTable } from "./replacement-cases-table";
 import { JoiningKpis } from "./joining-kpis";
 import { joiningTotalsText } from "./joinings-totals";
@@ -41,15 +38,9 @@ import {
   JOINING_VIEWS,
   billedFilter,
   billedQuery,
-  droppedRow,
-  invoiceAction,
-  joinedAmounts,
-  joinedRow,
-  showsJoinerContact,
   joiningView,
   joiningsFilter,
   joiningsKpiHref,
-  opensInvoices,
   type BilledFilter,
   type JoiningView,
 } from "./views";
@@ -108,14 +99,8 @@ export function JoiningsView() {
   const counts = useJoiningCounts(kpiMonth, allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
-  // The actions column: Edit for schedulers, View or Raise invoice for the roles that open invoices (T-2464).
-  const hasActions = canSchedule || opensInvoices(me.role);
-  // The money columns of the Joined tab come only for the roles the API sends `amounts` to (T-2464).
-  const showAmounts = data?.items.some((j) => j.amounts !== undefined) ?? false;
   // The filter-wide money totals come only for the roles the API sends them to (T-2484).
   const totals = data ? joiningTotalsText(data) : null;
-  // Number and location come only for the roles that open Lineups (T-2482).
-  const showContact = showsJoinerContact(data?.items ?? []);
 
   const setPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
   // A cleared month input keeps the month in the URL; only the page resets.
@@ -249,286 +234,20 @@ export function JoiningsView() {
                   : "Give a selected candidate a joining date to see them here."
             }
           />
-        ) : view === "joined" ? (
-          <div className="rounded-xl border bg-card">
-            <Table aria-busy={isFetching}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-overline uppercase">Candidate</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Client</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">JD</TableHead>
-                  {showContact && (
-                    <>
-                      <TableHead className="hidden text-overline uppercase lg:table-cell">Number</TableHead>
-                      <TableHead className="hidden text-overline uppercase xl:table-cell">Location</TableHead>
-                    </>
-                  )}
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">Recruiter / Vendor</TableHead>
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Reference remark</TableHead>
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Vendor remark</TableHead>
-                  <TableHead className="text-overline uppercase">Joining date</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">LWD</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">EMP ID</TableHead>
-                  <TableHead className="hidden text-right text-overline uppercase md:table-cell">CTC</TableHead>
-                  {showAmounts && (
-                    <>
-                      <TableHead className="hidden text-right text-overline uppercase lg:table-cell">Client fee</TableHead>
-                      <TableHead className="hidden text-right text-overline uppercase xl:table-cell">Vendor</TableHead>
-                      <TableHead className="hidden text-right text-overline uppercase xl:table-cell">Recruiter</TableHead>
-                      <TableHead className="hidden text-overline uppercase xl:table-cell">Payment days</TableHead>
-                    </>
-                  )}
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Replacement period</TableHead>
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Payout status</TableHead>
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Joining confirmation</TableHead>
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Manager remark</TableHead>
-                  {hasActions && (
-                    <TableHead className="w-28">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((joining) => {
-                  const row = joinedRow(joining);
-                  const money = joinedAmounts(joining);
-                  return (
-                    <TableRow key={joining.id}>
-                      <TableCell className="min-w-40 max-w-72">
-                        <p className="font-medium whitespace-normal">{row.candidate}</p>
-                        <BillingBadges joining={joining} />
-                        <p className="text-xs whitespace-normal text-muted-foreground">
-                          <span className="font-mono">{candidateCode(joining.submission.candidate.code)}</span>
-                          <span className="md:hidden">
-                            {" "}
-                            · {row.jd}, {row.client}
-                          </span>
-                        </p>
-                        <p className="text-xs whitespace-normal text-muted-foreground md:hidden">
-                          EMP ID <span className="font-mono">{row.employeeCode}</span> · CTC {row.ctc}
-                        </p>
-                        {showContact && (
-                          <p className="text-xs whitespace-normal text-muted-foreground lg:hidden">
-                            <span className="tabular">{row.phone}</span> · {row.location}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden whitespace-normal md:table-cell">{row.client}</TableCell>
-                      <TableCell className="hidden whitespace-normal lg:table-cell">{row.jd}</TableCell>
-                      {showContact && (
-                        <>
-                          <TableCell className="hidden whitespace-nowrap tabular lg:table-cell">{row.phone}</TableCell>
-                          <TableCell className="hidden whitespace-normal xl:table-cell">{row.location}</TableCell>
-                        </>
-                      )}
-                      <TableCell className="hidden text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
-                      <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.referenceRemark}</TableCell>
-                      <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.vendorRemark}</TableCell>
-                      <TableCell className="whitespace-nowrap tabular">{row.joiningDate}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap tabular lg:table-cell">{row.lastWorkingDay}</TableCell>
-                      <TableCell className="hidden font-mono md:table-cell">{row.employeeCode}</TableCell>
-                      <TableCell className="hidden text-right whitespace-nowrap tabular md:table-cell">{row.ctc}</TableCell>
-                      {showAmounts && (
-                        <>
-                          <TableCell className="hidden text-right whitespace-nowrap tabular lg:table-cell">{money?.clientFee ?? "—"}</TableCell>
-                          <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.vendor ?? "—"}</TableCell>
-                          <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.recruiter ?? "—"}</TableCell>
-                          <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{money?.paymentDays ?? "—"}</TableCell>
-                        </>
-                      )}
-                      <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{row.replacementPeriod}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.payoutStatus}</TableCell>
-                      <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.confirmation}</TableCell>
-                      <TableCell className="hidden max-w-60 text-sm whitespace-normal xl:table-cell">{row.managerRemark}</TableCell>
-                      {hasActions && <RowActions joining={joining} canEdit={canSchedule} onEdit={() => setSheet({ joining })} />}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-            <div className="border-t px-4 py-3">
-              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
-            </div>
-          </div>
-        ) : view === "dropped" ? (
-          <div className="rounded-xl border bg-card">
-            <Table aria-busy={isFetching}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-overline uppercase">Candidate</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Client</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">JD</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">Recruiter / Vendor</TableHead>
-                  <TableHead className="text-overline uppercase">Drop date</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Drop reason</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Previous stage</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">Before / after joining</TableHead>
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Replacement required</TableHead>
-                  <TableHead className="hidden text-overline uppercase xl:table-cell">Payout hold</TableHead>
-                  {hasActions && (
-                    <TableHead className="w-28">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((joining) => {
-                  const row = droppedRow(joining);
-                  return (
-                    <TableRow key={joining.id}>
-                      <TableCell className="min-w-40 max-w-72">
-                        <p className="font-medium whitespace-normal">{row.candidate}</p>
-                        <BillingBadges joining={joining} />
-                        <p className="text-xs whitespace-normal text-muted-foreground">
-                          <span className="font-mono">{candidateCode(joining.submission.candidate.code)}</span>
-                          <span className="md:hidden">
-                            {" "}
-                            · {row.jd}, {row.client}
-                          </span>
-                        </p>
-                        <p className="text-xs whitespace-normal text-muted-foreground lg:hidden">
-                          {row.when} · was {row.previousStage}
-                        </p>
-                      </TableCell>
-                      <TableCell className="hidden whitespace-normal md:table-cell">{row.client}</TableCell>
-                      <TableCell className="hidden whitespace-normal lg:table-cell">{row.jd}</TableCell>
-                      <TableCell className="hidden text-sm whitespace-normal lg:table-cell">{row.source}</TableCell>
-                      <TableCell className="whitespace-nowrap tabular">{row.dropDate}</TableCell>
-                      <TableCell className="hidden text-sm whitespace-normal md:table-cell">{row.dropReason}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap md:table-cell">{row.previousStage}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap lg:table-cell">{row.when}</TableCell>
-                      <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.replacementRequired}</TableCell>
-                      <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.payoutHold}</TableCell>
-                      {hasActions && <RowActions joining={joining} canEdit={canSchedule} onEdit={() => setSheet({ joining })} />}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-            <div className="border-t px-4 py-3">
-              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
-            </div>
-          </div>
         ) : (
-          <div className="rounded-xl border bg-card">
-            <Table aria-busy={isFetching}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-overline uppercase">Joining date</TableHead>
-                  <TableHead className="text-overline uppercase">Candidate</TableHead>
-                  <TableHead className="text-overline uppercase">Status</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Documents</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">Billing matures</TableHead>
-                  {hasActions && (
-                    <TableHead className="w-28">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((joining) => (
-                  <TableRow key={joining.id}>
-                    <TableCell className="whitespace-nowrap tabular">{formatBusinessDate(joining.joiningDate)}</TableCell>
-                    <TableCell className="min-w-48 max-w-80">
-                      <p className="font-medium whitespace-normal">{joining.submission.candidate.name}</p>
-                      <BillingBadges joining={joining} />
-                      <p className="text-xs whitespace-normal text-muted-foreground">
-                        <span className="font-mono">{candidateCode(joining.submission.candidate.code)}</span> · {joining.submission.requirement.title},{" "}
-                        {joining.submission.requirement.client.name}
-                      </p>
-                      <p className="text-xs whitespace-normal text-muted-foreground">
-                        {joining.vendor ? `Vendor ${joining.vendor.name}` : "Own sourcing"} · Recruiter {joining.recruiter.name}
-                      </p>
-                      <div className="mt-1 md:hidden">
-                        <DocumentsButton joining={joining} onOpen={setDocuments} />
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <JoiningStatusBadge status={joining.status} />
-                      {joining.droppedAfterJoining && <p className="mt-1 text-xs text-muted-foreground">After joining</p>}
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <DocumentsButton joining={joining} onOpen={setDocuments} />
-                    </TableCell>
-                    <TableCell className="hidden whitespace-nowrap lg:table-cell">
-                      <span className="tabular">{formatBusinessDate(joining.maturesOn)}</span>
-                      <span className="block text-xs text-muted-foreground">{joining.billingDays} billing days</span>
-                    </TableCell>
-                    {hasActions && <RowActions joining={joining} canEdit={canSchedule} onEdit={() => setSheet({ joining })} />}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <div className="border-t px-4 py-3">
-              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
-            </div>
-          </div>
+          <JoiningSheetTable
+            variant={view === "joined" || view === "dropped" ? view : "dates"}
+            data={data}
+            isFetching={isFetching}
+            canEdit={canSchedule}
+            onPage={setPage}
+            onEdit={(joining) => setSheet({ joining })}
+            onDocuments={setDocuments}
+          />
         )}
       </div>
       <JoiningDocumentsSheet joining={documents} onOpenChange={(open) => !open && setDocuments(null)} />
       <JoiningSheet key={sheet?.joining?.id ?? "new"} open={sheet !== null} onOpenChange={(open) => !open && setSheet(null)} joining={sheet?.joining} />
     </>
-  );
-}
-
-/** "N pending" or "Complete" for a joining's kit; opens the documents sheet (T-768, D-121). */
-function DocumentsButton({ joining, onOpen }: { joining: Joining; onOpen: (joining: Joining) => void }) {
-  const pending = joining.pendingDocuments;
-  return (
-    <Button variant="ghost" size="sm" aria-label={`Documents for ${joining.submission.candidate.name}: ${pending === 0 ? "complete" : `${pending} pending`}`} onClick={() => onOpen(joining)}>
-      <FileCheck />
-      <StatusBadge tone={pending === 0 ? "success" : "warning"}>{pending === 0 ? "Complete" : `${pending} pending`}</StatusBadge>
-    </Button>
-  );
-}
-
-/**
- * The Billed and Replacement badges of a joining (T-2464): Billed links to its invoice for the roles that open invoices,
- * plain otherwise; Replacement names the dropped placement it replaces.
- */
-function BillingBadges({ joining }: { joining: Joining }) {
-  const me = useCurrentUser();
-  const action = invoiceAction(joining, me.role);
-  if (!joining.billing && !joining.replacementFor) return null;
-  return (
-    <div className="mt-1 flex flex-wrap gap-1">
-      {joining.billing &&
-        (action?.kind === "view" ? (
-          <Link href={action.href} aria-label={`Invoice ${joining.billing.invoiceNumber} for ${joining.submission.candidate.name}`} className="rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-            <StatusBadge tone="success">Billed</StatusBadge>
-          </Link>
-        ) : (
-          <StatusBadge tone="success">Billed</StatusBadge>
-        ))}
-      {joining.replacementFor && <StatusBadge tone="info">Replacement for {joining.replacementFor.candidateName}</StatusBadge>}
-    </div>
-  );
-}
-
-/** Edit for schedulers, plus View invoice or Raise invoice for the roles `invoiceAction` gives one (T-2464). */
-function RowActions({ joining, canEdit, onEdit }: { joining: Joining; canEdit: boolean; onEdit: () => void }) {
-  const me = useCurrentUser();
-  const action = invoiceAction(joining, me.role);
-  const name = joining.submission.candidate.name;
-  return (
-    <TableCell className="text-right">
-      <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
-        {action && (
-          <Button asChild variant="outline" size="sm">
-            <Link href={action.href} aria-label={`${action.label} for ${name}`}>
-              <FileText /> {action.label}
-            </Link>
-          </Button>
-        )}
-        {canEdit && (
-          <Button variant="outline" size="sm" aria-label={`Edit joining of ${name}`} onClick={onEdit}>
-            <Pencil /> Edit
-          </Button>
-        )}
-      </div>
-    </TableCell>
   );
 }

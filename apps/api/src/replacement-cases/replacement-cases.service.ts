@@ -90,6 +90,19 @@ const CASE_SELECT = {
   originalJoining: {
     select: {
       ...JOINING_BRIEF,
+      submission: {
+        select: {
+          ...JOINING_BRIEF.submission.select,
+          // Whose candidate it was: they owe the replacement (T-2506).
+          owner: { select: { id: true, name: true } },
+          candidate: {
+            select: {
+              ...JOINING_BRIEF.submission.select.candidate.select,
+              vendor: { select: { id: true, code: true, name: true } },
+            },
+          },
+        },
+      },
       // The period the original placement was raised under (T-995): the stored end of its latest payout. A drop may
       // have cancelled the payout, which keeps its end.
       vendorPayouts: {
@@ -119,6 +132,18 @@ function joiningOf(row: JoiningRow) {
   };
 }
 
+/** The dropped placement with its recruiter and vendor; `vendor` sits next to `candidate`, never inside it (T-2506). */
+function originalOf(row: CaseRow['originalJoining']) {
+  const { vendor, ...candidate } = row.submission.candidate;
+  return {
+    id: row.id,
+    joiningDate: fromDbDate(row.joiningDate),
+    candidate,
+    recruiter: row.submission.owner,
+    vendor,
+  };
+}
+
 function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
   const deadlineOn = fromDbDate(row.deadlineOn);
   const open = row.status === 'OPEN';
@@ -128,7 +153,7 @@ function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
     id: row.id,
     status: row.status,
     client: row.originalJoining.submission.requirement.client,
-    originalJoining: joiningOf(row.originalJoining),
+    originalJoining: originalOf(row.originalJoining),
     replacementJoining: row.replacementJoining
       ? joiningOf(row.replacementJoining)
       : null,
