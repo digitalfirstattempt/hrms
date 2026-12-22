@@ -22,7 +22,7 @@ export function joiningTotalsText(
   if (page.clientFeeTotalPaise === undefined) return null;
   return {
     items: [
-      { label: "Client fee", value: formatPaise(page.clientFeeTotalPaise) },
+      { label: "Client fee (billable only)", value: formatPaise(page.clientFeeTotalPaise) },
       { label: "Vendor payout", value: formatPaise(page.vendorPayoutTotalPaise ?? 0) },
       { label: "Recruiter payout", value: formatPaise(page.recruiterPayoutTotalPaise ?? 0) },
     ],

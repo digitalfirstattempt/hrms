@@ -26,7 +26,7 @@ import { replacementBilledText } from "./replacement-billing";
 const PAGE_SIZE = 8;
 
 /** The placement the sheet opens with ticked: its joining id, and the candidate's name to narrow the list to it. */
-export type RaisePrefill = { joiningId: string; candidate: string };
+export type RaisePrefill = { submissionId: string; candidate: string };
 
 /**
  * "Raise invoice" (T-501, D-038, T-513, D-052): tick the joined candidates (client billed per joining) or
@@ -80,7 +80,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
 
   // Tick the prefilled placement once, as soon as the list shows it (state adjusted during render, no effect).
   const [prefilled, setPrefilled] = useState(false);
-  const prefillMatch = !prefilled && prefill && data ? data.items.find((item) => item.joiningId === prefill.joiningId) : undefined;
+  const prefillMatch = !prefilled && prefill && data ? data.items.find((item) => item.submissionId === prefill.submissionId) : undefined;
   if (prefillMatch) {
     setPrefilled(true);
     if (prefillMatch.blockedReason === null) setPicked((current) => ({ ...current, [prefillMatch.submissionId]: prefillMatch }));

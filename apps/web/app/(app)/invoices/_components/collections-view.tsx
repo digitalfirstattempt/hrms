@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { debitNoteHint } from "@/lib/debit-note-hint";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
@@ -72,7 +73,7 @@ function CollectionsList() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label="Overdue invoices" value={data ? String(data.overdueCount) : undefined} error={Boolean(error)} />
-          <StatCard label="Overdue amount" value={data ? formatPaise(data.overduePaise) : undefined} error={Boolean(error)} />
+          <StatCard label="Overdue amount" value={data ? formatPaise(data.overduePaise) : undefined} hint={debitNoteHint(data?.overdueDebitOwedPaise)} error={Boolean(error)} />
           <StatCard label="Missed promises" value={data ? String(data.missedCount) : undefined} error={Boolean(error)} />
           <StatCard label="Escalated" value={data ? String(data.escalatedCount) : undefined} error={Boolean(error)} />
         </div>
@@ -167,7 +168,7 @@ function FollowUpRow({ row, onOpen }: { row: CollectionRow; onOpen: () => void }
       </TableCell>
       <TableCell className="hidden text-right font-medium whitespace-nowrap tabular sm:table-cell">
         {formatPaise(row.outstandingPaise + row.debitOwedPaise)}
-        {row.debitOwedPaise > 0 ? <span className="block text-xs font-normal text-muted-foreground">incl. {formatPaise(row.debitOwedPaise)} debit note</span> : null}
+        {row.debitOwedPaise > 0 ? <span className="block text-xs font-normal text-muted-foreground">{debitNoteHint(row.debitOwedPaise)}</span> : null}
       </TableCell>
       <TableCell className="hidden whitespace-nowrap lg:table-cell">
         {reminders.count === 0 ? (

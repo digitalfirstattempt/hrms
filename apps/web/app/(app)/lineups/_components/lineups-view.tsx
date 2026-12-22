@@ -39,6 +39,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { clientFeeHint } from "@/lib/client-fee-hint";
 import { candidateCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
@@ -55,7 +56,6 @@ import {
   lineupLabels,
   lineupsQuery,
   outcomeBadges,
-  clientFeeHint,
   outcomeChoices,
   paidByMonthlySlab,
   srNo,

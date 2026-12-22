@@ -216,7 +216,7 @@ function PaymentsTab({ canWrite, setParams, onReverse }: { canWrite: boolean; se
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="grid grid-cols-2 gap-3">
-        <StatCard label={filtered ? "Received (matching)" : "Received"} value={data ? formatPaise(data.totalAmountPaise) : undefined} error={Boolean(error)} />
+        <StatCard label={filtered ? "Received against invoices (matching)" : "Received against invoices"} value={data ? formatPaise(data.totalAmountPaise) : undefined} error={Boolean(error)} />
         <StatCard label={filtered ? "TDS withheld (matching)" : "TDS withheld"} value={data ? formatPaise(data.totalTdsPaise) : undefined} error={Boolean(error)} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

@@ -111,6 +111,16 @@ describe("JoiningSheetTable (T-2506)", () => {
     expect(headers()).toContain("Client fee");
   });
 
+  it.each([
+    [{ billable: false }, "Not billable"],
+    [{ billable: true }, null],
+    [{ billable: undefined }, null],
+  ] as const)("says under the client fee when the filter total leaves it out (T-2508): %j", (over, hint) => {
+    show("dropped", [joining(over)]);
+    const cell = screen.getAllByRole("cell").find((c) => c.textContent?.startsWith("₹25,000"));
+    expect(cell?.textContent).toBe(`₹25,000${hint ?? ""}`);
+  });
+
   it("shows a dash for a row without amounts while another row has them", () => {
     const bare = joining({ id: "j2" });
     delete bare.amounts;

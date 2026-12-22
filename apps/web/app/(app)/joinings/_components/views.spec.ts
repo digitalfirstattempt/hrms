@@ -436,7 +436,7 @@ describe("invoice action and amounts (T-2464)", () => {
     const url = new URL(action?.href ?? "", "http://x");
     expect(url.pathname).toBe("/invoices");
     expect(url.searchParams.get("new")).toBe("1");
-    expect(url.searchParams.get("billJoining")).toBe("j-1");
+    expect(url.searchParams.get("billSubmission")).toBe("s");
     expect(url.searchParams.get("billCandidate")).toBe("Deepa");
   });
 
@@ -459,10 +459,10 @@ describe("invoice action and amounts (T-2464)", () => {
   it("formats the money in rupees, keeps 0 as ₹0 and a missing amount as a dash", () => {
     expect(
       joinedAmounts(joining({ amounts: { clientFeePaise: 12_000_000, vendorPayoutPaise: 1_000_000, incentivePaise: 0, paymentTermsDays: 30 } })),
-    ).toEqual({ clientFee: "₹1,20,000", vendor: "₹10,000", recruiter: "₹0", paymentDays: "30 days" });
+    ).toEqual({ clientFee: "₹1,20,000", clientFeeHint: null, vendor: "₹10,000", recruiter: "₹0", paymentDays: "30 days" });
     expect(
       joinedAmounts(joining({ amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 50, paymentTermsDays: null } })),
-    ).toEqual({ clientFee: "—", vendor: "—", recruiter: "₹0.50", paymentDays: "—" });
+    ).toEqual({ clientFee: "—", clientFeeHint: null, vendor: "—", recruiter: "₹0.50", paymentDays: "—" });
     expect(joinedAmounts(joining({ amounts: { clientFeePaise: 0, vendorPayoutPaise: 0, incentivePaise: 0, paymentTermsDays: 1 } }))?.paymentDays).toBe("1 day");
   });
 

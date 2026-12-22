@@ -59,7 +59,7 @@ describe("dashboard card links", () => {
     expect(href(/View all/)).toBe("/payments?tab=outstanding");
   });
 
-  it("opens the Raise invoice sheet on the placement of the row, or plain for one with no joining", () => {
+  it("opens the Raise invoice sheet on the placement of the row, a selection with no joining included (T-2508)", () => {
     const item = (submissionId: string, joiningId: string | null) => ({
       submissionId,
       joiningId,
@@ -72,8 +72,8 @@ describe("dashboard card links", () => {
     hooks.useBillableJoinings.mockReturnValue({ data: { items: [item("s1", "j1"), item("s2", null)] }, isPending: false });
     render(<TimelinesCompleted />);
     expect(screen.getAllByRole("link", { name: "Create bill" }).map((a) => a.getAttribute("href"))).toEqual([
-      "/invoices?new=1&billJoining=j1&billCandidate=Deepa+Rao",
-      "/invoices?new=1",
+      "/invoices?new=1&billSubmission=s1&billCandidate=Deepa+Rao",
+      "/invoices?new=1&billSubmission=s2&billCandidate=Deepa+Rao",
     ]);
   });
 });

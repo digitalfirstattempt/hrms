@@ -74,8 +74,8 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
 
   const [prefill, setPrefill] = useState<RaisePrefill | null>(null);
   useOpenCreateFromUrl(canWrite, () => {
-    const joiningId = searchParams.get("billJoining");
-    setPrefill(joiningId ? { joiningId, candidate: searchParams.get("billCandidate") ?? "" } : null);
+    const submissionId = searchParams.get("billSubmission");
+    setPrefill(submissionId ? { submissionId, candidate: searchParams.get("billCandidate") ?? "" } : null);
     setRaising(true);
   });
   const [settingsOpen, setSettingsOpen] = useState(false);

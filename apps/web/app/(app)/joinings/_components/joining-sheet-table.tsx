@@ -193,7 +193,10 @@ export function JoiningSheetTable({
                 <TableCell className="hidden text-right whitespace-nowrap tabular md:table-cell">{row.ctc}</TableCell>
                 {showAmounts && (
                   <>
-                    <TableCell className="hidden text-right whitespace-nowrap tabular lg:table-cell">{money?.clientFee ?? "—"}</TableCell>
+                    <TableCell className="hidden text-right whitespace-nowrap tabular lg:table-cell">
+                      {money?.clientFee ?? "—"}
+                      {money?.clientFeeHint && <span className="block text-xs text-muted-foreground">{money.clientFeeHint}</span>}
+                    </TableCell>
                     <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.vendor ?? "—"}</TableCell>
                     <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.recruiter ?? "—"}</TableCell>
                     <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{money?.paymentDays ?? "—"}</TableCell>
