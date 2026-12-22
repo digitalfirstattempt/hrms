@@ -18,16 +18,17 @@ export type ReceivablesAgingQuery = {
   today: string;
 };
 
-/** The issued invoices that still owe money, an unpaid debit note included (D-972, `UNPAID_DEBIT_NOTE`), over the caller's clients (`invoiceClientSql`), as `i` with its age in days. */
+/** The issued invoices that still owe money, an unpaid debit note included (D-972, `UNPAID_DEBIT_NOTE`), over the caller's clients (`invoiceClientSql`), as `i` with its age in days. The client's name is its name now, as on every other screen, never one printed on an old invoice (T-2508). */
 function unpaid(caller: Caller, query: ReceivablesAgingQuery): Prisma.Sql {
   const client = query.clientId
     ? Prisma.sql`AND i."clientId" = ${query.clientId}`
     : Prisma.empty;
   const search = query.q
-    ? Prisma.sql`AND POSITION(LOWER(${query.q}) IN LOWER(i."clientName")) > 0`
+    ? Prisma.sql`AND POSITION(LOWER(${query.q}) IN LOWER(c."name")) > 0`
     : Prisma.empty;
   return Prisma.sql`
-    SELECT i."clientId", i."clientName", i."invoiceDate",
+    SELECT i."clientId", c."name" AS "clientName",
+      COALESCE(d."owed", 0)::bigint AS "debit",
       (i."totalPaise" - i."settledPaise" + COALESCE(d."owed", 0))::bigint AS "owed",
       (${query.today}::date - i."invoiceDate") AS "age"
     FROM "invoices" i
@@ -64,11 +65,13 @@ const bucketColumns = Prisma.join(
   AGING_BUCKETS.map(
     (_, i) =>
       Prisma.sql`COALESCE(SUM(u."owed") FILTER (WHERE ${inBucket(i)}), 0)::bigint AS ${Prisma.raw(`"b${i}"`)},
+        COALESCE(SUM(u."debit") FILTER (WHERE ${inBucket(i)}), 0)::bigint AS ${Prisma.raw(`"d${i}"`)},
         COUNT(*) FILTER (WHERE ${inBucket(i)})::int AS ${Prisma.raw(`"n${i}"`)}`,
   ),
 );
 
-type Counted = Record<`b${number}`, bigint> & Record<`n${number}`, number>;
+type Counted = Record<`b${number}` | `d${number}`, bigint> &
+  Record<`n${number}`, number>;
 
 /**
  * Receivables aging (T-860, D-158): what clients still owe on issued invoices, by invoice age, one page
@@ -93,6 +96,7 @@ export async function receivablesAgingPage(
     key: bucket.key,
     invoiceCount: Number(sum?.[`n${i}`] ?? 0),
     outstandingPaise: Number(sum?.[`b${i}`] ?? 0),
+    debitOwedPaise: Number(sum?.[`d${i}`] ?? 0),
   }));
   const total = sum?.clients ?? 0;
   const outstandingPaise = buckets.reduce((n, b) => n + b.outstandingPaise, 0);
@@ -104,11 +108,13 @@ export async function receivablesAgingPage(
       name: string;
       invoiceCount: number;
       owed: bigint;
+      debit: bigint;
     })[]
   >`
     SELECT u."clientId",
-      (ARRAY_AGG(u."clientName" ORDER BY u."invoiceDate" DESC))[1] AS "name",
+      MAX(u."clientName") AS "name",
       COUNT(*)::int AS "invoiceCount", SUM(u."owed")::bigint AS "owed",
+      SUM(u."debit")::bigint AS "debit",
       ${bucketColumns}
     FROM (${items}) u
     GROUP BY u."clientId"
@@ -119,6 +125,7 @@ export async function receivablesAgingPage(
     invoiceCount: row.invoiceCount,
     bucketPaise: AGING_BUCKETS.map((_, i) => Number(row[`b${i}`])),
     outstandingPaise: Number(row.owed),
+    debitOwedPaise: Number(row.debit),
   }));
   return { rows, total, buckets, outstandingPaise };
 }

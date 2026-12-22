@@ -26,7 +26,8 @@ import {
   selectionBillableFrom,
 } from './invoices.service.js';
 import { STATUTORY_SELECT } from './statutory.js';
-import { billingDuePage } from './billing-due-page.js';
+import { billableSelectionTotal } from './billable-page.js';
+import { billingDueIds, billingDuePage } from './billing-due-page.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import {
@@ -42,8 +43,13 @@ const settings = {
   ),
 } as unknown as AppSettingsService;
 
+vi.mock('./billable-page.js', async (original) => ({
+  ...(await original<typeof import('./billable-page.js')>()),
+  billableSelectionTotal: vi.fn(),
+}));
 vi.mock('./billing-due-page.js', async (original) => ({
   ...(await original<typeof import('./billing-due-page.js')>()),
+  billingDueIds: vi.fn(),
   billingDuePage: vi.fn(),
 }));
 vi.mock('./receivables-aging.js', () => ({ receivablesAgingPage: vi.fn() }));
@@ -3037,6 +3043,8 @@ describe('InvoicesService.billingDue', () => {
     total = 8,
   ) => {
     vi.mocked(billingDuePage).mockResolvedValue({ ids, total, counts });
+    vi.mocked(billingDueIds).mockReset().mockResolvedValue([]);
+    vi.mocked(billableSelectionTotal).mockReset().mockResolvedValue(0);
     const tx = { joining: { findMany: vi.fn().mockResolvedValue(rows) } };
     const prisma = {
       $transaction: vi.fn((fn: (t: typeof tx) => unknown, options: unknown) => {
@@ -3080,6 +3088,43 @@ describe('InvoicesService.billingDue', () => {
     const where = tx.joining.findMany.mock.calls[0]?.[0].where;
     expect(where.AND[0]).toEqual({ id: { in: [id(2), id(1)] } });
     expect(JSON.stringify(where.AND[1])).toContain(ME);
+  });
+
+  it('counts the due placements that cannot be invoiced yet and the selections billed elsewhere, over the same filters (T-2508)', async () => {
+    const { tx, service } = run([id(1)], [dueRow(1)]);
+    const noFee = dueRow(2);
+    noFee.submission.requirement.feePaise = null;
+    noFee.submission.requirement.client.feePaise = null;
+    vi.mocked(billingDueIds).mockResolvedValue([id(1), id(2)]);
+    vi.mocked(billableSelectionTotal).mockResolvedValue(2);
+    tx.joining.findMany
+      .mockResolvedValueOnce([dueRow(1)])
+      .mockResolvedValueOnce([dueRow(1), noFee]);
+    const out = await service.billingDue(
+      ACCOUNTS,
+      { page: 1, pageSize: 1, q: 'deepa', status: 'UPCOMING' },
+      NOW,
+    );
+    expect(out.blockedCount).toBe(1);
+    expect(out.selectionCount).toBe(2);
+    const filters = expect.objectContaining({ q: 'deepa' });
+    expect(billingDueIds).toHaveBeenCalledWith(tx, ACCOUNTS, filters);
+    expect(billableSelectionTotal).toHaveBeenCalledWith(tx, ACCOUNTS, filters);
+    expect(tx.joining.findMany.mock.calls[1]?.[0].where.AND[0]).toEqual({
+      id: { in: [id(1), id(2)] },
+    });
+  });
+
+  it('gives no blocked count over the cap', async () => {
+    const { tx, service } = run([id(1)], [dueRow(1)]);
+    vi.mocked(billingDueIds).mockResolvedValue(null);
+    const out = await service.billingDue(
+      ACCOUNTS,
+      { page: 1, pageSize: 1 },
+      NOW,
+    );
+    expect(out.blockedCount).toBeNull();
+    expect(tx.joining.findMany).toHaveBeenCalledTimes(1);
   });
 
   it('skips the joining read when the page has no ids', async () => {
@@ -3175,7 +3220,14 @@ describe('InvoicesService.receivablesAging', () => {
     vi.mocked(receivablesAgingPage).mockResolvedValue({
       rows: [],
       total: 12,
-      buckets: [{ key: 'D0_30', invoiceCount: 1, outstandingPaise: 500 }],
+      buckets: [
+        {
+          key: 'D0_30',
+          invoiceCount: 1,
+          outstandingPaise: 500,
+          debitOwedPaise: 0,
+        },
+      ],
       outstandingPaise: 500,
     });
     const tx = {};
@@ -3211,7 +3263,14 @@ describe('InvoicesService.receivablesAging', () => {
       total: 12,
       page: 3,
       pageSize: 5,
-      buckets: [{ key: 'D0_30', invoiceCount: 1, outstandingPaise: 500 }],
+      buckets: [
+        {
+          key: 'D0_30',
+          invoiceCount: 1,
+          outstandingPaise: 500,
+          debitOwedPaise: 0,
+        },
+      ],
       outstandingPaise: 500,
     });
   });

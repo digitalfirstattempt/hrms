@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
 
 export type BillingMinimum = components["schemas"]["BillingMinimumResponse"];
@@ -44,7 +45,7 @@ export function useMinimumChanges(clientId: string, page: number, enabled: boole
 
 function useRefresh(clientId: string) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [...KEY, clientId] });
+  return () => invalidateClients(queryClient);
 }
 
 export function useSetMinimum(clientId: string) {

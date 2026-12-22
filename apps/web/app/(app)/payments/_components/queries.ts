@@ -4,7 +4,7 @@ import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-p
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
-import { invalidateFinance } from "@/lib/query-keys";
+import { invalidateEarnings, invalidateFinance } from "@/lib/query-keys";
 
 export type Payment = components["schemas"]["PaymentResponse"];
 export type RecordPaymentBody = components["schemas"]["RecordPaymentDto"];
@@ -172,7 +172,7 @@ export function usePayoutForecast(params: PayoutForecastParams) {
 
 function useRefreshPayouts() {
   const queryClient = useQueryClient();
-  return () => Promise.all([queryClient.invalidateQueries({ queryKey: [PAYMENTS] }), queryClient.invalidateQueries({ queryKey: [VENDORS] })]);
+  return () => invalidateEarnings(queryClient);
 }
 
 /** Records the payment of a vendor payout (`POST /vendor-payouts/:id/pay`): it is no longer owed to the vendor. */

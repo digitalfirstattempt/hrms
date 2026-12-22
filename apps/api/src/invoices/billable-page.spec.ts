@@ -6,6 +6,7 @@ import {
 import {
   BILLABLE_JOINING_SQL,
   billablePage,
+  billableSelectionTotal,
   containsPattern,
   type BillableRef,
 } from './billable-page.js';
@@ -255,6 +256,7 @@ describe('BILLABLE_JOINING_SQL (D-22470)', () => {
             requirement: { archivedAt: null },
           },
           { stage: 'DROPPED' },
+          { stageChanges: { some: { toStage: 'JOINED' } } },
         ],
       },
       replacementCases: {
@@ -272,6 +274,14 @@ describe('BILLABLE_JOINING_SQL (D-22470)', () => {
     );
   });
 
+  it('needs a move to Joined in the stage log on the dropped branch (T-2508, D-22508a)', () => {
+    // A drop from Selected has a drop day and no case too, but nobody joined: no fee is owed.
+    const dropped = text.slice(text.indexOf(`s."stage" = 'DROPPED'`));
+    expect(dropped).toContain(
+      `AND EXISTS ( SELECT 1 FROM "submission_stage_changes" joined WHERE joined."submissionId" = s."id" AND joined."toStage" = 'JOINED' )`,
+    );
+  });
+
   it('is the per-joining condition of the billable list', async () => {
     const queryRaw = vi.fn().mockResolvedValueOnce([{ total: 0 }]);
     await billablePage(
@@ -284,5 +294,22 @@ describe('BILLABLE_JOINING_SQL (D-22470)', () => {
       BILLABLE_JOINING_SQL.sql.replace(/\s+/g, ' '),
     );
     expect(items.sql).not.toContain(`s."stage" = 'JOINED' AND`);
+  });
+});
+
+describe('billableSelectionTotal (T-2508)', () => {
+  it('counts only the selections of the billable list, under the same scope and filters', async () => {
+    const queryRaw = vi.fn().mockResolvedValue([{ total: 2 }]);
+    const total = await billableSelectionTotal(
+      { $queryRaw: queryRaw } as unknown as Prisma.TransactionClient,
+      BOSS,
+      { today: '2026-10-24', q: 'deepa' },
+    );
+    expect(total).toBe(2);
+    const items = queryRaw.mock.calls[0][1] as Prisma.Sql;
+    expect(items.sql).toContain(`'SELECTION' AS "kind"`);
+    expect(items.sql).not.toContain(`'JOINING' AS "kind"`);
+    expect(items.sql).toContain(`c."feeModel" = 'PER_SELECTION'`);
+    expect(items.values).toContain('%deepa%');
   });
 });

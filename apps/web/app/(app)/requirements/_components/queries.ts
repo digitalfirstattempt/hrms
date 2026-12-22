@@ -180,7 +180,7 @@ export function useCreateRequirement() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateRequirementBody) => unwrap(api.POST("/requirements", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -234,7 +234,7 @@ export function useRequirementApproval(requirementId: string) {
       if (step.action === "approve") return unwrap(api.POST("/requirements/{id}/approve", params));
       return unwrap(api.POST("/requirements/{id}/reject", { ...params, body: { reason: step.reason } }));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -247,7 +247,7 @@ export function useDecideCommercial(requirementId: string) {
       if (step.action === "approve") return unwrap(api.POST("/requirements/{id}/commercial/approve", params));
       return unwrap(api.POST("/requirements/{id}/commercial/reject", { ...params, body: { reason: step.reason } }));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -450,7 +450,7 @@ export function useSetPayoutTerm(requirementId: string) {
       "userId" in party
         ? unwrap(api.PUT("/requirements/{id}/assignments/{userId}/payout-term", { params: { path: { id: requirementId, userId: party.userId } }, body }))
         : unwrap(api.PUT("/requirements/{id}/vendors/{vendorId}/payout-term", { params: { path: { id: requirementId, vendorId: party.vendorId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS, "payout-terms", requirementId] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -461,8 +461,7 @@ export function useSetSamePayoutTerm(requirementId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: SamePayoutTermBody) => unwrap(api.PUT("/requirements/{id}/payout-terms/same", { params: { path: { id: requirementId } }, body })),
-    // The prefix also refreshes the term history.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS, "payout-terms", requirementId] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -621,7 +620,7 @@ export function useDecideReplacementDays(requirementId: string) {
       if (step.action === "cancel") return unwrap(api.POST("/requirements/{id}/replacement-days-requests/{requestId}/cancel", params));
       return unwrap(api.POST("/requirements/{id}/replacement-days-requests/{requestId}/reject", { ...params, body: { reason: step.reason } }));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 

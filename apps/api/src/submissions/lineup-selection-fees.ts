@@ -3,6 +3,7 @@ import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  NOT_PER_SELECTION,
   PER_SELECTION,
   requirementFee,
   SELECTION_BILLABLE,
@@ -18,11 +19,6 @@ import {
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
-
-/** The rest: billed per joining, so priced through their joining. */
-const NOT_PER_SELECTION: Prisma.SubmissionWhereInput = {
-  requirement: { client: { feeModel: { not: 'PER_SELECTION' } } },
-};
 
 /** The client fee of one per-selection row and whether it is owed. */
 export type SelectionFee = { feePaise: number | null; billable: boolean };

@@ -54,7 +54,7 @@ export function TimelinesCompleted() {
                       <span className="text-xs text-muted-foreground">{item.blockedReason}</span>
                     ) : (
                       <Button asChild variant="outline" size="sm">
-                        <Link href={item.joiningId ? createInvoiceHref({ joiningId: item.joiningId, candidate: item.candidate }) : "/invoices?new=1"}>Create bill</Link>
+                        <Link href={createInvoiceHref(item)}>Create bill</Link>
                       </Button>
                     )}
                   </td>

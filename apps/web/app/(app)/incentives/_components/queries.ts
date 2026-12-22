@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateEarnings } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type Incentive = components["schemas"]["IncentiveResponse"];
@@ -49,10 +50,10 @@ export function useRuleClientOptions(q: string) {
   });
 }
 
-/** Every write changes the lists and the tiles, and a payment can also change a payslip's lines, so the key prefix goes. */
+/** Every write changes the lists, the tiles and the amount on Joinings and Lineups; a payment can also change a payslip's lines. */
 function useRefreshIncentives() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [INCENTIVES] });
+  return () => invalidateEarnings(queryClient);
 }
 
 /** Raises what has matured since (`POST /incentives/refresh`): how many new, and joinings a percent rule could not price. */

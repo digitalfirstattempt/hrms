@@ -79735,6 +79735,9 @@
           "amounts": {
             "$ref": "#/components/schemas/JoiningAmounts"
           },
+          "billable": {
+            "type": "boolean"
+          },
           "joinedConfirmation": {
             "nullable": true,
             "type": "object",
@@ -84522,6 +84525,15 @@
           "upcomingCount": {
             "type": "integer",
             "minimum": 0
+          },
+          "blockedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "selectionCount": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -84530,7 +84542,9 @@
           "page",
           "pageSize",
           "dueCount",
-          "upcomingCount"
+          "upcomingCount",
+          "blockedCount",
+          "selectionCount"
         ]
       },
       "ServiceTypeReportRow": {
@@ -84612,13 +84626,18 @@
           "outstandingPaise": {
             "type": "integer",
             "minimum": 1
+          },
+          "debitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "client",
           "invoiceCount",
           "bucketPaise",
-          "outstandingPaise"
+          "outstandingPaise",
+          "debitOwedPaise"
         ]
       },
       "AgingBucketTotal": {
@@ -84640,12 +84659,17 @@
           "outstandingPaise": {
             "type": "integer",
             "minimum": 0
+          },
+          "debitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "key",
           "invoiceCount",
-          "outstandingPaise"
+          "outstandingPaise",
+          "debitOwedPaise"
         ]
       },
       "ReceivablesAgingPage": {
@@ -86944,6 +86968,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "overdueDebitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "missedCount": {
             "type": "integer",
             "minimum": 0
@@ -86960,6 +86988,7 @@
           "pageSize",
           "overdueCount",
           "overduePaise",
+          "overdueDebitOwedPaise",
           "missedCount",
           "escalatedCount"
         ]
@@ -89564,6 +89593,18 @@
             "type": "integer",
             "minimum": 1
           },
+          "excessPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "excessMode": {
+            "type": "string",
+            "enum": [
+              "HELD",
+              "REFUNDED"
+            ],
+            "nullable": true
+          },
           "disputeId": {
             "type": "string",
             "format": "uuid",
@@ -89587,6 +89628,8 @@
           "noteDate",
           "subtotalPaise",
           "totalPaise",
+          "excessPaise",
+          "excessMode",
           "disputeId",
           "paidAt",
           "carriedOnNumber"
@@ -89614,6 +89657,14 @@
             "minimum": 0
           },
           "creditedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "creditHeldPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "creditRefundedPaise": {
             "type": "integer",
             "minimum": 0
           },
@@ -89696,6 +89747,8 @@
           "status",
           "billedPaise",
           "creditedPaise",
+          "creditHeldPaise",
+          "creditRefundedPaise",
           "paidPaise",
           "voidedPaise",
           "owedPaise",

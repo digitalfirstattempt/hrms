@@ -49,8 +49,14 @@ import {
   SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
-import { IN_FORCE_INVOICE_LINE } from '../common/in-force-invoice-line.js';
-import { JOINED_JOINING } from '../common/joined-joining.js';
+import {
+  BILLED_JOINING,
+  IN_FORCE_INVOICE_LINE,
+} from '../common/in-force-invoice-line.js';
+import {
+  EVER_JOINED_SUBMISSION,
+  JOINED_JOINING,
+} from '../common/joined-joining.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -64,6 +70,7 @@ import {
   REQUIREMENT_FEE_SELECT,
 } from '../invoices/expected-invoice.js';
 import {
+  NOT_PER_SELECTION,
   requirementFee,
   SELECTION_BILLABLE,
   SELECTION_BILLABLE_SELECT,
@@ -164,6 +171,18 @@ export function payoutVendorScope(
  */
 export const BILLABLE_JOINING: Prisma.JoiningWhereInput = {
   OR: [JOINED_JOINING, DROPPED_OUTSIDE_PERIOD_JOINING],
+};
+
+/**
+ * A joining whose client fee is in the filter totals (T-2508, D-22508a): the selection rule for a client billed per
+ * selection, `BILLABLE_JOINING` for any other. `billable` on a joinings row reads it, so a fee the total leaves out
+ * carries the hint. The totals decide the same in memory (`joiningMoneyTotal`).
+ */
+export const FEE_BILLABLE_JOINING: Prisma.JoiningWhereInput = {
+  OR: [
+    { AND: [{ submission: NOT_PER_SELECTION }, BILLABLE_JOINING] },
+    { submission: SELECTION_BILLABLE },
+  ],
 };
 
 /**
@@ -294,15 +313,17 @@ export async function joiningAmountsOf(
 
 /**
  * The ids of these joinings that are billable (`BILLABLE_JOINING`, T-2484): one read bounded by `ids`, which must come
- * from rows the caller already read in scope. Lineups flags a non-billable row's client fee "Not billable".
+ * from rows the caller already read in scope. Lineups flags a non-billable row's client fee "Not billable"; Joinings does
+ * the same with `FEE_BILLABLE_JOINING` as the `rule`.
  */
 export async function billableJoiningIds(
   prisma: PrismaService,
   ids: readonly string[],
+  rule: Prisma.JoiningWhereInput = BILLABLE_JOINING,
 ): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const rows = await prisma.joining.findMany({
-    where: { AND: [{ id: { in: [...ids] } }, BILLABLE_JOINING] },
+    where: { AND: [{ id: { in: [...ids] } }, rule] },
     select: { id: true },
   });
   return new Set(rows.map((row) => row.id));
@@ -544,6 +565,14 @@ export const PAYOUT_VENDOR_SELECT = {
   vendor: PERSON,
 } satisfies Prisma.VendorPayoutSelect;
 
+/** The one in-force invoice line that bills a placement, on its joining or its submission (T-2464, T-2508). */
+const BILLED_LINE = {
+  where: IN_FORCE_INVOICE_LINE,
+  select: { invoice: { select: { id: true, number: true, status: true } } },
+  orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  take: 1,
+} as const satisfies Prisma.Joining$invoiceLinesArgs;
+
 /**
  * What this caller may read about a joining (T-2361): the replacement days, live and snapshot, only for
  * `canSeeReplacementDays` (T-1746), like `requirementSelect`. Not selected means the response says null.
@@ -565,13 +594,8 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
     activeSince: true,
     droppedOn: true,
     billingDays: true,
-    /** The in-force invoice line, if any (T-2464): one row, its invoice only. */
-    invoiceLines: {
-      where: IN_FORCE_INVOICE_LINE,
-      select: { invoice: { select: { id: true, number: true, status: true } } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 1,
-    },
+    /** The in-force invoice line, if any (T-2464): one row, its invoice only; the submission's below for a selection invoice. */
+    invoiceLines: BILLED_LINE,
     /** The dropped placement this joining replaces (T-2464): its id and candidate's name. */
     replacementFor: {
       select: {
@@ -586,6 +610,8 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
     submission: {
       select: {
         ...SUBMISSION_BRIEF_SELECT,
+        /** The in-force line of an invoice billed per selection (T-2508): it names the submission, not the joining. */
+        invoiceLines: BILLED_LINE,
         /** The brief's requirement, plus who decides the outcome at its client (T-2240, D-22240): never returned. */
         requirement: {
           select: {
@@ -672,21 +698,26 @@ type JoiningExtras = {
   heldIncentives: Map<string, string | null> | null;
   /** The money of each joining (T-2464, D-22464a); null when the caller may not see it: the key is left out. */
   amounts: Map<string, JoiningAmounts> | null;
+  /** The joinings whose client fee is owed (`FEE_BILLABLE_JOINING`, T-2508); null with `amounts`. */
+  billable: Set<string> | null;
 };
 
 /**
  * Whether a dropped placement owes the client a replacement (T-2362, D-22362): a live case exists, or the drop day lies
  * inside the replacement period (`clauseRefusal` finds no reason to refuse). Without `seesDays` the period is not read,
- * so only a case answers; null then means not known to this caller.
+ * so only a case answers; null then means not known to this caller. A candidate who never joined (T-2508, D-22508a) owes
+ * none, whatever the planned joining date says.
  */
 export function replacementRequired(
   hasCase: boolean,
+  everJoined: boolean,
   seesDays: boolean,
   joiningDay: string,
   dropDay: string | null,
   replacementDays: number | null,
 ): boolean | null {
   if (hasCase) return true;
+  if (!everJoined) return false;
   if (!seesDays) return null;
   return clauseRefusal(joiningDay, dropDay, replacementDays) === null;
 }
@@ -749,6 +780,7 @@ function toResponse(
     referenceRemark,
     managerRemark,
     vendorRemark,
+    invoiceLines: selectionLines,
     ...brief
   } = submission;
   const { vendor, phone, currentLocation, ...candidateBrief } = candidate;
@@ -771,7 +803,7 @@ function toResponse(
   const droppedOn = fromDbDate(row.droppedOn);
   const joiningDay = fromDbDate(row.joiningDate) as string;
   const payout = extras.payouts?.get(row.id);
-  const invoice = invoiceLines.at(0)?.invoice ?? null;
+  const invoice = (invoiceLines[0] ?? selectionLines[0])?.invoice ?? null;
   const amounts = extras.amounts?.get(row.id);
   return {
     ...row,
@@ -799,13 +831,16 @@ function toResponse(
             replacementFor.originalJoining.submission.candidate.name,
         }
       : null,
-    ...(amounts ? { amounts } : {}),
+    ...(amounts
+      ? { amounts, billable: extras.billable?.has(row.id) ?? false }
+      : {}),
     previousStage: dropped
       ? (extras.previousStages.get(brief.id) ?? null)
       : null,
     replacementRequired: dropped
       ? replacementRequired(
           extras.replacementCases.has(row.id),
+          everJoined,
           seesDays,
           joiningDay,
           droppedOn,
@@ -860,7 +895,7 @@ export function statusFilter(status: JoiningStatus): Prisma.JoiningWhereInput {
       return {
         submission: {
           stage: 'DROPPED',
-          stageChanges: { some: { toStage: 'JOINED' } },
+          ...EVER_JOINED_SUBMISSION,
         },
       };
     case 'NOT_JOINED':
@@ -944,7 +979,7 @@ export function joiningsWhere(
     filters.push({
       submission: {
         stage: 'DROPPED',
-        stageChanges: { some: { toStage: 'JOINED' } },
+        ...EVER_JOINED_SUBMISSION,
       },
     });
   }
@@ -954,10 +989,8 @@ export function joiningsWhere(
   if (query.dropped) filters.push({ submission: { stage: 'DROPPED' } });
   if (query.status) filters.push(statusFilter(query.status));
   // Billed or not (T-2464, D-22464a): an in-force invoice line, the rule of the `ALREADY_BILLED` guard.
-  if (query.billed === true) {
-    filters.push({ invoiceLines: { some: IN_FORCE_INVOICE_LINE } });
-  } else if (query.billed === false) {
-    filters.push({ invoiceLines: { none: IN_FORCE_INVOICE_LINE } });
+  if (query.billed !== undefined) {
+    filters.push(query.billed ? BILLED_JOINING : { NOT: BILLED_JOINING });
   }
   if (query.clientId) {
     filters.push({
@@ -1214,8 +1247,19 @@ export class JoiningsService {
         ]),
       );
     }
+    const [amounts, billable] = await Promise.all([
+      this.amounts(caller, rows),
+      canSeeAllJoiningPayouts(caller.role)
+        ? billableJoiningIds(
+            this.prisma,
+            rows.map((row) => row.id),
+            FEE_BILLABLE_JOINING,
+          )
+        : null,
+    ]);
     return {
-      amounts: await this.amounts(caller, rows),
+      amounts,
+      billable,
       confirmations: new Map(
         moves.map((m) => [
           m.submissionId,
@@ -1509,7 +1553,6 @@ export class JoiningsService {
             requirement: { select: { client: { select: { feeModel: true } } } },
           },
         },
-        _count: { select: { invoiceLines: { where: IN_FORCE_INVOICE_LINE } } },
       },
     });
     if (!current) throw new NotFoundException(NOT_FOUND);
@@ -1519,7 +1562,10 @@ export class JoiningsService {
     if (dto.billingDays === current.billingDays) {
       throw new BadRequestException(SAME_BILLING_DAYS);
     }
-    if (current._count.invoiceLines > 0) {
+    const billed = await this.prisma.joining.count({
+      where: { AND: [{ id }, BILLED_JOINING] },
+    });
+    if (billed > 0) {
       throw new ConflictException(ALREADY_BILLED);
     }
     await this.prisma.$transaction(async (tx) => {
@@ -1527,7 +1573,7 @@ export class JoiningsService {
         where: {
           id,
           billingDays: current.billingDays,
-          invoiceLines: { none: IN_FORCE_INVOICE_LINE },
+          NOT: BILLED_JOINING,
         },
         data: { billingDays: dto.billingDays },
       });

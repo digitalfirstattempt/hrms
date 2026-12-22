@@ -143,3 +143,13 @@ describe("RaiseInvoiceSheet: Enter and the due date (T-2507)", () => {
     expect(screen.getByText(/the job's approved payment terms, or 30 days after the invoice date/)).toBeTruthy();
   });
 });
+
+describe("RaiseInvoiceSheet: opened for one placement (T-2508)", () => {
+  it("ticks a placement billed per selection, which has no joining, by its submission", async () => {
+    mocks.items = [row("1", "Deepa Rao"), { ...row("2", "Deepa Nair"), feeModel: "PER_SELECTION", joiningId: null, joiningDate: null, selectedOn: "2026-11-01" }];
+    render(<RaiseInvoiceSheet open onOpenChange={() => undefined} settingsMissing={false} onRaised={() => undefined} prefill={{ submissionId: "s2", candidate: "Deepa Nair" }} />);
+    expect((await screen.findByRole("checkbox", { name: /Deepa Nair/ })).getAttribute("aria-checked") ?? String((screen.getByRole("checkbox", { name: /Deepa Nair/ }) as HTMLInputElement).checked)).toBe("true");
+    await userEvent.click(raiseButton());
+    expect(mocks.raise.mock.calls[0]![0]).toMatchObject({ submissionIds: ["s2"] });
+  });
+});

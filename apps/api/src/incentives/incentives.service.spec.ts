@@ -170,6 +170,7 @@ function droppedJoining(
     submission: {
       archivedAt: null,
       stage: 'DROPPED',
+      stageChanges: [{ toStage: 'JOINED' }],
       candidate: { archivedAt: null },
       requirement: {
         archivedAt: null,
@@ -309,6 +310,25 @@ describe('IncentivesService, a dropped joining whose replacement case was cancel
     );
     await service.pay(caller, 'id', payDto, now);
     expect(tx.incentive.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses one whose candidate dropped before joining, and counts one who joined and was moved back first (T-2508)', async () => {
+    const never = droppedJoining('FULL', ['OPEN']);
+    (never.submission as Row).stageChanges = [{ toStage: 'SELECTED' }];
+    const refused = setup('APPROVED', never);
+    await expect(
+      refused.service.pay(caller, 'id', payDto, now),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(refused.tx.incentive.updateMany).not.toHaveBeenCalled();
+    const movedBack = droppedJoining('FULL', ['OPEN']);
+    (movedBack.submission as Row).stageChanges = [
+      { toStage: 'JOINED' },
+      { toStage: 'SELECTED' },
+      { toStage: 'DROPPED' },
+    ];
+    const paid = setup('APPROVED', movedBack);
+    await paid.service.pay(caller, 'id', payDto, now);
+    expect(paid.tx.incentive.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it.each([['CANCELLED'], ['OPEN'], []])(

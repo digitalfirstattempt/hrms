@@ -5,6 +5,10 @@ import {
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import { billableJoiningScope } from '../common/data-scope.js';
+import {
+  BILLED_JOINING,
+  IN_FORCE_INVOICE_LINE,
+} from '../common/in-force-invoice-line.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
@@ -13,7 +17,6 @@ import {
   ALREADY_BILLED,
   BILLING_DAYS_ON_CLIENT,
   CHANGED_MEANWHILE_BILLING,
-  IN_FORCE_INVOICE_LINE,
   JoiningsService,
   SAME_BILLING_DAYS,
 } from './joinings.service.js';
@@ -59,13 +62,13 @@ function mock(
     submission: {
       requirement: { client: { feeModel: over.feeModel ?? 'PER_JOINING' } },
     },
-    _count: { invoiceLines: over.billed ?? 0 },
   };
   const prisma = {
     joining: {
       findFirst: vi
         .fn()
         .mockResolvedValue(over.current === undefined ? row : over.current),
+      count: vi.fn().mockResolvedValue(over.billed ?? 0),
     },
     $transaction: vi
       .fn()
@@ -133,8 +136,8 @@ describe('JoiningsService.setBillingDays', () => {
     });
     const { prisma } = mock();
     await service(prisma).setBillingDays(caller(), JOINING, dto());
-    expect(prisma.joining.findFirst.mock.calls[0]?.[0].select._count).toEqual({
-      select: { invoiceLines: { where: IN_FORCE_INVOICE_LINE } },
+    expect(prisma.joining.count).toHaveBeenCalledWith({
+      where: { AND: [{ id: JOINING }, BILLED_JOINING] },
     });
   });
 
@@ -149,7 +152,7 @@ describe('JoiningsService.setBillingDays', () => {
       where: {
         id: JOINING,
         billingDays: 30,
-        invoiceLines: { none: IN_FORCE_INVOICE_LINE },
+        NOT: BILLED_JOINING,
       },
       data: { billingDays: 45 },
     });

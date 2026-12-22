@@ -327,6 +327,7 @@ export class CollectionsService {
         (found.sum._sum.totalPaise ?? 0) -
         (found.sum._sum.settledPaise ?? 0) +
         (found.debitOverdue._sum.totalPaise ?? 0),
+      overdueDebitOwedPaise: found.debitOverdue._sum.totalPaise ?? 0,
       missedCount: found.missedCount,
       escalatedCount: found.escalatedCount,
     };

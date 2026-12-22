@@ -21242,6 +21242,7 @@ export interface components {
             billing: components["schemas"]["JoiningBilling"] | null;
             replacementFor: components["schemas"]["JoiningReplacementFor"] | null;
             amounts?: components["schemas"]["JoiningAmounts"];
+            billable?: boolean;
             joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -22529,6 +22530,8 @@ export interface components {
             pageSize: number;
             dueCount: number;
             upcomingCount: number;
+            blockedCount: number | null;
+            selectionCount: number;
         };
         ServiceTypeReportRow: {
             /** @enum {string} */
@@ -22552,12 +22555,14 @@ export interface components {
             invoiceCount: number;
             bucketPaise: number[];
             outstandingPaise: number;
+            debitOwedPaise: number;
         };
         AgingBucketTotal: {
             /** @enum {string} */
             key: "D0_30" | "D31_60" | "D61_90" | "D90_PLUS";
             invoiceCount: number;
             outstandingPaise: number;
+            debitOwedPaise: number;
         };
         ReceivablesAgingPage: {
             items: components["schemas"]["ReceivablesAgingRow"][];
@@ -23128,6 +23133,7 @@ export interface components {
             pageSize: number;
             overdueCount: number;
             overduePaise: number;
+            overdueDebitOwedPaise: number;
             missedCount: number;
             escalatedCount: number;
         };
@@ -23802,6 +23808,9 @@ export interface components {
             noteDate: string;
             subtotalPaise: number;
             totalPaise: number;
+            excessPaise: number;
+            /** @enum {string|null} */
+            excessMode: "HELD" | "REFUNDED" | null;
             /** Format: uuid */
             disputeId: string | null;
             /** Format: date-time */
@@ -23816,6 +23825,8 @@ export interface components {
             status: "ISSUED" | "VOID";
             billedPaise: number;
             creditedPaise: number;
+            creditHeldPaise: number;
+            creditRefundedPaise: number;
             paidPaise: number;
             voidedPaise: number;
             owedPaise: number;

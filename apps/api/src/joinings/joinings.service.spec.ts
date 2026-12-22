@@ -13,6 +13,7 @@ import {
   submissionScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
+import { BILLED_JOINING } from '../common/in-force-invoice-line.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import type { OnboardingPerson } from '../clients/onboarding-owner.js';
@@ -39,6 +40,7 @@ import {
   joiningMoneyTotal,
   moneyTotalFields,
   billableJoiningIds,
+  FEE_BILLABLE_JOINING,
   BILLABLE_JOINING,
   TOTALLED_JOINING,
   TOTAL_FEE_SELECT,
@@ -186,6 +188,9 @@ const joiningRow = (
     managerRemark: null as string | null,
     vendorRemark: null as string | null,
     stageChanges: [],
+    invoiceLines: [] as {
+      invoice: { id: string; number: string; status: 'ISSUED' | 'VOID' };
+    }[],
     _count: { stageChanges: 0 },
   },
   createdBy: { id: ME, name: 'Deepa' },
@@ -1861,7 +1866,7 @@ describe('JoiningsService.list: the Dropped tab (T-2362)', () => {
     expect(page.items[0].replacementRequired).toBe(false);
   });
 
-  it('a Recruiter, who may not read replacement days, gets true only from a case and null otherwise', async () => {
+  it('a Recruiter, who may not read replacement days, gets true from a case and false for a candidate who never joined (T-2508)', async () => {
     const { prisma } = mock();
     prisma.joining.findMany.mockResolvedValue([droppedRow(), beforeJoining()]);
     prisma.replacementCase.findMany.mockResolvedValue([
@@ -1871,7 +1876,7 @@ describe('JoiningsService.list: the Dropped tab (T-2362)', () => {
       caller('RECRUITER'),
       query({ dropped: true }),
     );
-    expect(page.items.map((i) => i.replacementRequired)).toEqual([true, null]);
+    expect(page.items.map((i) => i.replacementRequired)).toEqual([true, false]);
   });
 
   it.each<Role>(['BOSS', 'MANAGER'])(
@@ -1995,28 +2000,85 @@ describe('JoiningsService.list: the Dropped tab (T-2362)', () => {
 
 describe('replacementRequired (T-2362)', () => {
   it('a case answers true whatever the caller may see', () => {
-    expect(replacementRequired(true, false, '2026-11-02', null, null)).toBe(
-      true,
-    );
+    expect(
+      replacementRequired(true, true, false, '2026-11-02', null, null),
+    ).toBe(true);
   });
 
   it('without a case and without the days it is not known (null)', () => {
     expect(
-      replacementRequired(false, false, '2026-11-02', '2026-11-03', 90),
+      replacementRequired(false, true, false, '2026-11-02', '2026-11-03', 90),
     ).toBeNull();
   });
 
   it('without a case it follows the replacement period, both ends included', () => {
     expect(
-      replacementRequired(false, true, '2026-11-02', '2026-11-02', 0),
+      replacementRequired(false, true, true, '2026-11-02', '2026-11-02', 0),
     ).toBe(true);
     expect(
-      replacementRequired(false, true, '2026-11-02', '2026-11-03', 0),
+      replacementRequired(false, true, true, '2026-11-02', '2026-11-03', 0),
     ).toBe(false);
     expect(
-      replacementRequired(false, true, '2026-11-02', '2026-11-30', null),
+      replacementRequired(false, true, true, '2026-11-02', '2026-11-30', null),
     ).toBe(false);
   });
+
+  it('owes none to a client whose candidate never joined, whatever the planned dates or the caller (T-2508)', () => {
+    expect(
+      replacementRequired(false, false, true, '2026-11-02', '2026-11-20', 90),
+    ).toBe(false);
+    expect(
+      replacementRequired(false, false, false, '2026-11-02', '2026-11-20', 90),
+    ).toBe(false);
+  });
+});
+
+describe('the billable flag of a joinings row (T-2508, D-22508a)', () => {
+  const query = { page: 1, pageSize: 20 } as ListJoiningsQuery;
+
+  it('is the rule of the filter total: the selection for a per-selection client, else a billable joining', () => {
+    expect(FEE_BILLABLE_JOINING).toEqual({
+      OR: [
+        {
+          AND: [
+            {
+              submission: {
+                requirement: { client: { feeModel: { not: 'PER_SELECTION' } } },
+              },
+            },
+            BILLABLE_JOINING,
+          ],
+        },
+        { submission: SELECTION_BILLABLE },
+      ],
+    });
+  });
+
+  it('reads the page ids under the rule it is given', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([{ id: 'j-1' }]);
+    const ids = await billableJoiningIds(
+      prisma as unknown as PrismaService,
+      ['j-1', 'j-2'],
+      FEE_BILLABLE_JOINING,
+    );
+    expect(ids).toEqual(new Set(['j-1']));
+    expect(prisma.joining.findMany).toHaveBeenCalledWith({
+      where: { AND: [{ id: { in: ['j-1', 'j-2'] } }, FEE_BILLABLE_JOINING] },
+      select: { id: true },
+    });
+  });
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'a %s gets no flag, as no money, and the read is not made',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+      const page = await service(prisma).list(caller(role), query);
+      expect(page.items[0]).not.toHaveProperty('billable');
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe('payoutHoldOf (T-2362)', () => {
@@ -2909,7 +2971,7 @@ describe('joiningsWhere: billed (T-2464)', () => {
     (role) => {
       expect(joiningsWhere(caller(role), { billed: true }).AND).toEqual([
         ...base(role),
-        { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
+        BILLED_JOINING,
       ]);
     },
   );
@@ -2917,8 +2979,19 @@ describe('joiningsWhere: billed (T-2464)', () => {
   it('billed=false needs no in-force line', () => {
     expect(joiningsWhere(caller('MANAGER'), { billed: false }).AND).toEqual([
       ...base('MANAGER'),
-      { invoiceLines: { none: IN_FORCE_INVOICE_LINE } },
+      { NOT: BILLED_JOINING },
     ]);
+  });
+
+  it('billed counts an invoice line on the joining or, billed per selection, on its submission (T-2508)', () => {
+    expect(BILLED_JOINING).toEqual({
+      submission: {
+        OR: [
+          { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
+          { joining: { invoiceLines: { some: IN_FORCE_INVOICE_LINE } } },
+        ],
+      },
+    });
   });
 
   it('billed left out adds no clause', () => {
@@ -2946,9 +3019,7 @@ describe('joiningsWhere: billed (T-2464)', () => {
       billed: false,
     } as ListJoiningsQuery);
     const where = prisma.joining.findMany.mock.calls[0]?.[0].where;
-    expect(where.AND).toContainEqual({
-      invoiceLines: { none: IN_FORCE_INVOICE_LINE },
-    });
+    expect(where.AND).toContainEqual({ NOT: BILLED_JOINING });
     expect(prisma.joining.count.mock.calls[0]?.[0].where).toEqual(where);
   });
 });
@@ -2958,6 +3029,7 @@ describe('JoiningsService.list: billing and replacementFor (T-2464)', () => {
 
   it('selects at most one in-force line, its invoice only, and the original of a replacement case', () => {
     const select = joiningSelect(caller('RECRUITER'));
+    expect(select.submission.select.invoiceLines).toEqual(select.invoiceLines);
     expect(select.invoiceLines).toEqual({
       where: IN_FORCE_INVOICE_LINE,
       select: { invoice: { select: { id: true, number: true, status: true } } },
@@ -3000,6 +3072,22 @@ describe('JoiningsService.list: billing and replacementFor (T-2464)', () => {
       invoiceNumber: 'FA/26-27/0007',
       invoiceStatus: 'ISSUED',
     });
+  });
+
+  it('maps the in-force line of a per-selection invoice, which names the submission (T-2508)', async () => {
+    const { prisma } = mock();
+    const row = joiningRow();
+    row.submission.invoiceLines = [
+      { invoice: { id: 'inv-2', number: 'FA/26-27/0008', status: 'ISSUED' } },
+    ];
+    prisma.joining.findMany.mockResolvedValue([row]);
+    const page = await service(prisma).list(caller('TL'), query);
+    expect(page.items[0].billing).toEqual({
+      invoiceId: 'inv-2',
+      invoiceNumber: 'FA/26-27/0008',
+      invoiceStatus: 'ISSUED',
+    });
+    expect(page.items[0].submission).not.toHaveProperty('invoiceLines');
   });
 
   it('maps the replaced joining and its candidate', async () => {
@@ -3099,8 +3187,14 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       );
       const fees = revisions();
       await service(prisma, fees).list(caller(role), query);
-      // The page, its fee rows and the filter total (T-2484).
-      expect(prisma.joining.findMany).toHaveBeenCalledTimes(3);
+      // The page, its fee rows, its billable ids (T-2508) and the filter total (T-2484).
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(4);
+      expect(prisma.joining.findMany).toHaveBeenCalledWith({
+        where: {
+          AND: [{ id: { in: [JOINING, OTHER] } }, FEE_BILLABLE_JOINING],
+        },
+        select: { id: true },
+      });
       expect(prisma.joining.findMany).toHaveBeenCalledWith({
         where: { id: { in: [JOINING, OTHER] } },
         select: AMOUNTS_FEE_SELECT,
@@ -3164,6 +3258,21 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       incentivePaise: 750_000,
       paymentTermsDays: 30,
     });
+  });
+
+  it('flags each row billable or not next to its amounts (T-2508)', async () => {
+    const m = mock();
+    m.prisma.joining.findMany.mockImplementation(
+      async (args: { select: unknown; take?: number; skip?: number }) => {
+        if (args.take === FEE_TOTAL_CAP + 1) return [];
+        if (args.select === AMOUNTS_FEE_SELECT)
+          return [feeRow(JOINING), feeRow(OTHER)];
+        if (args.take === undefined) return [{ id: JOINING }];
+        return [rowOf(JOINING), rowOf(OTHER)];
+      },
+    );
+    const res = await service(m.prisma).list(caller('ACCOUNTS'), query);
+    expect(res.items.map((i) => i.billable)).toEqual([true, false]);
   });
 
   it('gives null fee and vendor, 0 incentives and null terms when none are known', async () => {

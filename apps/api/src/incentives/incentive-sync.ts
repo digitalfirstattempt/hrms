@@ -5,7 +5,10 @@ import {
   type Stage,
 } from '@fa/shared';
 import { daysBetween } from '../common/date-only.js';
-import { JOINED_JOINING } from '../common/joined-joining.js';
+import {
+  EVER_JOINED_SUBMISSION,
+  JOINED_JOINING,
+} from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -650,6 +653,7 @@ export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
     AND: [
       LIVE_SUBMISSION,
       { stage: 'DROPPED' },
+      EVER_JOINED_SUBMISSION,
       {
         requirement: {
           client: { dropPayoutRule: { in: ['PRO_RATA', 'FULL'] } },
@@ -670,11 +674,14 @@ export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
  * A joining dropped after joining with no replacement case (or only one cancelled because the drop day was corrected out
  * of the period, `DROP_DAY_OUTSIDE_NOTE`): no case could open (after the period, no approved replacement days, or no
  * deadline days), so no replacement is owed and nothing held its incentives; they stay payable. Only an open case
- * holds (`holdDroppedIncentives`).
+ * holds (`holdDroppedIncentives`). The candidate did join (`EVER_JOINED_SUBMISSION`, T-2508, D-22508a): a drop from
+ * Selected has a drop day too, but nobody joined, so no fee and no incentive is owed.
  */
 export const DROPPED_OUTSIDE_PERIOD_JOINING: Prisma.JoiningWhereInput = {
   droppedOn: { not: null },
-  submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] },
+  submission: {
+    AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }, EVER_JOINED_SUBMISSION],
+  },
   // No case, or only ones cancelled because the drop day was corrected out of the period (the payout audit).
   replacementCases: {
     every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },

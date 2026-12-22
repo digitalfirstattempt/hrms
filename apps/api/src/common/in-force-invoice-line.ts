@@ -9,3 +9,20 @@ export const IN_FORCE_INVOICE_LINE = {
   archivedAt: null,
   invoice: { status: { not: 'VOID' } },
 } satisfies Prisma.InvoiceLineWhereInput;
+
+/**
+ * A placement that is billed (T-2480, T-2508): an invoice line in force on the submission (a client billed per selection)
+ * or on its joining (per joining). Lineups and Joinings read this one rule for the Billed badge, its filter and the
+ * billing-days lock, as the raise does. Neither holds a scope builder, so `OR` is safe here.
+ */
+export const BILLED_SUBMISSION: Prisma.SubmissionWhereInput = {
+  OR: [
+    { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
+    { joining: { invoiceLines: { some: IN_FORCE_INVOICE_LINE } } },
+  ],
+};
+
+/** `BILLED_SUBMISSION` for a joining. */
+export const BILLED_JOINING: Prisma.JoiningWhereInput = {
+  submission: BILLED_SUBMISSION,
+};

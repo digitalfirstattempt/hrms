@@ -85,9 +85,19 @@ function BillingDueList() {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <StatCard label="Due now" value={data ? String(data.dueCount) : undefined} error={Boolean(error)} />
+          <StatCard label="Due now" value={data ? String(data.dueCount) : undefined} hint={data?.blockedCount ? `${data.blockedCount} can't be invoiced yet` : undefined} error={Boolean(error)} />
           <StatCard label="Upcoming" value={data ? String(data.upcomingCount) : undefined} error={Boolean(error)} />
         </div>
+        {data && data.selectionCount > 0 && (
+          <p className="text-sm text-muted-foreground">
+            {data.selectionCount} selected {data.selectionCount === 1 ? "candidate" : "candidates"} of clients billed per selection {data.selectionCount === 1 ? "is" : "are"} also ready to invoice and not in this list.{" "}
+            {canEdit && (
+              <Link href="/invoices?new=1" className="font-medium text-primary hover:underline">
+                Raise invoice
+              </Link>
+            )}
+          </p>
+        )}
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, job or client" label="Search billing due" />

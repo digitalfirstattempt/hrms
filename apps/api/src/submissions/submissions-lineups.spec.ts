@@ -20,12 +20,12 @@ import {
 } from '../joinings/joinings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
+import { BILLED_SUBMISSION } from '../common/in-force-invoice-line.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { lineupFeeTotal, selectionFeesOf } from './lineup-selection-fees.js';
 import { LineupsQuery } from './dto/lineups.query.js';
 import { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
 import {
-  BILLED_LINEUP,
   LINEUP_ROW,
   NOT_MANAGER_REMARK_WRITER,
   NOT_REFERENCE_WRITER,
@@ -188,7 +188,7 @@ describe('lineupsWhere (T-2471)', () => {
   });
 
   it('keeps a row billed by an in-force invoice line on the submission or on its joining (OR has no scope builder)', () => {
-    expect(BILLED_LINEUP).toEqual({
+    expect(BILLED_SUBMISSION).toEqual({
       OR: [
         { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
         { joining: { invoiceLines: { some: IN_FORCE_INVOICE_LINE } } },
@@ -201,10 +201,10 @@ describe('lineupsWhere (T-2471)', () => {
     (role) => {
       const base = [submissionScope(as(role)), LIVE_SUBMISSION, LINEUP_ROW];
       expect(lineupsWhere(as(role), { billed: true })).toEqual({
-        AND: [...base, BILLED_LINEUP],
+        AND: [...base, BILLED_SUBMISSION],
       });
       expect(lineupsWhere(as(role), { billed: false })).toEqual({
-        AND: [...base, { NOT: BILLED_LINEUP }],
+        AND: [...base, { NOT: BILLED_SUBMISSION }],
       });
     },
   );
@@ -854,7 +854,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     await service.lineups(as('MANAGER'), filter);
     const where = lineupsWhere(as('MANAGER'), filter);
     expect((where as { AND: unknown[] }).AND).toContainEqual({
-      NOT: BILLED_LINEUP,
+      NOT: BILLED_SUBMISSION,
     });
     expect(prisma.submission.count).toHaveBeenCalledWith({ where });
     expect(lineupFeeTotal).toHaveBeenCalledWith(

@@ -293,6 +293,13 @@ export class JoiningResponse {
   @ApiPropertyOptional({ type: JoiningAmounts })
   amounts?: JoiningAmounts;
 
+  /**
+   * Whether the client fee in `amounts` is owed (T-2508, D-22508a), so whether the filter total counts it: joined, or
+   * dropped outside the replacement period; for a client billed per selection, a live selection. Sent with `amounts`.
+   */
+  @ApiPropertyOptional()
+  billable?: boolean;
+
   /** Who moved the candidate to Joined and when (T-2361); null unless at Joined now. */
   @ApiProperty({ type: JoiningConfirmation, nullable: true })
   joinedConfirmation: JoiningConfirmation | null;

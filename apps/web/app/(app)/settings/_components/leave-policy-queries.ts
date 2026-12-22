@@ -1,6 +1,7 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateAttendance } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type LeaveType = components["schemas"]["LeaveTypeResponse"];
@@ -13,6 +14,9 @@ export type HolidayParams = NonNullable<operations["LeavePolicyController_listHo
 
 /** Every key of the leave policy panel starts with this, so one invalidation refreshes all three lists. */
 const LEAVE_POLICY = "leave-policy";
+
+/** The panel's own lists, and the attendance and people pages whose days and statuses follow these rules (T-2508). */
+const refreshRules = (queryClient: QueryClient) => Promise.all([queryClient.invalidateQueries({ queryKey: [LEAVE_POLICY] }), invalidateAttendance(queryClient)]);
 
 /** One page of leave types (`GET /leave-policy/types`, Owner only), by name. */
 export function useLeaveTypes(page: number, pageSize: number) {
@@ -30,7 +34,7 @@ export function useSaveLeaveType() {
       id
         ? unwrap(api.PATCH("/leave-policy/types/{id}", { params: { path: { id } }, body: body as UpdateLeaveTypeBody }))
         : unwrap(api.POST("/leave-policy/types", { body: body as CreateLeaveTypeBody })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [LEAVE_POLICY] }),
+    onSuccess: () => refreshRules(queryClient),
   });
 }
 
@@ -47,7 +51,7 @@ export function useAddHoliday() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: { date: string; name: string; departments: string[] }) => unwrap(api.POST("/leave-policy/holidays", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [LEAVE_POLICY] }),
+    onSuccess: () => refreshRules(queryClient),
   });
 }
 
@@ -55,7 +59,7 @@ export function useDeleteHoliday() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/leave-policy/holidays/{id}", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [LEAVE_POLICY] }),
+    onSuccess: () => refreshRules(queryClient),
   });
 }
 
@@ -70,7 +74,7 @@ export function useSetWeeklyOffs() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (days: number[]) => unwrap(api.PUT("/leave-policy/weekly-offs", { body: { days } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [LEAVE_POLICY] }),
+    onSuccess: () => refreshRules(queryClient),
   });
 }
 
