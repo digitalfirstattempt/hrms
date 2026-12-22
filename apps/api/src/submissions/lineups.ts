@@ -17,6 +17,7 @@ import { shapeJoiningAmounts } from '../joinings/joining-payouts.js';
 import { IN_FORCE_INVOICE_LINE } from '../joinings/joinings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { LineupsQuery } from './dto/lineups.query.js';
+import { postInterviewStatusWhere } from './post-interview-status.js';
 
 /** 403 when someone other than the submission's owner writes the remark by reference (T-2471; the vendor has its own, T-2480). */
 export const NOT_REFERENCE_WRITER =
@@ -108,7 +109,7 @@ export function lineupsWhere(
     filters.push({ requirement: { clientId: query.clientId } });
   if (query.requirementId) filters.push({ requirementId: query.requirementId });
   if (query.postInterviewStatus)
-    filters.push({ postInterviewStatus: query.postInterviewStatus });
+    filters.push(postInterviewStatusWhere(query.postInterviewStatus));
   if (query.stage) filters.push({ stage: query.stage });
   if (query.label) filters.push(LINEUP_LABEL_WHERE[query.label]);
   if (query.q) filters.push(submissionSearch(query.q));

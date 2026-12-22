@@ -160,6 +160,7 @@ import {
   latestPostInterviewNotes,
   latestStageMoves,
   lineupDateOf,
+  postInterviewStatusWhere,
   setPostInterviewStatus,
 } from './post-interview-status.js';
 import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
@@ -557,7 +558,7 @@ export class SubmissionsService {
     if (query.stage) filters.push({ stage: query.stage });
     if (query.status) filters.push({ status: query.status });
     if (query.postInterviewStatus) {
-      filters.push({ postInterviewStatus: query.postInterviewStatus });
+      filters.push(postInterviewStatusWhere(query.postInterviewStatus));
     }
     if (query.customStageId)
       filters.push({

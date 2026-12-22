@@ -44,7 +44,7 @@ describe("dropReason", () => {
   });
 
   it("names each dropped status without a reason", () => {
-    expect(dropReason({ ...submissionDrop, status: "NO_SHOW", detail: null })).toBe("No show");
+    expect(dropReason({ ...submissionDrop, status: "NO_SHOW", detail: null })).toBe("Not attended");
     expect(dropReason({ ...submissionDrop, status: "NOT_INTERESTED", detail: null })).toBe("Not interested");
   });
 

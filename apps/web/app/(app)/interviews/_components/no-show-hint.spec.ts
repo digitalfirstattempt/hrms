@@ -24,8 +24,8 @@ describe("noShowEffect (T-2357a)", () => {
 });
 
 describe("NO_SHOW_HINT", () => {
-  it("names Dropped / No show in both wordings, and approval only in the Recruiter's", () => {
-    expect(NO_SHOW_HINT.drops).toBe("Moves the candidate to Dropped / No show.");
-    expect(NO_SHOW_HINT.asks).toBe("Your Team Lead or Manager approves this move (Dropped / No show) before the candidate moves.");
+  it("names Dropped / Not attended in both wordings, and approval only in the Recruiter's", () => {
+    expect(NO_SHOW_HINT.drops).toBe("Moves the candidate to Dropped / Not attended.");
+    expect(NO_SHOW_HINT.asks).toBe("Your Team Lead or Manager approves this move (Dropped / Not attended) before the candidate moves.");
   });
 });

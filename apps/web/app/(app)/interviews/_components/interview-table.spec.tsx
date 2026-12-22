@@ -248,5 +248,16 @@ describe("InterviewTable", () => {
       show([interview({ submission: { ...base.submission, postInterviewStatus: null, postInterviewNote: "Stale" } })]);
       expect(within(statusCell()).queryByText("Stale")).toBeNull();
     });
+
+    it("hides a Rejected outcome the candidate moved past, and keeps it at any earlier stage (T-2507)", () => {
+      const base = interview();
+      const rejected = { ...base.submission, postInterviewStatus: "REJECTED" as const, postInterviewNote: "Failed the trial" };
+      show([interview({ submission: { ...rejected, stage: "SELECTED" } })]);
+      expect(within(statusCell()).queryByText("Rejected")).toBeNull();
+      expect(within(statusCell()).queryByText("Failed the trial")).toBeNull();
+      cleanup();
+      show([interview({ submission: { ...rejected, stage: "INTERVIEW_SCHEDULED" } })]);
+      expect(within(statusCell()).getByText("Rejected")).toBeTruthy();
+    });
   });
 });

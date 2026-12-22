@@ -76,7 +76,7 @@ export function ListKitSection() {
             tabs={[
               { value: "SCHEDULED", label: "Scheduled", count: 40 },
               { value: "ATTENDED", label: "Attended", count: 31 },
-              { value: "NO_SHOW", label: "No show", count: 7, danger: true },
+              { value: "NO_SHOW", label: "Not attended", count: 7, danger: true },
               { value: "SELECTED", label: "Selected", count: 14 },
               { value: "REJECTED", label: "Rejected", count: 22 },
               { value: "ON_HOLD", label: "On hold" },

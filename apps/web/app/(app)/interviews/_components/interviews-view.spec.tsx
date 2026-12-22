@@ -89,6 +89,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("InterviewsView: page title (T-2507)", () => {
+  it.each([
+    ["", "Interviews"],
+    ["when=PAST&status=PENDING", "Interviews"],
+    ["when=WEEK", "Interviews"],
+    ["when=LINEUP", "Day sheet"],
+  ])("?%s is titled %s, the sidebar's name", (search, title) => {
+    setup({ search });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+  });
+});
+
 describe("InterviewsView: status tabs and counts", () => {
   it("shows All first, then only Scheduled, Rescheduled and Not attended with counts, nothing under More (T-2470)", () => {
     setup();
