@@ -12,6 +12,7 @@ import {
   STAGES,
   todaysInterviewsHref,
 } from '@fa/shared';
+import { onOpenDay } from '../attendance/attendance-day.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { hasSubmissionWhere } from '../candidates/candidate-stage.js';
@@ -109,7 +110,7 @@ export class DashboardService {
     );
     const body = await this.prisma.$transaction(
       async (db) => ({
-        ...(await this.forRole(db, user, periods)),
+        ...(await this.forRole(db, user, periods, now)),
         alerts: await dashboardAlerts(db, user, {
           now,
           today: periods.today,
@@ -134,9 +135,10 @@ export class DashboardService {
     db: Db,
     user: Caller,
     periods: DashboardPeriods,
+    now: Date,
   ): Promise<Body> {
-    if (canSchedule(user.role)) return this.lead(db, user, periods);
-    if (isRecruiter(user.role)) return this.recruiter(db, user, periods);
+    if (canSchedule(user.role)) return this.lead(db, user, periods, now);
+    if (isRecruiter(user.role)) return this.recruiter(db, user, periods, now);
     if (isAccounts(user.role)) return this.accounts(db, user, periods);
     return unknownRole(user.role);
   }
@@ -146,6 +148,7 @@ export class DashboardService {
     db: Db,
     user: Caller,
     periods: DashboardPeriods,
+    now: Date,
   ): Promise<Body> {
     const tiles = [
       await this.openRequirements(db, user, 'Open requirements'),
@@ -159,11 +162,14 @@ export class DashboardService {
       }),
     ];
 
-    const day = toDbDate(periods.today);
     const [present, headcount, pendingLeave] = [
       await db.attendanceDay.count({
         where: {
-          AND: [attendanceScope(user), { day }, { user: { archivedAt: null } }],
+          AND: [
+            attendanceScope(user),
+            onOpenDay(now, db.user.fields),
+            { user: { archivedAt: null } },
+          ],
         },
       }),
       await db.user.count({
@@ -237,6 +243,7 @@ export class DashboardService {
     db: Db,
     user: Caller,
     periods: DashboardPeriods,
+    now: Date,
   ): Promise<Body> {
     const due: Prisma.TaskWhereInput = {
       AND: [
@@ -273,7 +280,7 @@ export class DashboardService {
         'Checked in today',
         await db.attendanceDay.count({
           where: {
-            AND: [attendanceScope(user), { day: toDbDate(periods.today) }],
+            AND: [attendanceScope(user), onOpenDay(now, db.user.fields)],
           },
         }),
         { href: '/attendance' },

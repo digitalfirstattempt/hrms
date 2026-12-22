@@ -662,6 +662,27 @@ describe('LeavesService flows', () => {
       expect(second.tx.notification.createMany).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['before the first day', '2026-10-21', false],
+      ['on the first day', '2026-10-20', true],
+      ['with no joining date', null, true],
+    ])('leave that starts %s (T-2507)', async (_, joined, allowed) => {
+      const { tx, leaves } = build(row('PENDING', { userId: ME }));
+      tx.user.findUniqueOrThrow.mockResolvedValue({
+        employeeType: 'FULL_TIME',
+        joiningDate: joined && new Date(`${joined}T00:00:00.000Z`),
+        reportsTo: null,
+      });
+      const asked = leaves.create(as('RECRUITER'), ask, NOW);
+      if (allowed) await expect(asked).resolves.toMatchObject({ id: LEAVE });
+      else {
+        await expect(asked).rejects.toThrow(
+          "You joined on 21 Oct 2026. Leave can't start before that.",
+        );
+        expect(tx.leaveRequest.create).not.toHaveBeenCalled();
+      }
+    });
+
     it('refuses a leave type for another employee type (400), before counting anything', async () => {
       const { tx, leaves } = build(null);
       tx.leaveType.findFirst.mockResolvedValue({

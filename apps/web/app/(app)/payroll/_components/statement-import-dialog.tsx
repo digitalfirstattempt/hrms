@@ -16,6 +16,8 @@ import { payslipCode } from "./format";
 const TONE: Record<StatementImport["lines"][number]["outcome"], Tone> = { MATCHED: "info", RECORDED: "success", ALREADY_RECORDED: "neutral", ERROR: "danger" };
 const LABEL: Record<StatementImport["lines"][number]["outcome"], string> = { MATCHED: "Will record", RECORDED: "Recorded", ALREADY_RECORDED: "Already recorded", ERROR: "Not matched" };
 
+const lineCount = (count: number) => `${count} ${count === 1 ? "line" : "lines"}`;
+
 /**
  * "Import bank statement" (T-1023, D-394): choose the file, check it (a dry run that writes nothing), then record the matched lines.
  * Lines it cannot match are listed with the reason; a second upload of the same file records nothing new.
@@ -62,11 +64,11 @@ function ImportForm({ onClose }: { onClose: () => void }) {
       {result && (
         <>
           <p className="text-sm" role="status">
-            {done ? "Recorded" : "Would record"} <span className="font-medium">{result.matchedCount}</span> lines ({formatPaise(result.matchedPaise)} paid
+            {done ? "Recorded" : "Would record"} <span className="font-medium">{lineCount(result.matchedCount)}</span> ({formatPaise(result.matchedPaise)} paid
             {result.failedCount > 0 && `, ${result.failedCount} failed`}
             {result.returnedCount > 0 && `, ${result.returnedCount} returned`}).{" "}
             {result.alreadyRecordedCount > 0 && `${result.alreadyRecordedCount} already recorded. `}
-            {result.errorCount > 0 && `${result.errorCount} lines not matched.`}
+            {result.errorCount > 0 && `${lineCount(result.errorCount)} not matched.`}
           </p>
           <div className="max-h-72 overflow-auto rounded-lg border">
             <Table>
@@ -110,9 +112,9 @@ function ImportForm({ onClose }: { onClose: () => void }) {
           <Button
             type="button"
             disabled={!file || !check.data || check.data.matchedCount === 0 || record.isPending}
-            onClick={() => file && record.mutate(file, { onSuccess: (r) => toast.success(`Recorded ${r.matchedCount} lines.`) })}
+            onClick={() => file && record.mutate(file, { onSuccess: (r) => toast.success(`Recorded ${lineCount(r.matchedCount)}.`) })}
           >
-            {record.isPending ? "Recording…" : `Record ${check.data?.matchedCount ?? 0} lines`}
+            {record.isPending ? "Recording…" : `Record ${lineCount(check.data?.matchedCount ?? 0)}`}
           </Button>
         )}
       </DialogFooter>

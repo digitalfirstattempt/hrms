@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { payslipCode, payslipFileName, payslipPeriod, payslipPeriodPhrase } from "./format";
+import { earningHint, payslipCode, payslipFileName, payslipPeriod, payslipPeriodPhrase } from "./format";
 
 describe("payslipCode", () => {
   it("pads to four digits and keeps longer codes whole", () => {
@@ -33,5 +33,19 @@ describe("payslipPeriod and payslipPeriodPhrase (T-506)", () => {
   it("keeps a week that starts in one month and ends in the next under its Monday", () => {
     // 28 Dec to 3 Jan: shown by its Monday, whichever month it is filed under.
     expect(payslipPeriod({ month: "2026-12", weekStart: "2026-12-28" })).toBe("Week of 28 Dec 2026");
+  });
+});
+
+describe("earningHint", () => {
+  const line = { name: "Line", kind: "FLAT_PAISE" as const, value: 420, capPaise: null, amountPaise: 126_389, incentive: false, overtime: false };
+
+  it("reads the value of an overtime line as minutes, never as money", () => {
+    expect(earningHint({ ...line, overtime: true })).toBe("7h 0m of overtime");
+    expect(earningHint({ ...line, overtime: true, value: 45 })).toBe("45m of overtime");
+  });
+
+  it("shows the rate of a component and names incentives", () => {
+    expect(earningHint({ ...line, value: 50_000 })).toContain("500");
+    expect(earningHint({ ...line, incentive: true })).toBe("Approved incentives");
   });
 });

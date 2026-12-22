@@ -925,7 +925,7 @@ describe('AttendanceService.team: scope wiring', () => {
     },
   );
 
-  it('defaults to today in India and reads that day for each person', async () => {
+  it('defaults to the two days that can be open now: today in India, and yesterday for an overnight shift (T-2507)', async () => {
     const prisma = mock();
     // 19:00 UTC on the 12th is already the 13th in India.
     await service(prisma).team(
@@ -934,13 +934,15 @@ describe('AttendanceService.team: scope wiring', () => {
       new Date('2026-10-12T19:00:00Z'),
     );
     const select = prisma.user.findMany.mock.calls[0]?.[0].select;
+    const yesterday = new Date('2026-10-12T00:00:00.000Z');
+    const today = new Date('2026-10-13T00:00:00.000Z');
     expect(select.attendanceDays.where).toEqual({
-      day: new Date('2026-10-13T00:00:00.000Z'),
+      day: { gte: yesterday, lte: today },
     });
-    expect(select.leaveRequests.where).toMatchObject({
+    expect(select.leaveRequests.where).toEqual({
       status: 'APPROVED',
-      startDate: { lte: new Date('2026-10-13T00:00:00.000Z') },
-      endDate: { gte: new Date('2026-10-13T00:00:00.000Z') },
+      startDate: { lte: today },
+      endDate: { gte: yesterday },
     });
   });
 
@@ -953,11 +955,67 @@ describe('AttendanceService.team: scope wiring', () => {
     );
     const args = prisma.user.findMany.mock.calls[0]?.[0];
     expect(args.select.attendanceDays.where).toEqual({
-      day: new Date('2026-09-01T00:00:00.000Z'),
+      day: {
+        gte: new Date('2026-09-01T00:00:00.000Z'),
+        lte: new Date('2026-09-01T00:00:00.000Z'),
+      },
     });
     expect(args.where.AND).toContainEqual({
       name: { contains: 'dee', mode: 'insensitive' },
     });
+  });
+
+  const leaveOn = (day: string) => ({
+    startDate: new Date(`${day}T00:00:00.000Z`),
+    endDate: new Date(`${day}T00:00:00.000Z`),
+    startHalf: false,
+    endHalf: false,
+  });
+
+  it("shows each person's own business day after midnight, and the asked day as it is (T-2507)", async () => {
+    // 02:00 in India on 14 Oct: the overnight shift is still on the 13th, everyone else is on the 14th.
+    const at = new Date('2026-10-13T20:30:00Z');
+    const yesterday = row({ day: new Date('2026-10-13T00:00:00.000Z') });
+    const person = (id: string, over: object) => ({
+      id,
+      name: `Deepa ${id}`,
+      role: 'RECRUITER',
+      attendanceDays: [yesterday],
+      leaveRequests: [],
+      ...over,
+    });
+    const night = { shiftStartMinute: 22 * 60, shiftEndMinute: 6 * 60 };
+    const prisma = mock();
+    prisma.user.findMany.mockResolvedValue([
+      person('night', night),
+      person('day', DAY_SHIFT),
+      person('nightLeave', {
+        ...night,
+        attendanceDays: [],
+        leaveRequests: [leaveOn('2026-10-13')],
+      }),
+      person('dayLeave', {
+        ...DAY_SHIFT,
+        attendanceDays: [],
+        leaveRequests: [leaveOn('2026-10-13')],
+      }),
+    ]);
+    const statuses = async (over: Partial<TeamAttendanceQuery>) =>
+      (await service(prisma).team(caller('BOSS'), query(over), at)).items.map(
+        (i) => i.status,
+      );
+    expect(await statuses({})).toEqual([
+      'CHECKED_IN',
+      'NOT_CHECKED_IN',
+      'ON_LEAVE',
+      'NOT_CHECKED_IN',
+    ]);
+    expect(await statuses({ date: '2026-10-13' })).toEqual([
+      'CHECKED_IN',
+      'CHECKED_IN',
+      'ON_LEAVE',
+      'ON_LEAVE',
+    ]);
   });
 
   it('shows each person as checked in, checked out, on leave or not in', async () => {
@@ -976,7 +1034,7 @@ describe('AttendanceService.team: scope wiring', () => {
       person('out', {
         attendanceDays: [row({ checkOutAt: new Date('2026-10-13T12:00:00Z') })],
       }),
-      person('leave', { leaveRequests: [{ id: 'l1' }] }),
+      person('leave', { leaveRequests: [leaveOn('2026-10-13')] }),
       person('none', { ...NO_SHIFT }),
     ]);
     prisma.user.count.mockResolvedValue(4);

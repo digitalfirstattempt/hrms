@@ -230,6 +230,34 @@ describe('AttendanceExportService.day', () => {
   });
 });
 
+describe('AttendanceExportService.day without a date (T-2507)', () => {
+  it("exports each person's own business day, so an overnight shift after midnight keeps the day it started", async () => {
+    // 02:00 in India on 19 Nov.
+    const at = new Date('2026-11-18T20:30:00.000Z');
+    const dayOf = async (shift: Record<string, unknown>) => {
+      const { service, dayFindMany } = setup({
+        people: [person(shift)],
+        records: [record({ checkOutAt: null })],
+      });
+      const out = await service.day(as(), undefined, at);
+      expect(out.fileName).toBe('attendance-2026-11-19.csv');
+      expect(dayFindMany.mock.calls[0][0].where.day).toEqual({
+        gte: new Date('2026-11-18T00:00:00.000Z'),
+        lte: new Date('2026-11-19T00:00:00.000Z'),
+      });
+      const rows = table(out.csv);
+      expect(rows).toHaveLength(2);
+      return [rows[1][3], rows[1][5]];
+    };
+    expect(
+      await dayOf({ shiftStartMinute: 22 * 60, shiftEndMinute: 6 * 60 }),
+    ).toEqual(['2026-11-18', 'Checked in']);
+    expect(
+      await dayOf({ shiftStartMinute: 570, shiftEndMinute: 1110 }),
+    ).toEqual(['2026-11-19', 'Not checked in']);
+  });
+});
+
 describe('AttendanceExportService.month', () => {
   it('writes one totals row per person under the requested month', async () => {
     const { service, dayFindMany, leaveFindMany } = setup({

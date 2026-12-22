@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  formatTimeOrDate,
   daysInRange,
   ageInDays,
   currentMonthInIndia,
@@ -364,5 +365,17 @@ describe("daysInRange (T-2462)", () => {
 
   it("is never below one for a backwards range", () => {
     expect(daysInRange("2026-12-13", "2026-12-01")).toBe(1);
+  });
+});
+
+describe("formatTimeOrDate", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("shows only the time today in India, and the date with it on any other day", () => {
+    vi.useFakeTimers();
+    // 00:10 on 23 Dec in India.
+    vi.setSystemTime(new Date("2026-12-22T18:40:00.000Z"));
+    expect(formatTimeOrDate("2026-12-22T18:35:00.000Z")).toMatch(/^12:05 am$/i);
+    expect(formatTimeOrDate("2026-12-22T18:25:00.000Z")).toMatch(/^22 Dec, 11:55 pm$/i);
   });
 });

@@ -36,16 +36,12 @@ import { hashPassword } from '../auth/password.js';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import {
   attendanceDay,
+  openDays,
   attendanceStatus,
   isHalfOn,
 } from '../attendance/attendance-day.js';
 import { attendancePeopleScope, userEditScope } from '../common/data-scope.js';
-import {
-  addDays,
-  fromDbDate,
-  indiaDay,
-  toDbDate,
-} from '../common/date-only.js';
+import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -353,8 +349,7 @@ export class EmployeesService {
   ): Promise<Map<string, AttendanceStatus>> {
     const result = new Map<string, AttendanceStatus>();
     if (rows.length === 0) return result;
-    const today = indiaDay(now);
-    const yesterday = addDays(today, -1);
+    const [yesterday, today] = openDays(now);
     const people = await this.prisma.user.findMany({
       where: {
         AND: [
@@ -365,14 +360,14 @@ export class EmployeesService {
       select: {
         id: true,
         attendanceDays: {
-          where: { day: { in: [toDbDate(yesterday), toDbDate(today)] } },
+          where: { day: { in: [yesterday, today] } },
           select: { day: true, checkOutAt: true },
         },
         leaveRequests: {
           where: {
             status: 'APPROVED',
-            startDate: { lte: toDbDate(today) },
-            endDate: { gte: toDbDate(yesterday) },
+            startDate: { lte: today },
+            endDate: { gte: yesterday },
           },
           select: {
             startDate: true,

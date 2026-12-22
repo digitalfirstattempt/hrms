@@ -4448,6 +4448,9 @@ model Payslip {
   /// The Monday of the week paid for, a business date; null on a monthly payslip. A weekly payslip is gross only: the weekly
   /// salary (`users.salaryPaise` of a WEEKLY person), no earnings, deductions, unpaid leave or employer contributions (T-506, D-093).
   weekStart                  DateTime?         @db.Date
+  /// The last day whose leave, overtime and attendance a monthly payslip read (T-2507): the next month reads from the day after.
+  /// Null on a weekly payslip and on one written before the column, whose month keeps the cycle's own days.
+  readThrough                DateTime?         @db.Date
   /// Gross pay for the month (or week), integer paise, always > 0. Net pay = gross - `deductionsPaise` (D-077).
   grossPaise                 Int
   /// Sum of the payslip's `earnings` lines (incentives, allowances) added to gross, integer paise, 0 when none (D-083).

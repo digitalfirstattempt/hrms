@@ -6,6 +6,7 @@ import type {
   WageCeilingRule,
 } from '@fa/shared';
 import { deductionAmount } from './deductions.js';
+import { partOfMonth, type MonthPart } from './settled-pay.js';
 import { shareOfMonth, WHOLE_MONTH, type MonthShare } from './month-share.js';
 
 /** The fields of an employer contribution component that decide its amount (T-754, D-086; T-900, D-357). */
@@ -117,7 +118,8 @@ export interface EmployerContributionResult<C> {
  * Works out every employer contribution component in force for one person's month gross pay (D-086, D-357). A percentage is
  * of gross (the salary, up to a wage ceiling), never of an earning. A component that comes to 0 writes no line. The result
  * never touches net pay: the agency pays it. A weekly payslip passes the monthly-equivalent gross and its week's `share` of
- * each amount (D-101).
+ * each amount (D-101). A payslip for the days after a final settlement passes its `part` (D-1110): the wage ceiling is judged on
+ * the whole month's wage and the amount follows the days.
  */
 export function computeEmployerContributions<
   C extends EmployerContributionRule,
@@ -127,11 +129,11 @@ export function computeEmployerContributions<
   employeeType: EmployeeType,
   share: MonthShare = WHOLE_MONTH,
   monthBasicPaise: number | null = null,
+  part: MonthPart | null = null,
 ): EmployerContributionResult<C> {
   const lines = components
-    .map((component) => ({
-      component,
-      amountPaise: shareOfMonth(
+    .map((component) => {
+      const amountPaise = shareOfMonth(
         employerContributionBreakdown(
           component,
           grossPaise,
@@ -139,8 +141,12 @@ export function computeEmployerContributions<
           monthBasicPaise,
         ).amountPaise,
         share,
-      ),
-    }))
+      );
+      return {
+        component,
+        amountPaise: part ? partOfMonth(amountPaise, part) : amountPaise,
+      };
+    })
     .filter((line) => line.amountPaise > 0);
   return {
     lines,

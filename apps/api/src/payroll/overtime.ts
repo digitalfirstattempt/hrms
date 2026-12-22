@@ -3,6 +3,9 @@
  * day. It is paid only when the policy version in force sets a multiplier; with none it is counted but costs nothing.
  */
 
+/** The overtime earning line of a payslip or a final settlement. */
+export const OVERTIME_LINE_NAME = 'Overtime';
+
 /** Minutes past `standardMinutes` summed over each checked-out day's worked minutes. A day still open counts nothing. */
 export function overtimeMinutesIn(
   workedByDay: readonly (number | null)[],

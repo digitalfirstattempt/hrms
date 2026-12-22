@@ -68,6 +68,11 @@ export function formatTime(iso: string) {
   return TIME.format(new Date(iso));
 }
 
+/** `formatTime` for an instant of today in India, "9 Oct, 10:00 am" for any other day: a bare time always means today. */
+export function formatTimeOrDate(iso: string) {
+  return kolkataDay(iso) === todayInIndia() ? formatTime(iso) : formatDateTime(iso);
+}
+
 /** Today in India as `YYYY-MM-DD`, the same day the API stamps on new daily records. */
 export function todayInIndia() {
   return ISO_DAY.format(new Date());

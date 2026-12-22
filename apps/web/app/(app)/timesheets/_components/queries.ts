@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateTimesheets } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type TimesheetRow = components["schemas"]["TimesheetSummaryRow"];
@@ -54,7 +55,7 @@ export function useMissingTimesheets(params: MissingTimesheetParams) {
 
 function useRefresh() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [TIMESHEETS] });
+  return () => invalidateTimesheets(queryClient);
 }
 
 export function useCreateTimesheet() {

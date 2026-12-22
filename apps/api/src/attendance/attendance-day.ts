@@ -9,7 +9,13 @@ import {
   kolkataMinuteOfDay,
   type ShiftMinutes,
 } from '../auth/shift.js';
-import { addDays, indiaDay, indiaDayStart } from '../common/date-only.js';
+import {
+  addDays,
+  indiaDay,
+  indiaDayStart,
+  toDbDate,
+} from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
 
 const MINUTES_PER_DAY = 24 * 60;
 const MAX_IDLE_BACKDATE_MS = 12 * 60 * 60 * 1000;
@@ -24,6 +30,49 @@ export function attendanceDay(shift: ShiftMinutes, now: Date): string {
   const { shiftStartMinute: start, shiftEndMinute: end } = shift;
   if (start === null || end === null || end > start) return today;
   return kolkataMinuteOfDay(now) < end ? addDays(today, -1) : today;
+}
+
+/**
+ * The two days that can be someone's business day at `now` (`attendanceDay`): yesterday for an overnight shift after midnight,
+ * else today. A reader of many people loads both and picks each person's with `attendanceDay` (T-2507).
+ */
+export function openDays(now: Date): [yesterday: Date, today: Date] {
+  const today = indiaDay(now);
+  return [toDbDate(addDays(today, -1)), toDbDate(today)];
+}
+
+/**
+ * `attendanceDay` as a filter: the attendance rows that are on their person's business day at `now` (T-2507). For counts;
+ * `fields` is `prisma.user.fields`, to compare a shift's end with its start.
+ */
+export function onOpenDay(
+  now: Date,
+  fields: Prisma.UserFieldRefs,
+): Prisma.AttendanceDayWhereInput {
+  const [yesterday, today] = openDays(now);
+  const minute = kolkataMinuteOfDay(now);
+  return {
+    OR: [
+      {
+        day: yesterday,
+        user: {
+          shiftStartMinute: { gte: fields.shiftEndMinute },
+          shiftEndMinute: { gt: minute },
+        },
+      },
+      {
+        day: today,
+        user: {
+          OR: [
+            { shiftStartMinute: null },
+            { shiftEndMinute: null },
+            { shiftStartMinute: { lt: fields.shiftEndMinute } },
+            { shiftEndMinute: { lte: minute } },
+          ],
+        },
+      },
+    ],
+  };
 }
 
 /**

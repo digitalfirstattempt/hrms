@@ -36,6 +36,7 @@ import {
   isHalfOn,
   lateMinutes,
   onFullLeave,
+  openDays,
   shiftEndAt,
   workedMinutes,
 } from './attendance-day.js';
@@ -976,14 +977,16 @@ export class AttendanceService {
 
   /**
    * Everyone active in the caller's scope (`attendancePeopleScope`) on one day, by name: their
-   * shift, that day's row and whether approved leave covers it.
+   * shift, that day's row and whether approved leave covers it. Without `date` it is each person's own
+   * business day (`attendanceDay`), as in the directory and on the Live board (T-2507).
    */
   async team(
     caller: Caller,
     query: TeamAttendanceQuery,
     now = new Date(),
   ): Promise<TeamAttendancePage> {
-    const date = toDbDate(query.date ?? indiaDay(now));
+    const asked = query.date ? toDbDate(query.date) : null;
+    const [first, last] = asked ? [asked, asked] : openDays(now);
     const filters: Prisma.UserWhereInput[] = [
       attendancePeopleScope(caller),
       { archivedAt: null },
@@ -999,18 +1002,21 @@ export class AttendanceService {
           ...PERSON_SELECT,
           ...SHIFT_SELECT,
           ...POLICY_SUBJECT_SELECT,
-          // At most one of each: (user, day) is unique, and one approved leave is enough.
+          // At most one row a day: (user, day) is unique.
           attendanceDays: {
-            where: { day: date },
+            where: { day: { gte: first, lte: last } },
             select: {
               ...RECORD_SELECT,
               shortfall: { select: SHORTFALL_SELECT },
             },
           },
           leaveRequests: {
-            where: approvedLeaveOn(date),
+            where: {
+              status: 'APPROVED',
+              startDate: { lte: last },
+              endDate: { gte: first },
+            },
             select: LEAVE_COVER_SELECT,
-            take: 1,
           },
         },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -1022,8 +1028,13 @@ export class AttendanceService {
     return {
       items: people.map((person) => {
         const allowances = allowancesOf(rules.get(person.id));
-        const record = person.attendanceDays[0] ?? null;
-        const leave = person.leaveRequests[0] ?? null;
+        const date = asked ?? toDbDate(attendanceDay(person, now));
+        const record =
+          person.attendanceDays.find((d) => +d.day === +date) ?? null;
+        const leave =
+          person.leaveRequests.find(
+            (l) => l.startDate <= date && l.endDate >= date,
+          ) ?? null;
         return {
           person: { id: person.id, name: person.name, role: person.role },
           ...shiftTimes(person),

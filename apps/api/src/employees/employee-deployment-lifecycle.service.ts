@@ -9,15 +9,19 @@ import {
 } from '@nestjs/common';
 import {
   canSeeSettlement,
+  cycleWindow,
   DEDUCTION_COMPONENTS_MAX,
   DEDUCTION_VERSIONS_MAX,
   deductionVersionsForCycle,
   EARNING_COMPONENTS_MAX,
   EARNING_VERSIONS_MAX,
   earningVersionsForCycle,
+  PAYROLL_CYCLE_VERSIONS_MAX,
   TAX_SLABS_MAX,
   type DeploymentEventKind,
+  type PolicySubject,
 } from '@fa/shared';
+import { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { flagUnderCommitment } from '../clients/headcount-commitment.js';
 import { lockClient } from '../clients/lock-client.js';
@@ -33,11 +37,27 @@ import {
 } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { POLICY_SUBJECT_SELECT } from '../common/policy-scope.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import { payableIncentives } from '../incentives/incentive-payroll.js';
+import { CYCLE_VERSION_SELECT } from '../payroll-cycle-policy/payroll-cycle-policy.service.js';
 import { componentsFor, financialYearOf } from '../payroll/deductions.js';
+import { overtimePaise } from '../payroll/overtime.js';
+import { overtimeRuleOf, payRulesOf } from '../payroll/pay-rules.js';
+import {
+  overtimeMinutesOf,
+  readFrom,
+  unpaidLeavesOf,
+} from '../payroll/period-reads.js';
+import {
+  addTaken,
+  approvedSettlementsOf,
+  settledPay,
+  type SettledLine,
+  type SettledPay,
+} from '../payroll/settled-pay.js';
 import { unpaidHalfDaysIn, workingDaysIn } from '../payroll/unpaid-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { settlementAmounts } from './deployment-settlement.js';
@@ -121,6 +141,10 @@ const NOT_AN_EXIT =
   'This deployment ended in a transfer, not an exit. A settlement is drafted when the person exits.';
 const PAYSLIP_NOW_COVERS =
   'A payslip now pays this month. Recalculate the settlement first.';
+const DAYS_ALREADY_SETTLED =
+  'Another approved settlement already pays some of these days. Recalculate this settlement first.';
+const DRAFT_OUTDATED =
+  'Another settlement was approved after this one was calculated. Recalculate this settlement first.';
 const SETTLEMENT_LOCKED = 'An approved settlement cannot be changed.';
 const INCENTIVES_CHANGED =
   'The approved incentives changed. Recalculate the settlement first.';
@@ -143,8 +167,10 @@ function toSettlement(row: SettlementRow): SettlementResponse {
       row.noticeShortDays * row.dailySalaryPaise - row.noticeShortfallPaise,
     lastWorkingDay: fromDbDate(lastWorkingDay),
     month: fromDbDate(month).slice(0, 7),
-    deductionLines:
-      row.deductionLines as unknown as SettlementResponse['deductionLines'],
+    // The component series on a stored line is for the next payslip's sums, not for the reader.
+    deductionLines: (row.deductionLines as unknown as SettledLine[]).map(
+      ({ name, amountPaise }) => ({ name, amountPaise }),
+    ),
     earningLines:
       row.earningLines as unknown as SettlementResponse['earningLines'],
     computedAt: computedAt.toISOString(),
@@ -166,6 +192,7 @@ export class EmployeeDeploymentLifecycleService {
     private readonly prisma: PrismaService,
     private readonly deployments: EmployeeDeploymentsService,
     private readonly leavePolicy: LeavePolicyService,
+    private readonly attendanceRules: AttendanceRulesService,
   ) {}
 
   async confirmJoining(caller: Caller, id: string, dto: ConfirmJoiningDto) {
@@ -597,13 +624,18 @@ export class EmployeeDeploymentLifecycleService {
     const dep = await this.visible(caller, id);
     const row = await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, dep.clientId);
+      // The lock a payroll run also takes: a payslip or a second settlement for the month waits for this one (T-2507). It leaves
+      // the key alone, so the approver's own foreign key below never waits for a run that holds the approver's row.
+      await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${dep.userId} FOR NO KEY UPDATE`;
       const draft = await tx.deploymentSettlement.findUnique({
         where: { deploymentId: id },
         select: {
           status: true,
           month: true,
+          workedDays: true,
           coveredByPayslip: true,
           incentiveIds: true,
+          computedAt: true,
         },
       });
       if (draft?.status === 'DRAFT' && !draft.coveredByPayslip) {
@@ -616,6 +648,7 @@ export class EmployeeDeploymentLifecycleService {
           },
         });
         if (covered > 0) throw new ConflictException(PAYSLIP_NOW_COVERS);
+        await this.assertDraftCurrent(tx, caller, id, dep, draft);
       }
       if (draft?.status === 'DRAFT') {
         await this.payIncentives(
@@ -654,6 +687,115 @@ export class EmployeeDeploymentLifecycleService {
       });
     });
     return toSettlement(row);
+  }
+
+  /**
+   * The month of an exit: its rules for this person, the day their leave and overtime are read from, the working days of the month
+   * and the ones up to the last day that no other approved settlement pays (T-2507). A settlement pays every working day up to its
+   * last one, so a second exit in the month starts after it.
+   */
+  private async exitMonth(
+    tx: Tx,
+    caller: Caller,
+    person: PolicySubject & { joiningDate: Date | null },
+    lastDay: string,
+    settled: SettledPay,
+  ) {
+    const monthStart = monthStartOf(lastDay);
+    const monthEnd = monthEndOf(lastDay);
+    const versions = await tx.payrollCyclePolicy.findMany({
+      where: { agencyId: caller.agencyId },
+      select: CYCLE_VERSION_SELECT,
+      take: PAYROLL_CYCLE_VERSIONS_MAX,
+    });
+    const window = cycleWindow(
+      versions.map((v) => ({
+        ...v,
+        effectiveFrom: fromDbDate(v.effectiveFrom),
+      })),
+      monthStart.slice(0, 7),
+      person,
+    );
+    const lastPayslip = await tx.payslip.findFirst({
+      where: {
+        userId: person.id,
+        month: toDbDate(monthStartOf(addDays(monthStart, -1))),
+        weekStart: null,
+        archivedAt: null,
+      },
+      select: { readThrough: true },
+    });
+    // Leave the last payslip did not read yet (its cycle ended before the month did) is taken here (T-2507).
+    const cutoff = readFrom({
+      windowFirst: window.first,
+      monthStart,
+      lastPayslip,
+      settledThrough: settled.lastMonthThrough,
+    });
+    const { through } = settled.month;
+    const joined = fromDbDate(person.joiningDate);
+    const later = (a: string, b: string | null) => (b && b > a ? b : a);
+    // Someone who joined again after a settled exit was employed before it: their leave is read from the start all the same.
+    const leaveFrom = later(
+      cutoff,
+      through && joined && joined > through ? null : joined,
+    );
+    const first = later(
+      later(monthStart, joined),
+      through && addDays(through, 1),
+    );
+    const rules = await this.leavePolicy.rules(
+      caller.agencyId,
+      cutoff < monthStart ? cutoff : monthStart,
+      monthEnd,
+      tx,
+      person.department,
+    );
+    return {
+      monthStart,
+      rules,
+      pay: payRulesOf(window.version),
+      leaveFrom,
+      overtimeFrom: later(leaveFrom, through && addDays(through, 1)),
+      workingDays: workingDaysIn(monthStart, monthEnd, rules),
+      workedDays: first > lastDay ? 0 : workingDaysIn(first, lastDay, rules),
+    };
+  }
+
+  /**
+   * 409 when this draft and the approved settlements of the same month together pay more days than were worked, or when one of the
+   * year was approved after the draft was worked out.
+   */
+  private async assertDraftCurrent(
+    tx: Tx,
+    caller: Caller,
+    id: string,
+    dep: { userId: string; endsOn: Date | null },
+    draft: { workedDays: number; computedAt: Date },
+  ): Promise<void> {
+    const lastDay = fromDbDate(dep.endsOn);
+    if (!lastDay) return;
+    const month = lastDay.slice(0, 7);
+    const others = await approvedSettlementsOf(tx, [dep.userId], month, id);
+    const settled = settledPay(others, month);
+    if (settled.month.through) {
+      const person = await tx.user.findUniqueOrThrow({
+        where: { id: dep.userId },
+        select: { ...POLICY_SUBJECT_SELECT, joiningDate: true },
+      });
+      const { workedDays } = await this.exitMonth(
+        tx,
+        caller,
+        person,
+        lastDay,
+        settled,
+      );
+      if (draft.workedDays > workedDays)
+        throw new ConflictException(DAYS_ALREADY_SETTLED);
+    }
+    // One approved since moved the year's tax and ceilings, or what the month already took.
+    if (others.some((o) => o.approvedAt && o.approvedAt > draft.computedAt))
+      throw new ConflictException(DRAFT_OUTDATED);
   }
 
   /**
@@ -747,9 +889,12 @@ export class EmployeeDeploymentLifecycleService {
     userId: string,
     lastDay: string,
   ): Promise<{ row: SettlementRow | null; note: string }> {
+    // `approve` holds the same lock, so a draft never misses a settlement being approved beside it (T-2507).
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
     const person = await tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
+        id: true,
         role: true,
         department: true,
         employeeType: true,
@@ -773,54 +918,6 @@ export class EmployeeDeploymentLifecycleService {
     if (!person.salaryPaise || person.salaryPaise <= 0) {
       return { row: null, note: NO_SALARY_NOTE };
     }
-    const monthStart = monthStartOf(lastDay);
-    const monthEnd = monthEndOf(lastDay);
-    const joined = fromDbDate(person.joiningDate);
-    const first = joined && joined > monthStart ? joined : monthStart;
-    const rules = await this.leavePolicy.rules(
-      caller.agencyId,
-      monthStart,
-      monthEnd,
-      tx,
-    );
-    const workingDays = workingDaysIn(monthStart, monthEnd, rules);
-    const workedDays =
-      first > lastDay ? 0 : workingDaysIn(first, lastDay, rules);
-    const leaves = await tx.leaveRequest.findMany({
-      where: {
-        userId,
-        status: 'APPROVED',
-        leaveType: { paid: false },
-        startDate: { lte: toDbDate(lastDay) },
-        endDate: { gte: toDbDate(first) },
-      },
-      select: {
-        startDate: true,
-        endDate: true,
-        startHalf: true,
-        endHalf: true,
-        halfDays: true,
-      },
-      take: 62,
-    });
-    const unpaidHalfDays = unpaidHalfDaysIn(
-      leaves.map((l) => ({
-        ...l,
-        startDate: fromDbDate(l.startDate),
-        endDate: fromDbDate(l.endDate),
-      })),
-      first,
-      lastDay,
-      rules,
-    );
-    const covered = await tx.payslip.count({
-      where: {
-        userId,
-        month: toDbDate(monthStart),
-        weekStart: null,
-        archivedAt: null,
-      },
-    });
     const [versions, overrideRows] = await Promise.all([
       tx.deductionComponent.findMany({
         where: { agencyId: caller.agencyId, archivedAt: null },
@@ -852,6 +949,56 @@ export class EmployeeDeploymentLifecycleService {
         },
       }),
     ]);
+    const exitMonthKey = lastDay.slice(0, 7);
+    const settled = settledPay(
+      await approvedSettlementsOf(tx, [userId], exitMonthKey, deploymentId),
+      exitMonthKey,
+      new Map(versions.map((v) => [v.name, v.seriesId])),
+    );
+    const {
+      monthStart,
+      rules,
+      pay,
+      leaveFrom,
+      overtimeFrom,
+      workingDays,
+      workedDays,
+    } = await this.exitMonth(tx, caller, person, lastDay, settled);
+    const leaves = await unpaidLeavesOf(tx, [userId], leaveFrom, lastDay);
+    const unpaidHalfDays = Math.max(
+      0,
+      unpaidHalfDaysIn(leaves.get(userId) ?? [], leaveFrom, lastDay, rules) -
+        settled.month.leaveHalfDays,
+    );
+    const scopedOvertime = await this.attendanceRules.overtimeFor(
+      caller.agencyId,
+      [person],
+    );
+    const overtimeRule = overtimeRuleOf(scopedOvertime.get(userId), pay);
+    const overtimeMinutes =
+      overtimeRule.multiplierBp === null
+        ? 0
+        : ((
+            await overtimeMinutesOf(
+              tx,
+              [
+                {
+                  userId,
+                  standardMinutes: overtimeRule.standardMinutes,
+                  first: overtimeFrom,
+                },
+              ],
+              lastDay,
+            )
+          ).get(userId) ?? 0);
+    const covered = await tx.payslip.count({
+      where: {
+        userId,
+        month: toDbDate(monthStart),
+        weekStart: null,
+        archivedAt: null,
+      },
+    });
     // The version of each component in force for the exit month (T-2337, D-22337); overrides follow the series.
     const components = deductionVersionsForCycle(
       versions.map((v) => ({
@@ -900,7 +1047,7 @@ export class EmployeeDeploymentLifecycleService {
     const cappedIds = versions
       .filter((v) => cappedSeries.has(v.seriesId))
       .map((v) => v.id);
-    const paidThisYear = new Map<string, number>();
+    const paidByPayslips = new Map<string, number>();
     if (cappedIds.length > 0) {
       const rows = await tx.payslipDeduction.groupBy({
         by: ['componentId'],
@@ -919,9 +1066,9 @@ export class EmployeeDeploymentLifecycleService {
           ? seriesOfVersion.get(row.componentId)
           : undefined;
         if (series) {
-          paidThisYear.set(
+          paidByPayslips.set(
             series,
-            (paidThisYear.get(series) ?? 0) + (row._sum.amountPaise ?? 0),
+            (paidByPayslips.get(series) ?? 0) + (row._sum.amountPaise ?? 0),
           );
         }
       }
@@ -959,13 +1106,19 @@ export class EmployeeDeploymentLifecycleService {
           tdsPaise: true,
         },
       });
+      // Every approved settlement of the year is income and tax too, so its TDS refund is not given again (T-2507).
       tax = {
         rule: taxConfig,
         paidThisYearPaise:
           (earlier._sum.grossPaise ?? 0) +
           (earlier._sum.earningsPaise ?? 0) -
-          (earlier._sum.unpaidLeavePaise ?? 0),
-        tdsThisYearPaise: earlier._sum.tdsPaise ?? 0,
+          (earlier._sum.unpaidLeavePaise ?? 0) +
+          settled.earlier.paidPaise +
+          settled.month.paidPaise,
+        tdsThisYearPaise:
+          (earlier._sum.tdsPaise ?? 0) +
+          settled.earlier.tdsPaise +
+          settled.month.tdsPaise,
       };
     }
     const amounts = settlementAmounts({
@@ -974,10 +1127,19 @@ export class EmployeeDeploymentLifecycleService {
       workingDays,
       coveredByPayslip: covered > 0,
       unpaidHalfDays,
+      unpaidLeaveDeducts: pay.unpaidLeaveDeducts,
+      overtimePaise: overtimePaise(
+        person.salaryPaise,
+        overtimeMinutes,
+        workingDays,
+        overtimeRule.standardMinutes,
+        overtimeRule.multiplierBp,
+      ),
+      settled: settled.month,
       components: componentsFor(components, person, overrides),
       earningComponents,
       incentivesPaise: incentives.totalPaise,
-      paidThisYear,
+      paidThisYear: addTaken(paidByPayslips, settled.takenThisYear),
       tax,
       noticePeriodDays: person.noticePeriodDays,
       noticeGivenOn,

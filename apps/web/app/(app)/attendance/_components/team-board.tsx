@@ -40,7 +40,10 @@ export function TeamBoard() {
   const { get, page, setParams } = useListParams();
   const q = get("q");
   const raw = get("date");
-  const date = DATE.test(raw) ? raw : todayInIndia();
+  const today = todayInIndia();
+  const shown = DATE.test(raw) ? raw : today;
+  // Today is left to the API: each person's own business day, so an overnight shift after midnight still shows as in (T-2507).
+  const date = shown === today ? undefined : shown;
   const { data, isPending, error, isFetching } = useTeamAttendance({ date, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const [open, setOpen] = useState<Shortfall | null>(null);
@@ -52,8 +55,8 @@ export function TeamBoard() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name" label="Search people" />
-        <DateFilter label="Day" ariaLabel="Day" type="date" value={date} onChange={(value) => setParams({ date: value === todayInIndia() ? null : value, page: null })} />
-        {canExport && <ExportButtons date={date} />}
+        <DateFilter label="Day" ariaLabel="Day" type="date" value={shown} onChange={(value) => setParams({ date: value === today ? null : value, page: null })} />
+        {canExport && <ExportButtons day={date} month={shown.slice(0, 7)} />}
       </div>
       {error ? (
         <LoadError error={error} compact />
@@ -142,15 +145,15 @@ export function TeamBoard() {
 }
 
 /** The day's and its month's attendance CSV for the Owner and Manager (T-2043): everyone in their scope, not just this page. */
-function ExportButtons({ date }: { date: string }) {
+function ExportButtons({ day, month }: { day: string | undefined; month: string }) {
   const exporting = useExportAttendance();
-  const run = (target: { date: string } | { month: string }) => exporting.mutate(target, { onError: (e) => toast.error(errorMessage(e)) });
+  const run = (target: { date: string | undefined } | { month: string }) => exporting.mutate(target, { onError: (e) => toast.error(errorMessage(e)) });
   return (
     <div className="flex flex-wrap gap-2 sm:ml-auto">
-      <Button variant="outline" disabled={exporting.isPending} onClick={() => run({ date })}>
+      <Button variant="outline" disabled={exporting.isPending} onClick={() => run({ date: day })}>
         <Download /> Export day
       </Button>
-      <Button variant="outline" disabled={exporting.isPending} onClick={() => run({ month: date.slice(0, 7) })}>
+      <Button variant="outline" disabled={exporting.isPending} onClick={() => run({ month })}>
         <Download /> Export month
       </Button>
     </div>
