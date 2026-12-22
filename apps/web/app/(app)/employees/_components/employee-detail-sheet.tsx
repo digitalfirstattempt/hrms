@@ -32,10 +32,13 @@ import type { Employee } from "./queries";
 export function EmployeeDetailSheet({
   employee,
   canSeeHistory,
+  onChanged,
   onOpenChange,
 }: {
   employee: Employee | null;
   canSeeHistory: boolean;
+  /** Called with the person as saved from inside the sheet, so the caller shows that one (PE-13). */
+  onChanged: (employee: Employee) => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const me = useCurrentUser();
@@ -63,7 +66,7 @@ export function EmployeeDetailSheet({
       </div>
       {canReadEmployeeIdentity(me, employee.id) && <EmployeeIdentity key={`identity-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />}
       {canReadEmployeeDocuments(me, employee.id) && <EmployeeDocuments key={employee.id} employeeId={employee.id} employeeName={employee.name} />}
-      {isOwner(me.role) && employee.archivedAt === null && <EmployeeRecordAccess key={`access-${employee.id}-${employee.recordScope ?? ""}-${employee.branch ?? ""}`} employee={employee} />}
+      {isOwner(me.role) && employee.archivedAt === null && <EmployeeRecordAccess key={`access-${employee.id}-${employee.recordScope ?? ""}-${employee.branch ?? ""}`} employee={employee} onSaved={onChanged} />}
       {isOwner(me.role) && employee.id !== me.id && employee.archivedAt === null && (
         <EmployeeMfaReset key={`mfa-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />
       )}

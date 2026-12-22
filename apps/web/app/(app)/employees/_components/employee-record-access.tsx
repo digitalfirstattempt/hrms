@@ -8,6 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { mutateThen } from "@/lib/mutate-then";
 import { useSetRecordAccess, type Employee } from "./queries";
 
 const DEFAULT = "DEFAULT";
@@ -16,7 +17,7 @@ const DEFAULT = "DEFAULT";
  * How far this Team Lead or Recruiter sees other people's candidates and submissions, and their branch (T-865, F-132, D-591).
  * Shown to the Owner only; the API refuses everyone else and every role that has no record scope.
  */
-export function EmployeeRecordAccess({ employee }: { employee: Employee }) {
+export function EmployeeRecordAccess({ employee, onSaved }: { employee: Employee; onSaved: (employee: Employee) => void }) {
   const save = useSetRecordAccess();
   const role = hasRecordScope(employee.role) ? employee.role : null;
   const stored = employee.recordScope ?? null;
@@ -39,9 +40,16 @@ export function EmployeeRecordAccess({ employee }: { employee: Employee }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (needsBranch) return;
-          save.mutate(
+          // The saved person replaces the one on screen, which mounts this form afresh.
+          void mutateThen(
+            save,
             { id: employee.id, recordScope: scope === DEFAULT ? null : (scope as RecordScope), branch: branch.trim() === "" ? null : branch.trim() },
-            { onSuccess: () => toast.success(`Record access saved for ${employee.name}.`) },
+            {
+              onSuccess: (saved) => {
+                toast.success(`Record access saved for ${employee.name}.`);
+                onSaved(saved);
+              },
+            },
           );
         }}
       >

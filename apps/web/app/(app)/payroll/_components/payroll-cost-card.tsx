@@ -10,13 +10,13 @@ import { formatPaise } from "@/lib/money";
 import { useDownloadStatutoryReturn, usePayrollCost } from "./queries";
 
 /**
- * What the month's payslips cost the agency (T-754, D-086): pay and earnings plus the employer contributions
- * (the API adds it up). Hidden while loading, on an error, or when the month has no payslips: the list shows those.
+ * What the month's pay cost the agency (T-754, D-086): pay and earnings plus the employer contributions, and the approved final
+ * settlements on their own line (D-22508b). The API adds it up. Hidden while loading, on an error, or when the month paid nobody: the list shows those.
  */
 export function PayrollCostCard({ month }: { month: string }) {
   const { data } = usePayrollCost(month);
   const download = useDownloadStatutoryReturn();
-  if (!data || data.payslips === 0) return null;
+  if (!data || (data.payslips === 0 && data.settlements === 0)) return null;
   return (
     <section aria-label={`Payroll cost for ${formatMonth(month)}`} className="rounded-xl border bg-card px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -30,7 +30,9 @@ export function PayrollCostCard({ month }: { month: string }) {
         {data.contributions.map((line) => (
           <CostRow key={line.name} label={line.name} amount={line.amountPaise} />
         ))}
+        {data.settlements > 0 && <CostRow label={`Final settlements (${data.settlements})`} amount={data.settlementPaise} />}
       </dl>
+      <p className="mt-2 text-xs text-muted-foreground">Everyone paid, weekly staff included. The cost sheet leaves out weekly pay and the pay of people not deployed at a client, and says how much.</p>
       {data.statutoryPayslips > 0 && (
         <div className="mt-3 grid justify-items-start gap-1">
           <div className="flex flex-wrap gap-2">

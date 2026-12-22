@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { earningHint, payslipCode, payslipFileName, payslipPeriod, payslipPeriodPhrase } from "./format";
+import { earningHint, payslipCode, payslipFileName, payslipPartMonth, payslipPeriod, payslipPeriodPhrase } from "./format";
 
 describe("payslipCode", () => {
   it("pads to four digits and keeps longer codes whole", () => {
@@ -33,6 +33,13 @@ describe("payslipPeriod and payslipPeriodPhrase (T-506)", () => {
   it("keeps a week that starts in one month and ends in the next under its Monday", () => {
     // 28 Dec to 3 Jan: shown by its Monday, whichever month it is filed under.
     expect(payslipPeriod({ month: "2026-12", weekStart: "2026-12-28" })).toBe("Week of 28 Dec 2026");
+  });
+});
+
+describe("payslipPartMonth (T-2508, D-22508b)", () => {
+  it("gives the days paid when a settlement paid the start of the month, and nothing for a whole month", () => {
+    expect(payslipPartMonth({ partMonth: { from: "2026-12-14", to: "2026-12-31", paidDays: 16, workingDays: 27 } })).toBe("14 Dec 2026 to 31 Dec 2026 · 16 of 27 working days");
+    expect(payslipPartMonth({ partMonth: null })).toBeNull();
   });
 });
 

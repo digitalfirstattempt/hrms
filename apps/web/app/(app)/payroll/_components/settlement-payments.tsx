@@ -14,12 +14,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { formatBusinessDate } from "@/lib/datetime";
-import { todayInIndia } from "@/lib/datetime";
+import { formatBusinessDate, formatMonth, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { usePaySettlement, useReverseSettlementPayment, useSettlementPayments, type SettlementPayment, type SettlementPaymentRow } from "./settlement-payment-queries";
 
 const STATUS_TONE: Record<DisbursementStatus, Tone> = { PAID: "success", FAILED: "danger", REVERSED: "warning" };
+
+const STATE_LABEL: Record<SettlementPaymentRow["state"], string> = { PAID: "Paid", UNPAID: "Unpaid", NOTHING_DUE: "Nothing to pay" };
 
 /**
  * Final settlements to pay (T-1092, F-171, D-1105): the month's approved settlements with their bank payments. The amount is the settlement's net,
@@ -35,13 +36,13 @@ export function SettlementPayments({ month, q }: { month: string; q: string }) {
   if (isPending || (data.total === 0 && data.totals.approvedPaise === 0)) return null;
 
   return (
-    <section className="grid grid-cols-[minmax(0,1fr)] gap-2"aria-labelledby="settlement-payments-title">
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-labelledby="settlement-payments-title">
       <div>
         <h2 id="settlement-payments-title" className="text-base font-semibold">
           Final settlements
         </h2>
         <p className="text-sm text-muted-foreground">
-          Approved for {month}: {formatPaise(data.totals.approvedPaise)}, paid {formatPaise(data.totals.paidPaise)}, still to pay {formatPaise(data.totals.unpaidPaise)} ({data.totals.unpaidCount}).
+          Approved for {formatMonth(month)}: {formatPaise(data.totals.approvedPaise)}, paid {formatPaise(data.totals.paidPaise)}, still to pay {formatPaise(data.totals.unpaidPaise)} ({data.totals.unpaidCount}).
         </p>
       </div>
       <div className="rounded-xl border bg-card">
@@ -65,7 +66,7 @@ export function SettlementPayments({ month, q }: { month: string; q: string }) {
                   <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(row.netPaise)}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
-                      <StatusBadge tone={row.state === "PAID" ? "success" : "neutral"}>{row.state === "PAID" ? "Paid" : "Unpaid"}</StatusBadge>
+                      <StatusBadge tone={row.state === "PAID" ? "success" : "neutral"}>{STATE_LABEL[row.state]}</StatusBadge>
                       {row.failedCount > 0 && <StatusBadge tone="danger">{row.failedCount} refused</StatusBadge>}
                       {row.reversedCount > 0 && <StatusBadge tone="warning">{row.reversedCount} reversed</StatusBadge>}
                     </div>
@@ -87,7 +88,7 @@ export function SettlementPayments({ month, q }: { month: string; q: string }) {
                       <Button variant="outline" size="sm" onClick={() => setReversing(paid)} aria-label={`Reverse the settlement payment ${paid.reference} for ${row.employee.name}`}>
                         <Undo2 /> Reverse
                       </Button>
-                    ) : (
+                    ) : row.state === "NOTHING_DUE" ? null : (
                       <Button variant="outline" size="sm" onClick={() => setPaying(row)} aria-label={`Record a settlement payment for ${row.employee.name}`}>
                         <Plus /> Record
                       </Button>
