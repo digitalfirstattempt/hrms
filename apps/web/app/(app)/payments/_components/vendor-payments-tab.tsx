@@ -38,6 +38,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { payoutDueDay, payoutTermsDay, replacementEligibleNote } from "@/lib/vendor-payouts";
+import { mutateThen } from "@/lib/mutate-then";
 import type { ReasonStep } from "./payout-approval-dialog";
 import { useApprovePayoutStep, useNetClawback, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
 
@@ -388,7 +389,8 @@ function OpenClawbackOffer({ payoutId, liabilityId, openPaise, canNet }: { payou
           size="sm"
           disabled={net.isPending}
           onClick={() =>
-            net.mutate(
+            void mutateThen(
+              net,
               { id: liabilityId, payoutId },
               { onSuccess: (r) => toast.success(r.remainingPaise > 0 ? `Netted. ${formatPaise(r.remainingPaise)} carries forward.` : "Claw-back netted and cleared."), onError: (e) => toast.error(e.message) },
             )

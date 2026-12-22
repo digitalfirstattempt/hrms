@@ -4,8 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EmployeeArchive } from "./employee-archive";
 
-type Options = { onSuccess: () => void };
-const archive = vi.hoisted(() => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown }));
+const archive = vi.hoisted(() => ({ mutateAsync: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown }));
 vi.mock("./queries", () => ({ useArchiveEmployee: () => archive }));
 
 afterEach(() => {
@@ -23,12 +22,12 @@ const open = async (onArchived = vi.fn()) => {
 
 describe("EmployeeArchive (T-2507)", () => {
   it("asks first, then archives the person and closes the sheet", async () => {
-    archive.mutate.mockImplementation((_id: string, options: Options) => options.onSuccess());
+    archive.mutateAsync.mockResolvedValue(undefined);
     const onArchived = vi.fn();
     const user = await open(onArchived);
-    expect(archive.mutate).not.toHaveBeenCalled();
+    expect(archive.mutateAsync).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Archive" }));
-    expect(archive.mutate).toHaveBeenCalledWith("e1", expect.anything());
+    expect(archive.mutateAsync).toHaveBeenCalledWith("e1");
     expect(onArchived).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -36,10 +35,11 @@ describe("EmployeeArchive (T-2507)", () => {
   it("archives nobody on Cancel", async () => {
     const user = await open();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(archive.mutate).not.toHaveBeenCalled();
+    expect(archive.mutateAsync).not.toHaveBeenCalled();
   });
 
   it("stays open when the API refuses", async () => {
+    archive.mutateAsync.mockRejectedValue(new Error("refused"));
     const onArchived = vi.fn();
     const user = await open(onArchived);
     await user.click(screen.getByRole("button", { name: "Archive" }));

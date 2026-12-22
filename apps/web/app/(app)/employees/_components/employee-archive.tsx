@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { mutateThen } from "@/lib/mutate-then";
 import { useArchiveEmployee } from "./queries";
 
 /**
@@ -39,7 +40,7 @@ export function EmployeeArchive({ employeeId, employeeName, onArchived }: { empl
             className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              archive.mutate(employeeId, {
+              void mutateThen(archive, employeeId, {
                 onSuccess: () => {
                   toast.success(`${employeeName} is archived.`);
                   onOpenChange(false);

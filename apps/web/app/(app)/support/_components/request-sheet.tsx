@@ -23,6 +23,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { supportRequestCode } from "@/lib/codes";
 import { saveBlob } from "@/lib/save-blob";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { mutateThen } from "@/lib/mutate-then";
 import {
   useAssignSupportRequest,
   useDownloadSupportEvidence,
@@ -151,7 +152,7 @@ function WithdrawAction({ request }: { request: SupportRequest }) {
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const note = String(new FormData(event.currentTarget).get("note") ?? "").trim();
-    withdraw.mutate({ id: request.id, note }, { onSuccess: () => toast.success("Request withdrawn.") });
+    void mutateThen(withdraw, { id: request.id, note }, { onSuccess: () => toast.success("Request withdrawn.") });
   };
   return (
     <Form error={withdraw.error} onSubmit={onSubmit} aria-label="Withdraw request" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
@@ -256,7 +257,8 @@ function ResolveForm({ request, onDone }: { request: SupportRequest; onDone: () 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const note = String(new FormData(event.currentTarget).get("note") ?? "").trim();
-    resolve.mutate(
+    void mutateThen(
+      resolve,
       { id: request.id, outcome, note },
       {
         onSuccess: () => {
