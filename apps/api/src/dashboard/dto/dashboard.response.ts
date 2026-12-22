@@ -124,6 +124,10 @@ export class DashboardTargets {
   @ApiProperty({ enum: TARGET_SCOPES })
   scope: TargetScope;
 
+  /** For `CHAIN`: team leads are in the sum too, not only recruiters (while team leads have targets). */
+  @ApiProperty()
+  includesTeamLeads: boolean;
+
   @ApiProperty()
   submissions: number;
 

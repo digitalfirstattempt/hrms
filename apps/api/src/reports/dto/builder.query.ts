@@ -32,7 +32,7 @@ const MOST_COLUMNS = 30;
  * Query of the custom report builder (T-797, F-073). `columns` are keys from the dataset's fixed list
  * (`BUILDER_COLUMNS`), in the order they should appear; the service checks each against the dataset
  * and the caller's role. `from` and `to` are India business days, both inclusive, on the dataset's
- * own date (`BUILDER_DATE_LABEL`), default this month so far. `filter` is the dataset's stage or standing.
+ * own date (`BUILDER_DATE_LABEL`), default this whole month. `filter` is the dataset's stage or standing.
  */
 export class BuilderQuery extends PaginationQuery {
   @ApiProperty({

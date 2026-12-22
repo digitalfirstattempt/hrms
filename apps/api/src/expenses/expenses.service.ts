@@ -20,6 +20,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { approvedInMonthWhere } from './approved-in-month.js';
+import { expenseSearch } from './expense-search.js';
 import type { CreateExpenseDto } from './dto/create-expense.dto.js';
 import type { ExpensePage, ExpenseResponse } from './dto/expense.response.js';
 import type { ListExpensesQuery } from './dto/list-expenses.query.js';
@@ -113,10 +114,7 @@ export class ExpensesService {
     }
     if (query.from) filters.push({ spentOn: { gte: toDbDate(query.from) } });
     if (query.to) filters.push({ spentOn: { lte: toDbDate(query.to) } });
-    if (query.q) {
-      const contains = { contains: query.q, mode: 'insensitive' } as const;
-      filters.push({ OR: [{ title: contains }, { notes: contains }] });
-    }
+    if (query.q) filters.push(expenseSearch(query.q));
     const where: Prisma.ExpenseWhereInput = { AND: filters };
     // A rejected expense is not money spent (D-063): the total skips it unless the list is
     // filtered to rejected. The rows and their count are unchanged.

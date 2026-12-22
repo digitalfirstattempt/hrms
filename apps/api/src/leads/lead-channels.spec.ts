@@ -204,7 +204,7 @@ describe('LeadsService.channels', () => {
     expect(res.totals.leads).toBe(0);
   });
 
-  it('defaults the window to this month so far in India time', async () => {
+  it('defaults the window to this whole month in India time', async () => {
     const { service } = build();
     const res = await service.channels(
       caller,
@@ -213,7 +213,7 @@ describe('LeadsService.channels', () => {
     );
     // 20:00 UTC on 31 Oct is 01:30 on 1 Nov in India.
     expect(res.from).toBe('2026-11-01');
-    expect(res.to).toBe('2026-11-01');
+    expect(res.to).toBe('2026-11-30');
   });
 
   it('refuses a window that ends before it starts (400) before any read', async () => {

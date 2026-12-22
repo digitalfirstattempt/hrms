@@ -12,6 +12,16 @@ const pagesOf = (pdf: Buffer) =>
   (text(pdf).match(/\/Type \/Page\b/g) ?? []).length;
 
 describe('reportPdf', () => {
+  it('writes a business day in words (T-2508)', () => {
+    const pdf = reportPdf({
+      title: 'Joinings',
+      detail: '',
+      columns: [{ key: 'd', label: 'Joining date', format: 'DATE' }],
+      rows: [['2026-10-09'], [null]],
+    });
+    expect(text(pdf)).toContain('(9 Oct 2026)');
+  });
+
   it('writes the title, detail, labels, cells and a page number', () => {
     const pdf = reportPdf({
       title: 'Invoices',

@@ -89,7 +89,7 @@ function busyCall(db: ReturnType<typeof setup>) {
 const run = (
   db: ReturnType<typeof setup>,
   user: Caller,
-  query: { q?: string } = {},
+  query: { q?: string; userIds?: string[] } = {},
   page = PAGE,
   capacity = 5,
 ) => recruiterWorkload(asDb(db), user, query, page, capacity);
@@ -357,6 +357,17 @@ describe('recruiterWorkload', () => {
         requirement: { AND: [OPEN_JOB, requirementScope(user)] },
       });
     });
+  });
+
+  it('counts only the people asked for, still inside the recruiter filter and its scope (T-2508)', async () => {
+    const db = setup();
+    const user = caller('MANAGER', 'm1');
+    await run(db, user, { userIds: ['U1', 'U2'] });
+    const where = {
+      AND: [recruitersWhere(user, {}), { id: { in: ['U1', 'U2'] } }],
+    };
+    expect(db.user.findMany.mock.calls[0][0].where).toEqual(where);
+    expect(db.user.count).toHaveBeenCalledWith({ where });
   });
 
   it('searches the people by name through the recruiter filter', async () => {

@@ -100,7 +100,8 @@ const WINDOW = {
   },
   to: {
     type: 'string',
-    description: 'Last day, YYYY-MM-DD, inclusive. Default: today.',
+    description:
+      'Last day, YYYY-MM-DD, inclusive. Default: last of this month.',
   },
 } as const;
 

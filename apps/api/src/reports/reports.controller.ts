@@ -31,6 +31,7 @@ import {
 } from './dto/compare.response.js';
 import { DropoutsQuery } from './dto/dropouts.query.js';
 import { DropoutsResponse } from './dto/dropouts.response.js';
+import { WorkloadQuery } from './dto/workload.query.js';
 import { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportResponse } from './dto/report.response.js';
@@ -84,7 +85,7 @@ export class ReportsController {
   @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
   workload(
     @CurrentUser() user: SessionUser,
-    @Query() query: PaginationQuery,
+    @Query() query: WorkloadQuery,
   ): Promise<RecruiterWorkloadResponse> {
     return this.reports.workload(user, query);
   }

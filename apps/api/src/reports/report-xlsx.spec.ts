@@ -31,6 +31,21 @@ const columns: ReportColumn[] = [
 ];
 
 describe('reportXlsx', () => {
+  it('writes a business day as a real Excel date, and a missing one as an empty cell (T-2508)', () => {
+    const files = unzip(
+      reportXlsx(
+        'Joinings',
+        [{ key: 'joiningDate', label: 'Joining date', format: 'DATE' }],
+        [['2026-10-09'], ['1900-03-01'], [null]],
+      ),
+    );
+    const sheet = files['xl/worksheets/sheet1.xml'];
+    expect(sheet).toContain('<c r="A2" s="3"><v>46304</v></c>');
+    expect(sheet).toContain('<c r="A3" s="3"><v>61</v></c>');
+    expect(sheet).not.toContain('r="A4"');
+    expect(files['xl/styles.xml']).toContain('formatCode="d\\ mmm\\ yyyy"');
+  });
+
   it('writes the parts of a workbook and a header plus one row per record', () => {
     const files = unzip(
       reportXlsx('Invoices', columns, [

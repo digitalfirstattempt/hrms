@@ -21,7 +21,7 @@ import type {
   VendorPerformanceRow,
   VendorPerformanceTotals,
 } from './dto/vendor-performance.response.js';
-import { vendorListSql } from './vendors.service.js';
+import { vendorListSql, type VendorFilters } from './vendors.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
@@ -313,6 +313,47 @@ export async function vendorScores(
   return new Map(
     rows.map((row) => [row.id, { supplied: row.supplied, placed: row.placed }]),
   );
+}
+
+/** The numbers of one vendor, or of every vendor the filters match, for the Vendor report. */
+export type VendorCohort = {
+  supplied: number;
+  selected: number;
+  placed: number;
+};
+
+/**
+ * Supplied, ever selected and placed per vendor in `vendorIds` and over every vendor the filters match, from the same
+ * cohort as the performance page (D-049), for the Vendor report and the dashboard card that reads it (T-2508, D-22508e).
+ * A vendor with nothing supplied in the window has no entry in `byVendor`.
+ */
+export async function vendorCohorts(
+  db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  caller: Caller,
+  query: VendorFilters & Pick<VendorPerformanceQuery, 'from' | 'to'>,
+  vendorIds: readonly string[],
+): Promise<{ byVendor: Map<string, VendorCohort>; totals: VendorCohort }> {
+  const base = cohort(vendorListSql(caller, query), query);
+  const pick = ({ supplied, selected, placed }: VendorCohort) => ({
+    supplied,
+    selected,
+    placed,
+  });
+  const rows =
+    vendorIds.length === 0
+      ? []
+      : await db.$queryRaw<(VendorCohort & { id: string })[]>`
+          ${base}
+          SELECT pc."vendorId" AS "id", ${COUNTS}
+          FROM "pc" WHERE pc."vendorId" IN (${Prisma.join([...vendorIds])})
+          GROUP BY pc."vendorId"`;
+  const [totals] = await db.$queryRaw<VendorCohort[]>`
+    ${base}
+    SELECT ${COUNTS} FROM "pc"`;
+  return {
+    byVendor: new Map(rows.map((row) => [row.id, pick(row)])),
+    totals: pick(totals),
+  };
 }
 
 type Counts = {

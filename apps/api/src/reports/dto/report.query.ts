@@ -1,6 +1,7 @@
 import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsIn,
   IsISO8601,
   IsOptional,
   IsString,
@@ -13,7 +14,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Filters of a report (T-602, D-046). `from` and `to` are India business days, both inclusive;
- * they default to the first of this month and today. `q` matches the row's name (a job also its
+ * they default to the first and the last day of this month. `q` matches the row's name (a job also its
  * client's name). `status` filters the rows themselves (client, job or vendor status) and is
  * checked against the report's own list in the service.
  */
@@ -51,6 +52,15 @@ export class ReportQuery extends PaginationQuery {
   @IsString()
   @MaxLength(80)
   costCentre?: string;
+
+  @ApiPropertyOptional({
+    enum: ['joinings'],
+    description:
+      'Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it.',
+  })
+  @IsOptional()
+  @IsIn(['joinings'], { message: 'Choose a valid sort order.' })
+  sort?: 'joinings';
 }
 
 /** The same filters for the CSV export, which is not paged. */

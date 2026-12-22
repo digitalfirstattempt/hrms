@@ -10,8 +10,10 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   instants,
   metricCells,
+  metricsLess,
   percentOf,
   pipelineMetrics,
+  reportWindow,
   successPercent,
   type Db,
 } from './report-metrics.js';
@@ -60,6 +62,41 @@ describe('instants', () => {
       gte: new Date('2026-09-30T18:30:00.000Z'),
       lt: new Date('2026-10-28T18:30:00.000Z'),
     });
+  });
+});
+
+describe('reportWindow (T-2508)', () => {
+  const now = new Date('2026-10-14T19:00:00Z');
+  it('is the whole India month by default, so rounds still to come are counted', () => {
+    expect(reportWindow({}, now)).toEqual({
+      from: '2026-10-01',
+      to: '2026-10-31',
+    });
+    // 01:30 on 1 March in India, in a leap year's next month.
+    expect(reportWindow({}, new Date('2028-02-29T20:00:00Z'))).toEqual({
+      from: '2028-03-01',
+      to: '2028-03-31',
+    });
+  });
+
+  it('keeps the dates asked for and refuses a window that ends before it starts', () => {
+    expect(reportWindow({ from: '2026-09-02', to: '2026-09-02' }, now)).toEqual(
+      { from: '2026-09-02', to: '2026-09-02' },
+    );
+    expect(() => reportWindow({ from: '2026-11-01' }, now)).toThrow(
+      'The from date must be on or before the to date.',
+    );
+  });
+});
+
+describe('metricsLess', () => {
+  it('takes each count of the part from the whole', () => {
+    expect(
+      metricsLess(
+        { submissions: 86, interviews: 17, selections: 9, joinings: 31 },
+        { submissions: 38, interviews: 17, selections: 4, joinings: 13 },
+      ),
+    ).toEqual({ submissions: 48, interviews: 0, selections: 5, joinings: 18 });
   });
 });
 

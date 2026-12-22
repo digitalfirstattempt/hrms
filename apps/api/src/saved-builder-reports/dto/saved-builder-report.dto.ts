@@ -64,7 +64,7 @@ export class CreateSavedBuilderReportDto {
   @MaxLength(40)
   filter?: string | null;
 
-  /** A relative period, resolved to dates on every run. Empty means this month so far. */
+  /** A relative period, resolved to dates on every run. Empty means this whole month. */
   @ApiPropertyOptional({ enum: SAVED_PERIODS, nullable: true })
   @IsOptional()
   @IsIn(SAVED_PERIODS, { message: 'Choose a valid period.' })

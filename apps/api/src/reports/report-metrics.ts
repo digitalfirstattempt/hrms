@@ -9,6 +9,7 @@ import {
   addDays,
   indiaDay,
   indiaDayStart,
+  monthEndOf,
   monthStartOf,
   toDbDate,
 } from '../common/date-only.js';
@@ -26,14 +27,18 @@ export type Caller = Pick<
 /** A report's window: India business days, both ends included. */
 export type ReportRange = { from: string; to: string };
 
-/** The window of a report: this month so far when `from` or `to` is left out (T-771 shares it). */
+/**
+ * The window of a report: the whole of this India month where `from` or `to` is left out (T-771 shares it). It runs to
+ * the last day, not to today, so interviews still to come this month are counted as on the dashboard and Performance
+ * (T-2508, D-22508e).
+ */
 export function reportWindow(
   query: { from?: string; to?: string },
   now: Date,
 ): ReportRange {
   const today = indiaDay(now);
   const from = query.from ?? monthStartOf(today);
-  const to = query.to ?? today;
+  const to = query.to ?? monthEndOf(today);
   if (from > to) {
     throw new BadRequestException(
       'The from date must be on or before the to date.',
@@ -61,6 +66,22 @@ export type Metrics = {
   selections: number;
   joinings: number;
 };
+
+/** The joinings of a slice of submissions in `range`: the one filter behind the Joinings column and its order. */
+export function joiningsIn(
+  user: Caller,
+  range: ReportRange,
+  subWhere: Prisma.SubmissionWhereInput,
+): Prisma.JoiningWhereInput {
+  return {
+    AND: [
+      joiningScope(user),
+      JOINED_JOINING,
+      { submission: { AND: [LIVE_SUBMISSION, subWhere] } },
+      { joiningDate: dates(range) },
+    ],
+  };
+}
 
 /**
  * The four counts every pipeline report shows, over `range`, for the submissions that match
@@ -109,18 +130,19 @@ export async function pipelineMetrics(
         ],
       },
     }),
-    db.joining.count({
-      where: {
-        AND: [
-          joiningScope(user),
-          JOINED_JOINING,
-          { submission: slice },
-          { joiningDate: dates(range) },
-        ],
-      },
-    }),
+    db.joining.count({ where: joiningsIn(user, range, subWhere) }),
   ]);
   return { submissions, interviews, selections, joinings };
+}
+
+/** What `whole` counts and `part` does not. Exact when `part` is a slice of `whole`. */
+export function metricsLess(whole: Metrics, part: Metrics): Metrics {
+  return {
+    submissions: whole.submissions - part.submissions,
+    interviews: whole.interviews - part.interviews,
+    selections: whole.selections - part.selections,
+    joinings: whole.joinings - part.joinings,
+  };
 }
 
 /** `part` as a percentage of `whole`, one decimal; `null` when `whole` is 0. It can pass 100. */

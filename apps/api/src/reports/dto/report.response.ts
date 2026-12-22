@@ -26,7 +26,7 @@ export class ReportColumn {
 }
 
 export class ReportRow {
-  /** Id of the person, client, job or vendor the row is about. */
+  /** Id of the person, client, job or vendor the row is about; `others` for the Others row (`REPORT_OTHERS_ID`). */
   @ApiProperty()
   id: string;
 
@@ -62,7 +62,7 @@ export class ReportResponse {
   @ApiProperty({ type: [ReportRow] })
   items: ReportRow[];
 
-  /** Rows the filters match, over all pages. */
+  /** Named rows the filters match, over all pages. The Others row, added after the last one, is not counted. */
   @ApiProperty()
   total: number;
 
