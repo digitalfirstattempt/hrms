@@ -17,7 +17,7 @@ import { vendorSubmissionHref, vendorSubmitHref } from "@/lib/vendor-portal-link
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { MyNotifications } from "./my-notifications";
 import { MyTurnaround } from "./my-turnaround";
-import { useAssignedRequirements, usePortalPayouts, useSubmissions } from "./queries";
+import { useAssignedRequirements, usePortalPayoutEarnings, usePortalPayouts, useSubmissions } from "./queries";
 import { NOT_PUT_FORWARD_LABEL } from "./submission-timeline";
 import { kpiCards, type DashboardKpi } from "./vendor-dashboard";
 import { VerificationSummary } from "./verification-summary";
@@ -44,7 +44,9 @@ export function VendorHome() {
   // One read feeds the KPI counts and the recent updates.
   const submissions = useSubmissions({ page: 1, pageSize: DASHBOARD_ROWS });
   const payouts = usePortalPayouts({ page: 1, pageSize: 1 }, vendor.isMain);
-  const cards = kpiCards(submissions.data?.counts, payouts.data?.totals, vendor.isMain);
+  const earnings = usePortalPayoutEarnings(vendor.isMain);
+  const cards = kpiCards(submissions.data?.counts, payouts.data?.totals, earnings.data, vendor.isMain);
+  const cardError = (key: DashboardKpi["key"]) => (key === "payouts-due" ? earnings.error : key === "payouts-paid" ? payouts.error : submissions.error);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader title={`Welcome back, ${vendor.name}!`} description="Your jobs, your candidates and where each one is. You only see your own jobs and the candidates you submitted." />
@@ -58,7 +60,7 @@ export function VendorHome() {
             href={card.href}
             icon={KPI_ICON[card.key]}
             tone={card.tone}
-            error={Boolean(card.key.startsWith("payouts") ? payouts.error : submissions.error)}
+            error={Boolean(cardError(card.key))}
           />
         ))}
       </KpiStrip>

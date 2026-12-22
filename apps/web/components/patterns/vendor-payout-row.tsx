@@ -4,7 +4,7 @@ import type { components } from "@/lib/api/schema";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
-import { describePayoutTerms } from "@/lib/vendor-payouts";
+import { describePayoutTerms, payoutDueText } from "@/lib/vendor-payouts";
 
 type VendorPayout = components["schemas"]["VendorPayoutResponse"];
 
@@ -18,12 +18,12 @@ export function VendorPayoutRow({ payout, title }: { payout: VendorPayout; title
     <li className="grid gap-1 rounded-md border px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{title}</span>
-        <VendorPayoutStatusBadge status={payout.status} />
+        <VendorPayoutStatusBadge status={payout.status} bucket={payout.bucket} />
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise + payout.adjustmentPaise)}</span>
         <span className="text-xs text-muted-foreground">
-          {payout.status === "PAID" && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : `Due ${formatBusinessDate(payout.dueOn)}`}
+          {payout.status === "PAID" && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : payoutDueText(payout)}
         </span>
       </div>
       {(payout.adjustmentPaise !== 0 || (payout.status === "DUE" && payout.paidPaise > 0)) && (
@@ -39,6 +39,7 @@ export function VendorPayoutRow({ payout, title }: { payout: VendorPayout; title
         {payout.kind === "PERCENT_OF_CTC" && payout.ctcPaise !== null && ` (CTC ${formatPaise(payout.ctcPaise)})`}
       </p>
       {payout.liability && payout.liability.status !== "REJECTED" && <VendorLiabilityBadge liability={payout.liability} />}
+      {payout.bucket === "HELD" && payout.holdReason && <p className="text-xs text-muted-foreground">{payout.holdReason}</p>}
       {payout.cancelledReason && <p className="text-xs text-muted-foreground">{payout.cancelledReason}</p>}
     </li>
   );

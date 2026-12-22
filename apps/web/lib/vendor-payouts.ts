@@ -81,12 +81,23 @@ export function describeJobPayoutTerm(term: JobPayoutTermFacts): string[] {
 }
 
 /**
- * The date line of an unpaid payout (T-2412), from its `bucket` (the API's, the same buckets as the Expected, Due and
- * Overdue figures): Overdue "Due since 3 Dec 2026"; Expected "Due 3 Dec 2026, once the client pays"; else "Due 3 Dec 2026".
+ * The date line of an unpaid payout (T-2412, T-2507), on the vendor's Payouts page and the staff's vendor and candidate
+ * sheets, from the API's `bucket` and `payableOn` (the day the released part falls due). `dueOn` is only the earliest
+ * day by the terms, so it is shown only while the payout waits for the client.
  */
-export function payoutDueText(dueOn: string, bucket: VendorEarningsBucket | null): string {
-  const day = formatBusinessDate(dueOn);
-  if (bucket === "OVERDUE") return `Due since ${day}`;
-  if (bucket === "EXPECTED") return `Due ${day}, once the client pays`;
-  return `Due ${day}`;
+export function payoutDueText({ bucket, payableOn, dueOn }: { bucket: VendorEarningsBucket | null; payableOn: string | null; dueOn: string }): string {
+  switch (bucket) {
+    case "OVERDUE":
+      return `Due since ${formatBusinessDate(payableOn)}`;
+    case "DUE":
+      return `Due ${formatBusinessDate(payableOn)}`;
+    case "EXPECTED":
+      return `Due ${formatBusinessDate(dueOn)}, once the client pays`;
+    case "HELD":
+      return "On hold, not due yet";
+    case "RECEIVED":
+      return "Nothing left to pay";
+    case null:
+      return "No payment due";
+  }
 }

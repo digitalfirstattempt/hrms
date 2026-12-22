@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, PAYOUT_JOINING_STATUS_LABEL, VENDOR_EARNINGS_BUCKET_LABEL, type PayoutJoiningStatus, type VendorEarningsBucket } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, PAYOUT_JOINING_STATUS_LABEL, type PayoutJoiningStatus } from "@fa/shared";
 import { Download, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -40,10 +40,10 @@ export function MyPayouts() {
     <Card id="payouts" className="scroll-mt-4">
       <CardHeader>
         <CardTitle className="text-base">Payouts</CardTitle>
-        <CardDescription>What you are owed for candidates who joined, and what has been paid. A payout is due a set number of days after the candidate joins.</CardDescription>
+        <CardDescription>What you are owed for candidates who joined, and what has been paid. A payout falls due after the days in your terms and, where it waits for the client, 7 days after the client pays.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <PayoutTiles totals={data?.totals} error={Boolean(error)} today={earnings.data?.asOf} />
+        <PayoutTiles totals={data?.totals} error={Boolean(error)} />
         <div className="grid gap-2">
           <h3 className="text-sm font-medium">Against the client&apos;s payments</h3>
           <p className="text-xs text-muted-foreground">Expected: the client has not paid for it yet. Due: the client paid, and it falls due 7 days after their payment. Overdue: that day has passed.</p>
@@ -74,9 +74,6 @@ export function MyPayouts() {
 
 const JOINING_TONE: Record<PayoutJoiningStatus, "success" | "danger" | "info"> = { ACTIVE: "success", DROPPED: "danger", REPLACED: "info" };
 
-/** The row badge of an unpaid payout from its `bucket` (T-2412), so a row reads like the figures above; Held shows "On hold". */
-const BUCKET_TONE: Partial<Record<VendorEarningsBucket, "info" | "warning" | "danger">> = { EXPECTED: "info", DUE: "warning", OVERDUE: "danger" };
-
 export function PayoutRow({ payout }: { payout: PortalPayout }) {
   const paid = payout.status === "PAID" && payout.paidOn !== null;
   const download = useDownloadPayoutAgreement();
@@ -87,17 +84,12 @@ export function PayoutRow({ payout }: { payout: PortalPayout }) {
         <span className="font-medium">{payout.candidateName}</span>
         <span className="flex items-center gap-2">
           <StatusBadge tone={JOINING_TONE[payout.joiningStatus]}>{PAYOUT_JOINING_STATUS_LABEL[payout.joiningStatus]}</StatusBadge>
-          {payout.onHold && <StatusBadge tone="warning">On hold</StatusBadge>}
-          {payout.status === "DUE" && payout.bucket && BUCKET_TONE[payout.bucket] ? (
-            <StatusBadge tone={BUCKET_TONE[payout.bucket]}>{VENDOR_EARNINGS_BUCKET_LABEL[payout.bucket]}</StatusBadge>
-          ) : (
-            <VendorPayoutStatusBadge status={payout.status} />
-          )}
+          <VendorPayoutStatusBadge status={payout.status} bucket={payout.bucket} />
         </span>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise + payout.adjustmentPaise)}</span>
-        <span className="text-xs text-muted-foreground">{paid && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : payoutDueText(payout.dueOn, payout.status === "DUE" ? payout.bucket : null)}</span>
+        <span className="text-xs text-muted-foreground">{paid && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : payoutDueText(payout)}</span>
       </div>
       {(payout.adjustmentPaise !== 0 || (payout.status === "DUE" && payout.paidPaise > 0)) && (
         <p className="text-xs text-muted-foreground tabular">

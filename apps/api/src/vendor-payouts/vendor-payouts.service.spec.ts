@@ -1097,7 +1097,13 @@ describe('VendorPayoutsService.list', () => {
         totalPaise: 200_000,
         settledPaise: 100_000,
         offsetPaise: 0,
-        payments: [{ receivedOn: new Date('2026-11-20T00:00:00.000Z') }],
+        payments: [
+          {
+            receivedOn: new Date('2026-11-20T00:00:00.000Z'),
+            amountPaise: 100_000,
+            tdsPaise: 0,
+          },
+        ],
       },
     };
     const base = payoutRow();
@@ -1114,6 +1120,28 @@ describe('VendorPayoutsService.list', () => {
     });
     expect(item.releasedPaise).toBe(50_000);
     expect(item.receiptDueOn).toBe('2026-11-27');
+    // The vendor's own Payouts page says the same (T-2507): due by the receipt, not by the stored day of 1 Oct.
+    expect(item).toMatchObject({ bucket: 'DUE', payableOn: '2026-11-27' });
+  });
+
+  it('gives each row the status the vendor sees (T-2507)', async () => {
+    const { tx, service: svc } = listSetup([
+      payoutRow({ id: 'p-wait', needsClientPaid: true }),
+      payoutRow({ id: 'p-held', heldAt: NOW }),
+      payoutRow({ id: 'p-gone', status: 'CANCELLED' }),
+    ]);
+    const page = await svc.list(OWNER, QUERY, NOW);
+    expect(page.items.map((p) => [p.bucket, p.payableOn])).toEqual([
+      ['EXPECTED', null],
+      ['HELD', null],
+      [null, null],
+    ]);
+    expect(tx.vendorPayout.findMany.mock.calls[1][0].where).toEqual({
+      AND: [
+        vendorPayoutScope(OWNER),
+        { id: { in: ['p-wait', 'p-held', 'p-gone'] } },
+      ],
+    });
   });
 
   it('falls back to the selection line of the submission when the joining has none', async () => {

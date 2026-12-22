@@ -22,6 +22,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
+  payoutBucket: null,
   dueOn: null,
   dueInDays: null,
   paymentDays: null,
@@ -63,6 +64,13 @@ describe("vendorLineupCells (T-2471)", () => {
     expect(vendorLineupCells(row({ dueOn: "2026-12-26", dueInDays: 10 }), false).due).toBeNull();
   });
 
+  it("says why a payout has no due day yet, as on the Payouts page (T-2507)", () => {
+    expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "EXPECTED" }), true).due).toBe("Once the client pays");
+    expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "HELD" }), true).due).toBe("On hold");
+    expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "RECEIVED" }), true).due).toBeNull();
+    expect(vendorLineupCells(row({ payoutBucket: "EXPECTED" }), false).due).toBeNull();
+  });
+
   it("labels a replaced joining Replacement for the main login and a seat (D-22496)", () => {
     expect(vendorLineupCells(row({ replacement: true }), true).replacement).toBe("Replacement");
     expect(vendorLineupCells(row({ replacement: true }), false).replacement).toBe("Replacement");
@@ -82,7 +90,7 @@ describe("vendorLineupCells (T-2471)", () => {
       true,
     );
     expect(cells).toMatchObject({
-      job: "Confidential client · REQ-0012 Telecaller",
+      job: "Confidential Client · REQ-0012 Telecaller",
       outcome: "HR select",
       joiningDate: "15 Dec 2026",
       payout: "₹10,000",

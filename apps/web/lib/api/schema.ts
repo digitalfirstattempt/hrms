@@ -24924,6 +24924,8 @@ export interface components {
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
+            /** @enum {string|null} */
+            payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2027-01-30 */
             dueOn: string | null;
             dueInDays: number | null;
@@ -25421,6 +25423,10 @@ export interface components {
             dueOn: string;
             /** @enum {string} */
             status: "DUE" | "PAID" | "CANCELLED";
+            /** @enum {string|null} */
+            bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            /** @example 2026-12-03 */
+            payableOn: string | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25701,6 +25707,8 @@ export interface components {
             onHold: boolean;
             /** @enum {string|null} */
             bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            /** @example 2026-12-03 */
+            payableOn: string | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;

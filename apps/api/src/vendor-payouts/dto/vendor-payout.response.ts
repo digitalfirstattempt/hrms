@@ -303,6 +303,14 @@ export class VendorPayoutResponse {
   @ApiProperty({ enum: VENDOR_PAYOUT_STATUSES })
   status: VendorPayoutStatus;
 
+  /** Where the payout stands (T-2507): the bucket the vendor's own Payouts page shows; null when cancelled. */
+  @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
+  bucket: VendorEarningsBucket | null;
+
+  /** The day the released, unpaid part falls due (T-2507, `payoutStanding`): only while `bucket` is DUE or OVERDUE, else null. `dueOn` is the earliest day by the terms. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
+  payableOn: string | null;
+
   /** `YYYY-MM-DD`; set once paid in full (the date of the last payment). */
   @ApiProperty({ type: String, nullable: true })
   paidOn: string | null;
@@ -554,6 +562,10 @@ export class PortalPayoutResponse {
   /** Which earnings figure the payout counts in (T-2412), from the same buckets as `GET /vendor-portal/payouts/earnings`; null when cancelled. */
   @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
   bucket: VendorEarningsBucket | null;
+
+  /** The day the released, unpaid part falls due (T-2507, `payoutStanding`): only while `bucket` is DUE or OVERDUE, else null. `dueOn` is the earliest day by the terms. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
+  payableOn: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   paidOn: string | null;

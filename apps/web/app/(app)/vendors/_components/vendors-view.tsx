@@ -256,7 +256,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Manager</TableHead>
                   <TableHead className="text-overline text-right uppercase">Candidates</TableHead>
                   <TableHead className="text-overline uppercase">Payout terms</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Payout due</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Unpaid payouts</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
                 </TableRow>
               </TableHeader>

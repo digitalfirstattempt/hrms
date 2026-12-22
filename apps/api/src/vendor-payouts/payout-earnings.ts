@@ -1,4 +1,4 @@
-import type { VendorPayoutKind } from '@fa/shared';
+import type { VendorEarningsBucket, VendorPayoutKind } from '@fa/shared';
 import { releaseSchedule, type InvoiceReceipt } from './payout-release.js';
 
 /** The five buckets of `EarningsSummaryResponse`, without the day (T-2155, D-22155c). */
@@ -100,18 +100,45 @@ export function addPayout(
   buckets.duePaise += unpaidReleased - overdue;
 }
 
+/** Where a payout stands on a day, and the day its next released part falls due. */
+export type PayoutStanding = {
+  /** The earnings figure it counts in; null when cancelled. */
+  bucket: VendorEarningsBucket | null;
+  /** `YYYY-MM-DD`, only while DUE or OVERDUE; null when nothing is payable (expected, held, paid, cancelled). */
+  payableOn: string | null;
+};
+
 /**
- * Whether any of a payout is due or overdue on `today` by the buckets above (T-2396): the one rule behind the Payouts
- * page's Due and Overdue tiles and the "Payout eligible" step of a submission's timeline, so the two cannot disagree.
- * False while all that is owed is still expected (the client has not paid for it), on hold, paid or cancelled.
+ * The one status and due day of a payout every page shows (T-2412, T-2507): Payouts, vendor Lineups and the staff
+ * payouts. The bucket is `addPayout` on this payout alone, the rule the earnings figures add up, so a row and the figures
+ * cannot disagree; split across several, the most pressing wins: Overdue, Due, Held, Expected; nothing left owed is
+ * Received. The due day is the later of the payout's own days (due and seat) and the due day of the first receipt whose
+ * release is not paid yet.
  */
-export function payoutEligible(
+export function payoutStanding(
   payout: PayoutForEarnings,
   today: string,
-): boolean {
-  const buckets = emptyBuckets();
-  addPayout(buckets, payout, today);
-  return buckets.duePaise + buckets.overduePaise > 0;
+): PayoutStanding {
+  if (payout.status === 'CANCELLED') return { bucket: null, payableOn: null };
+  const b = emptyBuckets();
+  addPayout(b, payout, today);
+  if (b.overduePaise + b.duePaise > 0) {
+    const ownDay = laterDay(payout.dueOn, payout.seatEligibleOn);
+    const unpaid = payout.invoice
+      ? releaseSchedule(
+          payout.amountPaise + payout.adjustmentPaise,
+          payout.invoice,
+          payout.invoice.receipts,
+        ).find((r) => r.cumulativePaise > Math.max(0, payout.paidPaise))
+      : undefined;
+    return {
+      bucket: b.overduePaise > 0 ? 'OVERDUE' : 'DUE',
+      payableOn: laterDay(ownDay, unpaid?.dueOn ?? null),
+    };
+  }
+  const bucket =
+    b.heldPaise > 0 ? 'HELD' : b.expectedPaise > 0 ? 'EXPECTED' : 'RECEIVED';
+  return { bucket, payableOn: null };
 }
 
 /** The later of two `YYYY-MM-DD` days; a null second day is ignored. */

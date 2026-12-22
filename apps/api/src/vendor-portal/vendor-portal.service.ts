@@ -49,11 +49,12 @@ import {
   vendorPayoutPortalScope,
 } from '../common/data-scope.js';
 import { fromDbDate, indiaDay } from '../common/date-only.js';
-import { payoutEligible } from '../vendor-payouts/payout-earnings.js';
+import { payoutStanding } from '../vendor-payouts/payout-earnings.js';
 import {
   EARNINGS_LINE,
   EARNINGS_SELECT,
   earningsPayout,
+  readPayoutStandings,
 } from '../vendor-payouts/payout-earnings-read.js';
 import { clientNameOf } from '../common/client-name.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -553,7 +554,7 @@ export class VendorPortalService {
    * The payout summary of each of these candidates, by candidate id (T-2375, D-22375): the live payout, else the latest
    * cancelled one. Only for the main login: a recruiter seat cannot read payouts, so it gets none. The payouts are the
    * session vendor's own (`vendorPayoutPortalScope`), and the candidate ids come from rows already read in scope.
-   * `eligible` is the Payouts page's rule on `today` (`payoutEligible`, T-2396).
+   * `eligible` is the Payouts page's rule on `today` (`payoutStanding`, T-2396).
    */
   private async payoutsOf(
     vendor: VendorSession,
@@ -584,12 +585,13 @@ export class VendorPortalService {
       if (kept && (kept.status !== 'CANCELLED' || row.status === 'CANCELLED')) {
         continue;
       }
+      const { payableOn } = payoutStanding(earningsPayout(row), today);
       byCandidate.set(candidateId, {
         status: row.status,
         onHold: row.heldAt !== null && row.status === 'DUE',
         dueOn: fromDbDate(row.dueOn),
         paidOn: fromDbDate(row.paidOn),
-        eligible: payoutEligible(earningsPayout(row), today),
+        eligible: payableOn !== null,
       });
     }
     return byCandidate;
@@ -1143,11 +1145,10 @@ export class VendorPortalService {
                   { id: 'desc' },
                 ],
                 select: {
+                  id: true,
                   joiningId: true,
                   amountPaise: true,
                   adjustmentPaise: true,
-                  status: true,
-                  dueOn: true,
                 },
               }),
           this.prisma.vendorCommercialAgreement.findMany({
@@ -1165,23 +1166,29 @@ export class VendorPortalService {
       latestStageMoves(this.prisma, rows),
       vendorLineupMarks(this.prisma, rows),
     ]);
+    const today = indiaDay(now);
+    // The Payouts page's own status and due day (T-2507), so the two pages cannot disagree.
+    const standings = await readPayoutStandings(
+      this.prisma,
+      vendorPayoutPortalScope(vendor.id),
+      payouts.map((p) => p.id),
+      today,
+    );
     const payoutBy = new Map(
       payouts.map((p) => [
         p.joiningId,
         {
           amountPaise: p.amountPaise + p.adjustmentPaise,
-          // A paid payout is settled: no due day, so it never reads as overdue (T-2496).
-          dueOn: p.status === 'DUE' ? fromDbDate(p.dueOn) : null,
+          standing: standings.get(p.id),
         },
       ]),
     );
-    const today = indiaDay(now);
     const items = rows.map((row): VendorLineupRow => {
       const joinedOn = row.joining ? fromDbDate(row.joining.joiningDate) : null;
       const at = row.interviews[0]?.scheduledAt ?? null;
       const payout =
         vendor.isMain && row.joining ? payoutBy.get(row.joining.id) : undefined;
-      const dueOn = payout?.dueOn ?? null;
+      const dueOn = payout?.standing?.payableOn ?? null;
       return {
         id: row.id,
         candidateId: row.candidate.id,
@@ -1209,6 +1216,7 @@ export class VendorPortalService {
         vendorRemark: row.vendorRemark,
         managerRemark: row.managerRemark,
         payoutPaise: payout?.amountPaise ?? null,
+        payoutBucket: payout?.standing?.bucket ?? null,
         dueOn,
         dueInDays: dueInDaysFrom(today, dueOn),
         paymentDays: vendor.isMain

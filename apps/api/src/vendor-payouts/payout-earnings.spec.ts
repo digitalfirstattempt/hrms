@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addPayout,
   emptyBuckets,
-  payoutEligible,
+  payoutStanding,
   type PayoutForEarnings,
 } from './payout-earnings.js';
 
@@ -189,6 +189,10 @@ describe('addPayout (T-2155, FLOW-049, D-22155c)', () => {
   });
 });
 
+/** The timeline's "Payout eligible" step: something is payable. */
+const payoutEligible = (...args: Parameters<typeof payoutStanding>) =>
+  payoutStanding(...args).payableOn !== null;
+
 describe('payoutEligible (T-2396): the timeline step agrees with the Payouts tiles', () => {
   const invoice = (paise: number, receivedOn = '2026-11-15') => ({
     totalPaise: 200_000,
@@ -251,5 +255,138 @@ describe('payoutEligible (T-2396): the timeline step agrees with the Payouts til
         '2026-11-20',
       ),
     ).toBe(false);
+  });
+});
+
+describe('payoutStanding bucket (T-2412)', () => {
+  const payoutBucket = (...args: Parameters<typeof payoutStanding>) =>
+    payoutStanding(...args).bucket;
+  const TODAY = '2026-12-13';
+  const p = (over: Partial<PayoutForEarnings> = {}): PayoutForEarnings => ({
+    status: 'DUE',
+    heldAt: null,
+    kind: 'FLAT',
+    basisPoints: null,
+    amountPaise: 500_000,
+    adjustmentPaise: 0,
+    paidPaise: 0,
+    dueOn: '2026-12-20',
+    seatEligibleOn: null,
+    needsClientPaid: false,
+    invoice: null,
+    ...over,
+  });
+  const invoice = (receivedOn: string | null) => ({
+    totalPaise: 10_000_000,
+    offsetPaise: 0,
+    receipts: receivedOn ? [{ receivedOn, paise: 10_000_000 }] : [],
+  });
+
+  it('is null for a cancelled payout', () => {
+    expect(payoutBucket(p({ status: 'CANCELLED' }), TODAY)).toBeNull();
+  });
+
+  it('is Received when paid, or when nothing is left owed', () => {
+    expect(payoutBucket(p({ status: 'PAID', paidPaise: 500_000 }), TODAY)).toBe(
+      'RECEIVED',
+    );
+    expect(payoutBucket(p({ paidPaise: 500_000 }), TODAY)).toBe('RECEIVED');
+  });
+
+  it('is Held while on hold, whatever the day', () => {
+    expect(
+      payoutBucket(p({ heldAt: new Date(), dueOn: '2026-11-01' }), TODAY),
+    ).toBe('HELD');
+  });
+
+  it('with no client wait: Due on or before its day, Overdue the day after', () => {
+    expect(payoutBucket(p({ dueOn: '2026-12-20' }), TODAY)).toBe('DUE');
+    expect(payoutBucket(p({ dueOn: TODAY }), TODAY)).toBe('DUE');
+    expect(payoutBucket(p({ dueOn: '2026-12-12' }), TODAY)).toBe('OVERDUE');
+  });
+
+  it('waiting on the client: Expected before the client pays, even past its own day', () => {
+    expect(
+      payoutBucket(p({ needsClientPaid: true, dueOn: '2026-11-01' }), TODAY),
+    ).toBe('EXPECTED');
+    expect(
+      payoutBucket(p({ dueOn: '2026-11-01', invoice: invoice(null) }), TODAY),
+    ).toBe('EXPECTED');
+  });
+
+  it('after the client pays: Due within 7 days of the receipt, Overdue once they pass', () => {
+    expect(
+      payoutBucket(
+        p({ dueOn: '2026-11-01', invoice: invoice('2026-12-10') }),
+        TODAY,
+      ),
+    ).toBe('DUE');
+    expect(
+      payoutBucket(
+        p({ dueOn: '2026-11-01', invoice: invoice('2026-11-20') }),
+        TODAY,
+      ),
+    ).toBe('OVERDUE');
+  });
+
+  it('a part-paid payout still owed counts where the rest stands, not Received', () => {
+    expect(
+      payoutBucket(p({ paidPaise: 100_000, dueOn: '2026-12-12' }), TODAY),
+    ).toBe('OVERDUE');
+  });
+
+  describe('payableOn, the day the payable part falls due (T-2507)', () => {
+    it.each([
+      ['cancelled', p({ status: 'CANCELLED' })],
+      ['paid', p({ status: 'PAID', paidPaise: 500_000 })],
+      ['on hold', p({ heldAt: new Date(), dueOn: '2026-11-01' })],
+      [
+        'waiting for the client',
+        p({ needsClientPaid: true, dueOn: '2026-11-01' }),
+      ],
+    ])('is null when %s', (_name, payout) => {
+      expect(payoutStanding(payout, TODAY).payableOn).toBeNull();
+    });
+
+    it('is its own day, or the later seat day, with no client wait', () => {
+      expect(payoutStanding(p(), TODAY).payableOn).toBe('2026-12-20');
+      expect(
+        payoutStanding(p({ seatEligibleOn: '2026-12-28' }), TODAY),
+      ).toEqual({ bucket: 'DUE', payableOn: '2026-12-28' });
+    });
+
+    it('is 7 days after the receipt when that is later than its own day', () => {
+      expect(
+        payoutStanding(
+          p({ dueOn: '2026-11-01', invoice: invoice('2026-12-10') }),
+          TODAY,
+        ),
+      ).toEqual({ bucket: 'DUE', payableOn: '2026-12-17' });
+      expect(
+        payoutStanding(
+          p({ dueOn: '2027-01-20', invoice: invoice('2026-12-10') }),
+          TODAY,
+        ).payableOn,
+      ).toBe('2027-01-20');
+    });
+
+    it('is the first unpaid release when an earlier one is paid', () => {
+      const twice = {
+        totalPaise: 10_000_000,
+        offsetPaise: 0,
+        receipts: [
+          { receivedOn: '2026-11-01', paise: 5_000_000 },
+          { receivedOn: '2026-12-10', paise: 5_000_000 },
+        ],
+      };
+      const over = { dueOn: '2026-10-01', invoice: twice };
+      expect(payoutStanding(p(over), TODAY)).toEqual({
+        bucket: 'OVERDUE',
+        payableOn: '2026-11-08',
+      });
+      expect(payoutStanding(p({ ...over, paidPaise: 250_000 }), TODAY)).toEqual(
+        { bucket: 'DUE', payableOn: '2026-12-17' },
+      );
+    });
   });
 });

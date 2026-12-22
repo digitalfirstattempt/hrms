@@ -3,10 +3,8 @@ import { VENDOR_LIABILITY_REASON_LABEL } from '@fa/shared';
 import { vendorPayoutPortalScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VendorAgreementFileService } from '../vendors/vendor-agreement-file.service.js';
-import type { PayoutForEarnings } from './payout-earnings.js';
 import {
   joiningStatusOf,
-  payoutBucket,
   VendorPortalPayoutsService,
 } from './vendor-portal-payouts.service.js';
 
@@ -395,82 +393,6 @@ describe('joiningStatusOf', () => {
     expect(joiningStatusOf({ droppedOn: null, replacementCases: [] })).toBe(
       'ACTIVE',
     );
-  });
-});
-
-describe('payoutBucket (T-2412)', () => {
-  const TODAY = '2026-12-13';
-  const p = (over: Partial<PayoutForEarnings> = {}): PayoutForEarnings => ({
-    status: 'DUE',
-    heldAt: null,
-    kind: 'FLAT',
-    basisPoints: null,
-    amountPaise: 500_000,
-    adjustmentPaise: 0,
-    paidPaise: 0,
-    dueOn: '2026-12-20',
-    seatEligibleOn: null,
-    needsClientPaid: false,
-    invoice: null,
-    ...over,
-  });
-  const invoice = (receivedOn: string | null) => ({
-    totalPaise: 10_000_000,
-    offsetPaise: 0,
-    receipts: receivedOn ? [{ receivedOn, paise: 10_000_000 }] : [],
-  });
-
-  it('is null for a cancelled payout', () => {
-    expect(payoutBucket(p({ status: 'CANCELLED' }), TODAY)).toBeNull();
-  });
-
-  it('is Received when paid, or when nothing is left owed', () => {
-    expect(payoutBucket(p({ status: 'PAID', paidPaise: 500_000 }), TODAY)).toBe(
-      'RECEIVED',
-    );
-    expect(payoutBucket(p({ paidPaise: 500_000 }), TODAY)).toBe('RECEIVED');
-  });
-
-  it('is Held while on hold, whatever the day', () => {
-    expect(
-      payoutBucket(p({ heldAt: new Date(), dueOn: '2026-11-01' }), TODAY),
-    ).toBe('HELD');
-  });
-
-  it('with no client wait: Due on or before its day, Overdue the day after', () => {
-    expect(payoutBucket(p({ dueOn: '2026-12-20' }), TODAY)).toBe('DUE');
-    expect(payoutBucket(p({ dueOn: TODAY }), TODAY)).toBe('DUE');
-    expect(payoutBucket(p({ dueOn: '2026-12-12' }), TODAY)).toBe('OVERDUE');
-  });
-
-  it('waiting on the client: Expected before the client pays, even past its own day', () => {
-    expect(
-      payoutBucket(p({ needsClientPaid: true, dueOn: '2026-11-01' }), TODAY),
-    ).toBe('EXPECTED');
-    expect(
-      payoutBucket(p({ dueOn: '2026-11-01', invoice: invoice(null) }), TODAY),
-    ).toBe('EXPECTED');
-  });
-
-  it('after the client pays: Due within 7 days of the receipt, Overdue once they pass', () => {
-    expect(
-      payoutBucket(
-        p({ dueOn: '2026-11-01', invoice: invoice('2026-12-10') }),
-        TODAY,
-      ),
-    ).toBe('DUE');
-    expect(
-      payoutBucket(
-        p({ dueOn: '2026-11-01', invoice: invoice('2026-11-20') }),
-        TODAY,
-      ),
-    ).toBe('OVERDUE');
-  });
-
-  it('a part-paid payout still owed counts where the rest stands, not Received', () => {
-    expect(
-      payoutBucket(p({ paidPaise: 100_000, dueOn: '2026-12-12' }), TODAY),
-    ).toBe('OVERDUE');
   });
 });
 

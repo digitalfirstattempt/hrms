@@ -13,9 +13,11 @@ const mocks = vi.hoisted(() => ({
   isMain: true,
   submissions: undefined as unknown,
   payouts: undefined as unknown,
+  earnings: undefined as unknown,
   jobs: undefined as unknown,
   useSubmissions: vi.fn(),
   usePortalPayouts: vi.fn(),
+  usePortalPayoutEarnings: vi.fn(),
   useAssignedRequirements: vi.fn(),
 }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
@@ -26,6 +28,7 @@ vi.mock("./my-turnaround", () => ({ MyTurnaround: () => <p>turnaround</p> }));
 vi.mock("./queries", () => ({
   useSubmissions: mocks.useSubmissions,
   usePortalPayouts: mocks.usePortalPayouts,
+  usePortalPayoutEarnings: mocks.usePortalPayoutEarnings,
   useAssignedRequirements: mocks.useAssignedRequirements,
 }));
 
@@ -41,9 +44,11 @@ beforeEach(() => {
     counts: { total: 12, selected: 4, joined: 3 },
   });
   mocks.payouts = loaded({ items: [], total: 0, page: 1, pageSize: 1, totals: { dueCount: 2, duePaise: 5_000_000, paidCount: 1, paidPaise: 2_500_000, nextDueOn: null } });
+  mocks.earnings = loaded({ expectedPaise: 0, receivedPaise: 2_500_000, duePaise: 3_000_000, overduePaise: 2_000_000, heldPaise: 0, adjustedPaise: 0, asOf: "2026-12-13" });
   mocks.jobs = loaded({ items: [job("r1", "Cook", "Deepa Textiles"), job("r2", "Driver", null)], total: 2, page: 1, pageSize: 5 });
   mocks.useSubmissions.mockReset().mockImplementation(() => mocks.submissions);
   mocks.usePortalPayouts.mockReset().mockImplementation(() => mocks.payouts);
+  mocks.usePortalPayoutEarnings.mockReset().mockImplementation(() => mocks.earnings);
   mocks.useAssignedRequirements.mockReset().mockImplementation(() => mocks.jobs);
 });
 afterEach(cleanup);
@@ -65,7 +70,6 @@ describe("VendorHome dashboard (T-2372, T-2375, spec PT-15)", () => {
     expect(kpi("Selected").textContent).toContain("4");
     expect(kpi("Joined").textContent).toContain("3");
     expect(kpi("Payouts due").textContent).toContain("₹50,000");
-    expect(kpi("Payouts due").textContent).toContain("2 payouts");
     expect(kpi("Payouts paid").textContent).toContain("₹25,000");
     expect(kpi("Submissions").getAttribute("href")).toBe("/vendor/submissions");
     expect(kpi("Payouts due").getAttribute("href")).toBe("/vendor/payouts");
@@ -90,11 +94,13 @@ describe("VendorHome dashboard (T-2372, T-2375, spec PT-15)", () => {
     expect(screen.getByText("turnaround")).toBeTruthy();
     // The query is switched off for a seat: the API would answer 403.
     expect(mocks.usePortalPayouts).toHaveBeenCalledWith({ page: 1, pageSize: 1 }, false);
+    expect(mocks.usePortalPayoutEarnings).toHaveBeenCalledWith(false);
   });
 
   it("explains every empty KPI card", () => {
     mocks.submissions = loaded({ items: [], total: 0, page: 1, pageSize: 5, counts: { total: 0, selected: 0, joined: 0 } });
     mocks.payouts = loaded({ items: [], total: 0, page: 1, pageSize: 1, totals: { dueCount: 0, duePaise: 0, paidCount: 0, paidPaise: 0, nextDueOn: null } });
+    mocks.earnings = loaded({ expectedPaise: 0, receivedPaise: 0, duePaise: 0, overduePaise: 0, heldPaise: 0, adjustedPaise: 0, asOf: "2026-12-13" });
     render(<VendorHome />);
     expect(kpi("Submissions").textContent).toContain("Candidates you submit are counted here.");
     expect(kpi("Payouts due").textContent).toContain("Nothing is due yet.");

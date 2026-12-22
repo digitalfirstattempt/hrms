@@ -15,7 +15,11 @@ const facts = {
   candidateName: 'Deepa',
   jobTitle: 'Sales Executive',
   joiningDay: '2026-11-03',
-  payout: { amountPaise: 4_998_050, dueDay: '2026-12-03' },
+  payout: {
+    amountPaise: 4_998_050,
+    dueDay: '2026-12-03',
+    waitsForClient: false,
+  },
 };
 
 describe('vendor joined notice text (T-2341, D-22341)', () => {
@@ -28,6 +32,16 @@ describe('vendor joined notice text (T-2341, D-22341)', () => {
     expect(vendorJoinedMessage(facts)).toBe(
       'Deepa joined for Sales Executive on 3 Nov 2026. Your payout is ₹49,980.50, due on 3 Dec 2026.',
     );
+  });
+
+  it('gives no fixed due day while the payout waits for the client (T-2507)', () => {
+    const payout = { ...facts.payout, waitsForClient: true };
+    const text =
+      'Your payout is ₹49,980.50, due once the client pays and not before 3 Dec 2026.';
+    expect(vendorJoinedMessage({ ...facts, payout })).toBe(
+      `Deepa joined for Sales Executive on 3 Nov 2026. ${text}`,
+    );
+    expect(vendorPayoutPricedMessage({ ...facts, payout })).toContain(text);
   });
 
   it('leaves the job out when it is not shared with the vendor', () => {
@@ -81,7 +95,12 @@ describe('notifyVendorJoined', () => {
       title: 'Sales Executive',
       publishedToVendors: false,
     },
-    payout: { id: 'p-1', amountPaise: 1_500_000, dueDay: '2026-12-03' },
+    payout: {
+      id: 'p-1',
+      amountPaise: 1_500_000,
+      dueDay: '2026-12-03',
+      waitsForClient: false,
+    },
   };
 
   beforeEach(() => {
