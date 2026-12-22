@@ -16,6 +16,9 @@ const payout = (over: Partial<Payout>) =>
     bucket: "DUE",
     dueOn: "2026-12-03",
     payableOn: "2026-12-10",
+    payablePaise: 500_000,
+    expectedPaise: 0,
+    waitsFor: null,
     amountPaise: 500_000,
     adjustmentPaise: 0,
     paidPaise: 0,
@@ -32,6 +35,11 @@ const payout = (over: Partial<Payout>) =>
   }) as Payout;
 
 describe("VendorPayoutRow: the status the vendor sees (T-2507)", () => {
+  it("splits a payout the client paid for in part (T-2508)", () => {
+    render(<VendorPayoutRow title="Deepa" payout={payout({ payablePaise: 200_000, expectedPaise: 300_000 })} />);
+    expect(screen.getByText("₹2,000 due now · ₹3,000 once the client pays")).toBeTruthy();
+  });
+
   it.each([
     ["DUE", "2026-12-10", "Due", "Due 10 Dec 2026"],
     ["OVERDUE", "2026-12-10", "Overdue", "Due since 10 Dec 2026"],

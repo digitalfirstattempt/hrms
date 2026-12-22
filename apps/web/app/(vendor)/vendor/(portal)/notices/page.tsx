@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/patterns/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AgencyPageHeader } from "../_components/agency-page-header";
 import { MainLoginOnly } from "../_components/main-login-only";
 import { MyBroadcasts } from "../_components/my-broadcasts";
 import { MyJobOpenNotices } from "../_components/my-job-open-notices";
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Notices · Vendor portal" };
 export default function Page() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <PageHeader title="Notices" description="Updates about your registration and payouts, messages from First Attempt and newly opened jobs." />
+      <AgencyPageHeader title="Notices" description="Updates about your registration and payouts, messages from {agency} and newly opened jobs." />
       <MainLoginOnly>
         <MyNotifications />
         <Suspense fallback={<Skeleton className="h-40" />}>

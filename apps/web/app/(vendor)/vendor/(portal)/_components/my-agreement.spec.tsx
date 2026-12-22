@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
-vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: true }) }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("./queries", () => ({
   usePortalAgreement: () => mocks.agreement,
   useDownloadAgreementPdf: () => ({ mutate: vi.fn(), isPending: false }),

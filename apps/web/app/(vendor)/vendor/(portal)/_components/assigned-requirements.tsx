@@ -25,12 +25,13 @@ import { JobResponse } from "./job-response";
 import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useDownloadJdFile, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
 
 /**
- * "Assigned requirements" (T-705, D-051): the open jobs First Attempt shared with this vendor, each
+ * "Assigned requirements" (T-705, D-051): the open jobs the agency shared with this vendor, each
  * with its location and job text, a "Download JD" button and, when staff attached one, the JD file (T-2151b, D-22151b). A vendor sees the client's name only when
  * staff chose to show it on the job (`clientName`, T-2054, D-2151); otherwise the API sends null. Search and page live in the URL (`rq`, `rpage`,
  * so they do not clash with "My submissions").
  */
 export function AssignedRequirements() {
+  const { agencyName } = useCurrentVendor();
   const { searchParams, setParams } = useListParams();
   const q = searchParams.get("rq") ?? "";
   const page = pageParam(searchParams.get("rpage"));
@@ -52,7 +53,7 @@ export function AssignedRequirements() {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Assigned requirements</CardTitle>
-        <CardDescription>Open jobs First Attempt has shared with you. Download the job description to share it with your candidates.</CardDescription>
+        <CardDescription>Open jobs {agencyName} has shared with you. Download the job description to share it with your candidates.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -76,7 +77,7 @@ export function AssignedRequirements() {
             compact
             icon={Briefcase}
             title={q ? "No requirements match this search" : "No requirements assigned yet"}
-            hint={q ? "Try another job title or location." : "When First Attempt shares a job with you, it shows up here."}
+            hint={q ? "Try another job title or location." : `When ${agencyName} shares a job with you, it shows up here.`}
           />
         ) : (
           <div className="grid gap-3" aria-busy={isFetching}>

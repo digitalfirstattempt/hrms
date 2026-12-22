@@ -1,12 +1,14 @@
 import { STAGES, VENDOR_CANDIDATE_STATUSES, type Stage, type VendorCandidateStatus } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { NOT_PUT_FORWARD_LABEL, submissionTimeline, TIMELINE_STEPS, VENDOR_STATUS_TONE, type TimelineHistoryStep, type TimelineSubmission } from "./submission-timeline";
+import { NOT_PUT_FORWARD_LABEL, submissionTimeline as timelineOf, TIMELINE_STEPS, VENDOR_STATUS_TONE, type TimelineHistoryStep, type TimelineSubmission } from "./submission-timeline";
+
+const submissionTimeline = (submission: TimelineSubmission, history: readonly TimelineHistoryStep[]) => timelineOf(submission, history, "Kumar Staffing");
 
 const SUBMITTED_AT = "2026-11-01T18:45:00.000Z";
 
 type Payout = NonNullable<TimelineSubmission["payout"]>;
 // `eligible` is the API's: the Payouts page's Due or Overdue (the client paid), never worked out from the days here.
-const payout = (extra: Partial<Payout> = {}): Payout => ({ status: "DUE", onHold: false, dueOn: "2026-12-03", paidOn: null, eligible: true, ...extra });
+const payout = (extra: Partial<Payout> = {}): Payout => ({ status: "DUE", onHold: false, dueOn: "2026-12-03", paidOn: null, eligible: true, waitsFor: null, ...extra });
 
 const PAYOUTS: Record<string, Payout | null> = {
   none: null,
@@ -148,7 +150,7 @@ describe("submissionTimeline payout steps", () => {
     expect(states(t).slice(0, 7).every((s) => s === "done")).toBe(true);
     expect(t.steps[8]).toMatchObject({ label: "Paid", state: "upcoming" });
     expect(t.status).toEqual({ label: "Payout eligible", tone: "success" });
-    expect(t.nextSteps).toBe("The payout is due: it is under Due on the Payouts page. First Attempt pays it after its checks.");
+    expect(t.nextSteps).toBe("The payout is due: it is under Due on the Payouts page. Kumar Staffing pays it after its checks.");
   });
 
   // T-2396: the timeline said "due since 3 Dec" for a payout the Payouts page listed under Expected.
@@ -165,6 +167,14 @@ describe("submissionTimeline payout steps", () => {
     expect(current(past)).toBe("Joined");
     const future = submissionTimeline(submission("JOINED", { payout: payout({ eligible: true, dueOn: "2099-01-01" }) }), FULL_HISTORY);
     expect(current(future)).toBe("Payout eligible");
+  });
+
+  it.each([
+    ["REPLACEMENT_PERIOD", "it becomes due once the replacement period is over. The day is on the Payouts page."],
+    ["REVIEW", "it is under review, and becomes due once that is done."],
+  ] as const)("says what an expected payout waits for, not always the client (%s, T-2508)", (waitsFor, end) => {
+    const t = submissionTimeline(submission("JOINED", { payout: payout({ eligible: false, waitsFor }) }), FULL_HISTORY);
+    expect(t.nextSteps).toBe(`The candidate has joined. The payout is under Expected on the Payouts page: ${end}`);
   });
 
   it("stays at Joined for a payout on hold, even past its due day", () => {
@@ -240,12 +250,12 @@ describe("submissionTimeline for a dropped or rejected candidate", () => {
 
 describe("submissionTimeline next steps", () => {
   it.each([
-    ["INTERESTED", "First Attempt is reviewing the profile before screening."],
-    ["CV_SUBMITTED", "First Attempt is reviewing the profile before screening."],
-    ["SCREENING", "First Attempt is screening the candidate and decides whether to shortlist them."],
-    ["INTERVIEW_SCHEDULED", "The interview is scheduled. First Attempt records the result after it."],
-    ["INTERVIEW_COMPLETED", "The interview is done. First Attempt records the decision."],
-    ["SELECTED", "The candidate is selected. First Attempt handles the offer and the joining date."],
+    ["INTERESTED", "Kumar Staffing is reviewing the profile before screening."],
+    ["CV_SUBMITTED", "Kumar Staffing is reviewing the profile before screening."],
+    ["SCREENING", "Kumar Staffing is screening the candidate and decides whether to shortlist them."],
+    ["INTERVIEW_SCHEDULED", "The interview is scheduled. Kumar Staffing records the result after it."],
+    ["INTERVIEW_COMPLETED", "The interview is done. Kumar Staffing records the decision."],
+    ["SELECTED", "The candidate is selected. Kumar Staffing handles the offer and the joining date."],
   ] as const)("stage %s", (stage, text) => {
     expect(submissionTimeline(submission(stage), []).nextSteps).toBe(text);
   });
@@ -290,9 +300,9 @@ describe("submissionTimeline for a candidate saved but not put forward (T-2396)"
     expect(saved({ resume: null }).nextSteps).toBe("This candidate is saved, but not put forward for a job yet. Add the resume in My submissions, then use Put forward.");
   });
 
-  it("names the fields only First Attempt can complete, in the gate's words and order", () => {
+  it("names the fields only Kumar Staffing can complete, in the gate's words and order", () => {
     expect(saved({ expectedCtcPaise: null }).nextSteps).toBe(
-      "This candidate is saved, but not put forward for a job yet. It cannot be put forward until these details are filled in: expected CTC. You cannot change a saved candidate's details here, so ask First Attempt to complete them. Then use Put forward in My submissions.",
+      "This candidate is saved, but not put forward for a job yet. It cannot be put forward until these details are filled in: expected CTC. You cannot change a saved candidate's details here, so ask Kumar Staffing to complete them. Then use Put forward in My submissions.",
     );
     expect(saved({ noticePeriodDays: null, currentLocation: "  ", experienceMonths: null, currentCtcPaise: null, expectedCtcPaise: null }).nextSteps).toContain(
       "until these details are filled in: experience, current location, current CTC, expected CTC, notice period. You cannot",
@@ -301,7 +311,7 @@ describe("submissionTimeline for a candidate saved but not put forward (T-2396)"
 
   it("asks for both when the resume and a detail are missing", () => {
     expect(saved({ resume: null, expectedCtcPaise: null }).nextSteps).toBe(
-      "This candidate is saved, but not put forward for a job yet. It cannot be put forward until these details are filled in: expected CTC. You cannot change a saved candidate's details here, so ask First Attempt to complete them. Add the resume in My submissions. Then use Put forward in My submissions.",
+      "This candidate is saved, but not put forward for a job yet. It cannot be put forward until these details are filled in: expected CTC. You cannot change a saved candidate's details here, so ask Kumar Staffing to complete them. Add the resume in My submissions. Then use Put forward in My submissions.",
     );
   });
 });

@@ -7,6 +7,7 @@ import { openPickers } from "@/lib/testing/paged-picker";
 import { RaiseTicketSheet } from "./raise-ticket-sheet";
 
 const page = (items: unknown[]) => ({ data: { items, page: 1, pageSize: 20, total: items.length }, error: null, isPending: false });
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("./queries", () => ({
   useRaiseTicket: () => ({ mutate: vi.fn(), error: null, isPending: false }),
   usePortalPayouts: () =>

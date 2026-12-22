@@ -55,10 +55,10 @@ function MappedVendors({ title, purpose }: { title: string; purpose: string }) {
               <TableRow>
                 <TableHead className="text-overline uppercase">Vendor</TableHead>
                 <TableHead className="text-overline text-right uppercase">Candidates</TableHead>
-                <TableHead className="text-overline text-right uppercase">Submissions</TableHead>
+                <TableHead className="text-overline text-right uppercase">Applications</TableHead>
                 <TableHead className="text-overline text-right uppercase">Interviews</TableHead>
-                <TableHead className="text-overline text-right uppercase">Selections</TableHead>
-                <TableHead className="text-overline text-right uppercase">Joinings</TableHead>
+                <TableHead className="text-overline text-right uppercase">Selected or joined now</TableHead>
+                <TableHead className="text-overline text-right uppercase">Joined now</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

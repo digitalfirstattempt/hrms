@@ -1,13 +1,17 @@
 import { clientDisplayName, lineupOutcomeLabel, VENDOR_CANDIDATE_STATUS_LABEL } from "@fa/shared";
 import { requirementCode } from "@/lib/codes";
-import { dueText, formatBusinessDate, formatInterviewWhen } from "@/lib/datetime";
+import { dueText, notDueText, formatBusinessDate, formatInterviewWhen } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { payoutSplitText, payoutWaitText } from "@/lib/vendor-payouts";
 import type { VendorLineupRow } from "./queries";
 
 const DASH = "—";
 
-/** Why a payout has no due day yet, worded as on the Payouts page (T-2507); the due day itself comes from the API. */
-const NOT_DUE_TEXT: Partial<Record<NonNullable<VendorLineupRow["payoutBucket"]>, string>> = { EXPECTED: "Once the client pays", HELD: "On hold" };
+/** Under the payout: how late or soon it is, else what it waits for, worded as on the Payouts page (T-2507, T-2508). */
+function dueOf(row: VendorLineupRow): string | null {
+  if (row.payoutBucket === "EXPECTED") return payoutWaitText(row.payoutWaitsFor, row.dueOn);
+  return dueText(row.dueInDays) ?? notDueText(row.payoutBucket);
+}
 
 /** The text of a vendor Lineups row (T-2471): a dash for every missing value, never a guessed one. */
 export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
@@ -32,7 +36,9 @@ export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
     // A recruiter seat never gets the payout (D-22375): the column says so instead of a dash.
     payout: isMain ? (row.payoutPaise === null ? DASH : formatPaise(row.payoutPaise)) : null,
     // Its own payout's due day (T-2496): the main login only, and nothing under the payout when there is none.
-    due: isMain ? (dueText(row.dueInDays) ?? (row.payoutBucket && NOT_DUE_TEXT[row.payoutBucket]) ?? null) : null,
+    due: isMain ? dueOf(row) : null,
+    // The part due now and the part still expected, when the client paid in part (T-2508).
+    split: isMain ? payoutSplitText({ payablePaise: row.payoutPayablePaise, expectedPaise: row.payoutExpectedPaise }) : null,
     paymentDays: isMain ? (row.paymentDays === null ? DASH : row.paymentDays === 1 ? "1 day" : `${row.paymentDays} days`) : null,
   };
 }

@@ -5,18 +5,20 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { usePortalProfile } from "./queries";
 
 const NOT_STATED = <span className="text-muted-foreground">Not stated</span>;
 
-/** "Your sourcing profile" (T-960, D-408): the vendor's own specialties, preferred cities and sourcing capacity as First Attempt has them. Read only; to change them the vendor contacts First Attempt. */
+/** "Your sourcing profile" (T-960, D-408): the vendor's own specialties, preferred cities and sourcing capacity as the agency has them. Read only; to change them the vendor contacts the agency. */
 export function MyProfile() {
+  const { agencyName } = useCurrentVendor();
   const { data, error, isPending } = usePortalProfile();
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Your sourcing profile</CardTitle>
-        <CardDescription>What First Attempt has on record about the hiring you do. To change it, contact First Attempt.</CardDescription>
+        <CardDescription>What {agencyName} has on record about the hiring you do. To change it, contact {agencyName}.</CardDescription>
       </CardHeader>
       <CardContent>
         {error ? (

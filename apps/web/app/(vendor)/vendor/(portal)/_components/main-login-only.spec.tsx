@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MainLoginOnly } from "./main-login-only";
 
 const mocks = vi.hoisted(() => ({ isMain: true }));
-vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: mocks.isMain }) }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: mocks.isMain }) }));
 
 beforeEach(() => {
   mocks.isMain = true;

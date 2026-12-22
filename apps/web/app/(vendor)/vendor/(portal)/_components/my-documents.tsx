@@ -14,14 +14,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { useDownloadPortalDocument, usePortalAllDocuments, useUploadPortalFile, type PortalDocumentRow } from "./queries";
 
 /**
- * "My documents" (T-2461, D-22461): every file the vendor has with First Attempt (its own uploads, files staff added,
+ * "My documents" (T-2461, D-22461): every file the vendor has with the agency (its own uploads, files staff added,
  * and the files it sent for document requests), with an expiry badge and Download, and "Upload document" to send a
  * paper unasked. The vendor cannot archive; staff names are never sent here.
  */
 export function MyDocuments() {
+  const { agencyName } = useCurrentVendor();
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const { data, error, isPending, refetch } = usePortalAllDocuments(page);
@@ -41,7 +43,7 @@ export function MyDocuments() {
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
         <div className="grid gap-1">
           <CardTitle className="text-base">My documents</CardTitle>
-          <CardDescription>Your papers on file with First Attempt. Upload a new or renewed document at any time.</CardDescription>
+          <CardDescription>Your papers on file with {agencyName}. Upload a new or renewed document at any time.</CardDescription>
         </div>
         {!adding && (
           <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>

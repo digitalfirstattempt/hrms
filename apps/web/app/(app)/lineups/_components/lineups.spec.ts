@@ -47,6 +47,7 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
+  payoutBucket: null,
   paymentTermsDays: null,
   dueOn: null,
   dueInDays: null,
@@ -115,6 +116,12 @@ describe("cells", () => {
     [-3, "Overdue by 3 days"],
   ])("says the own payout's due day %i as %s (T-2496)", (dueInDays, text) => {
     expect(lineupCells(row({ payoutPaise: 250000, dueOn: "2026-12-26", dueInDays })).due).toBe(text);
+  });
+
+  it("says what an own payout with no due day waits for, as on My incentives (T-2508)", () => {
+    expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "EXPECTED" })).due).toBe("Once the client pays");
+    expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "HELD" })).due).toBe("On hold");
+    expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "RECEIVED" })).due).toBeNull();
   });
 
   it("shows nothing under the payout with no due day (T-2496)", () => {

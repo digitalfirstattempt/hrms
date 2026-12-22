@@ -22,6 +22,7 @@ import { pageParam, useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { RaiseTicketSheet } from "./raise-ticket-sheet";
 import { useDownloadTicketEvidence, usePortalTickets, useUploadTicketEvidence, type PortalTicket } from "./queries";
 
@@ -31,6 +32,7 @@ import { useDownloadTicketEvidence, usePortalTickets, useUploadTicketEvidence, t
  * change a status. The page lives in the URL (`tpage`, apart from the other lists).
  */
 export function MyTickets() {
+  const { agencyName } = useCurrentVendor();
   const { searchParams, setParams } = useListParams();
   const page = pageParam(searchParams.get("tpage"));
   const { data, isPending, error, isFetching } = usePortalTickets({ page, pageSize: DEFAULT_PAGE_SIZE });
@@ -43,7 +45,7 @@ export function MyTickets() {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Support</CardTitle>
-        <CardDescription>Raise a ticket if a submission or a payout looks wrong. Attach proof and follow what First Attempt decides.</CardDescription>
+        <CardDescription>Raise a ticket if a submission or a payout looks wrong. Attach proof and follow what {agencyName} decides.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div>
@@ -105,6 +107,7 @@ function TicketRow({ ticket, onOpen }: { ticket: PortalTicket; onOpen: () => voi
 }
 
 function TicketDetail({ ticket }: { ticket: PortalTicket }) {
+  const { agencyName } = useCurrentVendor();
   const download = useDownloadTicketEvidence();
   const upload = useUploadTicketEvidence();
   return (
@@ -139,6 +142,7 @@ function TicketDetail({ ticket }: { ticket: PortalTicket }) {
             Evidence
           </h3>
           <TicketEvidence
+            labels={{ own: "you", other: agencyName }}
             evidence={ticket.evidence}
             canAdd={isVendorTicketLive(ticket.status)}
             downloading={download.isPending}
@@ -157,7 +161,7 @@ function TicketDetail({ ticket }: { ticket: PortalTicket }) {
           <h3 id="my-ticket-history" className="text-overline text-muted-foreground uppercase">
             History
           </h3>
-          <TicketSteps steps={ticket.steps} />
+          <TicketSteps steps={ticket.steps} agencyName={agencyName} />
         </section>
       </SheetBody>
     </>

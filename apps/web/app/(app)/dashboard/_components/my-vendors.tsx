@@ -21,7 +21,7 @@ export function MyVendors() {
   return (
     <section aria-labelledby="my-vendors-heading">
       <h2 id="my-vendors-heading" className="mb-3 text-sm font-semibold">
-        My vendors
+        My vendors <span className="font-normal text-muted-foreground">· all time</span>
       </h2>
       <Card className="gap-0 py-0">
         <CardContent className="p-4">
@@ -35,10 +35,10 @@ export function MyVendors() {
                 <li key={v.vendorId} className="py-2">
                   <p className="truncate text-sm font-medium">{v.name}</p>
                   <p className="tabular mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                    <span>Submissions {v.submissions}</span>
+                    <span>Applications {v.submissions}</span>
                     <span>Interviews {v.interviews}</span>
-                    <span>Selections {v.selections}</span>
-                    <span>Joinings {v.joinings}</span>
+                    <span>Selected or joined now {v.selections}</span>
+                    <span>Joined now {v.joinings}</span>
                   </p>
                 </li>
               ))}

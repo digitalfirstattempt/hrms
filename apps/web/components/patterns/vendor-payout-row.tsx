@@ -4,7 +4,7 @@ import type { components } from "@/lib/api/schema";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
-import { describePayoutTerms, payoutDueText } from "@/lib/vendor-payouts";
+import { describePayoutTerms, payoutDueText, payoutSplitText } from "@/lib/vendor-payouts";
 
 type VendorPayout = components["schemas"]["VendorPayoutResponse"];
 
@@ -26,6 +26,7 @@ export function VendorPayoutRow({ payout, title }: { payout: VendorPayout; title
           {payout.status === "PAID" && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : payoutDueText(payout)}
         </span>
       </div>
+      {payoutSplitText(payout) && <p className="text-xs text-muted-foreground tabular">{payoutSplitText(payout)}</p>}
       {(payout.adjustmentPaise !== 0 || (payout.status === "DUE" && payout.paidPaise > 0)) && (
         <p className="text-xs text-muted-foreground tabular">
           {payout.adjustmentPaise !== 0 && `${formatPaise(payout.amountPaise)} ${payout.adjustmentPaise < 0 ? "−" : "+"} ${formatPaise(Math.abs(payout.adjustmentPaise))} adjusted`}

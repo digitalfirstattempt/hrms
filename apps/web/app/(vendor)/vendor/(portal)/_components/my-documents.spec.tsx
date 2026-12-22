@@ -24,6 +24,7 @@ const row = (over: Partial<PortalDocumentRow>): PortalDocumentRow => ({
 
 const mocks = vi.hoisted(() => ({ upload: vi.fn(), download: vi.fn(), data: undefined as unknown }));
 
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("./queries", () => ({
   usePortalAllDocuments: () => ({ data: mocks.data, error: null, isPending: mocks.data === undefined, refetch: vi.fn() }),

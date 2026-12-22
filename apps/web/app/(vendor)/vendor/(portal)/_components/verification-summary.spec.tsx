@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ result: { data: undefined as unknown, error: null as unknown, isPending: false } }));
 
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 vi.mock("./queries", () => ({
@@ -22,7 +23,7 @@ afterEach(cleanup);
 describe("VerificationSummary (T-2372)", () => {
   it("shows the state's sentence and links to the full card on Profile", () => {
     render(<VerificationSummary />);
-    expect(screen.getByText(/First Attempt is checking your details/)).toBeTruthy();
+    expect(screen.getByText(/Kumar Staffing is checking your details/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "See details" }).getAttribute("href")).toBe("/vendor/profile");
   });
 

@@ -31,10 +31,10 @@ describe("MyVendors", () => {
     });
     show();
     expect(await screen.findByText("Deepa Staffing")).toBeTruthy();
-    expect(screen.getByText("Submissions 3")).toBeTruthy();
+    expect(screen.getByText("Applications 3")).toBeTruthy();
     expect(screen.getByText("Interviews 2")).toBeTruthy();
-    expect(screen.getByText("Selections 1")).toBeTruthy();
-    expect(screen.getByText("Joinings 1")).toBeTruthy();
+    expect(screen.getByText("Selected or joined now 1")).toBeTruthy();
+    expect(screen.getByText("Joined now 1")).toBeTruthy();
   });
 
   it("says so when no vendor is mapped", async () => {

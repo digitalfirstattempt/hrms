@@ -25,6 +25,9 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   managerRemark: null,
   payoutPaise: null,
   payoutBucket: null,
+  payoutPayablePaise: null,
+  payoutExpectedPaise: null,
+  payoutWaitsFor: null,
   dueOn: null,
   dueInDays: null,
   paymentDays: null,
@@ -47,6 +50,7 @@ describe("vendorLineupCells (T-2471)", () => {
       managerRemark: "—",
       payout: "—",
       due: null,
+      split: null,
       paymentDays: "—",
     });
   });
@@ -71,6 +75,18 @@ describe("vendorLineupCells (T-2471)", () => {
     expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "HELD" }), true).due).toBe("On hold");
     expect(vendorLineupCells(row({ payoutPaise: 5, payoutBucket: "RECEIVED" }), true).due).toBeNull();
     expect(vendorLineupCells(row({ payoutBucket: "EXPECTED" }), false).due).toBeNull();
+  });
+
+  it("names the day a payout inside its replacement period falls due, never a countdown (T-2508)", () => {
+    const inside = row({ payoutPaise: 5, payoutBucket: "EXPECTED", payoutWaitsFor: "REPLACEMENT_PERIOD", dueOn: "2027-02-02", dueInDays: 48 });
+    expect(vendorLineupCells(inside, true).due).toBe("Due 2 Feb 2027, after the replacement period");
+    expect(vendorLineupCells({ ...inside, payoutWaitsFor: "REVIEW", dueOn: null, dueInDays: null }, true).due).toBe("Once its review is done");
+  });
+
+  it("splits a payout the client paid for in part, for the main login only (T-2508)", () => {
+    const part = row({ payoutPaise: 750_000, payoutBucket: "DUE", payoutPayablePaise: 500_000, payoutExpectedPaise: 250_000 });
+    expect(vendorLineupCells(part, true).split).toBe("₹5,000 due now · ₹2,500 once the client pays");
+    expect(vendorLineupCells(part, false).split).toBeNull();
   });
 
   it("labels a replaced joining Replacement for the main login and a seat (D-22496)", () => {
