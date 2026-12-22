@@ -6,7 +6,9 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { formatBusinessDate } from "@/lib/datetime";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { EmployeeArchive } from "./employee-archive";
 import { EmployeeAssets } from "./employee-assets";
 import { EmployeeDeployments } from "./employee-deployments";
 import { EmployeeDocuments } from "./employee-documents";
@@ -37,6 +39,7 @@ export function EmployeeDetailSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   const me = useCurrentUser();
+  const canArchive = useCan("employees", "delete");
   const fields: DetailItem[] = employee
     ? [
         { label: "Email", value: employee.email },
@@ -65,6 +68,10 @@ export function EmployeeDetailSheet({
         <EmployeeMfaReset key={`mfa-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />
       )}
       {windowsShown && <EmployeeLoginWindows key={`windows-${employee.id}`} employeeId={employee.id} employeeName={employee.name} mayApprove={employee.archivedAt === null} />}
+      {/* `canSeeHistory` is who may edit the person (T-2507). */}
+      {canArchive && canSeeHistory && employee.id !== me.id && employee.archivedAt === null && (
+        <EmployeeArchive key={`archive-${employee.id}`} employeeId={employee.id} employeeName={employee.name} onArchived={() => onOpenChange(false)} />
+      )}
       {canSeeHistory && <EmployeeHistory key={`history-${employee.id}`} employeeId={employee.id} />}
     </div>
   );

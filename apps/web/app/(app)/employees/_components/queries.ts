@@ -90,6 +90,15 @@ export function useUpdateEmployee() {
   });
 }
 
+/** Archives a person who left (`POST /employees/:id/archive`). 400 while they have reports, clients or vendors. */
+export function useArchiveEmployee() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/employees/{id}/archive", { params: { path: { id } } })),
+    onSuccess: () => invalidateEmployees(queryClient),
+  });
+}
+
 export type EmployeeDocument = components["schemas"]["EmployeeDocumentResponse"];
 
 /** One page of an employee's live documents (`GET /employees/:id/documents`, D-056). 403 for a role with no access. */
