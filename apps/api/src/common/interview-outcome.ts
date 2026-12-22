@@ -1,6 +1,6 @@
 import {
   INTERVIEW_DECIDED_STAGES,
-  type InterviewOutcome,
+  type InterviewOutcomeFilter,
   type InterviewResultFilter,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -12,13 +12,16 @@ const SELECTED_STAGES = ['SELECTED', 'JOINED'] as const;
  * The one definition of an interview outcome (T-776, D-107), used by the dashboard donut and the
  * `outcome` filter of `GET /interviews`, so a donut segment equals the list behind it. Scheduled
  * and No show are the status. Completed and Selected split the Completed status by the
- * submission's stage now. Cancelled has no outcome. Compose it with `AND` next to the caller's
+ * submission's stage now. Cancelled has no outcome. ALL is the four together: every round not
+ * cancelled, the Interviews today tile (T-2507). Compose it with `AND` next to the caller's
  * `interviewScope` and the live-submission rule, never inside `OR`.
  */
 export function interviewOutcomeWhere(
-  outcome: InterviewOutcome,
+  outcome: InterviewOutcomeFilter,
 ): Prisma.InterviewWhereInput {
   switch (outcome) {
+    case 'ALL':
+      return { status: { not: 'CANCELLED' } };
     case 'SCHEDULED':
       return { status: 'SCHEDULED' };
     case 'NO_SHOW':

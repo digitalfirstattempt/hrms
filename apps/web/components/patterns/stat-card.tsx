@@ -60,6 +60,9 @@ type StatCardProps = {
   hint?: string;
 };
 
+/** The longest part of a value that cannot wrap. From ₹1,00,000.00 up it does not fit a six-across tile at full size, so it is set smaller (T-2507). */
+const longestWord = (value: string) => Math.max(...value.split(" ").map((word) => word.length));
+
 /**
  * KPI tile: label, value, optional tinted icon chip, hint, delta line, secondary link and link. No `value` renders the
  * loading skeleton. With `secondary` the card itself is not one big link (links cannot nest): `href` then sits on the value.
@@ -105,7 +108,7 @@ export function StatCard({
         ) : value === undefined ? (
           <Skeleton className="mt-2 h-7 w-20" />
         ) : (
-          <p className={cn("tabular text-2xl font-semibold tracking-tight", Icon ? "mt-3" : "mt-1")}>
+          <p className={cn("tabular font-semibold tracking-tight wrap-anywhere", longestWord(value) > 11 ? "text-base leading-8 min-[1400px]:text-lg min-[1400px]:leading-8" : "text-2xl", Icon ? "mt-3" : "mt-1")}>
             {href && secondary ? (
               <Link href={href} className="rounded-sm hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
                 {value}

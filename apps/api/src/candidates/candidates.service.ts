@@ -41,6 +41,7 @@ import {
   recordSensitiveRead,
 } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { hasSubmissionWhere } from './candidate-stage.js';
 import type {
   CandidateDuplicatesResponse,
   CandidateLastContact,
@@ -503,17 +504,13 @@ export class CandidatesService {
     filters.push(...ageFilters(query.minAge, query.maxAge, new Date()));
     filters.push(...createdFilters(query.createdFrom, query.createdTo));
     if (query.stage || query.status || query.clientId) {
-      // One submission the caller can see matches both, so "Interview at Deepa Foods" is one application (T-2048).
-      const submission: Prisma.SubmissionWhereInput[] = [
-        submissionScope(caller),
-        LIVE_SUBMISSION,
-      ];
+      const submission: Prisma.SubmissionWhereInput[] = [];
       if (query.stage) submission.push({ stage: query.stage });
       if (query.status) submission.push({ status: query.status });
       if (query.clientId) {
         submission.push({ requirement: { clientId: query.clientId } });
       }
-      filters.push({ submissions: { some: { AND: submission } } });
+      filters.push(hasSubmissionWhere(caller, submission));
     }
     if (query.inPipeline !== undefined) {
       filters.push(inPipelineWhere(caller, query.inPipeline));

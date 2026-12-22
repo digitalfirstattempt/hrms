@@ -1,4 +1,4 @@
-import { MutationObserver } from "@tanstack/react-query";
+import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DASHBOARD_KEY } from "@/lib/query-keys";
 
@@ -30,6 +30,26 @@ describe("createQueryClient", () => {
     await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
     expect(client.getQueryState(DASHBOARD_KEY)?.isInvalidated).toBe(true);
     expect(client.getQueryState(SESSION_KEY)?.isInvalidated).toBe(false);
+  });
+
+  it("marks every report stale after any successful mutation (T-2507)", async () => {
+    const client = seeded();
+    client.setQueryData(["reports", "EXPENSES", { page: 1 }], { total: 6 });
+    await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
+    expect(client.getQueryState(["reports", "EXPENSES", { page: 1 }])?.isInvalidated).toBe(true);
+  });
+
+  it("does not read an open report again for each write, only when it is next opened (T-2507)", async () => {
+    const client = createQueryClient();
+    const queryFn = vi.fn().mockResolvedValue({ total: 6 });
+    const options = { queryKey: ["reports", "EXPENSES"], queryFn };
+    const close = new QueryObserver(client, options).subscribe(() => undefined);
+    await vi.waitFor(() => expect(client.getQueryData(options.queryKey)).toBeDefined());
+    for (let i = 0; i < 3; i++) await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    close();
+    new QueryObserver(client, options).subscribe(() => undefined)();
+    expect(queryFn).toHaveBeenCalledTimes(2);
   });
 
   it("leaves the dashboard alone when a mutation fails; a 401 still re-checks the session", async () => {

@@ -29,6 +29,13 @@ describe('dueWindowWhere', () => {
     });
   });
 
+  it('due is today or earlier and not done (T-2507)', () => {
+    expect(dueWindowWhere('DUE', today)).toEqual({
+      dueDate: { lte: today },
+      status: { not: 'DONE' },
+    });
+  });
+
   it('today, tomorrow and later match the business date', () => {
     expect(dueWindowWhere('TODAY', today)).toEqual({ dueDate: today });
     expect(dueWindowWhere('TOMORROW', today)).toEqual({ dueDate: tomorrow });
@@ -787,7 +794,7 @@ describe('TasksService', () => {
       expect(prisma.user.findFirst).not.toHaveBeenCalled();
       expect(tx.notification.createMany).not.toHaveBeenCalled();
     });
-  
+
     it('a task archived before the write is a 404 and writes nothing', async () => {
       existing();
       tx.task.findFirst.mockResolvedValueOnce(null);

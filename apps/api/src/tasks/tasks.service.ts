@@ -71,6 +71,8 @@ export function dueWindowWhere(
       return { dueDate: tomorrow };
     case 'LATER':
       return { dueDate: { gt: tomorrow } };
+    case 'DUE':
+      return { dueDate: { lte: today }, status: { not: 'DONE' } };
   }
 }
 

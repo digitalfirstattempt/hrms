@@ -19,6 +19,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { approvedInMonthWhere } from './approved-in-month.js';
 import type { CreateExpenseDto } from './dto/create-expense.dto.js';
 import type { ExpensePage, ExpenseResponse } from './dto/expense.response.js';
 import type { ListExpensesQuery } from './dto/list-expenses.query.js';
@@ -107,6 +108,9 @@ export class ExpensesService {
     ];
     if (query.status) filters.push({ status: query.status });
     if (query.category) filters.push({ category: query.category });
+    if (query.approvedMonth) {
+      filters.push(approvedInMonthWhere(query.approvedMonth));
+    }
     if (query.from) filters.push({ spentOn: { gte: toDbDate(query.from) } });
     if (query.to) filters.push({ spentOn: { lte: toDbDate(query.to) } });
     if (query.q) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOMES, INTERVIEW_OUTCOME_LABEL, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOME_FILTERS, INTERVIEW_OUTCOME_FILTER_LABEL, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { CalendarDays, Lock, Plus, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -9,6 +9,7 @@ import { LineupCounts } from "@/components/patterns/lineup-counts";
 import { LoadError } from "@/components/patterns/load-error";
 import { pageCrumbs } from "@/components/patterns/page-crumbs";
 import { PageHeader } from "@/components/patterns/page-header";
+import { ShowingChip } from "@/components/patterns/showing-chip";
 import { StatusTabs } from "@/components/patterns/status-tabs";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -66,7 +67,8 @@ const WHEN_EMPTY: Record<When, string> = {
  * list's own total and so is the "Total" chip. `?from=&to=` (a card's week) narrows a list to India days, shown as a
  * chip with Clear. Changing the time choice keeps the status and the search. An older `?result=` link is rewritten to
  * `?status=`.
- * `?outcome=` narrows a list to one dashboard donut segment (T-776); changing the time choice clears it.
+ * `?outcome=` narrows a list to what a dashboard number counts (T-776, T-2507): one donut segment, or ALL for every round
+ * not cancelled, attended ones included; changing the time choice clears it.
  * The lists hold only rounds before attendance (T-2470, D-22469): the tabs are Scheduled, Rescheduled and Not attended,
  * and "All" and every count send `phase=PRE_ATTENDANCE`. A KPI card's Selected (or an older link's Completed) opens that
  * status without a tab, shown as a "Showing" chip with Clear. Attended rounds are on the Day sheet and the Lineups page (T-2471).
@@ -79,7 +81,7 @@ export function InterviewsView() {
   const view = VIEWS.find((v) => v === searchParams.get("when")) ?? "UPCOMING";
   const when = view === "WEEK" || view === "LINEUP" ? "UPCOMING" : view;
   const list = view !== "WEEK" && view !== "LINEUP";
-  const outcome = INTERVIEW_OUTCOMES.find((o) => o === searchParams.get("outcome"));
+  const outcome = INTERVIEW_OUTCOME_FILTERS.find((o) => o === searchParams.get("outcome"));
   const status = list ? readLineupStatus(searchParams) : undefined;
   const q = get("q").trim() || undefined;
   const range = list ? readListRange(searchParams) : undefined;
@@ -97,7 +99,7 @@ export function InterviewsView() {
     outcome,
     q,
     ...range,
-    ...lineupStatusQuery(status),
+    ...lineupStatusQuery(status, outcome),
   });
   const totals = useInterviewTotals(lineupTotalFilters(when, { q, outcome, ...range }), allowed && list);
   const counts = lineupCounts(totals.map((t) => t.total));
@@ -198,24 +200,8 @@ export function InterviewsView() {
             </Button>
           </div>
         )}
-        {isOffTabStatus(status) && (
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Showing</span>
-            <span className="font-medium">{lineupStatusLabel(status)}</span>
-            <Button variant="outline" size="sm" onClick={() => setParams({ status: null, page: null })}>
-              <X /> Clear<span className="sr-only"> {lineupStatusLabel(status)} filter</span>
-            </Button>
-          </div>
-        )}
-        {outcome && list && (
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Showing</span>
-            <span className="font-medium">{INTERVIEW_OUTCOME_LABEL[outcome]}</span>
-            <Button variant="outline" size="sm" onClick={() => setParams({ outcome: null, page: null })}>
-              <X /> Clear<span className="sr-only"> {INTERVIEW_OUTCOME_LABEL[outcome]} filter</span>
-            </Button>
-          </div>
-        )}
+        {isOffTabStatus(status) && <ShowingChip label={lineupStatusLabel(status)} onClear={() => setParams({ status: null, page: null })} />}
+        {outcome && list && <ShowingChip label={INTERVIEW_OUTCOME_FILTER_LABEL[outcome]} onClear={() => setParams({ outcome: null, page: null })} />}
         {list && !status && lineup.data && allCount !== undefined && <LineupCounts counts={lineup.data} listed={allCount} />}
         {view === "WEEK" ? (
           <InterviewWeek monday={week} onWeek={goWeek} onOpen={onEdit} enabled={allowed} />
@@ -237,8 +223,8 @@ export function InterviewsView() {
                 ? "No interviews match this search."
                 : status
                   ? `No ${lineupStatusLabel(status).toLowerCase()} interviews.`
-                  : outcome
-                    ? `No ${INTERVIEW_OUTCOME_LABEL[outcome].toLowerCase()} interviews here.`
+                  : outcome && outcome !== "ALL"
+                    ? `No ${INTERVIEW_OUTCOME_FILTER_LABEL[outcome].toLowerCase()} interviews here.`
                     : WHEN_EMPTY[when]
             }
             hint="Schedule a round for any candidate in the pipeline."

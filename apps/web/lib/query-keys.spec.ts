@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { DASHBOARD_KEY, invalidateClients, invalidateFinance, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
+import { DASHBOARD_KEY, REPORTS_KEY, invalidateClients, invalidateFinance, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
 
 describe("invalidateStaffOptions", () => {
   it("invalidates the prefix of every option list built from the employee list", async () => {
@@ -28,7 +28,6 @@ describe("invalidateStageDependents", () => {
       { queryKey: ["submission-picker"] },
       { queryKey: ["vendors", "performance"] },
       { queryKey: ["performance", "leaderboard"] },
-      { queryKey: ["reports"] },
       { queryKey: ["leads", "channels"] },
       { queryKey: ["requirements", "pipeline"] },
       { queryKey: ["requirements", "inventory"] },
@@ -48,6 +47,12 @@ describe("invalidateFinance", () => {
       { queryKey: ["reports"] },
       { queryKey: ["dashboard"] },
     ]);
+  });
+});
+
+describe("REPORTS_KEY", () => {
+  it("is the prefix of every report query (T-2507)", () => {
+    expect(REPORTS_KEY).toEqual(["reports"]);
   });
 });
 

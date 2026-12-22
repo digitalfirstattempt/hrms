@@ -1,4 +1,5 @@
-import { addRequirement, emptyCounts } from './vacancy-counts.js';
+import { JOINED_LIVE } from './filled-rule.js';
+import { addRequirement, emptyCounts, vacancyRows } from './vacancy-counts.js';
 
 describe('addRequirement', () => {
   it('splits openings into filled and the status state', () => {
@@ -37,6 +38,51 @@ describe('addRequirement', () => {
       onHold: 0,
       cancelled: 3,
       filled: 2,
+    });
+  });
+});
+
+describe('vacancyRows', () => {
+  const row = (n: number) => ({
+    id: `r${n}`,
+    clientId: 'c1',
+    status: 'OPEN',
+    openings: 2,
+    _count: { submissions: 1 },
+  });
+  const chunks = async (rows: unknown[][]) => {
+    const findMany = vi.fn();
+    for (const chunk of rows) findMany.mockResolvedValueOnce(chunk);
+    const out = [];
+    for await (const chunk of vacancyRows(
+      { requirement: { findMany } } as never,
+      { status: 'OPEN' },
+    )) {
+      out.push(chunk);
+    }
+    return { findMany, out };
+  };
+
+  it('answers each job with its live Joined count, and stops at a short page', async () => {
+    const { findMany, out } = await chunks([[row(1)]]);
+    expect(out).toEqual([
+      [{ id: 'r1', clientId: 'c1', status: 'OPEN', openings: 2, joined: 1 }],
+    ]);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      where: { status: 'OPEN' },
+      select: { _count: { select: { submissions: { where: JOINED_LIVE } } } },
+    });
+  });
+
+  it('reads on from the last id after a full page, and ends on an empty one', async () => {
+    const full = Array.from({ length: 500 }, (_, i) => row(i));
+    const { findMany, out } = await chunks([full, []]);
+    expect(out.flat()).toHaveLength(500);
+    expect(findMany).toHaveBeenCalledTimes(2);
+    expect(findMany.mock.calls[1][0]).toMatchObject({
+      cursor: { id: 'r499' },
+      skip: 1,
     });
   });
 });

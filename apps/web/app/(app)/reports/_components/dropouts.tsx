@@ -55,7 +55,7 @@ export function DropoutsTab() {
         <StatCard label="No-show rate" value={data && percent(data.noShows.noShowPercent)} error={!!error} />
         <StatCard label="No-shows" value={data && formatCell("COUNT", data.noShows.noShows)} error={!!error} />
         <StatCard label="Cancelled interviews" value={data && formatCell("COUNT", data.noShows.cancelled)} error={!!error} />
-        <StatCard label="Candidates dropped" value={data && formatCell("COUNT", data.dropped)} error={!!error} />
+        <StatCard label="Dropped (per job)" value={data && formatCell("COUNT", data.dropped)} error={!!error} />
       </div>
       {error ? (
         <ErrorNote>{errorMessage(error)}</ErrorNote>

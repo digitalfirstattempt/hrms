@@ -3,6 +3,8 @@ import {
   type RequirementStatus,
   type VacancyState,
 } from '@fa/shared';
+import type { Prisma } from '../generated/prisma/client.js';
+import { JOINED_LIVE } from './filled-rule.js';
 
 /** Vacancies (openings) of some requirements by state (T-838, D-195). `jobs` counts the requirements. */
 export type VacancyCounts = {
@@ -35,4 +37,40 @@ export function addRequirement(
   counts.openings += job.openings;
   counts[KEY.FILLED] += filled;
   counts[KEY[UNFILLED_VACANCY_STATE[job.status]]] += job.openings - filled;
+}
+
+/** Requirements read per query while summing, so memory stays flat however many the caller can see. */
+const CHUNK = 500;
+
+/**
+ * The requirements matching `where` in keyset chunks, each with its Joined count (`JOINED_LIVE`, the list's
+ * `joinedCount`). The vacancy inventory and the Client report's Open openings both sum these with
+ * `addRequirement`, so the two pages never disagree on what is still to fill (T-2507).
+ */
+export async function* vacancyRows(
+  db: Pick<Prisma.TransactionClient, 'requirement'>,
+  where: Prisma.RequirementWhereInput,
+) {
+  let after: string | undefined;
+  for (;;) {
+    const rows = await db.requirement.findMany({
+      where,
+      select: {
+        id: true,
+        clientId: true,
+        status: true,
+        openings: true,
+        _count: { select: { submissions: { where: JOINED_LIVE } } },
+      },
+      orderBy: { id: 'asc' },
+      take: CHUNK,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+    });
+    yield rows.map(({ _count, ...row }) => ({
+      ...row,
+      joined: _count.submissions,
+    }));
+    if (rows.length < CHUNK) return;
+    after = rows[rows.length - 1].id;
+  }
 }

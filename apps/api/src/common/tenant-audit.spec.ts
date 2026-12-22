@@ -69,7 +69,7 @@ const AUDITED: Record<string, number> = {
   'common/notification-audience.ts': 1,
   'daily-counts/daily-counts.service.ts': 1,
   'dashboard/activity.service.ts': 1,
-  'dashboard/dashboard.service.ts': 1,
+  'dashboard/dashboard.service.ts': 2,
   'dashboard/my-vendors.service.ts': 1,
   'dashboard/recruiter-conversion.service.ts': 1,
   'dashboard/team-performers.service.ts': 1,

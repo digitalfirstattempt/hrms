@@ -27,6 +27,7 @@ function setup() {
   const db = {
     requirement: model(),
     submission: model(),
+    candidate: model(),
     interview: model(),
     joining: model(),
     attendanceDay: model(),
@@ -128,7 +129,7 @@ describe('DashboardService', () => {
     for (const role of ['BOSS', 'MANAGER', 'TL'] as const) {
       const { body } = await keysFor(role);
       const joinings = body.tiles.find((t) => t.key === 'joiningsThisMonth');
-      expect(joinings?.href).toBe('/joinings?view=month&month=2026-10');
+      expect(joinings?.href).toBe('/joinings?view=joined&month=2026-10');
     }
     const { body } = await keysFor('RECRUITER');
     const mine = body.tiles.find((t) => t.key === 'joiningsThisMonth');
@@ -150,7 +151,7 @@ describe('DashboardService', () => {
     );
     expect(body.periods.monthStart).toBe('2026-12-01');
     const joinings = body.tiles.find((t) => t.key === 'joiningsThisMonth');
-    expect(joinings?.href).toBe('/joinings?view=month&month=2026-12');
+    expect(joinings?.href).toBe('/joinings?view=joined&month=2026-12');
   });
 
   it('stamps the India periods', async () => {
@@ -229,11 +230,11 @@ describe('DashboardService', () => {
     const month = (key: string) => body.tiles.find((t) => t.key === key);
     expect(month('submissionsThisMonth')).toMatchObject({
       value: 4,
-      href: '/candidates',
+      href: '/performance',
     });
     expect(month('interviewsThisMonth')).toMatchObject({
       value: 2,
-      href: '/interviews',
+      href: '/performance',
     });
     const where = JSON.stringify(db.interview.count.mock.calls);
     expect(where).toContain(ME);
@@ -307,7 +308,8 @@ describe('DashboardService', () => {
       'PAISE',
       'PAISE',
     ]);
-    expect(db.submission.groupBy).not.toHaveBeenCalled();
+    expect(db.submission.count).not.toHaveBeenCalled();
+    expect(db.candidate.count).not.toHaveBeenCalled();
   });
 
   it('gives the Owner and Accounts the outstanding and overdue amounts, and nobody else', async () => {
@@ -389,9 +391,12 @@ describe('DashboardService', () => {
 
   it('fills every stage in order, with 0 for the empty ones', async () => {
     const { service, db } = setup();
-    db.submission.groupBy.mockResolvedValue([
-      { stage: 'SELECTED', _count: { _all: 3 } },
-    ]);
+    db.submission.count.mockImplementation(({ where }) =>
+      Promise.resolve(JSON.stringify(where).includes('"SELECTED"') ? 3 : 0),
+    );
+    db.candidate.count.mockImplementation(({ where }) =>
+      Promise.resolve(JSON.stringify(where).includes('"DROPPED"') ? 39 : 0),
+    );
     const body = await service.get(
       {
         agencyId: '00000000-0000-4000-8000-000000000001',
@@ -402,6 +407,8 @@ describe('DashboardService', () => {
       NOW,
     );
     expect(body.pipeline!.find((p) => p.stage === 'SELECTED')?.count).toBe(3);
+    // People, not submissions: the Candidates list the step opens shows a person once (T-2507).
+    expect(body.pipeline!.find((p) => p.stage === 'DROPPED')?.count).toBe(39);
     expect(body.pipeline!.find((p) => p.stage === 'INTERESTED')?.count).toBe(0);
   });
 

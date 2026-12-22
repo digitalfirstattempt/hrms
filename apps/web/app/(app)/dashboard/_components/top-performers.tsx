@@ -81,7 +81,10 @@ export function TopPerformers() {
               >
                 <span className="block h-full rounded-full bg-success" style={{ width: `${Math.max(0, (row.score / best) * 100)}%` }} />
               </span>
-              <span className="tabular text-right text-xs font-semibold text-success">{row.score}</span>
+              <span className="text-right text-xs">
+                <span className="tabular block font-semibold text-success">{row.score}</span>
+                <span className="block text-muted-foreground">score</span>
+              </span>
             </li>
             );
           })}

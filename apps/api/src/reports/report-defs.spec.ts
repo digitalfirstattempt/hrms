@@ -184,12 +184,21 @@ describe('CLIENT report', () => {
     const { db, run } = setup(1);
     db.client.findMany.mockResolvedValue([client]);
     db.client.count.mockResolvedValue(1);
-    db.requirement.aggregate.mockImplementation((args: { where: unknown }) =>
-      Promise.resolve({
-        _sum: {
-          openings: json(args.where).includes('"clientId":"c1"') ? 6 : 11,
-        },
-      }),
+    // Two open jobs: 5 openings with 2 joined, and 4 openings with 6 joined (over-filled, so none left, never -2).
+    const job = (id: string, openings: number, joined: number) => ({
+      id,
+      clientId: 'c1',
+      status: 'OPEN',
+      openings,
+      _count: { submissions: joined },
+    });
+    const mine = [job('r1', 5, 2), job('r2', 4, 6)];
+    db.requirement.findMany.mockImplementation((args: { where: unknown }) =>
+      Promise.resolve(
+        json(args.where).includes('"clientId":"c1"')
+          ? mine
+          : [...mine, job('r3', 8, 0)],
+      ),
     );
     const body = await REPORTS.CLIENT.run(run, owner, FILTERS, PAGE, TODAY);
     expect(body.rows[0].cells).toEqual([
@@ -197,7 +206,7 @@ describe('CLIENT report', () => {
       'CLI-0005',
       'Active',
       'Deepa Manager',
-      6,
+      3,
       1,
       1,
       1,
@@ -216,7 +225,7 @@ describe('CLIENT report', () => {
       1,
       100,
     ]);
-    expect(whereOf(db.requirement.aggregate.mock.calls[0])).toContain(
+    expect(whereOf(db.requirement.findMany.mock.calls[0])).toContain(
       '"status":"OPEN"',
     );
   });

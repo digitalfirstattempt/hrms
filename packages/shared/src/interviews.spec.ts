@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   INTERVIEW_DETAIL_LABEL,
   INTERVIEW_DISPLAY_STATUS_LABEL,
+  INTERVIEW_OUTCOMES,
+  INTERVIEW_OUTCOME_FILTERS,
+  INTERVIEW_OUTCOME_FILTER_LABEL,
   INTERVIEW_OUTCOME_LABEL,
   INTERVIEW_PHASE_STATUSES,
   INTERVIEW_PHASES,
@@ -9,6 +12,7 @@ import {
   INTERVIEW_STATUSES,
   PRE_ATTENDANCE_STATUSES,
   interviewDisplayStatus,
+  todaysInterviewsHref,
   INTERVIEW_DETAILS,
   INTERVIEW_MODE_LABEL,
   INTERVIEW_MODES,
@@ -72,6 +76,13 @@ describe("interview phases and the Interviews tab (T-2470, D-22469)", () => {
     expect(INTERVIEW_STATUS_LABEL.NO_SHOW).toBe("Not attended");
     expect(INTERVIEW_DISPLAY_STATUS_LABEL.NO_SHOW).toBe("Not attended");
     expect(INTERVIEW_OUTCOME_LABEL.NO_SHOW).toBe("Not attended");
+  });
+
+  it("adds ALL to the donut segments for the dashboard's Interviews today link (T-2507)", () => {
+    expect([...INTERVIEW_OUTCOME_FILTERS]).toEqual([...INTERVIEW_OUTCOMES, "ALL"]);
+    expect(INTERVIEW_OUTCOME_FILTER_LABEL.ALL).toBe("All except cancelled");
+    expect(todaysInterviewsHref()).toBe("/interviews?when=TODAY&outcome=ALL");
+    expect(todaysInterviewsHref("NO_SHOW")).toBe("/interviews?when=TODAY&outcome=NO_SHOW");
   });
 
   it("splits the statuses into before and after attendance, Cancelled in neither", () => {

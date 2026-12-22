@@ -5,6 +5,9 @@ type Invalidator = Pick<QueryClient, "invalidateQueries">;
 /** The dashboard's query key. `QueryProvider` marks it stale after every successful write (T-718), so a screen that counts things never shows a number from before the write. */
 export const DASHBOARD_KEY = ["dashboard"] as const;
 
+/** Every query of the Reports page, which counts every module's records. `QueryProvider` marks it stale after every successful write (T-2507). */
+export const REPORTS_KEY = ["reports"] as const;
+
 /**
  * Modules that show what an invoice owes, what was paid or whether a joining is billed (T-2507); literals, same rule as below:
  * - ["invoices"]: list, sheet, billable, billing due, collections, aging, notes, disputes, write-offs, deposits, drafts
@@ -49,7 +52,6 @@ export function invalidateStaffOptions(queryClient: Invalidator) {
  * - `SubmissionPicker` (components/patterns): ["submission-picker", { stage, q }]
  * - `useVendorPerformance`: ["vendors", "performance", params] (shortlisted and placed come from stages)
  * - `useLeaderboard` (performance): ["performance", "leaderboard", params]
- * - `useReport` (reports): ["reports", kind, params]
  * - `useLeadChannels` (leads): ["leads", "channels", params] (submissions and joinings per channel)
  * - `useRequirementPipeline` (requirements): ["requirements", "pipeline", id, ...] (a requirement's candidates by stage, T-794)
  * - `useVacancyInventory` (requirements): ["requirements", "inventory", page] (filled vacancies follow Joined, T-838)
@@ -61,7 +63,6 @@ export const STAGE_DEPENDENT_KEYS = [
   ["submission-picker"],
   ["vendors", "performance"],
   ["performance", "leaderboard"],
-  ["reports"],
   ["leads", "channels"],
   ["requirements", "pipeline"],
   ["requirements", "inventory"],

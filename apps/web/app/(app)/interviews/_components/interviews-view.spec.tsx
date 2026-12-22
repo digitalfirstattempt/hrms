@@ -142,9 +142,10 @@ describe("InterviewsView: status tabs and counts", () => {
     const [filters, enabled] = hooks.useInterviewTotals.mock.calls.at(-1)!;
     expect(enabled).toBe(true);
     expect(filters).toHaveLength(4);
-    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE });
+    // "All" lists what the dashboard counted, attended rounds too (T-2507); the tabs stay before attendance.
+    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY" });
     expect(filters[2]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE, preAttendance: "RESCHEDULED" });
-    for (const filter of filters) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
+    for (const filter of filters.slice(1)) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
   });
 
   it("shows the list's own total on All, so All never disagrees with the rows (T-2395)", () => {
@@ -235,8 +236,20 @@ describe("InterviewsView: what is read", () => {
 
   it("sends the trimmed search and the dashboard outcome with the list", () => {
     setup({ search: "when=TODAY&q=%20deepa%20&outcome=NO_SHOW" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: "NO_SHOW", q: "deepa", ...PRE });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: "NO_SHOW", q: "deepa" });
     expect(screen.getByText("Showing")).toBeTruthy();
+  });
+
+  it.each(["COMPLETED", "SELECTED", "ALL"])("opens the dashboard's %s link on every round it counted, not only those before attendance (T-2507)", (outcome) => {
+    setup({ search: `when=TODAY&outcome=${outcome}` });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome, q: undefined });
+  });
+
+  it("names the dashboard's whole-day link and clears it back to the normal tab", async () => {
+    const user = setup({ search: "when=TODAY&outcome=ALL" });
+    expect(screen.getByText("All except cancelled")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /All except cancelled filter/ }));
+    expect(lastReplace()).toBe("/interviews?when=TODAY");
   });
 });
 
@@ -406,6 +419,7 @@ describe("InterviewsView: other views and states", () => {
     ["when=TODAY", "No interviews today."],
     ["when=PAST", "No past interviews."],
     ["status=NOT_INTERESTED", "No not interested interviews."],
+    ["when=TODAY&outcome=ALL", "No interviews today."],
     ["when=TODAY&outcome=NO_SHOW", "No not attended interviews here."],
     ["status=SELECTED&q=zz", "No interviews match this search."],
   ])("names the empty list for %s", (search, title) => {

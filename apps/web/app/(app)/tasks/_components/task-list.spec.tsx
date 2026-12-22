@@ -19,7 +19,7 @@ const ME = { id: "u1", role: "MANAGER" as const };
 const task = (over: Partial<Task> = {}) =>
   ({ id: "t1", title: "Call the client", notes: null, dueDate: null, status: "TODO", assignee: { id: "u2", name: "Deepa Recruiter" }, createdBy: { id: "u1", name: "Deepa" }, ...over }) as Task;
 
-const show = () => render(<TaskList me={ME} view="MINE" status={undefined} q="" page={1} pageSize={20} onParams={vi.fn()} onEdit={vi.fn()} />);
+const show = () => render(<TaskList me={ME} view="MINE" status={undefined} due={false} q="" page={1} pageSize={20} onParams={vi.fn()} onEdit={vi.fn()} />);
 const menuItems = async () => {
   await userEvent.setup().click(screen.getByRole("button", { name: "Actions for Call the client" }));
   return screen.getAllByRole("menuitem").map((i) => i.textContent?.trim());

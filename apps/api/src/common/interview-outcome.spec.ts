@@ -6,6 +6,12 @@ import {
 } from './interview-outcome.js';
 
 describe('interviewOutcomeWhere', () => {
+  it('ALL is every round not cancelled, the total of the four segments (T-2507)', () => {
+    expect(interviewOutcomeWhere('ALL')).toEqual({
+      status: { not: 'CANCELLED' },
+    });
+  });
+
   it('uses the status for Scheduled and No show', () => {
     expect(interviewOutcomeWhere('SCHEDULED')).toEqual({ status: 'SCHEDULED' });
     expect(interviewOutcomeWhere('NO_SHOW')).toEqual({ status: 'NO_SHOW' });

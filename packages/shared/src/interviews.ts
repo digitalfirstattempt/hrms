@@ -109,6 +109,23 @@ export const INTERVIEW_OUTCOME_LABEL: Record<InterviewOutcome, string> = {
 };
 
 /**
+ * What `GET /interviews?outcome=` takes (T-2507): one donut segment, or ALL for every round that was not cancelled, which
+ * is the donut's total and the dashboard's Interviews today tile.
+ */
+export const INTERVIEW_OUTCOME_FILTERS = [...INTERVIEW_OUTCOMES, "ALL"] as const;
+export type InterviewOutcomeFilter = (typeof INTERVIEW_OUTCOME_FILTERS)[number];
+
+export const INTERVIEW_OUTCOME_FILTER_LABEL: Record<InterviewOutcomeFilter, string> = {
+  ...INTERVIEW_OUTCOME_LABEL,
+  ALL: "All except cancelled",
+};
+
+/** Today's Interviews list as the dashboard counts it (T-2507): all of it, or one donut segment. */
+export function todaysInterviewsHref(outcome: InterviewOutcomeFilter = "ALL"): string {
+  return `/interviews?when=TODAY&outcome=${outcome}`;
+}
+
+/**
  * The interview tracker's `?result=` filter (T-2332, Excel FLOW-033 and FLOW-034): each recorded interview result, and
  * Pending. Pending is not a stored status: it is a Scheduled interview whose time has passed with no result recorded,
  * of a candidate who neither joined nor was dropped (D-22332).
