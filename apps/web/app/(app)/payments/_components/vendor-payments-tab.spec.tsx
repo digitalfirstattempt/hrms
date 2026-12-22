@@ -44,6 +44,9 @@ const payout = (over: Partial<VendorPayout>) =>
     bucket: "DUE",
     dueOn: "2026-12-01",
     payableOn: "2026-12-10",
+    payablePaise: 500_000,
+    expectedPaise: 0,
+    waitsFor: null,
     amountPaise: 500_000,
     adjustmentPaise: 0,
     paidPaise: 0,
@@ -101,6 +104,18 @@ describe("Vendor payments row: what the vendor sees, the terms day only by name 
     expect(show({ bucket: "OVERDUE", payableOn: "2026-12-21" }).getByText("Due since 21 Dec 2026").className).toContain("text-danger");
   });
 
+  it("inside the replacement period names the day it falls due, once (T-2508)", () => {
+    const row = show({ bucket: "EXPECTED", waitsFor: "REPLACEMENT_PERIOD", payableOn: "2027-02-02", replacementOverFrom: "2027-02-02" });
+    expect(row.getByText("Due 2 Feb 2027, after the replacement period")).toBeTruthy();
+    expect(row.queryByText(/Eligible from/)).toBeNull();
+  });
+
+  it("shows what is due now and what the client has still to pay for (T-2508)", () => {
+    expect(show({ bucket: "OVERDUE", payablePaise: 200_000, expectedPaise: 300_000, waitsFor: "CLIENT" }).getByText("₹2,000 due now · ₹3,000 once the client pays")).toBeTruthy();
+    cleanup();
+    expect(show({ payablePaise: 500_000, expectedPaise: 0 }).queryByText(/due now/)).toBeNull();
+  });
+
   it("a paid or cancelled payout has no due day", () => {
     const paid = show({ status: "PAID", bucket: "RECEIVED", payableOn: null, approval: "PAID", outstandingPaise: 0 });
     expect(paid.getByText("Paid")).toBeTruthy();
@@ -127,7 +142,7 @@ describe("Vendor payments row: what the vendor sees, the terms day only by name 
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["All statuses", "Unpaid", "Paid", "Cancelled"]);
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("combobox", { name: "Filter by payout group" }));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["All groups", "Pending approval", "Due", "Overdue", "Paid"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["All groups", "Not approved yet", "Expected", "Due", "Overdue", "On hold", "Paid"]);
   });
 });
 

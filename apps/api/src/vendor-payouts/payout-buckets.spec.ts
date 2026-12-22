@@ -1,4 +1,5 @@
 import {
+  HELD_WHERE,
   PAYABLE_BATCH,
   PENDING_APPROVAL_WHERE,
   RELEASED_WHERE,
@@ -38,6 +39,7 @@ function row(id: string, over: object = {}, receipts?: [string, number][]) {
     paidPaise: 0,
     dueOn: day('2026-12-01'),
     seatEligibleOn: null,
+    replacementEndsOn: null,
     needsClientPaid: true,
     liabilities: [],
     joining: { invoiceLines, submission: { invoiceLines: [] } },
@@ -94,6 +96,27 @@ describe('payablePayoutIds (T-2507c)', () => {
     ).resolves.toEqual({ DUE: [], OVERDUE: [] });
   });
 
+  it('leaves out a payout inside its replacement period or under review, however old the receipt (T-2508)', async () => {
+    const paid: [string, number][] = [['2026-12-01', 1_000_000]];
+    const read = db([
+      row('inside', { replacementEndsOn: day(TODAY) }, paid),
+      row('over', { replacementEndsOn: day('2026-12-21') }, paid),
+      row(
+        'review',
+        { liabilities: [{ status: 'PROPOSED', clawbackPaise: null }] },
+        paid,
+      ),
+      row(
+        'decided',
+        { liabilities: [{ status: 'APPROVED', clawbackPaise: 1 }] },
+        paid,
+      ),
+    ]);
+    await expect(
+      payablePayoutIds(read as never, SCOPE, TODAY),
+    ).resolves.toEqual({ DUE: ['over'], OVERDUE: ['decided'] });
+  });
+
   it("reads every batch under the caller's scope, only unpaid payouts that are not held", async () => {
     const full = Array.from({ length: PAYABLE_BATCH }, (_, i) =>
       row(`p${i}`, { needsClientPaid: false }),
@@ -129,7 +152,22 @@ describe('payoutBucketWhere', () => {
     ).resolves.toEqual({ id: { in: ['new'] } });
   });
 
-  it('needs no read for pending approval and paid', async () => {
+  it('expects every other unpaid payout that is not held, so the counts add up to unpaid (T-2508)', async () => {
+    const rows = [
+      row('late', {}, [['2026-12-01', 1_000_000]]),
+      row('new', {}, [['2026-12-20', 1_000_000]]),
+      row('waits'),
+    ];
+    await expect(
+      payoutBucketWhere(db(rows) as never, SCOPE, 'EXPECTED', TODAY),
+    ).resolves.toEqual({
+      status: 'DUE',
+      heldAt: null,
+      id: { notIn: ['new', 'late'] },
+    });
+  });
+
+  it('needs no read for pending approval, on hold and paid', async () => {
     const read = db();
     await expect(
       payoutBucketWhere(read as never, SCOPE, 'PENDING_APPROVAL', TODAY),
@@ -137,6 +175,9 @@ describe('payoutBucketWhere', () => {
     await expect(
       payoutBucketWhere(read as never, SCOPE, 'RELEASED', TODAY),
     ).resolves.toEqual(RELEASED_WHERE);
+    await expect(
+      payoutBucketWhere(read as never, SCOPE, 'HELD', TODAY),
+    ).resolves.toEqual(HELD_WHERE);
     expect(read.vendorPayout.findMany).not.toHaveBeenCalled();
   });
 });

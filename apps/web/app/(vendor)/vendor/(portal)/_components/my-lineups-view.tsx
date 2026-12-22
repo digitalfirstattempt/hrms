@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, LINEUP_REMARK_MAX } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, LINEUP_REMARK_MAX, VENDOR_LINEUP_STAGES, VENDOR_LINEUP_STAGE_LABEL } from "@fa/shared";
 import { ClipboardList, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,15 +24,20 @@ import { useCurrentVendor } from "@/lib/vendor-session";
 import { vendorLineupCells } from "./my-lineups";
 import { usePortalLineups, useSetPortalReferenceRemark, type VendorLineupRow } from "./queries";
 
+const ALL = "all";
+
 /**
  * The vendor's Lineups (T-2471, D-22471): its own candidates after the interview, with the Date (D-22496), the outcome,
- * the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search and page live in the URL.
+ * the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search, stage and
+ * page live in the URL; the dashboard's Selected and Joined cards open it with their `stage` (T-2508).
  */
 export function MyLineups() {
   const vendor = useCurrentVendor();
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
-  const { data, isPending, error, isFetching } = usePortalLineups({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const stage = VENDOR_LINEUP_STAGES.find((s) => s === searchParams.get("stage"));
+  const filtered = Boolean(q || stage);
+  const { data, isPending, error, isFetching } = usePortalLineups({ q: q || undefined, stage, page, pageSize: DEFAULT_PAGE_SIZE });
   const onPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
   useClampPage(data, onPage);
   const [editing, setEditing] = useState<VendorLineupRow | null>(null);
@@ -39,7 +45,22 @@ export function MyLineups() {
   return (
     <Card>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name" label="Search lineups" />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name" label="Search lineups" />
+          <Select value={stage ?? ALL} onValueChange={(v) => setParams({ stage: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-56" aria-label="Filter by stage">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All stages</SelectItem>
+              {VENDOR_LINEUP_STAGES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {VENDOR_LINEUP_STAGE_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         {error ? (
           <LoadError error={error} compact />
         ) : isPending ? (
@@ -49,7 +70,7 @@ export function MyLineups() {
             ))}
           </div>
         ) : data.items.length === 0 ? (
-          <EmptyState icon={ClipboardList} title={q ? "No matches" : "No lineups yet"} hint={q ? "Nothing matches. Clear the search." : "Your candidates show up here after their interview."} />
+          <EmptyState icon={ClipboardList} title={filtered ? "No matches" : "No lineups yet"} hint={filtered ? "Nothing matches. Clear the search or the stage." : "Your candidates show up here after their interview."} />
         ) : (
           <div className="rounded-xl border">
             <Table aria-busy={isFetching}>
@@ -90,6 +111,7 @@ export function MyLineups() {
                           <span className="mt-1 block text-xs text-muted-foreground tabular sm:hidden">
                             Payout {cells.payout}
                             {cells.due && ` · ${cells.due}`}
+                            {cells.split && ` · ${cells.split}`}
                           </span>
                         )}
                         <span className="mt-1 block text-xs text-muted-foreground md:hidden">
@@ -122,9 +144,10 @@ export function MyLineups() {
                         </span>
                       </TableCell>
                       {vendor.isMain && (
-                        <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">
+                        <TableCell className="hidden min-w-40 whitespace-normal tabular sm:table-cell">
                           <span className="block">{cells.payout}</span>
                           {cells.due && <span className="block text-xs text-muted-foreground">{cells.due}</span>}
+                          {cells.split && <span className="block text-xs text-muted-foreground">{cells.split}</span>}
                           <span className="block text-xs text-muted-foreground">Payment {cells.paymentDays}</span>
                         </TableCell>
                       )}

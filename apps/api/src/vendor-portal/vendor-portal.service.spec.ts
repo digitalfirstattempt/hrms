@@ -32,6 +32,7 @@ import {
   VendorPortalService,
   lineupJoiningDate,
   vendorJoiningDate,
+  vendorLineupsWhere,
 } from './vendor-portal.service.js';
 import {
   CLIENT_FIELDS_MISSING,
@@ -40,6 +41,7 @@ import {
   VENDOR_NOT_APPROVED_MESSAGE,
   VENDOR_VERIFICATION_STEPS,
 } from '@fa/shared';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { candidateWriteScope, peopleScope } from '../common/data-scope.js';
 import { vendorOnboardingState } from '../vendor-onboarding/vendor-onboarding.sql.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
@@ -75,6 +77,7 @@ vi.mock('../vendors/vendor-caps.js', async (importOriginal) => ({
 const vendor: VendorSession = {
   id: 'vendor-1',
   agencyId: '00000000-0000-4000-8000-000000000001',
+  agencyName: 'Kumar Staffing',
   code: 7,
   name: 'Deepa Staffing',
   contactName: 'Deepa',
@@ -294,6 +297,7 @@ describe('VendorPortalService', () => {
       paidPaise: 0,
       dueOn: new Date('2026-12-03T00:00:00.000Z'),
       seatEligibleOn: null,
+      replacementEndsOn: null as Date | null,
       needsClientPaid: true,
       paidOn: null,
       liabilities: [],
@@ -329,9 +333,9 @@ describe('VendorPortalService', () => {
 
     it('counts over the login’s scope only: the rows’ two scope filters, never the search', async () => {
       candidate.findMany.mockResolvedValue([row]);
-      candidate.count
-        .mockResolvedValueOnce(1)
-        .mockResolvedValueOnce(12)
+      candidate.count.mockResolvedValueOnce(1).mockResolvedValueOnce(12);
+      lineupSubmission.count
+        .mockReset()
         .mockResolvedValueOnce(4)
         .mockResolvedValueOnce(3);
       const page = await service.list(vendor, query({ q: 'Deepa' }));
@@ -345,35 +349,18 @@ describe('VendorPortalService', () => {
       expect(candidate.count.mock.calls.map((call) => call[0])).toEqual([
         { where: rowsWhere },
         { where: { AND: scope } },
-        {
-          where: {
-            AND: [
-              ...scope,
-              {
-                submissions: {
-                  some: {
-                    archivedAt: null,
-                    stage: { in: ['SELECTED', 'JOINED'] },
-                  },
-                },
-              },
-            ],
-          },
-        },
-        {
-          where: {
-            AND: [
-              ...scope,
-              { submissions: { some: { archivedAt: null, stage: 'JOINED' } } },
-            ],
-          },
-        },
+      ]);
+      // Selected and Joined are the Lineups rows their cards open, by the same `where` (T-2508).
+      expect(lineupSubmission.count.mock.calls.map((call) => call[0])).toEqual([
+        { where: vendorLineupsWhere(vendor, { stage: 'SELECTED_OR_JOINED' }) },
+        { where: vendorLineupsWhere(vendor, { stage: 'JOINED' }) },
       ]);
     });
 
     it('counts a recruiter seat’s own candidates only', async () => {
       candidate.findMany.mockResolvedValue([]);
       candidate.count.mockResolvedValue(0);
+      lineupSubmission.count.mockReset().mockResolvedValue(0);
       const page = await service.list(seat, query());
       expect(page.counts).toEqual({ total: 0, selected: 0, joined: 0 });
       const own = { vendorId: vendor.id, submittedByVendorUserId: 'seat-9' };
@@ -381,7 +368,18 @@ describe('VendorPortalService', () => {
         expect(args.where.AND[0]).toEqual(own);
         expect(args.where.AND[1]).toEqual({ archivedAt: null });
       }
+      for (const [args] of lineupSubmission.count.mock.calls) {
+        expect(JSON.stringify(args.where)).toContain(JSON.stringify(own));
+      }
       expect(candidate.findMany.mock.calls[0][0].where.AND[0]).toEqual(own);
+    });
+
+    it('reads only live submissions for the row’s status, so an archived job is left out as on Lineups (T-2508)', async () => {
+      candidate.findMany.mockResolvedValue([]);
+      await service.list(vendor, query());
+      expect(
+        candidate.findMany.mock.calls[0][0].select.submissions.where,
+      ).toEqual(LIVE_SUBMISSION);
     });
 
     it('gives the main login each candidate’s payout, read under the vendor’s own payout scope', async () => {
@@ -400,6 +398,7 @@ describe('VendorPortalService', () => {
         dueOn: '2026-12-03',
         paidOn: '2026-12-05',
         eligible: false,
+        waitsFor: null,
       });
       expect(items[1].payout).toBeNull();
       const args = vendorPayout.findMany.mock.calls[0][0];
@@ -437,6 +436,7 @@ describe('VendorPortalService', () => {
         'onHold',
         'paidOn',
         'status',
+        'waitsFor',
       ]);
     });
 
@@ -469,6 +469,20 @@ describe('VendorPortalService', () => {
             ),
           ).toBe(true);
         }
+      });
+
+      it('is false inside the replacement period and says so, though the client paid (T-2508)', async () => {
+        const paid = { paise: 200_000, receivedOn: '2026-12-01' };
+        const inside = {
+          ...payoutRow('cand-1', {}, paid),
+          replacementEndsOn: new Date('2026-12-10T00:00:00.000Z'),
+        };
+        expect(await eligibleOf(inside)).toBe(false);
+        const { items } = await service.list(vendor, query(), NOW);
+        expect(items[0].payout?.waitsFor).toBe('REPLACEMENT_PERIOD');
+        expect(
+          await eligibleOf(inside, new Date('2026-12-10T19:00:00.000Z')),
+        ).toBe(true);
       });
 
       it('is true for a payout that does not wait for the client and is not invoiced', async () => {
@@ -773,7 +787,7 @@ describe('VendorPortalService', () => {
     );
     // Only the stage and the job of the latest live submission are read (T-2396).
     expect(select.submissions).toEqual({
-      where: { archivedAt: null },
+      where: LIVE_SUBMISSION,
       select: {
         stage: true,
         status: true,
@@ -1827,7 +1841,7 @@ describe('VendorPortalService', () => {
         .submitToRequirement(vendor, 'cand-1', body)
         .catch((e: unknown) => e);
       expect((error as BadRequestException).message).toBe(
-        'This candidate is not ready to submit. Upload the resume. Ask First Attempt to complete: experience.',
+        'This candidate is not ready to submit. Upload the resume. Ask the agency to complete: experience.',
       );
     });
 
@@ -2448,7 +2462,7 @@ describe('VendorPortalService', () => {
         },
         select: {
           submissions: {
-            where: { archivedAt: null },
+            where: LIVE_SUBMISSION,
             orderBy: { updatedAt: 'desc' },
             take: 1,
             select: {
@@ -2902,6 +2916,7 @@ describe('VendorPortalService', () => {
       paidPaise: 0,
       dueOn: new Date('2026-12-31T00:00:00Z'),
       seatEligibleOn: null,
+      replacementEndsOn: null as Date | null,
       needsClientPaid: false,
       liabilities: [],
       joining: { invoiceLines: [], submission: { invoiceLines: [] } },
@@ -3204,6 +3219,9 @@ describe('VendorPortalService', () => {
         managerRemark: 'Billed',
         payoutPaise: 1_000_000,
         payoutBucket: 'DUE',
+        payoutPayablePaise: 1_000_000,
+        payoutExpectedPaise: 0,
+        payoutWaitsFor: null,
         // The day its payout falls due, 15 days after 16 Dec (T-2496).
         dueOn: '2026-12-31',
         dueInDays: 15,

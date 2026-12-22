@@ -4,6 +4,7 @@ import {
   canWriteManagerRemark,
   type LineupLabelFilter,
   type Role,
+  type VendorEarningsBucket,
 } from '@fa/shared';
 import { submissionScope } from '../common/data-scope.js';
 import { daysBetween } from '../common/date-only.js';
@@ -117,7 +118,9 @@ export type LineupMoney = {
   payoutPaise: number | null;
   /** The job's payment days, else the client's credit days (D-22475 line 8: every reader of the job); the client's terms, not the due day's basis (D-22496). */
   paymentTermsDays: number | null;
-  /** The earliest stored due day of those incentives still unpaid (`YYYY-MM-DD`, T-2496); null with no payout or all paid. */
+  /** Where those incentives stand, as on My incentives (T-2508, `incentivesStanding`); null with no payout. */
+  payoutBucket: VendorEarningsBucket | null;
+  /** The earliest due day of those due or overdue (`YYYY-MM-DD`, T-2496, T-2508); null with no payout, or while they wait for the client, are on hold or are paid. */
   dueOn: string | null;
   /** Days from today (India) to `dueOn`: 0 is today, negative is overdue; null with no `dueOn`. */
   dueInDays: number | null;
@@ -165,7 +168,9 @@ export function shapeLineupMoney(
     inMonthlySlab: boolean;
     /** The joining (`BILLABLE_JOINING`, T-2484) or the selection (`SELECTION_BILLABLE`, T-2505) is billable. */
     billable: boolean;
-    /** The earliest stored `dueOn` of the caller's unpaid incentives on the joining, or null (T-2496). */
+    /** Where the caller's live incentives on the joining stand (T-2508), or null with none. */
+    payoutBucket: VendorEarningsBucket | null;
+    /** The earliest `dueOn` of those due or overdue, or null (T-2496, T-2508). */
     dueOn: string | null;
     /** Today in India (`YYYY-MM-DD`), for `dueInDays`. */
     today: string;
@@ -182,6 +187,7 @@ export function shapeLineupMoney(
   const base: LineupMoney = {
     payoutPaise: pieces.hasJoining ? pieces.incentivePaise : null,
     paymentTermsDays: amounts.paymentTermsDays,
+    payoutBucket: pieces.hasJoining ? pieces.payoutBucket : null,
     dueOn,
     dueInDays: dueInDaysFrom(pieces.today, dueOn),
     replacement: pieces.hasJoining && pieces.replacement,

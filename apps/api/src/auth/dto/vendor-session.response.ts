@@ -9,7 +9,7 @@ export class VendorSessionResponse {
   @ApiProperty()
   code: number;
 
-  /** The agency name. */
+  /** The vendor's own name. */
   @ApiProperty()
   name: string;
 
@@ -22,4 +22,8 @@ export class VendorSessionResponse {
   /** The vendor's main login; false = a recruiter seat (T-886, D-369). */
   @ApiProperty()
   isMain: boolean;
+
+  /** The recruitment agency the vendor works with, for the portal's sentences (T-2508). */
+  @ApiProperty()
+  agencyName: string;
 }

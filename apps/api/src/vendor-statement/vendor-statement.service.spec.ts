@@ -38,6 +38,7 @@ const TOTALS = {
   deductionsPaise: 0,
   paidPaise: 0,
   closingPaise: 0,
+  openClawbackPaise: 0,
 };
 const query = (extra: Partial<VendorStatementQuery> = {}) =>
   ({ page: 1, pageSize: 10, ...extra }) as VendorStatementQuery;

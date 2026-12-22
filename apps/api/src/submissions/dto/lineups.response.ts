@@ -2,10 +2,12 @@ import {
   POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_STATUSES,
+  VENDOR_EARNINGS_BUCKETS,
   type Page,
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
+  type VendorEarningsBucket,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -151,8 +153,15 @@ export class LineupRow {
   paymentTermsDays: number | null;
 
   /**
-   * The earliest stored due day of the caller's unpaid (pending or approved) incentives on the joining (T-2496),
-   * counted from the client's lock-in days when raised; null with no payout or once every live incentive is paid.
+   * Where the caller's live incentives on the joining stand, by the rule of My incentives' figures (T-2508, D-22508c):
+   * EXPECTED until the client has paid, then DUE or OVERDUE; null with no payout.
+   */
+  @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
+  payoutBucket: VendorEarningsBucket | null;
+
+  /**
+   * The earliest due day of the caller's incentives that are due or overdue (T-2496, T-2508), counted from the client's
+   * lock-in days when raised; null with no payout, or while they wait for the client, are on hold or are paid.
    */
   @ApiProperty({ type: String, nullable: true, description: 'YYYY-MM-DD' })
   dueOn: string | null;

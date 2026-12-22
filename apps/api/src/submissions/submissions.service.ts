@@ -141,6 +141,13 @@ import {
   joiningAmountsOf,
   payoutIncentiveScope,
 } from '../joinings/joinings.service.js';
+import {
+  earningsIncentive,
+  INCENTIVE_EARNINGS_SELECT,
+  incentivesStanding,
+  type IncentiveForEarnings,
+  type IncentivesStanding,
+} from '../incentives/incentive-earnings.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import {
   lineupFeeTotal,
@@ -205,11 +212,8 @@ export const CANDIDATE_JOINED =
 /** How long the same job stays blocked after a candidate is dropped from it (T-1727, FLOW-023, D-1727). */
 export const SAME_JOB_BLOCK_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The live incentive statuses still owed (T-2496): the Lineups due day counts these only, never paid money. */
-const UNPAID_INCENTIVE_STATUSES: ReadonlySet<string> = new Set([
-  'PENDING',
-  'APPROVED',
-]);
+/** Incentives of a Lineups page read at a time (`ownPayouts`). */
+const OWN_PAYOUT_BATCH = 500;
 
 /**
  * Finds the submission that still blocks putting a candidate forward on a job (any owner, the same
@@ -488,6 +492,7 @@ export function toLineupRow(
   | 'paymentTermsDays'
   | 'dueOn'
   | 'dueInDays'
+  | 'payoutBucket'
   | 'replacement'
   | 'inMonthlySlab'
   | 'lineupDate'
@@ -762,8 +767,8 @@ export class SubmissionsService {
   /**
    * `GET /submissions/lineups` (T-2471, D-22475 lines 6 and 11): the rows after the interview in the caller's
    * `submissionScope` (`lineupsWhere`), most recently changed first. Every reader gets the joining's DOJ, emp ID and
-   * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) with its earliest stored due day
-   * and the days left (T-2496), the payment days, the Replacement label (no money, D-22496) and the row's Date
+   * LWD, both remarks, their own payout (the live incentives in `payoutIncentiveScope`) with where it stands and its due day
+   * and the days left, by the rule of My incentives (T-2496, T-2508), the payment days, the Replacement label (no money, D-22496) and the row's Date
    * (`latestPostInterviewChanges`, else `latestStageMoves`: the latest move into the current stage); the Owner
    * and Managers also get the client fee, the vendor payout and Billed (`joiningAmountsOf`, T-2464),
    * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable placements only
@@ -792,6 +797,7 @@ export class SubmissionsService {
       row.joining ? [row.joining.id] : [],
     );
     const money = canSeeLineupMoney(caller.role);
+    const today = indiaDay(now);
     const [
       outcomes,
       moves,
@@ -810,7 +816,7 @@ export class SubmissionsService {
         ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
         : Promise.resolve(null),
       // Every role's payout comes from here, so a joining with no live incentive is null, not 0 (T-2484).
-      this.ownPayouts(caller, joiningIds),
+      this.ownPayouts(caller, joiningIds, today),
       money ? this.billedOf(rows) : Promise.resolve(new Set<string>()),
       // A label for every role, no money (D-22496).
       replacedJoiningIds(this.prisma, joiningIds),
@@ -831,7 +837,6 @@ export class SubmissionsService {
         ? lineupFeeTotal(this.prisma, this.revisions, caller, where)
         : Promise.resolve(null),
     ]);
-    const today = indiaDay(now);
     const items = rows.map((row): LineupRow => {
       const jid = row.joining?.id ?? null;
       const a = jid ? amounts?.get(jid) : undefined;
@@ -844,6 +849,7 @@ export class SubmissionsService {
         ...shapeLineupMoney(caller.role, {
           hasJoining: jid !== null,
           incentivePaise: own?.amountPaise ?? null,
+          payoutBucket: own?.bucket ?? null,
           dueOn: own?.dueOn ?? null,
           today,
           paymentTermsDays: row.requirement.paymentTermsDays,
@@ -881,47 +887,44 @@ export class SubmissionsService {
   }
 
   /**
-   * The live incentives of these joinings in the caller's payout scope, summed per joining (T-2471: own payout), with
-   * the earliest stored `dueOn` among the unpaid ones (PENDING, APPROVED; T-2496), so the due day belongs to the payout
-   * shown and money already paid never reads as overdue. Null `dueOn` when every live incentive is paid. One `groupBy`
-   * per joining and status, bounded by the page's joinings.
+   * The live incentives of these joinings in the caller's payout scope as one line per joining (T-2471: own payout), by
+   * `incentivesStanding`, the rule of My incentives' figures (T-2508, D-22508c): one that waits for the client is Expected
+   * with no due day, whatever day is stored on it. Read in id batches, bounded by the page's joinings.
    */
   private async ownPayouts(
     caller: LineupCaller,
     joiningIds: readonly string[],
-  ): Promise<Map<string, { amountPaise: number; dueOn: string | null }>> {
+    today: string,
+  ): Promise<Map<string, IncentivesStanding>> {
     if (joiningIds.length === 0) return new Map();
-    const groups = await this.prisma.incentive.groupBy({
-      by: ['joiningId', 'status'],
-      where: {
-        AND: [
-          { joiningId: { in: [...joiningIds] } },
-          { status: { in: [...LIVE_INCENTIVE_STATUSES] } },
-          payoutIncentiveScope(caller),
-        ],
-      },
-      _sum: { amountPaise: true },
-      _min: { dueOn: true },
-    });
-    const out = new Map<
-      string,
-      { amountPaise: number; dueOn: string | null }
-    >();
-    for (const g of groups) {
-      if (g.joiningId === null) continue;
-      const prev = out.get(g.joiningId) ?? { amountPaise: 0, dueOn: null };
-      const due = UNPAID_INCENTIVE_STATUSES.has(g.status)
-        ? fromDbDate(g._min.dueOn ?? null)
-        : null;
-      out.set(g.joiningId, {
-        amountPaise: prev.amountPaise + (g._sum.amountPaise ?? 0),
-        dueOn:
-          prev.dueOn === null || (due !== null && due < prev.dueOn)
-            ? (due ?? prev.dueOn)
-            : prev.dueOn,
+    const byJoining = new Map<string, IncentiveForEarnings[]>();
+    let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.incentive.findMany({
+        where: {
+          AND: [
+            { joiningId: { in: [...joiningIds] } },
+            { status: { in: [...LIVE_INCENTIVE_STATUSES] } },
+            payoutIncentiveScope(caller),
+          ],
+        },
+        select: { ...INCENTIVE_EARNINGS_SELECT, joiningId: true },
+        orderBy: { id: 'asc' },
+        take: OWN_PAYOUT_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
+      for (const row of rows) {
+        if (row.joiningId === null) continue;
+        const list = byJoining.get(row.joiningId) ?? [];
+        list.push(earningsIncentive(row));
+        byJoining.set(row.joiningId, list);
+      }
+      if (rows.length < OWN_PAYOUT_BATCH) break;
+      cursor = rows[rows.length - 1].id;
     }
-    return out;
+    return new Map(
+      [...byJoining].map(([id, list]) => [id, incentivesStanding(list, today)]),
+    );
   }
 
   /**

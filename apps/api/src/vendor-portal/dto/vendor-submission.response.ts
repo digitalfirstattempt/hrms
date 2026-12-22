@@ -2,10 +2,12 @@ import {
   STAGES,
   VENDOR_CANDIDATE_STATUSES,
   VENDOR_PAYOUT_STATUSES,
+  VENDOR_PAYOUT_WAITS,
   type Page,
   type Stage,
   type VendorCandidateStatus,
   type VendorPayoutStatus,
+  type VendorPayoutWait,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { CandidateResumeResponse } from '../../candidates/dto/candidate-resume.response.js';
@@ -41,6 +43,10 @@ export class VendorSubmissionPayout {
    */
   @ApiProperty()
   eligible: boolean;
+
+  /** What the part not due yet waits for, as on the Payouts page (T-2508); null when nothing waits. */
+  @ApiProperty({ enum: VENDOR_PAYOUT_WAITS, nullable: true })
+  waitsFor: VendorPayoutWait | null;
 }
 
 /**
@@ -155,7 +161,7 @@ export class VendorSubmissionResponse {
 }
 
 /**
- * How many candidates the signed-in vendor login has in all (T-2375, D-22375): the main login's are the vendor's, a
+ * How many candidates and Lineups rows the signed-in vendor login has in all (T-2375, D-22375): the main login's are the vendor's, a
  * recruiter seat's are its own. They follow the login's scope only, never the list's search or page.
  */
 export class VendorSubmissionCounts {
@@ -163,11 +169,11 @@ export class VendorSubmissionCounts {
   @ApiProperty({ type: 'integer' })
   total: number;
 
-  /** Candidates with a live pipeline entry at Selected or Joined. */
+  /** Lineups rows at Selected or Joined now, the rows of `GET /vendor-portal/submissions/lineups?stage=SELECTED_OR_JOINED` (T-2508). */
   @ApiProperty({ type: 'integer' })
   selected: number;
 
-  /** Candidates with a live pipeline entry at Joined. */
+  /** Lineups rows at Joined now, the rows of `?stage=JOINED`. */
   @ApiProperty({ type: 'integer' })
   joined: number;
 }

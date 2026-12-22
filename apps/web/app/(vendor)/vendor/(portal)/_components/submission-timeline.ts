@@ -1,4 +1,4 @@
-import { missingVendorGateFields, VENDOR_CANDIDATE_STATUS_LABEL, VENDOR_SUBMISSION_GATE_LABEL, type Stage, type VendorCandidateStatus } from "@fa/shared";
+import { missingVendorGateFields, VENDOR_CANDIDATE_STATUS_LABEL, VENDOR_SUBMISSION_GATE_LABEL, type Stage, type VendorCandidateStatus, type VendorPayoutWait } from "@fa/shared";
 import type { Tone } from "@/components/patterns/status-badge";
 import type { TimelineStep } from "@/components/patterns/status-timeline";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -77,18 +77,18 @@ function provenAt(history: readonly TimelineHistoryStep[], step: number): string
  * - Shortlisted and Offer have no stage of their own, so they are done only once a later step is proven, with no date;
  * - a date shows only where the API sent one: the submission time and the history's interview, selected and joined steps;
  * - "Payout eligible" needs a payout the API calls `eligible`: due or overdue by the Payouts page's own rule (not on
- *   hold, and the client paid where the payout waits for that), so the two pages agree (T-2396); "Paid" a paid one.
+ *   hold, the client paid where the payout waits for that, and the replacement period over), so the two pages agree (T-2396); "Paid" a paid one.
  *   With no payout in the data (none raised, or a recruiter seat, which cannot read payouts) both stay upcoming;
  * - a candidate in no pipeline (`stage` null: saved, not put forward) proves no step at all, not even "Submitted":
  *   every step is upcoming, and the next-steps text says what is missing and who can add it (T-2396).
- * `history` is empty until it has loaded.
+ * `history` is empty until it has loaded; `agencyName` is the vendor's agency, named in the next step (T-2508).
  */
-export function submissionTimeline(submission: TimelineSubmission, history: readonly TimelineHistoryStep[]): SubmissionTimeline {
+export function submissionTimeline(submission: TimelineSubmission, history: readonly TimelineHistoryStep[], agencyName: string): SubmissionTimeline {
   if (submission.stage === null) {
     return {
       status: { label: NOT_PUT_FORWARD_LABEL, tone: "warning" },
       steps: TIMELINE_STEPS.map((step) => ({ id: step.id, label: step.label, state: "upcoming", at: null })),
-      nextSteps: notPutForwardText(submission),
+      nextSteps: notPutForwardText(submission, agencyName),
     };
   }
   const ended = submission.stage === "DROPPED";
@@ -120,35 +120,42 @@ export function submissionTimeline(submission: TimelineSubmission, history: read
     ? { label: submission.statusLabel ?? VENDOR_CANDIDATE_STATUS_LABEL[submission.status ?? "DROPPED"], tone: VENDOR_STATUS_TONE[submission.status ?? "DROPPED"] }
     : { label: TIMELINE_STEPS[reached]?.label ?? TIMELINE_STEPS[0].label, tone: liveTone };
 
-  return { status, steps, nextSteps: nextStepsText(submission, reached, ended) };
+  return { status, steps, nextSteps: nextStepsText(submission, reached, ended, agencyName) };
 }
 
-function nextStepsText(submission: TimelineSubmission, reached: number, ended: boolean): string {
+/** When an Expected payout becomes due (T-2508), by what it waits for. */
+const EXPECTED_UNTIL: Record<VendorPayoutWait, string> = {
+  CLIENT: "it becomes due after the client pays for this placement.",
+  REPLACEMENT_PERIOD: "it becomes due once the replacement period is over. The day is on the Payouts page.",
+  REVIEW: "it is under review, and becomes due once that is done.",
+};
+
+function nextStepsText(submission: TimelineSubmission, reached: number, ended: boolean, agencyName: string): string {
   const payout = submission.payout;
   if (reached === PAID && payout?.paidOn) return `The payout was paid on ${formatBusinessDate(payout.paidOn)}. The amount is on the Payouts page.`;
   if (reached === PAID) return "The payout was paid. The amount is on the Payouts page.";
   if (ended) return "This submission has ended. Nothing more is needed from you for it.";
   // No day here: the due day of a payout that waits for the client follows the client's payment, not `dueOn`.
-  if (reached === PAYOUT_ELIGIBLE) return "The payout is due: it is under Due on the Payouts page. First Attempt pays it after its checks.";
+  if (reached === PAYOUT_ELIGIBLE) return `The payout is due: it is under Due on the Payouts page. ${agencyName} pays it after its checks.`;
   if (reached === JOINED) {
     if (!payout) return "The candidate has joined. The payout steps show here once a payout is raised; only your agency's main login sees payouts.";
     if (payout.status === "CANCELLED") return "The candidate has joined. The payout for this placement was cancelled.";
     if (payout.onHold) return "The candidate has joined. The payout is on hold, so it is not payable yet.";
-    return "The candidate has joined. The payout is under Expected on the Payouts page: it becomes due after the client pays for this placement.";
+    return `The candidate has joined. The payout is under Expected on the Payouts page: ${EXPECTED_UNTIL[payout.waitsFor ?? "CLIENT"]}`;
   }
-  if (reached === SELECTED) return "The candidate is selected. First Attempt handles the offer and the joining date.";
-  if (submission.stage === "INTERVIEW_COMPLETED") return "The interview is done. First Attempt records the decision.";
-  if (reached === INTERVIEW) return "The interview is scheduled. First Attempt records the result after it.";
-  if (reached === 1) return "First Attempt is screening the candidate and decides whether to shortlist them.";
-  return "First Attempt is reviewing the profile before screening.";
+  if (reached === SELECTED) return `The candidate is selected. ${agencyName} handles the offer and the joining date.`;
+  if (submission.stage === "INTERVIEW_COMPLETED") return `The interview is done. ${agencyName} records the decision.`;
+  if (reached === INTERVIEW) return `The interview is scheduled. ${agencyName} records the result after it.`;
+  if (reached === 1) return `${agencyName} is screening the candidate and decides whether to shortlist them.`;
+  return `${agencyName} is reviewing the profile before screening.`;
 }
 
 /**
  * What a vendor does about a candidate that is saved but not put forward (T-2396): the gate's gaps
  * (`missingVendorGateFields`, the list the API refuses on) and who can close each. The vendor can add the resume in My
- * submissions; no portal route changes a saved candidate's other details, so those are for First Attempt (T-2396a).
+ * submissions; no portal route changes a saved candidate's other details, so those are for the agency (T-2396a).
  */
-function notPutForwardText(submission: TimelineSubmission): string {
+function notPutForwardText(submission: TimelineSubmission, agencyName: string): string {
   const saved = "This candidate is saved, but not put forward for a job yet.";
   const missing = missingVendorGateFields(submission);
   const details = missing.filter((field) => field !== "resume").map((field) => VENDOR_SUBMISSION_GATE_LABEL[field]);
@@ -159,7 +166,7 @@ function notPutForwardText(submission: TimelineSubmission): string {
   return [
     saved,
     `It cannot be put forward until these details are filled in: ${details.join(", ")}.`,
-    "You cannot change a saved candidate's details here, so ask First Attempt to complete them.",
+    `You cannot change a saved candidate's details here, so ask ${agencyName} to complete them.`,
     noResume ? "Add the resume in My submissions." : null,
     "Then use Put forward in My submissions.",
   ]

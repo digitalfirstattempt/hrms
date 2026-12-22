@@ -9,13 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { useRespondToRequirement, type AssignedRequirement } from "./queries";
 
 /**
  * The vendor's answer to one job (T-879, D-258): Accept, Interested or Decline, with an optional note. The answer can be
- * changed any time; it tells First Attempt what to expect and never blocks "Put forward".
+ * changed any time; it tells the agency what to expect and never blocks "Put forward".
  */
 export function JobResponse({ requirement }: { requirement: AssignedRequirement }) {
+  const { agencyName } = useCurrentVendor();
   const respond = useRespondToRequirement(requirement.id);
   const mine = requirement.myResponse;
   const [note, setNote] = useState(mine?.note ?? "");
@@ -50,7 +52,7 @@ export function JobResponse({ requirement }: { requirement: AssignedRequirement 
         onChange={(e) => setNote(e.target.value)}
         maxLength={VENDOR_JOB_RESPONSE_NOTE_MAX}
         rows={2}
-        placeholder="Add a note for First Attempt (optional)"
+        placeholder={`Add a note for ${agencyName} (optional)`}
         aria-label={`Note for ${requirement.title}`}
       />
       <div className="flex flex-wrap gap-2">

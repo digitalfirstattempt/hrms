@@ -37,7 +37,7 @@ import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
-import { payoutDueDay, payoutTermsDay, replacementEligibleNote } from "@/lib/vendor-payouts";
+import { payoutDueDay, payoutSplitText, payoutTermsDay, replacementEligibleNote } from "@/lib/vendor-payouts";
 import { mutateThen } from "@/lib/mutate-then";
 import type { ReasonStep } from "./payout-approval-dialog";
 import { useApprovePayoutStep, useNetClawback, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
@@ -131,7 +131,7 @@ export function VendorPaymentsTab({
         <StatCard label={data ? `Eligible, to approve (${data.approvals.eligibleCount})` : "Eligible, to approve"} value={data && formatPaise(data.approvals.eligiblePaise)} error={Boolean(error)} />
         <StatCard label={data ? `Approved (${data.approvals.approvedCount})` : "Approved"} value={data && formatPaise(data.approvals.approvedPaise)} error={Boolean(error)} />
         <StatCard label={data ? `Held (${data.approvals.heldCount})` : "Held"} value={data && formatPaise(data.approvals.heldPaise)} error={Boolean(error)} />
-        <StatCard label={data ? `Pending (${data.approvals.pendingCount})` : "Pending"} value={data && formatPaise(data.approvals.pendingPaise)} error={Boolean(error)} />
+        <StatCard label={data ? `Not eligible yet (${data.approvals.pendingCount})` : "Not eligible yet"} value={data && formatPaise(data.approvals.pendingPaise)} error={Boolean(error)} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search vendor or candidate" label="Search vendor payments" />
@@ -240,7 +240,7 @@ export function VendorPaymentsTab({
                     </span>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{formatBusinessDate(payout.joiningDate)}</TableCell>
-                  <TableCell className="whitespace-nowrap">
+                  <TableCell className="min-w-40 max-w-56">
                     {payout.status === "DUE" ? (
                       <>
                         <span className={cn("block", payout.bucket === "OVERDUE" && "font-medium text-danger")}>{payoutDueDay(payout)}</span>
@@ -258,6 +258,7 @@ export function VendorPaymentsTab({
                       </span>
                     )}
                     {payout.status === "DUE" && payout.paidPaise > 0 && <span className="block text-xs text-muted-foreground tabular">{formatPaise(payout.outstandingPaise)} owed</span>}
+                    {payoutSplitText(payout) && <span className="ml-auto block max-w-48 text-xs whitespace-normal text-muted-foreground tabular">{payoutSplitText(payout)}</span>}
                     {payout.tdsPaise !== null && payout.tdsPaise > 0 && <span className="block text-xs text-muted-foreground tabular">TDS {formatPaise(payout.tdsPaise)}</span>}
                   </TableCell>
                   <TableCell className="min-w-32">
@@ -275,7 +276,7 @@ export function VendorPaymentsTab({
                     )}
                     {payout.approval === "HELD" && payout.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.holdReason}</span>}
                     {payout.status === "DUE" && payout.approval === "APPROVED" && payout.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">By {payout.approvedBy.name}</span>}
-                    {payout.status === "DUE" && replacementEligibleNote(payout.replacementOverFrom, today) && (
+                    {payout.status === "DUE" && payout.waitsFor !== "REPLACEMENT_PERIOD" && replacementEligibleNote(payout.replacementOverFrom, today) && (
                       <span className="mt-1 block max-w-48 text-xs whitespace-normal text-muted-foreground">{replacementEligibleNote(payout.replacementOverFrom, today)}</span>
                     )}
                     {payout.eligibility === "BLOCKED" && (

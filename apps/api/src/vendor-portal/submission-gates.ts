@@ -15,7 +15,7 @@ export type GateCandidate = {
 
 /**
  * The sentence a vendor reads when a gate fails. It names every gap and says who can close it: the
- * vendor uploads the resume, but cannot edit a saved candidate, so the rest is for First Attempt.
+ * vendor uploads the resume, but cannot edit a saved candidate, so the rest is for the agency.
  * The gates and their order are `VENDOR_SUBMISSION_GATE_FIELDS` in `@fa/shared` (T-2396): the portal's
  * submit wizard asks for the same fields, so a new gate is added there, never here alone.
  */
@@ -28,9 +28,7 @@ export function gateProblem(candidate: GateCandidate): string | null {
     .map((field) => VENDOR_SUBMISSION_GATE_LABEL[field]);
   const steps = [
     failed.length > rest.length ? 'Upload the resume.' : null,
-    rest.length > 0
-      ? `Ask First Attempt to complete: ${rest.join(', ')}.`
-      : null,
+    rest.length > 0 ? `Ask the agency to complete: ${rest.join(', ')}.` : null,
   ];
   return `This candidate is not ready to submit. ${steps.filter(Boolean).join(' ')}`;
 }

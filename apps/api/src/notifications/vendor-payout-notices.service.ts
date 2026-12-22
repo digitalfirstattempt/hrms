@@ -19,6 +19,12 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { vendorPayoutCode } from '../vendor-payouts/payout-liability.js';
+import {
+  laterDay,
+  payoutBlockedBy,
+  payoutOwnDay,
+  type PayoutOwnDays,
+} from '../vendor-payouts/payout-earnings.js';
 import { releaseSchedule } from '../vendor-payouts/payout-release.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
@@ -31,7 +37,7 @@ const CHECK_EVERY_MS = 60 * 1000;
 const USER_PAGE = 100;
 
 /** What a due notice reads of a payout: its money, its rate and the receipts on the placement's invoice. */
-export type NoticePayout = {
+export type NoticePayout = PayoutOwnDays & {
   id: string;
   code: number;
   vendorId: string;
@@ -74,22 +80,25 @@ export function vendorPayoutDueKey(
   return `vendor-payout-due:${payoutId}:${receivedOn}`;
 }
 
-/** The parts of a payout, one per client receipt day, that are more than nothing and still unpaid. */
-function unpaidParts(payout: NoticePayout) {
+/**
+ * The parts of a payout, one per client receipt day, that are more than nothing and still unpaid, each due on the later
+ * of 7 days after its receipt and the payout's own day (`payoutOwnDay`, the due day every page shows). None while the
+ * replacement period runs or a liability is undecided: the payout is only Expected then (`payoutBlockedBy`, T-2508).
+ */
+function unpaidParts(payout: NoticePayout, today: string) {
+  if (payoutBlockedBy(payout, today)) return [];
+  const ownDay = payoutOwnDay(payout);
   const owed = payout.amountPaise + payout.adjustmentPaise;
-  return releaseSchedule(
-    owed,
-    payout.invoice,
-    payout.invoice.receipts,
-    payout,
-  ).filter(
-    (row) => row.releasedPaise > 0 && row.cumulativePaise > payout.paidPaise,
-  );
+  return releaseSchedule(owed, payout.invoice, payout.invoice.receipts, payout)
+    .filter(
+      (row) => row.releasedPaise > 0 && row.cumulativePaise > payout.paidPaise,
+    )
+    .map((row) => ({ ...row, dueOn: laterDay(row.dueOn, ownDay) }));
 }
 
 /**
  * The vendor's reminders of a payout on `today` (T-2342, D-22342): one `VENDOR_PORTAL_PAYOUT_DUE` per unpaid receipt part
- * whose due day (receipt + 7) has come: today or earlier, so a part already late when first seen (a backdated receipt,
+ * whose due day (`unpaidParts`) has come: today or earlier, so a part already late when first seen (a backdated receipt,
  * a sweep missed) is still told, once. Never before the due day. It gives the amount, the due day, the payout's code and
  * the candidate the vendor submitted. Never the client, the client's receipt, a staff name or a staff note (D-041). No overdue twin: staff keep
  * `VENDOR_PAYOUT_OVERDUE`. Pure.
@@ -98,7 +107,7 @@ export function vendorPayoutNotices(
   payout: NoticePayout,
   today: string,
 ): VendorNotice[] {
-  return unpaidParts(payout)
+  return unpaidParts(payout, today)
     .filter((row) => row.dueOn <= today)
     .map((row) => ({
       vendorId: payout.vendorId,
@@ -111,7 +120,7 @@ export function vendorPayoutNotices(
 /**
  * The notices a payout gives on `today`, one per client receipt day whose part of the payout (`releaseSchedule`) is more
  * than nothing and still unpaid (what is paid has not reached the release up to that receipt): `VENDOR_PAYOUT_DUE`
- * while the part falls due today or later (receipt + 7 days; T-1711, D-2222), `VENDOR_PAYOUT_OVERDUE` once that day has
+ * while the part falls due today or later (`unpaidParts`; T-1711, D-2222), `VENDOR_PAYOUT_OVERDUE` once that day has
  * passed (T-2064, D-2223). Pure; the service filters out what the person was told.
  */
 export function payoutNotices(
@@ -119,7 +128,7 @@ export function payoutNotices(
   today: string,
 ): PayoutNotice[] {
   const who = `${vendorPayoutCode(payout.code)} to ${payout.vendorName}`;
-  return unpaidParts(payout).map((row) => {
+  return unpaidParts(payout, today).map((row) => {
     const part = formatRupees(row.releasedPaise);
     const paidOn = sentenceDay(row.receivedOn);
     if (row.dueOn >= today) {
@@ -332,6 +341,14 @@ export class VendorPayoutNoticesService {
         amountPaise: true,
         adjustmentPaise: true,
         paidPaise: true,
+        dueOn: true,
+        seatEligibleOn: true,
+        replacementEndsOn: true,
+        liabilities: {
+          where: { status: 'PROPOSED' },
+          take: 1,
+          select: { id: true },
+        },
         joining: {
           select: {
             invoiceLines: lines,
@@ -364,6 +381,10 @@ export class VendorPayoutNoticesService {
           amountPaise: row.amountPaise,
           adjustmentPaise: row.adjustmentPaise,
           paidPaise: row.paidPaise,
+          dueOn: fromDbDate(row.dueOn),
+          seatEligibleOn: fromDbDate(row.seatEligibleOn),
+          replacementEndsOn: fromDbDate(row.replacementEndsOn),
+          liabilityOpen: row.liabilities.length > 0,
           invoice: {
             totalPaise: line.invoice.totalPaise,
             offsetPaise: line.invoice.offsetPaise,

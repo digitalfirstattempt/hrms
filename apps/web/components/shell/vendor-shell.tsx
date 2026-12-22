@@ -37,7 +37,7 @@ export function VendorShell({ defaultOpen, children }: { defaultOpen: boolean; c
                 <Link href="/vendor" aria-label="Vendor portal home">
                   <Logo withName={false} />
                   <span className="grid min-w-0 leading-tight">
-                    <span className="truncate text-sm font-semibold">First Attempt</span>
+                    <span className="truncate text-sm font-semibold">{vendor.agencyName}</span>
                     <span className="truncate text-xs opacity-70">Vendor portal</span>
                   </span>
                 </Link>

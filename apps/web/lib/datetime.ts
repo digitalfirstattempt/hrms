@@ -3,7 +3,7 @@
  * Business dates (`YYYY-MM-DD`) have no time zone. Which style to use where: `docs/design-system.md` → Dates and money.
  */
 
-import { isMonth } from "@fa/shared";
+import { isMonth, type VendorEarningsBucket } from "@fa/shared";
 
 const ZONE = "Asia/Kolkata";
 
@@ -39,6 +39,15 @@ export function dueText(days: number | null | undefined): string | null {
   if (days < 0) return `Overdue by ${n} ${unit}`;
   if (days === 0) return "Due today";
   return `Due in ${n} ${unit}`;
+}
+
+/**
+ * Why a Lineups row's payout has no due day (T-2507, T-2508), from where it stands: it waits for the client, or it is on
+ * hold; null for one that is due, paid or not there. The one wording on the staff and the vendor Lineups.
+ */
+export function notDueText(bucket: VendorEarningsBucket | null): string | null {
+  if (bucket === "EXPECTED") return "Once the client pays";
+  return bucket === "HELD" ? "On hold" : null;
 }
 
 /**

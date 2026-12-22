@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatFileSize } from "@/lib/file-size";
 import { saveBlob } from "@/lib/save-blob";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { downloadAgreement, effectiveDay } from "./agreement-gate";
 import { useDownloadAgreementPdf, usePortalAgreement } from "./queries";
 
@@ -18,6 +19,7 @@ import { useDownloadAgreementPdf, usePortalAgreement } from "./queries";
  * Main login only (the page guards it; a seat gets 403).
  */
 export function MyAgreement() {
+  const { agencyName } = useCurrentVendor();
   const { data, error, isPending } = usePortalAgreement(true);
   const downloadPdf = useDownloadAgreementPdf();
   return (
@@ -26,7 +28,7 @@ export function MyAgreement() {
         <CardTitle className="flex items-center gap-2 text-base">
           <ScrollText className="size-4" aria-hidden /> Vendor agreement
         </CardTitle>
-        <CardDescription>The agreement your agency accepted with First Attempt.</CardDescription>
+        <CardDescription>The agreement your agency accepted with {agencyName}.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
         {error ? (

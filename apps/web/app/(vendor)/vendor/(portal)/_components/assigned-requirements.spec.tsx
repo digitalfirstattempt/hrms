@@ -9,7 +9,7 @@ vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), setParams: vi.fn() }), pageParam: () => 1 }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
-vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: mocks.isMain }) }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: mocks.isMain }) }));
 vi.mock("./job-payout-term", () => ({ JobPayoutTerm: ({ requirementId }: { requirementId: string }) => <p>payout term of {requirementId}</p> }));
 vi.mock("./job-response", () => ({ JobResponse: () => null }));
 vi.mock("./queries", () => ({

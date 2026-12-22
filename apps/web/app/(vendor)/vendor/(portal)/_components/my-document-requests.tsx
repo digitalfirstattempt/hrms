@@ -18,20 +18,21 @@ import { formatDateTime } from "@/lib/datetime";
 import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
 import { saveBlob } from "@/lib/save-blob";
 import { mutateThen } from "@/lib/mutate-then";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { useDownloadDocRequestFile, usePortalDocRequests, useUploadDocRequestFile, type PortalDocRequest } from "./queries";
 
 const TONE: Record<VendorDocRequestStatus, Tone> = { REQUESTED: "info", SUBMITTED: "warning", CORRECTION_NEEDED: "danger", ACCEPTED: "success", CANCELLED: "neutral" };
 
-const NEXT: Record<VendorDocRequestStatus, string> = {
-  REQUESTED: "First Attempt asked for this document. Send the file below.",
-  SUBMITTED: "Your file is with First Attempt for review.",
-  CORRECTION_NEEDED: "First Attempt needs a corrected file. Read the comment and send it again below.",
+const nextText = (status: VendorDocRequestStatus, agencyName: string): string => ({
+  REQUESTED: `${agencyName} asked for this document. Send the file below.`,
+  SUBMITTED: `Your file is with ${agencyName} for review.`,
+  CORRECTION_NEEDED: `${agencyName} needs a corrected file. Read the comment and send it again below.`,
   ACCEPTED: "Accepted. Nothing more to do.",
-  CANCELLED: "First Attempt withdrew this request.",
-};
+  CANCELLED: `${agencyName} withdrew this request.`,
+})[status];
 
 /**
- * "Documents we asked for" (T-877, F-144, D-333 to D-335): the requests First Attempt made, its comments, and where the
+ * "Documents we asked for" (T-877, F-144, D-333 to D-335): the requests the agency made, its comments, and where the
  * vendor sends the file and any corrected one. Hidden when there are none. The API decides who may send; `canUpload`
  * only follows it. Staff names are never sent here.
  */
@@ -62,6 +63,7 @@ export function MyDocumentRequests() {
 }
 
 function RequestItem({ request }: { request: PortalDocRequest }) {
+  const { agencyName } = useCurrentVendor();
   const download = useDownloadDocRequestFile();
   return (
     <li className="grid gap-2 rounded-md border px-3 py-3 text-sm">
@@ -69,12 +71,12 @@ function RequestItem({ request }: { request: PortalDocRequest }) {
         <span className="font-medium">{request.label}</span>
         <StatusBadge tone={TONE[request.status]}>{VENDOR_DOC_REQUEST_STATUS_LABEL[request.status]}</StatusBadge>
       </div>
-      <p className="text-xs text-muted-foreground">{NEXT[request.status]}</p>
+      <p className="text-xs text-muted-foreground">{nextText(request.status, agencyName)}</p>
       <ol aria-label="History" className="grid gap-1.5">
         {request.history.map((event) => (
           <li key={event.id} className="grid gap-0.5 rounded-md bg-muted/50 px-3 py-1.5 text-xs">
             <span className="font-medium">
-              {event.byVendor ? "You" : "First Attempt"}: {VENDOR_DOC_REQUEST_EVENT_LABEL[event.kind]}
+              {event.byVendor ? "You" : agencyName}: {VENDOR_DOC_REQUEST_EVENT_LABEL[event.kind]}
               {event.fileVersion ? ` (version ${event.fileVersion})` : ""}
             </span>
             {event.comment && <span className="whitespace-pre-line break-words">{event.comment}</span>}

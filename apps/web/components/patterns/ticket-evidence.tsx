@@ -37,7 +37,7 @@ export function TicketEvidence({
   noun = "ticket",
   emptyText = "No evidence attached yet.",
   addLabel = "Add evidence",
-  labels = { own: "vendor", other: "First Attempt" },
+  labels = { own: "vendor", other: "agency" },
 }: {
   evidence: Evidence[];
   canAdd: boolean;

@@ -13635,6 +13635,7 @@ export interface components {
             contactName: string;
             email: string;
             isMain: boolean;
+            agencyName: string;
         };
         AgencyAccessResponse: {
             /** @enum {string} */
@@ -19057,6 +19058,8 @@ export interface components {
             managerRemark: string | null;
             payoutPaise: number | null;
             paymentTermsDays: number | null;
+            /** @enum {string|null} */
+            payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @description YYYY-MM-DD */
             dueOn: string | null;
             dueInDays: number | null;
@@ -23982,9 +23985,12 @@ export interface components {
             clientPaymentPaise: number;
             vendorPayoutsDuePaise: number;
             totalPendingPaise: number;
+            payoutUnpaidCount: number;
             payoutPendingApprovalCount: number;
+            payoutExpectedCount: number;
             payoutDueCount: number;
             payoutOverdueCount: number;
+            payoutHeldCount: number;
             payoutReleasedCount: number;
         };
         RecordPaymentDto: {
@@ -24946,6 +24952,8 @@ export interface components {
             /** @example 2026-12-05 */
             paidOn: string | null;
             eligible: boolean;
+            /** @enum {string|null} */
+            waitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
         };
         VendorSubmissionResponse: {
             /** Format: uuid */
@@ -25022,6 +25030,10 @@ export interface components {
             payoutPaise: number | null;
             /** @enum {string|null} */
             payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            payoutPayablePaise: number | null;
+            payoutExpectedPaise: number | null;
+            /** @enum {string|null} */
+            payoutWaitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
             /** @example 2027-01-30 */
             dueOn: string | null;
             dueInDays: number | null;
@@ -25523,6 +25535,10 @@ export interface components {
             bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2026-12-03 */
             payableOn: string | null;
+            payablePaise: number;
+            expectedPaise: number;
+            /** @enum {string|null} */
+            waitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25805,6 +25821,10 @@ export interface components {
             bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2026-12-03 */
             payableOn: string | null;
+            payablePaise: number;
+            expectedPaise: number;
+            /** @enum {string|null} */
+            waitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25823,7 +25843,7 @@ export interface components {
             totals: components["schemas"]["VendorPayoutTotals"];
         };
         EarningsSummaryResponse: {
-            /** @description Owed, waiting on the client paying. */
+            /** @description Owed, not due yet: waits for the client, or for the replacement period. */
             expectedPaise: number;
             /** @description Already paid out. */
             receivedPaise: number;
@@ -25865,6 +25885,7 @@ export interface components {
             deductionsPaise: number;
             paidPaise: number;
             closingPaise: number;
+            openClawbackPaise: number;
         };
         VendorStatementForecast: {
             count: number;
@@ -55001,6 +55022,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                stage?: "SELECTED_OR_JOINED" | "JOINED";
             };
             header?: never;
             path?: never;
@@ -56641,7 +56663,7 @@ export interface operations {
                 eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "BLOCKED" | "SETTLED" | "CANCELLED";
                 approval?: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
                 liabilityToRecord?: boolean;
-                bucket?: "PENDING_APPROVAL" | "DUE" | "OVERDUE" | "RELEASED";
+                bucket?: "PENDING_APPROVAL" | "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RELEASED";
             };
             header?: never;
             path?: never;

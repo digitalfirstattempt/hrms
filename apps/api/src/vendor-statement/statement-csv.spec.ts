@@ -26,6 +26,7 @@ describe('statementCsv', () => {
         deductionsPaise: 0,
         paidPaise: 0,
         closingPaise: 3500050,
+        openClawbackPaise: 0,
       },
       '2026-03-01',
     );
@@ -62,6 +63,7 @@ describe('statementCsv', () => {
         deductionsPaise: 54000,
         paidPaise: 0,
         closingPaise: -4000,
+        openClawbackPaise: 0,
       },
       '2026-03-01',
     );

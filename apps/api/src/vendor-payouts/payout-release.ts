@@ -1,8 +1,5 @@
-import type { VendorPayoutKind } from '@fa/shared';
+import { RECEIPT_PAYOUT_DAYS, type VendorPayoutKind } from '@fa/shared';
 import { addDays } from '../common/date-only.js';
-
-/** Days after the client's receipt that the vendor or recruiter payout falls due (T-1651, Excel FLOW-047). */
-export const RECEIPT_PAYOUT_DAYS = 7;
 
 /** What an invoice has collected, as integer paise. `offsetPaise` is credit notes and write-offs: not money. */
 export type InvoiceCollection = {

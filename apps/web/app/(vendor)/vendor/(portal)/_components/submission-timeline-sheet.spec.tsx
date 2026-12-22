@@ -6,6 +6,7 @@ import type { VendorSubmission } from "./queries";
 import { SubmissionTimelineSheet } from "./submission-timeline-sheet";
 
 const mocks = vi.hoisted(() => ({ history: undefined as unknown, useStatusHistory: vi.fn() }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("./queries", () => ({ useStatusHistory: mocks.useStatusHistory }));
 
@@ -51,7 +52,7 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     expect(steps.map((step) => step.getAttribute("data-state"))).toEqual(["done", "done", "done", "done", "current", "upcoming", "upcoming", "upcoming", "upcoming"]);
     expect(steps[4]?.getAttribute("aria-current")).toBe("step");
     expect(steps[4]?.textContent).toContain("Selected");
-    expect(within(dialog).getByText("The candidate is selected. First Attempt handles the offer and the joining date.")).toBeTruthy();
+    expect(within(dialog).getByText("The candidate is selected. Kumar Staffing handles the offer and the joining date.")).toBeTruthy();
     expect(mocks.useStatusHistory).toHaveBeenCalledWith("c1", true);
   });
 
@@ -66,7 +67,7 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     mocks.history = history([{ status: "JOINING", at: "2026-11-20T06:00:00.000Z" }]);
     render(
       <SubmissionTimelineSheet
-        submission={submission({ stage: "JOINED", status: "JOINING", payout: { status: "PAID", onHold: false, dueOn: "2026-12-03", paidOn: "2026-12-05", eligible: false } })}
+        submission={submission({ stage: "JOINED", status: "JOINING", payout: { status: "PAID", onHold: false, dueOn: "2026-12-03", paidOn: "2026-12-05", eligible: false, waitsFor: null } })}
         onOpenChange={vi.fn()}
       />,
     );
@@ -79,7 +80,7 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     mocks.history = history([{ status: "JOINING", at: "2026-11-20T06:00:00.000Z" }]);
     render(
       <SubmissionTimelineSheet
-        submission={submission({ stage: "JOINED", status: "JOINING", payout: { status: "DUE", onHold: false, dueOn: "2020-01-01", paidOn: null, eligible: false } })}
+        submission={submission({ stage: "JOINED", status: "JOINING", payout: { status: "DUE", onHold: false, dueOn: "2020-01-01", paidOn: null, eligible: false, waitsFor: null } })}
         onOpenChange={vi.fn()}
       />,
     );
@@ -132,7 +133,7 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     it("tells the vendor what is missing and who can add it", () => {
       mocks.history = history([]);
       render(<SubmissionTimelineSheet submission={saved({ expectedCtcPaise: null })} onOpenChange={vi.fn()} />);
-      expect(screen.getByText(/It cannot be put forward until these details are filled in: expected CTC\. You cannot change a saved candidate's details here, so ask First Attempt/)).toBeTruthy();
+      expect(screen.getByText(/It cannot be put forward until these details are filled in: expected CTC\. You cannot change a saved candidate's details here, so ask Kumar Staffing/)).toBeTruthy();
     });
 
     it("stays read-only: the next step is Put forward in My submissions, not a button here", () => {
@@ -143,7 +144,7 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     });
   });
 
-  it("shows the remark and the reason First Attempt left", () => {
+  it("shows the remark and the reason Kumar Staffing left", () => {
     mocks.history = history([]);
     render(
       <SubmissionTimelineSheet

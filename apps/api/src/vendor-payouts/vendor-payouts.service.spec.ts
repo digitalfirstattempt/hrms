@@ -429,6 +429,8 @@ describe('VendorPayoutsService.reverse', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         update: vi.fn(),
         findUniqueOrThrow: vi.fn().mockResolvedValue(ELIGIBLE_FACTS),
+        // `notifyVendorPayoutChange` (T-2508): a payout that is gone tells nobody.
+        findUnique: vi.fn().mockResolvedValue(null),
       },
       vendorPayoutLiability: { findFirst: vi.fn().mockResolvedValue(null) },
       vendorPayoutPayment: {
@@ -441,7 +443,7 @@ describe('VendorPayoutsService.reverse', () => {
           ),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
-      vendorPayoutEvent: { create: vi.fn() },
+      vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'ev-1' }) },
       joining: { count: vi.fn().mockResolvedValue(stillJoined) },
     };
   }
@@ -1729,13 +1731,15 @@ describe('VendorPayoutsService.reverse (rules)', () => {
       vendorPayout: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         update: vi.fn(),
+        // `notifyVendorPayoutChange` (T-2508): the vendor's own candidate on a job shared with it or not.
+        findUnique: vi.fn().mockResolvedValue(null),
       },
       vendorPayoutLiability: { findFirst: vi.fn().mockResolvedValue(null) },
       vendorPayoutPayment: {
         findFirst: vi.fn().mockResolvedValue(payment),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
-      vendorPayoutEvent: { create: vi.fn() },
+      vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'ev-1' }) },
       joining: { count: vi.fn().mockResolvedValue(1) },
       ...over,
     };
@@ -1763,6 +1767,49 @@ describe('VendorPayoutsService.reverse (rules)', () => {
       paymentId,
     );
   }
+
+  it.each([
+    [1, 'The amount is owed to you again.'],
+    [0, 'The payout is cancelled because the candidate is no longer joined.'],
+  ])(
+    'tells the vendor of the reversal in the same transaction, keyed on its event, never the staff reason (%i still joined; T-2508)',
+    async (stillJoined, end) => {
+      const createManyAndReturn = vi.fn().mockResolvedValue([]);
+      const tx = txFor(LOCKED_PAID, PAY, {
+        joining: { count: vi.fn().mockResolvedValue(stillJoined) },
+        vendor: {
+          findMany: vi
+            .fn()
+            .mockResolvedValue([
+              { id: 'v-1', agencyId: 'a', archivedAt: null, logins: [] },
+            ]),
+        },
+        vendorNotification: { createManyAndReturn },
+        vendorRequirement: { findMany: vi.fn().mockResolvedValue([]) },
+        platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+        notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
+        notificationEmail: { createMany: vi.fn() },
+      });
+      tx.vendorPayout.findUnique.mockResolvedValue({
+        vendorId: 'v-1',
+        joining: {
+          submission: {
+            candidate: { name: 'Deepa' },
+            requirement: { id: 'r', title: 'Sales', publishedToVendors: false },
+          },
+        },
+      });
+      await expect(run(tx)).rejects.toThrow(NotFoundException);
+      const { data } = createManyAndReturn.mock.calls[0][0];
+      expect(data).toHaveLength(1);
+      expect(data[0]).toMatchObject({
+        vendorId: 'v-1',
+        documentKey: 'vendor-payout-payment-reversed:ev-1',
+        message: `The payment of ₹49,980 for Deepa was reversed, so it no longer counts as paid. ${end}`,
+      });
+      expect(data[0].message).not.toContain('Wrong account');
+    },
+  );
 
   it('is a 404 outside the scope, with the scope in the where', async () => {
     const prisma = prismaWith(null);

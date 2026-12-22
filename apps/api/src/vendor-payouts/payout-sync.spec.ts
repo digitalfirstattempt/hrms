@@ -248,6 +248,10 @@ describe('syncVendorPayout', () => {
     expect(data.replacementEndsOn).toEqual(
       new Date('2027-02-01T00:00:00.000Z'),
     );
+    // The vendor is told the first day the payout can be paid: the day the period is over (T-2508).
+    expect(told.mock.calls[0][1]).toMatchObject({
+      payout: { dueDay: '2027-02-02' },
+    });
   });
 
   it('refuses a percent payout with no CTC, naming the candidate and the vendor', async () => {

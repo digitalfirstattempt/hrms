@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   useAssignedRequirements: vi.fn(),
 }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
-vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ name: "Deepa Agency", isMain: mocks.isMain }) }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", name: "Deepa Agency", isMain: mocks.isMain }) }));
 vi.mock("./verification-summary", () => ({ VerificationSummary: () => <p>verification summary</p> }));
 vi.mock("./my-notifications", () => ({ MyNotifications: () => <p>latest notices</p> }));
 vi.mock("./my-turnaround", () => ({ MyTurnaround: () => <p>turnaround</p> }));
@@ -67,8 +67,8 @@ describe("VendorHome dashboard (T-2372, T-2375, spec PT-15)", () => {
     const strip = screen.getByRole("group", { name: "Your numbers" });
     expect(within(strip).getAllByRole("link")).toHaveLength(5);
     expect(kpi("Submissions").textContent).toContain("12");
-    expect(kpi("Selected").textContent).toContain("4");
-    expect(kpi("Joined").textContent).toContain("3");
+    expect(kpi("Selected or joined now").textContent).toContain("4");
+    expect(kpi("Joined now").textContent).toContain("3");
     expect(kpi("Payouts due").textContent).toContain("₹50,000");
     expect(kpi("Payouts paid").textContent).toContain("₹25,000");
     expect(kpi("Submissions").getAttribute("href")).toBe("/vendor/submissions");

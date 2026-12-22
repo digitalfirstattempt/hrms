@@ -11,8 +11,16 @@ describe("PayoutTiles (T-2507)", () => {
   it("calls the open payouts Unpaid, since some may still wait for the client or be on hold", () => {
     render(<PayoutTiles totals={totals("2026-12-20")} />);
     expect(screen.getByText("Unpaid (2)")).toBeTruthy();
-    expect(screen.getByText("Paid (0)")).toBeTruthy();
-    expect(screen.queryByText(/^Due/)).toBeNull();
+        expect(screen.queryByText(/^Due/)).toBeNull();
+  });
+
+  it("shows a part payment as paid money, and counts only the payouts paid in full (T-2508)", () => {
+    const { rerender } = render(<PayoutTiles totals={{ ...totals(null), paidPaise: 10_000 }} />);
+    const card = () => screen.getByText("Paid so far").closest("[data-slot=card]")?.textContent ?? "";
+    expect(card()).toContain("₹100");
+    expect(card()).toContain("0 payouts paid in full");
+    rerender(<PayoutTiles totals={{ ...totals(null), paidPaise: 10_000, paidCount: 1 }} />);
+    expect(card()).toContain("1 payout paid in full");
   });
 
   it("gives the earliest due day by the terms, ahead or passed, without calling it late", () => {

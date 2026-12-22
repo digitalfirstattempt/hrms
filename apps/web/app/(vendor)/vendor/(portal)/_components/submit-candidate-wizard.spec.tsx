@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(mocks.job ? { job: mocks.job } : {}),
@@ -309,7 +310,7 @@ describe("SubmitCandidateWizard review and submit (spec PT-8, PT-10)", () => {
     await user.click(primary("Submit candidate"));
     expect(mocks.mutate).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText(/Deepa is sent to First Attempt for Cook/)).toBeTruthy();
+    expect(within(dialog).getByText(/Deepa is sent to Kumar Staffing for Cook/)).toBeTruthy();
     const confirm = within(dialog).getByRole("button", { name: "Submit candidate" });
     // The mutation never settles here, and the mock is never "pending": only the guard stops the second send.
     fireEvent.click(confirm);

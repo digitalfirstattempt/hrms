@@ -37538,6 +37538,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SELECTED_OR_JOINED",
+                "JOINED"
+              ]
+            }
           }
         ],
         "responses": {
@@ -39682,8 +39694,10 @@
               "type": "string",
               "enum": [
                 "PENDING_APPROVAL",
+                "EXPECTED",
                 "DUE",
                 "OVERDUE",
+                "HELD",
                 "RELEASED"
               ]
             }
@@ -51218,6 +51232,9 @@
           },
           "isMain": {
             "type": "boolean"
+          },
+          "agencyName": {
+            "type": "string"
           }
         },
         "required": [
@@ -51226,7 +51243,8 @@
           "name",
           "contactName",
           "email",
-          "isMain"
+          "isMain",
+          "agencyName"
         ]
       },
       "AgencyAccessResponse": {
@@ -71464,6 +71482,17 @@
             "type": "number",
             "nullable": true
           },
+          "payoutBucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
+          },
           "dueOn": {
             "type": "string",
             "nullable": true,
@@ -71516,6 +71545,7 @@
           "managerRemark",
           "payoutPaise",
           "paymentTermsDays",
+          "payoutBucket",
           "dueOn",
           "dueInDays",
           "replacement",
@@ -90385,13 +90415,22 @@
           "totalPendingPaise": {
             "type": "number"
           },
+          "payoutUnpaidCount": {
+            "type": "number"
+          },
           "payoutPendingApprovalCount": {
+            "type": "number"
+          },
+          "payoutExpectedCount": {
             "type": "number"
           },
           "payoutDueCount": {
             "type": "number"
           },
           "payoutOverdueCount": {
+            "type": "number"
+          },
+          "payoutHeldCount": {
             "type": "number"
           },
           "payoutReleasedCount": {
@@ -90413,9 +90452,12 @@
           "clientPaymentPaise",
           "vendorPayoutsDuePaise",
           "totalPendingPaise",
+          "payoutUnpaidCount",
           "payoutPendingApprovalCount",
+          "payoutExpectedCount",
           "payoutDueCount",
           "payoutOverdueCount",
+          "payoutHeldCount",
           "payoutReleasedCount"
         ]
       },
@@ -94042,6 +94084,15 @@
           },
           "eligible": {
             "type": "boolean"
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -94049,7 +94100,8 @@
           "onHold",
           "dueOn",
           "paidOn",
-          "eligible"
+          "eligible",
+          "waitsFor"
         ]
       },
       "VendorSubmissionResponse": {
@@ -94388,6 +94440,23 @@
             ],
             "nullable": true
           },
+          "payoutPayablePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "payoutExpectedPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "payoutWaitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
+          },
           "dueOn": {
             "type": "string",
             "nullable": true,
@@ -94425,6 +94494,9 @@
           "managerRemark",
           "payoutPaise",
           "payoutBucket",
+          "payoutPayablePaise",
+          "payoutExpectedPaise",
+          "payoutWaitsFor",
           "dueOn",
           "dueInDays",
           "paymentDays"
@@ -96459,6 +96531,21 @@
             "nullable": true,
             "example": "2026-12-03"
           },
+          "payablePaise": {
+            "type": "integer"
+          },
+          "expectedPaise": {
+            "type": "integer"
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -96615,6 +96702,9 @@
           "status",
           "bucket",
           "payableOn",
+          "payablePaise",
+          "expectedPaise",
+          "waitsFor",
           "paidOn",
           "method",
           "reference",
@@ -97549,6 +97639,21 @@
             "nullable": true,
             "example": "2026-12-03"
           },
+          "payablePaise": {
+            "type": "integer"
+          },
+          "expectedPaise": {
+            "type": "integer"
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -97611,6 +97716,9 @@
           "onHold",
           "bucket",
           "payableOn",
+          "payablePaise",
+          "expectedPaise",
+          "waitsFor",
           "paidOn",
           "method",
           "reference",
@@ -97656,7 +97764,7 @@
         "properties": {
           "expectedPaise": {
             "type": "number",
-            "description": "Owed, waiting on the client paying."
+            "description": "Owed, not due yet: waits for the client, or for the replacement period."
           },
           "receivedPaise": {
             "type": "number",
@@ -97800,6 +97908,9 @@
           },
           "closingPaise": {
             "type": "integer"
+          },
+          "openClawbackPaise": {
+            "type": "integer"
           }
         },
         "required": [
@@ -97810,7 +97921,8 @@
           "earningsPaise",
           "deductionsPaise",
           "paidPaise",
-          "closingPaise"
+          "closingPaise",
+          "openClawbackPaise"
         ]
       },
       "VendorStatementForecast": {

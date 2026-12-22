@@ -12,13 +12,13 @@ export default function VendorLoginPage() {
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle className="text-lg">Vendor sign in</CardTitle>
-          <CardDescription>Use the email and password your First Attempt contact gave you.</CardDescription>
+          <CardDescription>Use the email and password your agency contact gave you.</CardDescription>
         </CardHeader>
         <CardContent>
           <VendorLoginForm />
         </CardContent>
       </Card>
-      <p className="text-xs text-muted-foreground">First Attempt · Vendor portal</p>
+      <p className="text-xs text-muted-foreground">Vendor portal</p>
     </main>
   );
 }

@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   download: vi.fn(),
 }));
 
-vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ isMain: mocks.isMain }) }));
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: mocks.isMain }) }));
 vi.mock("./queries", () => ({
   usePortalAgreement: () => ({ data: mocks.agreement, error: null, isPending: false }),
   useAcceptAgreement: () => ({ mutate: mocks.mutate, isPending: false, error: null }),

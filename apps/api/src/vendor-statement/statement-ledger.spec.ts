@@ -57,6 +57,7 @@ describe('buildLedger', () => {
       deductionsPaise: 60_00,
       paidPaise: 90_00,
       closingPaise: 0,
+      openClawbackPaise: 0,
     });
   });
 
@@ -83,6 +84,28 @@ describe('buildLedger', () => {
         totals.deductionsPaise -
         totals.paidPaise,
     ).toBe(totals.closingPaise);
+  });
+
+  it('gives the claw-back still open at the end, so Owed plus it is Unpaid (T-2508)', () => {
+    const claw = [
+      line('2026-03-10', 'EARNING', 500_00, 'EARNING:a'),
+      line('2026-04-01', 'LIABILITY', -190_00, 'LIABILITY:a'),
+      line('2026-05-01', 'RECOVERY', 40_00, 'RECOVERY:a'),
+      line('2026-06-01', 'RECOVERY', 150_00, 'RECOVERY:b'),
+    ];
+    const at = (from: string | null, to: string | null) => {
+      const { closingPaise, openClawbackPaise } = buildLedger(
+        claw,
+        from,
+        to,
+      ).totals;
+      return [closingPaise, openClawbackPaise];
+    };
+    expect(at(null, '2026-03-31')).toEqual([500_00, 0]);
+    expect(at(null, '2026-04-30')).toEqual([310_00, 190_00]);
+    // A claw-back from before the range still explains the balance at its end.
+    expect(at('2026-04-15', '2026-05-31')).toEqual([350_00, 150_00]);
+    expect(at(null, null)).toEqual([500_00, 0]);
   });
 
   describe('same-day lines of one kind (T-2401)', () => {

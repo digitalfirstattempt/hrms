@@ -36,6 +36,7 @@ const VENDOR_LOGIN_SELECT = {
       contactName: true,
       ownerId: true,
       verificationStatus: true,
+      agency: { select: { name: true } },
     },
   },
 } as const;
@@ -49,12 +50,16 @@ type LoginRow = {
   id: string;
   email: string;
   isMain: boolean;
-  vendor: Omit<VendorSession, 'email' | 'userId' | 'isMain'>;
+  vendor: Omit<VendorSession, 'email' | 'userId' | 'isMain' | 'agencyName'> & {
+    agency: { name: string };
+  };
 };
 
 function toSession(row: LoginRow): VendorSession {
+  const { agency, ...vendor } = row.vendor;
   return {
-    ...row.vendor,
+    ...vendor,
+    agencyName: agency.name,
     email: row.email,
     userId: row.id,
     isMain: row.isMain,

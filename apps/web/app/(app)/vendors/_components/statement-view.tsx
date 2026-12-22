@@ -30,6 +30,7 @@ import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { owedHint } from "./format";
 import { useVendors, useVendorStatement, useVendorStatementExport } from "./queries";
 
 /** Who a line is about, or the vendor-level reference: the payout code for money lines, the ticket code for a ticket. */
@@ -140,10 +141,10 @@ function Statement() {
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
               <StatCard label="Owed at the start" value={formatPaiseFixed(data.totals.openingPaise)} />
-              <StatCard label="Earned" value={formatPaiseFixed(data.totals.earningsPaise)} />
-              <StatCard label="Deductions (cancelled, TDS)" value={formatPaiseFixed(data.totals.deductionsPaise)} />
+              <StatCard label="Earned (with additions)" value={formatPaiseFixed(data.totals.earningsPaise)} />
+              <StatCard label="Deductions" value={formatPaiseFixed(data.totals.deductionsPaise)} hint="Cancelled, adjustments down, claw-backs, TDS" />
               <StatCard label="Paid (after TDS)" value={formatPaiseFixed(data.totals.paidPaise)} />
-              <StatCard label="Owed at the end" value={formatPaiseFixed(data.totals.closingPaise)} />
+              <StatCard label="Owed at the end" value={formatPaiseFixed(data.totals.closingPaise)} hint={owedHint(data.totals)} />
             </div>
             {data.forecast.count > 0 && (
               <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
@@ -194,7 +195,7 @@ function Statement() {
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Earned is the commission raised when a candidate joined. Cancelled payouts and TDS reduce it; a payment is the payout after TDS. The totals cover every line in the range, not just this page, and Print covers the page shown.
+              Earned is the commission raised when a candidate joined plus additions to a payout. Deductions are cancelled payouts, adjustments down, claw-backs not recovered and TDS; a payment is the payout after TDS. The totals cover every line in the range, not just this page, and Print covers the page shown.
             </p>
           </>
         )}

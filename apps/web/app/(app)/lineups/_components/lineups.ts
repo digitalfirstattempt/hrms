@@ -13,7 +13,7 @@ import {
 } from "@fa/shared";
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
-import { dueText, formatBusinessDate, formatInterviewWhen } from "@/lib/datetime";
+import { dueText, formatBusinessDate, formatInterviewWhen, notDueText } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
@@ -90,8 +90,8 @@ export function lineupCells(row: LineupRow) {
     vendorRemark: vendorRemarkText(row),
     managerRemark: dash(row.managerRemark),
     payout: paidByMonthlySlab(row) ? IN_MONTHLY_SLAB : moneyText(row.payoutPaise),
-    // The caller's own payout's due day (T-2496); null with no payout, so the cell shows nothing under it.
-    due: dueText(row.dueInDays),
+    // The caller's own payout's due day (T-2496), else why it has none, as on My incentives (T-2508); null with no payout.
+    due: dueText(row.dueInDays) ?? notDueText(row.payoutBucket),
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),
     vendorPayout: moneyText(row.vendorPayoutPaise),

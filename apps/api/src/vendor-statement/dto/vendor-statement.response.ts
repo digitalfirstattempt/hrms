@@ -58,7 +58,7 @@ export class VendorStatementTotals {
   @ApiProperty({ type: 'integer' })
   earningsPaise: number;
 
-  /** Cancelled payouts, deductions from payouts and TDS withheld in the range, as a positive sum. */
+  /** Cancelled payouts, deductions from payouts, claw-backs less what was recovered, and TDS withheld in the range, as a positive sum. */
   @ApiProperty({ type: 'integer' })
   deductionsPaise: number;
 
@@ -69,6 +69,13 @@ export class VendorStatementTotals {
   /** Balance owed at the end of the range: opening + earnings - deductions - paid. */
   @ApiProperty({ type: 'integer' })
   closingPaise: number;
+
+  /**
+   * Claw-backs decided and not recovered yet at the end of the range, already taken off `closingPaise` (T-2508): the
+   * unpaid payouts then are `closingPaise` plus this, which is why Owed can be less than Unpaid on Payments.
+   */
+  @ApiProperty({ type: 'integer' })
+  openClawbackPaise: number;
 }
 
 export class VendorStatementVendor {

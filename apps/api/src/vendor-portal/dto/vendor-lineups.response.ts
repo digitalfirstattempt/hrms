@@ -4,12 +4,14 @@ import {
   SUBMISSION_STATUSES,
   VENDOR_CANDIDATE_STATUSES,
   VENDOR_EARNINGS_BUCKETS,
+  VENDOR_PAYOUT_WAITS,
   type Page,
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
   type VendorCandidateStatus,
   type VendorEarningsBucket,
+  type VendorPayoutWait,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { VendorSubmissionJob } from './vendor-submission.response.js';
@@ -108,7 +110,18 @@ export class VendorLineupRow {
   @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
   payoutBucket: VendorEarningsBucket | null;
 
-  /** The day the payout falls due (`YYYY-MM-DD`, T-2507: `payableOn` of the Payouts page) while DUE or OVERDUE; null while expected, held or paid, before one is raised or for a seat. */
+  /** The part of that payout due or overdue now, and the part still expected (T-2508); null with no payout or for a seat. */
+  @ApiProperty({ type: Number, nullable: true })
+  payoutPayablePaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  payoutExpectedPaise: number | null;
+
+  /** What the expected part waits for (T-2508); null when nothing waits, with no payout or for a seat. */
+  @ApiProperty({ enum: VENDOR_PAYOUT_WAITS, nullable: true })
+  payoutWaitsFor: VendorPayoutWait | null;
+
+  /** The day the payout falls due (`YYYY-MM-DD`, T-2507: `payableOn` of the Payouts page) while DUE or OVERDUE, or expected only for its replacement period; null while it waits for the client, held or paid, before one is raised or for a seat. */
   @ApiProperty({ type: String, nullable: true, example: '2027-01-30' })
   dueOn: string | null;
 

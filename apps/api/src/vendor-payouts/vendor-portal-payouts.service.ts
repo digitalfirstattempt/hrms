@@ -19,6 +19,7 @@ import { payoutTotals } from './payout-totals.js';
 import {
   addPayout,
   emptyBuckets,
+  NO_STANDING,
   type PayoutStanding,
 } from './payout-earnings.js';
 import {
@@ -119,8 +120,7 @@ function toResponse(
   return {
     ...fields,
     onHold: heldAt !== null && fields.status === 'DUE',
-    bucket: standing?.bucket ?? null,
-    payableOn: standing?.payableOn ?? null,
+    ...(standing ?? NO_STANDING),
     agreementVersion: agreement?.version ?? null,
     hasAgreementPdf: Boolean(agreement?.pdfKey),
     candidateName: joining.submission.candidate.name,
@@ -172,7 +172,7 @@ export class VendorPortalPayoutsService {
   }
 
   /**
-   * The vendor's own payouts in five buckets tied to the client's receipts (T-2155, Excel FLOW-049, D-22155c): expected,
+   * The vendor's own payouts in five buckets tied to the client's receipts and the replacement period (T-2155, Excel FLOW-049, D-22155c, T-2508): expected,
    * received, due, overdue, held (`addPayout`). Every live payout of the vendor is read, in id batches, so the sums never
    * depend on a page; the client invoice is read whoever is signed in, because release is a fact of the payout.
    */

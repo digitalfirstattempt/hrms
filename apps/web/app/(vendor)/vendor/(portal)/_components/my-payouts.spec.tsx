@@ -28,6 +28,9 @@ const payout = (over: Partial<PortalPayout>): PortalPayout => ({
   onHold: false,
   bucket: "DUE",
   payableOn: "2026-12-03",
+  payablePaise: 500_000,
+  expectedPaise: 0,
+  waitsFor: null,
   paidOn: null,
   method: null,
   reference: null,
@@ -56,9 +59,20 @@ describe("PayoutRow", () => {
     expect(screen.getByText("Due")).toBeTruthy();
     expect(screen.getByText("Due 20 Dec 2026")).toBeTruthy();
     cleanup();
-    render(<PayoutRow payout={payout({ bucket: "EXPECTED", dueOn: "2026-12-03" })} />);
+    render(<PayoutRow payout={payout({ bucket: "EXPECTED", payableOn: null, waitsFor: "CLIENT", dueOn: "2026-12-03" })} />);
     expect(screen.getByText("Expected")).toBeTruthy();
     expect(screen.getByText("Once the client pays · By terms: 3 Dec 2026")).toBeTruthy();
+  });
+
+  it("a payout inside its replacement period is Expected with the day it falls due (T-2508)", () => {
+    render(<PayoutRow payout={payout({ bucket: "EXPECTED", waitsFor: "REPLACEMENT_PERIOD", payableOn: "2027-02-02" })} />);
+    expect(screen.getByText("Expected")).toBeTruthy();
+    expect(screen.getByText("Due 2 Feb 2027, after the replacement period")).toBeTruthy();
+  });
+
+  it("splits a payout the client paid for in part (T-2508)", () => {
+    render(<PayoutRow payout={payout({ payablePaise: 200_000, expectedPaise: 300_000 })} />);
+    expect(screen.getByText("₹2,000 due now · ₹3,000 once the client pays")).toBeTruthy();
   });
 
   it("a held payout shows On hold only, never Due or Overdue (T-2412, T-2507)", () => {

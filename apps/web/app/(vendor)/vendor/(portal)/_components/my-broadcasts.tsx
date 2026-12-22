@@ -15,13 +15,15 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { pageParam, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { useMarkBroadcastSeen, usePortalBroadcasts } from "./queries";
 
 /**
- * "Notices" (T-890, F-157, D-300, D-301): what First Attempt told this vendor about its jobs. The vendor marks one seen,
+ * "Notices" (T-890, F-157, D-300, D-301): what the agency told this vendor about its jobs. The vendor marks one seen,
  * which is the read receipt staff see; it cannot change or delete a notice. The page lives in the URL (`bpage`).
  */
 export function MyBroadcasts() {
+  const { agencyName } = useCurrentVendor();
   const { searchParams, setParams } = useListParams();
   const page = pageParam(searchParams.get("bpage"));
   const { data, isPending, error, isFetching } = usePortalBroadcasts({ page, pageSize: DEFAULT_PAGE_SIZE });
@@ -34,7 +36,7 @@ export function MyBroadcasts() {
         <CardTitle className="text-base">
           Notices {data && data.unread > 0 && <StatusBadge tone="info">{data.unread} new</StatusBadge>}
         </CardTitle>
-        <CardDescription>New jobs, changes and closures First Attempt sent you. Mark a notice as seen once you have read it.</CardDescription>
+        <CardDescription>New jobs, changes and closures {agencyName} sent you. Mark a notice as seen once you have read it.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {error ? (
@@ -42,7 +44,7 @@ export function MyBroadcasts() {
         ) : isPending ? (
           <Skeleton className="h-20" />
         ) : data.items.length === 0 ? (
-          <EmptyState compact icon={Megaphone} title="No notices yet" hint="When First Attempt tells you about a job, it shows up here." />
+          <EmptyState compact icon={Megaphone} title="No notices yet" hint={`When ${agencyName} tells you about a job, it shows up here.`} />
         ) : (
           <div className="grid gap-3" aria-busy={isFetching}>
             <ul className="grid gap-2">
