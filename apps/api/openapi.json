@@ -93732,6 +93732,19 @@
             ],
             "nullable": true
           },
+          "droppedAs": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DONE",
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "JOINING",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
           "joiningDate": {
             "type": "string",
             "nullable": true,
@@ -93799,6 +93812,7 @@
           "stageLabel",
           "status",
           "postInterviewStatus",
+          "droppedAs",
           "joiningDate",
           "employeeCode",
           "lastWorkingDay",

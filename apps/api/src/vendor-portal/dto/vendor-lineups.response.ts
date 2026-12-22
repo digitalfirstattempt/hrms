@@ -2,11 +2,13 @@ import {
   POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_STATUSES,
+  VENDOR_CANDIDATE_STATUSES,
   VENDOR_EARNINGS_BUCKETS,
   type Page,
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
+  type VendorCandidateStatus,
   type VendorEarningsBucket,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -65,6 +67,10 @@ export class VendorLineupRow {
 
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;
+
+  /** How a Dropped row ended, the same word as My submissions (T-2507, `vendorCandidateStatus`); null at any other stage. */
+  @ApiProperty({ enum: VENDOR_CANDIDATE_STATUSES, nullable: true })
+  droppedAs: VendorCandidateStatus | null;
 
   /** The day joined (`YYYY-MM-DD`), at Joined and after a drop that followed it; null before Joined (D-22502). */
   @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })

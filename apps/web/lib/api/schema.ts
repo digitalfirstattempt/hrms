@@ -24915,6 +24915,8 @@ export interface components {
             status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** @enum {string|null} */
+            droppedAs: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED" | null;
             /** @example 2026-12-03 */
             joiningDate: string | null;
             employeeCode: string | null;

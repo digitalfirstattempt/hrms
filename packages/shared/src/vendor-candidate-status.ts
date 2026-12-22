@@ -1,4 +1,5 @@
 import type { Stage } from "./stages.js";
+import type { SubmissionStatus } from "./submission-statuses.js";
 
 /**
  * What a vendor sees as a candidate's status (T-1903, D-1736). Read-only: derived from the pipeline stage,
@@ -31,12 +32,14 @@ export type RejectionVendorStatus = (typeof REJECTION_VENDOR_STATUSES)[number];
 
 /**
  * The vendor-visible status of a pipeline stage, or null while there is none (Interested, CV submitted and Screening
- * are the agency's own work). Dropped is Rejected, Not interested or Dropped by the reason the agency gave it, and plain
- * Dropped when no reason was given. Joined shows as Joining.
+ * are the agency's own work). Dropped is Rejected, Not interested or Dropped by the reason the agency gave it; with no
+ * reason (an interview result carries none) by the status within Dropped, Rejected or Not interested, else plain
+ * Dropped (T-2507). My submissions, its history and the vendor's Lineups all read it. Joined shows as Joining.
  */
 export function vendorCandidateStatus(
   stage: Stage,
   reasonStatus: RejectionVendorStatus | null,
+  submissionStatus: SubmissionStatus | null,
 ): VendorCandidateStatus | null {
   switch (stage) {
     case "INTERVIEW_SCHEDULED":
@@ -48,7 +51,7 @@ export function vendorCandidateStatus(
     case "JOINED":
       return "JOINING";
     case "DROPPED":
-      return reasonStatus ?? "DROPPED";
+      return reasonStatus ?? (submissionStatus === "REJECTED" || submissionStatus === "NOT_INTERESTED" ? submissionStatus : "DROPPED");
     case "INTERESTED":
     case "CV_SUBMITTED":
     case "SCREENING":

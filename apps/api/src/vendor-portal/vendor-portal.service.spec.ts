@@ -775,6 +775,7 @@ describe('VendorPortalService', () => {
       where: { archivedAt: null },
       select: {
         stage: true,
+        status: true,
         rejectionReason: {
           select: { vendorFeedback: true, vendorStatus: true },
         },
@@ -2166,6 +2167,27 @@ describe('VendorPortalService', () => {
       expect(Object.keys(items[0].rejection ?? {})).toEqual(['vendorFeedback']);
     });
 
+    it.each([
+      ['REJECTED', 'Rejected'],
+      ['NOT_INTERESTED', 'Not interested'],
+      ['NO_SHOW', 'Dropped'],
+    ] as const)(
+      'with no reason names a %s drop %s, as Lineups does (T-2507)',
+      async (status, statusLabel) => {
+        candidate.findMany.mockResolvedValue([
+          {
+            ...row,
+            submissions: [
+              { ...row.submissions[0], stage: 'DROPPED' as const, status },
+            ],
+          },
+        ]);
+        candidate.count.mockResolvedValue(1);
+        const { items } = await service.list(vendor, query());
+        expect(items[0].statusLabel).toBe(statusLabel);
+      },
+    );
+
     it('shows plain Dropped for a drop with no reason', async () => {
       candidate.findMany.mockResolvedValue([
         {
@@ -2396,11 +2418,13 @@ describe('VendorPortalService', () => {
       stage: string,
       changes: { toStage: string; day: number }[],
       vendorStatus: string | null = null,
+      status: string | null = null,
     ) {
       candidate.findFirst.mockResolvedValue({
         submissions: [
           {
             stage,
+            status,
             rejectionReason: vendorStatus ? { vendorStatus } : null,
             stageChanges: [...changes]
               .sort((a, b) => b.day - a.day)
@@ -2428,6 +2452,7 @@ describe('VendorPortalService', () => {
             take: 1,
             select: {
               stage: true,
+              status: true,
               rejectionReason: { select: { vendorStatus: true } },
               stageChanges: {
                 orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -2498,6 +2523,25 @@ describe('VendorPortalService', () => {
       );
       const res = await service.statusHistory(vendor, 'cand-1', query());
       expect(res.items.map((i) => i.status)).toEqual(['REJECTED', 'SCHEDULED']);
+    });
+
+    it('names a rejection with no reason by the status within Dropped, on the last drop only (T-2507)', async () => {
+      log(
+        'DROPPED',
+        [
+          { toStage: 'DROPPED', day: 1 },
+          { toStage: 'INTERVIEW_SCHEDULED', day: 2 },
+          { toStage: 'DROPPED', day: 3 },
+        ],
+        null,
+        'REJECTED',
+      );
+      const res = await service.statusHistory(vendor, 'cand-1', query());
+      expect(res.items.map((i) => i.status)).toEqual([
+        'REJECTED',
+        'SCHEDULED',
+        'DROPPED',
+      ]);
     });
 
     it('shows plain Dropped for a drop with no reason, and for an earlier drop of a candidate not dropped now', async () => {
@@ -2810,6 +2854,7 @@ describe('VendorPortalService', () => {
       stage: 'JOINED',
       status: null as string | null,
       postInterviewStatus: 'SELECTED',
+      rejectionReason: null as { vendorStatus: string } | null,
       vendorRemark: 'Joined on time',
       managerRemark: 'Billed',
       candidate: {
@@ -3144,6 +3189,7 @@ describe('VendorPortalService', () => {
         stageLabel: 'Joined',
         status: null,
         postInterviewStatus: 'SELECTED',
+        droppedAs: null,
         joiningDate: '2026-12-01',
         employeeCode: 'EMP-42',
         lastWorkingDay: null,
@@ -3171,6 +3217,30 @@ describe('VendorPortalService', () => {
         amountPaise: true,
         adjustmentPaise: true,
       });
+    });
+
+    it('says how a dropped row ended, as My submissions does (T-2507)', async () => {
+      const dropped = { stage: 'DROPPED', joining: null };
+      lineupSubmission.findMany.mockResolvedValue([
+        lineup({ ...dropped, status: 'REJECTED' }),
+        // Selected, then dropped: its Selected outcome must not hide the drop.
+        lineup({ ...dropped, status: null }),
+        lineup({
+          ...dropped,
+          status: 'REJECTED',
+          rejectionReason: { vendorStatus: 'NOT_INTERESTED' },
+        }),
+      ]);
+      const page = await service.lineups(
+        vendor,
+        { page: 1, pageSize: 20 },
+        NOW,
+      );
+      expect(page.items.map((i) => i.droppedAs)).toEqual([
+        'REJECTED',
+        'DROPPED',
+        'NOT_INTERESTED',
+      ]);
     });
 
     describe('EMP ID, LWD, due day and Replacement (T-2496, D-22496)', () => {

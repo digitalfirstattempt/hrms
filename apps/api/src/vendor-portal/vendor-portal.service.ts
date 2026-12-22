@@ -181,6 +181,8 @@ const SUBMISSION_SELECT = {
     where: { archivedAt: null },
     select: {
       stage: true,
+      // Rejected or Not interested within Dropped, for a drop with no reason (`vendorCandidateStatus`, T-2507).
+      status: true,
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
       // The joining day only (T-2468): shown once the candidate has Joined. No EMP ID, last day or money.
       joining: { select: { joiningDate: true } },
@@ -278,6 +280,7 @@ const LINEUP_SELECT = {
   // The status within the stage: Dropped with Not interested shows "Not interested" (T-2484).
   status: true,
   postInterviewStatus: true,
+  rejectionReason: { select: { vendorStatus: true } },
   vendorRemark: true,
   managerRemark: true,
   candidate: {
@@ -375,6 +378,7 @@ function toResponse(
     ? vendorCandidateStatus(
         submissions[0].stage,
         submissions[0].rejectionReason?.vendorStatus ?? null,
+        submissions[0].status,
       )
     : null;
   return {
@@ -1051,6 +1055,7 @@ export class VendorPortalService {
           take: 1,
           select: {
             stage: true,
+            status: true,
             rejectionReason: { select: { vendorStatus: true } },
             stageChanges: {
               // The newest rows, so a log past the cap loses its oldest steps and never the current one.
@@ -1068,11 +1073,12 @@ export class VendorPortalService {
     const changes = [...(submission?.stageChanges ?? [])].reverse();
     changes.forEach((change, index) => {
       const isLast = index === changes.length - 1;
-      const reason =
-        isLast && submission?.stage === 'DROPPED'
-          ? (submission.rejectionReason?.vendorStatus ?? null)
-          : null;
-      const status = vendorCandidateStatus(change.toStage, reason);
+      const ended = isLast && submission?.stage === 'DROPPED';
+      const status = vendorCandidateStatus(
+        change.toStage,
+        ended ? (submission.rejectionReason?.vendorStatus ?? null) : null,
+        ended ? submission.status : null,
+      );
       if (status === null || steps[steps.length - 1]?.status === status) return;
       steps.push({
         status,
@@ -1209,6 +1215,14 @@ export class VendorPortalService {
         stageLabel: stageName(rules, row.stage),
         status: row.status,
         postInterviewStatus: row.postInterviewStatus,
+        droppedAs:
+          row.stage === 'DROPPED'
+            ? vendorCandidateStatus(
+                row.stage,
+                row.rejectionReason?.vendorStatus ?? null,
+                row.status,
+              )
+            : null,
         joiningDate: lineupJoiningDate(row, marks.joined.has(row.id)),
         employeeCode: row.joining?.employeeCode ?? null,
         lastWorkingDay: fromDbDate(row.joining?.lastWorkingDay ?? null),

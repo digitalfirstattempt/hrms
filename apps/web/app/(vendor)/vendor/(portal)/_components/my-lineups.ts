@@ -1,4 +1,4 @@
-import { clientDisplayName, lineupOutcomeLabel } from "@fa/shared";
+import { clientDisplayName, lineupOutcomeLabel, VENDOR_CANDIDATE_STATUS_LABEL } from "@fa/shared";
 import { requirementCode } from "@/lib/codes";
 import { dueText, formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
@@ -18,8 +18,8 @@ export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
     interview: row.interviewAt ? formatDateTime(row.interviewAt) : DASH,
     location: row.currentLocation?.trim() ? row.currentLocation : DASH,
     job: row.job ? `${clientDisplayName(row.job.clientName)} · ${requirementCode(row.job.code)} ${row.job.title}` : DASH,
-    // One label with staff Lineups: Dropped / Not interested reads "Not interested" (T-2484).
-    outcome: lineupOutcomeLabel(row, row.stageLabel),
+    // A dropped row reads as on My submissions: Rejected, Not interested or Dropped (T-2507); the rest as on staff Lineups.
+    outcome: row.droppedAs ? VENDOR_CANDIDATE_STATUS_LABEL[row.droppedAs] : lineupOutcomeLabel(row, row.stageLabel),
     joiningDate: formatBusinessDate(row.joiningDate),
     // Its own candidate's EMP ID and last working day (T-2496, D-22496).
     employeeCode: row.employeeCode?.trim() ? row.employeeCode : DASH,
