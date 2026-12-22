@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDateTime } from "@/lib/datetime";
 import { StatusTimeline, timelineStepMeta, type TimelineStep } from "./status-timeline";
+
+// A date of another year prints its year (T-2508), so these 2026 dates need a 2026 clock.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T06:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
 

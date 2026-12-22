@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { vendorLineupCells } from "./my-lineups";
 import type { VendorLineupRow } from "./queries";
+
+// A date of another year prints its year (T-2508), so these 2026 dates need a 2026 clock.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T06:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   id: "sub-1",

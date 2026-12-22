@@ -12,10 +12,10 @@ describe("formatCell", () => {
     expect(formatCell("DAYS", 0)).toBe("0");
   });
 
-  it("shows a percentage with one decimal and a sign", () => {
+  it("shows a percentage with at most one decimal and a sign", () => {
     expect(formatCell("PERCENT", 33.3)).toBe("33.3%");
-    expect(formatCell("PERCENT", 100)).toBe("100.0%");
-    expect(formatCell("PERCENT", 0)).toBe("0.0%");
+    expect(formatCell("PERCENT", 100)).toBe("100%");
+    expect(formatCell("PERCENT", 0)).toBe("0%");
   });
 
   it("shows money, which the API sends as paise, as rupees with two decimals", () => {
@@ -32,7 +32,7 @@ describe("formatCell", () => {
 });
 
 describe("formatCell basis points", () => {
-  it("shows hundredths of a percent with two decimals, negatives included", () => {
+  it("shows hundredths of a percent with at most two decimals, negatives included", () => {
     expect(formatCell("BASIS_POINTS", 6429)).toBe("64.29%");
     expect(formatCell("BASIS_POINTS", -5)).toBe("-0.05%");
     expect(formatCell("BASIS_POINTS", null)).toBe("—");

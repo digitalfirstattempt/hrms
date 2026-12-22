@@ -18,12 +18,16 @@ const HOUR = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23
 /** `en-CA` formats a date as `YYYY-MM-DD`. */
 const ISO_DAY = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: ZONE });
 
-/** An ISO instant as "9 Oct, 5:30 pm" in India time. */
+/**
+ * An ISO instant as "9 Oct, 5:30 pm" in India time, with the year when it is not the India year of today ("9 Oct 2025,
+ * 5:30 pm"), so an old or far date is never read as this year's (T-2508).
+ */
 export function formatDateTime(value: string) {
+  if (kolkataDay(value).slice(0, 4) !== todayInIndia().slice(0, 4)) return formatDateTimeWithYear(value);
   return DATE_TIME.format(new Date(value));
 }
 
-/** An ISO instant as "9 Oct 2026, 12:30 pm" in India time: the same as `formatDateTime`, with the year. */
+/** An ISO instant as "9 Oct 2026, 12:30 pm" in India time: always with the year, for a record or a log. */
 export function formatDateTimeWithYear(value: string) {
   return DATE_TIME_YEAR.format(new Date(value));
 }

@@ -1,6 +1,7 @@
 import { CalendarCheck, CalendarRange, Hourglass, Percent, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { KpiStrip } from "@/components/patterns/kpi-strip";
 import { StatCard, type StatTone } from "@/components/patterns/stat-card";
+import { formatPercent } from "@/lib/percent";
 import type { JoiningCounts } from "./queries";
 import { JOINING_KPIS, joiningKpiValue, type JoiningKpi } from "./views";
 
@@ -16,7 +17,7 @@ const KPI_LOOK: Record<JoiningKpi, { label: string; icon: LucideIcon; tone: Stat
 /** The ratio as "67%", or a dash when the month has nothing to divide by. */
 function shown(kpi: JoiningKpi, current: number | null): string {
   if (current === null) return "—";
-  return kpi === "joiningRatio" ? `${current}%` : String(current);
+  return kpi === "joiningRatio" ? formatPercent(current) : String(current);
 }
 
 /**
