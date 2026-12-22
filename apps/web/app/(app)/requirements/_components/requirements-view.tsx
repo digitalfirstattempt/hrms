@@ -267,7 +267,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     <TableCell className="tabular text-right whitespace-nowrap">{formatAge(ageInDays(req.createdAt))}</TableCell>
                     <TableCell className="hidden whitespace-normal lg:table-cell">{salaryRangeText(req) ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     {seesFee && (
-                      <TableCell className="text-right whitespace-nowrap">
+                      <TableCell className="max-w-44 min-w-32 text-right whitespace-normal">
                         <RequirementFeeLine requirement={req} />
                       </TableCell>
                     )}
