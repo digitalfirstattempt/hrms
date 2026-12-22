@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
 
 export type StaffingExtra = components["schemas"]["StaffingExtraResponse"];
@@ -37,7 +38,7 @@ export function useSaveExtraDefault(clientId: string) {
   return useMutation({
     mutationFn: (body: SetExtraDefaultBody) =>
       unwrap(api.PUT("/clients/{clientId}/staffing-extra-defaults", { params: { path: { clientId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...DEFAULTS_KEY, clientId] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -46,13 +47,13 @@ export function useClearExtraDefault(clientId: string) {
   return useMutation({
     mutationFn: (kind: ExtraDefault["kind"]) =>
       unwrap(api.DELETE("/clients/{clientId}/staffing-extra-defaults/{kind}", { params: { path: { clientId, kind } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...DEFAULTS_KEY, clientId] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
 function useRefresh() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: [...KEY] });
+  return () => invalidateClients(queryClient);
 }
 
 export function useRecordExtra(clientId: string) {

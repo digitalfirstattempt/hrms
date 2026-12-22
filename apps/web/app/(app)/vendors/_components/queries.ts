@@ -2,6 +2,7 @@ import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateEarnings } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 import { vendorFileForm, type VendorFileUpload } from "@/lib/vendor-file-form";
 
@@ -708,7 +709,7 @@ export function useAddVendorAgreement(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: VendorAgreementBody) => unwrap(api.POST("/vendors/{id}/agreements", { params: { path: { id } }, body })),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS] }), queryClient.invalidateQueries({ queryKey: ["payments"] })]),
+    onSuccess: () => invalidateEarnings(queryClient),
   });
 }
 
@@ -718,7 +719,7 @@ export function useVoidVendorAgreement(id: string) {
   return useMutation({
     mutationFn: ({ agreementId, reason }: { agreementId: string; reason: string }) =>
       unwrap(api.POST("/vendors/{id}/agreements/{agreementId}/void", { params: { path: { id, agreementId } }, body: { reason } })),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS] }), queryClient.invalidateQueries({ queryKey: ["payments"] })]),
+    onSuccess: () => invalidateEarnings(queryClient),
   });
 }
 

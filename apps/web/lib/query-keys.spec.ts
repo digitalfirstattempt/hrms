@@ -5,6 +5,7 @@ import {
   REPORTS_KEY,
   invalidateAttendance,
   invalidateClients,
+  invalidateEarnings,
   invalidateEmployees,
   invalidateFinance,
   invalidatePayroll,
@@ -24,6 +25,8 @@ describe("invalidateStaffOptions", () => {
       { queryKey: ["candidates", "owners"] },
       { queryKey: ["tasks", "assignees"] },
       { queryKey: ["performance", "recipients"] },
+      { queryKey: ["onboarding-owner"] },
+      { queryKey: ["clients", "onboarding-owners"] },
     ]);
   });
 });
@@ -58,7 +61,11 @@ describe("invalidateFinance", () => {
       { queryKey: ["invoices"] },
       { queryKey: ["payments"] },
       { queryKey: ["joinings"] },
+      { queryKey: ["lineups"] },
+      { queryKey: ["incentives"] },
       { queryKey: ["clients"] },
+      { queryKey: ["payroll-profitability"] },
+      { queryKey: ["payroll-funding"] },
       { queryKey: ["reports"] },
       { queryKey: ["dashboard"] },
     ]);
@@ -78,20 +85,31 @@ describe("DASHBOARD_KEY", () => {
 });
 
 describe("invalidateClients (T-2507)", () => {
-  it("refreshes the clients, the requirements that show them and the billable fees", async () => {
+  it("refreshes every page with a name, a fee or a due day of the client (T-2508)", async () => {
     const invalidateQueries = vi.fn((_filters: unknown) => Promise.resolve());
     await invalidateClients({ invalidateQueries } as Pick<QueryClient, "invalidateQueries">);
-    expect(invalidateQueries.mock.calls.map(([filters]) => filters)).toEqual([{ queryKey: ["clients"] }, { queryKey: ["requirements"] }, { queryKey: ["invoices", "billable"] }]);
+    expect(invalidateQueries.mock.calls.map(([filters]) => (filters as { queryKey: string[] }).queryKey.join("."))).toEqual([
+      "clients",
+      "client-picker",
+      "requirements",
+      "requirement-picker",
+      "invoices",
+      "joinings",
+      "lineups",
+      "payroll-profitability",
+      "payroll-funding",
+    ]);
   });
 });
 
 describe("the invalidation helper of each people module (T-2507)", () => {
-  const STAFF = ["requirements.staff", "clients.managers", "vendors.managers", "candidates.owners", "tasks.assignees", "performance.recipients"];
+  const STAFF = ["requirements.staff", "clients.managers", "vendors.managers", "candidates.owners", "tasks.assignees", "performance.recipients", "onboarding-owner", "clients.onboarding-owners"];
   const COST = ["cost-sheet", "payroll-profitability", "payroll-funding"];
   const TIMESHEETS = ["timesheets", "invoices.staffing-sites", "invoices.staffing-bulk", "clients.commercial", ...COST];
 
   it.each([
     ["payroll", invalidatePayroll, ["payroll", "my-payslips", "incentives", "employees.deployment-detail", ...COST]],
+    ["payout or incentive", invalidateEarnings, ["incentives", "payments", "vendors", "joinings", "lineups", "payroll", "my-payslips"]],
     ["attendance", invalidateAttendance, ["attendance", "employees"]],
     ["timesheets", invalidateTimesheets, TIMESHEETS],
     ["employees", invalidateEmployees, ["employees", "attendance", "payroll", "incentives", ...TIMESHEETS, ...STAFF]],

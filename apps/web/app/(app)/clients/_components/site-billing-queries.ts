@@ -1,8 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
-import { staffingQuoteKey } from "./commercial-queries";
 
 export type SiteBilling = components["schemas"]["SiteBillingResponse"];
 export type SiteBillingChange = components["schemas"]["SiteBillingChangeResponse"];
@@ -29,15 +29,11 @@ export function useSiteBillingChanges(clientId: string, page: number, enabled: b
   });
 }
 
-/** A saved mode or site detail also changes what the Staffing tab offers and a site rate the staffing quote (T-2111), so those keys refresh too. */
+/** A saved mode or site detail also changes what the Staffing tab offers and a site rate the staffing quote (T-2111). */
 export function useSetSiteBilling(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: SetSiteBillingBody) => unwrap(api.PUT("/clients/{clientId}/site-billing", { params: { path: { clientId } }, body })),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: SITE_BILLING(clientId) });
-      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      void queryClient.invalidateQueries({ queryKey: staffingQuoteKey(clientId) });
-    },
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
