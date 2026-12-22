@@ -122,8 +122,9 @@ export function Leaderboard({
                       <span className="tabular text-sm font-semibold" aria-label={`${row.name} score`}>
                         {row.score}
                       </span>
-                      <span className="text-xs whitespace-nowrap text-muted-foreground">
-                        {countText(row.interviews, "interview")} · {countText(row.selections, "selection")}
+                      <span className="grid text-xs whitespace-nowrap text-muted-foreground">
+                        <span>{countText(row.interviews, "interview")}</span>
+                        <span>{countText(row.selections, "selection")}</span>
                       </span>
                     </div>
                   </TableCell>
