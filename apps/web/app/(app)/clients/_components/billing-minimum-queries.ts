@@ -43,13 +43,13 @@ export function useMinimumChanges(clientId: string, page: number, enabled: boole
   });
 }
 
-function useRefresh(clientId: string) {
+function useRefresh() {
   const queryClient = useQueryClient();
   return () => invalidateClients(queryClient);
 }
 
 export function useSetMinimum(clientId: string) {
-  const refresh = useRefresh(clientId);
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (body: SetMinimumBody) => unwrap(api.PUT("/clients/{clientId}/billing-minimum", { params: { path: { clientId } }, body })),
     onSuccess: refresh,
@@ -57,7 +57,7 @@ export function useSetMinimum(clientId: string) {
 }
 
 export function useAddException(clientId: string) {
-  const refresh = useRefresh(clientId);
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (body: AddExceptionBody) => unwrap(api.POST("/clients/{clientId}/billing-minimum/exceptions", { params: { path: { clientId } }, body })),
     onSuccess: refresh,
@@ -76,7 +76,7 @@ export function useMinimumRequests(clientId: string, page: number) {
 }
 
 export function useRequestException(clientId: string) {
-  const refresh = useRefresh(clientId);
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (body: AddExceptionBody) => unwrap(api.POST("/clients/{clientId}/billing-minimum/requests", { params: { path: { clientId } }, body })),
     onSuccess: refresh,
@@ -84,7 +84,7 @@ export function useRequestException(clientId: string) {
 }
 
 export function useApproveRequest(clientId: string) {
-  const refresh = useRefresh(clientId);
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/billing-minimum/requests/{id}/approve", { params: { path: { clientId, id } }, body: {} })),
     onSuccess: refresh,
@@ -92,7 +92,7 @@ export function useApproveRequest(clientId: string) {
 }
 
 export function useRejectRequest(clientId: string) {
-  const refresh = useRefresh(clientId);
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/clients/{clientId}/billing-minimum/requests/{id}/reject", { params: { path: { clientId, id } }, body: { reason } })),
@@ -101,7 +101,7 @@ export function useRejectRequest(clientId: string) {
 }
 
 export function useWithdrawRequest(clientId: string) {
-  const refresh = useRefresh(clientId);
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/billing-minimum/requests/{id}/withdraw", { params: { path: { clientId, id } } })),
     onSuccess: refresh,
@@ -109,7 +109,7 @@ export function useWithdrawRequest(clientId: string) {
 }
 
 export function useCancelException(clientId: string) {
-  const refresh = useRefresh(clientId);
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/clients/{clientId}/billing-minimum/exceptions/{id}/cancel", { params: { path: { clientId, id } }, body: { reason } })),
