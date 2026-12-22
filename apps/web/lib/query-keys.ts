@@ -5,6 +5,9 @@ type Invalidator = Pick<QueryClient, "invalidateQueries">;
 /** The dashboard's query key. `QueryProvider` marks it stale after every successful write (T-718), so a screen that counts things never shows a number from before the write. */
 export const DASHBOARD_KEY = ["dashboard"] as const;
 
+/** The "Focus today" card (`GET /assistant/suggestions`). */
+export const SUGGESTIONS_KEY = ["ai", "suggestions"] as const;
+
 /** Every query of the Reports page, which counts every module's records. `QueryProvider` marks it stale after every successful write (T-2507). */
 export const REPORTS_KEY = ["reports"] as const;
 

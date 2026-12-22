@@ -1,7 +1,7 @@
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import { DASHBOARD_KEY } from "@/lib/query-keys";
+import { DASHBOARD_KEY, SUGGESTIONS_KEY } from "@/lib/query-keys";
 import { SESSION_KEY } from "@/lib/session";
 import { VENDOR_PORTAL, VENDOR_SESSION_KEY } from "@/lib/vendor-session";
 import { createQueryClient } from "./query-provider";
@@ -18,6 +18,16 @@ function seeded() {
 }
 
 describe("createQueryClient", () => {
+  it.each([
+    ["RULES", true],
+    ["AI", false],
+  ])("after a write, focus suggestions written by %s are stale: %s", async (source, stale) => {
+    const client = createQueryClient();
+    client.setQueryData(SUGGESTIONS_KEY, { source, items: [] });
+    await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
+    expect(client.getQueryState(SUGGESTIONS_KEY)?.isInvalidated).toBe(stale);
+  });
+
   it("marks the dashboard stale after any successful mutation, and not the session", async () => {
     const client = seeded();
     await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();

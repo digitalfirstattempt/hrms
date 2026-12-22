@@ -4,7 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider, type Query
 import { useState } from "react";
 import { AGENCY_ACCESS_KEY } from "@/lib/agency-access";
 import { ApiError, isAgencyBlocked, isOutsideShift } from "@/lib/api/errors";
-import { DASHBOARD_KEY, REPORTS_KEY } from "@/lib/query-keys";
+import { DASHBOARD_KEY, REPORTS_KEY, SUGGESTIONS_KEY } from "@/lib/query-keys";
 import { SESSION_KEY } from "@/lib/session";
 import { VENDOR_PORTAL, VENDOR_SESSION_KEY } from "@/lib/vendor-session";
 
@@ -51,6 +51,11 @@ export function createQueryClient() {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: DASHBOARD_KEY });
         void queryClient.invalidateQueries({ queryKey: REPORTS_KEY, refetchType: "none" });
+        // Written by fixed rules, the "Focus today" card counts live records. Written by the AI it is kept for the day.
+        void queryClient.invalidateQueries({
+          queryKey: SUGGESTIONS_KEY,
+          predicate: (query) => (query.state.data as { source?: string } | undefined)?.source === "RULES",
+        });
       },
     }),
   });
