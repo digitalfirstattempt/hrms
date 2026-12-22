@@ -2,6 +2,7 @@ import type { AgreementRenewalView, RateEscalationStatus } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
 
 export type AgreementRenewalItem = components["schemas"]["AgreementRenewalItem"];
@@ -50,7 +51,7 @@ export function useRenewAgreement(clientId: string) {
           },
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -60,7 +61,7 @@ export function useMarkRenewal(clientId: string) {
   return useMutation({
     mutationFn: ({ id, status, note }: { id: string; status: "NOT_RENEWING" | "LAPSED"; note: string }) =>
       unwrap(api.POST("/clients/{clientId}/agreements/{id}/renewal-status", { params: { path: { clientId, id } }, body: { status, note } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -114,7 +115,7 @@ export function useCreateEscalation(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateEscalationBody) => unwrap(api.POST("/clients/{clientId}/rate-escalations", { params: { path: { clientId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }
 
@@ -130,6 +131,6 @@ export function useEscalationStep(clientId: string) {
       if (step.action === "skip") return unwrap(api.POST("/clients/{clientId}/rate-escalations/{id}/skip", { params, body: { note: step.note } }));
       return unwrap(api.POST("/clients/{clientId}/rate-escalations/{id}/end", { params, body: { note: step.note } }));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+    onSuccess: () => invalidateClients(queryClient),
   });
 }

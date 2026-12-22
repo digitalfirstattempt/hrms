@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commercialTermsError, quoteFee, staffingFee, type CommercialTerms } from "./client-commercial.js";
+import { commercialTermsError, monthlyCtcPaise, quoteFee, quoteFeeOnBasis, staffingFee, type CommercialTerms } from "./client-commercial.js";
 
 const base: CommercialTerms = {
   model: "FLAT",
@@ -194,5 +194,24 @@ describe("commercialTermsError for staffing models", () => {
   it("rejects a base or a minimum on a model that ignores it", () => {
     expect(commercialTermsError({ ...base, feePaise: 100, feeBase: "GROSS_PAY" })).toMatch(/base/);
     expect(commercialTermsError({ ...base, model: "PER_HEAD", feePaise: 100, minFeePaise: 5 })).toMatch(/minimum/);
+  });
+});
+
+describe("quoteFeeOnBasis (T-2507)", () => {
+  const percent = { ...base, model: "PERCENT_OF_CTC" as const, feeBasisPoints: 1000 };
+
+  it("takes a percentage of the monthly CTC, to the nearest paisa", () => {
+    expect(quoteFeeOnBasis(percent, "MONTHLY_CTC", 120000000)?.feePaise).toBe(1000000);
+    expect(monthlyCtcPaise(100)).toBe(8);
+  });
+
+  it("takes the amount as it is for the annual CTC and the take-home", () => {
+    expect(quoteFeeOnBasis(percent, null, 120000000)?.feePaise).toBe(12000000);
+    expect(quoteFeeOnBasis(percent, "TAKE_HOME", 6000000)?.feePaise).toBe(600000);
+  });
+
+  it("reads slabs by the annual CTC whatever the basis", () => {
+    const slab = { ...base, model: "SLAB" as const, slabs: [{ upToCtcPaise: null, flatPaise: null, basisPoints: 1000 }] };
+    expect(quoteFeeOnBasis(slab, "MONTHLY_CTC", 120000000)?.feePaise).toBe(12000000);
   });
 });

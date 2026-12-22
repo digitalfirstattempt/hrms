@@ -1,5 +1,5 @@
 import { addDays } from '../common/date-only.js';
-import { contractEndsInDays, contractsEnding } from './contract-expiry.js';
+import { contractEndsInDays } from './contract-expiry.js';
 
 const TODAY = '2026-11-01';
 /** The setting's default, `clients.contractAlertDays`. */
@@ -60,84 +60,5 @@ describe("contractEndsInDays with the Owner's window (T-791)", () => {
     expect(contractEndsInDays(in10, TODAY, 10)).toBe(10);
     expect(contractEndsInDays(in10, TODAY, 90)).toBe(10);
     expect(contractEndsInDays(client(addDays(TODAY, 4)), TODAY, 3)).toBeNull();
-  });
-});
-
-describe('contractsEnding (T-773)', () => {
-  const setup = (
-    rows: {
-      id: string;
-      code: number;
-      name: string;
-      contractEndsOn: Date | null;
-    }[],
-    total: number,
-  ) => {
-    const findMany = vi.fn().mockResolvedValue(rows);
-    const count = vi.fn().mockResolvedValue(total);
-    const db = { client: { findMany, count } } as unknown as Parameters<
-      typeof contractsEnding
-    >[0];
-    return { db, findMany, count };
-  };
-  const MANAGER = {
-    agencyId: '00000000-0000-4000-8000-000000000001',
-    id: 'm1',
-    role: 'MANAGER' as const,
-    reportsToId: null,
-  };
-
-  it('reports and filters by the alert days it is given (T-791)', async () => {
-    const { db, findMany } = setup([], 0);
-    const alert = await contractsEnding(db, MANAGER, TODAY, 30);
-    expect(alert.withinDays).toBe(30);
-    expect(findMany.mock.calls[0][0].where.AND[1].contractEndsOn).toEqual({
-      gte: day(TODAY),
-      lte: day('2026-12-01'),
-    });
-  });
-
-  it("counts the caller's live clients ending today to 7 days away, soonest first", async () => {
-    const { db, findMany, count } = setup(
-      [
-        {
-          id: 'c1',
-          code: 4,
-          name: 'Deepa Textiles',
-          contractEndsOn: day('2026-11-07'),
-        },
-      ],
-      3,
-    );
-    const alert = await contractsEnding(db, MANAGER, TODAY, ALERT);
-    expect(alert).toEqual({
-      withinDays: 7,
-      total: 3,
-      items: [
-        {
-          id: 'c1',
-          code: 4,
-          name: 'Deepa Textiles',
-          contractEndsOn: '2026-11-07',
-          daysLeft: 6,
-        },
-      ],
-    });
-    const where = findMany.mock.calls[0][0].where;
-    expect(where).toEqual({
-      AND: [
-        { managerId: 'm1' },
-        {
-          archivedAt: null,
-          status: { not: 'CLOSED' },
-          contractEndsOn: { gte: day(TODAY), lte: day('2026-11-08') },
-        },
-      ],
-    });
-    expect(count.mock.calls[0][0].where).toEqual(where);
-    expect(findMany.mock.calls[0][0].orderBy).toEqual([
-      { contractEndsOn: 'asc' },
-      { code: 'asc' },
-    ]);
   });
 });

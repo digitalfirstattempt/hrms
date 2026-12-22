@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_COMMERCIAL_MODEL_LABEL, isStaffingFeeModel, quoteFee, type CommercialTerms } from "@fa/shared";
+import { CLIENT_COMMERCIAL_MODEL_LABEL, isStaffingFeeModel, quoteFeeOnBasis } from "@fa/shared";
 import { CalendarClock, History, Pencil } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -22,22 +22,23 @@ import { FeeRevisions } from "./fee-revisions";
 import { TermLines } from "./term-lines";
 import { useClientCommercial, useCommercialHistory, useStaffingQuote, type ClientCommercial, type ClientCommercialSnapshot } from "./commercial-queries";
 
-/** Try a candidate's CTC against the saved terms; the same `quoteFee` the API uses. */
-function TryCtc({ terms }: { terms: CommercialTerms }) {
+/** Try a candidate's CTC against the terms billing uses, on the client's fee basis: the same `quoteFeeOnBasis` as the API (T-2507). */
+function TryCtc({ terms }: { terms: ClientCommercial["billing"] }) {
+  const takeHome = terms.model === "PERCENT_OF_CTC" && terms.feeCtcBasis === "TAKE_HOME";
   const [ctc, setCtc] = useState("");
   const paise = rupeeInputToPaise(ctc);
-  const quote = paise ? quoteFee(terms, paise) : null;
+  const quote = paise ? quoteFeeOnBasis(terms, terms.feeCtcBasis, paise) : null;
   return (
     <div className="grid gap-1">
-      <Field id="commercial-try-ctc" label="Try an annual CTC (₹)">
-        <Input id="commercial-try-ctc" inputMode="decimal" value={ctc} onChange={(e) => setCtc(e.target.value)} placeholder="1200000" />
+      <Field id="commercial-try-ctc" label={takeHome ? "Try a monthly take-home (₹)" : "Try an annual CTC (₹)"}>
+        <Input id="commercial-try-ctc" inputMode="decimal" value={ctc} onChange={(e) => setCtc(e.target.value)} placeholder={takeHome ? "60000" : "1200000"} />
       </Field>
       {paise === undefined ? (
         <ErrorNote variant="plain" size="xs">
-          Enter the CTC in rupees.
+          Enter the amount in rupees.
         </ErrorNote>
       ) : paise && !quote ? (
-        <p className="text-xs text-muted-foreground">These terms cannot price this CTC yet.</p>
+        <p className="text-xs text-muted-foreground">These terms cannot price this amount yet.</p>
       ) : quote ? (
         <p className="tabular text-sm" aria-live="polite">
           Fee {formatPaise(quote.feePaise)}
@@ -194,8 +195,17 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
           ) : (
             <>
               <p className="text-sm font-medium">{CLIENT_COMMERCIAL_MODEL_LABEL[data.model]}</p>
-              <TermLines terms={data} />
+              <TermLines terms={data} basis={data.billing.feeCtcBasis} />
             </>
+          )}
+          {data.billing.agreement && (
+            <div role="note" className="grid gap-1 rounded-lg border border-primary/30 bg-primary-soft/40 p-3">
+              <p className="text-sm font-medium">
+                Billing uses the agreement {data.billing.agreement.title}: {CLIENT_COMMERCIAL_MODEL_LABEL[data.billing.model]}
+              </p>
+              <TermLines terms={data.billing} basis={data.billing.feeCtcBasis} />
+              <p className="text-xs text-muted-foreground">The client terms above apply only when no active agreement has a fee.</p>
+            </div>
           )}
           {isStaffingFeeModel(data.model) ? (
             // The month's costs come from payslips: the Owner, Managers and Accounts only, like the API.
@@ -207,8 +217,8 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
                 {data.model !== "RETAINER" && <SiteBillingSection clientId={clientId} isOwner={role === "BOSS" && canWrite} />}
               </>
             ) : null
-          ) : data.model !== "FLAT" || data.feePaise !== null ? (
-            <TryCtc terms={data} />
+          ) : data.billing.model !== "FLAT" || data.billing.feePaise !== null ? (
+            <TryCtc terms={data.billing} />
           ) : null}
           <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showRevisions} onClick={() => setShowRevisions((v) => !v)}>
             <CalendarClock /> {showRevisions ? "Hide rate revisions" : "Rate revisions"}

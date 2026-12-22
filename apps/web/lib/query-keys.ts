@@ -71,3 +71,15 @@ export const STAGE_DEPENDENT_KEYS = [
 export function invalidateStageDependents(queryClient: Invalidator) {
   for (const queryKey of STAGE_DEPENDENT_KEYS) void queryClient.invalidateQueries({ queryKey });
 }
+
+/**
+ * Every list that shows a client's own values (T-2507), same rule on the literals: the clients module, the requirements
+ * (`usePickerClients` and the job's client name, fee and payment terms) and `useBillableJoinings` (its expected fee follows
+ * the client's terms). The dashboard refreshes after every write already.
+ */
+export const CLIENT_DEPENDENT_KEYS = [["clients"], ["requirements"], ["invoices", "billable"]] as const;
+
+/** Marks every list that shows a client stale. Every write to a client, its terms, agreements or contacts calls it. */
+export function invalidateClients(queryClient: Invalidator) {
+  return Promise.all(CLIENT_DEPENDENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+}

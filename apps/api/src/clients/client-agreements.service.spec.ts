@@ -558,6 +558,34 @@ describe('ClientAgreementsService.archive', () => {
     });
   });
 
+  it.each([
+    ['ACTIVE', ['agreement.commercialModel', 'agreement.feePaise']],
+    ['DRAFT', []],
+  ] as const)(
+    'logs the terms a %s agreement takes away, so the client is approved again (T-2507, D-2171)',
+    async (status, fields) => {
+      const { db, service } = setup();
+      db.clientAgreement.findFirst.mockResolvedValue({
+        ...agRow(),
+        title: 'Master agreement',
+        serviceType: 'RECRUITMENT',
+        commercialModel: 'FLAT',
+        feePaise: 500000,
+        feeBasisPoints: null,
+        minFeePaise: null,
+        feeBase: null,
+        status,
+      });
+      await service.archive(OWNER, CLIENT, AGR);
+      const input = vi.mocked(writeCommercialEdits).mock.calls[0]![1];
+      expect(input.reason).toBe('Agreement archived: Master agreement');
+      expect(input.rows.map((r) => r.field)).toEqual(
+        expect.arrayContaining([...fields]),
+      );
+      if (fields.length === 0) expect(input.rows).toEqual([]);
+    },
+  );
+
   it('a second archive (or an out-of-scope agreement) is a 404 with no update', async () => {
     const { db, service } = setup();
     db.clientAgreement.findFirst.mockResolvedValue(null);

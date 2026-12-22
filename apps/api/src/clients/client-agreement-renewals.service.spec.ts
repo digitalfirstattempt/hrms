@@ -67,6 +67,8 @@ function setup(opts: { windowDays?: number; version?: number } = {}) {
       count: vi.fn().mockResolvedValue(0),
     },
     client: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
       findUniqueOrThrow: vi.fn(),
       update: vi.fn().mockResolvedValue({}),
     },
@@ -129,10 +131,9 @@ describe('ClientAgreementRenewalsService.list', () => {
       AND: [clientAgreementScope(caller), renewalOpenWhere('2026-12-06', 45)],
     };
     expect(db.clientAgreement.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where, skip: 0, take: 20 }),
+      expect.objectContaining({ where, take: 20 }),
     );
     expect(db.clientAgreement.count).toHaveBeenCalledWith({ where });
-    expect(db.$transaction).toHaveBeenCalledTimes(1);
     expect(page).toEqual({
       items: [],
       total: 7,
@@ -165,41 +166,34 @@ describe('ClientAgreementRenewalsService.list', () => {
     const { db, service } = setup();
     const caller = as('BOSS');
     await service.list(caller, query({ clientId: CLIENT, q: 'deepa' }));
-    expect(db.clientAgreement.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          AND: [
-            clientAgreementScope(caller),
-            renewalOpenWhere('2026-12-06', 30),
-            { clientId: CLIENT },
-            {
-              OR: [
-                { title: { contains: 'deepa', mode: 'insensitive' } },
-                {
-                  client: { name: { contains: 'deepa', mode: 'insensitive' } },
-                },
-              ],
-            },
-          ],
-        },
-      }),
-    );
+    expect(db.clientAgreement.count).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          clientAgreementScope(caller),
+          renewalOpenWhere('2026-12-06', 30),
+          { clientId: CLIENT },
+          {
+            OR: [
+              { title: { contains: 'deepa', mode: 'insensitive' } },
+              {
+                client: { name: { contains: 'deepa', mode: 'insensitive' } },
+              },
+            ],
+          },
+        ],
+      },
+    });
   });
 
   it('adds no client or search clause for an empty search', async () => {
     const { db, service } = setup();
     const caller = as('BOSS');
     await service.list(caller, query({ q: '' }));
-    expect(db.clientAgreement.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          AND: [
-            clientAgreementScope(caller),
-            renewalOpenWhere('2026-12-06', 30),
-          ],
-        },
-      }),
-    );
+    expect(db.clientAgreement.count).toHaveBeenCalledWith({
+      where: {
+        AND: [clientAgreementScope(caller), renewalOpenWhere('2026-12-06', 30)],
+      },
+    });
   });
 
   it('pages past the end to an empty page that keeps the total', async () => {
@@ -208,9 +202,6 @@ describe('ClientAgreementRenewalsService.list', () => {
     const page = await service.list(
       as('BOSS'),
       query({ page: 4, pageSize: 10 }),
-    );
-    expect(db.clientAgreement.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ skip: 30, take: 10 }),
     );
     expect(page).toMatchObject({ items: [], total: 2, page: 4, pageSize: 10 });
   });
@@ -225,8 +216,14 @@ describe('ClientAgreementRenewalsService.list', () => {
     'passes the fee visibility of %s (%s) to the response',
     async (role, sees) => {
       const { db, service, agreements } = setup();
+      db.clientAgreement.count.mockResolvedValue(1);
       db.clientAgreement.findMany.mockResolvedValue([
-        { id: 'a1', client: { id: CLIENT, code: 'CL-1', name: 'Acme' } },
+        {
+          id: 'a1',
+          title: 'MSA',
+          expiresOn: toDbDate('2026-12-10'),
+          client: { id: CLIENT, code: 1, name: 'Acme' },
+        },
       ]);
       const page = await service.list(as(role), query());
       expect(agreements.toResponse).toHaveBeenCalledWith(
@@ -236,50 +233,88 @@ describe('ClientAgreementRenewalsService.list', () => {
         sees,
       );
       expect(page.items).toEqual([
-        { id: 'row', client: { id: CLIENT, code: 'CL-1', name: 'Acme' } },
+        {
+          client: { id: CLIENT, code: 1, name: 'Acme' },
+          endsOn: '2026-12-10',
+          daysLeft: 4,
+          agreement: { id: 'row' },
+        },
       ]);
     },
   );
+
+  it('lists a client whose own contract date ends, with no agreement (T-2507)', async () => {
+    const { db, service } = setup();
+    db.client.count.mockResolvedValue(1);
+    db.client.findMany.mockResolvedValue([
+      {
+        id: CLIENT,
+        code: 1,
+        name: 'Deepa Textiles',
+        contractEndsOn: toDbDate('2026-12-08'),
+      },
+    ]);
+    const page = await service.list(as('BOSS'), query());
+    expect(page.total).toBe(1);
+    expect(page.items).toEqual([
+      {
+        client: { id: CLIENT, code: 1, name: 'Deepa Textiles' },
+        endsOn: '2026-12-08',
+        daysLeft: 2,
+        agreement: null,
+      },
+    ]);
+  });
+
+  it('answers a decided agreement with no expiry with no day', async () => {
+    const { db, service } = setup();
+    db.clientAgreement.count.mockResolvedValue(1);
+    db.clientAgreement.findMany.mockResolvedValue([
+      {
+        id: 'a1',
+        title: 'MSA',
+        expiresOn: null,
+        client: { id: CLIENT, code: 1, name: 'Deepa Textiles' },
+      },
+    ]);
+    const page = await service.list(as('BOSS'), query({ view: 'RENEWED' }));
+    expect(page.items[0]).toMatchObject({ endsOn: null, daysLeft: null });
+    expect(db.client.count).not.toHaveBeenCalled();
+  });
 
   it('uses the India day, not the UTC day, for today', async () => {
     const { db, service, agreements } = setup();
     vi.setSystemTime(new Date('2026-12-05T20:00:00Z'));
     await service.list(as('BOSS'), query());
-    expect(db.clientAgreement.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          AND: [
-            clientAgreementScope(as('BOSS')),
-            renewalOpenWhere('2026-12-06', 30),
-          ],
-        },
-      }),
-    );
+    expect(db.clientAgreement.count).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          clientAgreementScope(as('BOSS')),
+          renewalOpenWhere('2026-12-06', 30),
+        ],
+      },
+    });
     expect(agreements.toResponse).not.toHaveBeenCalled();
     vi.setSystemTime(new Date('2026-12-06T18:29:59Z'));
     await service.list(as('BOSS'), query());
-    expect(db.clientAgreement.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        where: {
-          AND: [
-            clientAgreementScope(as('BOSS')),
-            renewalOpenWhere('2026-12-06', 30),
-          ],
-        },
-      }),
-    );
+    expect(db.clientAgreement.count).toHaveBeenLastCalledWith({
+      where: {
+        AND: [
+          clientAgreementScope(as('BOSS')),
+          renewalOpenWhere('2026-12-06', 30),
+        ],
+      },
+    });
     vi.setSystemTime(new Date('2026-12-06T18:30:00Z'));
     await service.list(as('BOSS'), query());
-    expect(db.clientAgreement.findMany).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        where: {
-          AND: [
-            clientAgreementScope(as('BOSS')),
-            renewalOpenWhere('2026-12-07', 30),
-          ],
-        },
-      }),
-    );
+    expect(db.clientAgreement.count).toHaveBeenLastCalledWith({
+      where: {
+        AND: [
+          clientAgreementScope(as('BOSS')),
+          renewalOpenWhere('2026-12-07', 30),
+        ],
+      },
+    });
   });
 });
 

@@ -179,6 +179,22 @@ describe("RequirementFacts fee line (T-2448, CH-22)", () => {
     expect(valueOf("Fee")).toBe(`${CLIENT_FEE_TEXT} · Monthly take-home`);
   });
 
+  const billingTerms = (over: Record<string, unknown> = {}) => ({ model: "PERCENT_OF_CTC", feePaise: null, feeBasisPoints: 1000, feeBase: null, feeCtcBasis: "MONTHLY_CTC", agreement: null, ...over }) as never;
+
+  it.each([
+    [{}, null, "10% of monthly CTC"],
+    [{}, "MONTHLY_TAKE_HOME", "10% of monthly take-home"],
+    [{ model: "FLAT", feePaise: null }, null, "no fee agreed yet"],
+  ] as const)("names the fee billing charges the client (%j, job basis %s)", (over, jobBasis, text) => {
+    show(bare({ feeCtcBasis: jobBasis }, { billingTerms: billingTerms(over) }));
+    expect(valueOf("Fee")).toBe(`${CLIENT_FEE_TEXT} · ${text}`);
+  });
+
+  it("shows the job's own slabs before its flat fee, not the client's fee", () => {
+    show(bare({ feeSlabs: [{ upToCtcPaise: null, flatPaise: null, basisPoints: 800 }] }, { billingTerms: billingTerms() }));
+    expect(valueOf("Fee")).toBe("Slabs by annual CTC");
+  });
+
   it.each(["BOSS", "MANAGER", "ACCOUNTS"] as const)("shows the fee to %s", (role) => {
     show(bare({ feePaise: 5_000_000 }), role);
     expect(screen.getByText("Fee", { selector: "dt" })).toBeTruthy();

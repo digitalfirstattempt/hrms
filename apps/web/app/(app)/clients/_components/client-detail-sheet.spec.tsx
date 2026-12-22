@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientDetailSheet } from "./client-detail-sheet";
 
-const mocks = vi.hoisted(() => ({ role: "MANAGER", perms: {} as Record<string, boolean>, basis: null as string | null, sourcing: null as string | null, serviceType: "PERMANENT", feeModel: "PERCENT" as string | null, dropPayoutRule: "PRO_RATA" as "ZERO" | "PRO_RATA" | "FULL" }));
+const mocks = vi.hoisted(() => ({ role: "MANAGER", perms: {} as Record<string, boolean>, basis: null as string | null, billingTerms: null as unknown, sourcing: null as string | null, serviceType: "PERMANENT", feeModel: "PERCENT" as string | null, dropPayoutRule: "PRO_RATA" as "ZERO" | "PRO_RATA" | "FULL" }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
@@ -16,7 +16,7 @@ vi.mock("./queries", () => ({
       locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
       serviceType: mocks.serviceType, feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeCtcBasis: mocks.basis, sourcingFeeCtcBasis: mocks.sourcing, feeModel: mocks.feeModel, billingDays: null, creditDays: null, targetJoinings: null,
       billingCycle: "QUARTERLY", replacementConditions: "One free replacement.", dropPayoutRule: mocks.dropPayoutRule,
-      contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
+      contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, contractEndsFrom: null, billingTerms: mocks.billingTerms, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
     },
     error: null,
@@ -84,7 +84,7 @@ describe("ClientDetailSheet fee model (T-2344c)", () => {
     mocks.serviceType = "RECRUITMENT";
     mocks.feeModel = "PER_JOINING";
     show();
-    expect(screen.getByText("Fee model")).toBeTruthy();
+    expect(screen.getByText("Fee earned")).toBeTruthy();
     expect(screen.getByText("Per joining")).toBeTruthy();
   });
 
@@ -92,7 +92,19 @@ describe("ClientDetailSheet fee model (T-2344c)", () => {
     mocks.serviceType = "PAYROLL_STAFFING";
     mocks.feeModel = null;
     show();
-    expect(screen.queryByText("Fee model")).toBeNull();
+    expect(screen.queryByText("Fee earned")).toBeNull();
+  });
+});
+
+describe("ClientDetailSheet fee (T-2507)", () => {
+  it("shows the fee billing uses with its basis and agreement", () => {
+    mocks.basis = "MONTHLY_CTC";
+    mocks.billingTerms = { model: "PERCENT_OF_CTC", feePaise: null, feeBasisPoints: 1000, feeBase: null, feeCtcBasis: "MONTHLY_CTC", agreement: { id: "a1", title: "Deepa MSA" } };
+    show();
+    mocks.billingTerms = null;
+    expect(screen.getByText("10% of monthly CTC")).toBeTruthy();
+    expect(screen.getByText("Agreement: Deepa MSA")).toBeTruthy();
+    expect(screen.getByText("Fee worked out on")).toBeTruthy();
   });
 });
 

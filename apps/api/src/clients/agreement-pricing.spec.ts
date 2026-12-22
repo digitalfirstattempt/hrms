@@ -28,6 +28,7 @@ describe('agreementPricingFor', () => {
       status: 'ACTIVE',
       archivedAt: null,
       commercialModel: { not: null },
+      NOT: { commercialModel: 'FLAT', feePaise: null },
       effectiveOn: { lte: new Date('2026-02-28T00:00:00.000Z') },
       OR: [
         { expiresOn: null },
@@ -43,12 +44,22 @@ describe('agreementPricingFor', () => {
 
   it('uses the last day of a leap-year February and a 31-day month', async () => {
     const leap = dbWith(null);
-    await agreementPricingFor(leap.db, CLIENT, 'PERMANENT' as never, '2028-02-01');
+    await agreementPricingFor(
+      leap.db,
+      CLIENT,
+      'PERMANENT' as never,
+      '2028-02-01',
+    );
     expect(leap.findFirst.mock.calls[0][0].where.effectiveOn).toEqual({
       lte: new Date('2028-02-29T00:00:00.000Z'),
     });
     const long = dbWith(null);
-    await agreementPricingFor(long.db, CLIENT, 'PERMANENT' as never, '2026-12-01');
+    await agreementPricingFor(
+      long.db,
+      CLIENT,
+      'PERMANENT' as never,
+      '2026-12-01',
+    );
     expect(long.findFirst.mock.calls[0][0].where.effectiveOn).toEqual({
       lte: new Date('2026-12-31T00:00:00.000Z'),
     });

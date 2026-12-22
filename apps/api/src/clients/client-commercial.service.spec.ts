@@ -1,14 +1,9 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import {
-  quoteFee,
-  staffingFee,
-  type CommercialTerms,
-  type SiteRate,
-} from '@fa/shared';
+import { staffingFee, type CommercialTerms, type SiteRate } from '@fa/shared';
 import { BOOTSTRAP_AGENCY_ID } from '../common/agency.js';
 import { clientScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { agreementPricingFor } from './agreement-pricing.js';
+import { billingTermsFor, type BillingTerms } from './billing-terms.js';
 import type { ClientBillingMinimumService } from './client-billing-minimum.service.js';
 import { writeCommercialEdits } from './client-commercial-edits.js';
 import { ClientCommercialService } from './client-commercial.service.js';
@@ -19,7 +14,7 @@ import {
   type FeeRevisionsService,
 } from './fee-revisions.service.js';
 
-vi.mock('./agreement-pricing.js', () => ({ agreementPricingFor: vi.fn() }));
+vi.mock('./billing-terms.js', () => ({ billingTermsFor: vi.fn() }));
 vi.mock('./lock-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lock-client.js')>()),
   lockClient: vi.fn(),
@@ -49,6 +44,7 @@ const terms = (over: Partial<CommercialTerms> = {}): CommercialTerms => ({
   ...over,
 });
 const row = (t: CommercialTerms) => ({
+  serviceType: 'RECRUITMENT' as const,
   commercialModel: t.model,
   feePaise: t.feePaise,
   feeBasisPoints: t.feeBasisPoints,
@@ -68,6 +64,22 @@ const NO_MIN = {
   minHeadcount: null,
   retainerPaise: null,
 };
+
+/** What billing uses, as `billingTermsFor` answers it (its own spec covers how it is resolved). */
+const billed = (
+  over: Partial<CommercialTerms> = {},
+  rest: Partial<Pick<BillingTerms, 'feeCtcBasis' | 'agreement'>> = {},
+) =>
+  vi
+    .mocked(billingTermsFor)
+    .mockResolvedValue(
+      new Map([
+        [
+          CLIENT,
+          { ...terms(over), feeCtcBasis: null, agreement: null, ...rest },
+        ],
+      ]),
+    );
 
 function setup() {
   const db = {
@@ -113,7 +125,7 @@ function setup() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(agreementPricingFor).mockResolvedValue(null);
+  billed();
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-06T10:00:00Z'));
 });
@@ -163,6 +175,21 @@ describe('ClientCommercialService.get', () => {
       commercialSnapshots: [],
     });
     expect((await service.get(MANAGER, CLIENT)).version).toBe(0);
+  });
+
+  it('answers the client terms and, apart, the ones billing uses (T-2507)', async () => {
+    const { db, service } = setup();
+    billed(
+      { feePaise: 4500000 },
+      { agreement: { id: 'a1', title: 'Deepa MSA' } },
+    );
+    const out = await service.get(MANAGER, CLIENT);
+    expect(out.feePaise).toBe(500000);
+    expect(out.billing).toMatchObject({
+      feePaise: 4500000,
+      agreement: { id: 'a1', title: 'Deepa MSA' },
+    });
+    expect(billingTermsFor).toHaveBeenCalledWith(db, [CLIENT], '2026-12-06');
   });
 });
 
@@ -237,6 +264,71 @@ describe('ClientCommercialService.set', () => {
     });
   });
 
+  it('logs changed slabs, so the client goes back to pending (T-2507, D-2171)', async () => {
+    const { db, service } = setup();
+    const slabs = (basisPoints: number) => [
+      { upToCtcPaise: null, flatPaise: null, basisPoints },
+    ];
+    const slabRow = (basisPoints: number) => ({
+      ...row(terms({ model: 'SLAB', feePaise: null })),
+      feeRules: slabs(basisPoints),
+    });
+    db.client.findUniqueOrThrow
+      .mockResolvedValueOnce(slabRow(800))
+      .mockResolvedValueOnce(slabRow(200));
+    await service.set(
+      MANAGER,
+      CLIENT,
+      dto({ model: 'SLAB', feePaise: undefined, slabs: slabs(200) }),
+    );
+    expect(writeCommercialEdits).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        rows: [
+          {
+            field: 'feeRules',
+            fromValue:
+              '[{"basisPoints":800,"flatPaise":null,"upToCtcPaise":null}]',
+            toValue:
+              '[{"basisPoints":200,"flatPaise":null,"upToCtcPaise":null}]',
+          },
+        ],
+      }),
+    );
+  });
+
+  it.each([
+    ['RECRUITMENT', 'PER_HEAD', /is a payroll staffing fee/],
+    ['PAYROLL_STAFFING', 'FLAT', /is a recruitment fee/],
+  ] as const)(
+    'refuses on a %s client the model %s and writes nothing (T-2344a)',
+    async (serviceType, model, message) => {
+      const { db, revisions, service } = setup();
+      db.client.findUniqueOrThrow.mockResolvedValue({
+        ...row(terms()),
+        serviceType,
+      });
+      await expect(
+        service.set(MANAGER, CLIENT, dto({ model })),
+      ).rejects.toThrow(message);
+      expect(revisions.setNow).not.toHaveBeenCalled();
+      expect(writeCommercialEdits).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['PER_HEAD', 'FLAT'] as const)(
+    'takes %s on a client with both services',
+    async (model) => {
+      const { db, revisions, service } = setup();
+      db.client.findUniqueOrThrow.mockResolvedValue({
+        ...row(terms()),
+        serviceType: 'BOTH',
+      });
+      await service.set(MANAGER, CLIENT, dto({ model }));
+      expect(revisions.setNow).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('is a 404 and writes nothing when the client moved before the lock', async () => {
     const { db, revisions, service } = setup();
     db.client.findFirst
@@ -303,46 +395,40 @@ describe('ClientCommercialService.history', () => {
 });
 
 describe('ClientCommercialService.quote', () => {
-  it('prices with the recruitment agreement when one is in force', async () => {
+  const PERCENT = {
+    model: 'PERCENT_OF_CTC',
+    feePaise: null,
+    feeBasisPoints: 833,
+  } as const;
+
+  it.each([
+    ['annual CTC', null, 9996000],
+    ['monthly CTC', 'MONTHLY_CTC', 833000],
+    ['take-home, the amount given', 'TAKE_HOME', 9996000],
+  ] as const)(
+    'takes the percentage of the %s, as the invoice does (T-2507)',
+    async (_name, feeCtcBasis, feePaise) => {
+      const { service } = setup();
+      billed(PERCENT, { feeCtcBasis });
+      const out = await service.quote(MANAGER, CLIENT, 120000000);
+      expect(out.feePaise).toBe(feePaise);
+    },
+  );
+
+  it('prices with the agreement when one prices the client', async () => {
     const { service } = setup();
-    const agreed = terms({ feePaise: 350000 });
-    vi.mocked(agreementPricingFor).mockResolvedValue({
-      agreementId: 'a',
-      effectiveOn: '2026-01-01',
-      terms: agreed,
-    });
-    const out = await service.quote(MANAGER, CLIENT, 120000000);
-    expect(out).toEqual(quoteFee(agreed, 120000000));
-    expect(agreementPricingFor).toHaveBeenCalledWith(
-      expect.anything(),
-      CLIENT,
-      'RECRUITMENT',
-      '2026-12-01',
+    billed(
+      { feePaise: 350000 },
+      { agreement: { id: 'a', title: 'Deepa MSA' } },
+    );
+    expect((await service.quote(MANAGER, CLIENT, 120000000)).feePaise).toBe(
+      350000,
     );
   });
 
-  it('prices with the client terms otherwise, in whole paise', async () => {
-    const { db, service } = setup();
-    const pct = terms({
-      model: 'PERCENT_OF_CTC',
-      feePaise: null,
-      feeBasisPoints: 150,
-    });
-    db.client.findFirst.mockResolvedValue({
-      ...row(pct),
-      commercialSnapshots: [],
-    });
-    const out = await service.quote(MANAGER, CLIENT, 1200000000);
-    expect(out).toEqual(quoteFee(pct, 1200000000));
-    expect(Number.isInteger(out.feePaise)).toBe(true);
-  });
-
   it('is a 400 asking for the fee when the terms cannot price the CTC', async () => {
-    const { db, service } = setup();
-    db.client.findFirst.mockResolvedValue({
-      ...row(terms({ feePaise: null })),
-      commercialSnapshots: [],
-    });
+    const { service } = setup();
+    billed({ feePaise: null });
     await expect(service.quote(MANAGER, CLIENT, 0)).rejects.toThrow(
       'These terms cannot price this CTC. Set the fee first.',
     );
@@ -1184,34 +1270,21 @@ describe('ClientCommercialService more cases (r2-06 round 2)', () => {
 
   it.each([
     ['2026-11-30T19:00:00Z', '2026-12-01'],
-    ['2026-11-30T18:29:59Z', '2026-11-01'],
+    ['2026-11-30T18:29:59Z', '2026-11-30'],
     ['2026-12-31T18:30:00Z', '2027-01-01'],
   ])(
-    'quote asks for the agreement on the first of the India month (clock %s)',
-    async (clock, first) => {
+    'quote asks for the terms of the India day (clock %s)',
+    async (clock, day) => {
       vi.setSystemTime(new Date(clock));
-      const { service } = setup();
+      const { db, service } = setup();
       await service.quote(MANAGER, CLIENT, 100000000);
-      expect(agreementPricingFor).toHaveBeenCalledWith(
-        expect.anything(),
-        CLIENT,
-        'RECRUITMENT',
-        first,
-      );
+      expect(billingTermsFor).toHaveBeenCalledWith(db, [CLIENT], day);
     },
   );
 
   it('quote prices the CTC in whole paise for a percentage model', async () => {
-    const { db, service } = setup();
-    const pct = terms({
-      model: 'PERCENT_OF_CTC',
-      feePaise: null,
-      feeBasisPoints: 833,
-    });
-    db.client.findFirst.mockResolvedValue({
-      ...row(pct),
-      commercialSnapshots: [],
-    });
+    const { service } = setup();
+    billed({ model: 'PERCENT_OF_CTC', feePaise: null, feeBasisPoints: 833 });
     // 100007 * 833 / 10000 = 8330.58 rounds to the nearest paisa.
     const out = await service.quote(MANAGER, CLIENT, 100007);
     expect(out.feePaise).toBe(8331);

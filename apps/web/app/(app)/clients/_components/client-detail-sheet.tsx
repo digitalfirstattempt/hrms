@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_COMMERCIAL_FIELD_LABEL, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { clientCode } from "@/lib/codes";
+import { billingFeeText } from "@/lib/fee-terms";
 import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ClientCommercialEdits } from "./client-commercial-edits";
@@ -32,6 +33,7 @@ import { ClientRateEscalations } from "./client-rate-escalations";
 import { ClientCustomFields } from "./client-custom-fields";
 import { ClientSubmissionFields } from "./client-submission-fields";
 import { ClientStatusBadge } from "./client-status-badge";
+import { ClientFee } from "./client-fee";
 import { ContractChip } from "./contract-chip";
 import { useCan } from "@/lib/permissions";
 import { canSeeEscalations, canWriteClients, clientCities } from "./format";
@@ -144,9 +146,10 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     { label: "Billing address", value: client.address, wide: true },
   ];
   const fees: (DetailItem | false)[] = [
-    { label: "Fee", value: client.feePaise === null ? null : <span className="tabular">{formatPaise(client.feePaise)}</span> },
+    { label: "Fee", value: client.billingTerms && billingFeeText(client.billingTerms) !== null ? <ClientFee terms={client.billingTerms} /> : null },
+    { label: CLIENT_COMMERCIAL_FIELD_LABEL.feeCtcBasis, value: client.feeCtcBasis && CLIENT_FEE_CTC_BASIS_LABEL[client.feeCtcBasis] },
     // A Payroll Staffing client has no recruitment fee model: the API sends null and the row is left out (T-2344c).
-    client.feeModel !== null && { label: "Fee model", value: CLIENT_FEE_MODEL_LABEL[client.feeModel] },
+    client.feeModel !== null && { label: CLIENT_COMMERCIAL_FIELD_LABEL.feeModel, value: CLIENT_FEE_MODEL_LABEL[client.feeModel] },
     {
       label: "Sourcing fee",
       value:
@@ -178,7 +181,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           <SheetTitle>{client.name}</SheetTitle>
           <ClientStatusBadge status={client.status} />
           <ClientApprovalBadge status={client.approvalStatus} />
-          <ContractChip days={client.contractEndsInDays} />
+          <ContractChip days={client.contractEndsInDays} from={client.contractEndsFrom} />
         </div>
         <SheetDescription>{[client.industry, clientCities(client)].filter(Boolean).join(" · ") || "Client details and contacts."}</SheetDescription>
         {(canEdit || canArchive) && (

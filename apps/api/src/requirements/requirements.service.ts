@@ -38,6 +38,8 @@ import {
   userEditScope,
   vendorScope,
 } from '../common/data-scope.js';
+import { indiaDay } from '../common/date-only.js';
+import { billingTermsFor } from '../clients/billing-terms.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -528,9 +530,36 @@ export class RequirementsService {
     return items.map((item) => ({ ...item, counts: counts.get(item.id) }));
   }
 
+  /** Adds the terms billing uses for each client (`billingTermsFor`, T-2507), for the fee roles only, like the fee. */
+  private async withClientTerms(
+    db: Pick<
+      Prisma.TransactionClient,
+      'client' | 'clientFeeRevision' | 'clientAgreement'
+    >,
+    caller: Caller,
+    items: RequirementResponse[],
+  ): Promise<RequirementResponse[]> {
+    if (!canSeeRequirementFee(caller.role)) return items;
+    const terms = await billingTermsFor(
+      db,
+      items.map((item) => item.client.id),
+      indiaDay(new Date()),
+    );
+    return items.map((item) => ({
+      ...item,
+      client: {
+        ...item.client,
+        billingTerms: terms.get(item.client.id) ?? null,
+      },
+    }));
+  }
+
   /** Drops the values of custom fields hidden from the caller's role (T-2422, D-22407); the Owner keeps every value. */
   private async hide(
-    db: Pick<Prisma.TransactionClient, 'customField'>,
+    db: Pick<
+      Prisma.TransactionClient,
+      'customField' | 'client' | 'clientFeeRevision' | 'clientAgreement'
+    >,
     caller: Caller,
     items: RequirementResponse[],
   ): Promise<RequirementResponse[]> {
@@ -540,8 +569,9 @@ export class RequirementsService {
       caller.role,
       'REQUIREMENT',
     );
-    if (hidden.size === 0) return items;
-    return items.map((item) => ({
+    const priced = await this.withClientTerms(db, caller, items);
+    if (hidden.size === 0) return priced;
+    return priced.map((item) => ({
       ...item,
       customFields: Object.fromEntries(
         Object.entries(item.customFields).filter(([id]) => !hidden.has(id)),

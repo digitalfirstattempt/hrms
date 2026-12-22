@@ -1,7 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ClientStatus } from '@fa/shared';
-import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { clientScope } from '../common/data-scope.js';
 import {
   addDays,
   daysBetween,
@@ -9,7 +7,6 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { ContractsEnding } from './dto/contracts-ending.response.js';
 
 const CONTRACT_DATES_ORDER =
   'The contract end date cannot be before its start date.';
@@ -24,14 +21,11 @@ export function assertContractOrder(
   }
 }
 
-/** The most clients the dashboard alert lists; the clients list has the rest. */
-const ALERT_LISTED = 5;
-
 /**
  * Whole India days until the contract ends while the alert applies, else `null`. A contract ending
  * today or within `alertDays` (the Owner's setting `clients.contractAlertDays`, T-791) raises the
- * alert (T-773, D-113): the "Contract ends in N days" chip and the dashboard tile. A client that is
- * closed or archived has nothing left to renew, so it never raises it.
+ * alert (T-773, D-113). A client that is closed or archived has nothing left to renew, so it never raises
+ * it. Screens read `contractEnd` (`contract-worklist.ts`), which puts the client's agreements first.
  */
 export function contractEndsInDays(
   client: {
@@ -60,40 +54,5 @@ export function contractAlertWhere(
       gte: toDbDate(today),
       lte: toDbDate(addDays(today, alertDays)),
     },
-  };
-}
-
-/** The dashboard alert for `caller`'s clients: how many, and the ones ending soonest. */
-export async function contractsEnding(
-  db: Prisma.TransactionClient,
-  caller: Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>,
-  today: string,
-  alertDays: number,
-): Promise<ContractsEnding> {
-  const where: Prisma.ClientWhereInput = {
-    AND: [clientScope(caller), contractAlertWhere(today, alertDays)],
-  };
-  const rows = await db.client.findMany({
-    where,
-    select: { id: true, code: true, name: true, contractEndsOn: true },
-    orderBy: [{ contractEndsOn: 'asc' }, { code: 'asc' }],
-    take: ALERT_LISTED,
-  });
-  const total = await db.client.count({ where });
-  return {
-    withinDays: alertDays,
-    total,
-    // The filter keeps only clients with an end date; `flatMap` narrows the type.
-    items: rows.flatMap(({ contractEndsOn, ...row }) => {
-      if (!contractEndsOn) return [];
-      const endsOn = fromDbDate(contractEndsOn);
-      return [
-        {
-          ...row,
-          contractEndsOn: endsOn,
-          daysLeft: daysBetween(today, endsOn),
-        },
-      ];
-    }),
   };
 }

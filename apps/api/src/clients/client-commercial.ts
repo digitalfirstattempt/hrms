@@ -70,7 +70,7 @@ export function normaliseTerms(dto: SetClientCommercialDto): CommercialTerms {
  * slab read back from `feeRules` has other key order than the one the DTO built; plain `JSON.stringify` would call
  * unchanged terms different and write a revision and snapshot for nothing.
  */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value)

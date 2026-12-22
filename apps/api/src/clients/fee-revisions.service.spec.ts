@@ -66,6 +66,7 @@ const liveRow = (terms: CommercialTerms) => ({
   feeBase: terms.feeBase,
   feeRules: null,
   name: 'Acme',
+  serviceType: 'RECRUITMENT' as const,
   managerId: MANAGER.id,
 });
 
@@ -254,6 +255,14 @@ describe('FeeRevisionsService.request', () => {
     await expect(
       service.request(MANAGER, CLIENT, dto({ effectiveFrom: '2026-12-06' })),
     ).resolves.toMatchObject({ id: REV });
+  });
+
+  it('refuses a model of the other service type and writes nothing (T-2344a, T-2507)', async () => {
+    const { db, service } = setup();
+    await expect(
+      service.request(MANAGER, CLIENT, dto({ model: 'PER_HEAD' })),
+    ).rejects.toThrow(/is a payroll staffing fee/);
+    expect(db.clientFeeRevision.create).not.toHaveBeenCalled();
   });
 
   it('uses the India day: 20:00 UTC on the 6th is already the 7th', async () => {
@@ -547,6 +556,19 @@ describe('FeeRevisionsService decisions', () => {
       ),
     );
     expect(db.clientFeeRevision.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses an approval that no longer fits the client, and still rejects it (T-2507)', async () => {
+    const { db, service } = setup();
+    pending(db, { model: 'PER_HEAD' });
+    await expect(service.approve(OWNER, CLIENT, REV, {})).rejects.toThrow(
+      /is a payroll staffing fee/,
+    );
+    expect(db.clientFeeRevision.updateMany).not.toHaveBeenCalled();
+    db.clientFeeRevision.findUniqueOrThrow.mockReset();
+    pending(db, { model: 'PER_HEAD' });
+    await service.reject(OWNER, CLIENT, REV, { note: 'no' });
+    expect(db.clientFeeRevision.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('lets the Owner decide their own request', async () => {

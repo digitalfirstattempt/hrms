@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CLIENT_COMMERCIAL_FIELD_LABEL,
   CLIENT_BILLING_CYCLE_FIELD,
   CLIENT_BILLING_CYCLE_LABEL,
   CLIENT_BILLING_CYCLES,
@@ -42,7 +43,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { basisPointsToPercentInput, paiseToRupeeInput } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { useAppSettings } from "../../settings/_components/queries";
+import { useServiceTypeOptions } from "./service-type-options";
 import { AGENCY_DEFAULT, clientFormShape, sendsStartingTerms, type ClientFormChoices } from "./client-body";
 import { ClientLocationFields, initialClientLocationRows, type ClientLocationRow } from "./client-location-fields";
 import { CommercialTermsFields, draftToTerms, useTermsDraft } from "./commercial-terms-fields";
@@ -61,11 +62,7 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
   const managers = useManagerOptions(meIsOwner);
-  // Both services is offered only while the Owner's setting allows it, or to a client already Both (T-2347a, D-22347a).
-  // The settings are Owner-only, so every other role treats the setting as off; the API refuses Both either way.
-  const settings = useAppSettings(meIsOwner);
-  const allowBoth = settings.data?.find((s) => s.key === "clients.allowBothServiceType")?.value === true;
-  const serviceTypes = CLIENT_SERVICE_TYPES.filter((s) => s !== "BOTH" || allowBoth || client?.serviceType === "BOTH");
+  const serviceTypes = useServiceTypeOptions(client?.serviceType);
   // The saved client as it is now: an approval in the Approval tab changes its status and approval.
   const live = useClient(client?.id ?? "", client !== null).data ?? client;
 
@@ -270,7 +267,7 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
     [
       "feeModel",
       shows("feeModel") && (
-        <Field key="feeModel" id="feeModel" label="Fee earned">
+        <Field key="feeModel" id="feeModel" label={CLIENT_COMMERCIAL_FIELD_LABEL.feeModel}>
           <Select value={feeModel} onValueChange={(v) => edited(setFeeModel)(CLIENT_FEE_MODELS.find((m) => m === v) ?? "PER_JOINING")}>
             <SelectTrigger id="feeModel" className="w-full">
               <SelectValue />
@@ -306,7 +303,7 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
     ],
     [
       "feeCtcBasis",
-      <Field key="feeCtcBasis" id="feeCtcBasis" label="Fee worked out on">
+      <Field key="feeCtcBasis" id="feeCtcBasis" label={CLIENT_COMMERCIAL_FIELD_LABEL.feeCtcBasis}>
         <Select value={feeCtcBasis ?? "NONE"} onValueChange={(v) => edited(setFeeCtcBasis)(CLIENT_FEE_CTC_BASES.find((b) => b === v) ?? null)}>
           <SelectTrigger id="feeCtcBasis" className="w-full">
             <SelectValue />

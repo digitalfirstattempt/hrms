@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import {
   AGREEMENT_RENEWAL_STATUS_LABEL,
   AGREEMENT_RENEWAL_VIEWS,
@@ -76,7 +77,7 @@ function RenewalsBody({ canWrite }: { canWrite: boolean }) {
     <>
       <PageHeader
         title="Renewals and rate escalation"
-        description="Agreements that end soon, and the rate rises planned for each client. A proposed rise is a fee revision that waits for approval."
+        description="Agreements and client contracts that end soon, and the rate rises planned for each client. A proposed rise is a fee revision that waits for approval."
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div role="tablist" aria-label="Renewals" className="inline-flex w-fit gap-1 rounded-lg bg-muted p-[3px] text-sm">
@@ -147,7 +148,7 @@ function Agreements({ canWrite }: { canWrite: boolean }) {
         <EmptyState
           icon={CalendarClock}
           title={view === "OPEN" ? "Nothing to renew" : "Nothing here"}
-          hint={view === "OPEN" ? `No agreement ends within ${data.withinDays} days or is waiting after its end date.${q ? " Try another search." : ""}` : q ? "No agreement with this status matches your search. Try another search." : "No agreement has this status."}
+          hint={view === "OPEN" ? `No agreement or client contract ends within ${data.withinDays} days or is waiting after its end date.${q ? " Try another search." : ""}` : q ? "No agreement with this status matches your search. Try another search." : "No agreement has this status."}
         />
       ) : (
         <div className="rounded-xl border bg-card">
@@ -161,23 +162,29 @@ function Agreements({ canWrite }: { canWrite: boolean }) {
               </TableRow>
             </TableHeader>
             <TableBody className={CARD_BODY}>
-              {data.items.map((a) => (
-                <TableRow key={a.id} className={CARD_ROW}>
-                  <ClientCell client={a.client} />
+              {data.items.map(({ client, agreement, endsOn, daysLeft }) => (
+                <TableRow key={agreement?.id ?? client.id} className={CARD_ROW}>
+                  <ClientCell client={client} />
                   <TableCell className={`min-w-32 max-w-72 whitespace-normal ${CARD_CELL}`}>
-                    <span className="block font-medium">{a.title}</span>
+                    <span className="block font-medium">{agreement?.title ?? "Contract end date on the client"}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <StatusBadge tone={EXPIRY_TONE[a.expiry.state]}>{expiryText(a.expiry.daysLeft)}</StatusBadge>
-                      <RenewalStatusBadge status={a.renewalStatus} />
+                      <StatusBadge tone={EXPIRY_TONE[agreement?.expiry.state ?? "EXPIRING"]}>{expiryText(daysLeft)}</StatusBadge>
+                      {agreement && <RenewalStatusBadge status={agreement.renewalStatus} />}
                     </span>
                   </TableCell>
                   <TableCell className={`${CARD_CELL} max-md:text-sm max-md:text-muted-foreground`}>
                     <span className="md:hidden">Ends </span>
-                    {formatBusinessDate(a.expiresOn)}
+                    {formatBusinessDate(endsOn)}
                   </TableCell>
                   {canWrite && (
                     <TableCell className={`whitespace-normal ${CARD_CELL} max-md:mt-1.5`}>
-                      <AgreementRenewalActions clientId={a.client.id} agreement={a} />
+                      {agreement ? (
+                        <AgreementRenewalActions clientId={client.id} agreement={agreement} />
+                      ) : (
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={`/clients?open=${client.id}`}>Open client</Link>
+                        </Button>
+                      )}
                     </TableCell>
                   )}
                 </TableRow>

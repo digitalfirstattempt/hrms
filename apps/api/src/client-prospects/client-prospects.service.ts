@@ -288,6 +288,18 @@ export class ClientProspectsService {
         },
         tx,
       );
+      // The person we spoke to becomes the client's primary contact, as an approved onboarding does (T-2507).
+      if (prospect.contactName) {
+        await tx.clientContact.create({
+          data: {
+            clientId: client.id,
+            name: prospect.contactName,
+            email: prospect.email,
+            phone: prospect.phone,
+            isPrimary: true,
+          },
+        });
+      }
       const { count } = await tx.clientProspect.updateMany({
         where: { id, archivedAt: null, clientId: null, stage: 'WON' },
         data: { clientId: client.id, convertedAt: new Date() },
@@ -313,6 +325,9 @@ export class ClientProspectsService {
         industry: true,
         location: true,
         clientType: true,
+        contactName: true,
+        email: true,
+        phone: true,
         owner: { select: { role: true } },
       },
     });

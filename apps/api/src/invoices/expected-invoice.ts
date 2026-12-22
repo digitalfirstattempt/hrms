@@ -1,4 +1,5 @@
 import {
+  monthlyCtcPaise,
   quoteFee,
   type ClientSourcingFeeBasis,
   type CommercialTerms,
@@ -143,7 +144,7 @@ export function percentBase(
   const ctc = input.annualCtcPaise;
   if (ctc === null || ctc <= 0) return { paise: null, missing: 'OFFERED_CTC' };
   return {
-    paise: input.feeCtcBasis === 'MONTHLY_CTC' ? Math.round(ctc / 12) : ctc,
+    paise: input.feeCtcBasis === 'MONTHLY_CTC' ? monthlyCtcPaise(ctc) : ctc,
     missing: null,
   };
 }
