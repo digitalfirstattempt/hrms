@@ -1,3 +1,6 @@
+import { clientDisplayName } from '@fa/shared';
+import { clientNameOf } from '../common/client-name.js';
+
 type Mailbox = { email: string; archivedAt: Date | null };
 
 export type MailRecipients = {
@@ -6,6 +9,19 @@ export type MailRecipients = {
   mappedRecruiterEmail: string | null;
   managerEmail: string | null;
 };
+
+/**
+ * The client's name a confirmation or replacement reminder prints (T-2507): a mail the vendor also gets follows the portal's rule
+ * (`clientNameOf`), so a client the job hides reads "Confidential Client"; a staff-only mail names the client.
+ */
+export function mailClientName(
+  requirement: { showClientName: boolean; client: { name: string } },
+  recipients: Pick<MailRecipients, 'vendorEmail'>,
+): string {
+  return recipients.vendorEmail
+    ? clientDisplayName(clientNameOf(requirement))
+    : requirement.client.name;
+}
 
 /**
  * Who a stage-move confirmation goes to (FLOW-040, T-2045, D-2113), shared by the Selected and Joining mails.

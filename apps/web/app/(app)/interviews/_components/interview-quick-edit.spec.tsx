@@ -232,7 +232,7 @@ describe("InterviewQuickEdit: saving", () => {
   it("shows the No show effect, and a Recruiter's asks", async () => {
     const user = await open();
     await choose(user, status(), "Not attended");
-    expect(screen.getByText("Moves the candidate to Dropped / No show.")).toBeTruthy();
+    expect(screen.getByText("Moves the candidate to Dropped / Not attended.")).toBeTruthy();
     cleanup();
     mocks.role = "RECRUITER";
     const again = await open();

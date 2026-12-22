@@ -60,6 +60,27 @@ describe('computeEmployerContributions', () => {
     expect(result.totalPaise).toBe(605_000);
   });
 
+  it('judges the wage ceiling on the whole month and pays the days of the part (T-2507)', () => {
+    const part = { daysBefore: 9, days: 18, workingDays: 27 };
+    const of = (gross: number) =>
+      compute(
+        [
+          {
+            ...percent('esic', 325),
+            wageCeilingPaise: 2_100_000,
+            ceilingRule: 'EXEMPT_ABOVE',
+          },
+        ],
+        gross,
+        'FULL_TIME',
+        undefined,
+        null,
+        part,
+      ).totalPaise;
+    expect(of(2_700_000)).toBe(0);
+    expect(of(2_000_000)).toBe(43_333);
+  });
+
   it('holds a percentage to its monthly cap', () => {
     const result = computeEmployerContributions(
       [percent('pf', 1200, 180_000)],

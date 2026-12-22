@@ -55,7 +55,7 @@ export function useScheduleJoining() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateJoiningBody) => unwrap(api.POST("/joinings", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -64,7 +64,7 @@ export function useMoveJoining() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateJoiningBody }) => unwrap(api.PATCH("/joinings/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -77,10 +77,7 @@ export function useMoveJoiningStage() {
   return useMutation({
     mutationFn: ({ submissionId, body }: { submissionId: string; body: MoveSubmissionBody }) =>
       unwrap(api.POST("/submissions/{id}/move", { params: { path: { id: submissionId } }, body })),
-    onSettled: () => {
-      invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: [JOININGS] });
-    },
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -109,7 +106,7 @@ export function useSetJoiningDocument(id: string) {
   return useMutation({
     mutationFn: ({ documentType, status }: Pick<JoiningDocument, "documentType" | "status">) =>
       unwrap(api.PATCH("/joinings/{id}/documents/{documentType}", { params: { path: { id, documentType } }, body: { status } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -141,7 +138,7 @@ export function useEmailReplacementReminder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/replacement-cases/{id}/email-reminder", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS, "replacement-cases"] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -150,7 +147,7 @@ export function useOpenReplacementCase() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (joiningId: string) => unwrap(api.POST("/replacement-cases", { body: { joiningId } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -160,7 +157,7 @@ export function useLinkReplacement() {
   return useMutation({
     mutationFn: ({ id, replacementJoiningId }: { id: string; replacementJoiningId: string }) =>
       unwrap(api.POST("/replacement-cases/{id}/link", { params: { path: { id } }, body: { replacementJoiningId } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -170,7 +167,7 @@ export function useCancelReplacementCase() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/replacement-cases/{id}/cancel", { params: { path: { id } }, body: { reason } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 

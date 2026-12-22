@@ -20,6 +20,7 @@ import { useCandidateFields } from "@/lib/candidate-fields";
 import { formatExperience } from "@/lib/experience";
 import { formatFileSize } from "@/lib/file-size";
 import { formatPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
 import { AddToRequirementAction } from "./add-to-requirement-action";
@@ -110,6 +111,8 @@ function WhatsAppAction({ phone }: { phone: string }) {
 
 function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string; onClose: () => void; onEdit: (candidate: Candidate) => void }) {
   const me = useCurrentUser();
+  const canEdit = useCan("candidates", "edit");
+  const canArchive = useCan("candidates", "delete");
   const { data: candidate, error } = useCandidate(candidateId);
   const customFields = useCandidateFields();
   const archive = useArchiveCandidate();
@@ -148,6 +151,8 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
   }
 
   const archived = candidate.archivedAt !== null;
+  // Archived, or a record the caller only reads (T-2507): no action that the API would refuse.
+  const readOnly = archived || candidate.canEdit === false;
   const canNote = canNoteCandidate(me.role);
   const canJoining = JOINING_READ_ROLES.some((r) => r === me.role);
   const canPrivacy = canLogCandidatePrivacy(me.role);
@@ -215,14 +220,18 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
         <p className="font-mono text-xs text-muted-foreground">{candidateCode(candidate.code)}</p>
         <SheetTitle>{candidate.name}</SheetTitle>
         <SheetDescription>{[candidate.currentCompany, candidate.currentLocation].filter(Boolean).join(" · ") || "Candidate details."}</SheetDescription>
-        {!archived && (
+        {!readOnly && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(candidate)}>
-              <Pencil /> Edit
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
-              <Archive /> Archive
-            </Button>
+            {canEdit && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(candidate)}>
+                <Pencil /> Edit
+              </Button>
+            )}
+            {canArchive && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+                <Archive /> Archive
+              </Button>
+            )}
             <CandidateReassign candidateId={candidate.id} name={candidate.name} ownerName={candidate.owner.name} />
           </div>
         )}
@@ -233,6 +242,9 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
             Archived on {formatDateTime(candidate.archivedAt)}. They are hidden from the list and can no longer be edited.
           </p>
         )}
+        {readOnly && !archived && (
+          <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">You can only read this record. {candidate.owner.name} works with this candidate.</p>
+        )}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="w-full justify-start overflow-x-auto">
             {TABS.filter(
@@ -242,7 +254,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
                 (t.value !== "payouts" || canPayouts) &&
                 (t.value !== "contacts" || canContact) &&
                 (t.value !== "privacy" || canPrivacy) &&
-                (t.value !== "merge" || canMerge),
+                (t.value !== "merge" || (canMerge && candidate.canEdit !== false)),
             ).map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
                 {t.label}
@@ -258,7 +270,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
               <DetailList title="More details" items={custom} />
             </div>
             {canWhatsApp && !archived && <WhatsAppAction phone={candidate.phone} />}
-            <AddToRequirementAction candidate={{ id: candidate.id, name: candidate.name }} archived={archived} />
+            <AddToRequirementAction candidate={{ id: candidate.id, name: candidate.name }} archived={readOnly} />
             <CandidateSubmissions candidateId={candidate.id} />
             <section aria-labelledby="resume-heading" className="grid gap-2">
               <h3 id="resume-heading" className="text-sm font-medium">
@@ -277,7 +289,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
                   </Button>
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">No resume yet. Use Edit to add one.</p>
+                <p className="text-sm text-muted-foreground">No resume yet.{canEdit && !readOnly && " Use Edit to add one."}</p>
               )}
             </section>
           </TabsContent>
@@ -302,17 +314,17 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           )}
           {canNote && (
             <TabsContent value="notes" className="pt-2">
-              <CandidateNotes candidateId={candidate.id} canAdd={!archived} />
+              <CandidateNotes candidateId={candidate.id} canAdd={!readOnly} />
             </TabsContent>
           )}
           {canPrivacy && (
             <TabsContent value="privacy" className="pt-2">
-              <CandidatePrivacy candidateId={candidate.id} canLog />
+              <CandidatePrivacy candidateId={candidate.id} canLog={!readOnly} />
             </TabsContent>
           )}
           {canContact && (
             <TabsContent value="contacts" className="pt-2">
-              <CandidateContacts candidateId={candidate.id} candidateName={candidate.name} canAdd={!archived} />
+              <CandidateContacts candidateId={candidate.id} candidateName={candidate.name} canAdd={!readOnly} />
             </TabsContent>
           )}
           {canMerge && (

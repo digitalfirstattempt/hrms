@@ -23,6 +23,13 @@ export function vendorPayoutPricedKey(payoutId: string): string {
   return `vendor-payout-priced:${payoutId}`;
 }
 
+/** The raised payout as a notice words it. `waitsForClient`: nothing is due before the client pays (T-2507, `addPayout`). */
+type NoticePayout = {
+  amountPaise: number;
+  dueDay: string;
+  waitsForClient: boolean;
+};
+
 /** What a vendor's joined notice says: its own candidate and job, never the client, a fee or a staff note (D-041). */
 export type VendorJoinedFacts = {
   candidateName: string;
@@ -31,7 +38,7 @@ export type VendorJoinedFacts = {
   /** `YYYY-MM-DD`. */
   joiningDay: string;
   /** The vendor's payout row, or null while a percent-of-revenue term waits for the invoice or the vendor has no terms. */
-  payout: { amountPaise: number; dueDay: string } | null;
+  payout: NoticePayout | null;
   /** With no payout: true when the vendor has no payout terms at all (T-2341a), so no invoice will price it. */
   noTerms?: boolean;
 };
@@ -41,8 +48,11 @@ function joinedPart(facts: VendorJoinedFacts): string {
   return `${facts.candidateName} joined${job} on ${sentenceDay(facts.joiningDay)}.`;
 }
 
-function payoutPart(payout: { amountPaise: number; dueDay: string }): string {
-  return `Your payout is ${formatRupees(payout.amountPaise)}, due on ${sentenceDay(payout.dueDay)}.`;
+function payoutPart(payout: NoticePayout): string {
+  const due = payout.waitsForClient
+    ? `due once the client pays and not before ${sentenceDay(payout.dueDay)}`
+    : `due on ${sentenceDay(payout.dueDay)}`;
+  return `Your payout is ${formatRupees(payout.amountPaise)}, ${due}.`;
 }
 
 /**
@@ -62,7 +72,7 @@ export function vendorJoinedMessage(facts: VendorJoinedFacts): string {
 /** The second notice of a percent-of-revenue payout: the amount the invoice priced. */
 export function vendorPayoutPricedMessage(
   facts: VendorJoinedFacts & {
-    payout: { amountPaise: number; dueDay: string };
+    payout: NoticePayout;
   },
 ): string {
   const job = facts.jobTitle === null ? '' : ` (${facts.jobTitle})`;
@@ -89,7 +99,7 @@ export async function notifyVendorJoined(
     candidateName: string;
     joiningDay: string;
     requirement: { id: string; title: string; publishedToVendors: boolean };
-    payout: { id: string; amountPaise: number; dueDay: string } | null;
+    payout: (NoticePayout & { id: string }) | null;
     priced?: boolean;
     noTerms?: boolean;
   },

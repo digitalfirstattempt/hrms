@@ -134,11 +134,11 @@ export const APP_SETTINGS = {
     default: "openAndCompleted",
     label: "Interview statuses the line-up counts",
     description:
-      "Which interview statuses feed the line-up sheet and its Fresh, Rescheduled and Total counts (today and later days; past days follow the setting below). Scheduled, No show and Completed is the default: an attended round moves from the Interviews tab to the line-up with its post-interview outcome (D-22469), and a no-show waits for a new date.",
+      "Which interview statuses feed the line-up sheet and its Fresh, Rescheduled and Total counts (today and later days; past days follow the setting below). Scheduled, Not attended and Completed is the default: an attended round moves from the Interviews tab to the line-up with its post-interview outcome (D-22469), and a missed round waits for a new date.",
     options: [
-      { value: "open", label: "Scheduled and No show" },
+      { value: "open", label: "Scheduled and Not attended" },
       { value: "scheduledOnly", label: "Scheduled only" },
-      { value: "openAndCompleted", label: "Scheduled, No show and Completed" },
+      { value: "openAndCompleted", label: "Scheduled, Not attended and Completed" },
       { value: "all", label: "Every status, Cancelled included" },
     ],
   },

@@ -549,6 +549,21 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     expect(prisma.submission.count).toHaveBeenCalledWith({ where });
   });
 
+  it('leaves a Rejected outcome the candidate moved past out of the Rejected filter (T-2507)', async () => {
+    const { prisma, service } = setup();
+    await service.list(as('TL'), {
+      page: 1,
+      pageSize: 20,
+      postInterviewStatus: 'REJECTED',
+    });
+    expect(
+      prisma.submission.findMany.mock.calls[0]?.[0].where.AND,
+    ).toContainEqual({
+      postInterviewStatus: 'REJECTED',
+      stage: { notIn: ['SELECTED', 'JOINED'] },
+    });
+  });
+
   it('lists each row with its latest post-interview note, null for a row without one', async () => {
     const { prisma, service } = setup();
     prisma.submission.findMany.mockResolvedValue([

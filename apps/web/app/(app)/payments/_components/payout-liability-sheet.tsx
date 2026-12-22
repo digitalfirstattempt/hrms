@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { mutateThen } from "@/lib/mutate-then";
 import { useLiabilityStep, useNetClawback, usePayoutLedger, useRecordLiability, useVendorPayoutList, type PayoutLiability, type VendorPayout } from "./queries";
 
 const TONE: Record<PayoutLiability["status"], Tone> = { PROPOSED: "warning", APPROVED: "danger", REJECTED: "neutral" };
@@ -160,7 +161,8 @@ function RecordForm({ payout }: { payout: VendorPayout }) {
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    record.mutate(
+    void mutateThen(
+      record,
       { id: payout.id, body: { reason, droppedOn: String(form.get("droppedOn") ?? ""), note: String(form.get("note") ?? "").trim() || null } },
       { onSuccess: () => toast.success("Liability recorded. It waits for approval.") },
     );
@@ -225,7 +227,7 @@ function NetForm({ liability: l, payout }: { liability: PayoutLiability; payout:
           size="sm"
           variant="outline"
           disabled={!target || net.isPending}
-          onClick={() => net.mutate({ id: l.id, payoutId: target }, { onSuccess: (r) => toast.success(r.remainingPaise > 0 ? `Netted. ${formatPaise(r.remainingPaise)} carries forward.` : "Claw-back netted and cleared."), onError: (e) => toast.error(e.message) })}
+          onClick={() => void mutateThen(net, { id: l.id, payoutId: target }, { onSuccess: (r) => toast.success(r.remainingPaise > 0 ? `Netted. ${formatPaise(r.remainingPaise)} carries forward.` : "Claw-back netted and cleared."), onError: (e) => toast.error(e.message) })}
         >
           Net into payout
         </Button>

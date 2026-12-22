@@ -6,13 +6,14 @@ import {
   canSeeLineupMoney,
   canWriteManagerRemark,
   isLineupNotInterested,
+  isRejectionOvertaken,
   postInterviewStatusesFor,
   type PostInterviewStatus,
   type Role,
 } from "@fa/shared";
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
-import { dueText, formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { dueText, formatBusinessDate, formatInterviewWhen } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
@@ -77,7 +78,7 @@ export function lineupCells(row: LineupRow) {
   return {
     // The Date column (T-2496, D-22496): the day of the latest outcome change, else of the move into the stage.
     date: formatBusinessDate(row.lineupDate),
-    interview: row.interviewAt ? formatDateTime(row.interviewAt) : DASH,
+    interview: row.interviewAt ? formatInterviewWhen(row.interviewAt, row.interviewTimeSet) : DASH,
     phone: row.candidate.phone,
     location: dash(row.candidate.currentLocation),
     clientPosition: clientPosition(row),
@@ -110,14 +111,16 @@ export function lineupLabels(row: Pick<LineupRow, "billed" | "replacement">): st
 
 /**
  * Which badges the Outcome cell shows: the post-interview outcome when set, and the stage when there is no outcome or
- * the stage is final (Joined, Dropped). A hand-set outcome never hides that the candidate joined or dropped. A Dropped
+ * the stage says more: Joined, Dropped, or Selected with an earlier round's outcome (T-2507). A hand-set outcome never
+ * hides that the candidate was selected, joined or dropped, and a Rejected one is not shown once they were selected
+ * after all (`isRejectionOvertaken`). A Dropped
  * row with status Not interested (T-2484) shows only its stage badge, named "Not interested" (`lineupStageLabel`): its
  * Rejected outcome would hide why.
  */
 export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stage" | "status">): { outcome: boolean; stage: boolean } {
   if (isLineupNotInterested(row)) return { outcome: false, stage: true };
-  const outcome = row.postInterviewStatus != null;
-  return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" };
+  const outcome = row.postInterviewStatus != null && !isRejectionOvertaken(row);
+  return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" || (row.stage === "SELECTED" && row.postInterviewStatus !== "SELECTED") };
 }
 
 /**

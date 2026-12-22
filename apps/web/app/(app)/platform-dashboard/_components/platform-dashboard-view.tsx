@@ -17,6 +17,7 @@ import { StatCard } from "@/components/patterns/stat-card";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CUSTOMER_AGENCIES_NOTE } from "@/lib/platform-agencies";
 import { formatDay } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
@@ -64,6 +65,7 @@ function Body({ title, description }: { title: string; description: string }) {
           <h2 id="pd-agencies" className="text-overline uppercase text-muted-foreground">
             Agencies
           </h2>
+          <p className="text-sm text-muted-foreground">{CUSTOMER_AGENCIES_NOTE}</p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard label="Agencies" value={data && String(data.agencies.total)} />
             <StatCard label="Active" value={data && String(data.agencies.active)} />
@@ -105,9 +107,11 @@ function Body({ title, description }: { title: string; description: string }) {
             <StatCard label="If trials convert (monthly)" value={data && formatPaise(data.revenue.trialPipelinePaise)} />
           </div>
           <p className="text-sm text-muted-foreground">
-            {data && data.revenue.collectedPaise !== null
-              ? `Collected: ${formatPaise(data.revenue.collectedPaise)}.`
-              : "Money collected is not tracked yet. Platform billing will add it."}
+            Money collected is in{" "}
+            <Link href="/platform-billing?tab=payments" className="font-medium underline underline-offset-2">
+              Platform billing, Payments
+            </Link>
+            .
           </p>
           {data && (
             <div className="rounded-xl border bg-card">

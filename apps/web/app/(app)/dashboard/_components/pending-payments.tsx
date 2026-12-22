@@ -19,7 +19,7 @@ const STANDING: Record<string, { label: string; className: string }> = {
 
 /**
  * Pending payments (Figma, Owner, Manager and Accounts): the invoices still owed, newest standing first, from
- * `GET /invoices?outstanding=true`. Amounts, due dates and standing are the API's.
+ * `GET /invoices?outstanding=true`, the list behind the Outstanding tab of Payments that "View all" opens. Amounts, due dates and standing are the API's.
  */
 export function PendingPayments() {
   const me = useCurrentUser();
@@ -28,7 +28,7 @@ export function PendingPayments() {
   if (!allowed || (!isPending && !data)) return null;
 
   return (
-    <DashboardCard id="pending-payments-heading" title="Pending payments" action={{ href: "/invoices?outstanding=true", label: "View all" }}>
+    <DashboardCard id="pending-payments-heading" title="Pending payments" action={{ href: "/payments?tab=outstanding", label: "View all" }}>
       {!data ? (
         <Skeleton className="h-40 rounded-lg" />
       ) : data.items.length === 0 ? (

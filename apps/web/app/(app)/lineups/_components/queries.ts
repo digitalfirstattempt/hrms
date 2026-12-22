@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { invalidateStageDependents } from "@/lib/query-keys";
 
 /** The Lineups filters (T-2471, T-2480): search, page, and the API's optional client, job, outcome, stage and Billed filters. */
 export type LineupsParams = NonNullable<operations["SubmissionsController_lineups"]["parameters"]["query"]>;
@@ -30,7 +31,7 @@ export function useSetPostInterviewStatus() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: SetPostInterviewStatusBody }) =>
       unwrap(api.POST("/submissions/{id}/post-interview-status", { params: { path: { id } }, body })),
-    onSuccess: () => Promise.all([LINEUPS, ["interviews"], ["candidates"]].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -40,7 +41,7 @@ export function useSetReferenceRemark() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: SetLineupRemarkBody }) =>
       unwrap(api.PATCH("/submissions/{id}/reference-remark", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: LINEUPS }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -50,6 +51,6 @@ export function useSetManagerRemark() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: SetLineupRemarkBody }) =>
       unwrap(api.PATCH("/submissions/{id}/manager-remark", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: LINEUPS }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   INTERVIEW_DETAIL_LABEL,
   INTERVIEW_DISPLAY_STATUS_LABEL,
+  INTERVIEW_OUTCOMES,
+  INTERVIEW_OUTCOME_FILTERS,
+  INTERVIEW_OUTCOME_FILTER_LABEL,
   INTERVIEW_OUTCOME_LABEL,
   INTERVIEW_PHASE_STATUSES,
   INTERVIEW_PHASES,
@@ -9,6 +12,7 @@ import {
   INTERVIEW_STATUSES,
   PRE_ATTENDANCE_STATUSES,
   interviewDisplayStatus,
+  todaysInterviewsHref,
   INTERVIEW_DETAILS,
   INTERVIEW_MODE_LABEL,
   INTERVIEW_MODES,
@@ -18,6 +22,7 @@ import {
   INTERVIEW_TIME_PATTERN,
   isInterviewDayOnly,
 } from "./interviews.js";
+import { STAGES } from "./stages.js";
 
 describe("interview mode (T-2157, FLOW-031)", () => {
   it("has a label for every mode and tracks the mode as an edited detail", () => {
@@ -45,15 +50,20 @@ describe("interview time (T-2157, FLOW-031)", () => {
 describe("interview pending state (T-2332, FLOW-033)", () => {
   const now = new Date("2026-12-10T10:00:00Z");
   it("is pending only when scheduled, past and without a result", () => {
-    expect(isInterviewPending("SCHEDULED", "2026-12-09T10:00:00Z", null, now)).toBe(true);
-    expect(isInterviewPending("SCHEDULED", "2026-12-11T10:00:00Z", null, now)).toBe(false);
-    expect(isInterviewPending("COMPLETED", "2026-12-09T10:00:00Z", null, now)).toBe(false);
-    expect(isInterviewPending("NO_SHOW", "2026-12-09T10:00:00Z", null, now)).toBe(false);
-    expect(isInterviewPending("CANCELLED", "2026-12-09T10:00:00Z", null, now)).toBe(false);
-    expect(isInterviewPending("SCHEDULED", "2026-12-09T10:00:00Z", "HOLD", now)).toBe(false);
+    expect(isInterviewPending("SCHEDULED", "2026-12-09T10:00:00Z", null, "INTERVIEW_SCHEDULED", now)).toBe(true);
+    expect(isInterviewPending("SCHEDULED", "2026-12-11T10:00:00Z", null, "INTERVIEW_SCHEDULED", now)).toBe(false);
+    expect(isInterviewPending("COMPLETED", "2026-12-09T10:00:00Z", null, "INTERVIEW_SCHEDULED", now)).toBe(false);
+    expect(isInterviewPending("NO_SHOW", "2026-12-09T10:00:00Z", null, "INTERVIEW_SCHEDULED", now)).toBe(false);
+    expect(isInterviewPending("CANCELLED", "2026-12-09T10:00:00Z", null, "INTERVIEW_SCHEDULED", now)).toBe(false);
+    expect(isInterviewPending("SCHEDULED", "2026-12-09T10:00:00Z", "HOLD", "INTERVIEW_SCHEDULED", now)).toBe(false);
     // A day-only interview waits for its whole day to pass.
-    expect(isInterviewPending("SCHEDULED", "2026-12-10T00:00:00Z", null, now, false)).toBe(false);
-    expect(isInterviewPending("SCHEDULED", "2026-12-08T18:30:00Z", null, now, false)).toBe(true);
+    expect(isInterviewPending("SCHEDULED", "2026-12-10T00:00:00Z", null, "INTERVIEW_SCHEDULED", now, false)).toBe(false);
+    expect(isInterviewPending("SCHEDULED", "2026-12-08T18:30:00Z", null, "INTERVIEW_SCHEDULED", now, false)).toBe(true);
+  });
+  it("waits for no result once the candidate joined or was dropped, at every other stage it does (T-2507)", () => {
+    for (const stage of STAGES) {
+      expect(isInterviewPending("SCHEDULED", "2026-12-09T10:00:00Z", null, stage, now)).toBe(stage !== "JOINED" && stage !== "DROPPED");
+    }
   });
   it("has a label for every result filter", () => {
     for (const f of INTERVIEW_RESULT_FILTERS) expect(INTERVIEW_RESULT_FILTER_LABEL[f]).toBeTruthy();
@@ -66,6 +76,13 @@ describe("interview phases and the Interviews tab (T-2470, D-22469)", () => {
     expect(INTERVIEW_STATUS_LABEL.NO_SHOW).toBe("Not attended");
     expect(INTERVIEW_DISPLAY_STATUS_LABEL.NO_SHOW).toBe("Not attended");
     expect(INTERVIEW_OUTCOME_LABEL.NO_SHOW).toBe("Not attended");
+  });
+
+  it("adds ALL to the donut segments for the dashboard's Interviews today link (T-2507)", () => {
+    expect([...INTERVIEW_OUTCOME_FILTERS]).toEqual([...INTERVIEW_OUTCOMES, "ALL"]);
+    expect(INTERVIEW_OUTCOME_FILTER_LABEL.ALL).toBe("All except cancelled");
+    expect(todaysInterviewsHref()).toBe("/interviews?when=TODAY&outcome=ALL");
+    expect(todaysInterviewsHref("NO_SHOW")).toBe("/interviews?when=TODAY&outcome=NO_SHOW");
   });
 
   it("splits the statuses into before and after attendance, Cancelled in neither", () => {

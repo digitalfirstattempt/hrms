@@ -1495,7 +1495,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
         from: 'INTERVIEW_SCHEDULED',
         to: 'DROPPED',
         status: 'NO_SHOW',
-        note: 'Round 2: No show. Phone switched off',
+        note: 'Round 2: Not attended. Phone switched off',
         changedById: ME,
       });
       expect(raiseStageRequest).not.toHaveBeenCalled();
@@ -1518,7 +1518,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
       from: 'INTERVIEW_COMPLETED',
       to: 'DROPPED',
       status: 'NO_SHOW',
-      note: 'Round 3: No show. Did not come',
+      note: 'Round 3: Not attended. Did not come',
       changedById: ME,
     });
   });
@@ -1527,7 +1527,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
     const { prisma } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
     await service(prisma).update(caller(), INTERVIEW, noShow('  Sick  '));
     expect(vi.mocked(changeStage).mock.calls[0]?.[1].note).toBe(
-      'Round 2: No show. Sick',
+      'Round 2: Not attended. Sick',
     );
   });
 
@@ -1564,7 +1564,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
       from: 'INTERVIEW_SCHEDULED',
       to: 'DROPPED',
       toStatus: 'NO_SHOW',
-      note: 'Round 2: No show. Phone switched off',
+      note: 'Round 2: Not attended. Phone switched off',
       postInterviewStatus: null,
     });
     expect(changeStage).not.toHaveBeenCalled();

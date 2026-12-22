@@ -4,6 +4,7 @@ import { PICKER_PAGE_SIZE, nextPickerPage } from "@/components/patterns/option-p
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { invalidateStageDependents } from "@/lib/query-keys";
 
 export type VacancyInventory = components["schemas"]["VacancyInventoryPage"];
 export type Requirement = components["schemas"]["RequirementResponse"];
@@ -188,7 +189,7 @@ export function useUpdateRequirement() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateRequirementBody }) =>
       unwrap(api.PATCH("/requirements/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -197,7 +198,7 @@ export function useArchiveRequirement() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/requirements/{id}/archive", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -495,7 +496,11 @@ export function useSetApplyLink(requirementId: string) {
       on
         ? unwrap(api.POST("/requirements/{id}/apply-link", { params: { path: { id: requirementId } } }))
         : unwrap(api.POST("/requirements/{id}/apply-link/disable", { params: { path: { id: requirementId } } })),
-    onSuccess: (link) => queryClient.setQueryData([REQUIREMENTS, "apply-link", requirementId], link),
+    onSuccess: (link) => {
+      queryClient.setQueryData([REQUIREMENTS, "apply-link", requirementId], link);
+      // The requirement carries `publishedOnWebsite`, which the edit form starts from (T-2507).
+      return queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] });
+    },
   });
 }
 
@@ -583,7 +588,7 @@ export function useDecideStatusRequest(requirementId: string) {
       if (step.action === "cancel") return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/cancel", params));
       return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/reject", { ...params, body: { reason: step.reason } }));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 

@@ -9,15 +9,15 @@ const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), PUT
 vi.mock("@/lib/api/client", () => ({ api }));
 
 describe("useSetAppSetting", () => {
-  it("refreshes the settings list, the company details panel and the raise sheet's page after a save (T-857)", async () => {
-    api.PUT.mockResolvedValue({ data: { key: "invoices.gstRatePercent" }, error: undefined, response: { ok: true, status: 200 } });
+  it("makes every cached screen read again after a save, so a page already opened shows the new setting (T-2507)", async () => {
+    api.PUT.mockResolvedValue({ data: { key: "sla.shortlistHours" }, error: undefined, response: { ok: true, status: 200 } });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const keys = [["settings", "app"], ["invoices", "company-settings"], ["invoices", "billable"], ["interviews"], ["sla", "clocks"]];
+    for (const key of keys) client.setQueryData(key, {});
     const Wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
     const { result } = renderHook(() => useSetAppSetting(), { wrapper: Wrapper });
-    result.current.mutate({ key: "invoices.gstRatePercent", value: "5" });
+    result.current.mutate({ key: "sla.shortlistHours", value: 700 });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    const keys = invalidate.mock.calls.map((call) => call[0]?.queryKey);
-    expect(keys).toEqual(expect.arrayContaining([["settings", "app"], ["invoices", "company-settings"], ["invoices", "billable"]]));
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated, key.join("/")).toBe(true);
   });
 });

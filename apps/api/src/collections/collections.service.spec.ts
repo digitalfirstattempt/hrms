@@ -338,6 +338,7 @@ describe('CollectionsService.list', () => {
         invoiceId: { in: ['a', 'b', 'c'] },
         kind: 'DEBIT',
         paidAt: null,
+        carriedLines: { none: { archivedAt: null } },
         invoice: { status: 'ISSUED' },
       },
       _sum: { totalPaise: true },
@@ -433,6 +434,7 @@ describe('CollectionsService.list', () => {
       where: {
         kind: 'DEBIT',
         paidAt: null,
+        carriedLines: { none: { archivedAt: null } },
         invoice: { AND: [expect.any(Object), overdueWhere] },
       },
       _sum: { totalPaise: true },

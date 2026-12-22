@@ -352,7 +352,7 @@ describe("SubmitCandidateWizard review and submit (spec PT-8, PT-10)", () => {
     expect(sent.requirement).toEqual({ id: "r1", answers: [], customFields: { "f-qual": "B.Com" } });
   });
 
-  it("T-2406: a required number field that is not a number sends nothing and goes back to Select job, naming it", async () => {
+  it("T-2406, T-2507: a required number field that is not a number stops Continue on Select job, naming it", async () => {
     mocks.job = "r1";
     mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "f-bikes", label: "Bikes", type: "NUMBER", options: [], hint: null }] }];
     render(<SubmitCandidateWizard />);
@@ -360,23 +360,27 @@ describe("SubmitCandidateWizard review and submit (spec PT-8, PT-10)", () => {
     await user.click(screen.getByRole("button", { name: /Change/ }));
     await user.type(screen.getByLabelText("Bikes"), "two");
     await user.click(primary("Continue"));
-    await fillToReview();
-    await user.click(primary("Submit candidate"));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
-    expect(mocks.mutate).not.toHaveBeenCalled();
-    await waitFor(() => expect(stepHeading()).toBe("Select job"));
+    expect(stepHeading()).toBe("Select job");
     expect(screen.getByTestId("custom-error-f-bikes").textContent).toBe("Enter a number for Bikes.");
   });
 
-  it("T-2406: an empty required field is sent as a clear, so the API answers with its sentence", async () => {
+  it("T-2507: a job opened by a link asks for its empty required field before the candidate step is left", async () => {
     mocks.job = "r1";
-    mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "f-qual", label: "Qualification", type: "TEXT", options: [], hint: null }] }];
+    mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "f-qual", label: "Grade", type: "TEXT", options: [], hint: null }] }];
     render(<SubmitCandidateWizard />);
-    const user = await fillToReview();
+    const user = userEvent.setup();
+    await user.click(primary("Continue"));
+    await waitFor(() => expect(stepHeading()).toBe("Select job"));
+    expect(screen.getByTestId("custom-error-f-qual").textContent).toBe("Fill in Grade.");
+    await user.type(screen.getByLabelText(/Grade/), "A");
+    await user.click(primary("Continue"));
+    await waitFor(() => expect(stepHeading()).toBe("Candidate details"));
+    await fillToReview();
+    // The review lists it with the other answers.
+    expect(screen.getByText("Grade")).toBeTruthy();
     await user.click(primary("Submit candidate"));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
-    const sent = mocks.mutate.mock.calls[0]?.[0] as { requirement: unknown };
-    expect(sent.requirement).toEqual({ id: "r1", answers: [], customFields: { "f-qual": null } });
+    expect((mocks.mutate.mock.calls[0]?.[0] as { requirement: unknown }).requirement).toEqual({ id: "r1", answers: [], customFields: { "f-qual": "A" } });
   });
 
   it("T-2406: Try again sends the required custom fields too", async () => {

@@ -75,6 +75,19 @@ export function clientProblem(fields: ClientField[], answers: Answers): string |
   return Object.values(clientFieldErrors(fields, answers))[0] ?? null;
 }
 
+/** The agency's required fields that are blank or do not fit their type, a sentence by field id (T-2507); empty when nothing blocks. */
+export function customFieldProblems(fields: RequiredCustomField[], texts: CustomTexts): Record<string, string> {
+  const { body, errors } = customFieldsBody(fields, texts);
+  const problems: Record<string, string> = {};
+  for (const field of fields) {
+    // With a wrong number there is no body, so each field is read on its own.
+    const blank = (body ?? customFieldsBody([field], texts).body)?.[field.id] === null;
+    if (blank) problems[field.id] = `Fill in ${field.label}.`;
+    else if (errors?.[field.id]) problems[field.id] = errors[field.id];
+  }
+  return problems;
+}
+
 /** What `RequirementAnswers` compares to see that a refetch changed the chosen job's questions. */
 function askedOf(choice: Choice) {
   return JSON.stringify([choice.questions, choice.clientFields]);

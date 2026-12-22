@@ -8,7 +8,7 @@ import { SLA_READ_ROLES } from "./sla.js";
 import { SUBSCRIPTION_ROLES } from "./subscription.js";
 import { TIMESHEET_READ_ROLES } from "./timesheets.js";
 import { COST_SHEET_READ_ROLES } from "./payroll-cost-sheet.js";
-import { JOINING_READ_ROLES } from "./joinings.js";
+import { JOINING_WRITE_ROLES } from "./joinings.js";
 import { MY_PERFORMANCE_ROLES } from "./performance.js";
 import { SUPPORT_REQUEST_ROLES } from "./support-requests.js";
 import { CLIENT_ONBOARDING_ROLES } from "./client-onboarding.js";
@@ -120,9 +120,9 @@ export const NAV: NavSection[] = [
           { slug: "interviews?when=LINEUP", title: "Day sheet", icon: "CalendarDays", purpose: "The day's line-up of candidates going to interviews.", roles: RECRUITING },
           // After the interview (T-2471, Book1 LINEUPS): outcome, DOJ, emp ID, LWD, both remarks and payout.
           { slug: "lineups", title: "Lineups", icon: "ClipboardList", purpose: "Candidates after the interview: outcome, joining, remarks and payout.", roles: RECRUITING },
-          // The last two steps of the hiring flow (R-12). Accounts opens only Joinings: navForRole gives it as its own entry.
+          // The last two steps of the hiring flow (R-12). Accounts does not open Joinings, which was always empty for it (T-2487): it bills from Billing due.
           { slug: "candidates/selected", title: "Selected", icon: "UserCheck", purpose: "Candidates selected by the client, waiting for an offer and a joining date.", roles: RECRUITING },
-          { slug: "joinings", title: "Joinings", icon: "UserCheck", purpose: "Selected candidates, offer letters and joining dates.", roles: [...JOINING_READ_ROLES] },
+          { slug: "joinings", title: "Joinings", icon: "UserCheck", purpose: "Selected candidates, offer letters and joining dates.", roles: [...JOINING_WRITE_ROLES] },
         ],
       },
       {
@@ -330,7 +330,7 @@ function withTabsForRole(role: Role, item: NavItem): NavItem {
  * none is left: a module with one page needs no sub-menu (the module then carries that page's tabs).
  *
  * When the role may not open the item but may open some of its children, those take the module's place: one child as
- * an entry of its own (a Recruiter's "Client leads", Accounts' "Joinings"), two or more as one entry headed by the
+ * an entry of its own (a Recruiter's "Client leads", Accounts' "Incentives"), two or more as one entry headed by the
  * first of them (a Manager's "Cost sheet" with Profitability and Funding, T-2393).
  */
 function entriesForRole(role: Role, item: NavItem): NavItem[] {

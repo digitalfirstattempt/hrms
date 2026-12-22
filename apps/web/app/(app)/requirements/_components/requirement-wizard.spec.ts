@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REQUIREMENT_FILLED_RULES } from "@fa/shared";
 import {
   autoReopenOf,
+  changedRequirementFields,
   confidentialOf,
   firstStepOf,
   LAST_REQUIREMENT_STEP,
@@ -28,6 +29,7 @@ import {
   type RequirementFormInput,
   type RequirementReviewInput,
 } from "./requirement-wizard";
+import type { Requirement } from "./queries";
 
 /** A form with nothing typed but the required fields, as a Manager with every role-limited part shown. */
 function input(text: Record<string, string> = {}, over: Partial<RequirementFormInput> = {}): RequirementFormInput {
@@ -653,5 +655,28 @@ describe("requirementStepValue", () => {
     const i = input({ title: "" });
     expect(requirementStepValue(0, i)).toBeNull();
     expect(requirementStepValue(1, i)).toBeNull();
+  });
+});
+
+describe("changedRequirementFields (T-2507)", () => {
+  const slabs = [
+    { upToCtcPaise: 30000000, flatPaise: 2500000, basisPoints: null },
+    { upToCtcPaise: null, flatPaise: null, basisPoints: 833 },
+  ];
+  const fields = fieldsOf(input({}, { publish: true, description: "Calls" }));
+  const saved = { ...fields, description: "Calls ", publishedOnWebsite: true, autoReopen: null, feeSlabs: [] } as unknown as Requirement;
+
+  it("is empty when nothing was edited, reading an unset reopen choice, padded text and no slabs as the form does", () => {
+    expect(changedRequirementFields(fields, saved)).toEqual({});
+    expect(changedRequirementFields({ ...fields, feeSlabs: slabs }, { ...saved, feeSlabs: slabs })).toEqual({});
+  });
+
+  it("carries each edited field, a cleared one as null", () => {
+    expect(changedRequirementFields({ ...fields, status: "CLOSED", publishOnWebsite: false, description: null, feeSlabs: slabs }, saved)).toEqual({
+      status: "CLOSED",
+      publishOnWebsite: false,
+      description: null,
+      feeSlabs: slabs,
+    });
   });
 });

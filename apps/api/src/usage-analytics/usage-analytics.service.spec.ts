@@ -25,6 +25,7 @@ const operator = {
 
 const snapshot = {
   planCode: 'GROWTH',
+  planName: 'Growth',
   limits: { seats: 20 },
   usage: { seats: 9 },
 };
@@ -188,6 +189,7 @@ describe('UsageAnalyticsService', () => {
         agencyName: 'Deepa Staffing',
         agencyCode: 'AGY-0007',
         planCode: 'GROWTH',
+        planName: 'Growth',
         limits: snapshot.limits,
         usage: snapshot.usage,
         people: { seats: 9, activeInWindow: 3 },
@@ -492,6 +494,7 @@ describe('UsageAnalyticsService', () => {
           agencyName: 'Deepa Staffing',
           agencyCode: 'AGY-0007',
           planCode: 'GROWTH',
+          planName: 'Growth',
           limits: snapshot.limits,
           usage: snapshot.usage,
           activeInWindow: 3,

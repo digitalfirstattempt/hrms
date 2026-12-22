@@ -17,8 +17,8 @@ import {
 } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
-import { jdBodyOfText, slabsOfRows, type JdText, type SlabRow } from "./jd-fields";
-import type { CreateRequirementBody } from "./queries";
+import { jdBodyOfText, slabRowsOf, slabsOfRows, type JdText, type SlabRow } from "./jd-fields";
+import type { CreateRequirementBody, Requirement, UpdateRequirementBody } from "./queries";
 
 /** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
 export const MAX_OPENINGS = 1000;
@@ -193,6 +193,22 @@ export function readRequirementForm(input: RequirementFormInput): { problems: Re
       ...(input.canPublish && { publishOnWebsite: input.publish }),
     },
   };
+}
+
+/**
+ * The fields an edit changed, against the requirement the form was filled from (T-2507). The API leaves a field that is
+ * not sent as it is, so an edit never writes back an old status, link or count that moved while the form was open.
+ */
+export function changedRequirementFields(fields: RequirementFields, filledFrom: Requirement): UpdateRequirementBody {
+  const saved: Partial<Record<string, unknown>> = {
+    ...filledFrom,
+    autoReopen: autoReopenOf(filledFrom.autoReopen),
+    description: filledFrom.description?.trim() || null,
+    feeSlabs: slabsOfRows(slabRowsOf(filledFrom.feeSlabs)),
+    publishOnWebsite: filledFrom.publishedOnWebsite,
+  };
+  // The generated type calls a field with a documented default required; the API takes every field of an edit as optional.
+  return Object.fromEntries(Object.entries(fields).filter(([name, value]) => JSON.stringify(value ?? null) !== JSON.stringify(saved[name] ?? null))) as UpdateRequirementBody;
 }
 
 /** The helper panel's "Good to know" lines for `role`: the fee rule only for the roles that see fees (D-022). */

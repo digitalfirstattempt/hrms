@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NOTHING_SETTLED } from '../payroll/settled-pay.js';
 import { noticeShortfall, settlementAmounts } from './deployment-settlement.js';
 
 const pf = {
@@ -22,6 +23,9 @@ const base = {
   workingDays: 20,
   coveredByPayslip: false,
   unpaidHalfDays: 0,
+  unpaidLeaveDeducts: true,
+  overtimePaise: 0,
+  settled: NOTHING_SETTLED,
   components: [],
   earningComponents: [],
   incentivesPaise: 0,
@@ -54,8 +58,8 @@ describe('settlementAmounts (D-355)', () => {
     });
     expect(r.unpaidLeavePaise).toBe(150_000);
     expect(r.lines).toEqual([
-      { name: 'PF', amountPaise: 180_000 },
-      { name: 'Fee', amountPaise: 50_000 },
+      { seriesId: 'pf', name: 'PF', amountPaise: 180_000 },
+      { seriesId: 'fl', name: 'Fee', amountPaise: 50_000 },
     ]);
     expect(r.deductionsPaise).toBe(230_000);
     expect(r.netPaise).toBe(1_500_000 - 150_000 - 230_000);
@@ -83,6 +87,73 @@ describe('settlementAmounts (D-355)', () => {
       settlementAmounts({ ...base, workingDays: 0, workedDays: 0 })
         .salaryDuePaise,
     ).toBe(0);
+  });
+
+  it('takes no deduction again when a payslip covers the month and only incentives are owed (T-2507)', () => {
+    const r = settlementAmounts({
+      ...base,
+      coveredByPayslip: true,
+      components: [flat],
+      incentivesPaise: 100_000,
+      overtimePaise: 7_000,
+    });
+    expect(r.lines).toEqual([]);
+    expect(r.earningLines).toEqual([]);
+    expect(r.netPaise).toBe(100_000);
+  });
+
+  it('takes a flat and a capped deduction once when another settlement of the month took them (T-2507)', () => {
+    const capped = { ...pf, id: 'cap', name: 'PF', capPaise: 120_000 };
+    const r = settlementAmounts({
+      ...base,
+      components: [capped, flat],
+      settled: {
+        ...NOTHING_SETTLED,
+        through: '2026-11-05',
+        days: 5,
+        salaryPaise: 750_000,
+        taken: new Map([
+          ['cap', 90_000],
+          ['fl', 50_000],
+        ]),
+      },
+    });
+    expect(r.lines).toEqual([
+      { seriesId: 'cap', name: 'PF', amountPaise: 30_000 },
+    ]);
+  });
+
+  it('records unpaid leave and takes nothing off when the cycle policy pays it (T-2507)', () => {
+    const r = settlementAmounts({
+      ...base,
+      unpaidHalfDays: 4,
+      unpaidLeaveDeducts: false,
+    });
+    expect(r.unpaidLeavePaise).toBe(0);
+    expect(r.netPaise).toBe(1_500_000);
+  });
+
+  it('takes the leave an earlier settlement could not take from its small pay (T-2507)', () => {
+    const r = settlementAmounts({
+      ...base,
+      settled: {
+        ...NOTHING_SETTLED,
+        through: '2026-11-02',
+        days: 1,
+        salaryPaise: 150_000,
+        leaveHalfDays: 4,
+        leaveOwedPaise: 150_000,
+      },
+    });
+    expect(r.unpaidLeavePaise).toBe(150_000);
+  });
+
+  it('pays overtime as an earning line of its own, only when there is some (T-2507)', () => {
+    const r = settlementAmounts({ ...base, overtimePaise: 43_056 });
+    expect(r.earningLines).toEqual([{ name: 'Overtime', amountPaise: 43_056 }]);
+    expect(r.earningsPaise).toBe(43_056);
+    expect(r.netPaise).toBe(1_543_056);
+    expect(settlementAmounts(base).earningLines).toEqual([]);
   });
 
   it('never pays more than the monthly salary', () => {
@@ -179,7 +250,9 @@ describe('settlementAmounts (D-355)', () => {
       components: [capped],
       paidThisYear: new Map([['pf', 70_000]]),
     });
-    expect(r.lines).toEqual([{ name: 'PF', amountPaise: 30_000 }]);
+    expect(r.lines).toEqual([
+      { seriesId: 'pf', name: 'PF', amountPaise: 30_000 },
+    ]);
   });
 
   it('takes the TDS true-up on the year paid so far plus this pay', () => {

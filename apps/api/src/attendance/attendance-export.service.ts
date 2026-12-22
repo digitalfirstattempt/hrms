@@ -15,7 +15,8 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { formatShiftTime, kolkataMinuteOfDay } from '../auth/shift.js';
 import { attendancePeopleScope } from '../common/data-scope.js';
-import { indiaDay, toDbDate } from '../common/date-only.js';
+import { attendanceDay, openDays } from './attendance-day.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AttendanceRulesService } from '../attendance-rules/attendance-rules.service.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
@@ -132,16 +133,22 @@ export class AttendanceExportService {
     private readonly attendanceRules: AttendanceRulesService,
   ) {}
 
-  /** One row per person on `date`: times, status, logged-in and worked minutes, breaks per category. */
+  /** One row per person on `date`, or without it on each person's own business day (`attendanceDay`, as the team board shows, T-2507): times, status, logged-in and worked minutes, breaks per category. */
   async day(
     caller: Caller,
-    date: string,
+    date: string | undefined,
     now = new Date(),
   ): Promise<AttendanceCsv> {
-    const range: MonthRange = { first: date, last: date, days: [date] };
+    const days = date ? [date] : openDays(now).map((d) => fromDbDate(d));
+    const range: MonthRange = {
+      first: days[0],
+      last: days[days.length - 1],
+      days,
+    };
     const folded = await this.fold(caller, range, now);
     const rows = folded.map(({ person, days }): Cell[] => {
-      const d = days[0] as MonthDay;
+      const own = date ?? attendanceDay(person, now);
+      const d = days.find((day) => day.day === own) as MonthDay;
       return [
         person.name,
         person.email,
@@ -159,9 +166,10 @@ export class AttendanceExportService {
         d.holiday,
       ];
     });
-    this.logger.log(`Attendance day export ${date} by ${caller.id}`);
+    const name = date ?? indiaDay(now);
+    this.logger.log(`Attendance day export ${name} by ${caller.id}`);
     return {
-      fileName: attendanceExportFileName(date),
+      fileName: attendanceExportFileName(name),
       csv: toCsv(DAY_HEADERS, rows),
     };
   }

@@ -17,12 +17,12 @@ beforeEach(() => {
 });
 
 describe("useSetPostInterviewStatus", () => {
-  it("refreshes Lineups, the interviews and the candidate's submissions and history (T-2504)", async () => {
+  it("refreshes every page that shows the submission (T-2504, T-2507)", async () => {
     api.POST.mockResolvedValue({ data: {}, error: undefined, response: { ok: true, status: 200 } });
     const invalidate = vi.spyOn(client, "invalidateQueries");
     const { result } = renderHook(() => useSetPostInterviewStatus(), { wrapper });
     await act(() => result.current.mutateAsync({ id: "sub-1", body: { status: "HR_SELECT" } }));
-    expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([["lineups"], ["interviews"], ["candidates"]]);
+    expect(invalidate.mock.calls.map(([filter]) => filter?.queryKey)).toEqual(expect.arrayContaining([["lineups"], ["interviews"], ["candidates"], ["requirements"], ["joinings"]]));
   });
 
   it("refreshes nothing when the API refuses", async () => {

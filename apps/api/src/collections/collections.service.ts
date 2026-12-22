@@ -26,6 +26,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { UNPAID_DEBIT_NOTE } from '../invoice-notes/unpaid-debit-note.js';
 import { outstandingOf, standingOf } from '../invoices/gst.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 import { LIVE_DISPUTE_WHERE } from '../billing-disputes/dispute-totals.js';
@@ -239,16 +240,14 @@ export class CollectionsService {
         by: ['invoiceId'],
         where: {
           invoiceId: { in: rows.map((r) => r.id) },
-          kind: 'DEBIT',
-          paidAt: null,
+          ...UNPAID_DEBIT_NOTE,
           invoice: { status: 'ISSUED' },
         },
         _sum: { totalPaise: true },
       });
       const debitOverdue = await tx.invoiceNote.aggregate({
         where: {
-          kind: 'DEBIT',
-          paidAt: null,
+          ...UNPAID_DEBIT_NOTE,
           invoice: { AND: [base, overdue] },
         },
         _sum: { totalPaise: true },

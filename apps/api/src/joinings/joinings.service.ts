@@ -16,6 +16,7 @@ import {
   type Role,
   type Stage,
   type VendorPayoutStatus,
+  type CommercialTerms,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
@@ -62,6 +63,12 @@ import {
   joiningFeeInput,
   REQUIREMENT_FEE_SELECT,
 } from '../invoices/expected-invoice.js';
+import {
+  requirementFee,
+  SELECTION_BILLABLE,
+  SELECTION_BILLABLE_SELECT,
+  selectionBillable,
+} from '../invoices/selection-fee.js';
 import type { JoiningCountsQuery } from './dto/joining-counts.query.js';
 import type { JoiningCountsResponse } from './dto/joining-counts.response.js';
 import type { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
@@ -160,6 +167,36 @@ export const BILLABLE_JOINING: Prisma.JoiningWhereInput = {
 };
 
 /**
+ * The joinings the money totals read (T-2507): `BILLABLE_JOINING`, whose payouts count and whose fee counts for a client
+ * billed per joining, and the billable selections of the clients billed per selection (`SELECTION_BILLABLE`), one of
+ * which may not have joined yet. `AND` it next to the caller's scope.
+ */
+export const TOTALLED_JOINING: Prisma.JoiningWhereInput = {
+  OR: [BILLABLE_JOINING, { submission: SELECTION_BILLABLE }],
+};
+
+/**
+ * The client fee of one joining (T-2464, T-2505a, T-2507), whose client's fee and terms in force are already applied: a
+ * client billed per selection pays the selection invoice's own price (`requirementFee`), as on Lineups, any other client
+ * what the raise prices.
+ */
+function joiningClientFee(
+  row: Prisma.JoiningGetPayload<{ select: typeof PAYOUT_FEE_SELECT }>,
+  terms: CommercialTerms | null,
+): Pick<FeePiece, 'amountPaise' | 'basis' | 'missing'> {
+  const { requirement } = row.submission;
+  if (requirement.client.feeModel !== 'PER_SELECTION') {
+    return expectedAmount(joiningFeeInput(row, terms));
+  }
+  const amountPaise = requirementFee(requirement);
+  if (amountPaise === null) return { amountPaise, basis: null, missing: null };
+  const own =
+    requirement.commercialStatus === 'APPROVED' &&
+    requirement.feePaise !== null;
+  return { amountPaise, basis: own ? 'JD_FLAT' : 'CLIENT', missing: null };
+}
+
+/**
  * The payout reads of these joinings (T-2464; shared by the page amounts and the filter totals, T-2484): the latest
  * vendor payout not cancelled per joining (`payoutVendorScope`) and the sum of the live incentives per joining
  * (`payoutIncentiveScope`). Two reads bounded by `ids`, which must come from rows the caller already read in scope.
@@ -239,11 +276,12 @@ export async function joiningAmountsOf(
   return new Map(
     feeRows.map((row) => {
       const { client } = row.submission.requirement;
-      const input = joiningFeeInput(row, terms.get(client.id) ?? null);
+      const term = terms.get(client.id) ?? null;
+      const input = joiningFeeInput(row, term);
       return [
         row.id,
         shapeJoiningAmounts({
-          clientFeePaise: expectedAmount(input).amountPaise,
+          clientFeePaise: joiningClientFee(row, term).amountPaise,
           paymentTermsDays: input.paymentTermsDays,
           clientCreditDays: client.creditDays,
           vendorPayout: vendorPayouts.get(row.id) ?? null,
@@ -305,7 +343,8 @@ const CAPPED_TOTAL: MoneyTotal = {
  * The money totals of every billable joining matching `where` (T-2471 and T-2480: the Lineups total; T-2484: billable
  * only, plus the vendor payout and recruiter payout, also on Joinings), for `canSeeAllJoiningPayouts` only (null
  * otherwise). Only `BILLABLE_JOINING` rows count, so a drop inside the replacement period and a joining not joined yet
- * add nothing. The fee is priced as `joiningAmountsOf` prices one row; the vendor payout is the latest not cancelled
+ * add nothing. The fee of a client billed per selection follows its own rule instead (`selectionBillable`, T-2505a,
+ * T-2507), as billing and Lineups do: Selected and Joined count, any drop does not. The fee is priced as `joiningAmountsOf` prices one row; the vendor payout is the latest not cancelled
  * per joining and the recruiter payout the live incentives, each in the caller's payout scope. One read of at most
  * `FEE_TOTAL_CAP + 1` joinings (T-2480): over the cap it answers `capped` with no sums, never a partial one; the payout
  * reads are bounded by the ids read. Each client's terms are read once. A fee that cannot be priced adds nothing.
@@ -318,8 +357,8 @@ export async function joiningMoneyTotal(
 ): Promise<MoneyTotal | null> {
   if (!canSeeAllJoiningPayouts(caller.role)) return null;
   const rows = await prisma.joining.findMany({
-    where: { AND: [where, BILLABLE_JOINING] },
-    select: AMOUNTS_FEE_SELECT,
+    where: { AND: [where, TOTALLED_JOINING] },
+    select: TOTAL_FEE_SELECT,
     orderBy: { id: 'asc' },
     take: FEE_TOTAL_CAP + 1,
   });
@@ -344,8 +383,14 @@ export async function joiningMoneyTotal(
   let clientFeePaise = 0;
   for (const row of rows) {
     const { client } = row.submission.requirement;
-    const input = joiningFeeInput(row, terms.get(client.id) ?? null);
-    clientFeePaise += expectedAmount(input).amountPaise ?? 0;
+    if (
+      client.feeModel === 'PER_SELECTION' &&
+      !selectionBillable(row.submission)
+    ) {
+      continue;
+    }
+    clientFeePaise +=
+      joiningClientFee(row, terms.get(client.id) ?? null).amountPaise ?? 0;
   }
   let vendorPayoutPaise = 0;
   for (const p of vendorPayouts.values()) {
@@ -426,6 +471,7 @@ export const PAYOUT_FEE_SELECT = {
           client: {
             select: {
               id: true,
+              feeModel: true,
               feePaise: true,
               serviceType: true,
               sourcingFeePaise: true,
@@ -461,6 +507,17 @@ export const AMOUNTS_FEE_SELECT = {
           },
         },
       },
+    },
+  },
+} satisfies Prisma.JoiningSelect;
+
+/** The columns the money totals read (T-2507): the amounts' columns, and the ones `selectionBillable` reads. */
+export const TOTAL_FEE_SELECT = {
+  ...AMOUNTS_FEE_SELECT,
+  submission: {
+    select: {
+      ...SELECTION_BILLABLE_SELECT,
+      ...AMOUNTS_FEE_SELECT.submission.select,
     },
   },
 } satisfies Prisma.JoiningSelect;
@@ -1542,10 +1599,12 @@ export class JoiningsService {
       [client],
       indiaDay(new Date()),
     );
-    const fee = expectedAmount(
-      joiningFeeInput(row, terms.get(client.id) ?? null),
-    );
-    return { ...fee, fromSnapshot: row.rateSnapshotAt !== null };
+    const fee = joiningClientFee(row, terms.get(client.id) ?? null);
+    return {
+      ...fee,
+      fromSnapshot:
+        client.feeModel !== 'PER_SELECTION' && row.rateSnapshotAt !== null,
+    };
   }
 
   /** The change log of one joining, newest first, paginated. */

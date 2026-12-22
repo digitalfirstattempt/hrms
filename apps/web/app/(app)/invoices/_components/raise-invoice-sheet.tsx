@@ -2,7 +2,7 @@
 
 import { GST_STATES, MAX_INVOICE_LINES, REPLACEMENT_ALREADY_BILLED } from "@fa/shared";
 import { FilePen, FileText } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -127,13 +127,20 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
     });
   };
 
+  /** Set while "Save as draft" submits. That button is not a submit button, so Enter in a field raises, never drafts. */
+  const asDraft = useRef(false);
+  const submitDraft = (event: React.MouseEvent<HTMLButtonElement>) => {
+    asDraft.current = true;
+    event.currentTarget.form?.requestSubmit();
+    asDraft.current = false;
+  };
+
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!client || !eligibilityBody) return;
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? "").trim();
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    if (submitter?.getAttribute("value") === "draft") {
+    if (asDraft.current) {
       // A draft keeps the choice for approval; the eligibility check runs again when it is issued (D-252).
       saveDraft.mutate(
         { ...eligibilityBody, invoiceDate: value("invoiceDate") || null, dueDate: value("dueDate") || null, notes: value("notes") || null },
@@ -269,7 +276,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
             <Input id="dueDate" name="dueDate" type="date" />
           </Field>
           <p className="-mt-2 text-xs text-muted-foreground sm:col-span-2">
-            Leave the due date empty for {client?.creditDays ?? data?.defaultDueDays ?? "the default number of"} days after the invoice date{client?.creditDays != null ? ` (${client.name}'s credit days)` : ""}.
+            Leave the due date empty for the job&apos;s approved payment terms, or {client?.creditDays ?? data?.defaultDueDays ?? "the default number of"} days after the invoice date{client?.creditDays != null ? ` (${client.name}'s credit days)` : ""}.
           </p>
           <div className="grid min-w-0 content-start gap-2">
             <Field id="placeOfSupplyCode" label="Place of supply">
@@ -317,7 +324,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" name="intent" value="draft" variant="secondary" disabled={saveDraft.isPending || pickedList.length === 0}>
+        <Button type="button" variant="secondary" onClick={submitDraft} disabled={saveDraft.isPending || pickedList.length === 0}>
           <FilePen /> {saveDraft.isPending ? "Saving…" : "Save as draft"}
         </Button>
         <Button type="submit" disabled={raise.isPending || pickedList.length === 0 || settingsMissing || !eligibilityOk || (needsConfirm && !confirmReplacement)}>

@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   search: "",
   query: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
 }));
-vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
+vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => `Our ${stage}` }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: mocks.role }) }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(mocks.search), page: 1, setParams: vi.fn() }) }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: vi.fn() }));
@@ -232,8 +232,8 @@ describe("Sheet columns on the candidates list (T-2467)", () => {
     ]);
     expect(screen.getByRole("columnheader", { name: "Client / position" })).toBeTruthy();
     expect(screen.getByText("Deepa Foods")).toBeTruthy();
-    expect(screen.getByText(/Sales executive · INTERVIEW · \+2/)).toBeTruthy();
-    expect(screen.getByText("Teller · INTERESTED").textContent).not.toContain("+");
+    expect(screen.getByText(/Sales executive · Our INTERVIEW · \+2/)).toBeTruthy();
+    expect(screen.getByText("Teller · Our INTERESTED").textContent).not.toContain("+");
   });
 
   it("names the source under the owner in the Reference column", () => {
@@ -294,5 +294,22 @@ describe("In pipeline on the candidates list (T-2476, D-22475)", () => {
   it("offers the pipeline filter to every role", () => {
     setup("RECRUITER");
     expect(screen.getByRole("combobox", { name: "Filter by pipeline" })).toBeTruthy();
+  });
+});
+
+describe("CandidatesView with create blocked (T-2136)", () => {
+  it("has no Add candidate or Import", () => {
+    setup("MANAGER");
+    expect(screen.queryByRole("link", { name: "Add candidate" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+  });
+});
+
+describe("Stage filter (T-2507)", () => {
+  it("lists the stages by the agency's own names", async () => {
+    const user = setup("RECRUITER");
+    await user.click(screen.getByRole("combobox", { name: /stage/i }));
+    expect(screen.getByRole("option", { name: "Our DROPPED" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Dropped" })).toBeNull();
   });
 });

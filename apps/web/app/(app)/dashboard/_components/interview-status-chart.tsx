@@ -1,6 +1,6 @@
 "use client";
 
-import { INTERVIEW_OUTCOME_LABEL, canManage, type InterviewOutcome } from "@fa/shared";
+import { INTERVIEW_OUTCOME_LABEL, canManage, todaysInterviewsHref, type InterviewOutcome } from "@fa/shared";
 import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,8 +24,6 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 /** Space between two segments, in SVG units. */
 const GAP = 2;
 
-const outcomeHref = (outcome: InterviewOutcome) => `/interviews?when=TODAY&outcome=${outcome}`;
-
 /**
  * Today's interviews by outcome (T-776, F-083): a donut for the Owner and Manager. The API counts each segment
  * (`interviewOutcomes` in `GET /dashboard`, cancelled left out); a segment opens the Interviews Today list narrowed to it.
@@ -41,7 +39,7 @@ export function InterviewStatusChart() {
   if (!isPending && !outcomes) return null;
 
   return (
-    <DashboardCard id="interview-status-heading" title="Today's interview status" action={{ href: "/interviews?when=TODAY", label: "View all" }}>
+    <DashboardCard id="interview-status-heading" title="Today's interview status" action={{ href: todaysInterviewsHref(), label: "View all" }}>
       {!outcomes ? <Skeleton className="h-44 rounded-lg" /> : <Chart outcomes={outcomes} />}
     </DashboardCard>
   );
@@ -78,7 +76,7 @@ function Chart({ outcomes }: { outcomes: readonly { outcome: InterviewOutcome; c
               strokeDasharray={`${length} ${CIRCUMFERENCE - length}`}
               strokeDashoffset={-start}
               className={cn("cursor-pointer", OUTCOME_STYLE[outcome].stroke)}
-              onClick={() => router.push(outcomeHref(outcome))}
+              onClick={() => router.push(todaysInterviewsHref(outcome))}
             >
               <title>{`${INTERVIEW_OUTCOME_LABEL[outcome]}: ${count}`}</title>
             </circle>
@@ -92,7 +90,7 @@ function Chart({ outcomes }: { outcomes: readonly { outcome: InterviewOutcome; c
       <ul className="grid w-full flex-1 gap-1 text-sm" aria-label="Interviews today by status">
         {outcomes.map(({ outcome, count }) => (
           <li key={outcome}>
-            <Link href={outcomeHref(outcome)} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+            <Link href={todaysInterviewsHref(outcome)} className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
               <span className="flex items-center gap-2">
                 <span className={cn("size-2.5 shrink-0 rounded-full", OUTCOME_STYLE[outcome].dot)} aria-hidden="true" />
                 {INTERVIEW_OUTCOME_LABEL[outcome]}

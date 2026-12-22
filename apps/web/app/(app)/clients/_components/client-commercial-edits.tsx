@@ -1,11 +1,25 @@
 "use client";
 
-import { CLIENT_COMMERCIAL_FIELD_LABEL, type ClientCommercialField } from "@fa/shared";
+import {
+  CLIENT_BILLING_CYCLE_LABEL,
+  CLIENT_COMMERCIAL_FIELD_LABEL,
+  CLIENT_COMMERCIAL_MODEL_LABEL,
+  CLIENT_DROP_PAYOUT_RULE_LABEL,
+  CLIENT_FEE_CTC_BASIS_LABEL,
+  CLIENT_FEE_MODEL_LABEL,
+  CLIENT_SERVICE_TYPE_LABEL,
+  CLIENT_SOURCING_FEE_BASIS_LABEL,
+  STAFFING_FEE_BASE_LABEL,
+  type ClientCommercialField,
+  type FeeMilestone,
+  type FeeSlab,
+} from "@fa/shared";
 import { useState } from "react";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { milestoneText, slabText } from "@/lib/fee-terms";
 import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { type ClientCommercialEdit, useClientCommercialEdits } from "./queries";
@@ -27,7 +41,32 @@ export function commercialValue(field: string, value: string | null): string {
   const n = Number(value);
   if (/Paise$/.test(key) && Number.isInteger(n)) return formatPaise(n);
   if (/BasisPoints$/.test(key) && Number.isInteger(n)) return `${basisPointsToPercentInput(n)}%`;
-  return value.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  if (key === "feeRules") return feeRulesText(value);
+  return VALUE_LABELS[key]?.[value] ?? value.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+}
+
+/** The choice fields of the log, with the labels their own forms use. */
+const VALUE_LABELS: Partial<Record<string, Readonly<Record<string, string>>>> = {
+  feeModel: CLIENT_FEE_MODEL_LABEL,
+  serviceType: CLIENT_SERVICE_TYPE_LABEL,
+  feeCtcBasis: CLIENT_FEE_CTC_BASIS_LABEL,
+  sourcingFeeCtcBasis: CLIENT_SOURCING_FEE_BASIS_LABEL,
+  commercialModel: CLIENT_COMMERCIAL_MODEL_LABEL,
+  feeBase: STAFFING_FEE_BASE_LABEL,
+  billingCycle: CLIENT_BILLING_CYCLE_LABEL,
+  dropPayoutRule: CLIENT_DROP_PAYOUT_RULE_LABEL,
+};
+
+/** The stored slabs or instalments (JSON) in words; text that is not a list is shown as it is. */
+function feeRulesText(value: string): string {
+  let rules: unknown;
+  try {
+    rules = JSON.parse(value);
+  } catch {
+    return value;
+  }
+  if (!Array.isArray(rules)) return value;
+  return (rules as (FeeSlab | FeeMilestone)[]).map((r) => ("shareBasisPoints" in r ? milestoneText(r) : slabText(r))).join("; ");
 }
 
 /**

@@ -6,18 +6,17 @@ import { formatPaise } from "@/lib/money";
 export type PayoutTotals = { dueCount: number; duePaise: number; paidCount: number; paidPaise: number; nextDueOn: string | null };
 
 /**
- * Three tiles over a vendor's payouts (T-702, D-100): what is due, what is paid, and the next due day.
- * Used by the vendor's sheet on the Vendors page and by the vendor portal. No `totals` shows the
- * loading skeletons; `error` the "can't load" note. With `today` (the portal's earnings `asOf`, T-2412) an
- * earliest due day already passed reads "Due since", like the rows, never "Next due on" a past day.
+ * Three tiles over a vendor's payouts (T-702, D-100): what is not paid yet, what is paid, and the earliest due day by the
+ * terms. Used by staff's vendor, candidate and Payments pages and by the vendor portal. The open amount is "Unpaid", not
+ * "Due": it includes payouts that wait for the client or are on hold (T-2507; each row's `bucket` says which). No
+ * `totals` shows the loading skeletons; `error` the "can't load" note.
  */
-export function PayoutTiles({ totals, error, today }: { totals?: PayoutTotals; error?: boolean; today?: string }) {
-  const passed = today !== undefined && totals?.nextDueOn != null && totals.nextDueOn < today;
+export function PayoutTiles({ totals, error }: { totals?: PayoutTotals; error?: boolean }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <StatCard label={totals ? `Due (${totals.dueCount})` : "Due"} value={totals && formatPaise(totals.duePaise)} error={error} />
+      <StatCard label={totals ? `Unpaid (${totals.dueCount})` : "Unpaid"} value={totals && formatPaise(totals.duePaise)} error={error} />
       <StatCard label={totals ? `Paid (${totals.paidCount})` : "Paid"} value={totals && formatPaise(totals.paidPaise)} error={error} />
-      <StatCard label={passed ? "Due since" : "Next due on"} value={totals && (totals.nextDueOn ? formatBusinessDate(totals.nextDueOn) : "—")} error={error} />
+      <StatCard label="Earliest day by terms" value={totals && formatBusinessDate(totals.nextDueOn)} error={error} />
     </div>
   );
 }

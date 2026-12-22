@@ -10,6 +10,19 @@ afterEach(cleanup);
 const deltaLine = (container: HTMLElement) => container.querySelector("[data-direction]");
 
 describe("StatCard", () => {
+  it("sets a long amount smaller so a narrow tile never cuts it, and leaves values that wrap or fit alone (T-2507)", () => {
+    render(
+      <>
+        <StatCard label="a" value="₹10,41,916.40" />
+        <StatCard label="b" value="₹1,18,000" />
+        <StatCard label="c" value="14 invoices · ₹3,43,332" />
+      </>,
+    );
+    expect(screen.getByText("₹10,41,916.40").className).toContain("text-base");
+    expect(screen.getByText("₹1,18,000").className).toContain("text-2xl");
+    expect(screen.getByText(/14 invoices/).className).toContain("text-2xl");
+  });
+
   it("keeps the old delta prop: +12% vs last month in green", () => {
     render(<StatCard label="Open requirements" value="48" delta={12} deltaLabel="vs last month" />);
     const line = screen.getByText(/12%/);

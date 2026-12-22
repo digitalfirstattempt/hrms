@@ -47,7 +47,7 @@ export function VendorRequirements({ vendor, canWrite }: { vendor: Vendor; canWr
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">The vendor sees these jobs in its portal with the title, location and job text. It never sees the client, so keep the client&rsquo;s name out of the job text.</p>
+      <p className="text-xs text-muted-foreground">The vendor sees these jobs in its portal with the title, location and job text. It sees the client only on jobs set to show the client name, so keep the name out of the other jobs&rsquo; text.</p>
       {error ? (
         <LoadError error={error} compact />
       ) : !data ? (

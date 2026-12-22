@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -13,11 +14,12 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { expenseScope } from '../common/data-scope.js';
-import { fromDbDate, toDbDate } from '../common/date-only.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { approvedInMonthWhere } from './approved-in-month.js';
 import type { CreateExpenseDto } from './dto/create-expense.dto.js';
 import type { ExpensePage, ExpenseResponse } from './dto/expense.response.js';
 import type { ListExpensesQuery } from './dto/list-expenses.query.js';
@@ -106,6 +108,9 @@ export class ExpensesService {
     ];
     if (query.status) filters.push({ status: query.status });
     if (query.category) filters.push({ category: query.category });
+    if (query.approvedMonth) {
+      filters.push(approvedInMonthWhere(query.approvedMonth));
+    }
     if (query.from) filters.push({ spentOn: { gte: toDbDate(query.from) } });
     if (query.to) filters.push({ spentOn: { lte: toDbDate(query.to) } });
     if (query.q) {
@@ -144,11 +149,15 @@ export class ExpensesService {
     return toResponse(caller, await this.visible(caller, id));
   }
 
-  /** Logs an expense as `PENDING` and writes the first audit row, together. */
+  /** Logs an expense as `PENDING` and writes the first audit row, together. 400 for a date after today in India. */
   async create(
     caller: Caller,
     dto: CreateExpenseDto,
+    now: Date = new Date(),
   ): Promise<ExpenseResponse> {
+    if (dto.spentOn > indiaDay(now)) {
+      throw new BadRequestException("The date spent can't be in the future.");
+    }
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.expense.create({
         data: {

@@ -3203,8 +3203,9 @@
         "parameters": [
           {
             "name": "date",
-            "required": true,
+            "required": false,
             "in": "query",
+            "description": "The day. Left out: each person's own business day now, so an overnight shift after midnight still shows the day it started.",
             "schema": {
               "format": "date",
               "type": "string"
@@ -17666,6 +17667,15 @@
             "schema": {
               "$ref": "#/components/schemas/CustomFieldEntity"
             }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "true lists the archived fields instead; Owner only.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -21789,6 +21799,15 @@
               "format": "date",
               "type": "string"
             }
+          },
+          {
+            "name": "approvedMonth",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23739,7 +23758,8 @@
                 "OVERDUE",
                 "TODAY",
                 "TOMORROW",
-                "LATER"
+                "LATER",
+                "DUE"
               ]
             }
           }
@@ -25803,7 +25823,8 @@
                 "SCHEDULED",
                 "COMPLETED",
                 "NO_SHOW",
-                "SELECTED"
+                "SELECTED",
+                "ALL"
               ]
             }
           },
@@ -26062,7 +26083,8 @@
                 "SCHEDULED",
                 "COMPLETED",
                 "NO_SHOW",
-                "SELECTED"
+                "SELECTED",
+                "ALL"
               ]
             }
           },
@@ -26262,7 +26284,8 @@
                 "SCHEDULED",
                 "COMPLETED",
                 "NO_SHOW",
-                "SELECTED"
+                "SELECTED",
+                "ALL"
               ]
             }
           },
@@ -56824,6 +56847,11 @@
             "type": "string",
             "example": "GROWTH"
           },
+          "planName": {
+            "type": "string",
+            "example": "Growth",
+            "description": "Empty when the agency has no subscription."
+          },
           "limits": {
             "$ref": "#/components/schemas/PlanLimitsResponse"
           },
@@ -56838,6 +56866,7 @@
         },
         "required": [
           "planCode",
+          "planName",
           "limits",
           "usage",
           "periodStart"
@@ -59460,6 +59489,119 @@
           "position"
         ]
       },
+      "FeeMilestoneBody": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "afterDays": {
+            "type": "number"
+          },
+          "shareBasisPoints": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "afterDays",
+          "shareBasisPoints"
+        ]
+      },
+      "BillingAgreement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
+      "BillingTermsResponse": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneBody"
+            }
+          },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingAgreement"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "feeBase",
+          "slabs",
+          "milestones",
+          "feeCtcBasis",
+          "agreement"
+        ]
+      },
       "RequirementFeeClientSummary": {
         "type": "object",
         "properties": {
@@ -59518,6 +59660,15 @@
               "TAKE_HOME"
             ],
             "nullable": true
+          },
+          "billingTerms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingTermsResponse"
+              }
+            ]
           },
           "creditDays": {
             "type": "integer",
@@ -62082,6 +62233,15 @@
             ],
             "nullable": true
           },
+          "billingTerms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingTermsResponse"
+              }
+            ]
+          },
           "sourcingFeePaise": {
             "type": "number",
             "nullable": true
@@ -62138,7 +62298,16 @@
           "contractEndsInDays": {
             "type": "number",
             "nullable": true,
-            "description": "Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set."
+            "description": "Whole India days until the contract ends (0 = today, negative = an agreement already past its end) while the client is on the renewal worklist (T-773, T-2507); otherwise null. The chip on the clients list shows exactly when this is set."
+          },
+          "contractEndsFrom": {
+            "type": "string",
+            "enum": [
+              "AGREEMENT",
+              "CLIENT"
+            ],
+            "nullable": true,
+            "description": "What `contractEndsInDays` counts to: the contract end date on the client, or the expiry of an agreement. Null when it is null."
           },
           "approvalStatus": {
             "type": "string",
@@ -62251,6 +62420,7 @@
           "serviceType",
           "feePaise",
           "feeCtcBasis",
+          "billingTerms",
           "sourcingFeePaise",
           "sourcingFeeBasisPoints",
           "requiredSubmissionFields",
@@ -62260,6 +62430,7 @@
           "contractStartsOn",
           "contractEndsOn",
           "contractEndsInDays",
+          "contractEndsFrom",
           "approvalStatus",
           "approvalDecidedBy",
           "approvalDecidedAt",
@@ -63389,25 +63560,6 @@
           "pageSize"
         ]
       },
-      "FeeMilestoneBody": {
-        "type": "object",
-        "properties": {
-          "label": {
-            "type": "string"
-          },
-          "afterDays": {
-            "type": "number"
-          },
-          "shareBasisPoints": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "label",
-          "afterDays",
-          "shareBasisPoints"
-        ]
-      },
       "ClientCommercialResponse": {
         "type": "object",
         "properties": {
@@ -63458,6 +63610,9 @@
           },
           "version": {
             "type": "number"
+          },
+          "billing": {
+            "$ref": "#/components/schemas/BillingTermsResponse"
           }
         },
         "required": [
@@ -63468,7 +63623,8 @@
           "feeBase",
           "slabs",
           "milestones",
-          "version"
+          "version",
+          "billing"
         ]
       },
       "ClientCommercialSnapshotResponse": {
@@ -66384,156 +66540,33 @@
       "AgreementRenewalItem": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+          "client": {
+            "$ref": "#/components/schemas/RenewalClient"
           },
-          "clientId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "MSA",
-              "ADDENDUM"
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientAgreementResponse"
+              }
             ]
           },
-          "title": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "DRAFT",
-              "ACTIVE",
-              "TERMINATED"
-            ]
-          },
-          "effectiveOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "expiresOn": {
+          "endsOn": {
             "type": "string",
             "format": "date",
             "nullable": true
           },
-          "expiry": {
-            "$ref": "#/components/schemas/ClientAgreementExpiry"
-          },
-          "renewalStatus": {
-            "type": "string",
-            "enum": [
-              "RENEWED",
-              "NOT_RENEWING",
-              "LAPSED"
-            ],
-            "nullable": true,
-            "description": "Where the renewal stands (T-908, D-364); null = not decided."
-          },
-          "committedHeadcount": {
-            "type": "number",
-            "nullable": true,
-            "description": "Agreed headcount (T-1093, D-1112); null = no commitment."
-          },
-          "serviceType": {
-            "type": "string",
-            "enum": [
-              "RECRUITMENT",
-              "PAYROLL_STAFFING"
-            ],
-            "nullable": true,
-            "description": "The service this contract covers (T-1913); null = not set."
-          },
-          "commercialModel": {
-            "type": "string",
-            "enum": [
-              "FLAT",
-              "PERCENT_OF_CTC",
-              "PER_HEAD",
-              "RETAINER",
-              "MARKUP",
-              "COST_PLUS"
-            ],
-            "nullable": true,
-            "description": "Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates."
-          },
-          "feePaise": {
+          "daysLeft": {
             "type": "number",
             "nullable": true
-          },
-          "feeBasisPoints": {
-            "type": "number",
-            "nullable": true
-          },
-          "minFeePaise": {
-            "type": "number",
-            "nullable": true
-          },
-          "feeBase": {
-            "type": "string",
-            "enum": [
-              "GROSS_PAY",
-              "EMPLOYER_COST"
-            ],
-            "nullable": true
-          },
-          "deployedHeadcount": {
-            "type": "number",
-            "description": "ACTIVE deployments on this agreement now."
-          },
-          "underCommitmentBy": {
-            "type": "number",
-            "nullable": true,
-            "description": "How many people under the commitment; null with none or while it is met."
-          },
-          "versionCount": {
-            "type": "number",
-            "description": "How many files were uploaded."
-          },
-          "currentVersion": {
-            "nullable": true,
-            "description": "The current file. Null until one is uploaded.",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ClientAgreementVersionResponse"
-              }
-            ]
-          },
-          "archivedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "client": {
-            "$ref": "#/components/schemas/RenewalClient"
           }
         },
         "required": [
-          "id",
-          "clientId",
-          "kind",
-          "title",
-          "status",
-          "effectiveOn",
-          "expiresOn",
-          "expiry",
-          "renewalStatus",
-          "committedHeadcount",
-          "serviceType",
-          "commercialModel",
-          "feePaise",
-          "feeBasisPoints",
-          "minFeePaise",
-          "feeBase",
-          "deployedHeadcount",
-          "underCommitmentBy",
-          "versionCount",
-          "currentVersion",
-          "archivedAt",
-          "client"
+          "client",
+          "agreement",
+          "endsOn",
+          "daysLeft"
         ]
       },
       "AgreementRenewalPage": {
@@ -67568,6 +67601,9 @@
             ]
           },
           "inPipeline": {
+            "type": "boolean"
+          },
+          "canEdit": {
             "type": "boolean"
           }
         },
@@ -70140,6 +70176,20 @@
               "DROPPED"
             ]
           },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
           "requestedBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -70151,6 +70201,7 @@
         "required": [
           "id",
           "toStage",
+          "toStatus",
           "requestedBy",
           "createdAt"
         ]
@@ -70699,6 +70750,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewTimeSet": {
+            "type": "boolean"
+          },
           "interviewUpcoming": {
             "type": "boolean"
           },
@@ -70722,6 +70776,7 @@
           "owner",
           "vendor",
           "interviewAt",
+          "interviewTimeSet",
           "interviewUpcoming",
           "clientFieldAnswers"
         ]
@@ -70928,6 +70983,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewTimeSet": {
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -71067,6 +71125,7 @@
         "required": [
           "id",
           "interviewAt",
+          "interviewTimeSet",
           "updatedAt",
           "lineupDate",
           "candidate",
@@ -74625,6 +74684,24 @@
             "type": "number",
             "nullable": true
           },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ]
+          },
+          "wageCeilingPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "ceilingRule": {
+            "type": "string",
+            "enum": [
+              "CAP_BASE",
+              "EXEMPT_ABOVE"
+            ]
+          },
           "amountPaise": {
             "type": "number"
           }
@@ -74634,6 +74711,9 @@
           "kind",
           "value",
           "capPaise",
+          "wageBase",
+          "wageCeilingPaise",
+          "ceilingRule",
           "amountPaise"
         ]
       },
@@ -77991,6 +78071,22 @@
           "href"
         ]
       },
+      "ContractEndingAgreement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
       "ContractEndingClient": {
         "type": "object",
         "properties": {
@@ -78004,6 +78100,15 @@
           "name": {
             "type": "string"
           },
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContractEndingAgreement"
+              }
+            ]
+          },
           "contractEndsOn": {
             "type": "string",
             "format": "date"
@@ -78016,6 +78121,7 @@
           "id",
           "code",
           "name",
+          "agreement",
           "contractEndsOn",
           "daysLeft"
         ]
@@ -89421,6 +89527,10 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "carriedOnNumber": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -89432,7 +89542,8 @@
           "subtotalPaise",
           "totalPaise",
           "disputeId",
-          "paidAt"
+          "paidAt",
+          "carriedOnNumber"
         ]
       },
       "InvoiceReconciliationResponse": {
@@ -89786,6 +89897,12 @@
           "clientReceivedPaise": {
             "type": "number"
           },
+          "clientPaymentCount": {
+            "type": "number"
+          },
+          "clientPaymentPaise": {
+            "type": "number"
+          },
           "vendorPayoutsDuePaise": {
             "type": "number"
           },
@@ -89816,6 +89933,8 @@
           "clientOverdueCount",
           "clientOverduePaise",
           "clientReceivedPaise",
+          "clientPaymentCount",
+          "clientPaymentPaise",
           "vendorPayoutsDuePaise",
           "totalPendingPaise",
           "payoutPendingApprovalCount",
@@ -93679,6 +93798,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewTimeSet": {
+            "type": "boolean"
+          },
           "job": {
             "nullable": true,
             "type": "object",
@@ -93732,6 +93854,19 @@
             ],
             "nullable": true
           },
+          "droppedAs": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DONE",
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "JOINING",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
           "joiningDate": {
             "type": "string",
             "nullable": true,
@@ -93761,6 +93896,17 @@
             "type": "number",
             "nullable": true
           },
+          "payoutBucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
+          },
           "dueOn": {
             "type": "string",
             "nullable": true,
@@ -93783,11 +93929,13 @@
           "currentLocation",
           "lineupDate",
           "interviewAt",
+          "interviewTimeSet",
           "job",
           "stage",
           "stageLabel",
           "status",
           "postInterviewStatus",
+          "droppedAs",
           "joiningDate",
           "employeeCode",
           "lastWorkingDay",
@@ -93795,6 +93943,7 @@
           "vendorRemark",
           "managerRemark",
           "payoutPaise",
+          "payoutBucket",
           "dueOn",
           "dueInDays",
           "paymentDays"
@@ -95813,6 +95962,22 @@
               "CANCELLED"
             ]
           },
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
+          },
+          "payableOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -95967,6 +96132,8 @@
           "receiptDueOn",
           "dueOn",
           "status",
+          "bucket",
+          "payableOn",
           "paidOn",
           "method",
           "reference",
@@ -96896,6 +97063,11 @@
             ],
             "nullable": true
           },
+          "payableOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -96957,6 +97129,7 @@
           "status",
           "onHold",
           "bucket",
+          "payableOn",
           "paidOn",
           "method",
           "reference",
@@ -105724,6 +105897,10 @@
             "type": "string",
             "description": "Empty when the agency has no subscription."
           },
+          "planName": {
+            "type": "string",
+            "description": "Empty when the agency has no subscription."
+          },
           "limits": {
             "$ref": "#/components/schemas/PlanLimitsResponse"
           },
@@ -105756,6 +105933,7 @@
           "agencyName",
           "agencyCode",
           "planCode",
+          "planName",
           "limits",
           "usage",
           "history",
@@ -105781,6 +105959,10 @@
           "planCode": {
             "type": "string"
           },
+          "planName": {
+            "type": "string",
+            "description": "Empty when the agency has no subscription."
+          },
           "limits": {
             "$ref": "#/components/schemas/PlanLimitsResponse"
           },
@@ -105796,6 +105978,7 @@
           "agencyName",
           "agencyCode",
           "planCode",
+          "planName",
           "limits",
           "usage",
           "activeInWindow"

@@ -42,9 +42,17 @@ export class PaymentOverviewResponse {
   @ApiProperty()
   clientOverduePaise: number;
 
-  /** Received so far on issued invoices (cash plus TDS settled), whether or not they are fully paid. */
+  /** Settled so far on issued invoices: cash, TDS, credit notes, write-offs and deposit offsets. */
   @ApiProperty()
   clientReceivedPaise: number;
+
+  /** Payments in force, the unfiltered payments list's count. T-2507. */
+  @ApiProperty()
+  clientPaymentCount: number;
+
+  /** Cash of those payments (no TDS, write-off or credit note), the list's `totalAmountPaise`. T-2507. */
+  @ApiProperty()
+  clientPaymentPaise: number;
 
   /** First Attempt still owes vendors: the Vendor payments tab's due total (payouts in status DUE). */
   @ApiProperty()

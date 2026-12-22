@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { CUSTOMER_AGENCIES_NOTE } from "@/lib/platform-agencies";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ export function PlatformAgencies() {
       <h2 id="platform-agencies-heading" className="text-xl font-semibold tracking-tight">
         Agencies
       </h2>
+      <p className="text-sm text-muted-foreground">{CUSTOMER_AGENCIES_NOTE}</p>
       <SearchBox
         value={q}
         onSearch={(value) => {

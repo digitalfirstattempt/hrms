@@ -26,6 +26,7 @@ import type {
 } from './dto/invoice-notes.response.js';
 import type { ListInvoiceNotesQuery } from './dto/list-invoice-notes.query.js';
 import { invoiceNoteNumber } from './note-number.js';
+import { UNPAID_DEBIT_NOTE } from './unpaid-debit-note.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
@@ -154,14 +155,7 @@ export class InvoiceNotesService {
         }),
         tx.invoiceNote.aggregate({
           where: {
-            AND: [
-              base,
-              {
-                kind: 'DEBIT',
-                paidAt: null,
-                carriedLines: { none: { archivedAt: null } },
-              },
-            ],
+            AND: [base, UNPAID_DEBIT_NOTE],
           },
           _count: { _all: true },
           _sum: { totalPaise: true },

@@ -3,6 +3,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope } from '../common/data-scope.js';
 import { fromDbDate } from '../common/date-only.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
+import { UNPAID_DEBIT_NOTE } from '../invoice-notes/unpaid-debit-note.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { disputeBase, disputeTotals, invoiceBridge } from './dispute-totals.js';
 import type { InvoiceReconciliationResponse } from './dto/invoice-reconciliation.response.js';
@@ -42,7 +43,7 @@ export class InvoiceReconciliationService {
       const noteTotal = (kind: 'CREDIT' | 'DEBIT') =>
         tx.invoiceNote.aggregate({
           where: { invoiceId, kind },
-          _sum: { totalPaise: true },
+          _sum: { totalPaise: true, excessPaise: true },
         });
       const [
         totals,
@@ -83,6 +84,11 @@ export class InvoiceReconciliationService {
             totalPaise: true,
             paidAt: true,
             dispute: { select: { id: true } },
+            carriedLines: {
+              where: { archivedAt: null },
+              select: { invoice: { select: { number: true } } },
+              take: 1,
+            },
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           take: ROWS_SHOWN,
@@ -91,7 +97,7 @@ export class InvoiceReconciliationService {
         noteTotal('CREDIT'),
         noteTotal('DEBIT'),
         tx.invoiceNote.aggregate({
-          where: { invoiceId, kind: 'DEBIT', paidAt: null },
+          where: { invoiceId, ...UNPAID_DEBIT_NOTE },
           _sum: { totalPaise: true },
         }),
       ]);
@@ -100,7 +106,11 @@ export class InvoiceReconciliationService {
         invoiceId: invoice.id,
         number: invoice.number,
         status: invoice.status,
-        ...invoiceBridge(invoice, credit._sum.totalPaise ?? 0),
+        // The part of a credit note over what was owed is held or refunded, never settled here (D-981).
+        ...invoiceBridge(
+          invoice,
+          (credit._sum.totalPaise ?? 0) - (credit._sum.excessPaise ?? 0),
+        ),
         debitNotesPaise: debit._sum.totalPaise ?? 0,
         debitOwedPaise: debitUnpaid._sum.totalPaise ?? 0,
         disputeCount: totals.count,
@@ -117,12 +127,15 @@ export class InvoiceReconciliationService {
           noteNumber: note?.number ?? null,
         })),
         disputesTotal,
-        notes: notes.map(({ dispute, noteDate, paidAt, ...rest }) => ({
-          ...rest,
-          paidAt: paidAt?.toISOString() ?? null,
-          noteDate: fromDbDate(noteDate),
-          disputeId: dispute?.id ?? null,
-        })),
+        notes: notes.map(
+          ({ dispute, carriedLines, noteDate, paidAt, ...rest }) => ({
+            ...rest,
+            paidAt: paidAt?.toISOString() ?? null,
+            noteDate: fromDbDate(noteDate),
+            disputeId: dispute?.id ?? null,
+            carriedOnNumber: carriedLines[0]?.invoice.number ?? null,
+          }),
+        ),
         notesTotal,
       };
     }, READ_TRANSACTION);

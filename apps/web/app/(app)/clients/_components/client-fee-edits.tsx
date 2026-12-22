@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_SOURCING_FEE_BASIS_LABEL } from "@fa/shared";
+import { CLIENT_COMMERCIAL_FIELD_LABEL, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_SOURCING_FEE_BASIS_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
@@ -26,10 +26,10 @@ function changes(edit: ClientFeeEdit): string[] {
     lines.push(`Sourcing fee percentage: ${percent(edit.fromSourcingFeeBasisPoints)} to ${percent(edit.toSourcingFeeBasisPoints)}`);
   }
   if (edit.fromFeeCtcBasis !== edit.toFeeCtcBasis) {
-    lines.push(`Fee worked out on: ${basis(edit.fromFeeCtcBasis)} to ${basis(edit.toFeeCtcBasis)}`);
+    lines.push(`${CLIENT_COMMERCIAL_FIELD_LABEL.feeCtcBasis}: ${basis(edit.fromFeeCtcBasis)} to ${basis(edit.toFeeCtcBasis)}`);
   }
   if (edit.fromSourcingFeeCtcBasis !== edit.toSourcingFeeCtcBasis) {
-    lines.push(`Sourcing fee worked out on: ${sourcingBasis(edit.fromSourcingFeeCtcBasis)} to ${sourcingBasis(edit.toSourcingFeeCtcBasis)}`);
+    lines.push(`${CLIENT_COMMERCIAL_FIELD_LABEL.sourcingFeeCtcBasis}: ${sourcingBasis(edit.fromSourcingFeeCtcBasis)} to ${sourcingBasis(edit.toSourcingFeeCtcBasis)}`);
   }
   return lines;
 }

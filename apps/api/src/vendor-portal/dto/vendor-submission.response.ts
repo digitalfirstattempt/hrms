@@ -35,7 +35,7 @@ export class VendorSubmissionPayout {
   paidOn: string | null;
 
   /**
-   * Whether any of it is due or overdue by the Payouts page's own rule (T-2396; `payoutEligible`, the buckets of
+   * Whether any of it is due or overdue by the Payouts page's own rule (T-2396; `payoutStanding`, the buckets of
    * `GET /vendor-portal/payouts/earnings`): not on hold, and released by the client's payment where the payout waits
    * for one. False while it is only expected, on hold, paid or cancelled.
    */

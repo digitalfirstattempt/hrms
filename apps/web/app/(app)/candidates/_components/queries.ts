@@ -1,5 +1,5 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { assignEach } from "@/app/(app)/leads/_components/assign-each";
@@ -207,7 +207,7 @@ export function useCreateCandidate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateCandidateBody) => unwrap(api.POST("/candidates", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -215,7 +215,7 @@ export function useUpdateCandidate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateCandidateBody }) => unwrap(api.PATCH("/candidates/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -224,7 +224,7 @@ export function useArchiveCandidate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/candidates/{id}/archive", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -318,12 +318,7 @@ export function useLogCandidateContact() {
       unwrap(api.POST("/candidates/{candidateId}/contacts", { params: { path: { candidateId: id } }, body })),
     onSuccess: (_contact, { id }) => {
       queryClient.removeQueries({ queryKey: [CANDIDATES, "pipeline", "duplicate-check", id] });
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts", id] }),
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
-        // The list row's Mark interested logs here too (T-2443): its row is refreshed.
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "list"] }),
-      ]);
+      return invalidateStageDependents(queryClient);
     },
   });
 }
@@ -341,11 +336,7 @@ export function useLogCandidateContacts() {
     mutationFn: (body: BulkCandidateContactBody) => unwrap(api.POST("/candidate-contacts/bulk", { body })),
     onSuccess: (_result, { candidateIds }) => {
       for (const id of candidateIds) queryClient.removeQueries({ queryKey: [CANDIDATES, "pipeline", "duplicate-check", id] });
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts"] }),
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "list"] }),
-      ]);
+      return invalidateStageDependents(queryClient);
     },
   });
 }
@@ -356,11 +347,7 @@ export function useReverseCandidateContact() {
   return useMutation({
     mutationFn: ({ id, contactId, reason }: { id: string; contactId: string; reason: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/contacts/{contactId}/reverse", { params: { path: { candidateId: id, contactId } }, body: { reason } })),
-    onSuccess: (_contact, { id }) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "contacts", id] }),
-        queryClient.invalidateQueries({ queryKey: [CANDIDATES, "reengagement"] }),
-      ]),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -438,10 +425,7 @@ export function useMergeCandidates() {
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string; loserId: string; reason: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/merge", { params: { path: { candidateId: id } }, body })),
-    onSuccess: () => {
-      invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: [CANDIDATES] });
-    },
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -465,7 +449,7 @@ export function useReassignCandidate() {
   return useMutation({
     mutationFn: ({ id, ownerId }: { id: string; ownerId: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/reassign", { params: { path: { candidateId: id } }, body: { ownerId } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -479,7 +463,7 @@ export function useBulkReassignCandidates() {
   return useMutation({
     mutationFn: ({ candidates, ownerId }: { candidates: readonly Candidate[]; ownerId: string }) =>
       assignEach(candidates, (candidate) => unwrap(api.POST("/candidates/{candidateId}/reassign", { params: { path: { candidateId: candidate.id } }, body: { ownerId } }))),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -489,11 +473,7 @@ export function useUndoMerge() {
   return useMutation({
     mutationFn: ({ id, mergeId, ...body }: { id: string; mergeId: string; reason: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/merges/{mergeId}/undo", { params: { path: { candidateId: id, mergeId } }, body })),
-    onSuccess: () => {
-      // Submissions move back to the duplicate, so every list that counts a stage follows.
-      invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: [CANDIDATES] });
-    },
+    onSuccess: () => invalidateStageDependents(queryClient),
     // A refusal such as "already undone" means the row on screen is stale: reload the history so its button goes.
     onError: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES, "merges"] }),
   });
@@ -555,11 +535,7 @@ export function useImportCandidates() {
           },
         }),
       ),
-    onSuccess: (result) => {
-      if (result.validateOnly) return;
-      if (result.submitted > 0) invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: [CANDIDATES] });
-    },
+    onSuccess: (result) => (result.validateOnly ? undefined : invalidateStageDependents(queryClient)),
   });
 }
 
@@ -585,6 +561,17 @@ export function useJobApplications(params: JobApplicationParams) {
   });
 }
 
+/** The application the last write answered with; no request of its own. */
+const LAST_WRITTEN_APPLICATION = ["job-applications", "last-written"] as const;
+
+/**
+ * The application as the caller's last write on it left it (T-2507). The view keeps an open application on screen with it
+ * when the write (the first open, a call, a pick) takes the row out of the filtered list.
+ */
+export function useLastWrittenApplication() {
+  return useQuery<JobApplication>({ queryKey: LAST_WRITTEN_APPLICATION, queryFn: skipToken }).data;
+}
+
 export type ApplicationSourceCounts = components["schemas"]["ApplicationSourceCountsResponse"];
 export type ApplicationSourceCountsParams = NonNullable<operations["JobApplicationsController_sources"]["parameters"]["query"]>;
 
@@ -603,7 +590,10 @@ export function useSetApplicationRemark() {
   return useMutation({
     mutationFn: ({ id, remark }: { id: string; remark: string | null }) =>
       unwrap(api.PUT("/job-applications/{id}/remark", { params: { path: { id } }, body: { remark } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+    onSuccess: (row) => {
+      queryClient.setQueryData(LAST_WRITTEN_APPLICATION, row);
+      return queryClient.invalidateQueries({ queryKey: ["job-applications"] });
+    },
   });
 }
 
@@ -617,7 +607,10 @@ export function useSetApplicationCallStatus() {
     mutationFn: ({ id, body }: { id: string; body: ApplicationCallStatusBody }) =>
       unwrap(api.PUT("/job-applications/{id}/call-status", { params: { path: { id } }, body })),
     // A converted application's call is also the candidate's last outcome (T-2494), so Candidates refreshes too.
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ["job-applications"] }), queryClient.invalidateQueries({ queryKey: [CANDIDATES] })]),
+    onSuccess: (row) => {
+      queryClient.setQueryData(LAST_WRITTEN_APPLICATION, row);
+      return invalidateStageDependents(queryClient);
+    },
   });
 }
 
@@ -635,7 +628,10 @@ export function usePickApplication() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/job-applications/{id}/pick", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+    onSuccess: (row) => {
+      queryClient.setQueryData(LAST_WRITTEN_APPLICATION, row);
+      return queryClient.invalidateQueries({ queryKey: ["job-applications"] });
+    },
   });
 }
 
@@ -644,9 +640,9 @@ export function useConvertApplication() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/job-applications/{id}/convert", { params: { path: { id } } })),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["job-applications"] });
-      void queryClient.invalidateQueries({ queryKey: ["candidates"] });
+    onSuccess: (row) => {
+      queryClient.setQueryData(LAST_WRITTEN_APPLICATION, row);
+      return invalidateStageDependents(queryClient);
     },
   });
 }
@@ -662,10 +658,9 @@ export function useConvertAndSubmitApplication() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: ConvertAndSubmitBody }) =>
       unwrap(api.POST("/job-applications/{id}/convert-and-submit", { params: { path: { id } }, body })),
-    onSuccess: () => {
-      invalidateStageDependents(queryClient);
-      void queryClient.invalidateQueries({ queryKey: ["job-applications"] });
-      void queryClient.invalidateQueries({ queryKey: ["candidates"] });
+    onSuccess: (row) => {
+      queryClient.setQueryData(LAST_WRITTEN_APPLICATION, row);
+      return invalidateStageDependents(queryClient);
     },
   });
 }
@@ -690,6 +685,9 @@ export function useViewJobApplication() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/job-applications/{id}/view", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+    onSuccess: (row) => {
+      queryClient.setQueryData(LAST_WRITTEN_APPLICATION, row);
+      return queryClient.invalidateQueries({ queryKey: ["job-applications"] });
+    },
   });
 }

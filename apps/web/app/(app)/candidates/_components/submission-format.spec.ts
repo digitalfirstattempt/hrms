@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stageAndStatus, submittedOn, vendorLabel } from "./submission-format";
+import { moveTargetText, stageAndStatus, submittedOn, vendorLabel } from "./submission-format";
 
 describe("vendorLabel", () => {
   it("names the vendor with its code", () => {
@@ -39,5 +39,17 @@ describe("stageAndStatus", () => {
   it("adds the status inside the stage", () => {
     expect(stageAndStatus("Screening", "TELEPHONIC_DONE")).toBe("Screening · Telephonic done");
     expect(stageAndStatus("Dropped", "NOT_INTERESTED")).toBe("Dropped · Not interested");
+  });
+});
+
+describe("moveTargetText (T-2142)", () => {
+  const name = (stage: string) => (stage === "DROPPED" ? "Closed out" : stage);
+
+  it("adds the status asked for inside the stage, by the agency's stage name", () => {
+    expect(moveTargetText({ toStage: "DROPPED", toStatus: "NOT_INTERESTED" }, name)).toBe("Closed out (Not interested)");
+  });
+
+  it("is the stage alone when no status was asked for", () => {
+    expect(moveTargetText({ toStage: "SELECTED", toStatus: null }, name)).toBe("SELECTED");
   });
 });

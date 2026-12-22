@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL, VENDOR_DRAFT_IDLE_DAYS, canAccess, canWriteVendors, findNavItem, type VendorDraftState } from "@fa/shared";
+import { ROLE_LABEL, VENDOR_DRAFT_IDLE_DAYS, canAccess, findNavItem, type VendorDraftState } from "@fa/shared";
 import { FileX, Lock } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isNotFound } from "@/lib/api/errors";
 import { useLeaveGuard } from "@/lib/leave-guard";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 import { useVendorDraft, type VendorDraft } from "./queries";
@@ -37,8 +38,9 @@ const ENDED_DRAFT: Record<Exclude<VendorDraftState, "OPEN">, { title: string; hi
 export function VendorNewPage() {
   const me = useCurrentUser();
   const item = findNavItem("vendors", me.role);
+  const canCreate = useCan("vendors", "create");
   if (!item) return null;
-  if (!canAccess(me.role, item) || !canWriteVendors(me.role)) {
+  if (!canAccess(me.role, item) || !canCreate) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't add vendors. Ask your manager if you need it.`} />;
   }
   return <NewVendor />;

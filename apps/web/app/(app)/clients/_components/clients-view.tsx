@@ -17,7 +17,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { useListParams } from "@/lib/list-params";
 import { clientCode } from "@/lib/codes";
-import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ClientApprovalBadge } from "./client-approval-badge";
@@ -25,6 +24,7 @@ import { ClientDetailSheet } from "./client-detail-sheet";
 import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
 import { CLIENT_NEW_HREF } from "./client-wizard";
+import { ClientFee } from "./client-fee";
 import { ContractChip } from "./contract-chip";
 import { OpenEscalations } from "./open-escalations";
 import { useCan } from "@/lib/permissions";
@@ -212,7 +212,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                       </button>
                       {client.contractEndsInDays !== null && (
                         <span className="mt-1 block">
-                          <ContractChip days={client.contractEndsInDays} />
+                          <ContractChip days={client.contractEndsInDays} from={client.contractEndsFrom} />
                         </span>
                       )}
                     </TableCell>
@@ -230,12 +230,8 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                     </TableCell>
                     <TableCell className="max-w-48 break-words">{clientCities(client) ?? <span className="text-muted-foreground">—</span>}</TableCell>
                     <TableCell>{client.manager.id === me.id ? `${client.manager.name} (you)` : client.manager.name}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap">
-                      {client.feePaise === null ? (
-                        <span className="text-muted-foreground">—</span>
-                      ) : (
-                        <span className="tabular font-medium">{formatPaise(client.feePaise)}</span>
-                      )}
+                    <TableCell className="max-w-56 min-w-32 text-right">
+                      <ClientFee terms={client.billingTerms} />
                       {client.feeModel !== null && <span className="block text-xs text-muted-foreground">{CLIENT_FEE_MODEL_LABEL[client.feeModel]}</span>}
                     </TableCell>
                     <TableCell>

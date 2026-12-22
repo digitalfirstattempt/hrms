@@ -37,7 +37,7 @@ export const STAFFING_FEE_BASE_LABEL: Record<StaffingFeeBase, string> = {
 
 export const CLIENT_COMMERCIAL_MODEL_LABEL: Record<ClientCommercialModel, string> = {
   FLAT: "Flat per placement",
-  PERCENT_OF_CTC: "Percentage of annual CTC",
+  PERCENT_OF_CTC: "Percentage of CTC",
   SLAB: "Slab by annual CTC",
   MILESTONE: "Milestone instalments",
   PER_HEAD: "Per head, per month",
@@ -144,6 +144,21 @@ function baseFee(terms: CommercialTerms, ctcPaise: number): number | null {
         : Math.max(share(ctcPaise, slab.basisPoints ?? 0), min);
     }
   }
+}
+
+/** The amount a client percentage is taken of when it follows the monthly CTC: the annual CTC over 12, to the nearest paisa (D-2230). */
+export function monthlyCtcPaise(annualCtcPaise: number): number {
+  return Math.round(annualCtcPaise / 12);
+}
+
+/**
+ * `quoteFee` on the client's fee basis, so a try-it figure is what the invoice charges (T-2507, D-2230). Only a
+ * percentage follows the basis: `amountPaise` is the annual CTC, or the monthly take-home when the basis is TAKE_HOME.
+ * Slabs always read the annual CTC.
+ */
+export function quoteFeeOnBasis(terms: CommercialTerms, basis: "MONTHLY_CTC" | "TAKE_HOME" | null, amountPaise: number): FeeQuote | null {
+  const monthly = terms.model === "PERCENT_OF_CTC" && basis === "MONTHLY_CTC";
+  return quoteFee(terms, monthly ? monthlyCtcPaise(amountPaise) : amountPaise);
 }
 
 /** What one client's deployed people cost for a month, all in paise. */

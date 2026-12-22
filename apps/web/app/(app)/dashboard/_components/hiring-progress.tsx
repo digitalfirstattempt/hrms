@@ -10,7 +10,7 @@ import { useClientProgress } from "./manager-queries";
 
 /**
  * Hiring progress per client (Figma, Owner and Manager): the Clients report's own Success % and Joinings, one bar per
- * client, read by column key from `GET /reports/CLIENT`. The API counts and scopes; this prints.
+ * client, read by column key from `GET /reports/CLIENT`. The API counts and scopes; this prints. A client with no submissions this month has no rate and shows a dash, as in the report (T-2507).
  */
 export function HiringProgress() {
   const me = useCurrentUser();
@@ -22,7 +22,7 @@ export function HiringProgress() {
   const [name, success, joinings] = [at("client"), at("success"), at("joinings")];
 
   return (
-    <DashboardCard id="hiring-progress-heading" title="Hiring progress (all clients)" action={{ href: "/reports?report=CLIENT", label: "View all" }}>
+    <DashboardCard id="hiring-progress-heading" title="Hiring progress this month" action={{ href: "/reports?report=CLIENT", label: "View all" }}>
       {!data ? (
         <Skeleton className="h-40 rounded-lg" />
       ) : data.items.length === 0 ? (
@@ -30,7 +30,7 @@ export function HiringProgress() {
       ) : (
         <ul className="grid gap-3">
           {data.items.map((row) => {
-            const percent = typeof row.cells[success] === "number" ? (row.cells[success] as number) : 0;
+            const percent = typeof row.cells[success] === "number" ? (row.cells[success] as number) : null;
             const joined = typeof row.cells[joinings] === "number" ? (row.cells[joinings] as number) : 0;
             const label = String(row.cells[name] ?? "");
             return (
@@ -44,13 +44,14 @@ export function HiringProgress() {
                   aria-label={`${label} success rate`}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={Math.min(100, Math.round(percent))}
+                  aria-valuenow={percent === null ? undefined : Math.min(100, Math.round(percent))}
+                  aria-valuetext={percent === null ? "No submissions" : undefined}
                   className="h-2 overflow-hidden rounded-full bg-muted"
                 >
-                  <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
+                  <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, percent ?? 0))}%` }} />
                 </span>
                 <span className="tabular text-right text-xs">
-                  <span className="block font-semibold">{Math.round(percent)}%</span>
+                  <span className="block font-semibold">{percent === null ? "—" : `${percent}%`}</span>
                   <span className="block text-muted-foreground">{joined} joined</span>
                 </span>
               </li>

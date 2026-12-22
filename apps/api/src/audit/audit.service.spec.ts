@@ -306,3 +306,15 @@ describe('AuditService.export (T-2154, D-22154a)', () => {
     });
   });
 });
+
+describe('status words in the audit log (T-2507)', () => {
+  it('writes an enum value in sentence case, as the app labels it, never in title case', () => {
+    const stage = AUDIT_SOURCES.find((s) =>
+      s.detail?.includes('"fromStage"'),
+    )?.detail;
+    expect(stage).toContain(
+      `upper(left("toStage"::text, 1)) || lower(substr(replace("toStage"::text, '_', ' '), 2))`,
+    );
+    expect(stage).not.toContain('initcap');
+  });
+});

@@ -3,8 +3,9 @@
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { describeRate } from "@/lib/deductions";
+import { describeEmployerRate } from "@/lib/employer-cost";
 import { formatPaiseFixed } from "@/lib/money";
-import { payslipCode, payslipPeriodPhrase } from "./format";
+import { earningHint, payslipCode, payslipPeriodPhrase } from "./format";
 import type { Payslip } from "./queries";
 
 /**
@@ -28,7 +29,7 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
               {payslip.earnings.length > 0 && (
                 <>
                   {payslip.earnings.map((line) => (
-                    <Row key={line.name} label={line.name} hint={line.incentive ? "Approved incentives" : describeRate(line)} amount={`+ ${formatPaiseFixed(line.amountPaise)}`} />
+                    <Row key={line.name} label={line.name} hint={earningHint(line)} amount={`+ ${formatPaiseFixed(line.amountPaise)}`} />
                   ))}
                   <Row label="Total earnings" amount={formatPaiseFixed(payslip.totalEarningsPaise)} muted />
                 </>
@@ -58,7 +59,7 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
               <dl className="grid gap-2 border-t pt-3 text-sm">
                 <p className="text-xs text-muted-foreground">Paid by the agency on top of this pay. Not taken from net pay.</p>
                 {payslip.employerContributions.map((line) => (
-                  <Row key={line.name} label={line.name} hint={describeRate(line)} amount={formatPaiseFixed(line.amountPaise)} />
+                  <Row key={line.name} label={line.name} hint={describeEmployerRate(line).join(", ")} amount={formatPaiseFixed(line.amountPaise)} />
                 ))}
                 <Row label="Total employer contributions" amount={formatPaiseFixed(payslip.employerContributionsPaise)} muted />
               </dl>

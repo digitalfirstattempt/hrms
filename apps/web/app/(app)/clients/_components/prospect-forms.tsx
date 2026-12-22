@@ -3,7 +3,6 @@
 import {
   CLIENT_PROSPECT_TEXT_MAX,
   CLIENT_SERVICE_TYPE_LABEL,
-  CLIENT_SERVICE_TYPES,
   INQUIRY_SOURCE_LABEL,
   INQUIRY_SOURCES,
   PROSPECT_PROPOSAL_DIRECTION_LABEL,
@@ -22,14 +21,15 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { Textarea } from "@/components/ui/textarea";
 import { contactChanges, contactFieldProblems } from "@/lib/contact-fields";
 import { basisPointsToPercentInput, percentInputToBasisPoints } from "@/lib/money";
+import { useServiceTypeOptions } from "./service-type-options";
 import { useClientSearch, useCreateInquiry, useCreateProspect, useUpdateProspect, type ClientInquiry, type ClientProspect } from "./prospect-queries";
 
 const NONE = "none";
 
 /** A select over a shared list with a "Not set" choice; `null` is not set. */
-function OptionalSelect<T extends string>({ id, value, options, labels, onChange }: { id: string; value: T | null; options: readonly T[]; labels: Record<T, string>; onChange: (value: T | null) => void }) {
+function OptionalSelect<T extends string>({ id, value, options, labels, onChange, disabled }: { id: string; disabled?: boolean; value: T | null; options: readonly T[]; labels: Record<T, string>; onChange: (value: T | null) => void }) {
   return (
-    <Select value={value ?? NONE} onValueChange={(v) => onChange(options.find((o) => o === v) ?? null)}>
+    <Select value={value ?? NONE} disabled={disabled} onValueChange={(v) => onChange(options.find((o) => o === v) ?? null)}>
       <SelectTrigger id={id} className="w-full">
         <SelectValue />
       </SelectTrigger>
@@ -91,6 +91,10 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
   const [payoutError, setPayoutError] = useState<string | undefined>();
   const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
+  // The client's own record keeps these once the prospect is converted, and the API refuses a change (T-2507).
+  const converted = prospect?.clientId != null;
+  const serviceTypes = useServiceTypeOptions(prospect?.clientType);
+
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -105,15 +109,13 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
     const found = contactFieldProblems(values, saved);
     setProblems(found);
     if (payoutWrong || found.phone || found.email) return;
+    const company = text(form, "company");
+    const companyFields = { industry: text(form, "industry") || null, location: text(form, "location") || null, clientType };
     const body = {
-      company: text(form, "company"),
       contactName: text(form, "contactName") || null,
       ...contactChanges(values, saved),
-      industry: text(form, "industry") || null,
-      location: text(form, "location") || null,
       source,
       notes: text(form, "notes") || null,
-      clientType,
       proposedPayoutBp,
       replacementRemarks: text(form, "replacementRemarks") || null,
       proposalDirection: direction,
@@ -123,15 +125,15 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
       toast.success(prospect ? `${saved.company} updated.` : `${saved.company} added.`);
       onDone();
     };
-    if (prospect) update.mutate({ id: prospect.id, body }, { onSuccess });
-    else create.mutate(body, { onSuccess });
+    if (prospect) update.mutate({ id: prospect.id, body: converted ? body : { ...body, company, ...companyFields } }, { onSuccess });
+    else create.mutate({ ...body, company, ...companyFields }, { onSuccess });
   };
 
   return (
     <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
       <SheetBody className="gap-4">
-        <Field id="company" label="Company" required>
-          <Input id="company" name="company" required maxLength={160} defaultValue={prospect?.company} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
+        <Field id="company" label="Company" required hint={converted ? "Now a client: change the company, industry, location and client type on the client." : undefined}>
+          <Input id="company" name="company" required disabled={converted} maxLength={160} defaultValue={prospect?.company} placeholder="Deepa Textiles Pvt Ltd" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="contactName" label="Contact person">
@@ -147,10 +149,10 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
             <Input id="phone" name="phone" type="tel" maxLength={20} defaultValue={prospect?.phone ?? ""} placeholder="98765 43210" autoComplete="off" className="font-mono" />
           </Field>
           <Field id="industry" label="Industry">
-            <Input id="industry" name="industry" maxLength={80} defaultValue={prospect?.industry ?? ""} placeholder="BFSI" autoComplete="off" />
+            <Input id="industry" name="industry" disabled={converted} maxLength={80} defaultValue={prospect?.industry ?? ""} placeholder="BFSI" autoComplete="off" />
           </Field>
           <Field id="location" label="Location">
-            <Input id="location" name="location" maxLength={80} defaultValue={prospect?.location ?? ""} placeholder="Pune" autoComplete="off" />
+            <Input id="location" name="location" disabled={converted} maxLength={80} defaultValue={prospect?.location ?? ""} placeholder="Pune" autoComplete="off" />
           </Field>
         </div>
         <Field id="notes" label="Notes">
@@ -159,7 +161,7 @@ function ProspectForm({ prospect, onDone }: { prospect: ClientProspect | null; o
         <h3 className="text-sm font-semibold">Proposal</h3>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="clientType" label="Client type">
-            <OptionalSelect id="clientType" value={clientType} options={CLIENT_SERVICE_TYPES} labels={CLIENT_SERVICE_TYPE_LABEL} onChange={setClientType} />
+            <OptionalSelect id="clientType" value={clientType} options={serviceTypes} disabled={converted} labels={CLIENT_SERVICE_TYPE_LABEL} onChange={setClientType} />
           </Field>
           <Field id="proposalDirection" label="Proposal">
             <OptionalSelect id="proposalDirection" value={direction} options={PROSPECT_PROPOSAL_DIRECTIONS} labels={PROSPECT_PROPOSAL_DIRECTION_LABEL} onChange={setDirection} />

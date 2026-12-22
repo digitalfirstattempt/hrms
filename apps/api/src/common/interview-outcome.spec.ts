@@ -6,6 +6,12 @@ import {
 } from './interview-outcome.js';
 
 describe('interviewOutcomeWhere', () => {
+  it('ALL is every round not cancelled, the total of the four segments (T-2507)', () => {
+    expect(interviewOutcomeWhere('ALL')).toEqual({
+      status: { not: 'CANCELLED' },
+    });
+  });
+
   it('uses the status for Scheduled and No show', () => {
     expect(interviewOutcomeWhere('SCHEDULED')).toEqual({ status: 'SCHEDULED' });
     expect(interviewOutcomeWhere('NO_SHOW')).toEqual({ status: 'NO_SHOW' });
@@ -46,10 +52,11 @@ describe('interviewResultFilterWhere (T-2332)', () => {
       });
     }
   });
-  it('maps Pending to a past Scheduled interview with no result', () => {
+  it('maps Pending to a past Scheduled interview with no result, of a candidate who neither joined nor was dropped (T-2507)', () => {
     expect(interviewResultFilterWhere('PENDING', now)).toEqual({
       status: 'SCHEDULED',
       result: null,
+      submission: { stage: { notIn: ['JOINED', 'DROPPED'] } },
       OR: [
         { timeSet: true, scheduledAt: { lt: now } },
         {

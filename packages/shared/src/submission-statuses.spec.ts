@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ROLES } from "./roles.js";
 import { STAGES } from "./stages.js";
+import { INTERVIEW_STATUS_LABEL } from "./interviews.js";
 import {
   INTERVIEW_RESULTS,
   isLineupNotInterested,
+  isRejectionOvertaken,
   lineupOutcomeLabel,
   lineupStageLabel,
   INTERVIEW_RESULT_LABEL,
@@ -66,7 +68,9 @@ describe("NO_SHOW_MOVE", () => {
   it("drops the candidate with the No show status of the Dropped stage (T-2357)", () => {
     expect(NO_SHOW_MOVE).toEqual({ stage: "DROPPED", status: "NO_SHOW" });
     expect(SUBMISSION_STATUS_STAGE[NO_SHOW_MOVE.status]).toBe(NO_SHOW_MOVE.stage);
-    expect(SUBMISSION_STATUS_LABEL.NO_SHOW).toBe("No show");
+    // The Interviews page name for the same event (D-22469 line 7, T-2507).
+    expect(SUBMISSION_STATUS_LABEL.NO_SHOW).toBe(INTERVIEW_STATUS_LABEL.NO_SHOW);
+    expect(SUBMISSION_STATUS_LABEL.NO_SHOW).toBe("Not attended");
   });
 
   it("is not a status any interview result moves to", () => {
@@ -254,5 +258,17 @@ describe("Lineups outcome label (T-2484)", () => {
     expect(lineupOutcomeLabel({ stage: "SELECTED", status: null, postInterviewStatus: "HR_SELECT" }, "Selected")).toBe("HR select");
     expect(lineupOutcomeLabel({ ...base, status: "REJECTED", postInterviewStatus: "REJECTED" }, "Dropped")).toBe("Rejected");
     expect(lineupOutcomeLabel({ stage: "JOINED", status: null, postInterviewStatus: null }, "Joined")).toBe("Joined");
+  });
+});
+
+describe("isRejectionOvertaken (T-2507)", () => {
+  it("is a Rejected outcome at Selected or Joined only, so a reopened candidate keeps it (D-22469)", () => {
+    for (const stage of STAGES) {
+      expect(isRejectionOvertaken({ stage, postInterviewStatus: "REJECTED" })).toBe(stage === "SELECTED" || stage === "JOINED");
+      for (const postInterviewStatus of POST_INTERVIEW_STATUSES.filter((s) => s !== "REJECTED")) {
+        expect(isRejectionOvertaken({ stage, postInterviewStatus })).toBe(false);
+      }
+      expect(isRejectionOvertaken({ stage, postInterviewStatus: null })).toBe(false);
+    }
   });
 });

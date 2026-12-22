@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import { SUGGESTIONS_KEY } from "@/lib/query-keys";
 
 export type Suggestions = components["schemas"]["SuggestionsResponse"];
 export type TeamReport = components["schemas"]["TeamReportResponse"];
@@ -25,7 +26,7 @@ export function useAssistantStatus() {
  */
 export function useSuggestions() {
   return useQuery({
-    queryKey: ["ai", "suggestions"],
+    queryKey: SUGGESTIONS_KEY,
     queryFn: () => unwrap(api.GET("/assistant/suggestions")),
     retry: false,
     refetchOnWindowFocus: false,

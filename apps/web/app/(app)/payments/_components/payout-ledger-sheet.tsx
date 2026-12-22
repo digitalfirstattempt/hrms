@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
+import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -13,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
+import { payoutDueText } from "@/lib/vendor-payouts";
 import { useAdjustPayout, usePayoutLedger, type VendorPayout, type VendorPayoutPayment } from "./queries";
 
 /**
@@ -88,6 +90,10 @@ function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayo
         <span className="text-xs text-muted-foreground">
           <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · {payout.candidate.name} · {formatPaise(payout.amountPaise)}
           {payout.adjustmentPaise !== 0 && ` ${payout.adjustmentPaise < 0 ? "−" : "+"} ${formatPaise(Math.abs(payout.adjustmentPaise))} adjusted`} · {formatPaise(payout.paidPaise)} paid
+        </span>
+        <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <VendorPayoutStatusBadge status={payout.status} bucket={payout.bucket} />
+          {payout.status === "DUE" && <span>{payoutDueText(payout)}</span>}
         </span>
       </div>
 

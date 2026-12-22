@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
+import { moveTargetText } from "../../_components/submission-format";
 import { inColumn, placeName, type BoardSlot } from "./board-columns";
 import type { Submission } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
@@ -69,7 +70,7 @@ export function SubmissionCard({
         </div>
       )}
       {submission.pendingRequest && (
-        <StatusBadge tone="warning">Pending approval · {stageLabel(submission.pendingRequest.toStage)}</StatusBadge>
+        <StatusBadge tone="warning">Pending approval · {moveTargetText(submission.pendingRequest, stageLabel)}</StatusBadge>
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">

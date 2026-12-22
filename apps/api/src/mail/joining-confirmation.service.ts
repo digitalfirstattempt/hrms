@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { fromDbDate } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { joiningConfirmationMail } from './joining-confirmation-mail.js';
-import { mailRecipients } from './mail-recipients.js';
+import { mailClientName, mailRecipients } from './mail-recipients.js';
 import {
   MAIL_SEND_FAILED,
   MailSendError,
@@ -52,6 +52,7 @@ export class JoiningConfirmationService {
           requirement: {
             select: {
               title: true,
+              showClientName: true,
               client: {
                 select: {
                   name: true,
@@ -77,7 +78,7 @@ export class JoiningConfirmationService {
       });
       const message = joiningConfirmationMail({
         candidate: s.candidate.name,
-        client: client.name,
+        client: mailClientName(s.requirement, recipients),
         position: s.requirement.title,
         joiningDate: s.joining ? fromDbDate(s.joining.joiningDate) : null,
         ...recipients,

@@ -1,5 +1,6 @@
 import { CLIENT_COMMERCIAL_FIELDS } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import { canonicalJson } from './client-commercial.js';
 
 /** One changed field as the `client_commercial_edits` row stores it: text before and after, null = none. */
 export interface CommercialEditRow {
@@ -8,8 +9,13 @@ export interface CommercialEditRow {
   toValue: string | null;
 }
 
+/** A list (slabs or instalments) is stored as JSON; it is compared with its keys sorted, as JSONB returns them in its own order. */
 const text = (value: unknown): string | null =>
-  value === null || value === undefined ? null : String(value);
+  value === null || value === undefined
+    ? null
+    : typeof value === 'object'
+      ? canonicalJson(value)
+      : String(value);
 
 /**
  * The rows for the fields of `before` and `after` that ended different (T-1914, D-1914), in the order of

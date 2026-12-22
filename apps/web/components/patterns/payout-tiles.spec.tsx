@@ -5,31 +5,24 @@ import { PayoutTiles, type PayoutTotals } from "./payout-tiles";
 
 afterEach(cleanup);
 
-const totals = (nextDueOn: string | null): PayoutTotals => ({ dueCount: 1, duePaise: 500_000, paidCount: 0, paidPaise: 0, nextDueOn });
+const totals = (nextDueOn: string | null): PayoutTotals => ({ dueCount: 2, duePaise: 500_000, paidCount: 0, paidPaise: 0, nextDueOn });
 
-describe("PayoutTiles (T-2412)", () => {
-  it("says Next due on for a day ahead or today", () => {
-    render(<PayoutTiles totals={totals("2026-12-20")} today="2026-12-13" />);
-    expect(screen.getByText("Next due on")).toBeTruthy();
-    expect(screen.getByText("20 Dec 2026")).toBeTruthy();
-    cleanup();
-    render(<PayoutTiles totals={totals("2026-12-13")} today="2026-12-13" />);
-    expect(screen.getByText("Next due on")).toBeTruthy();
+describe("PayoutTiles (T-2507)", () => {
+  it("calls the open payouts Unpaid, since some may still wait for the client or be on hold", () => {
+    render(<PayoutTiles totals={totals("2026-12-20")} />);
+    expect(screen.getByText("Unpaid (2)")).toBeTruthy();
+    expect(screen.getByText("Paid (0)")).toBeTruthy();
+    expect(screen.queryByText(/^Due/)).toBeNull();
   });
 
-  it("says Due since once the earliest due day has passed", () => {
-    render(<PayoutTiles totals={totals("2026-12-03")} today="2026-12-13" />);
-    expect(screen.getByText("Due since")).toBeTruthy();
-    expect(screen.queryByText("Next due on")).toBeNull();
+  it("gives the earliest due day by the terms, ahead or passed, without calling it late", () => {
+    render(<PayoutTiles totals={totals("2026-12-03")} />);
+    expect(screen.getByText("Earliest day by terms")).toBeTruthy();
     expect(screen.getByText("3 Dec 2026")).toBeTruthy();
   });
 
-  it("keeps Next due on without a day to compare (staff pages) or with nothing due", () => {
-    render(<PayoutTiles totals={totals("2026-12-03")} />);
-    expect(screen.getByText("Next due on")).toBeTruthy();
-    cleanup();
-    render(<PayoutTiles totals={totals(null)} today="2026-12-13" />);
-    expect(screen.getByText("Next due on")).toBeTruthy();
-    expect(screen.getByText("—")).toBeTruthy();
+  it("shows a dash with nothing unpaid", () => {
+    render(<PayoutTiles totals={totals(null)} />);
+    expect(screen.getByText("\u2014")).toBeTruthy();
   });
 });

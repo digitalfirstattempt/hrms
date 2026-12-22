@@ -48,6 +48,16 @@ describe("Candidate submissions", () => {
     expect(within(c!).queryByText("After interview")).toBeNull();
   });
 
+  it("hides a Rejected outcome once the candidate was selected or joined after all (T-2507)", () => {
+    setup([
+      submission("a", { stage: "SELECTED", postInterviewStatus: "REJECTED" }),
+      submission("b", { stage: "JOINED", postInterviewStatus: "HR_SELECT" }),
+    ]);
+    const [a, b] = screen.getAllByRole("listitem");
+    expect(within(a!).queryByText("After interview")).toBeNull();
+    expect(within(b!).getByText("After interview")).toBeTruthy();
+  });
+
   it("links to the board and shows no pager for a single full page", () => {
     setup(["a", "b", "c", "d", "e"].map((id) => submission(id)));
     expect(screen.getByRole("link", { name: "View on the board" }).getAttribute("href")).toBe("/candidates/pipeline?candidate=c1");

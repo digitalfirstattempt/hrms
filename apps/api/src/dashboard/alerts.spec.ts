@@ -1,7 +1,7 @@
 import { ALERT_ITEMS_MAX, ALERTS, ROLES, alertsForRole } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { decidablePendingRevision } from '../clients/fee-revisions.js';
-import { interviewStartWhere } from '../interviews/schedule-round.js';
+import { pendingInterviewWhere } from '../common/interview-outcome.js';
 import { dashboardAlerts } from './alerts.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -23,6 +23,7 @@ function setup(total = 3) {
     interview: { count: count() },
     vendorPayout: { count: count() },
     clientAgreement: { count: count() },
+    client: { count: vi.fn().mockResolvedValue(0) },
     clientRateEscalation: { count: count() },
     clientEscalation: {
       count: count(),
@@ -107,18 +108,23 @@ describe('dashboardAlerts', () => {
     const and = db.joining.count.mock.calls[0][0].where.AND;
     expect(and).toHaveLength(3);
     expect(and).toContainEqual({
-      joiningDate: new Date('2026-10-16T00:00:00.000Z'),
+      joiningDate: {
+        gte: new Date('2026-10-16T00:00:00.000Z'),
+        lt: new Date('2026-10-17T00:00:00.000Z'),
+      },
     });
     expect(JSON.stringify(and)).toContain('archivedAt');
   });
 
-  it('counts interviews still Scheduled whose time has passed', async () => {
+  it('counts the Pending interviews, the list its link opens (T-2507)', async () => {
     const { db, run } = setup();
     await run('MANAGER');
     const and = db.interview.count.mock.calls[0][0].where.AND;
     // A day-only round counts only once its India day is over (T-2157).
-    expect(and).toContainEqual(interviewStartWhere({ lt: NOW }));
-    expect(and).toContainEqual({ status: 'SCHEDULED' });
+    expect(and).toContainEqual(pendingInterviewWhere(NOW));
+    expect(ALERTS.INTERVIEWS_TO_UPDATE.href).toBe(
+      '/interviews?when=PAST&status=PENDING',
+    );
   });
 
   it('counts feedback not yet reviewed and payouts still due, each over its scope', async () => {
@@ -236,9 +242,14 @@ describe('renewal alerts (T-908)', () => {
     );
     expect(alertsForRole('ACCOUNTS')).not.toContain('AGREEMENT_RENEWALS_OPEN');
     const { db, run } = setup(2);
-    await run('MANAGER');
+    db.client.count.mockResolvedValue(3);
+    const alerts = await run('MANAGER');
     const and = db.clientAgreement.count.mock.calls[0][0].where.AND;
     expect(JSON.stringify(and)).toContain('2026-10-22'); // today + 7 days
+    // Two agreements and three contract dates on the client itself (T-2507), like the Renewals page.
+    expect(
+      alerts.find((a) => a.kind === 'AGREEMENT_RENEWALS_OPEN')?.count,
+    ).toBe(5);
     expect(db.clientRateEscalation.count).toHaveBeenCalledTimes(1);
   });
 });

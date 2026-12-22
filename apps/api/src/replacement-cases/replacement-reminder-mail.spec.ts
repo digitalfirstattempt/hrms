@@ -72,6 +72,7 @@ describe('ReplacementReminderMailService (T-1719)', () => {
           vendor: { contactEmail: base.vendorEmail },
         },
         requirement: {
+          showClientName: true,
           client: {
             name: 'Acme',
             manager: { email: base.managerEmail, archivedAt: null },
@@ -124,6 +125,32 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     expect(await service.send(caller, 'c1')).toEqual({ recipients: 3 });
     expect(send).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [base.vendorEmail, 'Confidential Client'],
+    [null, 'Acme'],
+  ])(
+    'with the client hidden and vendor email %s names %s (T-2507)',
+    async (contactEmail, shown) => {
+      const found = row();
+      const submission = {
+        ...found.originalJoining.submission,
+        candidate: { name: 'Deepa', vendor: { contactEmail } },
+        requirement: {
+          ...found.originalJoining.submission.requirement,
+          showClientName: false,
+        },
+      };
+      const { service, send } = make({
+        ...found,
+        originalJoining: { submission },
+      });
+      await service.send(caller, 'c1');
+      const mail = send.mock.calls[0]![0] as { subject: string; text: string };
+      expect(mail.subject).toContain(`Deepa at ${shown}`);
+      expect(mail.text).toContain(`Deepa left ${shown},`);
+    },
+  );
 
   it('reads the case through the caller write scope', async () => {
     const { service, findFirst } = make(row());
@@ -324,6 +351,7 @@ describe('ReplacementReminderMailService branches (r2-20)', () => {
               : over.vendor,
         },
         requirement: {
+          showClientName: true,
           client: {
             name: 'Acme',
             manager: over.manager ?? {

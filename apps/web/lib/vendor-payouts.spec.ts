@@ -1,3 +1,4 @@
+import type { VendorEarningsBucket } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import { describeJobPayoutTerm, describePayoutDays, describePayoutTerms, payoutDueText, describeReplacementDays, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
 
@@ -115,11 +116,13 @@ describe("describeJobPayoutTerm (T-2412c)", () => {
 
 describe("payoutDueText (T-2412)", () => {
   it("words the day by the row's bucket", () => {
-    expect(payoutDueText("2026-12-03", "OVERDUE")).toBe("Due since 3 Dec 2026");
-    expect(payoutDueText("2026-12-03", "EXPECTED")).toBe("Due 3 Dec 2026, once the client pays");
-    expect(payoutDueText("2026-12-20", "DUE")).toBe("Due 20 Dec 2026");
-    expect(payoutDueText("2026-12-03", "HELD")).toBe("Due 3 Dec 2026");
-    expect(payoutDueText("2026-12-03", "RECEIVED")).toBe("Due 3 Dec 2026");
-    expect(payoutDueText("2026-11-30", null)).toBe("Due 30 Nov 2026");
+    const text = (bucket: VendorEarningsBucket | null, payableOn: string | null = null) => payoutDueText({ bucket, payableOn, dueOn: "2026-12-03" });
+    // The payable day is the API's: 7 days after the client's receipt, not the stored day (T-2507).
+    expect(text("OVERDUE", "2026-12-10")).toBe("Due since 10 Dec 2026");
+    expect(text("DUE", "2026-12-20")).toBe("Due 20 Dec 2026");
+    expect(text("EXPECTED")).toBe("Once the client pays · By terms: 3 Dec 2026");
+    expect(text("HELD")).toBe("On hold, not due yet");
+    expect(text("RECEIVED")).toBe("Nothing left to pay");
+    expect(text(null)).toBe("No payment due");
   });
 });

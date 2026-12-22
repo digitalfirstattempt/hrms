@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: nav.replace }),
 }));
 
+/** Actions the Owner blocked for this person, as `module.action`. */
+const perms = vi.hoisted(() => ({ blocked: [] as string[] }));
 const hooks = vi.hoisted(() => ({
   useCurrentUser: vi.fn(),
   useInterviews: vi.fn(),
@@ -19,6 +22,10 @@ const hooks = vi.hoisted(() => ({
   useLineupCounts: vi.fn(),
   useInterviewCounts: vi.fn(),
 }));
+vi.mock("@/lib/permissions", async () => {
+  const { defaultPermission } = await import("@fa/shared");
+  return { useCan: (m: PermissionModule, a: PermissionAction) => !perms.blocked.includes(`${m}.${a}`) && defaultPermission(hooks.useCurrentUser().role, m, a) };
+});
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 vi.mock("@/lib/interviews", () => ({
   useInterviews: hooks.useInterviews,
@@ -76,6 +83,7 @@ async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
 const lastReplace = () => nav.replace.mock.calls.at(-1)?.[0] as string | undefined;
 
 beforeEach(() => {
+  perms.blocked = [];
   installDomPolyfills();
   // 9 Dec 2026, 19:00 UTC: already Thursday 10 Dec in India; the India week is 7 to 13 Dec.
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -87,6 +95,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("InterviewsView: page title (T-2507)", () => {
+  it.each([
+    ["", "Interviews"],
+    ["when=PAST&status=PENDING", "Interviews"],
+    ["when=WEEK", "Interviews"],
+    ["when=LINEUP", "Day sheet"],
+  ])("?%s is titled %s, the sidebar's name", (search, title) => {
+    setup({ search });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+  });
 });
 
 describe("InterviewsView: status tabs and counts", () => {
@@ -122,9 +142,10 @@ describe("InterviewsView: status tabs and counts", () => {
     const [filters, enabled] = hooks.useInterviewTotals.mock.calls.at(-1)!;
     expect(enabled).toBe(true);
     expect(filters).toHaveLength(4);
-    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE });
+    // "All" lists what the dashboard counted, attended rounds too (T-2507); the tabs stay before attendance.
+    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY" });
     expect(filters[2]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE, preAttendance: "RESCHEDULED" });
-    for (const filter of filters) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
+    for (const filter of filters.slice(1)) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
   });
 
   it("shows the list's own total on All, so All never disagrees with the rows (T-2395)", () => {
@@ -215,8 +236,20 @@ describe("InterviewsView: what is read", () => {
 
   it("sends the trimmed search and the dashboard outcome with the list", () => {
     setup({ search: "when=TODAY&q=%20deepa%20&outcome=NO_SHOW" });
-    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: "NO_SHOW", q: "deepa", ...PRE });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome: "NO_SHOW", q: "deepa" });
     expect(screen.getByText("Showing")).toBeTruthy();
+  });
+
+  it.each(["COMPLETED", "SELECTED", "ALL"])("opens the dashboard's %s link on every round it counted, not only those before attendance (T-2507)", (outcome) => {
+    setup({ search: `when=TODAY&outcome=${outcome}` });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("TODAY", 1, 20, true, { outcome, q: undefined });
+  });
+
+  it("names the dashboard's whole-day link and clears it back to the normal tab", async () => {
+    const user = setup({ search: "when=TODAY&outcome=ALL" });
+    expect(screen.getByText("All except cancelled")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /All except cancelled filter/ }));
+    expect(lastReplace()).toBe("/interviews?when=TODAY");
   });
 });
 
@@ -386,6 +419,7 @@ describe("InterviewsView: other views and states", () => {
     ["when=TODAY", "No interviews today."],
     ["when=PAST", "No past interviews."],
     ["status=NOT_INTERESTED", "No not interested interviews."],
+    ["when=TODAY&outcome=ALL", "No interviews today."],
     ["when=TODAY&outcome=NO_SHOW", "No not attended interviews here."],
     ["status=SELECTED&q=zz", "No interviews match this search."],
   ])("names the empty list for %s", (search, title) => {
@@ -414,5 +448,13 @@ describe("InterviewsView: other views and states", () => {
     expect(hooks.useInterviews.mock.calls.every((call) => call[3] === false)).toBe(true);
     expect(hooks.useInterviewTotals.mock.calls.every((call) => call[1] === false)).toBe(true);
     expect(hooks.useInterviewCounts.mock.calls.every((call) => call[0] === false)).toBe(true);
+  });
+});
+
+describe("InterviewsView with blocked actions (T-2136)", () => {
+  it("has no Schedule interview button when create is blocked", () => {
+    perms.blocked = ["interviews.create"];
+    setup({});
+    expect(screen.queryByRole("button", { name: "Schedule interview" })).toBeNull();
   });
 });

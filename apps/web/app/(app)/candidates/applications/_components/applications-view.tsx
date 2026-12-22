@@ -46,6 +46,7 @@ import {
   useConvertApplication,
   useDownloadApplicationResume,
   useJobApplications,
+  useLastWrittenApplication,
   usePickApplication,
   useSetApplicationCallStatus,
   useSetApplicationRemark,
@@ -86,10 +87,12 @@ function ApplicationsBody() {
   const expTo = get("expTo");
   const callStatus = callFilterFromParam(get("call"));
   const jobs = useApplicationJobOptions();
-  const [openId, setOpenId] = useState<string | null>(null);
+  // Which row is open, where it stood and in which list, so it stays on screen when its own write takes it out of the filter (T-2507).
+  const [opened, setOpened] = useState<OpenApplication | null>(null);
+  const lastWritten = useLastWrittenApplication();
   const view = useViewJobApplication();
 
-  const { data, isPending, error, isFetching } = useJobApplications({
+  const params = {
     q: q || undefined,
     skill: skill || undefined,
     source: source || undefined,
@@ -102,7 +105,11 @@ function ApplicationsBody() {
     callStatus,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
-  });
+  };
+  const { data, isPending, error, isFetching } = useJobApplications(params);
+  const list = JSON.stringify(params);
+  const openId = opened?.list === list ? opened.id : null;
+  const rows = withOpenApplication(data?.items ?? [], openId === null ? null : opened, lastWritten);
   // Where people came from, for the job and days on screen (FLOW-019); the chips set the Source filter.
   const sources = useApplicationSourceCounts({ requirementId: requirementId || undefined, createdFrom: createdFrom || undefined, createdTo: createdTo || undefined });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
@@ -116,10 +123,10 @@ function ApplicationsBody() {
 
   const toggle = (row: JobApplication) => {
     if (openId === row.id) {
-      setOpenId(null);
+      setOpened(null);
       return;
     }
-    setOpenId(row.id);
+    setOpened({ id: row.id, index: rows.findIndex((shown) => shown.id === row.id), list });
     if (!row.viewedAt) view.mutate(row.id);
   };
 
@@ -201,7 +208,7 @@ function ApplicationsBody() {
               <Skeleton key={i} className="h-10" />
             ))}
           </div>
-        ) : data.items.length === 0 ? (
+        ) : rows.length === 0 ? (
           <EmptyState
             icon={Inbox}
             title={filtered ? "No applications match" : "No applications yet"}
@@ -224,19 +231,33 @@ function ApplicationsBody() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.items.map((row) => (
+                {rows.map((row) => (
                   <ApplicationRow key={row.id} row={row} open={openId === row.id} onToggle={() => toggle(row)} />
                 ))}
               </TableBody>
             </Table>
+            {data.total > 0 && (
             <div className="border-t px-4 py-3">
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
+            )}
           </div>
         )}
       </div>
     </>
   );
+}
+
+/** The open row: its application, its place in the list and the list (its request) it was opened in. */
+type OpenApplication = { id: string; index: number; list: string };
+
+/**
+ * The page's rows with the open application kept in its place (T-2507): opening one marks it viewed and a call sets its
+ * call status, so with "Not opened yet" or a call filter on, the next read no longer has it.
+ */
+export function withOpenApplication(items: readonly JobApplication[], opened: OpenApplication | null, lastWritten: JobApplication | undefined): JobApplication[] {
+  if (opened === null || lastWritten?.id !== opened.id || items.some((row) => row.id === opened.id)) return [...items];
+  return items.toSpliced(opened.index, 0, lastWritten);
 }
 
 /** Whole years from a form field, or null when empty (the API checks the range). */

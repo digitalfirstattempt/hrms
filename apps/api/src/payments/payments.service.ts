@@ -178,6 +178,7 @@ export class PaymentsService {
       due,
       overdue,
       released,
+      cash,
     ] = await this.prisma.$transaction(
       async (tx) =>
         Promise.all([
@@ -194,6 +195,12 @@ export class PaymentsService {
           payoutCount(tx, 'DUE'),
           payoutCount(tx, 'OVERDUE'),
           payoutCount(tx, 'RELEASED'),
+          // The unfiltered `list()` total, so the dashboard card and the list it opens agree (T-2507).
+          tx.payment.aggregate({
+            where: { AND: [paymentScope(caller), { archivedAt: null }] },
+            _count: { _all: true },
+            _sum: { amountPaise: true },
+          }),
         ]),
       READ_TRANSACTION,
     );
@@ -208,6 +215,8 @@ export class PaymentsService {
       clientOverdueCount: overdueClient.count,
       clientOverduePaise: overdueClient.outstandingPaise,
       clientReceivedPaise: allIssued.invoicedPaise - allIssued.outstandingPaise,
+      clientPaymentCount: cash._count._all,
+      clientPaymentPaise: cash._sum.amountPaise ?? 0,
       vendorPayoutsDuePaise: vendor.duePaise,
       totalPendingPaise: client.outstandingPaise + vendor.duePaise,
       payoutPendingApprovalCount: pending,

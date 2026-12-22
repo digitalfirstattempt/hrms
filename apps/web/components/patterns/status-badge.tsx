@@ -14,7 +14,7 @@ import { useStageName } from "@/lib/pipeline-config";
 
 const TONES = {
   neutral: "bg-muted text-muted-foreground",
-  primary: "bg-primary-soft text-primary",
+  primary: "bg-primary-soft text-primary dark:text-primary-hover",
   success: "bg-success-soft text-success",
   warning: "bg-warning-soft text-warning",
   danger: "bg-danger-soft text-danger",

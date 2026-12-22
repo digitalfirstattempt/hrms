@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MAX_PAGE_SIZE, POPUP_NOTIFICATION_KINDS } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -18,7 +18,7 @@ const PREFERENCES = "notification-preferences";
 /** How often the bell re-checks for new notifications while the tab is visible (D-019). */
 const POLL_MS = 60_000;
 
-/** Latest notifications shown in the bell. */
+/** Notifications the bell loads at a time. */
 const BELL_PAGE_SIZE = 10;
 
 /** Unread count for the bell badge (`GET /notifications/unread-count`), polled while the tab is visible. */
@@ -61,11 +61,15 @@ export function useSetNotificationPreferences() {
   });
 }
 
-/** The latest notifications, loaded when the bell opens. */
+/** The person's notifications, newest first, loaded when the bell opens and a page more with each "Show more" (T-2387a). */
 export function useLatestNotifications(enabled: boolean) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [NOTIFICATIONS, "latest"],
-    queryFn: () => unwrap(api.GET("/notifications", { params: { query: { pageSize: BELL_PAGE_SIZE } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/notifications", { params: { query: { page: pageParam, pageSize: BELL_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+    // A notice that arrives between two pages pushes one row onto the next page: show it once.
+    select: ({ pages }) => [...new Map(pages.flatMap((p) => p.items).map((n) => [n.id, n])).values()],
     enabled,
   });
 }

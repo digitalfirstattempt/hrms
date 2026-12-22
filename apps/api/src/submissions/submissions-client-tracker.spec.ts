@@ -76,7 +76,7 @@ const trackerRow = (extra: Record<string, unknown> = {}) => ({
     client: { id: CLIENT, name: 'Deepa Textiles' },
   },
   owner: { id: ME, name: 'Deepa' },
-  interviews: [{ scheduledAt: LATEST, status: 'COMPLETED' }],
+  interviews: [{ scheduledAt: LATEST, timeSet: true, status: 'COMPLETED' }],
   ...extra,
 });
 
@@ -440,6 +440,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             owner: { id: ME, name: 'Deepa' },
             vendor: null,
             interviewAt: LATEST.toISOString(),
+            interviewTimeSet: true,
             interviewUpcoming: false,
             clientFieldAnswers: [
               {
@@ -675,7 +676,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       };
       expect(select.interviews).toEqual({
         where: { status: { not: 'CANCELLED' } },
-        select: { scheduledAt: true, status: true },
+        select: { scheduledAt: true, timeSet: true, status: true },
         orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
         take: 1,
       });
@@ -701,7 +702,9 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     it('marks a scheduled round still to come as upcoming (T-2492)', async () => {
       prisma.submission.findMany.mockResolvedValue([
         trackerRow({
-          interviews: [{ scheduledAt: NEXT, status: 'SCHEDULED' }],
+          interviews: [
+            { scheduledAt: NEXT, timeSet: true, status: 'SCHEDULED' },
+          ],
         }),
       ]);
       const page = await service.clientTracker(as('BOSS'), query);
@@ -808,11 +811,36 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       ['a completed round dated ahead', NEXT, 'COMPLETED', false],
     ])('reads %s (upcoming flag checked)', (_label, at, status, upcoming) => {
       const row = toTrackerRow(
-        asRow({ interviews: [{ scheduledAt: at, status }] }),
+        asRow({ interviews: [{ scheduledAt: at, timeSet: true, status }] }),
         NOW,
       );
       expect(row.interviewAt).toBe(at.toISOString());
+      expect(row.interviewTimeSet).toBe(true);
       expect(row.interviewUpcoming).toBe(upcoming);
+    });
+  });
+
+  describe('toTrackerRow with a day-only round (T-2507)', () => {
+    // The start of 22 Dec in India is 18:30 UTC on 21 Dec; the day is over at 18:30 UTC on 22 Dec.
+    const DAY = new Date('2026-12-21T18:30:00.000Z');
+    it.each<[string, string, boolean]>([
+      ['in the afternoon of its day', '2026-12-22T09:30:00.000Z', true],
+      ['at the very end of its day', '2026-12-22T18:30:00.000Z', true],
+      ['once the day is over', '2026-12-22T18:31:00.000Z', false],
+    ])('is read %s', (_label, now, upcoming) => {
+      const row = toTrackerRow(
+        asRow({
+          interviews: [
+            { scheduledAt: DAY, timeSet: false, status: 'SCHEDULED' },
+          ],
+        }),
+        new Date(now),
+      );
+      expect(row).toMatchObject({
+        interviewAt: DAY.toISOString(),
+        interviewTimeSet: false,
+        interviewUpcoming: upcoming,
+      });
     });
   });
 

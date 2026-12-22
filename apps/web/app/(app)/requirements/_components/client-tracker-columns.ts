@@ -1,7 +1,7 @@
-import { POST_INTERVIEW_STATUS_LABEL, canAccess, findNavItem, lineupStageLabel, type Role, type Stage } from "@fa/shared";
+import { POST_INTERVIEW_STATUS_LABEL, canAccess, findNavItem, isRejectionOvertaken, lineupStageLabel, type Role, type Stage } from "@fa/shared";
 import type { components } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
-import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTimeWithYear, formatInterviewWhen } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
 import { TRACKER_FORM_LABEL, type TrackerSortKey } from "./client-tracker-filters";
 
@@ -26,9 +26,9 @@ export function clientTrackerHref(clientId: string, requirementId: string): stri
 }
 
 /** The latest round as the table shows it (T-2492): India time, then whether it is still to come or already past. */
-export function latestInterviewText(row: Pick<ClientTrackerRow, "interviewAt" | "interviewUpcoming">): string | null {
+export function latestInterviewText(row: Pick<ClientTrackerRow, "interviewAt" | "interviewTimeSet" | "interviewUpcoming">): string | null {
   if (!row.interviewAt) return null;
-  return `${formatDateTimeWithYear(row.interviewAt)} · ${row.interviewUpcoming ? "Upcoming" : "Past"}`;
+  return `${formatInterviewWhen(row.interviewAt, row.interviewTimeSet, true)} · ${row.interviewUpcoming ? "Upcoming" : "Past"}`;
 }
 
 /** A form filled before the time was kept (T-2503, D-22503): the answers are there, when they were given is not known. */
@@ -71,7 +71,7 @@ const CLIENT_COLUMN: TrackerColumn = { key: "client", label: "Client", cell: (r)
 function progressColumns(stageName: (stage: Stage) => string): TrackerColumn[] {
   return [
     { key: "stage", label: "Stage", cell: (r) => lineupStageLabel(r, stageName(r.stage)), sortKey: "stage" },
-    { key: "outcome", label: "Outcome", cell: (r) => (r.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[r.postInterviewStatus] : null), sortKey: "outcome" },
+    { key: "outcome", label: "Outcome", cell: (r) => (r.postInterviewStatus && !isRejectionOvertaken(r) ? POST_INTERVIEW_STATUS_LABEL[r.postInterviewStatus] : null), sortKey: "outcome" },
     { key: "interview", label: "Latest interview", cell: latestInterviewText },
   ];
 }

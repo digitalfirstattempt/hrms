@@ -5,6 +5,8 @@ import {
   EMPLOYEE_TYPES,
   PAYMENT_FREQUENCIES,
   ROLES,
+  WAGE_BASES,
+  WAGE_CEILING_RULES,
   type DeductionKind,
   type EarningKind,
   type EmployerContributionKind,
@@ -12,6 +14,8 @@ import {
   type Page,
   type PaymentFrequency,
   type Role,
+  type WageBase,
+  type WageCeilingRule,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
@@ -157,6 +161,16 @@ export class PayslipEmployerContributionResponse {
   /** Monthly ceiling in paise on a percentage, or null for none. */
   @ApiProperty({ type: Number, nullable: true })
   capPaise: number | null;
+
+  /** The wage a percentage is worked out on. */
+  @ApiProperty({ enum: WAGE_BASES })
+  wageBase: WageBase;
+
+  @ApiProperty({ type: Number, nullable: true })
+  wageCeilingPaise: number | null;
+
+  @ApiProperty({ enum: WAGE_CEILING_RULES })
+  ceilingRule: WageCeilingRule;
 
   /** What the agency pays, integer paise, more than 0. */
   @ApiProperty()

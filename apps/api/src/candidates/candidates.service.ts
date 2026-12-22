@@ -41,6 +41,7 @@ import {
   recordSensitiveRead,
 } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { hasSubmissionWhere } from './candidate-stage.js';
 import type {
   CandidateDuplicatesResponse,
   CandidateLastContact,
@@ -503,17 +504,13 @@ export class CandidatesService {
     filters.push(...ageFilters(query.minAge, query.maxAge, new Date()));
     filters.push(...createdFilters(query.createdFrom, query.createdTo));
     if (query.stage || query.status || query.clientId) {
-      // One submission the caller can see matches both, so "Interview at Deepa Foods" is one application (T-2048).
-      const submission: Prisma.SubmissionWhereInput[] = [
-        submissionScope(caller),
-        LIVE_SUBMISSION,
-      ];
+      const submission: Prisma.SubmissionWhereInput[] = [];
       if (query.stage) submission.push({ stage: query.stage });
       if (query.status) submission.push({ status: query.status });
       if (query.clientId) {
         submission.push({ requirement: { clientId: query.clientId } });
       }
-      filters.push({ submissions: { some: { AND: submission } } });
+      filters.push(hasSubmissionWhere(caller, submission));
     }
     if (query.inPipeline !== undefined) {
       filters.push(inPipelineWhere(caller, query.inPipeline));
@@ -666,7 +663,7 @@ export class CandidatesService {
     };
   }
 
-  /** One candidate in the caller's scope, archived or not; 404 otherwise. */
+  /** One candidate in the caller's scope, archived or not, and whether the caller may change it; 404 otherwise. */
   async findOne(caller: Caller, id: string): Promise<CandidateResponse> {
     const row = await this.prisma.candidate.findFirst({
       where: { AND: [{ id }, candidateScope(caller)] },
@@ -676,7 +673,13 @@ export class CandidatesService {
     const [shown] = await this.hide(caller, [toResponse(row)]);
     // The profile carries the phone, email and birth date (T-2154, D-22154b).
     await recordCandidateProfileRead(this.prisma, caller.id, id);
-    return shown;
+    const editable =
+      row.archivedAt === null &&
+      (await this.prisma.candidate.findFirst({
+        where: { AND: [{ id }, candidateWriteScope(caller)] },
+        select: { id: true },
+      })) !== null;
+    return { ...shown, canEdit: editable };
   }
 
   /** Drops the values of custom fields hidden from the caller's role (T-990, D-945); the Owner keeps every value. */

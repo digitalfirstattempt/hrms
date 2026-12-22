@@ -57,6 +57,10 @@ describe('receivablesAgingPage: what is sent to the database', () => {
     expect(first.sql).toContain(`i."status" = 'ISSUED'`);
     expect(first.sql).toContain(`n."agencyId" = ?`);
     expect(first.sql).toContain(`n."kind" = 'DEBIT' AND n."paidAt" IS NULL`);
+    // A note carried onto a later live invoice is owed there, not twice (T-2507).
+    expect(first.sql).toMatch(
+      /NOT EXISTS \(\s*SELECT 1 FROM "invoice_lines" l\s+WHERE l\."noteId" = n\."id" AND l\."archivedAt" IS NULL\s*\)/,
+    );
     expect(first.values).toContain('2026-10-14');
     // c.agencyId, i.agencyId and the debit-note agency: all the caller's agency.
     expect(first.values.filter((v) => v === AGENCY)).toHaveLength(3);

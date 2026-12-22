@@ -1,5 +1,7 @@
 import { APP_SETTINGS, type AppSettingKey, type Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { onOpenDay } from '../attendance/attendance-day.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DashboardService } from './dashboard.service.js';
@@ -27,10 +29,11 @@ function setup() {
   const db = {
     requirement: model(),
     submission: model(),
+    candidate: model(),
     interview: model(),
     joining: model(),
     attendanceDay: model(),
-    user: model(),
+    user: { ...model(), fields: { shiftEndMinute: 'shiftEndMinute' } },
     leaveRequest: model(),
     expense: model(),
     payslip: model(),
@@ -38,7 +41,7 @@ function setup() {
     dailyFeedback: model(),
     vendorPayout: model(),
     clientEscalation: model(),
-    clientAgreement: model(),
+    clientAgreement: { ...model(), findMany: vi.fn().mockResolvedValue([]) },
     clientRateEscalation: model(),
     clientFeeRevision: model(),
     payment: model(),
@@ -128,7 +131,7 @@ describe('DashboardService', () => {
     for (const role of ['BOSS', 'MANAGER', 'TL'] as const) {
       const { body } = await keysFor(role);
       const joinings = body.tiles.find((t) => t.key === 'joiningsThisMonth');
-      expect(joinings?.href).toBe('/joinings?view=month&month=2026-10');
+      expect(joinings?.href).toBe('/joinings?view=joined&month=2026-10');
     }
     const { body } = await keysFor('RECRUITER');
     const mine = body.tiles.find((t) => t.key === 'joiningsThisMonth');
@@ -150,7 +153,7 @@ describe('DashboardService', () => {
     );
     expect(body.periods.monthStart).toBe('2026-12-01');
     const joinings = body.tiles.find((t) => t.key === 'joiningsThisMonth');
-    expect(joinings?.href).toBe('/joinings?view=month&month=2026-12');
+    expect(joinings?.href).toBe('/joinings?view=joined&month=2026-12');
   });
 
   it('stamps the India periods', async () => {
@@ -182,6 +185,30 @@ describe('DashboardService', () => {
     ]);
     expect(body.pipeline).toHaveLength(8);
   });
+
+  it.each(['BOSS', 'RECRUITER'] as const)(
+    'counts check-ins of a %s on the business day of each person, not on the India date (T-2507)',
+    async (role) => {
+      const { service, db } = setup();
+      // 02:00 in India on 15 Oct: an overnight shift is still on the 14th.
+      const now = new Date('2026-10-14T20:30:00.000Z');
+      await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        now,
+      );
+      expect(
+        (db.attendanceDay.count.mock.calls[0][0] as { where: { AND: unknown } })
+          .where.AND,
+      ).toContainEqual(
+        onOpenDay(now, db.user.fields as unknown as Prisma.UserFieldRefs),
+      );
+    },
+  );
 
   it('gives a Manager expenses but leaves payroll out', async () => {
     const { keys } = await keysFor('MANAGER');
@@ -229,11 +256,11 @@ describe('DashboardService', () => {
     const month = (key: string) => body.tiles.find((t) => t.key === key);
     expect(month('submissionsThisMonth')).toMatchObject({
       value: 4,
-      href: '/candidates',
+      href: '/performance',
     });
     expect(month('interviewsThisMonth')).toMatchObject({
       value: 2,
-      href: '/interviews',
+      href: '/performance',
     });
     const where = JSON.stringify(db.interview.count.mock.calls);
     expect(where).toContain(ME);
@@ -307,7 +334,8 @@ describe('DashboardService', () => {
       'PAISE',
       'PAISE',
     ]);
-    expect(db.submission.groupBy).not.toHaveBeenCalled();
+    expect(db.submission.count).not.toHaveBeenCalled();
+    expect(db.candidate.count).not.toHaveBeenCalled();
   });
 
   it('gives the Owner and Accounts the outstanding and overdue amounts, and nobody else', async () => {
@@ -389,9 +417,12 @@ describe('DashboardService', () => {
 
   it('fills every stage in order, with 0 for the empty ones', async () => {
     const { service, db } = setup();
-    db.submission.groupBy.mockResolvedValue([
-      { stage: 'SELECTED', _count: { _all: 3 } },
-    ]);
+    db.submission.count.mockImplementation(({ where }) =>
+      Promise.resolve(JSON.stringify(where).includes('"SELECTED"') ? 3 : 0),
+    );
+    db.candidate.count.mockImplementation(({ where }) =>
+      Promise.resolve(JSON.stringify(where).includes('"DROPPED"') ? 39 : 0),
+    );
     const body = await service.get(
       {
         agencyId: '00000000-0000-4000-8000-000000000001',
@@ -402,6 +433,8 @@ describe('DashboardService', () => {
       NOW,
     );
     expect(body.pipeline!.find((p) => p.stage === 'SELECTED')?.count).toBe(3);
+    // People, not submissions: the Candidates list the step opens shows a person once (T-2507).
+    expect(body.pipeline!.find((p) => p.stage === 'DROPPED')?.count).toBe(39);
     expect(body.pipeline!.find((p) => p.stage === 'INTERESTED')?.count).toBe(0);
   });
 
@@ -456,6 +489,7 @@ describe('DashboardService', () => {
               id: ME,
               code: 3,
               name: 'Deepa Textiles',
+              agreement: null,
               contractEndsOn: '2026-10-18',
               daysLeft: 4,
             },

@@ -17,6 +17,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
 import { saveBlob } from "@/lib/save-blob";
+import { mutateThen } from "@/lib/mutate-then";
 import { useDownloadDocRequestFile, usePortalDocRequests, useUploadDocRequestFile, type PortalDocRequest } from "./queries";
 
 const TONE: Record<VendorDocRequestStatus, Tone> = { REQUESTED: "info", SUBMITTED: "warning", CORRECTION_NEEDED: "danger", ACCEPTED: "success", CANCELLED: "neutral" };
@@ -102,7 +103,8 @@ function UploadForm({ request }: { request: PortalDocRequest }) {
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!file || problem) return;
-    upload.mutate(
+    void mutateThen(
+      upload,
       { id: request.id, file },
       {
         onSuccess: () => {

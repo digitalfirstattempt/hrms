@@ -1,6 +1,6 @@
 "use client";
 
-import { INTERVIEW_MODE_LABEL, INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL } from "@fa/shared";
+import { INTERVIEW_MODE_LABEL, INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL, isRejectionOvertaken } from "@fa/shared";
 import { EntityCell } from "@/components/patterns/entity-cell";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { PostInterviewStatusBadge } from "@/components/patterns/post-interview-status-badge";
@@ -37,7 +37,8 @@ export function InterviewTable({
   data: { items: Interview[]; page: number; pageSize: number; total: number };
   isFetching: boolean;
   onPage: (page: number) => void;
-  onEdit: (interview: Interview) => void;
+  /** Absent for someone who may not edit rounds: the row then has no edit controls. */
+  onEdit?: (interview: Interview) => void;
 }) {
   return (
     <div className="rounded-xl border bg-card">
@@ -92,7 +93,7 @@ export function InterviewTable({
                     <div>
                       <InterviewStatusBadge status={interview.status} pending={interview.pending} rescheduleCount={interview.rescheduleCount} />
                       {interview.result && <p className="mt-1 text-xs text-muted-foreground">{INTERVIEW_RESULT_LABEL[interview.result]}</p>}
-                      {interview.submission.postInterviewStatus && (
+                      {interview.submission.postInterviewStatus && !isRejectionOvertaken(interview.submission) && (
                         <div className="mt-1">
                           <PostInterviewStatusBadge status={interview.submission.postInterviewStatus} />
                           {interview.submission.postInterviewNote && (
@@ -108,7 +109,7 @@ export function InterviewTable({
                         </p>
                       )}
                     </div>
-                    <InterviewQuickEdit interview={interview} />
+                    {onEdit && <InterviewQuickEdit interview={interview} />}
                   </div>
                 </TableCell>
                 <TableCell className="hidden max-w-40 truncate lg:table-cell">{referenceOf(interview)}</TableCell>
@@ -116,7 +117,7 @@ export function InterviewTable({
                   <StageBadge stage={interview.submission.stage} />
                 </TableCell>
                 <TableCell>
-                  <RowActions name={`round ${interview.round} for ${candidate.name}`} edit={{ onClick: () => onEdit(interview) }} />
+                  <RowActions name={`round ${interview.round} for ${candidate.name}`} edit={onEdit && { onClick: () => onEdit(interview) }} />
                 </TableCell>
               </TableRow>
             );

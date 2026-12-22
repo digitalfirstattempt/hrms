@@ -25,7 +25,7 @@ import { useNotInterestedCandidates } from "./queries";
 
 /**
  * Not interested inside Candidates (T-2358, D-22358): candidates whose newest call was Not interested or whose submission
- * was dropped as Not interested, Rejected or No show, with the day the API sends as `reprocessFrom`: the same job
+ * was dropped as Not interested, Rejected or Not attended, with the day the API sends as `reprocessFrom`: the same job
  * again for a dropped submission (D-1727), any contact again after a Not interested call (the contact cool-down, D-185,
  * T-2409). Re-process opens Add to requirement; the API refuses the same job before that day, and for a call Re-process
  * stays disabled until then. Rows follow the caller's scope (API).
@@ -71,7 +71,7 @@ function NotInterestedBody() {
           <EmptyState
             icon={UserX}
             title={q ? "No matches" : "No not interested candidates"}
-            hint={q ? "Nothing matches. Clear the search." : "Candidates who say no on a call, or are dropped as Not interested, Rejected or No show, show up here."}
+            hint={q ? "Nothing matches. Clear the search." : "Candidates who say no on a call, or are dropped as Not interested, Rejected or Not attended, show up here."}
           />
         ) : (
           <div className="rounded-xl border bg-card">

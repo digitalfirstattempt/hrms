@@ -8,6 +8,7 @@ import {
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay, indiaDayRange } from '../common/date-only.js';
+import { pendingInterviewWhere } from '../common/interview-outcome.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -104,8 +105,8 @@ export function pendingOutcomeMessage(
 }
 
 /**
- * The interviews to remind about the next day (T-2332, Excel FLOW-033, D-22332): still scheduled
- * with a date before today (India) and no result, no more than `FOLLOW_UP_LOOKBACK_DAYS` days
+ * The interviews to remind about the next day (T-2332, Excel FLOW-033, D-22332): Pending
+ * (`pendingInterviewWhere`) with a date before today (India), no more than `FOLLOW_UP_LOOKBACK_DAYS` days
  * back, on a submission the caller owns or whose owner reports to the caller (Team Lead). A
  * result, a new time, a no show or a cancel takes it out of this list.
  */
@@ -122,12 +123,11 @@ export function pendingOutcomeInterviews(
     owners.push({ owner: { reportsToId: caller.id, archivedAt: null } });
   }
   return {
-    status: 'SCHEDULED',
-    result: null,
-    scheduledAt: { gte: since, lt: today },
-    submission: {
-      AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }, { OR: owners }],
-    },
+    AND: [
+      pendingInterviewWhere(now),
+      { scheduledAt: { gte: since, lt: today } },
+      { submission: { AND: [LIVE_SUBMISSION, { OR: owners }] } },
+    ],
   };
 }
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import type { Role } from "@fa/shared";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,6 +10,8 @@ import type { Vendor, VendorDraft } from "./queries";
 import { VendorNewPage } from "./vendor-new-page";
 
 const mocks = vi.hoisted(() => ({
+  /** Actions the Owner blocked for this person, as `module.action`. */
+  blocked: [] as string[],
   role: "MANAGER" as Role,
   search: "",
   push: vi.fn(),
@@ -21,6 +24,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
+vi.mock("@/lib/permissions", async () => {
+  const { defaultPermission } = await import("@fa/shared");
+  return { useCan: (m: PermissionModule, a: PermissionAction) => !mocks.blocked.includes(`${m}.${a}`) && defaultPermission(mocks.role, m, a) };
+});
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: mocks.role }) }));
 vi.mock("@/lib/before-unload", () => ({ useBeforeUnload: mocks.beforeUnload }));
 vi.mock("./queries", () => ({ useVendorDraft: mocks.useVendorDraft }));
@@ -58,6 +65,7 @@ const draft = (state: VendorDraft["state"]) => ({ id: "d1", state, step: 1, data
 const loaded = (data: VendorDraft | undefined, error: Error | null = null, refetch = vi.fn()) => ({ data, error, refetch });
 
 beforeEach(() => {
+  mocks.blocked = [];
   installDomPolyfills();
   mocks.role = "MANAGER";
   mocks.search = "";
@@ -191,5 +199,13 @@ describe("VendorNewPage with ?draft", () => {
     mocks.useVendorDraft.mockReturnValue(loaded(draft("SUBMITTED")));
     rerender(<VendorNewPage />);
     expect(screen.getByText("Vendor form from draft d1")).toBeTruthy();
+  });
+});
+
+describe("VendorNewPage with create blocked (T-2136)", () => {
+  it("shows No access to a Manager", () => {
+    mocks.blocked = ["vendors.create"];
+    render(<VendorNewPage />);
+    expect(screen.getByText("No access")).toBeTruthy();
   });
 });

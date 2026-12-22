@@ -74,6 +74,8 @@ import {
   payoutTotals,
 } from './payout-totals.js';
 import { payoutBucketWhere } from './payout-buckets.js';
+import type { PayoutStanding } from './payout-earnings.js';
+import { readPayoutStandings } from './payout-earnings-read.js';
 import type { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -452,6 +454,7 @@ function toResponse(
   row: PayoutRow,
   today: string,
   balances: ReadonlyMap<string, VendorLiabilityBalanceRow[]>,
+  standing: PayoutStanding | undefined,
 ): VendorPayoutResponse {
   const {
     joining,
@@ -508,6 +511,8 @@ function toResponse(
       : { openPaise: 0, liabilityId: null };
   return {
     ...fields,
+    bucket: standing?.bucket ?? null,
+    payableOn: standing?.payableOn ?? null,
     vendor,
     vendorOpenClawbackPaise: offered.openPaise > 0 ? offered.openPaise : null,
     openClawbackLiabilityId: offered.openPaise > 0 ? offered.liabilityId : null,
@@ -648,26 +653,33 @@ export class VendorPayoutsService {
       });
     }
     const where: Prisma.VendorPayoutWhereInput = { AND: filters };
-    const [rows, total, totals, commission, approvals] =
-      await this.prisma.$transaction(
-        async (tx) =>
-          Promise.all([
-            tx.vendorPayout.findMany({
-              where,
-              select: payoutSelect(caller, today, fields),
-              orderBy: [{ dueOn: 'desc' }, { id: 'asc' }],
-              ...pageArgs(query),
-            }),
-            tx.vendorPayout.count({ where }),
-            payoutTotals(tx, where),
-            commissionTotals(tx, where, today, fields),
-            approvalTotals(tx, where, today, fields),
-          ]),
-        READ_TRANSACTION,
-      );
+    const [rows, total, totals, commission, approvals, standings] =
+      await this.prisma.$transaction(async (tx) => {
+        const [page, ...sums] = await Promise.all([
+          tx.vendorPayout.findMany({
+            where,
+            select: payoutSelect(caller, today, fields),
+            orderBy: [{ dueOn: 'desc' }, { id: 'asc' }],
+            ...pageArgs(query),
+          }),
+          tx.vendorPayout.count({ where }),
+          payoutTotals(tx, where),
+          commissionTotals(tx, where, today, fields),
+          approvalTotals(tx, where, today, fields),
+        ]);
+        const read = await readPayoutStandings(
+          tx,
+          vendorPayoutScope(caller),
+          page.map((row) => row.id),
+          today,
+        );
+        return [page, ...sums, read] as const;
+      }, READ_TRANSACTION);
     const balances = await openBalances(this.prisma, caller, rows);
     return {
-      items: rows.map((row) => toResponse(row, today, balances)),
+      items: rows.map((row) =>
+        toResponse(row, today, balances, standings.get(row.id)),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -1383,10 +1395,10 @@ export class VendorPayoutsService {
       select: payoutSelect(caller, today, this.prisma.invoice.fields),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(
-      row,
-      today,
-      await openBalances(this.prisma, caller, [row]),
-    );
+    const [balances, standings] = await Promise.all([
+      openBalances(this.prisma, caller, [row]),
+      readPayoutStandings(this.prisma, vendorPayoutScope(caller), [id], today),
+    ]);
+    return toResponse(row, today, balances, standings.get(id));
   }
 }

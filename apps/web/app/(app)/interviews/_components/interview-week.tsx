@@ -13,7 +13,7 @@ import { type Interview, useInterviewWeek } from "./queries";
  * The week calendar (T-766): Monday to Sunday in India time, each day's rounds by time. `monday` comes from `?week=`;
  * the days are seven columns on a wide screen and a stack on a phone. Clicking a round opens the interview sheet.
  */
-export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: string; onWeek: (monday: string) => void; onOpen: (interview: Interview) => void; enabled: boolean }) {
+export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: string; onWeek: (monday: string) => void; onOpen?: (interview: Interview) => void; enabled: boolean }) {
   const today = todayInIndia();
   const thisWeek = mondayOf(today);
   const days = Array.from({ length: 7 }, (_, i) => shiftDay(monday, i));
@@ -60,7 +60,8 @@ export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: str
                       <li key={interview.id}>
                         <button
                           type="button"
-                          onClick={() => onOpen(interview)}
+                          disabled={!onOpen}
+                          onClick={() => onOpen?.(interview)}
                           className="grid w-full gap-1 rounded-md border bg-background p-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
                         >
                           <span className="font-medium tabular">{interview.timeSet ? formatTime(interview.scheduledAt) : "Time not set"}</span>

@@ -11,9 +11,10 @@ import { useApplyLink, useSetApplyLink } from "./queries";
 /**
  * The public apply link of a job (T-1645, FLOW-018 to FLOW-020, D-1190): turn it on, copy it, turn it off. Anyone with the
  * link sees the job's title and text and can send a form; what came in is under Candidates > Applications. The API decides
- * who may turn it on and whether the job is open; a job that is closed or not approved shows a 404 page to applicants.
+ * who may turn it on and whether the job is open; a job that is closed or not approved shows a 404 page to applicants, so
+ * while `live` is false the section says that the link does not work yet (T-2507).
  */
-export function RequirementApplyLink({ requirementId, canEdit }: { requirementId: string; canEdit: boolean }) {
+export function RequirementApplyLink({ requirementId, canEdit, live }: { requirementId: string; canEdit: boolean; live: boolean }) {
   const { data, isPending, error } = useApplyLink(requirementId);
   const set = useSetApplyLink(requirementId);
 
@@ -62,6 +63,7 @@ export function RequirementApplyLink({ requirementId, canEdit }: { requirementId
           <p className="rounded-md border bg-muted px-3 py-2 font-mono text-xs break-all" data-testid="apply-link-url">
             {url}
           </p>
+          {!live && <p className="rounded-md bg-warning-soft px-3 py-2 text-sm">Applicants see &quot;This job is not open&quot; on this link until the requirement is approved and open.</p>}
           <p className="text-sm text-muted-foreground">
             {data.pageViews} page {data.pageViews === 1 ? "view" : "views"}, {data.applicationCount} {data.applicationCount === 1 ? "application" : "applications"} so far.{" "}
             <Link href="/candidates/applications" className="text-primary underline-offset-4 hover:underline">

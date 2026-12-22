@@ -287,7 +287,7 @@ async function raiseForJoining(
   // The vendor's joined notice (T-2341, D-22341), written in this transaction; `payout` null = not priced yet, or no
   // terms at all (`noTerms`, T-2341a).
   const tellVendor = (
-    payout: { id: string; amountPaise: number; dueDay: string } | null,
+    payout: Parameters<typeof notifyVendorJoined>[1]['payout'],
     noTerms = false,
   ) =>
     notifyVendorJoined(tx, {
@@ -424,6 +424,7 @@ async function raiseForJoining(
     joiningDay,
     vendorTerms ? (terms.payoutDays ?? 0) : 0,
   );
+  const needsClientPaid = vendorTerms ? terms.requireClientPaid : true;
   const created = await tx.vendorPayout.create({
     data: {
       vendorId: vendor.id,
@@ -441,7 +442,7 @@ async function raiseForJoining(
           ? null
           : toDbDate(replacementPeriodEnd(joiningDay, replacementDays)),
       // The conditions of the terms in force (T-1004, D-970), copied so a later version never moves them.
-      needsClientPaid: vendorTerms ? terms.requireClientPaid : true,
+      needsClientPaid,
       seatEligibleOn:
         !vendorTerms || terms.minSeatDays === null
           ? null
@@ -458,7 +459,13 @@ async function raiseForJoining(
     },
     select: { id: true },
   });
-  await tellVendor({ id: created.id, amountPaise: rate.amountPaise, dueDay });
+  await tellVendor({
+    id: created.id,
+    amountPaise: rate.amountPaise,
+    dueDay,
+    // An invoiced placement releases by the client's receipts whatever the terms say (`addPayout`).
+    waitsForClient: needsClientPaid || revenuePaise !== null,
+  });
   if (jdTerm?.kind === 'CLOSURE_SLAB' && opts.settleMonth !== false) {
     await settleSlabMonth(
       tx,

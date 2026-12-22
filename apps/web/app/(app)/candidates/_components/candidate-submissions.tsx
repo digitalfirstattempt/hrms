@@ -1,5 +1,6 @@
 "use client";
 
+import { isRejectionOvertaken } from "@fa/shared";
 import { Columns3 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -42,7 +43,7 @@ export function CandidateSubmissions({ candidateId }: { candidateId: string }) {
                   </div>
                   <StageBadge stage={s.stage} />
                 </div>
-                {s.postInterviewStatus && (
+                {s.postInterviewStatus && !isRejectionOvertaken(s) && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">After interview</span>
                     <PostInterviewStatusBadge status={s.postInterviewStatus} />

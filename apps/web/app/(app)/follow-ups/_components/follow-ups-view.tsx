@@ -24,9 +24,10 @@ import { ReplacementCasesTable } from "@/app/(app)/joinings/_components/replacem
 import { FollowUpSheet } from "./follow-up-sheet";
 import { useFollowUps, useSetFollowUpDone, type DueWindow } from "./queries";
 
-const WINDOWS: readonly DueWindow[] = ["OVERDUE", "TODAY", "TOMORROW", "LATER"];
-const WINDOW_LABEL: Record<DueWindow, string> = { OVERDUE: "Overdue", TODAY: "Today", TOMORROW: "Tomorrow", LATER: "Later" };
+const WINDOWS: readonly DueWindow[] = ["DUE", "OVERDUE", "TODAY", "TOMORROW", "LATER"];
+const WINDOW_LABEL: Record<DueWindow, string> = { DUE: "Due now", OVERDUE: "Overdue", TODAY: "Today", TOMORROW: "Tomorrow", LATER: "Later" };
 const WINDOW_EMPTY: Record<DueWindow, string> = {
+  DUE: "Nothing due today or overdue. Well done.",
   OVERDUE: "Nothing overdue. Well done.",
   TODAY: "No follow-ups due today.",
   TOMORROW: "No follow-ups due tomorrow.",

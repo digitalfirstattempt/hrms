@@ -41,6 +41,12 @@ export class UsageResponse {
   @ApiProperty({ example: 'GROWTH' })
   planCode: string;
 
+  @ApiProperty({
+    example: 'Growth',
+    description: 'Empty when the agency has no subscription.',
+  })
+  planName: string;
+
   @ApiProperty({ type: PlanLimitsResponse })
   limits: PlanLimitsResponse;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canReengage, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canReengage, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { ClipboardCheck, Lock, MessageCircle, Plus, Upload, UserRoundPen, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -235,7 +235,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const panelCount = candidatePanelCount({ location, qualification, industry, notice, ownerId, status, clientId, vendorId, source, gender, minAge, maxAge, createdFrom, createdTo, customField: custom.customField, sortField: custom.sortField });
 
   const filtered = Boolean(q || location || qualification || industry || notice !== undefined || ownerId || stage || lastOutcome || inPipeline !== undefined || status || clientId || vendorId || source || gender || minAge !== undefined || maxAge !== undefined || createdFrom || createdTo || custom.customField);
-  const addButton = (
+  const addButton = canCreate && (
     <Link href={candidateNewHref} className={buttonVariants()}>
       <Plus /> Add candidate
     </Link>
@@ -243,9 +243,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const actions = (
     <>
       <ViewSwitch current="list" />
-      <Button variant="outline" onClick={() => setImporting(true)}>
-        <Upload /> Import
-      </Button>
+      {canCreate && (
+        <Button variant="outline" onClick={() => setImporting(true)}>
+          <Upload /> Import
+        </Button>
+      )}
       {addButton}
     </>
   );
@@ -269,7 +271,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               <SelectItem value={ALL}>Any stage</SelectItem>
               {STAGES.map((s) => (
                 <SelectItem key={s} value={s}>
-                  {STAGE_LABEL[s]}
+                  {stageName(s)}
                 </SelectItem>
               ))}
             </SelectContent>

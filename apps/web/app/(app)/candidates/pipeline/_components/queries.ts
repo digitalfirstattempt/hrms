@@ -55,6 +55,21 @@ export function useSubmission(id: string) {
   });
 }
 
+/**
+ * The name on a partner application whose candidate record the caller may not open (D-22486 lets them read the application
+ * only). Off while `enabled` is false.
+ */
+export function usePartnerCandidateName(candidateId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...PIPELINE, "partner-name", candidateId],
+    queryFn: async () => {
+      const page = await unwrap(api.GET("/submissions", { params: { query: { origin: "VENDOR", candidateId, page: 1, pageSize: 1 } } }));
+      return page.items[0]?.candidate.name ?? null;
+    },
+    enabled,
+  });
+}
+
 /** One page of a submission's stage log, newest first (`GET /submissions/:id/stage-changes`). */
 export function useStageChanges(id: string, page: number) {
   return useQuery({
@@ -95,7 +110,7 @@ export function useEditStageRemark() {
   return useMutation({
     mutationFn: ({ id, changeId, body }: { id: string; changeId: string; body: EditStageRemarkBody }) =>
       unwrap(api.PATCH("/submissions/{id}/stage-changes/{changeId}", { params: { path: { id, changeId } }, body })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [...PIPELINE, "history"] }),
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -110,12 +125,7 @@ export function useUpdateClientAnswers() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateClientAnswersBody }) =>
       unwrap(api.PATCH("/submissions/{id}/client-answers", { params: { path: { id } }, body })),
-    onSuccess: (sub) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: PIPELINE }),
-        queryClient.invalidateQueries({ queryKey: ["candidates", "notes", sub.candidate.id] }),
-        queryClient.invalidateQueries({ queryKey: ["requirements", "client-tracker"] }),
-      ]),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -125,11 +135,7 @@ export function useMoveSubmission() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: MoveSubmissionBody }) =>
       unwrap(api.POST("/submissions/{id}/move", { params: { path: { id } }, body })),
-    onSettled: () => {
-      // A stage change also moves rows in other modules' lists (T-718). Not awaited: the move is done once the board has refreshed.
-      invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: PIPELINE });
-    },
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -138,7 +144,7 @@ export function useAskStageChange() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: AskStageChangeBody) => unwrap(api.POST("/stage-change-requests", { body })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["candidates"] }),
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -151,10 +157,7 @@ export function useCreateSubmission() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateSubmissionBody) => unwrap(api.POST("/submissions", { body })),
-    onSuccess: () => {
-      invalidateStageDependents(queryClient);
-      return queryClient.invalidateQueries({ queryKey: ["candidates"] });
-    },
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -203,7 +206,7 @@ export function useCreateOfferLetter() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateOfferLetterBody) => unwrap(api.POST("/offer-letters", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...PIPELINE, "offer-letters"] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -231,6 +234,6 @@ export function useEmailOfferLetter() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (letter: OfferLetter) => unwrap(api.POST("/offer-letters/{id}/email", { params: { path: { id: letter.id } } })),
-    onSettled: (_data, _error, letter) => queryClient.invalidateQueries({ queryKey: [...PIPELINE, "offer-letter-emails", letter.id] }),
+    onSettled: () => invalidateStageDependents(queryClient),
   });
 }

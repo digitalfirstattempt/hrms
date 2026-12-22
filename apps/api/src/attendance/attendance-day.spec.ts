@@ -1,3 +1,4 @@
+import type { Prisma } from '../generated/prisma/client.js';
 import {
   attendanceDay,
   attendanceStatus,
@@ -9,6 +10,8 @@ import {
   isHalfOn,
   lateMinutes,
   onFullLeave,
+  onOpenDay,
+  openDays,
   shiftEndAt,
   workedMinutes,
 } from './attendance-day.js';
@@ -22,6 +25,66 @@ const NIGHT_SHIFT = { shiftStartMinute: 22 * 60, shiftEndMinute: 6 * 60 };
 
 /** India is UTC+05:30: 04:00 UTC is 09:30 India time. */
 const at = (iso: string) => new Date(iso);
+
+describe('onOpenDay (T-2507)', () => {
+  const END = Symbol('shiftEndMinute');
+  const fields = {
+    shiftEndMinute: END,
+  } as unknown as Prisma.UserFieldRefs;
+  type Shift = {
+    shiftStartMinute: number | null;
+    shiftEndMinute: number | null;
+  };
+  type Test = Partial<Record<'gte' | 'gt' | 'lt' | 'lte', unknown>> | null;
+  type UserWhere = Partial<Record<keyof Shift, Test>> & { OR?: UserWhere[] };
+
+  /** What Postgres answers for the filter: a comparison with null never matches. */
+  const matches = (where: UserWhere, shift: Shift): boolean =>
+    (where.OR ? where.OR.some((w) => matches(w, shift)) : true) &&
+    (['shiftStartMinute', 'shiftEndMinute'] as const).every((key) => {
+      const test = where[key];
+      if (test === undefined) return true;
+      const value = shift[key];
+      if (test === null) return value === null;
+      return Object.entries(test).every(([op, raw]) => {
+        const other = raw === END ? shift.shiftEndMinute : (raw as number);
+        if (value === null || other === null) return false;
+        if (op === 'gte') return value >= other;
+        if (op === 'gt') return value > other;
+        if (op === 'lt') return value < other;
+        return value <= other;
+      });
+    });
+
+  it.each([
+    ['no shift', NO_SHIFT],
+    ['a day shift', DAY_SHIFT],
+    ['an overnight shift', NIGHT_SHIFT],
+    [
+      'a shift from noon to midnight',
+      { shiftStartMinute: 720, shiftEndMinute: 0 },
+    ],
+    ['a round-the-clock shift', { shiftStartMinute: 360, shiftEndMinute: 360 }],
+    ['a start only', { shiftStartMinute: 360, shiftEndMinute: null }],
+  ])('picks the one day attendanceDay gives for %s', (_, shift) => {
+    for (const now of [
+      '2026-10-09T18:30:00Z', // 00:00 in India on the 10th
+      '2026-10-09T20:30:00Z', // 02:00
+      '2026-10-10T00:29:00Z', // 05:59
+      '2026-10-10T00:30:00Z', // 06:00
+      '2026-10-10T17:30:00Z', // 23:00
+    ].map(at)) {
+      const where = onOpenDay(now, fields) as {
+        OR: { day: Date; user: UserWhere }[];
+      };
+      const days = where.OR.filter((w) => matches(w.user, shift)).map((w) =>
+        w.day.toISOString().slice(0, 10),
+      );
+      expect(days).toEqual([attendanceDay(shift, now)]);
+      expect(openDays(now).map(Number)).toContain(Date.parse(days[0]));
+    }
+  });
+});
 
 describe('attendanceDay', () => {
   it('is the India date, not the UTC date', () => {

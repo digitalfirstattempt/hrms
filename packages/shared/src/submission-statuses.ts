@@ -27,7 +27,7 @@ export const SUBMISSION_STATUS_LABEL: Record<SubmissionStatus, string> = {
   SELECTED_HOLD: "Selected hold",
   REJECTED: "Rejected",
   NOT_INTERESTED: "Not interested",
-  NO_SHOW: "No show",
+  NO_SHOW: "Not attended",
 };
 
 /** The one stage each status belongs to (D-2280; the Owner has not confirmed the mapping). */
@@ -236,6 +236,18 @@ export const LINEUP_LABEL_FILTER_LABEL: Record<LineupLabelFilter, string> = {
   NOT_INTERESTED: SUBMISSION_STATUS_LABEL.NOT_INTERESTED,
   REPLACEMENT: "Replacement",
 };
+
+/** The stages that overtake an earlier Rejected outcome (T-2507): the candidate was selected after all. */
+export const REJECTION_OVERTAKEN_STAGES = ["SELECTED", "JOINED"] as const satisfies readonly Stage[];
+
+/**
+ * True when a Rejected outcome no longer holds because the candidate is at Selected or Joined (T-2507). The outcome stays
+ * stored, since the stage never clears it (D-22469), but no list shows it and the Rejected filter leaves it out. A
+ * reopened candidate, back before Selected, keeps it.
+ */
+export function isRejectionOvertaken(row: Pick<LineupOutcomeRow, "stage" | "postInterviewStatus">): boolean {
+  return row.postInterviewStatus === "REJECTED" && REJECTION_OVERTAKEN_STAGES.some((s) => s === row.stage);
+}
 
 /**
  * The stage text of a Lineups row (T-2484): "Not interested" for a Dropped row whose status is Not interested, else

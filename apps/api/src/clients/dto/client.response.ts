@@ -1,4 +1,6 @@
 import {
+  CONTRACT_END_SOURCES,
+  type ContractEndSource,
   CLIENT_APPROVAL_STATUSES,
   CLIENT_FEE_CTC_BASES,
   CLIENT_BILLING_CYCLES,
@@ -20,6 +22,7 @@ import {
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { BillingTermsResponse } from './billing-terms.response.js';
 
 /** One place a client hires for (T-2051, D-2130). */
 export class ClientLocationResponse {
@@ -128,6 +131,10 @@ export class ClientResponse {
   @ApiProperty({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
   feeCtcBasis: ClientFeeCtcBasis | null;
 
+  /** The fee terms billing uses today (T-2507): show these as the client's fee, not `feePaise` alone. Null for a role that may not see fees. */
+  @ApiProperty({ type: BillingTermsResponse, nullable: true })
+  billingTerms: BillingTermsResponse | null;
+
   /** Integer paise; one-time, apart from `feePaise` (T-1642). */
   @ApiProperty({ type: Number, nullable: true })
   sourcingFeePaise: number | null;
@@ -163,9 +170,17 @@ export class ClientResponse {
     type: Number,
     nullable: true,
     description:
-      'Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set.',
+      'Whole India days until the contract ends (0 = today, negative = an agreement already past its end) while the client is on the renewal worklist (T-773, T-2507); otherwise null. The chip on the clients list shows exactly when this is set.',
   })
   contractEndsInDays: number | null;
+
+  @ApiProperty({
+    enum: CONTRACT_END_SOURCES,
+    nullable: true,
+    description:
+      'What `contractEndsInDays` counts to: the contract end date on the client, or the expiry of an agreement. Null when it is null.',
+  })
+  contractEndsFrom: ContractEndSource | null;
 
   @ApiProperty({
     enum: CLIENT_APPROVAL_STATUSES,

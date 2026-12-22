@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   setParams: vi.fn(),
   useJobApplications: vi.fn(),
   list: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
+  view: vi.fn(),
+  lastWritten: undefined as unknown,
   setCall: vi.fn(),
   setCallError: null as unknown,
   pick: vi.fn(),
@@ -33,7 +35,8 @@ vi.mock("../../_components/queries", () => ({
   },
   useApplicationSourceCounts: () => ({ data: undefined }),
   useApplicationJobOptions: () => ({ data: { items: [] } }),
-  useViewJobApplication: () => ({ mutate: vi.fn() }),
+  useViewJobApplication: () => ({ mutate: mocks.view }),
+  useLastWrittenApplication: () => mocks.lastWritten,
   useConvertApplication: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useDownloadApplicationResume: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useSetApplicationRemark: () => ({ mutate: vi.fn(), isPending: false, error: null }),
@@ -42,7 +45,7 @@ vi.mock("../../_components/queries", () => ({
   useApplicationCallLog: () => mocks.log,
 }));
 
-import { ApplicationsView, CallHistory, CallStatusForm, callFilterFromParam } from "./applications-view";
+import { ApplicationsView, CallHistory, CallStatusForm, callFilterFromParam, withOpenApplication } from "./applications-view";
 
 function application(over: Partial<JobApplication> = {}): JobApplication {
   return {
@@ -317,5 +320,54 @@ describe("Applications profile columns (T-2481)", () => {
     expect(term("Industry")).toBe("—");
     expect(term("Current company")).toBe("—");
     expect(term("Current CTC")).toBe("₹4,50,000.50 a year");
+  });
+});
+
+describe("An open application under a filter it leaves (T-2507)", () => {
+  const page = (items: JobApplication[]) => ({ data: { items, total: items.length, page: 1, pageSize: 25 }, isPending: false, error: null, isFetching: false });
+  const a = application({ id: "a1", name: "Deepa A", viewedAt: null });
+  const b = application({ id: "b1", name: "Deepa B", viewedAt: null });
+
+  afterEach(() => {
+    mocks.lastWritten = undefined;
+    mocks.params = {};
+  });
+
+  it("stays open with its actions after opening it takes it out of Not opened yet, until it is hidden", async () => {
+    mocks.params = { view: "unviewed" };
+    mocks.list = page([a, b]);
+    const user = userEvent.setup();
+    const { rerender } = render(<ApplicationsView />);
+    await user.click(screen.getByRole("button", { name: "Open application of Deepa A" }));
+    expect(mocks.view).toHaveBeenCalledWith("a1");
+    mocks.lastWritten = { ...a, viewedAt: "2026-12-22T09:00:00.000Z" };
+    mocks.list = page([b]);
+    rerender(<ApplicationsView />);
+    expect(screen.getByRole("button", { name: "Save remark" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Hide application of Deepa A" }));
+    expect(screen.queryByText("Deepa A")).toBeNull();
+    expect(screen.getByText("Deepa B")).toBeTruthy();
+  });
+
+  it("does not carry the open application into another filter", async () => {
+    mocks.list = page([a, b]);
+    const user = userEvent.setup();
+    const { rerender } = render(<ApplicationsView />);
+    await user.click(screen.getByRole("button", { name: "Open application of Deepa A" }));
+    mocks.lastWritten = a;
+    mocks.params = { q: "Deepa B" };
+    mocks.list = page([b]);
+    rerender(<ApplicationsView />);
+    expect(screen.queryByText("Deepa A")).toBeNull();
+  });
+
+  it("puts the row back in its place, and never twice", () => {
+    const opened = { id: "a1", index: 0, list: "" };
+    expect(withOpenApplication([b], opened, a)).toEqual([a, b]);
+    expect(withOpenApplication([], { ...opened, index: 3 }, a)).toEqual([a]);
+    expect(withOpenApplication([b, a], opened, { ...a, remark: "old" })).toEqual([b, a]);
+    expect(withOpenApplication([b], null, a)).toEqual([b]);
+    expect(withOpenApplication([b], opened, b)).toEqual([b]);
+    expect(withOpenApplication([b], opened, undefined)).toEqual([b]);
   });
 });

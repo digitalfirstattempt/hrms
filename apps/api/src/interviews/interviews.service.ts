@@ -68,6 +68,7 @@ import {
 import { advanceStage } from '../submissions/stage-move.js';
 import {
   latestPostInterviewNotes,
+  postInterviewStatusWhere,
   setPostInterviewStatus,
 } from '../submissions/post-interview-status.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
@@ -266,6 +267,7 @@ function toResponse(
       row.status,
       row.scheduledAt,
       row.result,
+      row.submission.stage,
       new Date(),
       row.timeSet,
     ),
@@ -1000,7 +1002,7 @@ export class InterviewsService {
     }
     if (query.postInterviewStatus) {
       filters.push({
-        submission: { postInterviewStatus: query.postInterviewStatus },
+        submission: postInterviewStatusWhere(query.postInterviewStatus),
       });
     }
     if (query.submissionId) filters.push({ submissionId: query.submissionId });

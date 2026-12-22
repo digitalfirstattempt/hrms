@@ -8,7 +8,6 @@ import {
   canAccess,
   findNavItem,
   isRecruiter,
-  SUBMISSION_STATUS_LABEL,
   type StageRequestStatus,
 } from "@fa/shared";
 import { ClipboardCheck, Lock } from "lucide-react";
@@ -31,6 +30,7 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
+import { moveTargetText } from "../../_components/submission-format";
 import { ViewSwitch } from "../../_components/view-switch";
 import { DecisionDialog, type Decision } from "./decision-dialog";
 import { STAGE_REQUEST_TONE } from "./format";
@@ -205,8 +205,7 @@ function RequestMove({ request }: { request: StageRequest }) {
   return (
     <>
       <span className="block sm:whitespace-nowrap">
-        {stageLabel(request.fromStage)} → {stageLabel(request.toStage)}
-        {request.toStatus && ` (${SUBMISSION_STATUS_LABEL[request.toStatus]})`}
+        {stageLabel(request.fromStage)} → {moveTargetText(request, stageLabel)}
       </span>
       {request.note && (
         <span className="block max-w-48 truncate text-xs text-muted-foreground" title={request.note}>

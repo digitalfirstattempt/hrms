@@ -1,21 +1,14 @@
-import { MutationObserver } from "@tanstack/react-query";
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { DASHBOARD_KEY } from "@/lib/query-keys";
+import { MutationObserver, QueryObserver } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+import { DASHBOARD_KEY, SUGGESTIONS_KEY } from "@/lib/query-keys";
+import { SESSION_KEY } from "@/lib/session";
+import { VENDOR_PORTAL, VENDOR_SESSION_KEY } from "@/lib/vendor-session";
+import { createQueryClient } from "./query-provider";
 
-// The API client throws at import time without this variable, so everything that reaches it is imported after the stub.
-let createQueryClient: typeof import("./query-provider").createQueryClient;
-let ApiError: typeof import("@/lib/api/errors").ApiError;
-let SESSION_KEY: typeof import("@/lib/session").SESSION_KEY;
-let VENDOR_PORTAL: typeof import("@/lib/vendor-session").VENDOR_PORTAL;
-let VENDOR_SESSION_KEY: typeof import("@/lib/vendor-session").VENDOR_SESSION_KEY;
-
-beforeAll(async () => {
-  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:4100/api/v1");
-  ({ createQueryClient } = await import("./query-provider"));
-  ({ ApiError } = await import("@/lib/api/errors"));
-  ({ SESSION_KEY } = await import("@/lib/session"));
-  ({ VENDOR_PORTAL, VENDOR_SESSION_KEY } = await import("@/lib/vendor-session"));
-});
+// The API client throws at import time without this variable. `vi.hoisted` runs before the imports above, and imports
+// are not under the 10 s hook limit, which a loaded machine passes.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:4100/api/v1"));
 
 function seeded() {
   const client = createQueryClient();
@@ -25,11 +18,41 @@ function seeded() {
 }
 
 describe("createQueryClient", () => {
+  it.each([
+    ["RULES", true],
+    ["AI", false],
+  ])("after a write, focus suggestions written by %s are stale: %s", async (source, stale) => {
+    const client = createQueryClient();
+    client.setQueryData(SUGGESTIONS_KEY, { source, items: [] });
+    await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
+    expect(client.getQueryState(SUGGESTIONS_KEY)?.isInvalidated).toBe(stale);
+  });
+
   it("marks the dashboard stale after any successful mutation, and not the session", async () => {
     const client = seeded();
     await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
     expect(client.getQueryState(DASHBOARD_KEY)?.isInvalidated).toBe(true);
     expect(client.getQueryState(SESSION_KEY)?.isInvalidated).toBe(false);
+  });
+
+  it("marks every report stale after any successful mutation (T-2507)", async () => {
+    const client = seeded();
+    client.setQueryData(["reports", "EXPENSES", { page: 1 }], { total: 6 });
+    await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
+    expect(client.getQueryState(["reports", "EXPENSES", { page: 1 }])?.isInvalidated).toBe(true);
+  });
+
+  it("does not read an open report again for each write, only when it is next opened (T-2507)", async () => {
+    const client = createQueryClient();
+    const queryFn = vi.fn().mockResolvedValue({ total: 6 });
+    const options = { queryKey: ["reports", "EXPENSES"], queryFn };
+    const close = new QueryObserver(client, options).subscribe(() => undefined);
+    await vi.waitFor(() => expect(client.getQueryData(options.queryKey)).toBeDefined());
+    for (let i = 0; i < 3; i++) await new MutationObserver(client, { mutationFn: () => Promise.resolve("ok") }).mutate();
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    close();
+    new QueryObserver(client, options).subscribe(() => undefined)();
+    expect(queryFn).toHaveBeenCalledTimes(2);
   });
 
   it("leaves the dashboard alone when a mutation fails; a 401 still re-checks the session", async () => {

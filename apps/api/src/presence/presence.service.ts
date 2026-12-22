@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { isAttendanceLead, type PresenceStatus } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
-import { attendanceDay } from '../attendance/attendance-day.js';
+import { attendanceDay, openDays } from '../attendance/attendance-day.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { attendancePeopleScope } from '../common/data-scope.js';
-import { addDays, indiaDay, toDbDate } from '../common/date-only.js';
+import { toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -25,7 +25,6 @@ export const ACTIVITY_WRITE_EVERY_MS = 30_000;
  * still belongs to the day it started.
  */
 function selectFor(now: Date) {
-  const today = indiaDay(now);
   return {
     department: true,
     employeeType: true,
@@ -33,7 +32,7 @@ function selectFor(now: Date) {
     shiftEndMinute: true,
     presence: { select: { lastActiveAt: true } },
     attendanceDays: {
-      where: { day: { in: [toDbDate(addDays(today, -1)), toDbDate(today)] } },
+      where: { day: { in: openDays(now) } },
       select: {
         day: true,
         checkOutAt: true,

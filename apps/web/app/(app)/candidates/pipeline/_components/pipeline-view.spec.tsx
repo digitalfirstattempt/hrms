@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   custom: { data: undefined as unknown, error: null as unknown, isPending: false, refetch: vi.fn() },
   columns: [] as ColumnProps[],
   moving: null as MoveRequest | null,
+  candidate: { data: undefined as { name: string } | undefined, isError: false },
+  partnerName: vi.fn((_id: string, enabled: boolean) => ({ data: enabled ? "Deepa Partner" : undefined })),
 }));
 
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANAGER" }) }));
@@ -33,7 +35,8 @@ vi.mock("@/lib/pipeline-config", () => ({
 }));
 vi.mock("@/components/patterns/page-header", () => ({ PageHeader: () => null }));
 vi.mock("../../_components/view-switch", () => ({ ViewSwitch: () => null }));
-vi.mock("../../_components/queries", () => ({ useCandidate: () => ({ data: undefined }) }));
+vi.mock("../../_components/queries", () => ({ useCandidate: () => mocks.candidate }));
+vi.mock("./queries", () => ({ usePartnerCandidateName: mocks.partnerName }));
 vi.mock("./add-submission-sheet", () => ({ AddSubmissionSheet: () => null }));
 vi.mock("./submission-sheet", () => ({ SubmissionSheet: () => null }));
 vi.mock("./move-dialog", () => ({
@@ -71,6 +74,7 @@ beforeEach(() => {
   mocks.rules = undefined;
   mocks.columns = [];
   mocks.moving = null;
+  mocks.candidate = { data: undefined, isError: false };
   mocks.custom = { data: { items: [custom("c1", "INTERVIEW_SCHEDULED", "Client round 2"), custom("c3", "SCREENING", "HR call")] }, error: null, isPending: false, refetch: vi.fn() };
 });
 afterEach(cleanup);
@@ -164,5 +168,32 @@ describe("PipelineView drag and drop (T-2456a)", () => {
     render(<PipelineView />);
     act(() => column("Screening").onMove(sub("SCREENING"), "INTERVIEW_SCHEDULED", "c1"));
     expect(mocks.moving).toMatchObject({ to: "INTERVIEW_SCHEDULED", customStageId: "c1" });
+  });
+});
+
+describe("the one-candidate filter's name", () => {
+  const id = "367b6786-aaa2-4f80-a80d-8560a3a0a82d";
+
+  it("shows the candidate's own name when the record opens", () => {
+    mocks.params = { candidate: id, origin: "VENDOR" };
+    mocks.candidate = { data: { name: "Deepa Own" }, isError: false };
+    render(<PipelineView />);
+    expect(screen.getByText("Deepa Own")).toBeTruthy();
+    expect(mocks.partnerName).toHaveBeenLastCalledWith(id, false);
+  });
+
+  it("takes the name from the partner application when the caller may not open the record", () => {
+    mocks.params = { candidate: id, origin: "VENDOR" };
+    mocks.candidate = { data: undefined, isError: true };
+    render(<PipelineView />);
+    expect(screen.getByText("Deepa Partner")).toBeTruthy();
+  });
+
+  it("does not look for a partner application on the staff board", () => {
+    mocks.params = { candidate: id };
+    mocks.candidate = { data: undefined, isError: true };
+    render(<PipelineView />);
+    expect(screen.getByText("this candidate")).toBeTruthy();
+    expect(mocks.partnerName).toHaveBeenLastCalledWith(id, false);
   });
 });

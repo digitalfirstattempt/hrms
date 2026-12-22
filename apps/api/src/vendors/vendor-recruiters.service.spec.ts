@@ -361,6 +361,24 @@ describe('VendorRecruitersService', () => {
       expect(text).toContain('c."agencyId" =');
     });
 
+    it('counts interviews and submissions as the dashboard My vendors card does (T-2507)', async () => {
+      vendor.findMany.mockResolvedValue([vendorRow]);
+      vendor.count.mockResolvedValue(1);
+      queryRaw.mockResolvedValue([]);
+      await service.mine(recruiter, { page: 1, pageSize: 20 });
+      const text = (queryRaw.mock.calls[0][0] as string[])
+        .join('?')
+        .replace(/\s+/g, ' ');
+      // A cancelled round is no interview.
+      expect(text).toContain(
+        `LEFT JOIN "interviews" i ON i."submissionId" = s."id" AND i."status" <> 'CANCELLED'`,
+      );
+      // LIVE_SUBMISSION: nothing on an archived requirement.
+      expect(text).toContain(
+        `EXISTS (SELECT 1 FROM "requirements" r WHERE r."id" = s."requirementId" AND r."archivedAt" IS NULL)`,
+      );
+    });
+
     it('carries the counts of each vendor and zeros for a vendor with no candidates', async () => {
       vendor.findMany.mockResolvedValue([
         vendorRow,

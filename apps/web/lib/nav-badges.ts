@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { NavItem, Stage } from "@fa/shared";
+import { STAGES, type NavItem, type Stage } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { useChatUnread } from "@/lib/chat-unread";
@@ -11,9 +11,11 @@ export const PARTNER_APPLICATIONS_SLUG = "candidates/partner-applications";
 
 /**
  * A partner application is "waiting" while it is still at the stage a vendor's submission arrives in (D-22393, assumed:
- * the API has no review-status filter; Owner may revise).
+ * the API has no review-status filter; Owner may revise). Every submission starts at the pipeline's first stage, so the
+ * count reads that one and not CV submitted, where only staff put a card (T-2507). "My vendors" on the dashboard counts
+ * the same stage.
  */
-export const PARTNER_WAITING_STAGE: Stage = "CV_SUBMITTED";
+export const PARTNER_WAITING_STAGE: Stage = STAGES[0];
 
 /** How often the inbox counts re-check while the tab is visible. A write in the module refreshes them at once. */
 const INBOX_POLL_MS = 60_000;
@@ -51,7 +53,7 @@ export function toNavBadges(counts: Record<string, number | undefined>): NavBadg
 /**
  * The sidebar counts (T-812, T-2393): unread chat messages, applications nobody has opened yet
  * (`GET /job-applications?unviewed=true`) and partner applications still at their first stage
- * (`GET /submissions?origin=VENDOR&stage=CV_SUBMITTED`). Each reads only the `total` of a one-row page, in the caller's
+ * (`GET /submissions?origin=VENDOR&stage=INTERESTED`). Each reads only the `total` of a one-row page, in the caller's
  * scope, and only when the person's nav holds the entry. The keys start with the module's key, so a write there
  * refreshes the count.
  */

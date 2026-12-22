@@ -3,6 +3,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { todayInIndia } from "@/lib/datetime";
+import { invalidateAttendance } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
 
 export { useTodayAttendance, type TodayAttendance } from "@/lib/attendance";
@@ -30,12 +32,12 @@ export type ShortfallListParams = NonNullable<operations["ShortfallsController_l
  */
 export function useExportAttendance() {
   return useMutation({
-    mutationFn: async (target: { date: string } | { month: string }) => {
+    mutationFn: async (target: { date: string | undefined } | { month: string }) => {
       const blob =
         "date" in target
           ? await unwrap(api.GET("/attendance/export/day", { params: { query: { date: target.date } }, parseAs: "blob" }))
           : await unwrap(api.GET("/attendance/export/month", { params: { query: { month: target.month } }, parseAs: "blob" }));
-      saveBlob(blob, attendanceExportFileName("date" in target ? target.date : target.month));
+      saveBlob(blob, attendanceExportFileName("date" in target ? (target.date ?? todayInIndia()) : target.month));
     },
   });
 }
@@ -57,7 +59,7 @@ export function useDecideShortfall() {
       action === "approve"
         ? unwrap(api.POST("/attendance/shortfalls/{id}/approve", { params: { path: { id } }, body: { note } }))
         : unwrap(api.POST("/attendance/shortfalls/{id}/reject", { params: { path: { id } }, body: { note } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+    onSuccess: () => invalidateAttendance(queryClient),
   });
 }
 
@@ -70,7 +72,7 @@ export function useCheck() {
   return useMutation({
     mutationFn: (action: "in" | "out") =>
       action === "in" ? unwrap(api.POST("/attendance/check-in")) : unwrap(api.POST("/attendance/check-out")),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+    onSuccess: () => invalidateAttendance(queryClient),
   });
 }
 
@@ -82,7 +84,7 @@ export function useBreak() {
       action === "end"
         ? unwrap(api.POST("/attendance/break/end"))
         : unwrap(api.POST("/attendance/break/start", { body: { category: action.start } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+    onSuccess: () => invalidateAttendance(queryClient),
   });
 }
 
@@ -147,7 +149,7 @@ export function useCreateLeave() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateLeaveBody) => unwrap(api.POST("/leaves", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+    onSuccess: () => invalidateAttendance(queryClient),
   });
 }
 
@@ -161,7 +163,7 @@ export function useChangeLeave() {
       if (action === "approve") return unwrap(api.POST("/leaves/{id}/approve", { params, body: { note: note || null } }));
       return unwrap(api.POST("/leaves/{id}/cancel", { params, body: { note: note || null } }));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+    onSuccess: () => invalidateAttendance(queryClient),
   });
 }
 
@@ -181,7 +183,7 @@ export function useImportAttendance() {
           },
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+    onSuccess: () => invalidateAttendance(queryClient),
   });
 }
 

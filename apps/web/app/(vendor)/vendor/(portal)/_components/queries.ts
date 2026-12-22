@@ -71,10 +71,12 @@ export function usePortalPayouts(params: PayoutListParams, enabled = true) {
 }
 
 /** The vendor's own payouts as expected, received, due, overdue and held, tied to the client's receipts (`GET /vendor-portal/payouts/earnings`, T-2155). */
-export function usePortalPayoutEarnings() {
+export function usePortalPayoutEarnings(enabled = true) {
   return useQuery({
     queryKey: [VENDOR_PORTAL, "payouts", "earnings"],
     queryFn: () => unwrap(api.GET("/vendor-portal/payouts/earnings")),
+    // As for the list: a recruiter seat gets 403.
+    enabled,
   });
 }
 

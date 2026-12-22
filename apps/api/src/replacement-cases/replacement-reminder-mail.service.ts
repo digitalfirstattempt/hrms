@@ -16,6 +16,7 @@ import {
   MailService,
   type MailMessage,
 } from '../mail/mail.service.js';
+import { mailClientName } from '../mail/mail-recipients.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { replacementReminderMail } from './replacement-reminder-mail.js';
 
@@ -79,6 +80,7 @@ export class ReplacementReminderMailService {
                 },
                 requirement: {
                   select: {
+                    showClientName: true,
                     client: {
                       select: {
                         name: true,
@@ -98,12 +100,13 @@ export class ReplacementReminderMailService {
     if (!this.mail.isSetUp()) throw new ConflictException(MAIL_NOT_SET_UP);
     const s = row.originalJoining.submission;
     const { client } = s.requirement;
+    const vendorEmail = s.candidate.vendor?.contactEmail ?? null;
     const message = replacementReminderMail({
       candidate: s.candidate.name,
-      client: client.name,
+      client: mailClientName(s.requirement, { vendorEmail }),
       deadlineOn: fromDbDate(row.deadlineOn),
       recruiterEmail: s.owner.email,
-      vendorEmail: s.candidate.vendor?.contactEmail ?? null,
+      vendorEmail,
       managerEmail: client.manager.archivedAt ? null : client.manager.email,
     });
     // One reminder at a time per case (the payout audit): the case row is locked for the check, the send and the history

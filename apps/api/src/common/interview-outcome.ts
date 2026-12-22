@@ -1,4 +1,8 @@
-import type { InterviewOutcome, InterviewResultFilter } from '@fa/shared';
+import {
+  INTERVIEW_DECIDED_STAGES,
+  type InterviewOutcomeFilter,
+  type InterviewResultFilter,
+} from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** Stages that make a completed interview count as Selected (T-776, D-107): Selected, and Joined after it. */
@@ -8,13 +12,16 @@ const SELECTED_STAGES = ['SELECTED', 'JOINED'] as const;
  * The one definition of an interview outcome (T-776, D-107), used by the dashboard donut and the
  * `outcome` filter of `GET /interviews`, so a donut segment equals the list behind it. Scheduled
  * and No show are the status. Completed and Selected split the Completed status by the
- * submission's stage now. Cancelled has no outcome. Compose it with `AND` next to the caller's
+ * submission's stage now. Cancelled has no outcome. ALL is the four together: every round not
+ * cancelled, the Interviews today tile (T-2507). Compose it with `AND` next to the caller's
  * `interviewScope` and the live-submission rule, never inside `OR`.
  */
 export function interviewOutcomeWhere(
-  outcome: InterviewOutcome,
+  outcome: InterviewOutcomeFilter,
 ): Prisma.InterviewWhereInput {
   switch (outcome) {
+    case 'ALL':
+      return { status: { not: 'CANCELLED' } };
     case 'SCHEDULED':
       return { status: 'SCHEDULED' };
     case 'NO_SHOW':
@@ -46,11 +53,16 @@ export function interviewResultFilterWhere(
   return { status: 'COMPLETED', result: filter };
 }
 
-/** Scheduled with no result and past: the explicit Pending state (T-2332). */
+/**
+ * Scheduled with no result and past, of a candidate who neither joined nor was dropped: the explicit Pending state
+ * (T-2332, T-2507). The list, its count, the dashboard alert and the reminder all read it; `isInterviewPending` is its
+ * twin in memory.
+ */
 export function pendingInterviewWhere(now: Date): Prisma.InterviewWhereInput {
   return {
     status: 'SCHEDULED',
     result: null,
+    submission: { stage: { notIn: [...INTERVIEW_DECIDED_STAGES] } },
     OR: [
       { timeSet: true, scheduledAt: { lt: now } },
       {

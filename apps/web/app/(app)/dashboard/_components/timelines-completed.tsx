@@ -6,6 +6,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { createInvoiceHref } from "@/lib/invoice-links";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { DashboardCard } from "./dashboard-card";
@@ -53,7 +54,7 @@ export function TimelinesCompleted() {
                       <span className="text-xs text-muted-foreground">{item.blockedReason}</span>
                     ) : (
                       <Button asChild variant="outline" size="sm">
-                        <Link href="/invoices?new=1">Create bill</Link>
+                        <Link href={item.joiningId ? createInvoiceHref({ joiningId: item.joiningId, candidate: item.candidate }) : "/invoices?new=1"}>Create bill</Link>
                       </Button>
                     )}
                   </td>

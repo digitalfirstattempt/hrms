@@ -40,7 +40,8 @@ export function renewalOpenWhere(
 ): Prisma.ClientAgreementWhereInput {
   return {
     archivedAt: null,
-    client: { archivedAt: null },
+    // A closed client has nothing left to renew, like the client's own contract date (D-113).
+    client: { archivedAt: null, status: { not: 'CLOSED' } },
     status: { not: 'TERMINATED' },
     expiresOn: { lte: toDbDate(addDays(today, windowDays)) },
     OR: [{ renewalStatus: null }, { renewalStatus: 'RENEWED' }],

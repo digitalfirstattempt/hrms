@@ -1,4 +1,4 @@
-import { canSeeClientFee } from '@fa/shared';
+import { canSeeClientFee, type AgreementRenewalStatus } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -9,12 +9,18 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { clientAgreementScope } from '../common/data-scope.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import {
+  daysBetween,
+  fromDbDate,
+  indiaDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { agreementExpiry, renewalOpenWhere } from './agreement-expiry.js';
+import { agreementExpiry } from './agreement-expiry.js';
+import { contractsToRenew, type ContractToRenew } from './contract-worklist.js';
 import { assertContractOrder } from './contract-expiry.js';
 import {
   AGREEMENT_SELECT,
@@ -41,8 +47,9 @@ const EXPIRY_BEFORE_START =
   'The expiry date cannot be before the effective date.';
 
 /**
- * Agreement renewal (T-908, F-175, D-364). The worklist lists agreements still to decide that end
- * within the Owner's `clients.contractAlertDays` or already ended (`renewalOpenWhere`). **Renewing
+ * Agreement renewal (T-908, F-175, D-364). The worklist (`contractsToRenew`, T-2507) lists agreements still
+ * to decide that end within the Owner's `clients.contractAlertDays` or already ended, and clients whose own contract date
+ * ends in that window with no agreement to answer for it, the same rows as the dashboard counts. **Renewing
  * is the T-832 upload**: `ClientAgreementsService.addVersion` adds the next PDF version and, in
  * the same transaction under the client lock, the new dates, `renewalStatus = RENEWED` and a
  * `client_agreement_renewal_changes` row. "Not renewing" and "lapsed" are decisions with a reason
@@ -67,11 +74,68 @@ export class ClientAgreementRenewalsService {
       caller.agencyId,
     );
     const view = query.view ?? 'OPEN';
+    const { items, total } =
+      view === 'OPEN'
+        ? await contractsToRenew(
+            this.prisma,
+            caller,
+            {
+              today,
+              alertDays: windowDays,
+              clientId: query.clientId,
+              q: query.q,
+            },
+            query,
+          )
+        : await this.decided(caller, query, view, today);
+    const ids = items.flatMap((row) =>
+      row.agreement ? [row.agreement.id] : [],
+    );
+    const rows = await this.prisma.clientAgreement.findMany({
+      where: { AND: [clientAgreementScope(caller), { id: { in: ids } }] },
+      select: AGREEMENT_SELECT,
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return {
+      items: items.map(({ client, agreement, endsOn, daysLeft }) => {
+        const row = agreement ? byId.get(agreement.id) : undefined;
+        return {
+          client,
+          endsOn,
+          daysLeft,
+          agreement: row
+            ? this.agreements.toResponse(
+                row,
+                today,
+                windowDays,
+                canSeeClientFee(caller.role),
+              )
+            : null,
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      withinDays: windowDays,
+    };
+  }
+
+  /** One page of the agreements with a decision (`view`), whatever their end day. */
+  private async decided(
+    caller: Caller,
+    query: ListAgreementRenewalsQuery,
+    view: AgreementRenewalStatus,
+    today: string,
+  ): Promise<{
+    items: (Omit<ContractToRenew, 'endsOn' | 'daysLeft'> & {
+      endsOn: string | null;
+      daysLeft: number | null;
+    })[];
+    total: number;
+  }> {
     const filters: Prisma.ClientAgreementWhereInput[] = [
       clientAgreementScope(caller),
-      view === 'OPEN'
-        ? renewalOpenWhere(today, windowDays)
-        : { archivedAt: null, renewalStatus: view },
+      { archivedAt: null, renewalStatus: view },
     ];
     if (query.clientId) filters.push({ clientId: query.clientId });
     if (query.q) {
@@ -87,7 +151,9 @@ export class ClientAgreementRenewalsService {
       this.prisma.clientAgreement.findMany({
         where,
         select: {
-          ...AGREEMENT_SELECT,
+          id: true,
+          title: true,
+          expiresOn: true,
           client: { select: { id: true, code: true, name: true } },
         },
         orderBy: [{ expiresOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -96,19 +162,16 @@ export class ClientAgreementRenewalsService {
       this.prisma.clientAgreement.count({ where }),
     ]);
     return {
-      items: rows.map((row) => ({
-        ...this.agreements.toResponse(
-          row,
-          today,
-          windowDays,
-          canSeeClientFee(caller.role),
-        ),
-        client: row.client,
-      })),
+      items: rows.map(({ id, title, expiresOn, client }) => {
+        const endsOn = fromDbDate(expiresOn);
+        return {
+          client,
+          agreement: { id, title },
+          endsOn,
+          daysLeft: endsOn === null ? null : daysBetween(today, endsOn),
+        };
+      }),
       total,
-      page: query.page,
-      pageSize: query.pageSize,
-      withinDays: windowDays,
     };
   }
 

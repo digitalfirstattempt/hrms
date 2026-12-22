@@ -29,6 +29,7 @@ const OTHER = "7a2d3b5f-1c8e-4d2f-8b66-3e4f5a6b7c8d";
 const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   id: "sub-1",
   interviewAt: null,
+  interviewTimeSet: true,
   updatedAt: "2026-12-10T05:00:00.000Z",
   lineupDate: null,
   candidate: { id: "cand-1", code: 7, name: "Deepa", phone: "9876543210", currentLocation: null },
@@ -237,6 +238,14 @@ describe("row actions", () => {
     it("shows only the outcome while the stage is not final", () => {
       expect(outcomeBadges(row({ postInterviewStatus: "HR_SELECT", stage: "INTERVIEW_COMPLETED" }))).toEqual({ outcome: true, stage: false });
       expect(outcomeBadges(row({ postInterviewStatus: "SELECTED", stage: "SELECTED" }))).toEqual({ outcome: true, stage: false });
+    });
+    it("shows Selected next to an earlier round's outcome, like the Selected page (T-2507)", () => {
+      expect(outcomeBadges(row({ postInterviewStatus: "FIRST_ROUND_DONE", stage: "SELECTED" }))).toEqual({ outcome: true, stage: true });
+    });
+    it("drops a Rejected outcome the candidate has moved past, and keeps it after a reopen (T-2507, D-22469)", () => {
+      expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "SELECTED" }))).toEqual({ outcome: false, stage: true });
+      expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "JOINED" }))).toEqual({ outcome: false, stage: true });
+      expect(outcomeBadges(row({ postInterviewStatus: "REJECTED", stage: "INTERVIEW_SCHEDULED" }))).toEqual({ outcome: true, stage: false });
     });
     it("keeps Joined and Dropped visible next to a hand-set outcome", () => {
       expect(outcomeBadges(row({ postInterviewStatus: "HR_SELECT", stage: "JOINED" }))).toEqual({ outcome: true, stage: true });

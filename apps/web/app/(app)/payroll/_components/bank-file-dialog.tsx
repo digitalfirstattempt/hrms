@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useBankFilePreview, useDownloadBankFile } from "./disbursement-queries";
 import { payslipCode } from "./format";
@@ -27,7 +28,7 @@ export function BankFileDialog({ month, open, onOpenChange }: { month: string; o
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Bank file for {month}</DialogTitle>
+          <DialogTitle>Bank file for {formatMonth(month)}</DialogTitle>
           <DialogDescription>
             A CSV your bank&apos;s bulk-transfer tool can read. It holds each approved payslip&apos;s balance and the payee&apos;s account number. Open it only where you pay from, and delete it afterwards.
           </DialogDescription>
@@ -60,9 +61,9 @@ export function BankFileDialog({ month, open, onOpenChange }: { month: string; o
               {layout !== "GENERIC" && <p className="text-xs text-muted-foreground">Bank templates have no totals row. Check the columns against your bank&apos;s current upload sheet before the first upload.</p>}
             </div>
             <p>
-              <span className="font-medium">{data.count}</span> payslips, <span className="font-medium">{formatPaise(data.totalPaise)}</span> in all.
+              <span className="font-medium">{data.count}</span> {data.count === 1 ? "payslip" : "payslips"}, <span className="font-medium">{formatPaise(data.totalPaise)}</span> in all.
             </p>
-            {data.notApprovedCount > 0 && <p className="text-muted-foreground">{data.notApprovedCount} payslips are not approved for payment yet and are left out.</p>}
+            {data.notApprovedCount > 0 && <p className="text-muted-foreground">{data.notApprovedCount === 1 ? "1 payslip is" : `${data.notApprovedCount} payslips are`} not approved for payment yet and left out.</p>}
             {data.missingBankDetails.length > 0 && (
               <div>
                 <p className="text-muted-foreground">No account number or IFSC on file, left out:</p>

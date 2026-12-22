@@ -81,12 +81,32 @@ export function describeJobPayoutTerm(term: JobPayoutTermFacts): string[] {
 }
 
 /**
- * The date line of an unpaid payout (T-2412), from its `bucket` (the API's, the same buckets as the Expected, Due and
- * Overdue figures): Overdue "Due since 3 Dec 2026"; Expected "Due 3 Dec 2026, once the client pays"; else "Due 3 Dec 2026".
+ * When an unpaid payout is due (T-2412, T-2507), from the API's `bucket` and `payableOn` (the day the released part falls
+ * due). The one wording on the vendor's Payouts page and every staff payout row and sheet.
  */
-export function payoutDueText(dueOn: string, bucket: VendorEarningsBucket | null): string {
-  const day = formatBusinessDate(dueOn);
-  if (bucket === "OVERDUE") return `Due since ${day}`;
-  if (bucket === "EXPECTED") return `Due ${day}, once the client pays`;
-  return `Due ${day}`;
+export function payoutDueDay({ bucket, payableOn }: { bucket: VendorEarningsBucket | null; payableOn: string | null }): string {
+  switch (bucket) {
+    case "OVERDUE":
+      return `Due since ${formatBusinessDate(payableOn)}`;
+    case "DUE":
+      return `Due ${formatBusinessDate(payableOn)}`;
+    case "EXPECTED":
+      return "Once the client pays";
+    case "HELD":
+      return "On hold, not due yet";
+    case "RECEIVED":
+      return "Nothing left to pay";
+    case null:
+      return "No payment due";
+  }
+}
+
+/** The stored `dueOn`, always named: only the earliest day by the vendor's terms, never the day a payout is due (T-2507). */
+export function payoutTermsDay(dueOn: string): string {
+  return `By terms: ${formatBusinessDate(dueOn)}`;
+}
+
+/** `payoutDueDay` as one line, with the terms' day while the payout waits for the client. */
+export function payoutDueText(payout: { bucket: VendorEarningsBucket | null; payableOn: string | null; dueOn: string }): string {
+  return payout.bucket === "EXPECTED" ? `${payoutDueDay(payout)} · ${payoutTermsDay(payout.dueOn)}` : payoutDueDay(payout);
 }

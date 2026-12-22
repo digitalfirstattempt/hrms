@@ -377,7 +377,7 @@ describe('VendorPayoutsService approval steps: the re-read after the write', () 
       .mockResolvedValueOnce({ status: 'DUE' })
       .mockResolvedValue(row);
     const prisma = {
-      vendorPayout: { findFirst },
+      vendorPayout: { findFirst, findMany: vi.fn().mockResolvedValue([]) },
       vendorPayoutLiability: { findMany: vi.fn().mockResolvedValue([]) },
       invoice: { fields: {} },
       $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),

@@ -53,7 +53,9 @@ import { lockClient } from './lock-client.js';
 import { ClientCoversService } from './client-covers.service.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
-import { assertContractOrder, contractEndsInDays } from './contract-expiry.js';
+import { assertContractOrder } from './contract-expiry.js';
+import { billingTermsFor, type BillingTerms } from './billing-terms.js';
+import { CONTRACT_END_AGREEMENTS, contractEnd } from './contract-worklist.js';
 import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
 import type { ClientCommercialEditPage } from './dto/client-commercial-edit.response.js';
 import type { ClientFeeEditPage } from './dto/client-fee-edit.response.js';
@@ -118,6 +120,7 @@ const CLIENT_SELECT = {
     orderBy: { createdAt: 'asc' },
     take: 1,
   },
+  agreements: CONTRACT_END_AGREEMENTS,
   archivedAt: true,
   archivedBy: { select: { id: true, name: true } },
   customFields: true,
@@ -151,6 +154,16 @@ const COMMERCIAL_FIELDS_SELECT = {
   billingCycle: true,
   dropPayoutRule: true,
   targetJoinings: true,
+} satisfies Prisma.ClientSelect;
+
+/** The columns `termsOf` reads. */
+const FEE_TERMS_SELECT = {
+  commercialModel: true,
+  feePaise: true,
+  feeBasisPoints: true,
+  minFeePaise: true,
+  feeBase: true,
+  feeRules: true,
 } satisfies Prisma.ClientSelect;
 
 const NOT_FOUND = 'This client was not found.';
@@ -289,10 +302,14 @@ function toResponse(
   row: ClientRow,
   today: string,
   alertDays: number,
-  showFee = true,
+  /** The terms billing uses, or null for a role that may not see fees. */
+  billingTerms: BillingTerms | null,
+  showFee: boolean,
 ): ClientResponse {
+  const ending = contractEnd(row, today, alertDays);
   const {
     contacts,
+    agreements: _agreements,
     closingDate,
     contractStartsOn,
     contractEndsOn,
@@ -321,10 +338,12 @@ function toResponse(
           sourcingFeeCtcBasis: null,
           feeCtcBasis: null,
         }),
+    billingTerms: showFee ? billingTerms : null,
     closingDate: fromDbDate(closingDate),
     contractStartsOn: fromDbDate(contractStartsOn),
     contractEndsOn: fromDbDate(contractEndsOn),
-    contractEndsInDays: contractEndsInDays(row, today, alertDays),
+    contractEndsInDays: ending?.daysLeft ?? null,
+    contractEndsFrom: ending?.from ?? null,
     approvalDecidedAt: approvalDecidedAt?.toISOString() ?? null,
     primaryContact: contacts[0] ?? null,
     archivedAt: archivedAt?.toISOString() ?? null,
@@ -345,20 +364,37 @@ export class ClientsService {
   private async respond(
     caller: Pick<Caller, 'agencyId' | 'role'>,
     row: ClientRow,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<ClientResponse> {
+    const [shown] = await this.toResponses(caller, [row], db);
+    return shown;
+  }
+
+  /** Clients as the API sends them, with the fee terms billing uses (T-2507) for the fee roles. */
+  private async toResponses(
+    caller: Pick<Caller, 'agencyId' | 'role'>,
+    rows: ClientRow[],
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<ClientResponse[]> {
+    const today = indiaDay(new Date());
     const alertDays = await this.settings.get(
       'clients.contractAlertDays',
       caller.agencyId,
     );
-    const [shown] = await this.hide(caller, [
-      toResponse(
-        row,
-        indiaDay(new Date()),
-        alertDays,
-        canSeeClientFee(caller.role),
+    const showFee = canSeeClientFee(caller.role);
+    const terms = showFee
+      ? await billingTermsFor(
+          db,
+          rows.map((row) => row.id),
+          today,
+        )
+      : new Map<string, BillingTerms>();
+    return this.hide(
+      caller,
+      rows.map((row) =>
+        toResponse(row, today, alertDays, terms.get(row.id) ?? null, showFee),
       ),
-    ]);
-    return shown;
+    );
   }
 
   /** Drops the values of custom fields hidden from the caller's role (T-2421, D-22407); the Owner keeps every value. */
@@ -438,11 +474,6 @@ export class ClientsService {
       filters.push({ OR: match });
     }
     const where: Prisma.ClientWhereInput = { AND: filters };
-    const today = indiaDay(new Date());
-    const alertDays = await this.settings.get(
-      'clients.contractAlertDays',
-      caller.agencyId,
-    );
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.client.findMany({
         where,
@@ -452,14 +483,8 @@ export class ClientsService {
       }),
       this.prisma.client.count({ where }),
     ]);
-    const items = await this.hide(
-      caller,
-      rows.map((row) =>
-        toResponse(row, today, alertDays, canSeeClientFee(caller.role)),
-      ),
-    );
     return {
-      items,
+      items: await this.toResponses(caller, rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -619,7 +644,7 @@ export class ClientsService {
       return created;
     };
     const row = db ? await write(db) : await this.prisma.$transaction(write);
-    return this.respond(caller, row);
+    return this.respond(caller, row, db);
   }
 
   async update(
@@ -767,6 +792,19 @@ export class ClientsService {
         newFee !== before.feePaise;
       if (newFee !== undefined && !askForFee)
         await this.revisions.ensureBaseline(tx, id);
+      // The Owner's new fee must still price the client: a per-head or retainer model needs an amount (T-2507).
+      if (newFee !== undefined && !askForFee && newFee !== before.feePaise) {
+        const problem = commercialTermsError({
+          ...termsOf(
+            await tx.client.findUniqueOrThrow({
+              where: { id },
+              select: FEE_TERMS_SELECT,
+            }),
+          ),
+          feePaise: newFee,
+        });
+        if (problem) throw new BadRequestException(problem);
+      }
       // The list is replaced as a whole (the pattern of a vendor's working locations, D-2011).
       if (locations !== undefined) {
         await tx.clientLocation.deleteMany({ where: { clientId: id } });
@@ -803,14 +841,7 @@ export class ClientsService {
           termsOf(
             await tx.client.findUniqueOrThrow({
               where: { id },
-              select: {
-                commercialModel: true,
-                feePaise: true,
-                feeBasisPoints: true,
-                minFeePaise: true,
-                feeBase: true,
-                feeRules: true,
-              },
+              select: FEE_TERMS_SELECT,
             }),
           );
         const terms = { ...live, feePaise: newFee };
@@ -878,14 +909,7 @@ export class ClientsService {
         // Billing reads the fee in force from the dated revisions (D-337), so this change is one too.
         const live = await tx.client.findUniqueOrThrow({
           where: { id },
-          select: {
-            commercialModel: true,
-            feePaise: true,
-            feeBasisPoints: true,
-            minFeePaise: true,
-            feeBase: true,
-            feeRules: true,
-          },
+          select: FEE_TERMS_SELECT,
         });
         await this.revisions.recordApprovedToday(
           tx,

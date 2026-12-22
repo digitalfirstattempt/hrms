@@ -19,6 +19,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { clientCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTimeWithYear, formatMonth, todayInIndia } from "@/lib/datetime";
 import { saveBlob } from "@/lib/save-blob";
+import { mutateThen } from "@/lib/mutate-then";
 import { DayEditor } from "./day-editor";
 import { STATUS_TONE, minutesLabel } from "./format";
 import {
@@ -202,7 +203,7 @@ function VerifyForm({ sheet }: { sheet: Timesheet }) {
       error={verify.error}
       onSubmit={(event) => {
         event.preventDefault();
-        verify.mutate({ id: sheet.id, note }, { onSuccess: () => toast.success("Timesheet verified.") });
+        void mutateThen(verify, { id: sheet.id, note }, { onSuccess: () => toast.success("Timesheet verified.") });
       }}
       className="grid gap-2 rounded-lg bg-muted/50 p-3"
     >
@@ -229,7 +230,7 @@ function ApprovalForm({ sheet }: { sheet: Timesheet }) {
       error={approve.error}
       onSubmit={(event) => {
         event.preventDefault();
-        approve.mutate({ id: sheet.id, approverName, approvedOn, note }, { onSuccess: () => toast.success("Client approval recorded.") });
+        void mutateThen(approve, { id: sheet.id, approverName, approvedOn, note }, { onSuccess: () => toast.success("Client approval recorded.") });
       }}
       className="grid gap-3 rounded-lg bg-muted/50 p-3"
     >
@@ -271,7 +272,7 @@ function ReopenForm({ sheet }: { sheet: Timesheet }) {
       error={reopen.error}
       onSubmit={(event) => {
         event.preventDefault();
-        reopen.mutate({ id: sheet.id, note }, { onSuccess: () => toast.success("Timesheet reopened as a draft.") });
+        void mutateThen(reopen, { id: sheet.id, note }, { onSuccess: () => toast.success("Timesheet reopened as a draft.") });
       }}
       className="grid gap-2 rounded-lg bg-muted/50 p-3"
     >
@@ -308,7 +309,7 @@ function ReverseApprovalForm({ sheet }: { sheet: Timesheet }) {
       error={reverse.error}
       onSubmit={(event) => {
         event.preventDefault();
-        reverse.mutate({ id: sheet.id, note }, { onSuccess: () => toast.success("Approval reversed. The timesheet is verified again.") });
+        void mutateThen(reverse, { id: sheet.id, note }, { onSuccess: () => toast.success("Approval reversed. The timesheet is verified again.") });
       }}
       className="grid gap-2 rounded-lg bg-muted/50 p-3"
     >

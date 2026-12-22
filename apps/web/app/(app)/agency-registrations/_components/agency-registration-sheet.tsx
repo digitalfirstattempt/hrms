@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { mutateThen } from "@/lib/mutate-then";
 import { useAgencyRegistration, useApproveAgencyRegistration, useRejectAgencyRegistration } from "./queries";
 import { AgencyRegistrationStatusBadge } from "./status-badge";
 
@@ -110,7 +111,7 @@ function Decision({ registration: r }: { registration: Registration }) {
   const onReject = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
-    reject.mutate(reason, { onSuccess: () => toast.success("Request rejected.") });
+    void mutateThen(reject, reason, { onSuccess: () => toast.success("Request rejected.") });
   };
 
   return (
@@ -126,7 +127,7 @@ function Decision({ registration: r }: { registration: Registration }) {
               type="button"
               size="sm"
               disabled={!verified || approve.isPending}
-              onClick={() => approve.mutate(undefined, { onSuccess: () => toast.success("Approved. The agency workspace was created.") })}
+              onClick={() => void mutateThen(approve, undefined, { onSuccess: () => toast.success("Approved. The agency workspace was created.") })}
             >
               <Check /> {approve.isPending ? "Approving…" : "Approve and create workspace"}
             </Button>

@@ -49,13 +49,14 @@ import {
   vendorPayoutPortalScope,
 } from '../common/data-scope.js';
 import { fromDbDate, indiaDay } from '../common/date-only.js';
-import { payoutEligible } from '../vendor-payouts/payout-earnings.js';
+import { payoutStanding } from '../vendor-payouts/payout-earnings.js';
 import {
   EARNINGS_LINE,
   EARNINGS_SELECT,
   earningsPayout,
+  readPayoutStandings,
 } from '../vendor-payouts/payout-earnings-read.js';
-import { clientNameOf } from './vendor-portal-requirements.service.js';
+import { clientNameOf } from '../common/client-name.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -180,6 +181,8 @@ const SUBMISSION_SELECT = {
     where: { archivedAt: null },
     select: {
       stage: true,
+      // Rejected or Not interested within Dropped, for a drop with no reason (`vendorCandidateStatus`, T-2507).
+      status: true,
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
       // The joining day only (T-2468): shown once the candidate has Joined. No EMP ID, last day or money.
       joining: { select: { joiningDate: true } },
@@ -277,6 +280,7 @@ const LINEUP_SELECT = {
   // The status within the stage: Dropped with Not interested shows "Not interested" (T-2484).
   status: true,
   postInterviewStatus: true,
+  rejectionReason: { select: { vendorStatus: true } },
   vendorRemark: true,
   managerRemark: true,
   candidate: {
@@ -306,7 +310,7 @@ const LINEUP_SELECT = {
     },
   },
   interviews: {
-    select: { scheduledAt: true },
+    select: { scheduledAt: true, timeSet: true },
     orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
@@ -374,6 +378,7 @@ function toResponse(
     ? vendorCandidateStatus(
         submissions[0].stage,
         submissions[0].rejectionReason?.vendorStatus ?? null,
+        submissions[0].status,
       )
     : null;
   return {
@@ -553,7 +558,7 @@ export class VendorPortalService {
    * The payout summary of each of these candidates, by candidate id (T-2375, D-22375): the live payout, else the latest
    * cancelled one. Only for the main login: a recruiter seat cannot read payouts, so it gets none. The payouts are the
    * session vendor's own (`vendorPayoutPortalScope`), and the candidate ids come from rows already read in scope.
-   * `eligible` is the Payouts page's rule on `today` (`payoutEligible`, T-2396).
+   * `eligible` is the Payouts page's rule on `today` (`payoutStanding`, T-2396).
    */
   private async payoutsOf(
     vendor: VendorSession,
@@ -584,12 +589,13 @@ export class VendorPortalService {
       if (kept && (kept.status !== 'CANCELLED' || row.status === 'CANCELLED')) {
         continue;
       }
+      const { payableOn } = payoutStanding(earningsPayout(row), today);
       byCandidate.set(candidateId, {
         status: row.status,
         onHold: row.heldAt !== null && row.status === 'DUE',
         dueOn: fromDbDate(row.dueOn),
         paidOn: fromDbDate(row.paidOn),
-        eligible: payoutEligible(earningsPayout(row), today),
+        eligible: payableOn !== null,
       });
     }
     return byCandidate;
@@ -1049,6 +1055,7 @@ export class VendorPortalService {
           take: 1,
           select: {
             stage: true,
+            status: true,
             rejectionReason: { select: { vendorStatus: true } },
             stageChanges: {
               // The newest rows, so a log past the cap loses its oldest steps and never the current one.
@@ -1066,11 +1073,12 @@ export class VendorPortalService {
     const changes = [...(submission?.stageChanges ?? [])].reverse();
     changes.forEach((change, index) => {
       const isLast = index === changes.length - 1;
-      const reason =
-        isLast && submission?.stage === 'DROPPED'
-          ? (submission.rejectionReason?.vendorStatus ?? null)
-          : null;
-      const status = vendorCandidateStatus(change.toStage, reason);
+      const ended = isLast && submission?.stage === 'DROPPED';
+      const status = vendorCandidateStatus(
+        change.toStage,
+        ended ? (submission.rejectionReason?.vendorStatus ?? null) : null,
+        ended ? submission.status : null,
+      );
       if (status === null || steps[steps.length - 1]?.status === status) return;
       steps.push({
         status,
@@ -1143,11 +1151,10 @@ export class VendorPortalService {
                   { id: 'desc' },
                 ],
                 select: {
+                  id: true,
                   joiningId: true,
                   amountPaise: true,
                   adjustmentPaise: true,
-                  status: true,
-                  dueOn: true,
                 },
               }),
           this.prisma.vendorCommercialAgreement.findMany({
@@ -1165,23 +1172,29 @@ export class VendorPortalService {
       latestStageMoves(this.prisma, rows),
       vendorLineupMarks(this.prisma, rows),
     ]);
+    const today = indiaDay(now);
+    // The Payouts page's own status and due day (T-2507), so the two pages cannot disagree.
+    const standings = await readPayoutStandings(
+      this.prisma,
+      vendorPayoutPortalScope(vendor.id),
+      payouts.map((p) => p.id),
+      today,
+    );
     const payoutBy = new Map(
       payouts.map((p) => [
         p.joiningId,
         {
           amountPaise: p.amountPaise + p.adjustmentPaise,
-          // A paid payout is settled: no due day, so it never reads as overdue (T-2496).
-          dueOn: p.status === 'DUE' ? fromDbDate(p.dueOn) : null,
+          standing: standings.get(p.id),
         },
       ]),
     );
-    const today = indiaDay(now);
     const items = rows.map((row): VendorLineupRow => {
       const joinedOn = row.joining ? fromDbDate(row.joining.joiningDate) : null;
-      const at = row.interviews[0]?.scheduledAt ?? null;
+      const round = row.interviews[0];
       const payout =
         vendor.isMain && row.joining ? payoutBy.get(row.joining.id) : undefined;
-      const dueOn = payout?.dueOn ?? null;
+      const dueOn = payout?.standing?.payableOn ?? null;
       return {
         id: row.id,
         candidateId: row.candidate.id,
@@ -1189,7 +1202,8 @@ export class VendorPortalService {
         phone: row.candidate.phone,
         currentLocation: row.candidate.currentLocation,
         lineupDate: lineupDateOf(outcomes.get(row.id)?.at, moves.get(row.id)),
-        interviewAt: at ? at.toISOString() : null,
+        interviewAt: round ? round.scheduledAt.toISOString() : null,
+        interviewTimeSet: round?.timeSet ?? true,
         job:
           visible.has(row.requirement.id) || marks.submitted.has(row.id)
             ? {
@@ -1202,6 +1216,14 @@ export class VendorPortalService {
         stageLabel: stageName(rules, row.stage),
         status: row.status,
         postInterviewStatus: row.postInterviewStatus,
+        droppedAs:
+          row.stage === 'DROPPED'
+            ? vendorCandidateStatus(
+                row.stage,
+                row.rejectionReason?.vendorStatus ?? null,
+                row.status,
+              )
+            : null,
         joiningDate: lineupJoiningDate(row, marks.joined.has(row.id)),
         employeeCode: row.joining?.employeeCode ?? null,
         lastWorkingDay: fromDbDate(row.joining?.lastWorkingDay ?? null),
@@ -1209,6 +1231,7 @@ export class VendorPortalService {
         vendorRemark: row.vendorRemark,
         managerRemark: row.managerRemark,
         payoutPaise: payout?.amountPaise ?? null,
+        payoutBucket: payout?.standing?.bucket ?? null,
         dueOn,
         dueInDays: dueInDaysFrom(today, dueOn),
         paymentDays: vendor.isMain

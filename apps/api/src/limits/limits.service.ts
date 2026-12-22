@@ -90,13 +90,14 @@ export class LimitsService {
     const [sub, limits, used] = await Promise.all([
       this.prisma.agencySubscription.findUnique({
         where: { agencyId },
-        select: { plan: { select: { code: true } } },
+        select: { plan: { select: { code: true, name: true } } },
       }),
       this.limitsOf(agencyId),
       this.usageOf(agencyId, now),
     ]);
     return {
       planCode: sub?.plan.code ?? '',
+      planName: sub?.plan.name ?? '',
       limits,
       usage: {
         seats: used.SEATS,

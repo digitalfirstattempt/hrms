@@ -1,6 +1,6 @@
 "use client";
 
-import { canAccess, findNavItem } from "@fa/shared";
+import { canAccess, findNavItem, todaysInterviewsHref } from "@fa/shared";
 import { CalendarDays } from "lucide-react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
@@ -14,16 +14,16 @@ import { DashboardCard } from "./dashboard-card";
 /** Most interviews listed on the dashboard; the Interviews page has the rest. */
 const SHOWN = 5;
 
-/** The "today" view of interviews (T-305): rounds scheduled for today in India time, soonest first. */
+/** The "today" view of interviews (T-305): today's rounds in India time that were not cancelled, soonest first: the rounds the Interviews today tile counts (T-2507). */
 export function TodaysInterviews() {
   const me = useCurrentUser();
   const item = findNavItem("interviews", me.role);
   const allowed = item !== undefined && canAccess(me.role, item);
-  const { data, isPending, error } = useInterviews("TODAY", 1, SHOWN, allowed);
+  const { data, isPending, error } = useInterviews("TODAY", 1, SHOWN, allowed, { outcome: "ALL" });
 
   if (!allowed) return null;
   return (
-    <DashboardCard id="todays-interviews" title="Today's schedule" icon={CalendarDays} action={{ href: "/interviews?when=TODAY", label: "View calendar" }}>
+    <DashboardCard id="todays-interviews" title="Today's schedule" icon={CalendarDays} action={{ href: todaysInterviewsHref(), label: "View all" }}>
       {error ? (
         <ErrorNote variant="plain">{errorMessage(error)}</ErrorNote>
       ) : isPending ? (

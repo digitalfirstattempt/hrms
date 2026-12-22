@@ -15223,6 +15223,11 @@ export interface components {
         UsageResponse: {
             /** @example GROWTH */
             planCode: string;
+            /**
+             * @description Empty when the agency has no subscription.
+             * @example Growth
+             */
+            planName: string;
             limits: components["schemas"]["PlanLimitsResponse"];
             usage: components["schemas"]["PlanUsageFigures"];
             /**
@@ -15994,6 +15999,30 @@ export interface components {
             required: boolean;
             position: number;
         };
+        FeeMilestoneBody: {
+            label: string;
+            afterDays: number;
+            shareBasisPoints: number;
+        };
+        BillingAgreement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        BillingTermsResponse: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+            /** @enum {string|null} */
+            feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            agreement: components["schemas"]["BillingAgreement"] | null;
+        };
         RequirementFeeClientSummary: {
             /** Format: uuid */
             id: string;
@@ -16007,6 +16036,7 @@ export interface components {
             sourcingFeeCtcBasis?: "ANNUAL_CTC" | "MONTHLY_CTC" | "TAKE_HOME" | null;
             /** @enum {string|null} */
             feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            billingTerms?: components["schemas"]["BillingTermsResponse"] | null;
             creditDays?: number | null;
         };
         RequirementAssignmentResponse: {
@@ -16665,6 +16695,7 @@ export interface components {
             feePaise: number | null;
             /** @enum {string|null} */
             feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            billingTerms: components["schemas"]["BillingTermsResponse"] | null;
             sourcingFeePaise: number | null;
             sourcingFeeBasisPoints: number | null;
             requiredSubmissionFields: ("currentCtc" | "expectedCtc" | "noticePeriod" | "currentLocation" | "dateOfBirth" | "skills" | "resume")[];
@@ -16677,8 +16708,13 @@ export interface components {
             contractStartsOn: string | null;
             /** Format: date */
             contractEndsOn: string | null;
-            /** @description Whole India days until the contract ends (0 = today) while it ends within the alert window (7 days) on a client that is not closed or archived (T-773); otherwise null. The chip on the clients list shows exactly when this is set. */
+            /** @description Whole India days until the contract ends (0 = today, negative = an agreement already past its end) while the client is on the renewal worklist (T-773, T-2507); otherwise null. The chip on the clients list shows exactly when this is set. */
             contractEndsInDays: number | null;
+            /**
+             * @description What `contractEndsInDays` counts to: the contract end date on the client, or the expiry of an agreement. Null when it is null.
+             * @enum {string|null}
+             */
+            contractEndsFrom: "AGREEMENT" | "CLIENT" | null;
             /**
              * @description Onboarding approval (T-831). Clients that existed before it are APPROVED.
              * @enum {string}
@@ -17021,11 +17057,6 @@ export interface components {
             page: number;
             pageSize: number;
         };
-        FeeMilestoneBody: {
-            label: string;
-            afterDays: number;
-            shareBasisPoints: number;
-        };
         ClientCommercialResponse: {
             /** @enum {string} */
             model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
@@ -17037,6 +17068,7 @@ export interface components {
             slabs: components["schemas"]["FeeSlabBody"][];
             milestones: components["schemas"]["FeeMilestoneBody"][];
             version: number;
+            billing: components["schemas"]["BillingTermsResponse"];
         };
         ClientCommercialSnapshotResponse: {
             /** Format: uuid */
@@ -17799,53 +17831,11 @@ export interface components {
             name: string;
         };
         AgreementRenewalItem: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            clientId: string;
-            /** @enum {string} */
-            kind: "MSA" | "ADDENDUM";
-            title: string;
-            /** @enum {string} */
-            status: "DRAFT" | "ACTIVE" | "TERMINATED";
-            /** Format: date */
-            effectiveOn: string;
-            /** Format: date */
-            expiresOn: string | null;
-            expiry: components["schemas"]["ClientAgreementExpiry"];
-            /**
-             * @description Where the renewal stands (T-908, D-364); null = not decided.
-             * @enum {string|null}
-             */
-            renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
-            /** @description Agreed headcount (T-1093, D-1112); null = no commitment. */
-            committedHeadcount: number | null;
-            /**
-             * @description The service this contract covers (T-1913); null = not set.
-             * @enum {string|null}
-             */
-            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
-            /**
-             * @description Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.
-             * @enum {string|null}
-             */
-            commercialModel: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
-            feePaise: number | null;
-            feeBasisPoints: number | null;
-            minFeePaise: number | null;
-            /** @enum {string|null} */
-            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
-            /** @description ACTIVE deployments on this agreement now. */
-            deployedHeadcount: number;
-            /** @description How many people under the commitment; null with none or while it is met. */
-            underCommitmentBy: number | null;
-            /** @description How many files were uploaded. */
-            versionCount: number;
-            /** @description The current file. Null until one is uploaded. */
-            currentVersion: components["schemas"]["ClientAgreementVersionResponse"] | null;
-            /** Format: date-time */
-            archivedAt: string | null;
             client: components["schemas"]["RenewalClient"];
+            agreement: components["schemas"]["ClientAgreementResponse"] | null;
+            /** Format: date */
+            endsOn: string | null;
+            daysLeft: number | null;
         };
         AgreementRenewalPage: {
             items: components["schemas"]["AgreementRenewalItem"][];
@@ -18132,6 +18122,7 @@ export interface components {
             lastContact?: components["schemas"]["CandidateLastContact"] | null;
             latestSubmission?: components["schemas"]["CandidateLatestSubmission"] | null;
             inPipeline?: boolean;
+            canEdit?: boolean;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -18794,6 +18785,8 @@ export interface components {
             id: string;
             /** @enum {string} */
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             requestedBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -18920,6 +18913,7 @@ export interface components {
             vendor: components["schemas"]["ClientTrackerPerson"] | null;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewTimeSet: boolean;
             interviewUpcoming: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
         };
@@ -18978,6 +18972,7 @@ export interface components {
             id: string;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewTimeSet: boolean;
             /** Format: date-time */
             updatedAt: string;
             /** @description YYYY-MM-DD */
@@ -19919,6 +19914,11 @@ export interface components {
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value: number;
             capPaise: number | null;
+            /** @enum {string} */
+            wageBase: "GROSS" | "BASIC";
+            wageCeilingPaise: number | null;
+            /** @enum {string} */
+            ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
             amountPaise: number;
         };
         PayslipEmployee: {
@@ -20835,11 +20835,17 @@ export interface components {
             href: string;
             items?: components["schemas"]["DashboardAlertItem"][];
         };
+        ContractEndingAgreement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
         ContractEndingClient: {
             /** Format: uuid */
             id: string;
             code: number;
             name: string;
+            agreement: components["schemas"]["ContractEndingAgreement"] | null;
             /** Format: date */
             contractEndsOn: string;
             daysLeft: number;
@@ -23798,6 +23804,7 @@ export interface components {
             disputeId: string | null;
             /** Format: date-time */
             paidAt: string | null;
+            carriedOnNumber: string | null;
         };
         InvoiceReconciliationResponse: {
             /** Format: uuid */
@@ -23888,6 +23895,8 @@ export interface components {
             clientOverdueCount: number;
             clientOverduePaise: number;
             clientReceivedPaise: number;
+            clientPaymentCount: number;
+            clientPaymentPaise: number;
             vendorPayoutsDuePaise: number;
             totalPendingPaise: number;
             payoutPendingApprovalCount: number;
@@ -24907,6 +24916,7 @@ export interface components {
             lineupDate: string | null;
             /** Format: date-time */
             interviewAt: string | null;
+            interviewTimeSet: boolean;
             job: components["schemas"]["VendorSubmissionJob"] | null;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
@@ -24915,6 +24925,8 @@ export interface components {
             status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** @enum {string|null} */
+            droppedAs: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED" | null;
             /** @example 2026-12-03 */
             joiningDate: string | null;
             employeeCode: string | null;
@@ -24924,6 +24936,8 @@ export interface components {
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
+            /** @enum {string|null} */
+            payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2027-01-30 */
             dueOn: string | null;
             dueInDays: number | null;
@@ -25421,6 +25435,10 @@ export interface components {
             dueOn: string;
             /** @enum {string} */
             status: "DUE" | "PAID" | "CANCELLED";
+            /** @enum {string|null} */
+            bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            /** @example 2026-12-03 */
+            payableOn: string | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25701,6 +25719,8 @@ export interface components {
             onHold: boolean;
             /** @enum {string|null} */
             bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            /** @example 2026-12-03 */
+            payableOn: string | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -27994,6 +28014,8 @@ export interface components {
             agencyCode: string;
             /** @description Empty when the agency has no subscription. */
             planCode: string;
+            /** @description Empty when the agency has no subscription. */
+            planName: string;
             limits: components["schemas"]["PlanLimitsResponse"];
             usage: components["schemas"]["PlanUsageFigures"];
             /** @description Oldest first. */
@@ -28010,6 +28032,8 @@ export interface components {
             /** @example AGY-0001 */
             agencyCode: string;
             planCode: string;
+            /** @description Empty when the agency has no subscription. */
+            planName: string;
             limits: components["schemas"]["PlanLimitsResponse"];
             usage: components["schemas"]["PlanUsageFigures"];
             activeInWindow: number;
@@ -30929,8 +30953,9 @@ export interface operations {
     };
     AttendanceController_exportDay: {
         parameters: {
-            query: {
-                date: string;
+            query?: {
+                /** @description The day. Left out: each person's own business day now, so an overnight shift after midnight still shows the day it started. */
+                date?: string;
             };
             header?: never;
             path?: never;
@@ -41049,6 +41074,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 entity: components["schemas"]["CustomFieldEntity"];
+                /** @description true lists the archived fields instead; Owner only. */
+                archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -43818,6 +43845,7 @@ export interface operations {
                 category?: "TRAVEL" | "FOOD" | "OFFICE_SUPPLIES" | "RENT" | "UTILITIES" | "SOFTWARE" | "MARKETING" | "OTHER";
                 from?: string;
                 to?: string;
+                approvedMonth?: string;
             };
             header?: never;
             path?: never;
@@ -45312,7 +45340,7 @@ export interface operations {
                 kind?: "TASK" | "FOLLOW_UP";
                 status?: "TODO" | "IN_PROGRESS" | "DONE";
                 view?: "MINE" | "CREATED" | "ALL";
-                due?: "OVERDUE" | "TODAY" | "TOMORROW" | "LATER";
+                due?: "OVERDUE" | "TODAY" | "TOMORROW" | "LATER" | "DUE";
             };
             header?: never;
             path?: never;
@@ -46629,7 +46657,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
                 preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
@@ -46728,7 +46756,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
                 preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
@@ -46764,7 +46792,7 @@ export interface operations {
                 q?: string;
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
-                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
                 preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";

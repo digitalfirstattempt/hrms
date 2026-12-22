@@ -73,6 +73,8 @@ export interface DeductionResult<C> {
  * A weekly payslip (D-101) passes the monthly-equivalent gross (weekly salary x the Mondays of the month) and
  * its `share`: each month's amount is split across the weeks before the yearly ceiling, and the payslip's
  * own gross is that gross's share (the weekly salary).
+ * `settled` is what final settlements already pay and took of the month (T-2507): each component is worked out on the month's
+ * gross so far, less what they took, so a flat amount or a cap is taken once however many parts pay the month.
  */
 export function computeDeductions<
   C extends DeductionRule & { id: string; seriesId?: string },
@@ -83,16 +85,27 @@ export function computeDeductions<
   earningsPaise = 0,
   share: MonthShare = WHOLE_MONTH,
   tdsPaise = 0,
+  settled: { grossPaise: number; taken: ReadonlyMap<string, number> } = {
+    grossPaise: 0,
+    taken: new Map(),
+  },
 ): DeductionResult<C> {
   const lines = components
-    .map((component) => ({
-      component,
-      amountPaise: heldToYearlyCap(
-        shareOfMonth(deductionAmount(component, grossPaise), share),
-        component.yearlyCapPaise,
-        paidThisYear.get(component.seriesId ?? component.id) ?? 0,
-      ),
-    }))
+    .map((component) => {
+      const series = component.seriesId ?? component.id;
+      const month = deductionAmount(component, settled.grossPaise + grossPaise);
+      return {
+        component,
+        amountPaise: heldToYearlyCap(
+          Math.max(
+            0,
+            shareOfMonth(month, share) - (settled.taken.get(series) ?? 0),
+          ),
+          component.yearlyCapPaise,
+          paidThisYear.get(series) ?? 0,
+        ),
+      };
+    })
     .filter((line) => line.amountPaise > 0);
   const totalPaise =
     lines.reduce((sum, line) => sum + line.amountPaise, 0) + tdsPaise;

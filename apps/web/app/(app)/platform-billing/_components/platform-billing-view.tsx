@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL, ROLE_LABEL, SUBSCRIPTION_STATUS_LABEL, canManagePlatformBilling, findNavItem, type PaymentMethod } from "@fa/shared";
+import { PLATFORM_AGENCY_ID, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, ROLE_LABEL, SUBSCRIPTION_STATUS_LABEL, canManagePlatformBilling, findNavItem, type PaymentMethod } from "@fa/shared";
 import { Download, History as HistoryIcon, Landmark, Lock, Receipt, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -185,7 +185,10 @@ function Agencies({
             <TableBody>
               {data.items.map((row) => (
                 <TableRow key={row.id}>
-                  <TableCell className="font-medium">{row.name}</TableCell>
+                  <TableCell className="font-medium">
+                    {row.name}
+                    {row.id === PLATFORM_AGENCY_ID && <p className="text-xs font-normal text-muted-foreground">The platform&apos;s own agency</p>}
+                  </TableCell>
                   <TableCell>
                     {row.planName ?? "No plan"}
                     {row.subscriptionStatus && <p className="text-xs text-muted-foreground">{SUBSCRIPTION_STATUS_LABEL[row.subscriptionStatus]}</p>}

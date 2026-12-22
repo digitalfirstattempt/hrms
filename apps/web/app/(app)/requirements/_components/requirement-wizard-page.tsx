@@ -11,9 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isNotFound } from "@/lib/api/errors";
 import { useLeaveGuard } from "@/lib/leave-guard";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
-import { canWriteRequirements } from "./format";
 import { useRequirement, type Requirement } from "./queries";
 import { requirementListHref } from "./requirement-wizard";
 import { RequirementWizardForm } from "./requirement-wizard-form";
@@ -28,8 +28,9 @@ import { RequirementWizardForm } from "./requirement-wizard-form";
 export function RequirementWizardPage({ id }: { id: string | null }) {
   const me = useCurrentUser();
   const item = findNavItem("requirements", me.role);
+  const canWrite = useCan("requirements", id === null ? "create" : "edit");
   if (!item) return null;
-  if (!canAccess(me.role, item) || !canWriteRequirements(me.role)) {
+  if (!canAccess(me.role, item) || !canWrite) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't add or edit requirements. Ask your manager if you need it.`} />;
   }
   return id === null ? <GuardedForm requirement={null} /> : <EditRequirement id={id} />;

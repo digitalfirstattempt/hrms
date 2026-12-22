@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import type { Role } from "@fa/shared";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,6 +10,8 @@ import type { Requirement } from "./queries";
 import { RequirementWizardPage } from "./requirement-wizard-page";
 
 const mocks = vi.hoisted(() => ({
+  /** Actions the Owner blocked for this person, as `module.action`. */
+  blocked: [] as string[],
   role: "BOSS" as Role,
   push: vi.fn(),
   // A page that was dirty leaves with `replace`: it swaps the leave guard's own history entry (T-2395).
@@ -17,6 +20,10 @@ const mocks = vi.hoisted(() => ({
   beforeUnload: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push, replace: mocks.replace }) }));
+vi.mock("@/lib/permissions", async () => {
+  const { defaultPermission } = await import("@fa/shared");
+  return { useCan: (m: PermissionModule, a: PermissionAction) => !mocks.blocked.includes(`${m}.${a}`) && defaultPermission(mocks.role, m, a) };
+});
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: mocks.role }) }));
 vi.mock("@/lib/before-unload", () => ({ useBeforeUnload: mocks.beforeUnload }));
 vi.mock("./queries", () => ({ useRequirement: mocks.useRequirement }));
@@ -51,6 +58,7 @@ const REQUIREMENT = { id: "r1", title: "Customer support executive" } as Require
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
 beforeEach(() => {
+  mocks.blocked = [];
   installDomPolyfills();
   mocks.role = "BOSS";
   mocks.push.mockReset();
@@ -176,5 +184,14 @@ describe("RequirementWizardPage edit", () => {
     mocks.useRequirement.mockReturnValue({ data: undefined, isPending: false, error, refetch: vi.fn() });
     render(<RequirementWizardPage id={ID} />);
     expect(screen.getByText(/No access/)).toBeTruthy();
+  });
+});
+
+describe("RequirementWizardPage with blocked actions (T-2136)", () => {
+  it("shows No access on the add page when create is blocked", () => {
+    mocks.role = "MANAGER";
+    mocks.blocked = ["requirements.create"];
+    render(<RequirementWizardPage id={null} />);
+    expect(screen.getByText("No access")).toBeTruthy();
   });
 });
