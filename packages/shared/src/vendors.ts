@@ -154,16 +154,16 @@ export const VENDOR_PAYOUT_APPROVAL_LABEL: Record<VendorPayoutApprovalState, str
 
 /**
  * The dashboard card's four payout buckets (T-2311, FLOW-050): the counts of `GET /payments/overview` and the `bucket`
- * filter of `GET /vendor-payouts` that lists the same rows. Due and overdue here go by the stored day, the earliest by the
- * vendor's terms (D-22311), not by the payout's standing, so the labels say "by terms" (T-2507).
+ * filter of `GET /vendor-payouts` that lists the same rows. Due and Overdue are the payout's standing, the status its row and
+ * the vendor's portal show (T-2507c): a payout still waiting for the client is in neither.
  */
 export const VENDOR_PAYOUT_BUCKETS = ["PENDING_APPROVAL", "DUE", "OVERDUE", "RELEASED"] as const;
 export type VendorPayoutBucket = (typeof VENDOR_PAYOUT_BUCKETS)[number];
 
 export const VENDOR_PAYOUT_BUCKET_LABEL: Record<VendorPayoutBucket, string> = {
   PENDING_APPROVAL: "Pending approval",
-  DUE: "Due by terms",
-  OVERDUE: "Overdue by terms",
+  DUE: "Due",
+  OVERDUE: "Overdue",
   RELEASED: "Paid",
 };
 

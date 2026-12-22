@@ -34,13 +34,14 @@ function bannerText(a: AgencyAccess): string | null {
  * above the page; a suspended agency sees a full message in place of every page except Subscription and Support. The
  * Owner gets the link to renew. This only shows the state: the API refuses the blocked calls (403 `AGENCY_RESTRICTED`
  * or `AGENCY_SUSPENDED`).
+ *
+ * The page keeps one place in the tree before and after the state loads. A second `return children` would mount it
+ * again when the state arrives and lose what the person opened or typed in that time (T-2507c).
  */
 export function AgencyAccessGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data } = useAgencyAccess();
-  if (!data) return children;
-
-  if (data.state === "SUSPENDED" && !OPEN_WHEN_SUSPENDED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  if (data?.state === "SUSPENDED" && !OPEN_WHEN_SUSPENDED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const byPlatform = data.notice === "SUSPENDED_BY_PLATFORM";
     return (
       <EmptyState
@@ -69,10 +70,10 @@ export function AgencyAccessGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const text = data.state === "SUSPENDED" ? "Your agency is suspended. Only Subscription and Support are open." : bannerText(data);
+  const text = data?.state === "SUSPENDED" ? "Your agency is suspended. Only Subscription and Support are open." : data ? bannerText(data) : null;
   return (
     <>
-      {text && (
+      {data && text && (
         <div
           role="status"
           className={cn(

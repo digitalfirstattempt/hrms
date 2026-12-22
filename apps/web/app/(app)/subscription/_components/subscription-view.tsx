@@ -10,6 +10,7 @@ import {
   SUBSCRIPTION_STATUS_LABEL,
   canAccess,
   findNavItem,
+  SUBSCRIPTION_RENEW_WINDOW_DAYS,
   type BillingInterval,
   type SubscriptionStatus,
 } from "@fa/shared";
@@ -142,8 +143,11 @@ function CurrentPlan({ subscription: s, plans }: { subscription: Subscription; p
               At your next renewal this changes to {s.pendingChange.plan.name}, {BILLING_INTERVAL_LABEL[s.pendingChange.interval].toLowerCase()}.
             </p>
           )}
+          {s.status === "ACTIVE" && !s.cancelAtPeriodEnd && !s.canRenew && (
+            <p className="text-sm text-muted-foreground">You can renew early in the last {SUBSCRIPTION_RENEW_WINDOW_DAYS} days of the period.</p>
+          )}
           <div className="flex flex-wrap gap-2">
-            {s.status === "ACTIVE" && !s.cancelAtPeriodEnd && (
+            {s.canRenew && (
               <Button
                 disabled={busy}
                 onClick={() => renew.mutate(undefined, { onSuccess: () => toast.success("Renewed."), onError: fail })}

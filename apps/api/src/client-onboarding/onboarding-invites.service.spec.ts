@@ -131,6 +131,18 @@ describe('OnboardingInvitesService', () => {
     });
   });
 
+  it('writes the last day as people read it, on the India day (T-2507c)', async () => {
+    // 20:00 UTC on 28 Dec is already 29 Dec in India.
+    inviteCreate.mockResolvedValue({
+      ...row,
+      expiresAt: new Date('2026-12-28T20:00:00.000Z'),
+    });
+    await service.create(MANAGER, { email: 'deepa@example.test' }, NOW);
+    expect(mailSend.mock.calls[0]![0].text).toContain(
+      'The link is open until 29 Dec 2026.',
+    );
+  });
+
   it('is a 409 with nothing created when mail is not set up', async () => {
     mailSetUp = false;
     await expect(

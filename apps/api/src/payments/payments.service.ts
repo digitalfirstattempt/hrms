@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { InvoiceStanding, VendorPayoutBucket } from '@fa/shared';
+import type { InvoiceStanding } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   invoiceScope,
@@ -25,7 +25,11 @@ import {
 import { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
 import { notifyReceiptPosted } from './receipt-notices.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { payoutBucketWhere } from '../vendor-payouts/payout-buckets.js';
+import {
+  PENDING_APPROVAL_WHERE,
+  RELEASED_WHERE,
+  payablePayoutIds,
+} from '../vendor-payouts/payout-buckets.js';
 import { payoutTotals } from '../vendor-payouts/payout-totals.js';
 import type { PaymentOverviewResponse } from './dto/payment-overview.response.js';
 import type { ListPaymentsQuery } from './dto/list-payments.query.js';
@@ -141,12 +145,10 @@ export class PaymentsService {
     const today = indiaDay(now);
     const payoutCount = (
       tx: Prisma.TransactionClient,
-      bucket: VendorPayoutBucket,
+      where: Prisma.VendorPayoutWhereInput,
     ) =>
       tx.vendorPayout.count({
-        where: {
-          AND: [vendorPayoutScope(caller), payoutBucketWhere(bucket, today)],
-        },
+        where: { AND: [vendorPayoutScope(caller), where] },
       });
     // One standing's count and totals, over the caller's scope: the same `where` the invoice list
     // applies for `?standing=`, so a card's number and its list's total cannot differ (T-2314).
@@ -175,8 +177,7 @@ export class PaymentsService {
       allIssued,
       vendor,
       pending,
-      due,
-      overdue,
+      payable,
       released,
       cash,
     ] = await this.prisma.$transaction(
@@ -191,10 +192,9 @@ export class PaymentsService {
           clientStanding(tx, 'OVERDUE'),
           invoiceTotals(tx, invoiceScope(caller)),
           payoutTotals(tx, vendorPayoutScope(caller)),
-          payoutCount(tx, 'PENDING_APPROVAL'),
-          payoutCount(tx, 'DUE'),
-          payoutCount(tx, 'OVERDUE'),
-          payoutCount(tx, 'RELEASED'),
+          payoutCount(tx, PENDING_APPROVAL_WHERE),
+          payablePayoutIds(tx, vendorPayoutScope(caller), today),
+          payoutCount(tx, RELEASED_WHERE),
           // The unfiltered `list()` total, so the dashboard card and the list it opens agree (T-2507).
           tx.payment.aggregate({
             where: { AND: [paymentScope(caller), { archivedAt: null }] },
@@ -220,8 +220,8 @@ export class PaymentsService {
       vendorPayoutsDuePaise: vendor.duePaise,
       totalPendingPaise: client.outstandingPaise + vendor.duePaise,
       payoutPendingApprovalCount: pending,
-      payoutDueCount: due,
-      payoutOverdueCount: overdue,
+      payoutDueCount: payable.DUE.length,
+      payoutOverdueCount: payable.OVERDUE.length,
       payoutReleasedCount: released,
     };
   }

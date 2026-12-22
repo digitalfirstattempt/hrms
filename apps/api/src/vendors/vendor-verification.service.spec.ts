@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  VENDOR_AGREEMENT_REQUIRED,
   VENDOR_IDENTITY_FIELD_LABEL,
   VENDOR_NOT_APPROVED_MESSAGE,
   type Role,
@@ -11,7 +12,7 @@ import {
   type VendorVerificationStatus,
 } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { assertVendorAgreementCurrent } from './vendor-agreement-gate.js';
+import { vendorAgreementStatus } from './vendor-agreement-gate.js';
 import { notifyVendorReview } from './vendor-onboarding-notices.js';
 import type { VendorIdentityService } from './vendor-identity.service.js';
 import {
@@ -20,7 +21,7 @@ import {
 } from './vendor-verification.service.js';
 
 vi.mock('./vendor-agreement-gate.js', () => ({
-  assertVendorAgreementCurrent: vi.fn().mockResolvedValue(undefined),
+  vendorAgreementStatus: vi.fn(),
 }));
 vi.mock('./vendor-onboarding-notices.js', () => ({
   notifyVendorReview: vi.fn().mockResolvedValue(undefined),
@@ -34,6 +35,19 @@ const as = (role: Role) => ({ agencyId: AGENCY, id: ME, role });
 const NOW = new Date('2026-12-06T05:00:00.000Z');
 
 type Status = VendorVerificationStatus;
+
+const ACCEPTED = {
+  acceptedVersion: 2,
+  currentVersion: 2,
+  accepted: true,
+  state: 'ACTIVE' as const,
+};
+const NOT_ACCEPTED = {
+  acceptedVersion: 1,
+  currentVersion: 2,
+  accepted: false,
+  state: 'REACCEPTANCE_PENDING' as const,
+};
 
 function build(
   opts: {
@@ -75,7 +89,13 @@ function build(
     },
     vendorVerificationStep: {
       upsert: vi.fn().mockResolvedValue({}),
-      count: vi.fn().mockResolvedValue(3),
+      count: vi
+        .fn()
+        .mockResolvedValue(
+          opts.steps
+            ? opts.steps.filter((r) => r.status === 'VERIFIED').length
+            : 3,
+        ),
       findMany: vi.fn().mockResolvedValue(stepRows),
     },
     vendorDocumentRequest: { count: vi.fn().mockResolvedValue(0) },
@@ -105,6 +125,7 @@ function build(
       findUniqueOrThrow: tx.vendor.findUniqueOrThrow,
     },
     vendorVerificationStep: tx.vendorVerificationStep,
+    vendorDocumentRequest: tx.vendorDocumentRequest,
     vendorIdentity: tx.vendorIdentity,
     vendorVerificationEvent: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -124,9 +145,7 @@ function build(
 }
 
 beforeEach(() => {
-  vi.mocked(assertVendorAgreementCurrent)
-    .mockReset()
-    .mockResolvedValue(undefined);
+  vi.mocked(vendorAgreementStatus).mockReset().mockResolvedValue(ACCEPTED);
   vi.mocked(notifyVendorReview).mockClear();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -228,6 +247,7 @@ describe('view (through read)', () => {
     const { service } = build({
       vendorType: 'AGENCY',
       filled: ['AADHAAR'],
+      steps: [],
     });
     const view = await service.read(as('BOSS'), VENDOR);
     expect(view.steps).toEqual([
@@ -295,6 +315,37 @@ describe('view (through read)', () => {
         )
       ).canApprove,
     ).toBe(false);
+  });
+
+  it('says why a vendor in review cannot be approved yet, with the sentence approve refuses with (T-2507c)', async () => {
+    const steps = ['IDENTITY', 'TAX', 'BANK'].map(verified);
+    const read = (b: ReturnType<typeof build>) =>
+      b.service.read(as('BOSS'), VENDOR);
+
+    expect(await read(build({ steps }))).toMatchObject({
+      canApprove: true,
+      approvalBlocker: null,
+    });
+    expect(await read(build({ steps: steps.slice(0, 2) }))).toMatchObject({
+      canApprove: false,
+      approvalBlocker: 'Verify every step before you approve this vendor.',
+    });
+    const open = build({ steps });
+    open.tx.vendorDocumentRequest.count.mockResolvedValue(1);
+    expect(await read(open)).toMatchObject({
+      canApprove: false,
+      approvalBlocker: expect.stringContaining('open document request'),
+    });
+    vi.mocked(vendorAgreementStatus).mockResolvedValue(NOT_ACCEPTED);
+    expect(await read(build({ steps }))).toMatchObject({
+      canApprove: false,
+      approvalBlocker: VENDOR_AGREEMENT_REQUIRED,
+    });
+    // Already decided: nothing to approve, so nothing blocks it.
+    expect(await read(build({ status: 'APPROVED', steps }))).toMatchObject({
+      canApprove: false,
+      approvalBlocker: null,
+    });
   });
 
   it('returns the vendor type, source, status, and the decision time as ISO', async () => {
@@ -534,14 +585,18 @@ describe('VendorVerificationService.approve', () => {
       },
     });
     expect(tx.vendor.updateMany).not.toHaveBeenCalled();
-    expect(assertVendorAgreementCurrent).not.toHaveBeenCalled();
+    expect(vendorAgreementStatus).not.toHaveBeenCalled();
   });
 
   it('rolls back when the agreement gate fails: no update, no event, no notice', async () => {
     const { service, tx } = build();
-    const gate = new ConflictException('Accept the agreement.');
-    vi.mocked(assertVendorAgreementCurrent).mockRejectedValue(gate);
-    await expect(service.approve(as('BOSS'), VENDOR, null)).rejects.toBe(gate);
+    vi.mocked(vendorAgreementStatus).mockResolvedValue(NOT_ACCEPTED);
+    await expect(
+      service.approve(as('BOSS'), VENDOR, null),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: VENDOR_AGREEMENT_REQUIRED,
+    });
     expect(tx.vendor.updateMany).not.toHaveBeenCalled();
     expect(tx.vendorVerificationEvent.create).not.toHaveBeenCalled();
     expect(notifyVendorReview).not.toHaveBeenCalled();
@@ -573,7 +628,7 @@ describe('VendorVerificationService.approve', () => {
       step: 'APPROVED',
       key: EVENT,
     });
-    expect(assertVendorAgreementCurrent).toHaveBeenCalledWith(tx, VENDOR);
+    expect(vendorAgreementStatus).toHaveBeenCalledWith(tx, VENDOR);
     expect(view.vendorType).toBe('FREELANCER');
   });
 
@@ -609,6 +664,12 @@ describe('VendorVerificationService.reject', () => {
 
   it('rejects an in-review vendor, logs the reason and notifies with it', async () => {
     const { service, tx } = build({ status: 'IN_VERIFICATION' });
+    // The row as the write leaves it, which is what the returned view reads.
+    tx.vendor.findUniqueOrThrow.mockResolvedValue({
+      vendorType: 'FREELANCER',
+      registrationSource: 'STAFF',
+      verificationStatus: 'REJECTED',
+    });
     await service.reject(as('MANAGER'), VENDOR, { reason: 'Fake PAN' });
     expect(tx.vendor.updateMany).toHaveBeenCalledWith({
       where: { id: VENDOR, verificationStatus: 'IN_VERIFICATION' },
@@ -629,7 +690,7 @@ describe('VendorVerificationService.reject', () => {
       key: EVENT,
       reason: 'Fake PAN',
     });
-    expect(assertVendorAgreementCurrent).not.toHaveBeenCalled();
+    expect(vendorAgreementStatus).not.toHaveBeenCalled();
   });
 
   it('keeps the Manager’s scope on the lookup (live vendors only)', async () => {

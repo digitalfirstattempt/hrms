@@ -7,6 +7,7 @@ import {
 import {
   missingStepFields,
   VENDOR_IDENTITY_FIELD_LABEL,
+  VENDOR_AGREEMENT_REQUIRED,
   VENDOR_DOC_REQUEST_OPEN_STATUSES,
   VENDOR_NOT_APPROVED_MESSAGE,
   VENDOR_VERIFICATION_STEPS,
@@ -29,7 +30,7 @@ import type {
   VendorVerificationResponse,
 } from './dto/vendor-verification.response.js';
 import { findVendorInScope, VENDOR_NOT_FOUND } from './vendor-access.js';
-import { assertVendorAgreementCurrent } from './vendor-agreement-gate.js';
+import { vendorAgreementStatus } from './vendor-agreement-gate.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
 import { notifyVendorReview } from './vendor-onboarding-notices.js';
 
@@ -46,6 +47,14 @@ const NOTE_NEEDED = 'Enter a note that says why the step failed.';
 const NOT_ALL_VERIFIED = 'Verify every step before you approve this vendor.';
 const OPEN_REQUESTS =
   'Accept or cancel every open document request before you approve this vendor.';
+
+type ApprovalDb = Pick<
+  Tx,
+  | 'vendorVerificationStep'
+  | 'vendorDocumentRequest'
+  | 'vendorAgreementTerm'
+  | 'vendorAgreementAcceptance'
+>;
 
 const IN_REVIEW: readonly VendorVerificationStatus[] = [
   'PENDING_REVIEW',
@@ -217,23 +226,34 @@ export class VendorVerificationService {
       if (!IN_REVIEW.includes(vendor.verificationStatus)) {
         throw new ConflictException(DECIDED);
       }
-      const verified = await tx.vendorVerificationStep.count({
-        where: { vendorId, status: 'VERIFIED' },
-      });
-      if (verified !== VENDOR_VERIFICATION_STEPS.length) {
-        throw new ConflictException(NOT_ALL_VERIFIED);
-      }
-      // T-877, D-334: the vendor row is locked here, and creating a request takes the same lock.
-      const open = await tx.vendorDocumentRequest.count({
-        where: {
-          vendorId,
-          status: { in: [...VENDOR_DOC_REQUEST_OPEN_STATUSES] },
-        },
-      });
-      if (open > 0) throw new ConflictException(OPEN_REQUESTS);
-      // T-1717, D-1710: no approval without the agreement in force accepted.
-      await assertVendorAgreementCurrent(tx, vendorId);
+      // The vendor row is locked here, and creating a document request takes the same lock (T-877, D-334).
+      const blocker = await this.approvalBlocker(tx, vendorId);
+      if (blocker) throw new ConflictException(blocker);
     });
+  }
+
+  /**
+   * Why a vendor in review cannot be approved yet, or null when it can. The one check: `approve` refuses with this
+   * sentence and the review screen shows it next to the button (T-2507c).
+   */
+  private async approvalBlocker(
+    db: ApprovalDb,
+    vendorId: string,
+  ): Promise<string | null> {
+    const verified = await db.vendorVerificationStep.count({
+      where: { vendorId, status: 'VERIFIED' },
+    });
+    if (verified !== VENDOR_VERIFICATION_STEPS.length) return NOT_ALL_VERIFIED;
+    const open = await db.vendorDocumentRequest.count({
+      where: {
+        vendorId,
+        status: { in: [...VENDOR_DOC_REQUEST_OPEN_STATUSES] },
+      },
+    });
+    if (open > 0) return OPEN_REQUESTS;
+    // T-1717, D-1710: no approval without the agreement in force accepted.
+    const agreement = await vendorAgreementStatus(db, vendorId);
+    return agreement.accepted ? null : VENDOR_AGREEMENT_REQUIRED;
   }
 
   reject(
@@ -326,7 +346,7 @@ export class VendorVerificationService {
   }
 
   private async view(
-    db: Pick<Tx, 'vendor' | 'vendorVerificationStep' | 'vendorIdentity'>,
+    db: ApprovalDb & Pick<Tx, 'vendor' | 'vendorIdentity'>,
     vendorId: string,
   ): Promise<VendorVerificationResponse> {
     const [vendor, rows, filled] = await Promise.all([
@@ -362,14 +382,17 @@ export class VendorVerificationService {
         missing: missingStepFields(vendor.vendorType, step, filled),
       };
     });
+    const inReview = IN_REVIEW.includes(vendor.verificationStatus);
+    const approvalBlocker = inReview
+      ? await this.approvalBlocker(db, vendorId)
+      : null;
     return {
       vendorType: vendor.vendorType,
       registrationSource: vendor.registrationSource,
       status: vendor.verificationStatus,
       steps,
-      canApprove:
-        IN_REVIEW.includes(vendor.verificationStatus) &&
-        steps.every((s) => s.status === 'VERIFIED'),
+      canApprove: inReview && approvalBlocker === null,
+      approvalBlocker,
     };
   }
 }

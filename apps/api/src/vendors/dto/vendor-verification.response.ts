@@ -153,9 +153,13 @@ export class VendorVerificationResponse {
   @ApiProperty({ type: [VendorVerificationStepResponse] })
   steps: VendorVerificationStepResponse[];
 
-  /** Whether the vendor can be approved now: in review and every step verified. */
+  /** Whether the vendor can be approved now: in review, every step verified, no open document request, agreement accepted. */
   @ApiProperty()
   canApprove: boolean;
+
+  /** Why a vendor in review cannot be approved yet; null when it can, or when it is not in review. */
+  @ApiProperty({ type: String, nullable: true })
+  approvalBlocker: string | null;
 }
 
 export class VendorVerificationEventResponse {

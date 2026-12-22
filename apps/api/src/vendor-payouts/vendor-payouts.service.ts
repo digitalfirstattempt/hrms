@@ -639,7 +639,6 @@ export class VendorPayoutsService {
     if (query.approval) {
       filters.push(approvalWhere(query.approval, today, fields));
     }
-    if (query.bucket) filters.push(payoutBucketWhere(query.bucket, today));
     if (query.status) filters.push({ status: query.status });
     if (query.liabilityToRecord) filters.push(LIABILITY_TO_RECORD_WHERE);
     if (query.q) {
@@ -652,9 +651,19 @@ export class VendorPayoutsService {
         ],
       });
     }
-    const where: Prisma.VendorPayoutWhereInput = { AND: filters };
     const [rows, total, totals, commission, approvals, standings] =
       await this.prisma.$transaction(async (tx) => {
+        if (query.bucket) {
+          filters.push(
+            await payoutBucketWhere(
+              tx,
+              vendorPayoutScope(caller),
+              query.bucket,
+              today,
+            ),
+          );
+        }
+        const where: Prisma.VendorPayoutWhereInput = { AND: filters };
         const [page, ...sums] = await Promise.all([
           tx.vendorPayout.findMany({
             where,

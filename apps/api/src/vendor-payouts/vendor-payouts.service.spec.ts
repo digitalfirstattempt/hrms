@@ -10,7 +10,6 @@ import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import { vendorPayoutScope } from '../common/data-scope.js';
 import { eligibilityWhere, approvalWhere } from './commission-engine.js';
 import { LIABILITY_TO_RECORD_WHERE } from './payout-liability.js';
-import { payoutBucketWhere } from './payout-buckets.js';
 import { ApprovePayoutDto } from './dto/approve-payout.dto.js';
 import {
   lockPayout,
@@ -943,7 +942,6 @@ describe('VendorPayoutsService.list', () => {
         { joining: { submission: { candidateId: 'c-1' } } },
         eligibilityWhere('ELIGIBLE', '2026-10-13', {} as never),
         approvalWhere('PENDING', '2026-10-13', {} as never),
-        payoutBucketWhere('OVERDUE', '2026-10-13'),
         { status: 'DUE' },
         LIABILITY_TO_RECORD_WHERE,
         {
@@ -953,9 +951,14 @@ describe('VendorPayoutsService.list', () => {
             { payments: { some: { reference: contains, reversedAt: null } } },
           ],
         },
+        // The overdue payouts were read first, under the caller's scope; none here.
+        { id: { in: [] } },
       ],
     };
-    const call = tx.vendorPayout.findMany.mock.calls[0][0];
+    expect(tx.vendorPayout.findMany.mock.calls[0][0].where.AND[0]).toEqual(
+      vendorPayoutScope(OWNER),
+    );
+    const call = tx.vendorPayout.findMany.mock.calls[1][0];
     expect(call.where).toEqual(expected);
     expect(call.orderBy).toEqual([{ dueOn: 'desc' }, { id: 'asc' }]);
     expect(call.skip).toBe(20);

@@ -297,6 +297,24 @@ describe('toResponse (through current)', () => {
     expect(out.cancelledAt).toBeNull();
   });
 
+  it('offers the renewal only where renew accepts it: an active plan that renews, inside the window (T-2507c)', async () => {
+    const canRenew = async (over: RowOverrides) => {
+      const { service, prisma } = make();
+      prisma.agencySubscription.findFirstOrThrow.mockResolvedValue(row(over));
+      return (await service.current(CALLER, NOW)).canRenew;
+    };
+    const edge = addDays(NOW, SUBSCRIPTION_RENEW_WINDOW_DAYS);
+    const outside = new Date(edge.getTime() + 1);
+    expect(await canRenew({ currentPeriodEnd: edge })).toBe(true);
+    expect(await canRenew({ currentPeriodEnd: outside })).toBe(false);
+    expect(
+      await canRenew({ currentPeriodEnd: edge, cancelAtPeriodEnd: true }),
+    ).toBe(false);
+    expect(await canRenew({ currentPeriodEnd: edge, status: 'TRIALING' })).toBe(
+      false,
+    );
+  });
+
   it('prices the next renewal on the pending plan and interval', async () => {
     const out = await respond({
       pendingPlan: STARTER,

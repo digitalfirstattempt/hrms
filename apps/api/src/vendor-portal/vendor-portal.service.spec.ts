@@ -1409,7 +1409,7 @@ describe('VendorPortalService', () => {
       user.findFirst.mockResolvedValue(ownerUser);
       await expect(
         service.submit(vendor, { consent: true } as never),
-      ).rejects.toThrow('has not accepted the current vendor agreement');
+      ).rejects.toThrow(VENDOR_AGREEMENT_REQUIRED);
       expect(create).not.toHaveBeenCalled();
     });
 
@@ -1419,7 +1419,7 @@ describe('VendorPortalService', () => {
       user.findFirst.mockResolvedValue(ownerUser);
       await expect(
         service.submit(vendor, { consent: true } as never),
-      ).rejects.toThrow('has not accepted the current vendor agreement');
+      ).rejects.toThrow(VENDOR_AGREEMENT_REQUIRED);
     });
 
     it('says what the portal shows: required while not accepted, with the text in force', async () => {
@@ -1752,7 +1752,7 @@ describe('VendorPortalService', () => {
       agreementAcceptance.findFirst.mockResolvedValue(null);
       await expect(
         service.submitToRequirement(vendor, 'cand-1', body),
-      ).rejects.toThrow('has not accepted the current vendor agreement');
+      ).rejects.toThrow(VENDOR_AGREEMENT_REQUIRED);
       expect(createScreened).not.toHaveBeenCalled();
     });
 
@@ -1762,7 +1762,7 @@ describe('VendorPortalService', () => {
       agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
       await expect(
         service.submitToRequirement(vendor, 'cand-1', body),
-      ).rejects.toThrow('has not accepted the current vendor agreement');
+      ).rejects.toThrow(VENDOR_AGREEMENT_REQUIRED);
       expect(createScreened).not.toHaveBeenCalled();
     });
 
@@ -2377,7 +2377,7 @@ describe('VendorPortalService', () => {
       mapped(RECRUITER.id);
       agreementAcceptance.findFirst.mockResolvedValue(null);
       await expect(service.submit(vendor, dto)).rejects.toThrow(
-        'has not accepted the current vendor agreement',
+        VENDOR_AGREEMENT_REQUIRED,
       );
       expect(create).not.toHaveBeenCalled();
     });

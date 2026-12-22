@@ -58,8 +58,8 @@ describe("ReceivablePayable", () => {
     expect(card("Received from clients")).toContain(`11 payments · ${formatPaise(1_900_000)}`);
     expect(card("Overdue from clients")).toContain(`1 invoice · ${formatPaise(400_000)}`);
     expect(screen.getByText("Payouts pending approval").closest("a")?.textContent).toContain("3");
-    expect(screen.getByText("Payouts due by terms").closest("a")?.textContent).toContain("4");
-    expect(screen.getByText("Payouts overdue by terms").closest("a")?.textContent).toContain("5");
+    expect(screen.getByText("Payouts due").closest("a")?.textContent).toContain("4");
+    expect(screen.getByText("Payouts overdue").closest("a")?.textContent).toContain("5");
     expect(screen.getByText("Payouts paid").closest("a")?.textContent).toContain("6");
     expect(mocks.get).toHaveBeenCalledWith("/payments/overview");
     const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
@@ -84,7 +84,7 @@ describe("ReceivablePayable", () => {
     const grid = (label: string) => screen.getByText(label).closest("a")?.parentElement;
     const totals = grid("Receivable from clients");
     const clients = grid("Pending from clients");
-    const payouts = grid("Payouts due by terms");
+    const payouts = grid("Payouts due");
     expect(totals?.className).toContain("@sm:grid-cols-2");
     for (const row of [clients, payouts]) {
       expect(row?.className).toContain("@sm:grid-cols-2");

@@ -134,6 +134,7 @@ export function VendorVerification({ vendor, canWrite }: { vendor: Vendor; canWr
               </li>
             ))}
           </ul>
+          {canApprove && data.approvalBlocker && <p className="text-sm text-muted-foreground">{data.approvalBlocker}</p>}
           {canWrite && (
             <div className="flex flex-wrap gap-2">
               {canApprove && inReview && (
