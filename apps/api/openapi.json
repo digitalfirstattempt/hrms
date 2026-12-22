@@ -18175,6 +18175,14 @@
             }
           },
           {
+            "name": "pipeline",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "callStatus",
             "required": false,
             "in": "query",
@@ -20117,6 +20125,24 @@
                 "OPEN",
                 "CONVERTED"
               ]
+            }
+          },
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
             }
           }
         ],
@@ -25104,6 +25130,15 @@
         "operationId": "JobApplicationsController_sources",
         "parameters": [
           {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "createdFrom",
             "required": false,
             "in": "query",
@@ -25131,6 +25166,60 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "skill",
+            "required": false,
+            "in": "query",
+            "description": "Skill search: every word must appear in the skills or note.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "experienceMin",
+            "required": false,
+            "in": "query",
+            "description": "Only applicants with at least this many years (T-1738).",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "experienceMax",
+            "required": false,
+            "in": "query",
+            "description": "Only applicants with at most this many years (T-1738).",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "unviewed",
+            "required": false,
+            "in": "query",
+            "description": "Only applications nobody has opened yet.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "callStatus",
+            "required": false,
+            "in": "query",
+            "description": "Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_CONNECTED",
+                "CONTACTED",
+                "INTERESTED",
+                "NOT_INTERESTED",
+                "none"
+              ]
             }
           }
         ],
@@ -60251,6 +60340,15 @@
               "NO_SHOW",
               "CANCELLED"
             ]
+          },
+          "rescheduleCount": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "notRecorded": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -60258,7 +60356,10 @@
           "round",
           "scheduledAt",
           "timeSet",
-          "status"
+          "status",
+          "rescheduleCount",
+          "pending",
+          "notRecorded"
         ]
       },
       "PipelineJoining": {
@@ -67396,6 +67497,20 @@
               "DROPPED"
             ]
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
           "count": {
             "type": "number",
             "minimum": 1
@@ -67405,6 +67520,7 @@
           "requirementTitle",
           "clientName",
           "stage",
+          "status",
           "count"
         ]
       },
@@ -78803,6 +78919,9 @@
           "pending": {
             "type": "boolean"
           },
+          "notRecorded": {
+            "type": "boolean"
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -78834,6 +78953,7 @@
           "rescheduleSide",
           "result",
           "pending",
+          "notRecorded",
           "submission",
           "lastNote",
           "createdBy",

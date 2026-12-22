@@ -37,6 +37,18 @@ export class PipelineInterview {
 
   @ApiProperty({ enum: INTERVIEW_STATUSES })
   status: InterviewStatus;
+
+  /** Times the round was moved; a Scheduled round moved at least once reads Rescheduled (T-2508). */
+  @ApiProperty({ type: 'integer' })
+  rescheduleCount: number;
+
+  /** Scheduled, past and still waiting for a result (T-2332), as on the Interviews page (T-2508). */
+  @ApiProperty()
+  pending: boolean;
+
+  /** Scheduled, the time has passed and no result is recorded, but the candidate joined or was dropped, so none is waited for (T-2508). */
+  @ApiProperty()
+  notRecorded: boolean;
 }
 
 /** The joining date set for a selected candidate. */

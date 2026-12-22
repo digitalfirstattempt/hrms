@@ -156,3 +156,14 @@ describe('ListSubmissionsQuery outcome (T-2493)', () => {
     },
   );
 });
+
+describe('ListSubmissionsQuery pipeline (T-2508)', () => {
+  it('reads a boolean, is left out by default and refuses anything else', async () => {
+    expect((await check({ pipeline: 'true' })).dto.pipeline).toBe(true);
+    expect((await check({ pipeline: 'false' })).dto.pipeline).toBe(false);
+    expect((await check({})).dto.pipeline).toBeUndefined();
+    expect((await check({ pipeline: 'yes' })).messages).toEqual([
+      'pipeline must be true or false.',
+    ]);
+  });
+});

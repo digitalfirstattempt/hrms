@@ -1,11 +1,12 @@
+import { STAGE_LABEL, type Stage } from '@fa/shared';
 import { vi } from 'vitest';
 import * as candidateRow from '../candidate-import/candidate-import-row.js';
 import {
   MIGRATION_STAGE_JOINED,
-  MIGRATION_STAGE_UNKNOWN,
   convertClientRow,
   convertRequirementRow,
   convertStage,
+  migrationStageUnknown,
   type ClientCells,
   type RequirementCells,
 } from './data-migration-rows.js';
@@ -97,16 +98,44 @@ describe('convertRequirementRow', () => {
   });
 });
 
+const defaultName = (stage: Stage) => STAGE_LABEL[stage];
+
 describe('convertStage (T-1030, D-962)', () => {
+  it("reads the agency's own stage names before the defaults, and lists them in the refusal (T-2508)", () => {
+    // Screening renamed to "CV submitted": the agency's name wins over the other stage's default one.
+    const nameOf = (stage: Stage) =>
+      stage === 'SELECTED'
+        ? 'Offer stage'
+        : stage === 'SCREENING'
+          ? 'CV submitted'
+          : stage === 'CV_SUBMITTED'
+            ? 'Profile sent'
+            : STAGE_LABEL[stage];
+    expect(convertStage('offer STAGE', nameOf)).toBe('SELECTED');
+    expect(convertStage('Selected', nameOf)).toBe('SELECTED');
+    expect(convertStage('CV submitted', nameOf)).toBe('SCREENING');
+    const refused = convertStage('flying', nameOf);
+    expect(refused).toEqual({ reason: migrationStageUnknown(nameOf) });
+    expect(migrationStageUnknown(nameOf)).toContain('Offer stage');
+    expect(migrationStageUnknown(defaultName)).toBe(
+      'This stage is not one of Interested, CV submitted, Screening, Interview scheduled, Interview completed, Selected or Dropped.',
+    );
+  });
   it('reads labels and enum spellings, and empty as Interested', () => {
-    expect(convertStage('')).toBe('INTERESTED');
-    expect(convertStage('CV submitted')).toBe('CV_SUBMITTED');
-    expect(convertStage('interview-scheduled')).toBe('INTERVIEW_SCHEDULED');
-    expect(convertStage('DROPPED')).toBe('DROPPED');
+    expect(convertStage('', defaultName)).toBe('INTERESTED');
+    expect(convertStage('CV submitted', defaultName)).toBe('CV_SUBMITTED');
+    expect(convertStage('interview-scheduled', defaultName)).toBe(
+      'INTERVIEW_SCHEDULED',
+    );
+    expect(convertStage('DROPPED', defaultName)).toBe('DROPPED');
   });
   it('refuses an unknown stage and Joined', () => {
-    expect(convertStage('flying')).toEqual({ reason: MIGRATION_STAGE_UNKNOWN });
-    expect(convertStage('Joined')).toEqual({ reason: MIGRATION_STAGE_JOINED });
+    expect(convertStage('flying', defaultName)).toEqual({
+      reason: migrationStageUnknown(defaultName),
+    });
+    expect(convertStage('Joined', defaultName)).toEqual({
+      reason: MIGRATION_STAGE_JOINED,
+    });
   });
 });
 
@@ -165,15 +194,19 @@ describe('convertClientRow: edges', () => {
 
 describe('convertStage: edges', () => {
   it('reads any case and mixed spellings', () => {
-    expect(convertStage('cv SUBMITTED')).toBe('CV_SUBMITTED');
-    expect(convertStage('Interview completed')).toBe('INTERVIEW_COMPLETED');
-    expect(convertStage('interview_scheduled')).toBe('INTERVIEW_SCHEDULED');
-    expect(convertStage('selected')).toBe('SELECTED');
+    expect(convertStage('cv SUBMITTED', defaultName)).toBe('CV_SUBMITTED');
+    expect(convertStage('Interview completed', defaultName)).toBe(
+      'INTERVIEW_COMPLETED',
+    );
+    expect(convertStage('interview_scheduled', defaultName)).toBe(
+      'INTERVIEW_SCHEDULED',
+    );
+    expect(convertStage('selected', defaultName)).toBe('SELECTED');
   });
 
   it('refuses a stage that only looks like one', () => {
-    expect(convertStage('cvsubmitted')).toEqual({
-      reason: MIGRATION_STAGE_UNKNOWN,
+    expect(convertStage('cvsubmitted', defaultName)).toEqual({
+      reason: migrationStageUnknown(defaultName),
     });
   });
 });

@@ -19,7 +19,6 @@ import {
   POST_INTERVIEW_NEEDS_APPROVAL,
   POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
   POST_INTERVIEW_STATUS_LABEL,
-  STAGE_LABEL,
   canSeeLineupMoney,
   canSetPostInterviewStatus,
   SUBMISSION_STATUS_LABEL,
@@ -50,6 +49,7 @@ import {
   submissionScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
+import { LATEST_ROUND } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
   SUBMISSION_BRIEF_SELECT,
@@ -64,7 +64,10 @@ import { staffMailError } from '../mail/mail.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrescreeningService } from '../prescreening/prescreening.service.js';
 import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
-import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
+import {
+  assertMoveAllowed,
+  loadStageNames,
+} from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   assertDroppedOn,
@@ -396,12 +399,7 @@ const TRACKER_SELECT = {
   },
   owner: PERSON,
   // The latest round, past or upcoming; a cancelled booking never took place (T-2492, D-22492).
-  interviews: {
-    where: { status: { not: 'CANCELLED' } },
-    select: { scheduledAt: true, timeSet: true, status: true },
-    orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
-    take: 1,
-  },
+  interviews: LATEST_ROUND,
 } satisfies Prisma.SubmissionSelect;
 
 type TrackerRow = Prisma.SubmissionGetPayload<{
@@ -473,11 +471,7 @@ const LINEUP_SELECT = {
       lastWorkingDay: true,
     },
   },
-  interviews: {
-    select: { scheduledAt: true, timeSet: true },
-    orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
-    take: 1,
-  },
+  interviews: LATEST_ROUND,
 } satisfies Prisma.SubmissionSelect;
 
 type LineupRead = Prisma.SubmissionGetPayload<{
@@ -564,11 +558,11 @@ export class SubmissionsService {
     caller: Caller,
     query: ListSubmissionsQuery,
   ): Promise<SubmissionPage> {
+    // Partner tab: the Owner, row and job recruiters, the vendor's or client's Manager (T-2359, D-22486). The board's source
+    // filter (`pipeline`) keeps the board's own scope, so it can only take rows away (T-2508, D-22508d).
+    const partnerTab = query.origin === 'VENDOR' && !query.pipeline;
     const filters: Prisma.SubmissionWhereInput[] = [
-      // Partner tab: the Owner, row and job recruiters, the vendor's or client's Manager (T-2359, D-22486).
-      query.origin === 'VENDOR'
-        ? partnerSubmissionScope(caller)
-        : submissionScope(caller),
+      partnerTab ? partnerSubmissionScope(caller) : submissionScope(caller),
       LIVE_SUBMISSION,
     ];
     if (query.stage) filters.push({ stage: query.stage });
@@ -592,7 +586,7 @@ export class SubmissionsService {
     if (query.outcome) filters.push(positionOutcomeWhere(query.outcome));
     if (query.origin) filters.push(originFilter(query.origin));
     // The call status belongs to partner applications only (T-2474).
-    if (query.origin === 'VENDOR' && query.callStatus) {
+    if (partnerTab && query.callStatus) {
       filters.push({
         callStatus:
           query.callStatus === APPLICATION_CALL_STATUS_NONE
@@ -613,7 +607,7 @@ export class SubmissionsService {
     ]);
     const items = await this.respond(caller, rows);
     // Partner applications show the candidate's profile (T-2481): one more read bounded by the page, on that tab only.
-    if (query.origin === 'VENDOR') {
+    if (partnerTab) {
       const details = await partnerCandidateDetails(this.prisma, rows);
       return {
         items: items.map((item) => ({
@@ -1539,17 +1533,20 @@ export class SubmissionsService {
       !customChange &&
       (status === null || status === current.status)
     ) {
+      const nameOf = await loadStageNames(this.prisma, caller.agencyId);
       throw new BadRequestException(
         status
           ? `This candidate is already at ${SUBMISSION_STATUS_LABEL[status]}.`
-          : `This candidate is already at ${current.customStage?.label ?? STAGE_LABEL[dto.stage]}.`,
+          : `This candidate is already at ${current.customStage?.label ?? nameOf(dto.stage)}.`,
       );
     }
     if (dto.customStageId) {
       await this.assertCustomStage(caller, dto.customStageId, dto.stage);
     }
     // Only a status the move names books a round; one kept from before does not (T-2058).
-    assertStatusFits(
+    await assertStatusFits(
+      this.prisma,
+      caller.agencyId,
       dto.stage,
       dto.status ?? null,
       dto.interviewAt,
@@ -1558,7 +1555,8 @@ export class SubmissionsService {
       ),
     );
     if (!sameStage && needsStageApproval(caller.role, dto.stage)) {
-      throw new ForbiddenException(needsApprovalMessage(dto.stage));
+      const nameOf = await loadStageNames(this.prisma, caller.agencyId);
+      throw new ForbiddenException(needsApprovalMessage(nameOf(dto.stage)));
     }
     if (!sameStage) {
       // Who may confirm first, so a Recruiter is sent to the request even before the joining date is set (T-2363).

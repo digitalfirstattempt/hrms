@@ -1,7 +1,8 @@
-import { STAGE_LABEL, type Stage } from '@fa/shared';
+import type { Stage } from '@fa/shared';
 import { notifyActivity } from '../common/activity-notice.js';
 import { indiaDay, sentenceDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -53,13 +54,14 @@ export async function notifyStageMoved(
 ): Promise<void> {
   if (toldElsewhere(move.from, move.to)) return;
   const line = await lineOf(tx, move.submissionId);
+  const nameOf = await loadStageNames(tx, line.client.agencyId);
   await notifyActivity(
     tx,
     { id: move.changedById, agencyId: line.client.agencyId },
     {
       kind: 'STAGE_MOVED',
       message: (by) =>
-        `${by} moved ${line.candidate} from ${STAGE_LABEL[move.from]} to ${STAGE_LABEL[move.to]} at ${line.client.name}.`,
+        `${by} moved ${line.candidate} from ${nameOf(move.from)} to ${nameOf(move.to)} at ${line.client.name}.`,
       userIds: line.userIds,
       clientId: line.client.id,
     },

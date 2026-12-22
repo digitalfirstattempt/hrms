@@ -305,7 +305,7 @@ export function ageFilters(
 export function createdFilters(
   from: string | undefined,
   to: string | undefined,
-): Prisma.CandidateWhereInput[] {
+): { createdAt: Prisma.DateTimeFilter }[] {
   if (!from && !to) return [];
   if (from && to && from > to) {
     throw new BadRequestException({
@@ -350,12 +350,15 @@ export async function lastContactsFor(
 /**
  * The newest live submission of each candidate on one page that the caller can see (T-2467, D-22467): its job title,
  * client name and stage, plus how many such submissions the candidate has. Two reads bounded by the page's ids and
- * `submissionScope`; a candidate with none has no entry.
+ * `submissionScope`; a candidate with none has no entry. With `match` (the list's stage, status or client filter) the job
+ * shown is the newest one that matches it, so a row under "Joined" never reads another job's stage (T-2508); the number
+ * still counts every job.
  */
 export async function latestSubmissionsFor(
   prisma: Pick<PrismaService, 'submission'>,
   caller: Caller,
   candidateIds: string[],
+  match: Prisma.SubmissionWhereInput[] = [],
 ): Promise<Map<string, CandidateLatestSubmission>> {
   const out = new Map<string, CandidateLatestSubmission>();
   if (candidateIds.length === 0) return out;
@@ -368,12 +371,13 @@ export async function latestSubmissionsFor(
   };
   const [rows, counts] = await Promise.all([
     prisma.submission.findMany({
-      where,
+      where: match.length > 0 ? { AND: [where, ...match] } : where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       distinct: ['candidateId'],
       select: {
         candidateId: true,
         stage: true,
+        status: true,
         requirement: {
           select: { title: true, client: { select: { name: true } } },
         },
@@ -392,6 +396,7 @@ export async function latestSubmissionsFor(
       requirementTitle: row.requirement.title,
       clientName: row.requirement.client.name,
       stage: row.stage,
+      status: row.status,
       count: totals.get(row.candidateId) ?? 1,
     });
   }
@@ -503,8 +508,8 @@ export class CandidatesService {
     if (query.gender) filters.push({ gender: query.gender });
     filters.push(...ageFilters(query.minAge, query.maxAge, new Date()));
     filters.push(...createdFilters(query.createdFrom, query.createdTo));
+    const submission: Prisma.SubmissionWhereInput[] = [];
     if (query.stage || query.status || query.clientId) {
-      const submission: Prisma.SubmissionWhereInput[] = [];
       if (query.stage) submission.push({ stage: query.stage });
       if (query.status) submission.push({ status: query.status });
       if (query.clientId) {
@@ -570,7 +575,14 @@ export class CandidatesService {
     const [lastContacts, latestSubmissions, drops, inPipeline] =
       await Promise.all([
         lastContactsFor(this.prisma, ids),
-        latestSubmissionsFor(this.prisma, caller, ids),
+        latestSubmissionsFor(
+          this.prisma,
+          caller,
+          ids,
+          submission.length === 0 && query.inPipeline
+            ? [IN_PIPELINE_SUBMISSION]
+            : submission,
+        ),
         query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
         inPipelineIdsFor(this.prisma, caller, ids),
       ]);

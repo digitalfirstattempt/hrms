@@ -124,6 +124,10 @@ export class InterviewResponse {
   @ApiProperty()
   pending: boolean;
 
+  /** Scheduled, the time has passed and no result is recorded, but the candidate joined or was dropped, so none is waited for (T-2508). */
+  @ApiProperty()
+  notRecorded: boolean;
+
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
 

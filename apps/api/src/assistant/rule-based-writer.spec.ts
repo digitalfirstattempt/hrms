@@ -9,7 +9,7 @@ import {
 const quiet: FocusFacts = {
   today: '2026-12-06',
   staleSubmissions: { count: 0, notMovedForDays: 7, candidateCodes: [] },
-  interviewsToday: 0,
+  interviewsLeftToday: 0,
   overdueFollowUps: 0,
   openRequirementsWithNoCandidate: { count: 0, codes: [] },
 };
@@ -21,7 +21,7 @@ const busy: FocusFacts = {
     notMovedForDays: 7,
     candidateCodes: ['CAND-0001'],
   },
-  interviewsToday: 2,
+  interviewsLeftToday: 2,
   overdueFollowUps: 4,
   openRequirementsWithNoCandidate: {
     count: 2,
@@ -120,7 +120,7 @@ describe('ruleSuggestions', () => {
     expect(ruleSuggestions(busy)).toEqual([
       'Follow up on 3 candidates who have not moved for 7 days (CAND-0001).',
       'Clear 4 overdue follow-ups.',
-      'Prepare for 2 interviews today.',
+      'Prepare for 2 interviews still to come today.',
       'Find candidates for 2 open jobs with nobody in the pipeline (REQ-0001, REQ-0002).',
     ]);
   });
@@ -129,12 +129,12 @@ describe('ruleSuggestions', () => {
     const out = ruleSuggestions({
       ...quiet,
       overdueFollowUps: 1,
-      interviewsToday: 1,
+      interviewsLeftToday: 1,
       openRequirementsWithNoCandidate: { count: 1, codes: [] },
     });
     expect(out).toEqual([
       'Clear 1 overdue follow-up.',
-      'Prepare for 1 interview today.',
+      'Prepare for 1 interview still to come today.',
       'Find candidates for 1 open job with nobody in the pipeline.',
     ]);
   });
@@ -224,12 +224,12 @@ describe('ruleTeamReport', () => {
     const last = ruleTeamReport(team, {
       ...quiet,
       overdueFollowUps: 2,
-      interviewsToday: 1,
+      interviewsLeftToday: 1,
     })
       .split('\n\n')
       .at(-1);
     expect(last).toBe(
-      'Needs attention: Clear 2 overdue follow-ups. Prepare for 1 interview today.',
+      'Needs attention: Clear 2 overdue follow-ups. Prepare for 1 interview still to come today.',
     );
   });
 });

@@ -1,12 +1,15 @@
 import { ConflictException } from '@nestjs/common';
 import {
-  STAGE_LABEL,
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  loadStageNames,
+  type StageNamer,
+} from '../pipeline-config/pipeline-rules.js';
 import {
   ONBOARDING_CLIENT,
   onboardingOwnerOf,
@@ -19,11 +22,12 @@ export function stageRequestAskedMessage(
   name: string,
   candidate: string,
   to: Stage,
+  nameOf: StageNamer,
 ): string {
   if (to === 'JOINED') {
     return `${name} marked ${candidate} as Joined. Confirm it in Candidates > Requests.`;
   }
-  return `${name} asked to move ${candidate} to ${STAGE_LABEL[to]}.`;
+  return `${name} asked to move ${candidate} to ${nameOf(to)}.`;
 }
 
 /**
@@ -53,7 +57,12 @@ export async function requestApproverId(
 export type RaiseStageRequest = {
   submissionId: string;
   candidateName: string;
-  requester: { id: string; name: string; reportsToId: string | null };
+  requester: {
+    id: string;
+    name: string;
+    reportsToId: string | null;
+    agencyId: string;
+  };
   from: Stage;
   to: Stage;
   /** The status within `to` (T-2128, D-2370); the caller has checked it belongs to `to`. */
@@ -116,6 +125,7 @@ export async function raiseStageRequest(
           input.requester.name,
           input.candidateName,
           input.to,
+          await loadStageNames(tx, input.requester.agencyId),
         ),
       },
     ]);

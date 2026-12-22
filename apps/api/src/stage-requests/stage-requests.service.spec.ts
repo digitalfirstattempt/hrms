@@ -4,7 +4,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role, Stage, StageRequestStatus } from '@fa/shared';
+import {
+  STAGE_LABEL,
+  type Role,
+  type Stage,
+  type StageRequestStatus,
+} from '@fa/shared';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { changeStage } from '../submissions/change-stage.js';
 import { notJoiningConfirmer } from '../submissions/submission-messages.js';
@@ -198,7 +203,12 @@ describe('requestApproverId (T-2363)', () => {
       findUniqueOrThrow: vi.fn().mockResolvedValue({ requirement: { client } }),
     },
   });
-  const requester = { id: RECRUITER, name: 'Deepa', reportsToId: ME };
+  const requester = {
+    id: RECRUITER,
+    name: 'Deepa',
+    reportsToId: ME,
+    agencyId: '00000000-0000-4000-8000-000000000001',
+  };
 
   it('asks the requester’s line for Selected and Dropped, reading nothing', async () => {
     const db = tx(ONBOARDED);
@@ -238,12 +248,18 @@ describe('raiseStageRequest stores the asked outcome (T-2479, D-22479)', () => {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({ id: REQUEST }),
     },
+    pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
     user: { findUnique: vi.fn().mockResolvedValue(null) },
   });
   const input = {
     submissionId: SUBMISSION,
     candidateName: 'Ravi',
-    requester: { id: RECRUITER, name: 'Deepa', reportsToId: null },
+    requester: {
+      id: RECRUITER,
+      name: 'Deepa',
+      reportsToId: null,
+      agencyId: '00000000-0000-4000-8000-000000000001',
+    },
     from: 'INTERVIEW_COMPLETED' as Stage,
     to: 'SELECTED' as Stage,
   };
@@ -269,21 +285,47 @@ describe('raiseStageRequest stores the asked outcome (T-2479, D-22479)', () => {
 });
 
 describe('stage request sentences', () => {
-  it('says who asked and for what', () => {
-    expect(stageRequestAskedMessage('Deepa', 'Ravi', 'SELECTED')).toBe(
-      'Deepa asked to move Ravi to Selected.',
+  const defaultName = (stage: Stage) => STAGE_LABEL[stage];
+
+  it('names the stage as the agency renamed it (T-2508)', () => {
+    const renamed = () => 'Offer stage';
+    expect(stageRequestAskedMessage('Deepa', 'Ravi', 'SELECTED', renamed)).toBe(
+      'Deepa asked to move Ravi to Offer stage.',
     );
+    expect(
+      stageRequestDecidedMessage(
+        'Deepa',
+        'Ravi',
+        'SELECTED',
+        'APPROVED',
+        null,
+        renamed,
+      ),
+    ).toBe('Deepa approved moving Ravi to Offer stage.');
+  });
+
+  it('says who asked and for what', () => {
+    expect(
+      stageRequestAskedMessage('Deepa', 'Ravi', 'SELECTED', defaultName),
+    ).toBe('Deepa asked to move Ravi to Selected.');
   });
 
   it('asks the onboarding owner to confirm a Joined (T-2363)', () => {
-    expect(stageRequestAskedMessage('Deepa', 'Ravi', 'JOINED')).toBe(
-      'Deepa marked Ravi as Joined. Confirm it in Candidates > Requests.',
-    );
+    expect(
+      stageRequestAskedMessage('Deepa', 'Ravi', 'JOINED', defaultName),
+    ).toBe('Deepa marked Ravi as Joined. Confirm it in Candidates > Requests.');
   });
 
   it('says the decision and adds the reason when there is one', () => {
     expect(
-      stageRequestDecidedMessage('Deepa', 'Ravi', 'DROPPED', 'APPROVED', null),
+      stageRequestDecidedMessage(
+        'Deepa',
+        'Ravi',
+        'DROPPED',
+        'APPROVED',
+        null,
+        defaultName,
+      ),
     ).toBe('Deepa approved moving Ravi to Dropped.');
     expect(
       stageRequestDecidedMessage(
@@ -292,6 +334,7 @@ describe('stage request sentences', () => {
         'JOINED',
         'REJECTED',
         'No joining date yet.',
+        defaultName,
       ),
     ).toBe('Deepa rejected moving Ravi to Joined. No joining date yet.');
   });
@@ -351,11 +394,13 @@ describe('StageRequestsService', () => {
 
   const fn = () => vi.fn();
   let tx: {
+    pipelineStageRule: { findMany: ReturnType<typeof vi.fn> };
     stageChangeRequest: { updateMany: ReturnType<typeof vi.fn> };
     stageRequestStatusChange: { create: ReturnType<typeof vi.fn> };
     submission: { findUniqueOrThrow: ReturnType<typeof vi.fn> };
   };
   let prisma: {
+    pipelineStageRule: { findMany: ReturnType<typeof vi.fn> };
     stageChangeRequest: Record<
       'findMany' | 'count' | 'findFirst',
       ReturnType<typeof vi.fn>
@@ -369,6 +414,7 @@ describe('StageRequestsService', () => {
 
   beforeEach(() => {
     tx = {
+      pipelineStageRule: { findMany: fn().mockResolvedValue([]) },
       stageChangeRequest: { updateMany: fn().mockResolvedValue({ count: 1 }) },
       stageRequestStatusChange: { create: fn() },
       submission: {
@@ -376,6 +422,7 @@ describe('StageRequestsService', () => {
       },
     };
     prisma = {
+      pipelineStageRule: { findMany: fn().mockResolvedValue([]) },
       stageChangeRequest: {
         findMany: fn().mockResolvedValue([requestRow()]),
         count: fn().mockResolvedValue(1),

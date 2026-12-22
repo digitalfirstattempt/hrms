@@ -74,6 +74,7 @@ import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js'
 import { gateProblem } from './submission-gates.js';
 import { submissionCheck } from './submit-for-approval.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
+import { LATEST_ROUND } from '../common/interview-outcome.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { agreementOn } from '../vendors/commercial-terms.js';
 import {
@@ -309,11 +310,8 @@ const LINEUP_SELECT = {
       lastWorkingDay: true,
     },
   },
-  interviews: {
-    select: { scheduledAt: true, timeSet: true },
-    orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
-    take: 1,
-  },
+  // The latest round that stands, as staff Lineups print it (T-2508).
+  interviews: LATEST_ROUND,
 } satisfies Prisma.SubmissionSelect;
 
 /** Agreement versions read for one vendor's payment days (T-2471); a vendor has a handful. */

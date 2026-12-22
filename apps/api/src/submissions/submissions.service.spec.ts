@@ -7,6 +7,7 @@ import {
 import {
   NOT_JOINING_CONFIRMER,
   needsApprovalMessage,
+  STAGE_LABEL,
   notInterestedMessage,
   POSITION_OUTCOMES,
   type PositionOutcome,
@@ -130,6 +131,7 @@ const JOINED_JD = {
 };
 
 describe('SubmissionsService', () => {
+  const stageRules = vi.fn();
   const CREATED = new Date('2026-10-09T10:00:00Z');
   const MOVED = new Date('2026-10-10T08:30:00Z');
   const row = (stage: Stage = 'INTERESTED', moved: Date[] = [MOVED]) => ({
@@ -164,6 +166,7 @@ describe('SubmissionsService', () => {
   });
 
   let prisma: {
+    pipelineStageRule: { findMany: ReturnType<typeof vi.fn> };
     submission: Record<
       'findMany' | 'count' | 'findFirst' | 'findUnique' | 'create',
       ReturnType<typeof vi.fn>
@@ -188,6 +191,7 @@ describe('SubmissionsService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
+    pipelineStageRule: { findMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     submission: {
       updateMany: ReturnType<typeof vi.fn>;
@@ -210,6 +214,7 @@ describe('SubmissionsService', () => {
 
   beforeEach(() => {
     tx = {
+      pipelineStageRule: { findMany: stageRules },
       // The filled rule (T-887) finds no live requirement row here, so it does nothing.
       $queryRaw: vi.fn().mockResolvedValue([]),
       submission: {
@@ -279,6 +284,7 @@ describe('SubmissionsService', () => {
       candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
       candidateContact: { findFirst: vi.fn().mockResolvedValue(null) },
       customField: { findMany: vi.fn().mockResolvedValue([]) },
+      pipelineStageRule: { findMany: stageRules.mockResolvedValue([]) },
       joining: {
         findUnique: vi.fn().mockResolvedValue({ id: 'joining-1' }),
       },
@@ -545,6 +551,16 @@ describe('SubmissionsService', () => {
         expect(page.page).toBe(1);
         expect(page.pageSize).toBe(20);
       });
+
+      it.each(['RECRUITER', 'TL', 'MANAGER', 'BOSS'] as const)(
+        "the board's Sent by vendors filter only narrows a %s's own board (T-2508)",
+        async (role) => {
+          await listVendor(role, { pipeline: true, callStatus: 'NOT_CALLED' });
+          const where = { AND: [submissionScope(as(role)), ACTIVE, VENDOR] };
+          expect(whereOf()).toEqual(where);
+          expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+        },
+      );
 
       it('a TL lists only their own vendor submissions and those of the jobs they are put on, not the team’s (T-2486, D-22486)', async () => {
         await listVendor('TL');
@@ -2384,7 +2400,9 @@ describe('SubmissionsService', () => {
       async (stage) => {
         await expect(
           service.move(as('RECRUITER'), SUBMISSION, { stage }),
-        ).rejects.toThrow(new ForbiddenException(needsApprovalMessage(stage)));
+        ).rejects.toThrow(
+          new ForbiddenException(needsApprovalMessage(STAGE_LABEL[stage])),
+        );
         expect(prisma.$transaction).not.toHaveBeenCalled();
       },
     );
@@ -2401,6 +2419,19 @@ describe('SubmissionsService', () => {
       await service.move(as('RECRUITER'), SUBMISSION, { stage: 'SCREENING' });
       await service.move(as('TL'), SUBMISSION, { stage: 'SELECTED' });
       expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it("names a stage by the agency's own name when it refuses a move (T-2508)", async () => {
+      stageRules.mockResolvedValue([
+        { stage: 'INTERESTED', label: 'New profile', allowedFrom: [] },
+        { stage: 'DROPPED', label: 'Closed', allowedFrom: [] },
+      ]);
+      await expect(
+        service.move(as('BOSS'), SUBMISSION, { stage: 'INTERESTED' }),
+      ).rejects.toThrow('This candidate is already at New profile.');
+      await expect(
+        service.move(as('RECRUITER'), SUBMISSION, { stage: 'DROPPED' }),
+      ).rejects.toThrow(needsApprovalMessage('Closed'));
     });
 
     it('refuses the stage it is already at (400) and writes nothing', async () => {
@@ -2654,7 +2685,7 @@ describe('SubmissionsService', () => {
               customStageId: C1,
             }),
           ).rejects.toThrow(
-            new ForbiddenException(needsApprovalMessage(stage)),
+            new ForbiddenException(needsApprovalMessage(STAGE_LABEL[stage])),
           );
           expect(prisma.$transaction).not.toHaveBeenCalled();
         },

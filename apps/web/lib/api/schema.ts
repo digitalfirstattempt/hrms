@@ -16180,6 +16180,9 @@ export interface components {
             timeSet: boolean;
             /** @enum {string} */
             status: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+            rescheduleCount: number;
+            pending: boolean;
+            notRecorded: boolean;
         };
         PipelineJoining: {
             /** Format: uuid */
@@ -18078,6 +18081,8 @@ export interface components {
             clientName: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             count: number;
         };
         CandidateResponse: {
@@ -21016,6 +21021,7 @@ export interface components {
             /** @enum {string|null} */
             result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             pending: boolean;
+            notRecorded: boolean;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             lastNote: string | null;
             createdBy: components["schemas"]["SubmissionPerson"];
@@ -41417,6 +41423,7 @@ export interface operations {
                 requirementId?: string;
                 outcome?: "aligned" | "selected" | "rejected" | "joined";
                 origin?: "VENDOR" | "STAFF";
+                pipeline?: boolean;
                 /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
@@ -42599,6 +42606,8 @@ export interface operations {
                 q?: string;
                 source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
                 status?: "OPEN" | "CONVERTED";
+                createdFrom?: string;
+                createdTo?: string;
             };
             header?: never;
             path?: never;
@@ -46124,12 +46133,24 @@ export interface operations {
     JobApplicationsController_sources: {
         parameters: {
             query?: {
+                /** @description Search text. */
+                q?: string;
                 /** @description Sent on or after this India day (YYYY-MM-DD). */
                 createdFrom?: string;
                 /** @description Sent on or before this India day (YYYY-MM-DD). */
                 createdTo?: string;
                 /** @description Only this requirement. */
                 requirementId?: string;
+                /** @description Skill search: every word must appear in the skills or note. */
+                skill?: string;
+                /** @description Only applicants with at least this many years (T-1738). */
+                experienceMin?: number;
+                /** @description Only applicants with at most this many years (T-1738). */
+                experienceMax?: number;
+                /** @description Only applications nobody has opened yet. */
+                unviewed?: boolean;
+                /** @description Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472). */
+                callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
             header?: never;
             path?: never;

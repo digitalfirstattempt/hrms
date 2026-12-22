@@ -859,6 +859,7 @@ describe('CandidatesService.list', () => {
         {
           candidateId: id,
           stage: 'INTERVIEW',
+          status: 'FIRST_ROUND',
           requirement: {
             title: 'Sales executive',
             client: { name: 'Deepa Foods' },
@@ -873,6 +874,7 @@ describe('CandidatesService.list', () => {
         requirementTitle: 'Sales executive',
         clientName: 'Deepa Foods',
         stage: 'INTERVIEW',
+        status: 'FIRST_ROUND',
         count: 3,
       });
       // One read for the latest submission, one for the In pipeline badge (T-2476).
@@ -884,6 +886,7 @@ describe('CandidatesService.list', () => {
         select: {
           candidateId: true,
           stage: true,
+          status: true,
           requirement: {
             select: { title: true, client: { select: { name: true } } },
           },
@@ -923,6 +926,29 @@ describe('CandidatesService.list', () => {
       ]);
       const res = await service.list(caller, { page: 1, pageSize: 20 });
       expect(res.items[0].latestSubmission?.count).toBe(1);
+    });
+
+    it('shows the job that matches the stage, status and client filter, and still counts every job (T-2508)', async () => {
+      await service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        stage: 'JOINED',
+        clientId: 'c-1',
+      });
+      expect(prisma.submission.findMany.mock.calls[0][0].where).toEqual({
+        AND: [where, { stage: 'JOINED' }, { requirement: { clientId: 'c-1' } }],
+      });
+      expect(prisma.submission.groupBy.mock.calls[0][0].where).toEqual(where);
+    });
+
+    it('shows a job still in the pipeline under In pipeline, unless a stage filter names it (T-2508)', async () => {
+      await service.list(caller, { page: 1, pageSize: 20, inPipeline: true });
+      expect(prisma.submission.findMany.mock.calls[0][0].where).toEqual({
+        AND: [where, IN_PIPELINE_SUBMISSION],
+      });
+      prisma.submission.findMany.mockClear();
+      await service.list(caller, { page: 1, pageSize: 20, inPipeline: false });
+      expect(prisma.submission.findMany.mock.calls[0][0].where).toEqual(where);
     });
 
     it('does not read submissions for an empty page', async () => {

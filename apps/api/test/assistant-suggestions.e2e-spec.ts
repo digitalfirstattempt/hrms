@@ -299,7 +299,7 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
           count: 1,
           candidateCodes: [padded('CAND', staleCandidate.code)],
         },
-        interviewsToday: 1,
+        interviewsLeftToday: 1,
         overdueFollowUps: 1,
         openRequirementsWithNoCandidate: {
           count: 1,
@@ -316,7 +316,7 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
       await suggestions(people.TL);
       expect(given()).toMatchObject({
         staleSubmissions: { count: 1 },
-        interviewsToday: 1,
+        interviewsLeftToday: 1,
         overdueFollowUps: 1,
         openRequirementsWithNoCandidate: { count: 1 },
       });
@@ -324,7 +324,7 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
       await suggestions(otherManager);
       expect(given()).toMatchObject({
         staleSubmissions: { count: 0 },
-        interviewsToday: 0,
+        interviewsLeftToday: 0,
         overdueFollowUps: 0,
         openRequirementsWithNoCandidate: { count: 1 },
       });

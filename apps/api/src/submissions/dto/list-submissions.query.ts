@@ -14,13 +14,25 @@ import {
   type SubmissionStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID, ValidateIf } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsUUID,
+  ValidateIf,
+} from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
+
+const toBoolean = ({ value }: { value: unknown }) =>
+  value === 'true' ? true : value === 'false' ? false : value;
 
 /**
  * `q` matches the candidate's name, the requirement's title or the client's name (any case).
  * `stage` gives one board column (`customStageId` one of its columns, `none` the base one, T-2456); `status` keeps one status within a stage (T-1904). `candidateId` gives one candidate's submissions (T-038), `clientId` one client's and `requirementId` one job's (T-2465).
  * `origin` keeps vendor-sent (`VENDOR`: the candidate has a vendor) or staff (`STAFF`) submissions (T-2339, D-22339).
+ * With `origin=VENDOR` the list is the Partner applications page (its own, wider scope, D-22486); `pipeline=true` keeps the
+ * caller's pipeline scope instead, so the board's source filter only narrows the board (T-2508, D-22508d).
  * `callStatus` keeps partner applications with that latest call status, `none` the ones nobody has called (T-2474); it
  * applies only with `origin=VENDOR`.
  * `outcome` keeps one position-count bucket (`aligned`, `selected`, `rejected`, `joined`) by the same rule as the
@@ -83,6 +95,13 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(SUBMISSION_ORIGINS, { message: 'Choose a valid source.' })
   origin?: SubmissionOrigin;
+
+  /** `true` keeps the caller's pipeline scope with `origin=VENDOR` too (T-2508): a filter on the board never adds rows. */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean({ message: 'pipeline must be true or false.' })
+  pipeline?: boolean;
 
   /** The latest call status of a partner application (T-2474, D-22474); only read with `origin=VENDOR`. */
   @ApiPropertyOptional({

@@ -1,4 +1,36 @@
-import { reportWindows } from './assistant-facts.js';
+import { interviewStartWhere } from '../interviews/schedule-round.js';
+import { AssistantFacts, reportWindows } from './assistant-facts.js';
+
+describe('AssistantFacts.focus', () => {
+  it('counts as interviews left today only Scheduled rounds that have not started (T-2508)', async () => {
+    const now = new Date('2026-12-08T09:00:00Z');
+    const count = vi.fn().mockResolvedValue(3);
+    const none = {
+      count: vi.fn().mockResolvedValue(0),
+      findMany: vi.fn().mockResolvedValue([]),
+    };
+    const db = {
+      submission: none,
+      requirement: none,
+      followUp: none,
+      task: none,
+      interview: { count },
+    };
+    const facts = await new AssistantFacts(
+      {
+        $transaction: (fn: (tx: typeof db) => unknown) => fn(db),
+      } as never,
+      {} as never,
+    ).focus(
+      { id: 'u1', role: 'BOSS', agencyId: 'a1', reportsToId: null } as never,
+      now,
+    );
+    expect(facts.interviewsLeftToday).toBe(3);
+    const and = count.mock.calls[0]?.[0].where.AND as object[];
+    expect(and).toContainEqual({ status: 'SCHEDULED' });
+    expect(and).toContainEqual(interviewStartWhere({ gte: now }));
+  });
+});
 
 describe('reportWindows', () => {
   it('week: Monday to today, against the same days of the week before', () => {

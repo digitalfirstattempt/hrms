@@ -14,7 +14,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 
 /** Every stage's rule, defaults filled in, in `STAGES` order (a stage with no row has the defaults). */
 export async function loadPipelineRules(
-  db: Prisma.TransactionClient,
+  db: Pick<Prisma.TransactionClient, 'pipelineStageRule'>,
   agencyId: string,
 ): Promise<PipelineStageRule[]> {
   const rows = await db.pipelineStageRule.findMany({
@@ -34,6 +34,18 @@ export async function loadPipelineRules(
         }
       : defaultStageRule(stage);
   });
+}
+
+/** The agency's name of a stage, for a sentence the API writes: a notice, an error or a log note (T-2508, PF3, D-906). */
+export type StageNamer = (stage: Stage) => string;
+
+/** Reads the agency's stage names once (`stageName`, the default name for a stage it did not rename). */
+export async function loadStageNames(
+  db: Pick<Prisma.TransactionClient, 'pipelineStageRule'>,
+  agencyId: string,
+): Promise<StageNamer> {
+  const rules = await loadPipelineRules(db, agencyId);
+  return (stage) => stageName(rules, stage);
 }
 
 /** An interview that took place or is still to come; a cancelled or no-show one does not count (D-662). */

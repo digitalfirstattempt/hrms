@@ -54,9 +54,9 @@ export function ruleSuggestions(facts: FocusFacts): string[] {
       `Clear ${plural(facts.overdueFollowUps, 'overdue follow-up', 'overdue follow-ups')}.`,
     );
   }
-  if (facts.interviewsToday > 0) {
+  if (facts.interviewsLeftToday > 0) {
     items.push(
-      `Prepare for ${plural(facts.interviewsToday, 'interview', 'interviews')} today.`,
+      `Prepare for ${plural(facts.interviewsLeftToday, 'interview', 'interviews')} still to come today.`,
     );
   }
   const open = facts.openRequirementsWithNoCandidate;
