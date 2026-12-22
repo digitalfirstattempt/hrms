@@ -1017,7 +1017,7 @@ describe('Dashboard (e2e, T-601)', () => {
       expect(alertOf(body, 'INTERVIEWS_TO_UPDATE')?.count).toBe(
         await listed(
           cookie,
-          '/interviews?when=PAST&outcome=SCHEDULED&pageSize=1',
+          '/interviews?when=PAST&result=PENDING&pageSize=1',
         ),
       );
     }

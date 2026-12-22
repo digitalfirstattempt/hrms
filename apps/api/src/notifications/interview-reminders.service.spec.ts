@@ -9,6 +9,7 @@ import {
   dueInterviews,
   reminderMessage,
 } from './interview-reminders.service.js';
+import { pendingInterviewWhere } from '../common/interview-outcome.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -336,14 +337,15 @@ describe('pendingOutcomeInterviews (T-2332)', () => {
       NOW,
     );
     const today = new Date('2026-10-30T18:30:00Z');
-    expect(where).toMatchObject({
-      status: 'SCHEDULED',
-      result: null,
+    // The list's own Pending rule, so a joined or dropped candidate is not reminded about (T-2507).
+    expect(where.AND).toContainEqual(pendingInterviewWhere(NOW));
+    expect(where.AND).toContainEqual({
       scheduledAt: {
         gte: new Date(today.getTime() - 3 * 24 * 3600 * 1000),
         lt: today,
       },
     });
+    expect(JSON.stringify(where)).toContain('"archivedAt":null');
     expect(JSON.stringify(where)).toContain(id(1));
   });
 

@@ -1,3 +1,5 @@
+import type { Stage } from "./stages.js";
+
 /** Interview status. The API's Prisma enum `InterviewStatus` uses this list. */
 export const INTERVIEW_STATUSES = ["SCHEDULED", "COMPLETED", "NO_SHOW", "CANCELLED"] as const;
 export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number];
@@ -108,8 +110,8 @@ export const INTERVIEW_OUTCOME_LABEL: Record<InterviewOutcome, string> = {
 
 /**
  * The interview tracker's `?result=` filter (T-2332, Excel FLOW-033 and FLOW-034): each recorded interview result, and
- * Pending. Pending is not a stored status: it is a Scheduled interview whose time has passed with no result recorded
- * (D-22332).
+ * Pending. Pending is not a stored status: it is a Scheduled interview whose time has passed with no result recorded,
+ * of a candidate who neither joined nor was dropped (D-22332).
  */
 export const INTERVIEW_RESULT_FILTERS = ["SELECTED", "REJECTED", "NOT_INTERESTED", "HOLD", "PENDING"] as const;
 export type InterviewResultFilter = (typeof INTERVIEW_RESULT_FILTERS)[number];
@@ -122,15 +124,26 @@ export const INTERVIEW_RESULT_FILTER_LABEL: Record<InterviewResultFilter, string
   PENDING: "Pending",
 };
 
-/** True when a Scheduled interview's time has passed with no result recorded: the explicit Pending state (T-2332). */
+/**
+ * The stages with no interview result left to wait for (T-2507, D-22332): the candidate joined or was dropped, so a round
+ * nobody marked is not Pending. The API's `pendingInterviewWhere` reads this list too.
+ */
+export const INTERVIEW_DECIDED_STAGES = ["JOINED", "DROPPED"] as const satisfies readonly Stage[];
+
+/**
+ * True when a Scheduled interview's time has passed with no result recorded and the candidate neither joined nor was
+ * dropped: the explicit Pending state (T-2332, T-2507).
+ */
 export function isInterviewPending(
   status: InterviewStatus,
   scheduledAt: Date | string,
   result: string | null,
+  stage: Stage,
   now: Date = new Date(),
   timeSet = true,
 ): boolean {
   // A day-only interview (no time known) is pending once its whole India day has passed.
   const end = new Date(scheduledAt).getTime() + (timeSet ? 0 : 24 * 3600 * 1000);
-  return status === "SCHEDULED" && result === null && end < now.getTime();
+  const decided = INTERVIEW_DECIDED_STAGES.some((s) => s === stage);
+  return status === "SCHEDULED" && result === null && !decided && end < now.getTime();
 }

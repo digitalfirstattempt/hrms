@@ -1,4 +1,8 @@
-import type { InterviewOutcome, InterviewResultFilter } from '@fa/shared';
+import {
+  INTERVIEW_DECIDED_STAGES,
+  type InterviewOutcome,
+  type InterviewResultFilter,
+} from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** Stages that make a completed interview count as Selected (T-776, D-107): Selected, and Joined after it. */
@@ -46,11 +50,16 @@ export function interviewResultFilterWhere(
   return { status: 'COMPLETED', result: filter };
 }
 
-/** Scheduled with no result and past: the explicit Pending state (T-2332). */
+/**
+ * Scheduled with no result and past, of a candidate who neither joined nor was dropped: the explicit Pending state
+ * (T-2332, T-2507). The list, its count, the dashboard alert and the reminder all read it; `isInterviewPending` is its
+ * twin in memory.
+ */
 export function pendingInterviewWhere(now: Date): Prisma.InterviewWhereInput {
   return {
     status: 'SCHEDULED',
     result: null,
+    submission: { stage: { notIn: [...INTERVIEW_DECIDED_STAGES] } },
     OR: [
       { timeSet: true, scheduledAt: { lt: now } },
       {
