@@ -19,17 +19,18 @@ const leadCount = (count: number) => `${count} ${count === 1 ? "lead" : "leads"}
 
 function assignHint(leads: readonly Lead[], stageLabel: (stage: Stage) => string) {
   if (leads.length > 1) {
-    return `Open leads become candidates you own and start at ${stageLabel("INTERESTED")} for the requirement you choose. Any it can't take are listed here with the reason; the others still go.`;
+    return `Open leads become candidates you own and start at ${stageLabel("INTERESTED")} for the requirement you choose. A lead whose phone or email matches a candidate you can work on joins that record, which keeps its owner. Any it can't take are listed here with the reason; the others still go.`;
   }
   const [lead] = leads;
   return lead?.candidate
     ? `${lead.name} is already a candidate. They start at ${stageLabel("INTERESTED")} for the requirement you choose.`
-    : `${lead?.name ?? "The lead"} becomes a candidate you own and starts at ${stageLabel("INTERESTED")} for the requirement you choose.`;
+    : `${lead?.name ?? "The lead"} becomes a candidate you own and starts at ${stageLabel("INTERESTED")} for the requirement you choose. If the phone or email matches a candidate you can work on, the lead joins that record, which keeps its owner.`;
 }
 
 /**
  * "Assign to requirement" (T-309, D-054; many at once T-051, D-066): put leads forward for an open
- * requirement you work on. An open lead becomes a candidate first, in the same step; the candidate
+ * requirement you work on. An open lead becomes a candidate first (or joins the one with the same phone
+ * or email, T-2488a), in the same step; the candidate
  * starts at Interested. Leads the API refuses stay in the sheet, named with the reason.
  * `onAssigned` gets the leads that went through, so the caller can drop them from its selection.
  */

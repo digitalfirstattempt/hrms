@@ -1,7 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { candidateScope, stageChangeScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  stageChangeScope,
+  submissionScope,
+} from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   CandidateHistoryService,
@@ -124,15 +128,40 @@ const ownerRow = (id: string, ms: number) => ({
   changedBy: person('boss'),
 });
 
+const outcomeRow = (
+  id: string,
+  ms: number,
+  over: { fromStatus?: 'HR_SELECT' | null; note?: string | null } = {},
+) => ({
+  id,
+  submissionId: 'sub-2',
+  fromStatus: over.fromStatus ?? null,
+  toStatus: 'SHARED_WITH_CLIENT' as const,
+  note: over.note ?? null,
+  createdAt: at(ms),
+  changedBy: person('hr'),
+  submission: {
+    requirement: {
+      id: 'req-2',
+      code: 4,
+      title: 'Cook',
+      client: { id: 'cli-2', name: 'Bistro' },
+    },
+  },
+});
+
 function setup(opts: {
   visible?: boolean;
   stages?: ReturnType<typeof stageRow>[];
   owners?: ReturnType<typeof ownerRow>[];
   stageTotal?: number;
   ownerTotal?: number;
+  outcomes?: ReturnType<typeof outcomeRow>[];
+  outcomeTotal?: number;
 }) {
   const stages = opts.stages ?? [];
   const owners = opts.owners ?? [];
+  const outcomes = opts.outcomes ?? [];
   const prisma = {
     candidate: {
       findFirst: vi
@@ -146,6 +175,10 @@ function setup(opts: {
     candidateOwnerChange: {
       findMany: vi.fn().mockResolvedValue(owners),
       count: vi.fn().mockResolvedValue(opts.ownerTotal ?? owners.length),
+    },
+    submissionPostInterviewChange: {
+      findMany: vi.fn().mockResolvedValue(outcomes),
+      count: vi.fn().mockResolvedValue(opts.outcomeTotal ?? outcomes.length),
     },
     stageChangeRequest: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
@@ -211,6 +244,8 @@ describe('CandidateHistoryService.list', () => {
       approvedRequest: null,
       fromOwner: person('a'),
       toOwner: person('b'),
+      fromOutcome: null,
+      toOutcome: null,
     });
   });
 
@@ -226,6 +261,8 @@ describe('CandidateHistoryService.list', () => {
       approvedRequest: null,
       fromOwner: null,
       toOwner: null,
+      fromOutcome: null,
+      toOutcome: null,
     });
   });
 
@@ -318,6 +355,116 @@ describe('CandidateHistoryService.list', () => {
       });
       expect(prisma.candidateOwnerChange.findMany).not.toHaveBeenCalled();
       expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+      expect(
+        prisma.submissionPostInterviewChange.findMany,
+      ).not.toHaveBeenCalled();
     },
   );
+
+  describe('post-interview outcome changes (T-2504)', () => {
+    it('merges the three sources newest first (a tie by id) and sums the totals', async () => {
+      const { service } = setup({
+        stages: [stageRow('s2', 300), stageRow('s1', 100)],
+        owners: [ownerRow('o1', 200)],
+        outcomes: [outcomeRow('t2', 300), outcomeRow('t1', 150)],
+        stageTotal: 7,
+        ownerTotal: 1,
+        outcomeTotal: 5,
+      });
+      const page = await service.list(caller('BOSS'), CAND, query());
+      expect(page.items.map((i) => [i.id, i.type])).toEqual([
+        ['t2', 'OUTCOME'],
+        ['s2', 'STAGE'],
+        ['o1', 'REASSIGN'],
+        ['t1', 'OUTCOME'],
+        ['s1', 'STAGE'],
+      ]);
+      expect(page.total).toBe(13);
+    });
+
+    it('maps from, to, note, who, when and the job, and nulls the stage and owner fields', async () => {
+      const { service } = setup({
+        outcomes: [
+          outcomeRow('t1', 0, { fromStatus: 'HR_SELECT', note: 'CV sent.' }),
+        ],
+      });
+      const [item] = (await service.list(caller('TL'), CAND, query())).items;
+      expect(item).toEqual({
+        id: 't1',
+        type: 'OUTCOME',
+        submissionId: 'sub-2',
+        requirement: {
+          id: 'req-2',
+          code: 4,
+          title: 'Cook',
+          client: { id: 'cli-2', name: 'Bistro' },
+        },
+        fromStage: null,
+        toStage: null,
+        fromStatus: null,
+        toStatus: null,
+        note: 'CV sent.',
+        changedBy: person('hr'),
+        createdAt: NOON.toISOString(),
+        approvedRequest: null,
+        fromOwner: null,
+        toOwner: null,
+        fromOutcome: 'HR_SELECT',
+        toOutcome: 'SHARED_WITH_CLIENT',
+      });
+    });
+
+    it('keeps from null for the first outcome, and a missing note null', async () => {
+      const { service } = setup({ outcomes: [outcomeRow('t1', 0)] });
+      const [item] = (await service.list(caller('BOSS'), CAND, query())).items;
+      expect(item).toMatchObject({
+        fromOutcome: null,
+        toOutcome: 'SHARED_WITH_CLIENT',
+        note: null,
+      });
+    });
+
+    it('cuts page 2 out of the merge of the top page * pageSize of each source', async () => {
+      const { prisma, service } = setup({
+        stages: [stageRow('s2', 60), stageRow('s1', 30)],
+        owners: [ownerRow('o2', 50), ownerRow('o1', 20)],
+        outcomes: [outcomeRow('t2', 40), outcomeRow('t1', 10)],
+      });
+      const page = await service.list(caller('BOSS'), CAND, query(2, 2));
+      expect(page.items.map((i) => i.id)).toEqual(['t2', 's1']);
+      expect(page.total).toBe(6);
+      expect(
+        prisma.submissionPostInterviewChange.findMany,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 4,
+        }),
+      );
+    });
+
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+      'reads and counts only the submissions in the scope of a %s',
+      async (role) => {
+        const { prisma, service } = setup({});
+        const who = caller(role);
+        await service.list(who, CAND, query());
+        const where = {
+          submission: { AND: [submissionScope(who), { candidateId: CAND }] },
+        };
+        expect(
+          prisma.submissionPostInterviewChange.findMany,
+        ).toHaveBeenCalledWith(expect.objectContaining({ where }));
+        expect(prisma.submissionPostInterviewChange.count).toHaveBeenCalledWith(
+          { where },
+        );
+      },
+    );
+
+    it('looks up no approvals when the page holds only outcome changes', async () => {
+      const { prisma, service } = setup({ outcomes: [outcomeRow('t1', 0)] });
+      await service.list(caller('BOSS'), CAND, query());
+      expect(prisma.stageChangeRequest.findMany).not.toHaveBeenCalled();
+    });
+  });
 });

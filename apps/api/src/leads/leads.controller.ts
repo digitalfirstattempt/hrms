@@ -167,7 +167,7 @@ export class LeadsController {
     return this.leads.convert(user, id);
   }
 
-  /** Makes a candidate and a submission, so a block on creating candidates closes it too. */
+  /** Makes (or links, T-2488a) a candidate and makes a submission, so a block on creating candidates closes it too. */
   @Post(':id/assign')
   @RequirePermission('leads', 'assign', {
     module: 'candidates',
@@ -182,7 +182,7 @@ export class LeadsController {
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({
     description:
-      'A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement.',
+      'A candidate you cannot work on has this phone number or email, the matching candidate may not be contacted now (do not contact, cool-down, live pipeline), or the candidate is already in the pipeline for this requirement.',
   })
   assign(
     @CurrentUser() user: SessionUser,

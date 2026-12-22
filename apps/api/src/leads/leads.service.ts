@@ -19,6 +19,7 @@ import {
   CANDIDATE_DUPLICATE,
   CandidatesService,
 } from '../candidates/candidates.service.js';
+import { blockReason } from '../candidates/reengagement.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { inAgency } from '../common/agency.js';
@@ -160,8 +161,8 @@ export function candidateFromLead(lead: {
  * writes also to leads that are not archived. Anything else is 404. A lead's phone is unique
  * across all leads (409). Converting links the lead to the person already on file when the
  * caller may work on them (`CandidatesService.linkableDuplicate` under `candidateWriteScope`,
- * T-2488, D-22488), else creates the candidate through `CandidatesService.create`, in the same
- * transaction; any other phone or email match is 409. Assign keeps create-or-409 (D-22488).
+ * T-2488, D-22488; assign too, T-2488a, D-22504), else creates the candidate through `CandidatesService.create`, in the same
+ * transaction; any other phone or email match is 409.
  */
 @Injectable()
 export class LeadsService {
@@ -304,7 +305,7 @@ export class LeadsService {
     const { lead, converted } = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockActiveLead(tx, id);
       if (locked.candidateId) throw new ConflictException(ALREADY_CONVERTED);
-      const converted = await this.convertLocked(caller, tx, id, true);
+      const converted = await this.convertLocked(caller, tx, id);
       return { lead: await this.readLead(tx, id), converted };
     });
     // After the commit (T-989): a failed queue never undoes the conversion.
@@ -321,8 +322,10 @@ export class LeadsService {
    * earlier is assigned through its existing candidate. The requirement must be open and in the
    * caller's scope (400), the candidate the caller's to put forward (400), and a second
    * submission for the same pair is 409. Any refusal rolls everything back, so a failed assign
-   * never leaves the lead converted. Unlike `convert`, assign never links an existing candidate
-   * (D-22488): a phone or email match is 409, as before T-2488.
+   * never leaves the lead converted. A phone or email match the caller may work on is linked as
+   * in `convert` (T-2488a, D-22504), after the re-engagement check (`blockReason`, 409): someone
+   * marked do not contact, cooling down or in a live pipeline is not put forward this way. A
+   * lead converted earlier is not checked again.
    */
   async assign(
     caller: Caller,
@@ -330,13 +333,16 @@ export class LeadsService {
     dto: AssignLeadDto,
   ): Promise<LeadAssignResponse> {
     await this.findInScope(caller, id);
-    const { result, converted } = await this.prisma.$transaction(async (tx) => {
+    const { result, created } = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockActiveLead(tx, id);
-      let converted: string | null = null;
+      let created: string | null = null;
       let candidateId = locked.candidateId;
       if (!candidateId) {
-        ({ candidateId } = await this.convertLocked(caller, tx, id, false));
-        converted = candidateId;
+        const converted = await this.convertLocked(caller, tx, id, {
+          putForward: true,
+        });
+        candidateId = converted.candidateId;
+        if (converted.created) created = candidateId;
       }
       const submission = await this.submissions.create(
         caller,
@@ -346,12 +352,12 @@ export class LeadsService {
       );
       return {
         result: { lead: await this.readLead(tx, id), submission },
-        converted,
+        created,
       };
     });
-    // Only a lead this call converted announces a new candidate, and only after the commit (T-989).
-    if (converted) {
-      await this.announceCandidate(converted, caller.agencyId);
+    // Only a candidate this call created is announced, and only after the commit (T-989).
+    if (created) {
+      await this.announceCandidate(created, caller.agencyId);
     }
     return result;
   }
@@ -528,14 +534,15 @@ export class LeadsService {
 
   /**
    * Links a locked, open lead to its candidate and returns the candidate's id, and whether this
-   * call created it. With `linkDuplicate` (convert, T-2488) a match the caller may work on is
-   * linked instead of created; without it (assign) any match is 409 from `CandidatesService.create`.
+   * call created it. A match the caller may work on is linked instead of created (T-2488,
+   * T-2488a). With `putForward` (assign) a linked match first passes `blockReason` under its row
+   * lock, before any write, as job application convert-and-submit does (T-2481).
    */
   private async convertLocked(
     caller: Caller,
     tx: Prisma.TransactionClient,
     id: string,
-    linkDuplicate: boolean,
+    { putForward = false }: { putForward?: boolean } = {},
   ): Promise<{ candidateId: string; created: boolean }> {
     const lead = await tx.lead.findUniqueOrThrow({
       where: { id },
@@ -550,15 +557,13 @@ export class LeadsService {
         source: true,
       },
     });
-    const existingId = linkDuplicate
-      ? await this.candidates.linkableDuplicate(
-          caller.agencyId,
-          lead.phone,
-          lead.email,
-          candidateWriteScope(caller),
-          tx,
-        )
-      : null;
+    const existingId = await this.candidates.linkableDuplicate(
+      caller.agencyId,
+      lead.phone,
+      lead.email,
+      candidateWriteScope(caller),
+      tx,
+    );
     // A candidate belongs to one lead at most (`leads.candidateId` is unique): a match another
     // lead already became is refused before anything is written.
     if (existingId) {
@@ -567,6 +572,11 @@ export class LeadsService {
         select: { id: true },
       });
       if (other) throw new ConflictException(CANDIDATE_DUPLICATE);
+      if (putForward) {
+        await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
+        const reason = await blockReason(tx, existingId, new Date());
+        if (reason) throw new ConflictException(reason);
+      }
     }
     const candidateId =
       existingId ??
