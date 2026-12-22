@@ -31,7 +31,7 @@ export const REPORT_PURPOSE: Record<ReportKind, string> = {
   TEAM: "The same numbers for each team lead's team.",
   CLIENT: "Openings, submissions, joinings and success rate per client.",
   JOB: "Age, submissions and joinings per requirement.",
-  VENDOR: "Candidates supplied, joinings and success rate per vendor.",
+  VENDOR: "Candidates supplied, how many were selected and placed, and the success rate per vendor.",
   CLIENT_BILLING: "Invoiced, collected and outstanding per client.",
   EXPENSES: "Expenses by month and category.",
   CLIENT_PROFITABILITY: "Revenue less vendor payouts, and the margin, per client.",
@@ -48,31 +48,39 @@ export const REPORT_SEARCH_HINT: Record<ReportKind, string> = {
   JOB: "Search job or client",
   VENDOR: "Search by name",
   CLIENT_BILLING: "Search by client",
-  EXPENSES: "Search expense title",
+  EXPENSES: "Search title or notes",
   CLIENT_PROFITABILITY: "Search by client",
   PLACEMENT_PROFITABILITY: "Search candidate, client or job",
   BILLING_DISPUTES: "Search client, invoice number or description",
   APPLICATION_SOURCES: "Search source or job",
 };
 
-const PIPELINE_NOTE =
-  "Submissions, interviews, selections and joinings are counted in the dates above (India time). A joining counts on its joining date while the candidate is at Joined. Interviews leave out cancelled rounds. Success % is joinings divided by submissions. The total row covers every row that matches, not only this page.";
+const WINDOW_NOTE =
+  "The dates start as the whole of this month (India time), so interviews still to come this month are counted, as on the dashboard and Performance.";
+
+const PIPELINE_NOTE = `Submissions, interviews, selections and joinings are counted in the dates above. ${WINDOW_NOTE} A joining counts on its joining date while the candidate is at Joined. Interviews leave out cancelled rounds. Success % is joinings divided by submissions. The total row covers every row that matches, not only this page.`;
+
+/**
+ * The id of the one extra row a report adds after its last named row, for work in the caller's data that no named row holds
+ * (T-2508, D-22508e). It has no record behind it, and a card that lists people or clients leaves it out.
+ */
+export const REPORT_OTHERS_ID = "others";
 
 /** How a report's numbers are counted, shown under its table. */
 export const REPORT_NOTE: Record<ReportKind, string> = {
-  RECRUITER: PIPELINE_NOTE,
-  TEAM: PIPELINE_NOTE,
-  CLIENT: PIPELINE_NOTE,
-  JOB: PIPELINE_NOTE,
-  VENDOR: PIPELINE_NOTE,
+  RECRUITER: `${PIPELINE_NOTE} Others is the work you can see that belongs to nobody listed here: the Owner, Managers, Team Leads and people who have left. With it, the total equals the Team, Client and Job reports. It is left out while you search. The Performance page ranks a recruiter on all their work; a Manager sees only the work on their own clients here.`,
+  TEAM: `${PIPELINE_NOTE} A team is the Team Lead and the people who report to them. Others is the work you can see that belongs to no team listed here: the Owner, Managers and people without a Team Lead. With it, the total equals the Recruiter, Client and Job reports. It is left out while you search.`,
+  CLIENT: `${PIPELINE_NOTE} Other clients is the work you can see on clients not listed here, such as archived ones. With it, the total equals the Recruiter, Team and Job reports. It is left out while you search or pick a status.`,
+  JOB: `${PIPELINE_NOTE} Other jobs is the work you can see on jobs not listed here: a Team Lead's list holds only the jobs assigned to their team. With it, the total equals the Recruiter, Team and Client reports. It is left out while you search or pick a status.`,
+  VENDOR: `Candidates supplied, Ever selected, Placed and Success % follow the candidates each vendor supplied in the dates above, with the same rule as Vendors > Performance: Ever selected keeps a candidate who dropped out later, Placed is at Joined now, and Success % is placed divided by supplied. Submissions, interviews and joinings are counted on their own date, for candidates supplied at any time. ${WINDOW_NOTE} The total row covers every row that matches, not only this page.`,
   CLIENT_BILLING:
-    "Counts the issued invoices dated in the dates above (void invoices left out). Collected is the cash received on them, TDS is what the client withheld, and Outstanding is what they still owe today: invoiced less collected and TDS. The total row covers every client that matches, not only this page.",
+    "Counts the issued invoices dated in the dates above (void invoices left out), with GST. Collected on these is the cash received on them to date, whenever it came in, so it is not what you collected in the dates above. TDS is what the client withheld. Write-offs and credits is what credit notes and approved write-offs settled. Outstanding today is invoiced less these three. Debit notes are not in Invoiced or Outstanding. The total row covers every client that matches, not only this page.",
   EXPENSES:
-    "Counts expenses spent in the dates above, by month. Approved and pending expenses are counted; rejected ones are left out. The total row covers every row that matches, not only this page.",
+    "Counts expenses spent in the dates above, by month. Approved and pending expenses are counted; rejected ones are left out. Search looks in the title and the notes, as the Expenses page does. The total row covers every row that matches, not only this page.",
   CLIENT_PROFITABILITY:
-    "Revenue is the issued invoices dated in the dates above, before GST, less the approved write-offs on them (void invoices left out). Vendor payouts are the payouts due in the dates above on the client's placements (cancelled ones left out). Profit is revenue less vendor payouts, and Margin is profit divided by revenue. Other direct costs are not counted: expenses are not linked to a client. The total row covers every client that matches, not only this page.",
+    "Revenue is the issued invoices dated in the dates above, before GST, less the approved write-offs and credit notes on them (void invoices left out). Vendor payouts are the payouts due in the dates above on the client's placements (cancelled ones left out). Profit is revenue less vendor payouts, and Margin is profit divided by revenue. Other direct costs are not counted: expenses are not linked to a client. The total row covers every client that matches, not only this page.",
   PLACEMENT_PROFITABILITY:
-    "One row per placement (a candidate placed at a client's job). Revenue is the placement's invoice lines on issued invoices dated in the dates above, before GST, less its share of the approved write-offs on those invoices (void invoices left out). Vendor payout is the placement's payout due in the dates above (cancelled ones left out). Profit is revenue less vendor payout, and Margin is profit divided by revenue. A placement with a payout and no invoice yet shows a loss. Search a client's name to list its placements: they add up to that client's row in Client profitability. The total row covers every placement that matches, not only this page.",
+    "One row per placement (a candidate placed at a client's job). Revenue is the placement's invoice lines on issued invoices dated in the dates above, before GST, less its share of the approved write-offs and credit notes on those invoices (void invoices left out). Vendor payout is the placement's payout due in the dates above (cancelled ones left out). Profit is revenue less vendor payout, and Margin is profit divided by revenue. A placement with a payout and no invoice yet shows a loss. Search a client's name to list its placements. Client profitability can show more revenue for that client: it also counts invoice lines with no placement, such as monthly staff billing. The total row covers every placement that matches, not only this page.",
   BILLING_DISPUTES:
     "Counts the billing disputes and client deductions recorded in the dates above (withdrawn ones left out), in the month they were recorded, with their outcome. Contested is the taxable amount the client disputed. Credited and Debited (month recorded) are the taxable value of the credit and debit notes those disputes raised, filed under the month the dispute was recorded in (listed under Notes raised). Credited and Debited (note month) are the same notes filed under the month of the note's own date, so a month shows exactly the notes dated in it, even when its dispute was recorded in another month. Upheld is the contested amount of disputes that ended with no change to the invoice. The total row uses the same sums as the Disputes tab of Invoices and covers every row that matches, not only this page.",
   APPLICATION_SOURCES:
@@ -155,15 +163,18 @@ export const REPORT_STATUS_FILTER: Record<ReportKind, ReportStatusFilter | null>
   APPLICATION_SOURCES: null,
 };
 
+/** The reports that can be listed with the most joinings first (`sort=joinings`, T-2508), for the dashboard cards. */
+export const REPORT_JOININGS_SORT: readonly ReportKind[] = ["RECRUITER", "CLIENT", "VENDOR"];
+
 /** The reports that can be narrowed to one invoice cost centre (T-1486). */
 export const REPORT_COST_CENTRE_FILTER: readonly ReportKind[] = ["CLIENT_BILLING"];
 
 /**
  * How a report column's cells are shown. `CODE` is a record code in the mono font, `PERCENT` a number with one decimal,
  * `MONEY` integer paise (the screen shows rupees, the CSV writes rupees with two decimals), `BASIS_POINTS` an integer in
- * hundredths of a percent (`1250` is 12.50%; T-835, D-232).
+ * hundredths of a percent (`1250` is 12.50%; T-835, D-232), `DATE` a business day `YYYY-MM-DD` (the screen and the PDF show "9 Oct 2026", Excel holds a real date, the CSV keeps `YYYY-MM-DD`; T-2508).
  */
-export const REPORT_COLUMN_FORMATS = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS"] as const;
+export const REPORT_COLUMN_FORMATS = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS", "DATE"] as const;
 export type ReportColumnFormat = (typeof REPORT_COLUMN_FORMATS)[number];
 
 /** The most rows one CSV export holds. A report with more rows is refused (400) instead of cut short, so the file always matches the screen. */
@@ -260,12 +271,12 @@ export const SAVED_TAB_FIELDS: Record<SavedFilterTab, { q: boolean; periods: rea
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 
-/** The first and last day (`YYYY-MM-DD`) of a saved period, counted back from `today` (an India day, `YYYY-MM-DD`). THIS_MONTH ends today; LAST_MONTH ends on that month's last day. */
+/** The first and last day (`YYYY-MM-DD`) of a saved period, counted back from `today` (an India day, `YYYY-MM-DD`). A month period is the whole month, so THIS_MONTH includes the days still to come (T-2508, D-22508e). */
 export function periodRange(period: SavedPeriod, today: string): { from: string; to: string } {
   const [y, m, d] = today.split("-").map(Number) as [number, number, number];
   switch (period) {
     case "THIS_MONTH":
-      return { from: `${y}-${pad(m)}-01`, to: today };
+      return { from: `${y}-${pad(m)}-01`, to: iso(new Date(Date.UTC(y, m, 0))) };
     case "LAST_MONTH":
       return { from: iso(new Date(Date.UTC(y, m - 2, 1))), to: iso(new Date(Date.UTC(y, m - 1, 0))) };
     case "LAST_7_DAYS":

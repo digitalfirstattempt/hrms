@@ -53,6 +53,7 @@ export async function dashboardTargets(
   return {
     month,
     scope: own ? 'OWN' : 'CHAIN',
+    includesTeamLeads: !own && teamLeadTargets,
     submissions: score.submissions,
     submissionsTarget: target._sum.submissionsTarget ?? 0,
     joinings: score.joinings,

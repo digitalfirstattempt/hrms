@@ -6,6 +6,7 @@ import {
   textWidth,
   type PdfPage,
 } from '../common/pdf.js';
+import { sentenceDay } from '../common/date-only.js';
 import type { ReportCell, ReportColumn } from './dto/report.response.js';
 import { percentText } from './report-csv.js';
 
@@ -31,15 +32,17 @@ function isNumber(column: ReportColumn): boolean {
   );
 }
 
-/** A cell as the PDF prints it: money as "INR 35,000.00", a percent with one decimal, nothing as empty. */
+/** A cell as the PDF prints it: money as "INR 35,000.00", a percent with one decimal, a day as "9 Oct 2026", nothing as empty. */
 function pdfCell(column: ReportColumn, cell: ReportCell): string {
   if (cell === null) return '';
   if (typeof cell === 'number') {
     if (column.format === 'MONEY') return formatInr(cell);
     if (column.format === 'PERCENT') return `${cell.toFixed(1)}%`;
     if (column.format === 'BASIS_POINTS') return `${percentText(cell)}%`;
+    return String(cell);
   }
-  return String(cell);
+  if (column.format === 'DATE') return sentenceDay(cell);
+  return cell;
 }
 
 /**

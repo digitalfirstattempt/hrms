@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { STAGES } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VendorPerformanceQuery } from './dto/vendor-performance.query.js';
 import {
@@ -10,6 +11,7 @@ import {
 import {
   averageDays,
   successPercent,
+  vendorCohorts,
   VendorPerformanceService,
 } from './vendor-performance.service.js';
 
@@ -416,14 +418,27 @@ describe('VendorPerformanceService.list', () => {
     db.$queryRaw
       .mockResolvedValueOnce([]) // page rows
       .mockResolvedValueOnce([
-        { vendors: 201, supplied: 0, submitted: 0, shortlisted: 0, placed: 0, seconds: null },
+        {
+          vendors: 201,
+          supplied: 0,
+          submitted: 0,
+          shortlisted: 0,
+          placed: 0,
+          seconds: null,
+        },
       ])
       .mockResolvedValueOnce(page1)
       .mockResolvedValueOnce(page2);
     db.vendorRequirement.groupBy
-      .mockResolvedValueOnce([{ vendorId: 'v-000', _count: { _all: 3 } }] as never)
-      .mockResolvedValueOnce([{ vendorId: 'v-000', _count: { _all: 1 } }] as never)
-      .mockResolvedValueOnce([{ vendorId: 'v-999', _count: { _all: 2 } }] as never)
+      .mockResolvedValueOnce([
+        { vendorId: 'v-000', _count: { _all: 3 } },
+      ] as never)
+      .mockResolvedValueOnce([
+        { vendorId: 'v-000', _count: { _all: 1 } },
+      ] as never)
+      .mockResolvedValueOnce([
+        { vendorId: 'v-999', _count: { _all: 2 } },
+      ] as never)
       .mockResolvedValueOnce([] as never);
     db.vendor.findMany.mockResolvedValueOnce([]);
 
@@ -433,9 +448,15 @@ describe('VendorPerformanceService.list', () => {
     // rows, totals, then exactly two id pages (the second is short, so no third read).
     expect(db.$queryRaw).toHaveBeenCalledTimes(4);
     const text = (call: unknown[]) =>
-      JSON.stringify(call.map((part) => (part as { strings?: string[] }).strings ?? part));
+      JSON.stringify(
+        call.map((part) => (part as { strings?: string[] }).strings ?? part),
+      );
     const values = (call: unknown[]) =>
-      JSON.stringify(call.slice(1).flatMap((part) => (part as { values?: unknown[] }).values ?? [part]));
+      JSON.stringify(
+        call
+          .slice(1)
+          .flatMap((part) => (part as { values?: unknown[] }).values ?? [part]),
+      );
     expect(text(db.$queryRaw.mock.calls[2])).toContain('LIMIT');
     expect(values(db.$queryRaw.mock.calls[2])).not.toContain('v-');
     expect(values(db.$queryRaw.mock.calls[3])).toContain('v-199');
@@ -523,5 +544,62 @@ describe('VendorPerformanceService.list', () => {
     const result = await service.list(boss, makeQuery({ sort }));
     expect(result.items).toEqual([]);
     expect(db.$queryRaw).toHaveBeenCalled();
+  });
+});
+
+describe('vendorCohorts (T-2508, D-22508e)', () => {
+  const run = (rows: unknown[][]) => {
+    const $queryRaw = vi.fn();
+    for (const r of rows) $queryRaw.mockResolvedValueOnce(r);
+    return { db: { $queryRaw } as never, $queryRaw };
+  };
+  const caller = {
+    id: 'mgr-1',
+    role: 'MANAGER' as const,
+    reportsToId: null,
+    agencyId: 'agency-1',
+  };
+  const all = { submitted: 9, shortlisted: 9, seconds: null };
+
+  it("gives each vendor's supplied, ever selected and placed, and the totals over every match", async () => {
+    const { db, $queryRaw } = run([
+      [{ id: 'v1', supplied: 4, selected: 3, placed: 2, ...all }],
+      [{ supplied: 6, selected: 3, placed: 2, ...all }],
+    ]);
+    const { byVendor, totals } = await vendorCohorts(
+      db,
+      caller,
+      { from: '2026-10-01', to: '2026-10-31', q: 'dee' },
+      ['v1', 'v2'],
+    );
+    expect([...byVendor]).toEqual([
+      ['v1', { supplied: 4, selected: 3, placed: 2 }],
+    ]);
+    expect(totals).toEqual({ supplied: 6, selected: 3, placed: 2 });
+    // Both reads bind the caller's scope, the search and the supply window through the shared cohort.
+    for (const call of $queryRaw.mock.calls) {
+      const sql = Prisma.sql(
+        call[0] as TemplateStringsArray,
+        ...(call.slice(1) as Prisma.Sql[]),
+      );
+      expect(sql.values).toEqual(
+        expect.arrayContaining([
+          'mgr-1',
+          '%dee%',
+          new Date('2026-09-30T18:30:00Z'),
+          new Date('2026-10-31T18:30:00Z'),
+        ]),
+      );
+    }
+  });
+
+  it('reads only the totals when the page has no vendor', async () => {
+    const { db, $queryRaw } = run([
+      [{ supplied: 0, selected: 0, placed: 0, ...all }],
+    ]);
+    const out = await vendorCohorts(db, caller, {}, []);
+    expect(out.byVendor.size).toBe(0);
+    expect(out.totals).toEqual({ supplied: 0, selected: 0, placed: 0 });
+    expect($queryRaw).toHaveBeenCalledTimes(1);
   });
 });

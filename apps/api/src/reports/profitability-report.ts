@@ -201,7 +201,7 @@ export const clientProfitability: RunnableReport = {
   columns: [
     { key: 'client', label: 'Client', format: 'TEXT' },
     { key: 'code', label: 'Code', format: 'CODE' },
-    { key: 'invoiced', label: 'Invoiced', format: 'MONEY' },
+    { key: 'invoiced', label: 'Invoiced (before GST)', format: 'MONEY' },
     { key: 'writtenOff', label: 'Written off', format: 'MONEY' },
     { key: 'credited', label: 'Credit notes', format: 'MONEY' },
     { key: 'revenue', label: 'Revenue', format: 'MONEY' },

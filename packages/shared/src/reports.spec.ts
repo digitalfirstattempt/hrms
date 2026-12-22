@@ -107,7 +107,10 @@ describe("Applications by source report (T-1801)", () => {
 
 describe("saved periods (T-1923)", () => {
   it("counts back from the India day", () => {
-    expect(periodRange("THIS_MONTH", "2026-11-16")).toEqual({ from: "2026-11-01", to: "2026-11-16" });
+    // A month is the whole month, as the reports open on (T-2508).
+    expect(periodRange("THIS_MONTH", "2026-11-16")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+    expect(periodRange("THIS_MONTH", "2028-02-01")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(periodRange("THIS_MONTH", "2026-12-31")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
     expect(periodRange("LAST_MONTH", "2026-11-16")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
     expect(periodRange("LAST_MONTH", "2026-01-05")).toEqual({ from: "2025-12-01", to: "2025-12-31" });
     expect(periodRange("LAST_7_DAYS", "2026-03-03")).toEqual({ from: "2026-02-25", to: "2026-03-03" });
@@ -122,6 +125,7 @@ describe("saved periods (T-1923)", () => {
 
   it("recognises the dates of a period", () => {
     expect(matchPeriod("2026-10-18", "2026-11-16", "2026-11-16")).toBe("LAST_30_DAYS");
+    expect(matchPeriod("2026-11-01", "2026-11-30", "2026-11-16")).toBe("THIS_MONTH");
     expect(matchPeriod("2026-10-19", "2026-11-16", "2026-11-16")).toBeNull();
   });
 });

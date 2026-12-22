@@ -50,7 +50,7 @@ export const ACTIVITY_BADGES = {
     description: `${JOININGS_IN_MONTH_BADGE} or more joinings dated in this month.`,
   },
   TOP_OF_MONTH: {
-    label: "Top of the month",
+    label: "Top score",
     description: "The highest score of the group in this month, with at least 1 point. A tie shares it.",
   },
 } as const;

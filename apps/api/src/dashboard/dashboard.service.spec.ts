@@ -592,6 +592,7 @@ describe('DashboardService', () => {
       expect(targets).toEqual({
         month: '2026-10',
         scope: role === 'RECRUITER' ? 'OWN' : 'CHAIN',
+        includesTeamLeads: false,
         submissions: 8,
         submissionsTarget: 20,
         joinings: 2,
@@ -635,6 +636,21 @@ describe('DashboardService', () => {
       expect(body.targets).toMatchObject({ scope: 'OWN', month: '2026-10' });
       const where = db.performanceTarget.aggregate.mock.calls[0][0].where.AND;
       expect(where).toContainEqual({ user: { id: ME } });
+      // Their own numbers hold nobody else's; the Owner's sum then has the team leads too, and says so (T-2508).
+      expect(body.targets?.includesTeamLeads).toBe(false);
+      const chain = await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role: 'BOSS',
+        },
+        NOW,
+      );
+      expect(chain.targets).toMatchObject({
+        scope: 'CHAIN',
+        includesTeamLeads: true,
+      });
     } finally {
       vi.mocked(settings.get).mockImplementation((key: AppSettingKey) =>
         Promise.resolve(APP_SETTINGS[key].default),

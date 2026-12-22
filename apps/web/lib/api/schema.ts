@@ -20860,6 +20860,7 @@ export interface components {
             month: string;
             /** @enum {string} */
             scope: "OWN" | "CHAIN";
+            includesTeamLeads: boolean;
             submissions: number;
             submissionsTarget: number;
             joinings: number;
@@ -26329,7 +26330,7 @@ export interface components {
             key: string;
             label: string;
             /** @enum {string} */
-            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS" | "MONEY" | "BASIS_POINTS";
+            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS" | "MONEY" | "BASIS_POINTS" | "DATE";
         };
         ReportRow: {
             id: string;
@@ -58764,6 +58765,8 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                /** @description Only these recruiters; the totals then cover them alone. People outside your scope are left out. Repeat the key. */
+                userIds?: string[];
             };
             header?: never;
             path?: never;
@@ -58983,6 +58986,8 @@ export interface operations {
                 status?: string;
                 /** @description An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486). */
                 costCentre?: string;
+                /** @description Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it. */
+                sort?: "joinings";
             };
             header?: never;
             path: {
@@ -59035,6 +59040,8 @@ export interface operations {
                 status?: string;
                 /** @description An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486). */
                 costCentre?: string;
+                /** @description Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it. */
+                sort?: "joinings";
             };
             header?: never;
             path: {

@@ -36,12 +36,15 @@ describe("formatCell basis points", () => {
     expect(formatCell("BASIS_POINTS", 6429)).toBe("64.29%");
     expect(formatCell("BASIS_POINTS", -5)).toBe("-0.05%");
     expect(formatCell("BASIS_POINTS", null)).toBe("—");
+    // A business day in words (T-2508).
+    expect(formatCell("DATE", "2026-10-09")).toBe("9 Oct 2026");
+    expect(formatCell("DATE", null)).toBe("—");
   });
 });
 
 describe("isNumeric", () => {
   it("is true for counts, percentages, days, money and basis points only", () => {
-    const formats = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS"] as const;
+    const formats = ["TEXT", "CODE", "COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS", "DATE"] as const;
     expect(formats.filter(isNumeric)).toEqual(["COUNT", "PERCENT", "DAYS", "MONEY", "BASIS_POINTS"]);
   });
 });

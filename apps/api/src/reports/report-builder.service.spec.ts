@@ -62,7 +62,7 @@ const exportQuery = (
 ) => ({ format: 'XLSX', columns, ...extra }) as ExportBuilderQuery;
 
 describe('ReportBuilderService', () => {
-  it('defaults the window to this India month so far and reads in one repeatable-read transaction', async () => {
+  it('defaults the window to this whole India month (T-2508) and reads in one repeatable-read transaction', async () => {
     const { service, prisma } = setup();
     const body = await service.preview(
       caller('BOSS'),
@@ -71,7 +71,7 @@ describe('ReportBuilderService', () => {
       NOW,
     );
     expect(body.from).toBe('2026-10-01');
-    expect(body.to).toBe('2026-10-15');
+    expect(body.to).toBe('2026-10-31');
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction.mock.calls[0][1]).toMatchObject({
       isolationLevel: 'RepeatableRead',
@@ -271,7 +271,7 @@ describe('ReportBuilderService', () => {
       exportQuery(['name']),
       NOW,
     );
-    expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-15.xlsx');
+    expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-31.xlsx');
     expect(db.candidate.findMany.mock.calls[0][0]).toMatchObject({
       skip: 0,
       take: BUILDER_EXPORT_MAX_ROWS,
@@ -286,7 +286,7 @@ describe('ReportBuilderService', () => {
       exportQuery(['name'], { format: 'PDF' }),
       NOW,
     );
-    expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-15.pdf');
+    expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-31.pdf');
     prisma.$transaction.mockClear();
     const many = [
       'code',
@@ -322,7 +322,7 @@ describe('ReportBuilderService', () => {
       );
       expect(file.rowCount).toBe(0);
       expect(file.csv).toBe('\uFEFFCode,Name\r\n');
-      expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-15.csv');
+      expect(file.fileName).toBe('candidates-2026-10-01-to-2026-10-31.csv');
     });
 
     it('refuses a match over the row cap and a column the role may not read', async () => {
@@ -430,7 +430,7 @@ describe('ReportBuilderService', () => {
       expect(body.items[0].cells).toEqual([
         'CLI-0007',
         'Deepa Industries',
-        'ACTIVE',
+        'Active',
         'Deepa',
         'Gold',
         'N, S',
@@ -480,7 +480,7 @@ describe('ReportBuilderService', () => {
         '"agencyId":"00000000-0000-4000-8000-000000000001"',
       );
       expect(body.from).toBe('2026-10-01');
-      expect(body.to).toBe('2026-10-15');
+      expect(body.to).toBe('2026-10-31');
     });
 
     it('searches candidates by name, and by code when the search looks like one', async () => {
@@ -507,7 +507,7 @@ describe('ReportBuilderService', () => {
         NOW,
       );
       expect(pdfDetail()).toBe(
-        'Date added: 1 Oct 2026 to 15 Oct 2026 - search: Deepa - 0 rows - made 15 Oct 2026',
+        'Date added: 1 Oct 2026 to 31 Oct 2026 - search: Deepa - 0 rows - made 15 Oct 2026',
       );
     });
 
@@ -576,7 +576,7 @@ describe('ReportBuilderService', () => {
           NOW,
         );
         expect(pdfDetail()).toBe(
-          `Date added: 1 Oct 2026 to 15 Oct 2026 - ${text} - made 15 Oct 2026`,
+          `Date added: 1 Oct 2026 to 31 Oct 2026 - ${text} - made 15 Oct 2026`,
         );
       }
     });
@@ -626,7 +626,7 @@ describe('ReportBuilderService', () => {
         exportQuery(many, { format: 'XLSX' }),
         NOW,
       );
-      expect(xlsx.fileName).toBe('candidates-2026-10-01-to-2026-10-15.xlsx');
+      expect(xlsx.fileName).toBe('candidates-2026-10-01-to-2026-10-31.xlsx');
       expect(A_COLUMN_LIMIT).toHaveLength(BUILDER_PDF_MAX_COLUMNS);
       prisma.$transaction.mockClear();
       const pdf = await service.export(
@@ -635,7 +635,7 @@ describe('ReportBuilderService', () => {
         exportQuery(A_COLUMN_LIMIT, { format: 'PDF' }),
         NOW,
       );
-      expect(pdf.fileName).toBe('candidates-2026-10-01-to-2026-10-15.pdf');
+      expect(pdf.fileName).toBe('candidates-2026-10-01-to-2026-10-31.pdf');
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
 

@@ -42572,6 +42572,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "userIds",
+            "required": false,
+            "in": "query",
+            "description": "Only these recruiters; the totals then cover them alone. People outside your scope are left out. Repeat the key.",
+            "schema": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
           }
         ],
         "responses": {
@@ -42920,6 +42934,18 @@
             }
           },
           {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "joinings"
+              ]
+            }
+          },
+          {
             "name": "kind",
             "required": true,
             "in": "path",
@@ -43015,6 +43041,18 @@
             "description": "An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486).",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "joinings"
+              ]
             }
           },
           {
@@ -78165,6 +78203,9 @@
               "CHAIN"
             ]
           },
+          "includesTeamLeads": {
+            "type": "boolean"
+          },
           "submissions": {
             "type": "number"
           },
@@ -78181,6 +78222,7 @@
         "required": [
           "month",
           "scope",
+          "includesTeamLeads",
           "submissions",
           "submissionsTarget",
           "joinings",
@@ -99494,7 +99536,8 @@
               "PERCENT",
               "DAYS",
               "MONEY",
-              "BASIS_POINTS"
+              "BASIS_POINTS",
+              "DATE"
             ]
           }
         },

@@ -358,6 +358,9 @@ describe('requirements dataset', () => {
     expect(out.values).toMatchObject({
       code: 'REQ-0007',
       client: 'Acme',
+      // Words, not codes (T-2508).
+      status: 'Open',
+      priority: 'High',
       added: '2026-11-10',
     });
   });
@@ -733,7 +736,7 @@ describe('clients dataset', () => {
     });
   });
 
-  it('maps the manager name, the padded code and the raw status', async () => {
+  it('maps the manager name, the padded code and the status label (T-2508)', async () => {
     const client = model([
       {
         id: 'c1',
@@ -757,7 +760,7 @@ describe('clients dataset', () => {
       'cf:f-1': 'x',
       code: 'CLI-0042',
       name: 'Acme',
-      status: 'ACTIVE',
+      status: 'Active',
       manager: 'Deepa M',
       added: '2026-12-01',
     });

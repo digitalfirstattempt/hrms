@@ -48,11 +48,14 @@ function openJobsOf(user: Caller): Prisma.RequirementWhereInput {
 export async function recruiterWorkload(
   db: Db,
   user: Caller,
-  query: { q?: string },
+  query: { q?: string; userIds?: string[] },
   page: { skip: number; take: number },
   agencyCapacity: number,
 ): Promise<Body> {
-  const where = recruitersWhere(user, query);
+  const listed = recruitersWhere(user, query);
+  const where: Prisma.UserWhereInput = query.userIds
+    ? { AND: [listed, { id: { in: query.userIds } }] }
+    : listed;
   const people = await db.user.findMany({
     where,
     select: {

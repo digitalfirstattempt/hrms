@@ -1,3 +1,4 @@
+import type { CustomFieldEntity } from "./custom-fields.js";
 import { INVOICE_STANDINGS, INVOICE_STANDING_LABEL } from "./invoices.js";
 import { canSeeRequirementFee } from "./requirements.js";
 import type { ReportColumnFormat } from "./reports.js";
@@ -28,7 +29,7 @@ export const BUILDER_DATASET_PURPOSE: Record<BuilderDataset, string> = {
   REQUIREMENTS: "Job openings for your clients, with status, openings and your own custom fields.",
   SUBMISSIONS: "Candidates put forward for a job, with their pipeline stage.",
   JOININGS: "Joinings that count (candidate at Joined), by joining date.",
-  INVOICES: "Tax invoices raised to clients, with what is paid and what is still owed.",
+  INVOICES: "Tax invoices raised to clients, with what is settled (cash, TDS, credit notes and write-offs) and what is still owed.",
   CLIENTS: "Clients you can see, with their manager and your own client fields. No fee or contact columns.",
   VENDORS: "Partner agencies you work with, with who manages each and your custom vendor fields.",
 };
@@ -117,7 +118,7 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("experienceMonths", "Experience (months)", "COUNT", false),
     col("noticePeriodDays", "Notice period (days)", "DAYS", false),
     col("education", "Education", "TEXT", false),
-    col("added", "Date added", "TEXT", true),
+    col("added", "Date added", "DATE", true),
   ],
   REQUIREMENTS: [
     col("code", "Job code", "CODE", true),
@@ -128,7 +129,7 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("openings", "Openings", "COUNT", true),
     col("location", "Location", "TEXT", false),
     jobFee,
-    col("added", "Date added", "TEXT", true),
+    col("added", "Date added", "DATE", true),
   ],
   SUBMISSIONS: [
     col("candidateCode", "Candidate code", "CODE", false),
@@ -139,8 +140,8 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("recruiter", "Recruiter", "TEXT", true),
     col("stage", "Stage", "TEXT", true),
     jobFee,
-    col("submitted", "Date submitted", "TEXT", true),
-    col("updated", "Last updated", "TEXT", false),
+    col("submitted", "Date submitted", "DATE", true),
+    col("updated", "Last updated", "DATE", false),
   ],
   JOININGS: [
     col("candidateCode", "Candidate code", "CODE", false),
@@ -149,19 +150,19 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("job", "Job", "TEXT", true),
     col("client", "Client", "TEXT", true),
     col("recruiter", "Recruiter", "TEXT", true),
-    col("joiningDate", "Joining date", "TEXT", true),
+    col("joiningDate", "Joining date", "DATE", true),
     jobFee,
   ],
   INVOICES: [
     col("number", "Invoice number", "CODE", true),
     col("client", "Client", "TEXT", true),
-    col("invoiceDate", "Invoice date", "TEXT", true),
-    col("dueDate", "Due date", "TEXT", true),
+    col("invoiceDate", "Invoice date", "DATE", true),
+    col("dueDate", "Due date", "DATE", true),
     col("standing", "Standing", "TEXT", true),
-    col("subtotal", "Subtotal", "MONEY", false),
+    col("subtotal", "Subtotal (before GST)", "MONEY", false),
     col("gst", "GST", "MONEY", false),
-    col("total", "Total", "MONEY", true),
-    col("settled", "Paid and TDS", "MONEY", false),
+    col("total", "Total (incl. GST)", "MONEY", true),
+    col("settled", "Paid, TDS and credits", "MONEY", false),
     col("outstanding", "Outstanding", "MONEY", true),
   ],
   // No fee, contact or GSTIN column: the client's money and people are not for a bulk export (T-2421, D-22421).
@@ -170,7 +171,7 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("name", "Name", "TEXT", true),
     col("status", "Status", "TEXT", true),
     col("manager", "Manager", "TEXT", true),
-    col("added", "Date added", "TEXT", true),
+    col("added", "Date added", "DATE", true),
   ],
   // No contact phone, email, GSTIN or payout terms: the vendor's own details stay on the vendor screen (T-2423).
   VENDORS: [
@@ -179,7 +180,7 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
     col("city", "City", "TEXT", true),
     col("status", "Status", "TEXT", true),
     col("manager", "Manager", "TEXT", true),
-    col("added", "Date added", "TEXT", false),
+    col("added", "Date added", "DATE", false),
   ],
 };
 
@@ -187,6 +188,14 @@ export const BUILDER_COLUMNS: Record<BuilderDataset, readonly BuilderColumn[]> =
 export function builderColumnsFor(role: Role, dataset: BuilderDataset): BuilderColumn[] {
   return BUILDER_COLUMNS[dataset].filter((c) => c.isAllowed?.(role) ?? true);
 }
+
+/** The record kind whose live custom fields a dataset offers as columns; a dataset that is not here has none. */
+export const BUILDER_CUSTOM_ENTITY: Partial<Record<BuilderDataset, CustomFieldEntity>> = {
+  CANDIDATES: "CANDIDATE",
+  CLIENTS: "CLIENT",
+  VENDORS: "VENDOR",
+  REQUIREMENTS: "REQUIREMENT",
+};
 
 /** Key prefix of a custom field column (candidates T-986, D-933; clients T-2421; jobs T-2422; vendors T-2423): `cf:<field id>`. */
 export const CUSTOM_COLUMN_PREFIX = "cf:";

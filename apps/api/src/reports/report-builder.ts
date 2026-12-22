@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  BUILDER_CUSTOM_ENTITY,
   BUILDER_FILTER,
   CANDIDATE_FIELDS_MAX,
   CUSTOM_COLUMN_PREFIX,
@@ -9,7 +10,9 @@ import {
   stageName,
   INVOICE_STANDING_LABEL,
   type BuilderDataset,
-  type CustomFieldEntity,
+  CLIENT_STATUS_LABEL,
+  REQUIREMENT_PRIORITY_LABEL,
+  REQUIREMENT_STATUS_LABEL,
   type InvoiceStanding,
   type Stage,
   VENDOR_STATUS_LABEL,
@@ -78,14 +81,6 @@ export type BuilderDatasetDef = {
   ): Promise<BuilderRow[]>;
 };
 
-/** The datasets that carry custom fields, and the entity of those fields (T-986; clients T-2421, D-22407). */
-const CUSTOM_ENTITY: Partial<Record<BuilderDataset, CustomFieldEntity>> = {
-  CANDIDATES: 'CANDIDATE',
-  CLIENTS: 'CLIENT',
-  VENDORS: 'VENDOR',
-  REQUIREMENTS: 'REQUIREMENT',
-};
-
 /**
  * The columns a role is offered for a dataset: the fixed list, and for candidates one column per live custom field of
  * the caller's agency (T-986, D-933), oldest field first; vendors get the same for the live vendor fields (T-2423,
@@ -97,7 +92,7 @@ export async function offeredColumns(
   dataset: BuilderDataset,
 ): Promise<BuilderColumn[]> {
   const fixed = builderColumnsFor(user.role, dataset);
-  const entity = CUSTOM_ENTITY[dataset];
+  const entity = BUILDER_CUSTOM_ENTITY[dataset];
   if (!entity) return fixed;
   const fields = await db.customField.findMany({
     where: {
@@ -115,8 +110,6 @@ export async function offeredColumns(
   });
   return [...fixed, ...fields.map(customBuilderColumn)];
 }
-
-/** The custom-field entity whose fields a dataset offers as `cf:<id>` columns. */
 
 const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
 
@@ -286,8 +279,8 @@ const requirements: BuilderDatasetDef = {
         code: padded('REQ', r.code),
         title: r.title,
         client: r.client.name,
-        status: r.status,
-        priority: r.priority,
+        status: REQUIREMENT_STATUS_LABEL[r.status],
+        priority: REQUIREMENT_PRIORITY_LABEL[r.priority],
         openings: r.openings,
         location: r.location,
         jobFee: r.feePaise ?? null,
@@ -551,7 +544,7 @@ const clients: BuilderDatasetDef = {
         ),
         code: padded('CLI', r.code),
         name: r.name,
-        status: r.status,
+        status: CLIENT_STATUS_LABEL[r.status],
         manager: r.manager.name,
         added: day(r.createdAt),
       },

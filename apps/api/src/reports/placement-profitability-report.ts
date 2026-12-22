@@ -148,7 +148,7 @@ export const placementProfitability: RunnableReport = {
     { key: 'candidate', label: 'Candidate', format: 'TEXT' },
     { key: 'client', label: 'Client', format: 'TEXT' },
     { key: 'job', label: 'Job', format: 'TEXT' },
-    { key: 'invoiced', label: 'Invoiced', format: 'MONEY' },
+    { key: 'invoiced', label: 'Invoiced (before GST)', format: 'MONEY' },
     { key: 'writtenOff', label: 'Written off', format: 'MONEY' },
     { key: 'credited', label: 'Credit notes', format: 'MONEY' },
     { key: 'revenue', label: 'Revenue', format: 'MONEY' },

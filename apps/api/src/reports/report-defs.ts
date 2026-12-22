@@ -1,6 +1,7 @@
 import {
   CLIENT_STATUSES,
   CLIENT_STATUS_LABEL,
+  REPORT_OTHERS_ID,
   REQUIREMENT_STATUSES,
   REQUIREMENT_STATUS_LABEL,
   VENDOR_STATUSES,
@@ -8,11 +9,9 @@ import {
   type ReportKind,
 } from '@fa/shared';
 import {
-  candidateScope,
   clientScope,
   peopleScope,
   requirementScope,
-  vendorScope,
 } from '../common/data-scope.js';
 import { daysBetween, indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -21,6 +20,12 @@ import {
   emptyCounts,
   vacancyRows,
 } from '../requirements/vacancy-counts.js';
+import {
+  successPercent as vendorSuccessPercent,
+  vendorCohorts,
+  type VendorCohort,
+} from '../vendors/vendor-performance.service.js';
+import { vendorListWhere } from '../vendors/vendors.service.js';
 import type {
   ReportCell,
   ReportColumn,
@@ -29,11 +34,13 @@ import type {
 import { applicationSources } from './application-sources-report.js';
 import { FINANCE_REPORTS } from './finance-reports.js';
 import {
-  instants,
+  joiningsIn,
   metricCells,
+  metricsLess,
   pipelineMetrics,
   type Caller,
   type Db,
+  type Metrics,
   type ReportRange,
 } from './report-metrics.js';
 
@@ -43,6 +50,8 @@ export type ReportFilters = ReportRange & {
   status?: string;
   /** An invoice's cost centre, matched whole and ignoring case; Client billing only (T-1486). */
   costCentre?: string;
+  /** `joinings` lists the rows with the most joinings first, then the report's own order (`REPORT_JOININGS_SORT`). */
+  sort?: 'joinings';
 };
 
 export type PageArgs = { skip: number; take: number };
@@ -50,6 +59,7 @@ export type PageArgs = { skip: number; take: number };
 /** What a report returns before it is shaped into a response: the page of rows and the totals row. */
 export type ReportBody = {
   rows: ReportRow[];
+  /** The named rows the filters match; the Others row is not counted. */
   total: number;
   totals: ReportCell[];
 };
@@ -64,8 +74,11 @@ type ReportDef<Row> = {
     user: Caller,
     filters: ReportFilters,
     page: PageArgs,
+    only?: IdFilter,
   ): Promise<{ rows: Row[]; total: number }>;
   rowId(row: Row): string;
+  /** The id of the row a joining belongs to; set for the reports that can be listed by joinings. */
+  joiningRow?(joining: RankedJoining): string | null;
   /** The row's own cells before the pipeline numbers. */
   leadCells(
     db: Db,
@@ -86,12 +99,45 @@ type ReportDef<Row> = {
     user: Caller,
     filters: ReportFilters,
   ): Prisma.SubmissionWhereInput;
-  /** Candidates supplied (vendor report only): a column between the lead and the pipeline numbers. */
-  supplied?: {
-    row(row: Row): Prisma.CandidateWhereInput;
-    total(user: Caller, filters: ReportFilters): Prisma.CandidateWhereInput;
+  /**
+   * The lead cells of one more row for the work the caller can see that no named row holds, so the total covers all of
+   * it and equals the other pipeline reports (T-2508, D-22508e). Absent = the report has no such row.
+   */
+  othersLead?: ReportCell[];
+  /** Replaces the five pipeline columns (vendor report only). */
+  numbers?: {
+    columns: ReportColumn[];
+    load(
+      db: Db,
+      user: Caller,
+      filters: ReportFilters,
+      ids: string[],
+    ): Promise<{
+      row(id: string, metrics: Metrics): ReportCell[];
+      total(metrics: Metrics): ReportCell[];
+    }>;
   };
 };
+
+/** Limits `find` to some rows, or leaves some out. */
+type IdFilter = { in: string[] } | { notIn: string[] };
+
+const RANKED_JOINING = {
+  id: true,
+  submission: {
+    select: {
+      ownerId: true,
+      requirement: { select: { clientId: true } },
+      candidate: { select: { vendorId: true } },
+    },
+  },
+} satisfies Prisma.JoiningSelect;
+type RankedJoining = Prisma.JoiningGetPayload<{
+  select: typeof RANKED_JOINING;
+}>;
+
+/** Joinings read per round when a report is listed by joinings. */
+const JOININGS_BATCH = 1000;
 
 export type RunnableReport = {
   columns: ReportColumn[];
@@ -114,78 +160,121 @@ const PIPELINE_COLUMNS: ReportColumn[] = [
   { key: 'success', label: 'Success %', format: 'PERCENT' },
 ];
 
-const SUPPLIED_COLUMN: ReportColumn = {
-  key: 'supplied',
-  label: 'Candidates supplied',
-  format: 'COUNT',
+/** The four pipeline counts as they are. */
+const pipelineNumbers = {
+  row: (_id: string, metrics: Metrics) => metricCells(metrics),
+  total: metricCells,
 };
+
+/** True when the filters narrow the rows, so work outside them is not missing from the report. */
+function narrowed(f: ReportFilters): boolean {
+  return Boolean(f.q || f.status);
+}
+
+/**
+ * One page of rows with the most joinings in the window first; equal counts, and rows with none, keep the report's own
+ * order. The joinings are the Joinings column's own (`joiningsIn`), read in batches and counted per row here, because
+ * Prisma cannot group by a joining's client or vendor.
+ */
+async function findByJoinings<Row>(
+  def: ReportDef<Row>,
+  joiningRow: (joining: RankedJoining) => string | null,
+  db: Db,
+  user: Caller,
+  f: ReportFilters,
+  page: PageArgs,
+): Promise<{ rows: Row[]; total: number }> {
+  const where = joiningsIn(user, f, def.totalSubmissions(user, f));
+  const counts = new Map<string, number>();
+  let after: string | undefined;
+  for (;;) {
+    const batch: RankedJoining[] = await db.joining.findMany({
+      where:
+        after === undefined ? where : { AND: [where, { id: { gt: after } }] },
+      select: RANKED_JOINING,
+      orderBy: { id: 'asc' },
+      take: JOININGS_BATCH,
+    });
+    for (const joining of batch) {
+      const id = joiningRow(joining);
+      if (id !== null) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    if (batch.length < JOININGS_BATCH) break;
+    after = batch[batch.length - 1].id;
+  }
+  const ids = [...counts.keys()];
+  const joined = await def.find(
+    db,
+    user,
+    f,
+    { skip: 0, take: ids.length },
+    { in: ids },
+  );
+  const countOf = (row: Row) => counts.get(def.rowId(row)) ?? 0;
+  const ranked = [...joined.rows].sort((a, b) => countOf(b) - countOf(a));
+  const top = ranked.slice(page.skip, page.skip + page.take);
+  const rest = await def.find(
+    db,
+    user,
+    f,
+    {
+      skip: Math.max(0, page.skip - ranked.length),
+      take: page.take - top.length,
+    },
+    { notIn: ids },
+  );
+  return { rows: [...top, ...rest.rows], total: ranked.length + rest.total };
+}
 
 /** Joins a def to the shared pipeline numbers and hides its row type behind `run`. */
 function defineReport<Row>(def: ReportDef<Row>): RunnableReport {
-  const { supplied } = def;
   return {
-    columns: [
-      ...def.lead,
-      ...(supplied ? [SUPPLIED_COLUMN] : []),
-      ...PIPELINE_COLUMNS,
-    ],
+    columns: [...def.lead, ...(def.numbers?.columns ?? PIPELINE_COLUMNS)],
     async count(db, user, filters) {
       return (await def.find(db, user, filters, { skip: 0, take: 1 })).total;
     },
     async run(db, user, filters, page, today) {
-      const { rows, total } = await def.find(db, user, filters, page);
+      const { rows, total } =
+        filters.sort === 'joinings' && def.joiningRow
+          ? await findByJoinings(def, def.joiningRow, db, user, filters, page)
+          : await def.find(db, user, filters, page);
+      const numbers = def.numbers
+        ? await def.numbers.load(db, user, filters, rows.map(def.rowId))
+        : pipelineNumbers;
       const items = await Promise.all(
         rows.map(async (row): Promise<ReportRow> => {
-          const [lead, count, metrics] = await Promise.all([
+          const [lead, metrics] = await Promise.all([
             def.leadCells(db, user, row, today),
-            supplied
-              ? db.candidate.count({
-                  where: {
-                    AND: [
-                      candidateScope(user),
-                      { archivedAt: null },
-                      supplied.row(row),
-                      { createdAt: instants(filters) },
-                    ],
-                  },
-                })
-              : Promise.resolve(null),
             pipelineMetrics(db, user, filters, def.rowSubmissions(row)),
           ]);
-          return {
-            id: def.rowId(row),
-            cells: [
-              ...lead,
-              ...(count === null ? [] : [count]),
-              ...metricCells(metrics),
-            ],
-          };
+          const id = def.rowId(row);
+          return { id, cells: [...lead, ...numbers.row(id, metrics)] };
         }),
       );
-      const [lead, count, metrics] = await Promise.all([
+      const [lead, named] = await Promise.all([
         def.totalLead(db, user, filters),
-        supplied
-          ? db.candidate.count({
-              where: {
-                AND: [
-                  candidateScope(user),
-                  { archivedAt: null },
-                  supplied.total(user, filters),
-                  { createdAt: instants(filters) },
-                ],
-              },
-            })
-          : Promise.resolve(null),
         pipelineMetrics(db, user, filters, def.totalSubmissions(user, filters)),
       ]);
+      let totals = named;
+      if (def.othersLead && !narrowed(filters)) {
+        // Everything the caller may see. What the named rows miss is the difference, never a negated filter: SQL's NOT
+        // would drop a person whose reporting line is empty.
+        totals = await pipelineMetrics(db, user, filters, {});
+        const others = metricsLess(totals, named);
+        const isLastPage =
+          page.skip + page.take >= total &&
+          (page.skip === 0 || page.skip < total);
+        if (isLastPage && Object.values(others).some((n) => n > 0)) {
+          items.push({
+            id: REPORT_OTHERS_ID,
+            cells: [...def.othersLead, ...metricCells(others)],
+          });
+        }
+      }
       return {
         rows: items,
         total,
-        totals: [
-          ...lead,
-          ...(count === null ? [] : [count]),
-          ...metricCells(metrics),
-        ],
+        totals: [...lead, ...numbers.total(totals)],
       };
     },
   };
@@ -257,16 +346,17 @@ function jobsWhere(
   };
 }
 
-function vendorsWhere(user: Caller, f: ReportFilters): Prisma.VendorWhereInput {
-  const status = VENDOR_STATUSES.find((s) => s === f.status);
-  return {
-    AND: [
-      vendorScope(user),
-      { archivedAt: null },
-      status ? { status } : {},
-      f.q ? { name: contains(f.q) } : {},
-    ],
-  };
+/** The vendor list's own filter, so the report lists the vendors the Performance page does (T-2508). */
+function vendorFilters(f: ReportFilters) {
+  return { q: f.q, status: VENDOR_STATUSES.find((s) => s === f.status) };
+}
+
+/** `where`, with only (or without) some ids. */
+function withIds<Where extends { AND?: unknown }>(
+  where: Where,
+  only: IdFilter | undefined,
+): Where | { AND: [Where, { id: IdFilter }] } {
+  return only ? { AND: [where, { id: only }] } : where;
 }
 
 const recruiters = defineReport({
@@ -274,8 +364,8 @@ const recruiters = defineReport({
     { key: 'recruiter', label: 'Recruiter', format: 'TEXT' },
     { key: 'teamLead', label: 'Team lead', format: 'TEXT' },
   ],
-  async find(db, user, f, page) {
-    const where = recruitersWhere(user, f);
+  async find(db, user, f, page, only) {
+    const where = withIds(recruitersWhere(user, f), only);
     const [rows, total] = await Promise.all([
       db.user.findMany({
         where,
@@ -293,6 +383,8 @@ const recruiters = defineReport({
   totalLead: () => Promise.resolve(['Total', null]),
   rowSubmissions: (row) => ({ ownerId: row.id }),
   totalSubmissions: (user, f) => ({ owner: recruitersWhere(user, f) }),
+  joiningRow: (joining) => joining.submission.ownerId,
+  othersLead: ['Others', null],
 });
 
 const teams = defineReport({
@@ -300,8 +392,8 @@ const teams = defineReport({
     { key: 'teamLead', label: 'Team lead', format: 'TEXT' },
     { key: 'recruiters', label: 'Recruiters', format: 'COUNT' },
   ],
-  async find(db, user, f, page) {
-    const where = teamLeadsWhere(user, f);
+  async find(db, user, f, page, only) {
+    const where = withIds(teamLeadsWhere(user, f), only);
     const [rows, total] = await Promise.all([
       db.user.findMany({
         where,
@@ -339,6 +431,7 @@ const teams = defineReport({
       OR: [teamLeadsWhere(user, f), { reportsTo: teamLeadsWhere(user, f) }],
     },
   }),
+  othersLead: ['Others', null],
 });
 
 const clients = defineReport({
@@ -349,8 +442,8 @@ const clients = defineReport({
     { key: 'manager', label: 'Manager', format: 'TEXT' },
     { key: 'openings', label: 'Open openings', format: 'COUNT' },
   ],
-  async find(db, user, f, page) {
-    const where = clientsWhere(user, f);
+  async find(db, user, f, page, only) {
+    const where = withIds(clientsWhere(user, f), only);
     const [rows, total] = await Promise.all([
       db.client.findMany({
         where,
@@ -387,6 +480,8 @@ const clients = defineReport({
   totalSubmissions: (user, f) => ({
     requirement: { client: clientsWhere(user, f) },
   }),
+  joiningRow: (joining) => joining.submission.requirement.clientId,
+  othersLead: ['Other clients', null, null, null, null],
 });
 
 /**
@@ -417,8 +512,8 @@ const jobs = defineReport({
     { key: 'openings', label: 'Openings', format: 'COUNT' },
     { key: 'age', label: 'Age (days)', format: 'DAYS' },
   ],
-  async find(db, user, f, page) {
-    const where = jobsWhere(user, f);
+  async find(db, user, f, page, only) {
+    const where = withIds(jobsWhere(user, f), only);
     const [rows, total] = await Promise.all([
       db.requirement.findMany({
         where,
@@ -460,6 +555,7 @@ const jobs = defineReport({
   },
   rowSubmissions: (row) => ({ requirementId: row.id }),
   totalSubmissions: (user, f) => ({ requirement: jobsWhere(user, f) }),
+  othersLead: ['Other jobs', null, null, null, null, null],
 });
 
 const vendors = defineReport({
@@ -468,8 +564,8 @@ const vendors = defineReport({
     { key: 'code', label: 'Code', format: 'CODE' },
     { key: 'status', label: 'Status', format: 'TEXT' },
   ],
-  async find(db, user, f, page) {
-    const where = vendorsWhere(user, f);
+  async find(db, user, f, page, only) {
+    const where = withIds(vendorListWhere(user, vendorFilters(f)), only);
     const [rows, total] = await Promise.all([
       db.vendor.findMany({
         where,
@@ -491,13 +587,47 @@ const vendors = defineReport({
   totalLead: () => Promise.resolve(['Total', null, null]),
   rowSubmissions: (row) => ({ candidate: { vendorId: row.id } }),
   totalSubmissions: (user, f) => ({
-    candidate: { vendor: vendorsWhere(user, f) },
+    candidate: { vendor: vendorListWhere(user, vendorFilters(f)) },
   }),
-  supplied: {
-    row: (row) => ({ vendorId: row.id }),
-    total: (user, f) => ({ vendor: vendorsWhere(user, f) }),
+  joiningRow: (joining) => joining.submission.candidate.vendorId,
+  numbers: {
+    columns: [
+      { key: 'supplied', label: 'Candidates supplied', format: 'COUNT' },
+      { key: 'selected', label: 'Ever selected', format: 'COUNT' },
+      { key: 'placed', label: 'Placed', format: 'COUNT' },
+      { key: 'success', label: 'Success %', format: 'PERCENT' },
+      { key: 'submissions', label: 'Submissions', format: 'COUNT' },
+      { key: 'interviews', label: 'Interviews', format: 'COUNT' },
+      { key: 'joinings', label: 'Joinings', format: 'COUNT' },
+    ],
+    async load(db, user, f, ids) {
+      const { byVendor, totals } = await vendorCohorts(
+        db,
+        user,
+        { ...vendorFilters(f), from: f.from, to: f.to },
+        ids,
+      );
+      const none: VendorCohort = { supplied: 0, selected: 0, placed: 0 };
+      return {
+        row: (id, metrics) => vendorCells(byVendor.get(id) ?? none, metrics),
+        total: (metrics) => vendorCells(totals, metrics),
+      };
+    },
   },
 });
+
+/** The cohort numbers with the Performance page's own success rate (D-049), then the activity in the window. */
+function vendorCells(cohort: VendorCohort, metrics: Metrics): ReportCell[] {
+  return [
+    cohort.supplied,
+    cohort.selected,
+    cohort.placed,
+    vendorSuccessPercent(cohort.placed, cohort.supplied),
+    metrics.submissions,
+    metrics.interviews,
+    metrics.joinings,
+  ];
+}
 
 export const REPORTS: Record<ReportKind, RunnableReport> = {
   RECRUITER: recruiters,
