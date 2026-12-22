@@ -1,15 +1,12 @@
 "use client";
 
 import { ageOn, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCE_LABEL, canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
-import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
-import Link from "next/link";
+import { Archive, Download, MessageCircle, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
-import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
-import { StageBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -37,7 +34,8 @@ import { CandidateReassign } from "./candidate-reassign";
 import { customValueLabel } from "@/lib/custom-fields";
 import { CandidateNotes } from "./candidate-notes";
 import { CandidatePrivacy } from "./candidate-privacy";
-import { useArchiveCandidate, useCandidate, useCandidateSubmissions, useDownloadResume, type Candidate } from "./queries";
+import { CandidateSubmissions } from "./candidate-submissions";
+import { useArchiveCandidate, useCandidate, useDownloadResume, type Candidate } from "./queries";
 
 /**
  * The profile's tabs (T-809, F-028; NEW-022 names, T-1655): the fields and resume, the stage history, interview tracking,
@@ -76,53 +74,10 @@ export function CandidateDetailSheet({
   );
 }
 
-/** Where the candidate is in the pipeline: their latest submissions and a link to the board filtered to them (T-038). */
 /** " (30 years)" for a birth date, "" when the age cannot be worked out. */
 function ageLabel(dateOfBirth: string): string {
   const age = ageOn(dateOfBirth, todayInIndia());
   return age === null ? "" : ` (${age} ${age === 1 ? "year" : "years"})`;
-}
-
-function PipelineSection({ candidateId }: { candidateId: string }) {
-  const { data, error } = useCandidateSubmissions(candidateId);
-  return (
-    <section aria-labelledby="pipeline-heading" className="grid gap-2">
-      <h3 id="pipeline-heading" className="text-sm font-medium">
-        Pipeline
-      </h3>
-      {error ? (
-        <ErrorNote>{errorMessage(error)}</ErrorNote>
-      ) : !data ? (
-        <Skeleton className="h-12" />
-      ) : data.total === 0 ? (
-        <p className="text-sm text-muted-foreground">Not put forward for any requirement yet.</p>
-      ) : (
-        <>
-          <ul className="grid gap-2">
-            {data.items.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{s.requirement.title}</p>
-                  <p className="truncate text-xs text-muted-foreground">{s.requirement.client.name}</p>
-                </div>
-                <StageBadge stage={s.stage} />
-              </li>
-            ))}
-          </ul>
-          {data.total > data.items.length && (
-            <p className="text-xs text-muted-foreground">
-              Showing the latest {data.items.length} of {data.total}.
-            </p>
-          )}
-          <Button asChild variant="outline" size="sm" className="w-fit">
-            <Link href={`/candidates/pipeline?candidate=${candidateId}`}>
-              <Columns3 /> View on the board
-            </Link>
-          </Button>
-        </>
-      )}
-    </section>
-  );
 }
 
 /** Opens a WhatsApp chat with the candidate, with an optional starting message (T-793, F-030). A `wa.me` link, nothing is sent from here. */
@@ -304,7 +259,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
             </div>
             {canWhatsApp && !archived && <WhatsAppAction phone={candidate.phone} />}
             <AddToRequirementAction candidate={{ id: candidate.id, name: candidate.name }} archived={archived} />
-            <PipelineSection candidateId={candidate.id} />
+            <CandidateSubmissions candidateId={candidate.id} />
             <section aria-labelledby="resume-heading" className="grid gap-2">
               <h3 id="resume-heading" className="text-sm font-medium">
                 Resume

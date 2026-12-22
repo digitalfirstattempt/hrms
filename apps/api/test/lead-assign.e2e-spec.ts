@@ -11,8 +11,6 @@ const ALREADY_SUBMITTED =
 const NOT_OPEN = 'This requirement is not open.';
 const CLIENT_ARCHIVED = 'This job’s client is archived.';
 const NO_REQUIREMENT = 'Choose a requirement you work on.';
-const CANDIDATE_PHONE_TAKEN =
-  'A candidate with this phone number already exists.';
 
 /** A random Indian mobile number in its stored form (10 digits). */
 function randomPhone(): string {
@@ -392,18 +390,24 @@ describe('Lead assign (e2e)', () => {
       await assign(managerCookie, lead.id, requirement.id).expect(200);
     });
 
-    it('a phone already on a candidate is 409 and writes nothing', async () => {
+    it('a phone on a candidate the caller can work on links the lead and puts that candidate forward (T-2488a)', async () => {
       const { managerCookie, requirement } = await org();
       const phone = randomPhone();
-      await post(managerCookie, '/candidates', {
+      const existing = await post(managerCookie, '/candidates', {
         name: uniqueName(),
         phone,
       }).expect(201);
       const lead = await addLead(managerCookie, { phone });
       const res = await assign(managerCookie, lead.id, requirement.id);
-      expect(res.status).toBe(409);
-      expect(res.body.message).toBe(CANDIDATE_PHONE_TAKEN);
-      expect((await leadOf(managerCookie, lead.id)).candidate).toBeNull();
+      expect(res.status).toBe(200);
+      const { id: existingId } = existing.body as { id: string };
+      expect((await leadOf(managerCookie, lead.id)).candidate?.id).toBe(
+        existingId,
+      );
+      expect(await prisma.candidate.count({ where: { phone } })).toBe(1);
+      expect(
+        await prisma.submission.count({ where: { candidateId: existingId } }),
+      ).toBe(1);
     });
 
     it('two racing assigns of one open lead: one wins, the other is 409, one submission', async () => {

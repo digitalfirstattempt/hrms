@@ -46,15 +46,16 @@ export function useCandidate(id: string) {
   });
 }
 
-/** Rows of the candidate's pipeline list in the detail sheet; the board has the rest. */
+/** Rows on one page of the candidate's pipeline list in the detail sheet. */
 const SUBMISSIONS_SHOWN = 5;
 
-/** The candidate's submissions, latest change first (`GET /submissions?candidateId=`, T-038). */
-export function useCandidateSubmissions(id: string) {
+/** One page of the candidate's submissions, latest change first (`GET /submissions?candidateId=`, T-038). */
+export function useCandidateSubmissions(id: string, page: number) {
   return useQuery({
     // Under the board's key prefix, so a move or an add on the board refreshes it (T-304).
-    queryKey: [CANDIDATES, "pipeline", "candidate", id],
-    queryFn: () => unwrap(api.GET("/submissions", { params: { query: { candidateId: id, pageSize: SUBMISSIONS_SHOWN } } })),
+    queryKey: [CANDIDATES, "pipeline", "candidate", id, page],
+    queryFn: () => unwrap(api.GET("/submissions", { params: { query: { candidateId: id, page, pageSize: SUBMISSIONS_SHOWN } } })),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -88,8 +89,9 @@ export function useArchiveCandidateNote() {
 }
 
 /**
- * One page of the candidate's history, newest first (`GET /candidates/:id/history`, T-809): the stage moves of all their
- * submissions. Under the candidates slug, so a stage move on the board or an approved request refreshes it.
+ * One page of the candidate's history, newest first (`GET /candidates/:id/history`, T-809): the stage moves and
+ * post-interview outcome changes (T-2504) of all their submissions, with reassigns. Under the candidates slug, so a
+ * stage move on the board, an approved request or a new outcome refreshes it.
  */
 export function useCandidateHistory(id: string, page: number) {
   return useQuery({

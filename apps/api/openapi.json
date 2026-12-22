@@ -20130,7 +20130,7 @@
             "description": "Not found or outside your scope."
           },
           "409": {
-            "description": "A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement."
+            "description": "A candidate you cannot work on has this phone number or email, the matching candidate may not be contacted now (do not contact, cool-down, live pipeline), or the candidate is already in the pipeline for this requirement."
           }
         },
         "tags": [
@@ -68051,7 +68051,8 @@
             "type": "string",
             "enum": [
               "STAGE",
-              "REASSIGN"
+              "REASSIGN",
+              "OUTCOME"
             ]
           },
           "submissionId": {
@@ -68161,6 +68162,34 @@
                 "$ref": "#/components/schemas/PersonSummary"
               }
             ]
+          },
+          "fromOutcome": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "toOutcome": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -68177,7 +68206,9 @@
           "createdAt",
           "approvedRequest",
           "fromOwner",
-          "toOwner"
+          "toOwner",
+          "fromOutcome",
+          "toOutcome"
         ]
       },
       "CandidateHistoryPage": {

@@ -18290,7 +18290,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "STAGE" | "REASSIGN";
+            type: "STAGE" | "REASSIGN" | "OUTCOME";
             /** Format: uuid */
             submissionId: string | null;
             requirement: components["schemas"]["HistoryRequirement"] | null;
@@ -18309,6 +18309,10 @@ export interface components {
             approvedRequest: components["schemas"]["HistoryApprovedRequest"] | null;
             fromOwner: components["schemas"]["PersonSummary"] | null;
             toOwner: components["schemas"]["PersonSummary"] | null;
+            /** @enum {string|null} */
+            fromOutcome: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** @enum {string|null} */
+            toOutcome: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
         };
         CandidateHistoryPage: {
             items: components["schemas"]["CandidateHistoryResponse"][];
@@ -42652,7 +42656,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement. */
+            /** @description A candidate you cannot work on has this phone number or email, the matching candidate may not be contacted now (do not contact, cool-down, live pipeline), or the candidate is already in the pipeline for this requirement. */
             409: {
                 headers: {
                     [name: string]: unknown;

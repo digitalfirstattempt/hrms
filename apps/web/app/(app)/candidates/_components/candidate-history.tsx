@@ -5,6 +5,7 @@ import { ArrowRight, CircleCheck, UserRound } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
+import { PostInterviewStatusBadge } from "@/components/patterns/post-interview-status-badge";
 import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
@@ -16,7 +17,7 @@ import { useCandidateHistory, type CandidateHistoryItem } from "./queries";
 /**
  * The candidate's stage moves across every submission, newest first, with the status within the stage before and after
  * (T-2128); a move an approved request made is marked (T-809, F-028). Reassigns sit among them in the order the API
- * returns (T-2446c).
+ * returns (T-2446c), and so do changes of a submission's post-interview outcome (T-2504).
  */
 export function CandidateHistory({ candidateId }: { candidateId: string }) {
   const [page, setPage] = useState(1);
@@ -34,7 +35,13 @@ export function CandidateHistory({ candidateId }: { candidateId: string }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ol className="grid gap-2">
         {data.items.map((item) => (
-          item.type === "REASSIGN" ? <ReassignRow key={item.id} item={item} /> : <HistoryRow key={item.id} item={item} />
+          item.type === "REASSIGN" ? (
+            <ReassignRow key={item.id} item={item} />
+          ) : item.type === "OUTCOME" ? (
+            <OutcomeRow key={item.id} item={item} />
+          ) : (
+            <HistoryRow key={item.id} item={item} />
+          )
         ))}
       </ol>
       {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
@@ -61,6 +68,34 @@ function ReassignRow({ item }: { item: CandidateHistoryItem }) {
       </p>
       <p className="text-xs text-muted-foreground">
         {item.changedBy.id === me.id ? "You" : item.changedBy.name} · {formatDateTimeWithYear(item.createdAt)}
+      </p>
+    </li>
+  );
+}
+
+/** A change of a submission's post-interview outcome (T-2504): the job, from and to, the reason, who and when. */
+function OutcomeRow({ item }: { item: CandidateHistoryItem }) {
+  const me = useCurrentUser();
+  const { requirement, changedBy } = item;
+  if (!requirement || !item.toOutcome) return null;
+  return (
+    <li className="grid gap-1 rounded-md border px-3 py-2">
+      <p className="min-w-0 text-xs text-muted-foreground">
+        <span className="font-mono">{requirementCode(requirement.code)}</span> · {requirement.title} · {requirement.client.name}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">After interview</span>
+        {item.fromOutcome && (
+          <>
+            <PostInterviewStatusBadge status={item.fromOutcome} />
+            <ArrowRight className="size-3.5 text-muted-foreground" aria-label="to" />
+          </>
+        )}
+        <PostInterviewStatusBadge status={item.toOutcome} />
+      </div>
+      {item.note && <p className="break-words whitespace-pre-line">{item.note}</p>}
+      <p className="text-xs text-muted-foreground">
+        {changedBy.id === me.id ? "You" : changedBy.name} · {formatDateTimeWithYear(item.createdAt)}
       </p>
     </li>
   );
