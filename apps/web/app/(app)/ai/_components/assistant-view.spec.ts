@@ -84,7 +84,7 @@ describe("AssistantView", () => {
   it("says it is not set up, and offers no box to type in, when the server has no key", () => {
     state.status = { isPending: false, error: null, data: { enabled: false, aiOff: false }, refetch: () => undefined };
     const html = render();
-    expect(html).toContain("The AI assistant is not set up yet");
+    expect(html).toContain("AI is not set up on the server yet");
     expect(html).toContain("nothing you type here is sent anywhere");
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("Ask about your data");
