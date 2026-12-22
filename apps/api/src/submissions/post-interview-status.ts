@@ -120,7 +120,7 @@ export function vendorSubmitNote(vendorName: string): string {
 /**
  * What the stage log says of each vendor Lineups row (T-2502, D-22502): `submitted`, the vendor put it forward itself
  * (the first log row's note starts with `VENDOR_SUBMIT_NOTE_PREFIX`; only the start, because vendors are renamed and a
- * reuse note may follow), and `joined`, it reached Joined at some point. `joinings.droppedOn` is no test for the second:
+ * reuse note may follow; the note as first written, because staff may edit it, `editStageRemark`), and `joined`, it reached Joined at some point. `joinings.droppedOn` is no test for the second:
  * it is set on every move to Dropped, from Selected too. One read over one page's rows, already read in the caller's
  * scope, at most two log rows each.
  */
@@ -134,16 +134,29 @@ export async function vendorLineupMarks(
   const changes = await db.submissionStageChange.findMany({
     where: {
       submissionId: { in: rows.map((row) => row.id) },
-      OR: [
-        { fromStage: null, note: { startsWith: VENDOR_SUBMIT_NOTE_PREFIX } },
-        { toStage: 'JOINED' },
-      ],
+      OR: [{ fromStage: null }, { toStage: 'JOINED' }],
     },
     distinct: ['submissionId', 'toStage'],
-    select: { submissionId: true, toStage: true },
+    select: {
+      submissionId: true,
+      fromStage: true,
+      toStage: true,
+      note: true,
+      noteEdits: {
+        select: { previousNote: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 1,
+      },
+    },
   });
   for (const change of changes) {
-    (change.toStage === 'JOINED' ? joined : submitted).add(change.submissionId);
+    if (change.toStage === 'JOINED') joined.add(change.submissionId);
+    if (change.fromStage !== null) continue;
+    const [firstEdit] = change.noteEdits;
+    const written = firstEdit ? firstEdit.previousNote : change.note;
+    if (written?.startsWith(VENDOR_SUBMIT_NOTE_PREFIX)) {
+      submitted.add(change.submissionId);
+    }
   }
   return { submitted, joined };
 }

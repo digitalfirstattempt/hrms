@@ -719,7 +719,8 @@ export class VendorPortalService {
         select: {
           id: true,
           publishedToVendors: true,
-          client: { select: { managerId: true } },
+          showClientName: true,
+          client: { select: { managerId: true, name: true } },
         },
       });
       if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
@@ -771,6 +772,10 @@ export class VendorPortalService {
           note: vendorSubmitNote(vendor.name),
           hideKnockout: true,
           askClientFields: true,
+          // On a confidential job the vendor saw the questions with the name masked (`maskedClientFields`, T-2502).
+          hiddenClientName: shared.showClientName
+            ? undefined
+            : shared.client.name,
           // The vendor's own candidate (read above), which its recruiter may own while the Manager owns the entry.
           candidateChecked: true,
           // The job was proved against the Manager above; a recruiter owner is never assigned to it, so only the

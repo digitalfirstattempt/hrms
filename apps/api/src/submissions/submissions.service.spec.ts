@@ -1882,6 +1882,55 @@ describe('SubmissionsService', () => {
       },
     );
 
+    it('keeps a hidden client’s name out of the refusal and stores the real option (T-2502)', async () => {
+      const naming = {
+        ...fields[3],
+        label: 'Shift at Deepa Textiles',
+        options: ['Deepa Textiles day', 'Night'],
+      };
+      const hidden = { ...ask, hiddenClientName: 'Deepa Textiles' };
+      withFields([naming]);
+      const err = await screened
+        .createScreened(as('MANAGER'), body, hidden)
+        .catch((e: unknown) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        code: 'CLIENT_FIELDS_MISSING',
+        fieldIds: [F_CHOICE],
+        message: [
+          'This client needs "Shift at Confidential Client" before a candidate can be put forward. Fill it in.',
+        ],
+      });
+      expect(update).not.toHaveBeenCalled();
+
+      withFields([naming]);
+      prisma.submission.findFirst
+        .mockReset()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      await screened.createScreened(
+        as('MANAGER'),
+        {
+          ...body,
+          clientFieldAnswers: { [F_CHOICE]: 'Confidential Client day' },
+        },
+        hidden,
+      );
+      expect(update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: {
+          clientFieldAnswers: [
+            {
+              fieldId: F_CHOICE,
+              label: 'Shift at Deepa Textiles',
+              type: 'CHOICE',
+              value: 'Deepa Textiles day',
+            },
+          ],
+        },
+      });
+    });
+
     it('ignores answers to archived or unknown fields', async () => {
       // The archived field is not among the live ones the query returns.
       withFields([fields[0]]);

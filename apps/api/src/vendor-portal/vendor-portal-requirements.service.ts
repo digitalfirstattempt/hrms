@@ -17,6 +17,7 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
+import { maskedClientFields } from '../submissions/client-field-answers.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
@@ -155,8 +156,11 @@ function toResponse(
     ...portalJob(job),
     // A published job skips the agency's required fields (D-945), so the vendor is asked for none there.
     requiredCustomFields: publishedToVendors ? [] : requiredFields,
-    // Asked on a published job too: the put-forward checks them there as well (D-22502).
-    clientFields: job.client.submissionCustomFields,
+    // Asked on a published job too: the put-forward checks them there as well (D-22502). A question that names a
+    // confidential client reads "Confidential Client" instead.
+    clientFields: job.showClientName
+      ? job.client.submissionCustomFields
+      : maskedClientFields(job.client.submissionCustomFields, job.client.name),
     jdFile:
       jdFileName && jdFileMimeType && jdFileSizeBytes
         ? {

@@ -1556,11 +1556,16 @@ describe('VendorPortalService', () => {
       noticePeriodDays: 15,
     };
 
-    function ready(gate: object = complete, publishedToVendors = false) {
+    function ready(
+      gate: object = complete,
+      publishedToVendors = false,
+      showClientName = true,
+    ) {
       requirement.findFirst.mockResolvedValue({
         id: 'req-1',
         publishedToVendors,
-        client: { managerId: vendor.ownerId },
+        showClientName,
+        client: { managerId: vendor.ownerId, name: 'Deepa Textiles' },
       });
       // First read is the ownership check (`findOwn`), then the gate read in the transaction.
       candidate.findFirst
@@ -1587,11 +1592,31 @@ describe('VendorPortalService', () => {
           note: `Submitted by vendor ${vendor.name}.`,
           hideKnockout: true,
           askClientFields: true,
+          hiddenClientName: undefined,
           candidateChecked: true,
           requirementChecked: false,
         },
       );
     });
+
+    it.each([
+      ['confidential', false, 'Deepa Textiles'],
+      ['named', true, undefined],
+    ])(
+      'on a %s job tells the answer check which client name to hide (T-2502)',
+      async (_case, showClientName, hiddenClientName) => {
+        ready(complete, false, showClientName);
+        await service.submitToRequirement(vendor, 'cand-1', body);
+        expect(createScreened.mock.calls[0][2]).toMatchObject({
+          askClientFields: true,
+          hiddenClientName,
+        });
+        expect(requirement.findFirst.mock.calls[0][0].select).toMatchObject({
+          showClientName: true,
+          client: { select: { name: true } },
+        });
+      },
+    );
 
     it.each([[false], [true]])(
       'passes the client’s own answers on and has them checked, published %s (T-2457a)',
@@ -2852,10 +2877,7 @@ describe('VendorPortalService', () => {
      * The two stage-log reads of a page (T-2502), told apart by the `where`: `latestStageMoves` asks per row and stage,
      * `vendorLineupMarks` for the page's submission ids.
      */
-    const stageLog = (
-      moves: object[],
-      marks: { submissionId: string; toStage: string }[],
-    ) =>
+    const stageLog = (moves: object[], marks: object[]) =>
       submissionStageChange.findMany.mockImplementation(
         (args: { where: { submissionId?: unknown } }) =>
           Promise.resolve(args.where.submissionId ? marks : moves),
@@ -2865,7 +2887,16 @@ describe('VendorPortalService', () => {
     const seat1: VendorSession = { ...vendor, isMain: false, userId: 'seat-1' };
 
     describe('a row the vendor put forward itself keeps its job (T-2502, D-22502)', () => {
-      const own = [{ submissionId: SUB, toStage: 'INTERESTED' }];
+      const first = (note: string | null, noteEdits: object[] = []) => [
+        {
+          submissionId: SUB,
+          fromStage: null,
+          toStage: 'INTERESTED',
+          note,
+          noteEdits,
+        },
+      ];
+      const own = first('Submitted by vendor Deepa Staffing.');
       // Closed, filled or unshared: the vendor's visibility rule no longer returns the job.
       beforeEach(() => requirement.findMany.mockResolvedValue([]));
 
@@ -2905,11 +2936,55 @@ describe('VendorPortalService', () => {
       });
 
       it('having joined does not count as put forward by the vendor', async () => {
-        stageLog([], [{ submissionId: SUB, toStage: 'JOINED' }]);
+        stageLog(
+          [],
+          [
+            {
+              submissionId: SUB,
+              fromStage: 'SELECTED',
+              toStage: 'JOINED',
+              // A later note never counts, whatever it says.
+              note: 'Submitted by vendor Deepa Staffing.',
+              noteEdits: [],
+            },
+          ],
+        );
         expect((await page1()).items[0].job).toBeNull();
       });
 
-      it('reads the marks once per page, by its ids, on the start of the first note', async () => {
+      it.each([['Called by staff'], [null]])(
+        'keeps the job after staff edited the vendor’s first note to %j',
+        async (note) => {
+          stageLog(
+            [],
+            first(note, [
+              { previousNote: 'Submitted by vendor Deepa Staffing.' },
+            ]),
+          );
+          expect((await page1()).items[0].job).not.toBeNull();
+        },
+      );
+
+      it.each([['Added by hand'], [null]])(
+        'stays hidden when staff edit their own first note (%j) to read like a vendor’s',
+        async (previousNote) => {
+          stageLog(
+            [],
+            first('Submitted by vendor Deepa Staffing.', [{ previousNote }]),
+          );
+          expect((await page1()).items[0].job).toBeNull();
+        },
+      );
+
+      it.each([['Added by hand'], [null]])(
+        'is hidden for a staff row whose first note is %j',
+        async (note) => {
+          stageLog([], first(note));
+          expect((await page1()).items[0].job).toBeNull();
+        },
+      );
+
+      it('reads the marks once per page, by its ids, with the first edit of each note', async () => {
         lineupSubmission.findMany.mockResolvedValue([
           lineup(),
           lineup({ id: 'sub-2' }),
@@ -2923,16 +2998,20 @@ describe('VendorPortalService', () => {
             {
               where: {
                 submissionId: { in: [SUB, 'sub-2'] },
-                OR: [
-                  {
-                    fromStage: null,
-                    note: { startsWith: 'Submitted by vendor ' },
-                  },
-                  { toStage: 'JOINED' },
-                ],
+                OR: [{ fromStage: null }, { toStage: 'JOINED' }],
               },
               distinct: ['submissionId', 'toStage'],
-              select: { submissionId: true, toStage: true },
+              select: {
+                submissionId: true,
+                fromStage: true,
+                toStage: true,
+                note: true,
+                noteEdits: {
+                  select: { previousNote: true },
+                  orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+                  take: 1,
+                },
+              },
             },
           ],
         ]);
@@ -2946,7 +3025,9 @@ describe('VendorPortalService', () => {
     });
 
     describe('DOJ after a drop (T-2502, D-22502)', () => {
-      const joined = [{ submissionId: SUB, toStage: 'JOINED' }];
+      const joined = [
+        { submissionId: SUB, fromStage: 'SELECTED', toStage: 'JOINED' },
+      ];
 
       it.each([
         ['Joined', 'JOINED', joined, '2026-12-01'],

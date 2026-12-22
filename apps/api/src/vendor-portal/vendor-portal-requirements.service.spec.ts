@@ -257,6 +257,48 @@ describe('the client’s own questions (T-2457a, D-22502)', () => {
     },
   );
 
+  const naming = [
+    {
+      ...questions[0],
+      label: 'Worked at DEEPA TEXTILES before?',
+      options: ['Yes, at Deepa Textiles', 'No'],
+    },
+  ];
+
+  it('mask a confidential client’s name in labels and options, one job and list (T-2502)', async () => {
+    const { prisma, service } = setup();
+    const row = asking({
+      client: { ...job.client, submissionCustomFields: naming },
+    });
+    prisma.requirement.findFirst.mockResolvedValue(row);
+    prisma.$transaction.mockResolvedValue([[row], 1]);
+    const masked = [
+      {
+        ...questions[0],
+        label: 'Worked at Confidential Client before?',
+        options: ['Yes, at Confidential Client', 'No'],
+      },
+    ];
+    expect((await service.findOne(vendor, JOB_ID)).clientFields).toEqual(
+      masked,
+    );
+    expect((await service.list(vendor, query())).items[0].clientFields).toEqual(
+      masked,
+    );
+  });
+
+  it('keep the name when the job shows its client', async () => {
+    const { prisma, service } = setup();
+    prisma.requirement.findFirst.mockResolvedValue(
+      asking({
+        showClientName: true,
+        client: { ...job.client, submissionCustomFields: naming },
+      }),
+    );
+    const one = await service.findOne(vendor, JOB_ID);
+    expect(one.clientFields).toEqual(naming);
+  });
+
   it('are on every listed job too', async () => {
     const { prisma, service } = setup();
     prisma.$transaction.mockResolvedValue([[asking(), job], 2]);

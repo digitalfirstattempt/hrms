@@ -1136,6 +1136,11 @@ export class SubmissionsService {
        * not shown the fields.
        */
       askClientFields?: boolean;
+      /**
+       * With `askClientFields`: the client's name when the one answering must not learn it, a vendor on a confidential
+       * job (T-2502, D-22502). The questions were shown with the name masked, so the answers and errors are too.
+       */
+      hiddenClientName?: string;
     } = {},
   ): Promise<SubmissionResponse> {
     const interviewAt = dto.interviewAt;
@@ -1172,6 +1177,7 @@ export class SubmissionsService {
           submission.id,
           dto.clientFieldAnswers ?? {},
           Boolean(interviewAt),
+          options.hiddenClientName,
         );
         submission = { ...submission, clientFieldAnswers: answers ?? [] };
       }
@@ -1202,7 +1208,7 @@ export class SubmissionsService {
    * a label snapshot (T-2457, D-22457). 400 `CLIENT_FIELDS_MISSING` / `CLIENT_FIELDS_INVALID` roll the whole put-forward
    * back. With round 1 booked in the same request (`booking`), a missing required answer is the booking's 409
    * `CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW` with `fieldIds` instead (T-2479, D-22479), the same refusal as POST /interviews.
-   * A client with no live fields stores nothing.
+   * A client with no live fields stores nothing. `hiddenClientName` keeps the client's name out of the 400 (T-2502).
    */
   private async recordClientFieldAnswers(
     tx: Prisma.TransactionClient,
@@ -1210,6 +1216,7 @@ export class SubmissionsService {
     submissionId: string,
     answers: Record<string, string>,
     booking: boolean,
+    hiddenClientName?: string,
   ): Promise<ClientFieldAnswerSnapshot[] | null> {
     const fields = await this.clientFields(tx, requirementId);
     if (fields.length === 0) return null;
@@ -1217,7 +1224,11 @@ export class SubmissionsService {
       const { missing } = clientFieldAnswerProblems(fields, answers);
       if (missing.length > 0) throw clientFormRequired(fields, missing);
     }
-    const stored = clientFieldAnswerSnapshots(fields, answers);
+    const stored = clientFieldAnswerSnapshots(
+      fields,
+      answers,
+      hiddenClientName,
+    );
     if (stored) {
       await tx.submission.update({
         where: { id: submissionId },
