@@ -27,8 +27,16 @@ import { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import { DuplicateCheckResponse } from './dto/duplicate-check.response.js';
 import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
-import { ClientTrackerQuery } from './dto/client-tracker.query.js';
-import { ClientTrackerPage } from './dto/client-tracker.response.js';
+import {
+  ClientTrackerOptionsQuery,
+  ClientTrackerQuery,
+  ClientTrackerRequirementOptionsQuery,
+} from './dto/client-tracker.query.js';
+import {
+  ClientTrackerPage,
+  ClientTrackerPersonPage,
+  ClientTrackerRequirementOptionPage,
+} from './dto/client-tracker.response.js';
 import { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -50,6 +58,7 @@ import {
 import { JoiningConfirmationService } from '../mail/joining-confirmation.service.js';
 import { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
+import { ClientTrackerOptionsService } from './client-tracker-options.service.js';
 import { SubmissionsService } from './submissions.service.js';
 
 /**
@@ -65,6 +74,7 @@ export class SubmissionsController {
     private readonly webhooks: WebhookDeliveryService,
     private readonly joiningMail: JoiningConfirmationService,
     private readonly selectedMail: SelectedConfirmationService,
+    private readonly trackerOptions: ClientTrackerOptionsService,
   ) {}
 
   @Get()
@@ -98,6 +108,36 @@ export class SubmissionsController {
     @Query() query: ClientTrackerQuery,
   ): Promise<ClientTrackerPage> {
     return this.submissions.clientTracker(user, query);
+  }
+
+  /** The clients with a row in the caller's tracker, any job status (T-2503). */
+  @Get('client-tracker/clients')
+  @ApiOkResponse({ type: ClientTrackerPersonPage })
+  trackerClients(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ClientTrackerOptionsQuery,
+  ): Promise<ClientTrackerPersonPage> {
+    return this.trackerOptions.clients(user, query);
+  }
+
+  /** The jobs with a row in the caller's tracker, any status, of one client when asked (T-2503). */
+  @Get('client-tracker/requirements')
+  @ApiOkResponse({ type: ClientTrackerRequirementOptionPage })
+  trackerRequirements(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ClientTrackerRequirementOptionsQuery,
+  ): Promise<ClientTrackerRequirementOptionPage> {
+    return this.trackerOptions.requirements(user, query);
+  }
+
+  /** The people who aligned a candidate in the caller's tracker (T-2503). */
+  @Get('client-tracker/owners')
+  @ApiOkResponse({ type: ClientTrackerPersonPage })
+  trackerOwners(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ClientTrackerOptionsQuery,
+  ): Promise<ClientTrackerPersonPage> {
+    return this.trackerOptions.owners(user, query);
   }
 
   /** The rows after the interview, with DOJ, emp ID, LWD, both remarks and payout (T-2471). Same scope as the list. */

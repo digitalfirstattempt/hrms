@@ -1750,7 +1750,10 @@ describe('SubmissionsService', () => {
       ];
       expect(update).toHaveBeenCalledWith({
         where: { id: SUBMISSION },
-        data: { clientFieldAnswers: stored },
+        data: {
+          clientFieldAnswers: stored,
+          clientFormFilledAt: expect.any(Date) as Date,
+        },
       });
       expect(res.clientFieldAnswers).toEqual(stored);
       // The fields read are the client's live ones, in form order, bounded.
@@ -1802,6 +1805,7 @@ describe('SubmissionsService', () => {
             },
             { fieldId: F_CHOICE, label: 'Shift', type: 'CHOICE', value: 'Day' },
           ],
+          clientFormFilledAt: expect.any(Date) as Date,
         },
       });
     });
@@ -1888,6 +1892,7 @@ describe('SubmissionsService', () => {
               value: 'Yes',
             },
           ],
+          clientFormFilledAt: expect.any(Date) as Date,
         },
       });
     });

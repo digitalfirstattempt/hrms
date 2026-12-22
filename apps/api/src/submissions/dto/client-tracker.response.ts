@@ -87,6 +87,14 @@ export class ClientTrackerRow {
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
 
+  /** Whether the client form has stored answers (T-2503). */
+  @ApiProperty()
+  clientFormFilled: boolean;
+
+  /** When the client form was first filled or last changed (T-2503); null when not filled, or filled before the time was kept. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  clientFormFilledAt: string | null;
+
   @ApiProperty({ type: ClientTrackerCandidate })
   candidate: ClientTrackerCandidate;
 
@@ -122,6 +130,47 @@ export class ClientTrackerPage implements Page<ClientTrackerRow> {
 
   @ApiProperty({ type: [ClientTrackerRow] })
   items: ClientTrackerRow[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** The clients, or the people who aligned candidates, the caller's tracker rows name (T-2503). */
+export class ClientTrackerPersonPage implements Page<ClientTrackerPerson> {
+  @ApiProperty({ type: [ClientTrackerPerson] })
+  items: ClientTrackerPerson[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+/** One job of the tracker's position picker (T-2503). `code` is shown as REQ-0001. */
+export class ClientTrackerRequirementOption {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  title: string;
+}
+
+export class ClientTrackerRequirementOptionPage implements Page<ClientTrackerRequirementOption> {
+  @ApiProperty({ type: [ClientTrackerRequirementOption] })
+  items: ClientTrackerRequirementOption[];
 
   @ApiProperty()
   total: number;

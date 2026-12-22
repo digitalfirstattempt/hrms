@@ -4,15 +4,22 @@ import {
   CLIENT_FIELDS_MISSING,
   type Role,
 } from '@fa/shared';
-import {
-  LIVE_SUBMISSION,
-  submissionSearch,
-} from '../common/live-submission.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
+import {
+  CLIENT_FORM_FILLED,
+  CLIENT_FORM_NOT_FILLED,
+  trackerSearch,
+} from './client-tracker.js';
+import {
+  CLIENT_TRACKER_SORT_KEYS,
+  type ClientTrackerQuery,
+  type ClientTrackerSort,
+} from './dto/client-tracker.query.js';
 import { SubmissionsService, toTrackerRow } from './submissions.service.js';
 import {
   CLIENT_FORM_DROPPED,
@@ -37,6 +44,9 @@ const CREATED = new Date('2026-12-01T05:00:00Z');
 const LATEST = new Date('2026-12-02T06:00:00Z');
 const NOW = new Date('2026-12-10T08:00:00Z');
 const NEXT = new Date('2026-12-20T04:30:00Z');
+const FILLED_AT = new Date('2026-12-03T07:00:00Z');
+/** The order the query DTO defaults to. */
+const NEWEST = { sort: '-createdAt' as const };
 
 const trackerRow = (extra: Record<string, unknown> = {}) => ({
   id: SUBMISSION,
@@ -44,6 +54,7 @@ const trackerRow = (extra: Record<string, unknown> = {}) => ({
   status: null as string | null,
   postInterviewStatus: null as string | null,
   createdAt: CREATED,
+  clientFormFilledAt: FILLED_AT as Date | null,
   clientFieldAnswers: [
     { fieldId: F_QUAL, label: 'Qualification', type: 'TEXT', value: 'B.Com' },
   ],
@@ -226,7 +237,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
   });
 
   describe('clientTracker', () => {
-    const query = { clientId: CLIENT, page: 1, pageSize: 20 };
+    const query = { ...NEWEST, clientId: CLIENT, page: 1, pageSize: 20 };
 
     // Only Date is faked, so the mocked promises still settle; `now` decides Upcoming vs Past (T-2492).
     beforeEach(() => {
@@ -238,7 +249,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     });
 
     describe('with no client (T-2492)', () => {
-      const all = { page: 2, pageSize: 5 };
+      const all = { ...NEWEST, page: 2, pageSize: 5 };
 
       it.each<[Role, unknown]>([
         ['RECRUITER', { ownerId: ME }],
@@ -297,13 +308,14 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             kind: 'CLIENT_TRACKER',
             actorId: ME,
             rowCount: 1,
-            filters: { page: 2, pageSize: 5 },
+            filters: { ...NEWEST, page: 2, pageSize: 5 },
           },
         });
       });
 
       it('keeps a requirement on its own, with the search', async () => {
         await service.clientTracker(as('RECRUITER'), {
+          ...NEWEST,
           requirementId: REQUIREMENT,
           q: 'deepa',
           page: 1,
@@ -315,7 +327,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
               { ownerId: ME },
               LIVE_SUBMISSION,
               { requirementId: REQUIREMENT },
-              submissionSearch('deepa'),
+              trackerSearch('deepa'),
             ],
           },
         });
@@ -390,7 +402,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             LIVE_SUBMISSION,
             { requirement: { clientId: CLIENT } },
             { requirementId: REQUIREMENT },
-            submissionSearch('deepa'),
+            trackerSearch('deepa'),
           ],
         },
       });
@@ -407,6 +419,8 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             status: null,
             postInterviewStatus: null,
             createdAt: CREATED.toISOString(),
+            clientFormFilled: true,
+            clientFormFilledAt: FILLED_AT.toISOString(),
             candidate: {
               id: CANDIDATE,
               code: 7,
@@ -451,9 +465,181 @@ describe('SubmissionsService client tracker (T-2465)', () => {
           kind: 'CLIENT_TRACKER',
           actorId: ME,
           rowCount: 1,
-          filters: { clientId: CLIENT, page: 1, pageSize: 20 },
+          filters: { ...NEWEST, clientId: CLIENT, page: 1, pageSize: 20 },
         },
       });
+    });
+
+    describe('filters and order (T-2503)', () => {
+      const asked = { ...NEWEST, page: 1, pageSize: 20 };
+      const run = async (over: Partial<ClientTrackerQuery>) => {
+        await service.clientTracker(as('RECRUITER'), { ...asked, ...over });
+        const args = prisma.submission.findMany.mock.calls[0][0] as {
+          where: { AND: unknown[] };
+          orderBy: unknown[];
+        };
+        expect(prisma.submission.count).toHaveBeenCalledWith({
+          where: args.where,
+        });
+        return args;
+      };
+      // Every filter stands next to the caller's scope and the live filter.
+      const filtered = (...terms: unknown[]) => ({
+        AND: [{ ownerId: ME }, LIVE_SUBMISSION, ...terms],
+      });
+      const standing = { status: { not: 'CANCELLED' } };
+
+      it.each<[string, Partial<ClientTrackerQuery>, unknown]>([
+        [
+          'qualification: text in the education, any case',
+          { qualification: 'b.com' },
+          {
+            candidate: {
+              education: { contains: 'b.com', mode: 'insensitive' },
+            },
+          },
+        ],
+        [
+          'fresher: exactly 0 months',
+          { experience: 'FRESHER' },
+          { candidate: { experienceMonths: 0 } },
+        ],
+        [
+          'experienced: more than 0 months',
+          { experience: 'EXPERIENCED' },
+          { candidate: { experienceMonths: { gt: 0 } } },
+        ],
+        [
+          'aligned by, inside the scope',
+          { ownerId: CANDIDATE },
+          { ownerId: CANDIDATE },
+        ],
+        ['form filled', { form: 'FILLED' }, CLIENT_FORM_FILLED],
+        ['form not filled', { form: 'NOT_FILLED' }, CLIENT_FORM_NOT_FILLED],
+        [
+          'interview range: a round in it and none after it, in India days',
+          { interviewFrom: '2026-12-01', interviewTo: '2026-12-31' },
+          {
+            interviews: {
+              some: {
+                ...standing,
+                scheduledAt: {
+                  gte: new Date('2026-11-30T18:30:00Z'),
+                  lt: new Date('2026-12-31T18:30:00Z'),
+                },
+              },
+              none: {
+                ...standing,
+                scheduledAt: { gte: new Date('2026-12-31T18:30:00Z') },
+              },
+            },
+          },
+        ],
+        [
+          'interview from only: some round on or after it',
+          { interviewFrom: '2026-12-01' },
+          {
+            interviews: {
+              some: {
+                ...standing,
+                scheduledAt: { gte: new Date('2026-11-30T18:30:00Z') },
+              },
+            },
+          },
+        ],
+        [
+          'interview to only: a round before its end and none after',
+          { interviewTo: '2026-12-01' },
+          {
+            interviews: {
+              some: {
+                ...standing,
+                scheduledAt: { lt: new Date('2026-12-01T18:30:00Z') },
+              },
+              none: {
+                ...standing,
+                scheduledAt: { gte: new Date('2026-12-01T18:30:00Z') },
+              },
+            },
+          },
+        ],
+      ])('%s', async (_label, over, term) => {
+        const { where } = await run(over);
+        expect(where).toEqual(filtered(term));
+      });
+
+      it('reads filled from the answers, never from the time', () => {
+        expect(CLIENT_FORM_FILLED).toEqual({
+          clientFieldAnswers: { not: Prisma.DbNull },
+        });
+        expect(CLIENT_FORM_NOT_FILLED).toEqual({
+          clientFieldAnswers: { equals: Prisma.DbNull },
+        });
+      });
+
+      it('adds every filter together', async () => {
+        const { where } = await run({
+          clientId: CLIENT,
+          requirementId: REQUIREMENT,
+          ownerId: ME,
+          qualification: 'mba',
+          experience: 'FRESHER',
+          interviewFrom: '2026-12-01',
+          form: 'FILLED',
+          q: 'deepa',
+        });
+        expect(where.AND).toHaveLength(10);
+      });
+
+      it('drops empty text filters', async () => {
+        const { where } = await run({ q: '', qualification: '' });
+        expect(where).toEqual(filtered());
+      });
+
+      it('searches the email too, and the phone only for a phone number', async () => {
+        const { where } = await run({ q: '+91 98765-43210' });
+        const search = where.AND[2] as { OR: unknown[] };
+        expect(search.OR).toContainEqual({
+          candidate: { phone: { contains: '9876543210' } },
+        });
+        expect(search.OR).toContainEqual({
+          candidate: {
+            email: { contains: '+91 98765-43210', mode: 'insensitive' },
+          },
+        });
+        expect(trackerSearch('deepa@example.com').OR).toHaveLength(2);
+        expect(trackerSearch('98').OR).toHaveLength(2);
+        expect(trackerSearch('987').OR).toHaveLength(3);
+      });
+
+      const last = (sort: 'asc' | 'desc') => ({ sort, nulls: 'last' });
+      const columns = (sort: 'asc' | 'desc') => ({
+        createdAt: { createdAt: sort },
+        clientFormFilledAt: { clientFormFilledAt: last(sort) },
+        name: { candidate: { name: sort } },
+        phone: { candidate: { phone: sort } },
+        email: { candidate: { email: last(sort) } },
+        qualification: { candidate: { education: last(sort) } },
+        experience: { candidate: { experienceMonths: last(sort) } },
+        dateOfBirth: { candidate: { dateOfBirth: last(sort) } },
+        position: { requirement: { title: sort } },
+        client: { requirement: { client: { name: sort } } },
+        owner: { owner: { name: sort } },
+        vendor: { candidate: { vendor: { name: sort } } },
+        stage: { stage: sort },
+        outcome: { postInterviewStatus: last(sort) },
+      });
+
+      it.each(CLIENT_TRACKER_SORT_KEYS)(
+        'orders by %s both ways, then by id',
+        async (key) => {
+          const up = await run({ sort: key });
+          expect(up.orderBy).toEqual([columns('asc')[key], { id: 'asc' }]);
+          prisma.submission.findMany.mockClear();
+          const down = await run({ sort: `-${key}` as ClientTrackerSort });
+          expect(down.orderBy).toEqual([columns('desc')[key], { id: 'desc' }]);
+        },
+      );
     });
 
     it('reads the client’s live form fields in the caller’s agency, in form order', async () => {
@@ -567,6 +753,30 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       expect(row.vendor).toEqual({ id: 'v1', name: 'Deepa Staffing' });
     });
 
+    it.each<[string, Record<string, unknown>, boolean, string | null]>([
+      ['a form with its time', {}, true, FILLED_AT.toISOString()],
+      [
+        'a form filled before the time was kept',
+        { clientFormFilledAt: null },
+        true,
+        null,
+      ],
+      [
+        'no form',
+        { clientFieldAnswers: null, clientFormFilledAt: null },
+        false,
+        null,
+      ],
+    ])(
+      'marks %s, keeping the put-forward time (T-2503)',
+      (_label, extra, filled, at) => {
+        const row = toTrackerRow(asRow(extra), NOW);
+        expect(row.clientFormFilled).toBe(filled);
+        expect(row.clientFormFilledAt).toBe(at);
+        expect(row.createdAt).toBe(CREATED.toISOString());
+      },
+    );
+
     it('maps the stage, its status, the outcome and the job’s client (T-2492)', () => {
       const row = toTrackerRow(
         asRow({
@@ -608,6 +818,15 @@ describe('SubmissionsService client tracker (T-2465)', () => {
 
   describe('updateClientAnswers', () => {
     const dto = { clientFieldAnswers: { [F_QUAL]: ' B.Com ', [F_DOB]: '' } };
+
+    // The form timestamp is the moment of the save (T-2503).
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
     it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
       'looks the submission up in the %s write scope',
@@ -658,6 +877,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
               value: 'B.Com',
             },
           ],
+          clientFormFilledAt: NOW,
         },
       });
       expect(tx.candidateNote.create).toHaveBeenCalledWith({
@@ -705,6 +925,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             expect.objectContaining({ fieldId: F_QUAL }),
             old,
           ],
+          clientFormFilledAt: NOW,
         },
       });
     });
@@ -724,7 +945,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       });
       expect(tx.submission.update).toHaveBeenCalledWith({
         where: { id: SUBMISSION },
-        data: { clientFieldAnswers: Prisma.DbNull },
+        data: { clientFieldAnswers: Prisma.DbNull, clientFormFilledAt: null },
       });
       expect(tx.candidateNote.create).toHaveBeenCalledWith({
         data: expect.objectContaining({

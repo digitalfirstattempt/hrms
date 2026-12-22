@@ -129,6 +129,7 @@ import {
   replacedJoiningIds,
   shapeLineupMoney,
 } from './lineups.js';
+import { clientTrackerOrderBy, clientTrackerWhere } from './client-tracker.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   IN_FORCE_INVOICE_LINE,
@@ -363,6 +364,7 @@ const TRACKER_SELECT = {
   postInterviewStatus: true,
   createdAt: true,
   clientFieldAnswers: true,
+  clientFormFilledAt: true,
   candidate: {
     select: {
       id: true,
@@ -408,6 +410,8 @@ export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
     status: row.status,
     postInterviewStatus: row.postInterviewStatus,
     createdAt: row.createdAt.toISOString(),
+    clientFormFilled: row.clientFieldAnswers !== null,
+    clientFormFilledAt: row.clientFormFilledAt?.toISOString() ?? null,
     candidate: { ...candidate, dateOfBirth: fromDbDate(dateOfBirth) },
     requirement: row.requirement,
     owner: row.owner,
@@ -686,30 +690,21 @@ export class SubmissionsService {
    * `GET /submissions/client-tracker` (T-2465, T-2492): every live submission in the caller's `submissionScope` (a
    * Recruiter their own), of one client when `clientId` is given, else of every client in scope. Each row has the
    * candidate's contact details, the job and its client, who aligned them, the vendor, the stage with its statuses, the
-   * latest round and the stored client form answers; the client's live form fields come only with a client. Newest put
-   * forward first. A page with rows writes one `CLIENT_TRACKER` list read (the contact details of many candidates,
-   * D-22465a).
+   * latest round and the stored client form answers with when they were filled; the client's live form fields come only
+   * with a client. Filters and order: `client-tracker.ts` (T-2503), newest put forward first by default. A page with
+   * rows writes one `CLIENT_TRACKER` list read (the contact details of many candidates, D-22465a).
    */
   async clientTracker(
     caller: Caller,
     query: ClientTrackerQuery,
   ): Promise<ClientTrackerPage> {
-    const filters: Prisma.SubmissionWhereInput[] = [
-      submissionScope(caller),
-      LIVE_SUBMISSION,
-    ];
-    if (query.clientId)
-      filters.push({ requirement: { clientId: query.clientId } });
-    if (query.requirementId)
-      filters.push({ requirementId: query.requirementId });
-    if (query.q) filters.push(submissionSearch(query.q));
-    const where: Prisma.SubmissionWhereInput = { AND: filters };
+    const where = clientTrackerWhere(caller, query);
     const now = new Date();
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.submission.findMany({
         where,
         select: TRACKER_SELECT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: clientTrackerOrderBy(query.sort),
         ...pageArgs(query),
       }),
       this.prisma.submission.count({ where }),
@@ -1004,6 +999,7 @@ export class SubmissionsService {
         data: {
           clientFieldAnswers:
             after.length > 0 ? after.map((a) => ({ ...a })) : Prisma.DbNull,
+          clientFormFilledAt: after.length > 0 ? new Date() : null,
         },
       });
       await tx.candidateNote.create({
@@ -1220,7 +1216,10 @@ export class SubmissionsService {
     if (stored) {
       await tx.submission.update({
         where: { id: submissionId },
-        data: { clientFieldAnswers: stored.map((a) => ({ ...a })) },
+        data: {
+          clientFieldAnswers: stored.map((a) => ({ ...a })),
+          clientFormFilledAt: new Date(),
+        },
       });
     }
     return stored;

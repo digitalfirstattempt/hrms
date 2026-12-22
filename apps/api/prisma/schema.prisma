@@ -3248,6 +3248,10 @@ model Submission {
   /// `{ fieldId, label, type, value }`, the label and type copied so the answers still read after the field changes.
   /// Null when the client had no fields or the path did not ask them (vendor portal, imports).
   clientFieldAnswers  Json?
+  /// When `clientFieldAnswers` was first filled or last changed (T-2503, D-22503), written in the same update as the
+  /// answers and null when they are cleared. Null with answers present = filled before this column existed (no backfill:
+  /// the time was never stored); "filled" is read from the answers, never from this column.
+  clientFormFilledAt  DateTime?
   /// Latest call status of a partner application (T-2474, D-22474, D-22472): one of APPLICATION_CALL_STATUSES (CHECK),
   /// who set it and when; all three set or all null (CHECK). Each change is a row in `submission_call_changes`.
   callStatus          ContactOutcome?
@@ -3296,6 +3300,7 @@ model Submission {
   @@index([stage, updatedAt])
   @@index([status])
   @@index([postInterviewStatus])
+  @@index([clientFormFilledAt])
   @@index([customStageId, stage])
   @@index([callStatus])
   @@index([callStatusById])
