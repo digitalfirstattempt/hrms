@@ -9,6 +9,7 @@ import {
   CANDIDATE_DUPLICATE,
   type CandidatesService,
 } from '../candidates/candidates.service.js';
+import { blockReason } from '../candidates/reengagement.service.js';
 import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
@@ -24,6 +25,19 @@ import {
   LeadsService,
   sourceFromCell,
 } from './leads.service.js';
+
+// The re-engagement rule itself is tested in reengagement.service.spec.ts; here only that assign asks it (T-2488a).
+vi.mock('../candidates/reengagement.service.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../candidates/reengagement.service.js')
+  >()),
+  blockReason: vi.fn(),
+}));
+const blockReasonMock = vi.mocked(blockReason);
+beforeEach(() => {
+  blockReasonMock.mockReset();
+  blockReasonMock.mockResolvedValue(null);
+});
 
 const id = '00000000-0000-4000-8000-000000000030';
 const candidateId = '00000000-0000-4000-8000-000000000031';
@@ -92,6 +106,7 @@ describe('candidateFromLead', () => {
 describe('LeadsService', () => {
   let tx: {
     $queryRaw: ReturnType<typeof vi.fn>;
+    $executeRaw: ReturnType<typeof vi.fn>;
     lead: {
       findUniqueOrThrow: ReturnType<typeof vi.fn>;
       findFirst: ReturnType<typeof vi.fn>;
@@ -140,6 +155,7 @@ describe('LeadsService', () => {
   beforeEach(() => {
     tx = {
       $queryRaw: vi.fn().mockResolvedValue([{ candidateId: null }]),
+      $executeRaw: vi.fn().mockResolvedValue(1),
       lead: {
         findUniqueOrThrow: vi.fn().mockResolvedValue(lead),
         findFirst: vi.fn().mockResolvedValue(null),
@@ -462,35 +478,177 @@ describe('LeadsService', () => {
       expectNothingWritten();
     });
 
-    it('assign never links: no duplicate check, a match stays a 409 from create and nobody is put forward', async () => {
-      candidates.create.mockRejectedValue(
-        new ConflictException(
-          'A candidate with this phone number already exists.',
-        ),
-      );
-      matchOnlyUnder(candidateWriteScope(caller));
-      await expect(
-        service.assign(caller, id, { requirementId }),
-      ).rejects.toThrow('A candidate with this phone number already exists.');
-      expect(candidates.linkableDuplicate).not.toHaveBeenCalled();
-      expect(tx.lead.findFirst).not.toHaveBeenCalled();
-      expect(tx.lead.update).not.toHaveBeenCalled();
-      expect(submissions.create).not.toHaveBeenCalled();
-      expect(webhooks.emit).not.toHaveBeenCalled();
-    });
-
-    it('assign with no match still creates, links and announces the candidate', async () => {
+    it('convert never runs the re-engagement check on a linked candidate', async () => {
       tx.lead.findUniqueOrThrow
         .mockResolvedValueOnce(lead)
         .mockResolvedValueOnce(row);
-      await service.assign(caller, id, { requirementId });
-      expect(candidates.linkableDuplicate).not.toHaveBeenCalled();
-      expect(candidates.create).toHaveBeenCalledTimes(1);
-      expect(webhooks.emit).toHaveBeenCalledWith(
-        'candidate.created',
-        { candidateId },
-        caller.agencyId,
+      matchOnlyUnder(candidateWriteScope(caller));
+      blockReasonMock.mockResolvedValue('Do not contact.');
+      await service.convert(caller, id);
+      expect(tx.lead.update).toHaveBeenCalledTimes(1);
+      expect(blockReasonMock).not.toHaveBeenCalled();
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
+    });
+
+    describe('assign (T-2488a, D-22504)', () => {
+      const assign = (who = caller) =>
+        service.assign(who, id, { requirementId });
+
+      it('links a match in the write scope and puts that candidate forward, with no webhook', async () => {
+        tx.lead.findUniqueOrThrow
+          .mockResolvedValueOnce(lead)
+          .mockResolvedValueOnce({
+            ...row,
+            candidate: { id: existing, code: 7 },
+          });
+        matchOnlyUnder(candidateWriteScope(caller));
+        const res = await assign();
+        expect(candidates.linkableDuplicate).toHaveBeenCalledWith(
+          caller.agencyId,
+          '9876543210',
+          'deepa@example.test',
+          candidateWriteScope(caller),
+          tx,
+        );
+        expect(candidates.create).not.toHaveBeenCalled();
+        expect(tx.lead.update).toHaveBeenCalledWith({
+          where: { id },
+          data: {
+            candidateId: existing,
+            convertedAt: expect.any(Date),
+            convertedById: caller.id,
+          },
+        });
+        expect(submissions.create).toHaveBeenCalledTimes(1);
+        expect(submissions.create).toHaveBeenCalledWith(
+          caller,
+          { candidateId: existing, requirementId },
+          tx,
+          ASSIGNED_FROM_LEAD,
+        );
+        expect(res.lead.candidate).toEqual({ id: existing, code: 7 });
+        expect(webhooks.emit).not.toHaveBeenCalled();
+      });
+
+      it('locks the candidate, then checks it, then writes the lead and the submission', async () => {
+        tx.lead.findUniqueOrThrow
+          .mockResolvedValueOnce(lead)
+          .mockResolvedValueOnce(row);
+        matchOnlyUnder(candidateWriteScope(caller));
+        await assign();
+        const [sql, lockedId] = tx.$executeRaw.mock.calls[0] as [
+          string[],
+          string,
+        ];
+        expect(sql.join('?')).toBe(
+          'SELECT 1 FROM "candidates" WHERE "id" = ? FOR UPDATE',
+        );
+        expect(lockedId).toBe(existing);
+        expect(blockReasonMock).toHaveBeenCalledWith(
+          tx,
+          existing,
+          expect.any(Date),
+        );
+        const order = [
+          tx.$executeRaw,
+          blockReasonMock,
+          tx.lead.update,
+          submissions.create,
+        ].map((fn) => fn.mock.invocationCallOrder[0]);
+        expect(order).toEqual([...order].sort((a, b) => a! - b!));
+      });
+
+      it.each([
+        [
+          'do not contact',
+          'This candidate was marked do not contact by Deepa on 1 Dec 2026. Only the Owner can reverse it.',
+        ],
+        [
+          'cool-down',
+          'Deepa contacted this candidate on 1 Dec 2026. Wait 30 days after an interested or not interested contact.',
+        ],
+        [
+          'live pipeline',
+          'This candidate is in a live pipeline. Work them through their requirement.',
+        ],
+      ])(
+        'a match blocked by %s is 409 with its sentence and nothing written',
+        async (_case, reason) => {
+          matchOnlyUnder(candidateWriteScope(caller));
+          blockReasonMock.mockResolvedValue(reason);
+          await expect(assign()).rejects.toMatchObject({
+            status: 409,
+            message: reason,
+          });
+          expect(submissions.create).not.toHaveBeenCalled();
+          expectNothingWritten();
+        },
       );
+
+      it.each(readOnly)(
+        '%s gets 409 CANDIDATE_DUPLICATE for a match it may only read, nothing written',
+        async (_case, extra) => {
+          const who = { ...caller, ...extra } as never;
+          matchOnlyUnder(candidateScope(who));
+          await expect(assign(who)).rejects.toMatchObject({
+            status: 409,
+            message: CANDIDATE_DUPLICATE,
+          });
+          expect(blockReasonMock).not.toHaveBeenCalled();
+          expect(submissions.create).not.toHaveBeenCalled();
+          expectNothingWritten();
+        },
+      );
+
+      it('an archived match (or one split over two candidates) is 409 with nothing written', async () => {
+        candidates.linkableDuplicate.mockRejectedValue(
+          new ConflictException(CANDIDATE_DUPLICATE),
+        );
+        await expect(assign()).rejects.toMatchObject({
+          status: 409,
+          message: CANDIDATE_DUPLICATE,
+        });
+        expect(blockReasonMock).not.toHaveBeenCalled();
+        expect(submissions.create).not.toHaveBeenCalled();
+        expectNothingWritten();
+      });
+
+      it('a match another lead already became is 409 before the lock, nothing written', async () => {
+        matchOnlyUnder(candidateWriteScope(caller));
+        tx.lead.findFirst.mockResolvedValue({ id: 'other-lead' });
+        await expect(assign()).rejects.toMatchObject({
+          status: 409,
+          message: CANDIDATE_DUPLICATE,
+        });
+        expect(tx.$executeRaw).not.toHaveBeenCalled();
+        expect(submissions.create).not.toHaveBeenCalled();
+        expectNothingWritten();
+      });
+
+      it('no match creates and announces the candidate without a re-engagement check', async () => {
+        tx.lead.findUniqueOrThrow
+          .mockResolvedValueOnce(lead)
+          .mockResolvedValueOnce(row);
+        await assign();
+        expect(candidates.create).toHaveBeenCalledTimes(1);
+        expect(blockReasonMock).not.toHaveBeenCalled();
+        expect(tx.$executeRaw).not.toHaveBeenCalled();
+        expect(webhooks.emit).toHaveBeenCalledWith(
+          'candidate.created',
+          { candidateId },
+          caller.agencyId,
+        );
+      });
+
+      it('a lead converted earlier is put forward without a duplicate or re-engagement check', async () => {
+        tx.$queryRaw.mockResolvedValue([{ candidateId }]);
+        tx.lead.findUniqueOrThrow.mockResolvedValue(row);
+        await assign();
+        expect(candidates.linkableDuplicate).not.toHaveBeenCalled();
+        expect(blockReasonMock).not.toHaveBeenCalled();
+        expect(tx.lead.update).not.toHaveBeenCalled();
+        expect(submissions.create).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

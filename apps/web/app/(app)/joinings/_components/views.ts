@@ -105,7 +105,12 @@ export function replacementDaysLabel(daysLeft: number): string {
   return `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
 }
 
-/** The cells of one row of the Joined tab (T-2361; the last working day T-2464), as text; a missing value is a dash. */
+/** Whose candidate a placement is: its vendor, if any, and recruiter. On a dropped one, who owes the replacement (T-2506). */
+export function sourceLabel({ vendor, recruiter }: { vendor: { name: string } | null; recruiter: { name: string } }): string {
+  return vendor ? `Vendor ${vendor.name} · Recruiter ${recruiter.name}` : `Recruiter ${recruiter.name}`;
+}
+
+/** The sheet cells every Joinings tab shows (T-2361, T-2506; the last working day T-2464), as text; a missing value is a dash. */
 export type JoinedRow = {
   lastWorkingDay: string;
   candidate: string;
@@ -128,16 +133,16 @@ export type JoinedRow = {
 };
 
 /**
- * One confirmed joining as the Joined tab's columns (T-2361). The API leaves `payoutStatus` out for a role that may not
+ * One joining as the sheet's columns (T-2361). The API leaves `payoutStatus` out for a role that may not
  * read vendor payouts (D-22361): a dash; null means the joining has no payout.
  */
 export function joinedRow(joining: Joining): JoinedRow {
-  const { submission, vendor, recruiter, replacementDays, joinedConfirmation } = joining;
+  const { submission, replacementDays, joinedConfirmation } = joining;
   return {
     candidate: submission.candidate.name,
     client: submission.requirement.client.name,
     jd: submission.requirement.title,
-    source: vendor ? `Vendor ${vendor.name} · Recruiter ${recruiter.name}` : `Recruiter ${recruiter.name}`,
+    source: sourceLabel(joining),
     joiningDate: formatBusinessDate(joining.joiningDate),
     lastWorkingDay: formatBusinessDate(joining.lastWorkingDay),
     employeeCode: joining.employeeCode ?? "—",
@@ -154,19 +159,18 @@ export function joinedRow(joining: Joining): JoinedRow {
 }
 
 /**
- * Whether the Joined tab shows the Number and Location columns (T-2482, D-22482): the API sends `candidatePhone` only
+ * Whether a tab shows the Number and Location columns (T-2482, D-22482): the API sends `candidatePhone` only
  * to the roles that open Lineups, so a page with the key on any row has them; a missing key is never shown as empty.
  */
 export function showsJoinerContact(items: readonly Joining[]): boolean {
   return items.some((j) => j.candidatePhone !== undefined);
 }
 
-/** The ten cells of one row of the Dropped tab (T-2362), as text; a missing value is a dash. */
+/**
+ * The drop cells the Dropped tab adds to the sheet columns of `joinedRow` (T-2362, T-2506), as text; a missing value is
+ * a dash.
+ */
 export type DroppedRow = {
-  candidate: string;
-  client: string;
-  jd: string;
-  source: string;
   dropDate: string;
   dropReason: string;
   previousStage: string;
@@ -176,18 +180,14 @@ export type DroppedRow = {
 };
 
 /**
- * One dropped placement as the Dropped tab's columns (T-2362, D-22362). `replacementRequired` is null when the caller
+ * The drop columns of one dropped placement (T-2362, D-22362). `replacementRequired` is null when the caller
  * may not read the replacement period and no case exists: a dash. The API leaves `payoutHold` out for a role that may
  * not read vendor payouts: a dash.
  */
 export function droppedRow(joining: Joining): DroppedRow {
-  const { submission, vendor, recruiter, previousStage, replacementRequired, payoutHold } = joining;
+  const { previousStage, replacementRequired, payoutHold } = joining;
   const held = payoutHold ? [payoutHold.vendorPayoutHeld ? "Vendor payout" : null, payoutHold.incentiveHeld ? "Incentive" : null].filter((h) => h !== null) : [];
   return {
-    candidate: submission.candidate.name,
-    client: submission.requirement.client.name,
-    jd: submission.requirement.title,
-    source: vendor ? `Vendor ${vendor.name} · Recruiter ${recruiter.name}` : `Recruiter ${recruiter.name}`,
     dropDate: joining.droppedOn === null ? "—" : formatBusinessDate(joining.droppedOn),
     dropReason: joining.dropReason ?? "—",
     previousStage: previousStage === null ? "—" : STAGE_LABEL[previousStage],
@@ -233,7 +233,7 @@ export function invoiceAction(joining: Joining, role: Role): InvoiceAction | nul
   return { kind: "raise", label: "Raise invoice", href: createInvoiceHref({ joiningId: joining.id, candidate: joining.submission.candidate }) };
 }
 
-/** The money cells of a Joined row (T-2464), as text: null when the API left `amounts` out for the role. */
+/** The money cells of a row (T-2464), as text: null when the API left `amounts` out for the role. */
 export type JoinedAmounts = { clientFee: string; vendor: string; recruiter: string; paymentDays: string };
 
 export function joinedAmounts(joining: Joining): JoinedAmounts | null {

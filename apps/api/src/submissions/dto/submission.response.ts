@@ -126,6 +126,10 @@ export class SubmissionClientFieldAnswer {
 
 /** The partner candidate's profile, for the Partner applications list (T-2481, Book1 Partner application sheet). */
 export class PartnerCandidateDetails {
+  /** 10 digits (D-025): the Number column of the partner sheet (T-2502). Only on rows of `partnerSubmissionScope`. */
+  @ApiProperty({ example: '9876543210' })
+  phone: string;
+
   @ApiProperty({ type: String, nullable: true })
   location: string | null;
 

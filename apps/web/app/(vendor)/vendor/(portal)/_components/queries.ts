@@ -184,7 +184,7 @@ function putForward(id: string, requirement: RequirementPayload) {
   return unwrap(
     api.POST("/vendor-portal/submissions/{id}/submit", {
       params: { path: { id } },
-      body: { requirementId: requirement.id, answers: requirement.answers, ...(requirement.customFields && { customFields: requirement.customFields }) },
+      body: { requirementId: requirement.id, answers: requirement.answers, ...(requirement.customFields && { customFields: requirement.customFields }), ...(requirement.clientFieldAnswers && { clientFieldAnswers: requirement.clientFieldAnswers }) },
     }),
   );
 }
@@ -193,12 +193,14 @@ export type PrescreenAnswerBody = { questionId: string; answer: string };
 
 /**
  * The requirement a candidate is put forward on: its id, the pre-screening answers and, when the job has any, the
- * agency's required-at-submission custom fields filled in the same form (T-2406, D-22406).
+ * agency's required-at-submission custom fields filled in the same form (T-2406, D-22406), and the answers to the
+ * client's own questions (T-2457a, D-22502).
  */
 export type RequirementPayload = {
   id: string;
   answers: PrescreenAnswerBody[];
   customFields?: components["schemas"]["SubmitToRequirementDto"]["customFields"];
+  clientFieldAnswers?: components["schemas"]["SubmitToRequirementDto"]["clientFieldAnswers"];
 };
 
 /**
@@ -233,6 +235,8 @@ export function useSubmitCandidate() {
         throw new NotPutForward(submission, error);
       }
     },
+    // A refused put-forward may mean staff changed the job's questions: read them again for "Try again".
+    onError: (error) => (error instanceof NotPutForward ? queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "requirements"] }) : undefined),
     onSettled: () => queryClient.invalidateQueries({ queryKey: [...SUBMISSIONS] }),
   });
 }

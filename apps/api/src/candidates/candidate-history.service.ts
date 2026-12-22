@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { stageChangeScope } from '../common/data-scope.js';
+import { stageChangeScope, submissionScope } from '../common/data-scope.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -14,6 +14,18 @@ import type {
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
+/** The job a submission is for, on a stage or an outcome row. */
+const SUBMISSION_JOB_SELECT = {
+  requirement: {
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      client: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.SubmissionSelect;
+
 const HISTORY_SELECT = {
   id: true,
   submissionId: true,
@@ -24,19 +36,19 @@ const HISTORY_SELECT = {
   note: true,
   createdAt: true,
   changedBy: { select: PERSON_SELECT },
-  submission: {
-    select: {
-      requirement: {
-        select: {
-          id: true,
-          code: true,
-          title: true,
-          client: { select: { id: true, name: true } },
-        },
-      },
-    },
-  },
+  submission: { select: SUBMISSION_JOB_SELECT },
 } satisfies Prisma.SubmissionStageChangeSelect;
+
+const OUTCOME_CHANGE_SELECT = {
+  id: true,
+  submissionId: true,
+  fromStatus: true,
+  toStatus: true,
+  note: true,
+  createdAt: true,
+  changedBy: { select: PERSON_SELECT },
+  submission: { select: SUBMISSION_JOB_SELECT },
+} satisfies Prisma.SubmissionPostInterviewChangeSelect;
 
 const OWNER_CHANGE_SELECT = {
   id: true,
@@ -100,7 +112,7 @@ export function approvedRequestFor(
 }
 
 /**
- * Newest first across both sources: by time, then by id so rows written in the same moment keep one order
+ * Newest first across the sources: by time, then by id so rows written in the same moment keep one order
  * (T-2446c). Pure, so the order is tested without a database.
  */
 export function newestFirst<T extends { id: string; createdAt: Date }>(
@@ -115,7 +127,8 @@ export function newestFirst<T extends { id: string; createdAt: Date }>(
 /**
  * The candidate's history (T-809, F-028): every stage move of every submission the caller can see
  * (`stageChangeScope`), newest first, with the moves an approved request made marked, merged with every
- * reassign of the candidate (T-2446c, `candidate_owner_changes` of the caller's agency). The candidate
+ * reassign of the candidate (T-2446c, `candidate_owner_changes` of the caller's agency) and every post-interview
+ * outcome change of the submissions in `submissionScope` (T-2504, `submission_post_interview_changes`). The candidate
  * itself follows `candidateScope` (404 outside it, before anything else is read), so whoever sees the
  * candidate sees its reassigns; an archived candidate or submission keeps its history readable.
  */
@@ -136,30 +149,49 @@ export class CandidateHistoryService {
       candidateId,
       agencyId: caller.agencyId,
     };
-    // A merged page can hold rows of either source, so read the top `page * pageSize` of each (bounded by the
+    const outcomeWhere: Prisma.SubmissionPostInterviewChangeWhereInput = {
+      submission: { AND: [submissionScope(caller), { candidateId }] },
+    };
+    // A merged page can hold rows of any source, so read the top `page * pageSize` of each (bounded by the
     // page asked), merge and cut the page out.
     const take = query.page * query.pageSize;
     const orderBy = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
-    const [stageRows, stageTotal, ownerRows, ownerTotal] =
-      await this.prisma.$transaction([
-        this.prisma.submissionStageChange.findMany({
-          where,
-          select: HISTORY_SELECT,
-          orderBy,
-          take,
-        }),
-        this.prisma.submissionStageChange.count({ where }),
-        this.prisma.candidateOwnerChange.findMany({
-          where: ownerWhere,
-          select: OWNER_CHANGE_SELECT,
-          orderBy,
-          take,
-        }),
-        this.prisma.candidateOwnerChange.count({ where: ownerWhere }),
-      ]);
+    const [
+      stageRows,
+      stageTotal,
+      ownerRows,
+      ownerTotal,
+      outcomeRows,
+      outcomeTotal,
+    ] = await this.prisma.$transaction([
+      this.prisma.submissionStageChange.findMany({
+        where,
+        select: HISTORY_SELECT,
+        orderBy,
+        take,
+      }),
+      this.prisma.submissionStageChange.count({ where }),
+      this.prisma.candidateOwnerChange.findMany({
+        where: ownerWhere,
+        select: OWNER_CHANGE_SELECT,
+        orderBy,
+        take,
+      }),
+      this.prisma.candidateOwnerChange.count({ where: ownerWhere }),
+      this.prisma.submissionPostInterviewChange.findMany({
+        where: outcomeWhere,
+        select: OUTCOME_CHANGE_SELECT,
+        orderBy,
+        take,
+      }),
+      this.prisma.submissionPostInterviewChange.count({
+        where: outcomeWhere,
+      }),
+    ]);
     const merged = [
       ...stageRows.map((row) => ({ kind: 'STAGE' as const, row })),
       ...ownerRows.map((row) => ({ kind: 'REASSIGN' as const, row })),
+      ...outcomeRows.map((row) => ({ kind: 'OUTCOME' as const, row })),
     ]
       .sort((a, b) => newestFirst(a.row, b.row))
       .slice((query.page - 1) * query.pageSize, take);
@@ -195,6 +227,28 @@ export class CandidateHistoryService {
             approvedRequest: null,
             fromOwner,
             toOwner,
+            fromOutcome: null,
+            toOutcome: null,
+          };
+        }
+        if (m.kind === 'OUTCOME') {
+          return {
+            id: m.row.id,
+            type: 'OUTCOME',
+            submissionId: m.row.submissionId,
+            requirement: m.row.submission.requirement,
+            fromStage: null,
+            toStage: null,
+            fromStatus: null,
+            toStatus: null,
+            note: m.row.note,
+            changedBy: m.row.changedBy,
+            createdAt: m.row.createdAt.toISOString(),
+            approvedRequest: null,
+            fromOwner: null,
+            toOwner: null,
+            fromOutcome: m.row.fromStatus,
+            toOutcome: m.row.toStatus,
           };
         }
         const { submission, changedBy, createdAt, ...row } = m.row;
@@ -214,9 +268,11 @@ export class CandidateHistoryService {
           },
           fromOwner: null,
           toOwner: null,
+          fromOutcome: null,
+          toOutcome: null,
         };
       }),
-      total: stageTotal + ownerTotal,
+      total: stageTotal + ownerTotal + outcomeTotal,
       page: query.page,
       pageSize: query.pageSize,
     };

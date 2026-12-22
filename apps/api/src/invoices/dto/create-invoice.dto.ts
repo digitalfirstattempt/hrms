@@ -10,6 +10,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsISO8601,
   IsOptional,
@@ -114,4 +115,12 @@ export class CreateInvoiceDto {
   @IsString()
   @MaxLength(ELIGIBILITY_OVERRIDE_REASON_MAX)
   overrideReason?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'Confirm billing the replacement with yes or no.' })
+  confirmReplacementBilling?: boolean;
 }

@@ -162,7 +162,7 @@ export class VendorPortalController {
   @ApiCreatedResponse({ type: VendorSubmissionResponse })
   @ApiBadRequestResponse({
     description:
-      'A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours.',
+      'A quality gate failed, a pre-screening answer is missing or does not pass, a required answer to the client’s own questions is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), or the requirement is not one of yours.',
   })
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   @ApiNotFoundResponse({ description: 'Not found or not your submission.' })

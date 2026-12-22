@@ -1,5 +1,6 @@
 "use client";
 
+import { CANDIDATE_SECTOR_MAX } from "@fa/shared";
 import { Briefcase, ClipboardCheck, FileUp, UserRound, UserPlus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -21,7 +22,7 @@ import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { vendorSubmissionHref } from "@/lib/vendor-portal-links";
 import { linkedJob, noticeLabel, NOTICE_CHOICES, pinnedJobRows } from "./format";
 import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmitCandidate, type VendorSubmission } from "./queries";
-import { type Answers, blankQuestion, type Choice, RequirementAnswers, requirementPayload, toChoice } from "./requirement-answers";
+import { type Answers, blankQuestion, type Choice, clientProblem, RequirementAnswers, requirementPayload, toChoice } from "./requirement-answers";
 import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import {
   BLANK_SUBMIT_INPUT,
@@ -37,6 +38,7 @@ import {
   stepValue,
   submitBody,
   SUBMIT_WIZARD_STEPS,
+  validateStep,
   type SubmitErrors,
   type SubmitInput,
 } from "./submit-wizard";
@@ -75,6 +77,8 @@ export function SubmitCandidateWizard() {
   // The job's required custom fields (T-2406): typed texts and the browser's own sentence (a non-number) by field id.
   const [customTexts, setCustomTexts] = useState<CustomTexts>({});
   const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
+  // The answers to the job's client's own questions (T-2457a), by field id.
+  const [clientAnswers, setClientAnswers] = useState<Answers>({});
   const [input, setInput] = useState<SubmitInput>(BLANK_SUBMIT_INPUT);
   const [resume, setResume] = useState<File | null>(null);
   const [errors, setErrors] = useState<SubmitErrors>({});
@@ -95,10 +99,14 @@ export function SubmitCandidateWizard() {
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const context = { resume, questionProblem: requirement ? blankQuestion(requirement.questions, answers) : null };
+  const context = {
+    resume,
+    questionProblem: requirement ? blankQuestion(requirement.questions, answers) : null,
+    clientProblem: requirement ? clientProblem(requirement.clientFields, clientAnswers) : null,
+  };
   const choices = { jobLabel: requirement?.label ?? null, resumeName: resume?.name ?? null };
   // Once the candidate is saved there is nothing typed left to lose.
-  const dirty = refused === null && !leaving && isDirty(input, resume, answers);
+  const dirty = refused === null && !leaving && isDirty(input, resume, { ...answers, ...clientAnswers });
   useBeforeUnload(dirty);
 
   const set = (patch: Partial<SubmitInput>) => setInput((current) => ({ ...current, ...patch }));
@@ -123,7 +131,7 @@ export function SubmitCandidateWizard() {
   const send = () => {
     const body = submitBody(input);
     if (sending.current || !body || !resume) return;
-    const chosen = requirement ? requirementPayload(requirement, answers, customTexts) : null;
+    const chosen = requirement ? requirementPayload(requirement, answers, customTexts, clientAnswers) : null;
     setCustomErrors(chosen?.errors ?? {});
     if (chosen?.errors) {
       setConfirming(false);
@@ -167,13 +175,14 @@ export function SubmitCandidateWizard() {
 
   const tryAgain = () => {
     if (!refused || !requirement || sending.current) return;
-    const problem = blankQuestion(requirement.questions, answers);
-    if (problem) {
-      setErrors({ questions: problem });
+    // Select job's checks: the mandatory questions and the client's own, which a refetch may have added to.
+    const problems = validateStep(0, input, context);
+    if (Object.keys(problems).length > 0) {
+      setErrors(problems);
       return;
     }
     setErrors({});
-    const chosen = requirementPayload(requirement, answers, customTexts);
+    const chosen = requirementPayload(requirement, answers, customTexts, clientAnswers);
     setCustomErrors(chosen.errors ?? {});
     if (!chosen.payload) return;
     sending.current = true;
@@ -239,6 +248,9 @@ export function SubmitCandidateWizard() {
       customTexts={customTexts}
       onCustomTexts={setCustomTexts}
       customErrors={customErrors}
+      clientAnswers={clientAnswers}
+      onClientAnswers={setClientAnswers}
+      showClientErrors={errors.clientFields !== undefined}
       hint="Pick the job this candidate is for, or leave it open for First Attempt to place them."
     />
   );
@@ -402,6 +414,15 @@ export function SubmitCandidateWizard() {
                   {...invalidProps("expectedCtc", errors.expectedCtc ?? null)}
                 />
               </Field>
+              <Field id="education" label="Qualification">
+                <Input id="education" name="education" maxLength={120} autoComplete="off" placeholder="B.Com" value={input.education} onChange={(e) => set({ education: e.target.value })} />
+              </Field>
+              <Field id="sector" label="Industry">
+                <Input id="sector" name="sector" maxLength={CANDIDATE_SECTOR_MAX} autoComplete="off" placeholder="Retail" value={input.sector} onChange={(e) => set({ sector: e.target.value })} />
+              </Field>
+              <Field id="currentCompany" label="Current company">
+                <Input id="currentCompany" name="currentCompany" maxLength={120} autoComplete="off" value={input.currentCompany} onChange={(e) => set({ currentCompany: e.target.value })} />
+              </Field>
             </div>
           )}
           {step === 2 && (
@@ -457,7 +478,10 @@ export function SubmitCandidateWizard() {
                 sections={reviewSections(
                   input,
                   choices,
-                  (requirement?.questions ?? []).map((q) => ({ label: q.text, value: answers[q.id] ?? "" })),
+                  [
+                    ...(requirement?.questions ?? []).map((q) => ({ label: q.text, value: answers[q.id] ?? "" })),
+                    ...(requirement?.clientFields ?? []).map((f) => ({ label: f.label, value: clientAnswers[f.id] ?? "" })),
+                  ],
                 )}
                 onEdit={(index) => go(index)}
                 missing={reviewMissing(input, context)}

@@ -1,6 +1,8 @@
 import {
   CANDIDATE_FIELD_TYPES,
+  CLIENT_CUSTOM_FIELD_TYPES,
   CLIENT_SUBMISSION_FIELDS,
+  type ClientCustomFieldType,
   type CandidateFieldType,
   PAYOUT_TERM_KINDS,
   PRESCREEN_QUESTION_TYPES,
@@ -51,6 +53,31 @@ export class PortalRequiredCustomField {
 
   @ApiProperty({ type: String, nullable: true })
   hint: string | null;
+}
+
+/**
+ * One of the job's client's own submission fields as a vendor answers it (T-2457a, D-22502): the question, its type,
+ * its choices and whether it is required. Never the client's id or name, or who wrote the question.
+ */
+export class PortalClientField {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  label: string;
+
+  @ApiProperty({
+    enum: CLIENT_CUSTOM_FIELD_TYPES,
+    enumName: 'ClientCustomFieldType',
+  })
+  type: ClientCustomFieldType;
+
+  /** The choices of a `CHOICE` field; empty for any other type. */
+  @ApiProperty({ type: [String] })
+  options: string[];
+
+  @ApiProperty()
+  required: boolean;
 }
 
 /** The signed-in vendor's own answer to a job (T-879, D-258). */
@@ -128,6 +155,13 @@ export class PortalRequirementResponse {
    */
   @ApiProperty({ type: [PortalRequiredCustomField] })
   requiredCustomFields: PortalRequiredCustomField[];
+
+  /**
+   * The client's own live submission fields, in form order (T-2457a, D-22502), on assigned and published jobs alike;
+   * empty when the client asks none.
+   */
+  @ApiProperty({ type: [PortalClientField] })
+  clientFields: PortalClientField[];
 
   /** The JD file staff attached, or null when there is none (T-2151b, D-22151b). */
   @ApiProperty({ type: PortalJdFile, nullable: true })

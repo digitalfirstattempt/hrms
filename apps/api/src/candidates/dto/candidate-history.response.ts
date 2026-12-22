@@ -1,7 +1,9 @@
 import {
+  POST_INTERVIEW_STATUSES,
   STAGES,
   SUBMISSION_STATUSES,
   type Page,
+  type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
@@ -41,14 +43,22 @@ export class HistoryApprovedRequest {
   requestedAt: string;
 }
 
-/** What a history row records: a stage move of a submission, or a change of the candidate's owner (T-2446c). */
-export const CANDIDATE_HISTORY_TYPES = ['STAGE', 'REASSIGN'] as const;
+/**
+ * What a history row records: a stage move of a submission, a change of the candidate's owner (T-2446c), or a change
+ * of a submission's post-interview outcome (T-2504).
+ */
+export const CANDIDATE_HISTORY_TYPES = [
+  'STAGE',
+  'REASSIGN',
+  'OUTCOME',
+] as const;
 export type CandidateHistoryType = (typeof CANDIDATE_HISTORY_TYPES)[number];
 
 /**
- * One row of the candidate's history: a stage move of one of their submissions (T-809, F-028) or a reassign
- * (T-2446c, from `candidate_owner_changes`). The submission, job and stage fields are null on a REASSIGN row, the
- * owner fields null on a STAGE row.
+ * One row of the candidate's history: a stage move of one of their submissions (T-809, F-028), a reassign (T-2446c,
+ * from `candidate_owner_changes`) or a post-interview outcome change (T-2504, from
+ * `submission_post_interview_changes`). The submission and job are null on a REASSIGN row, the stage and status
+ * fields set only on a STAGE row, the owner fields only on a REASSIGN row, the outcome fields only on an OUTCOME row.
  */
 export class CandidateHistoryResponse {
   @ApiProperty({ format: 'uuid' })
@@ -63,7 +73,7 @@ export class CandidateHistoryResponse {
   @ApiProperty({ type: HistoryRequirement, nullable: true })
   requirement: HistoryRequirement | null;
 
-  /** Null on the first row, when the candidate was put forward, and on a REASSIGN row. */
+  /** Null on the first row, when the candidate was put forward, and on a REASSIGN or OUTCOME row. */
   @ApiProperty({ enum: STAGES, nullable: true })
   fromStage: Stage | null;
 
@@ -90,13 +100,21 @@ export class CandidateHistoryResponse {
   @ApiProperty({ type: HistoryApprovedRequest, nullable: true })
   approvedRequest: HistoryApprovedRequest | null;
 
-  /** The owner before a reassign; null on a STAGE row. */
+  /** The owner before a reassign; null on any other row. */
   @ApiProperty({ type: PersonSummary, nullable: true })
   fromOwner: PersonSummary | null;
 
-  /** The owner after a reassign; null on a STAGE row. */
+  /** The owner after a reassign; null on any other row. */
   @ApiProperty({ type: PersonSummary, nullable: true })
   toOwner: PersonSummary | null;
+
+  /** The post-interview outcome before the change; null when there was none, and on any other row. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  fromOutcome: PostInterviewStatus | null;
+
+  /** The post-interview outcome after the change; null on any other row. */
+  @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
+  toOutcome: PostInterviewStatus | null;
 }
 
 export class CandidateHistoryPage implements Page<CandidateHistoryResponse> {

@@ -3,12 +3,13 @@ import type { components } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
+import { TRACKER_FORM_LABEL, type TrackerSortKey } from "./client-tracker-filters";
 
 export type ClientTrackerRow = components["schemas"]["ClientTrackerRow"];
 export type ClientTrackerField = components["schemas"]["ClientCustomFieldResponse"];
 
-/** One column of the client tracker: its header and the cell text of a row (null = nothing recorded). */
-export type TrackerColumn = { key: string; label: string; cell: (row: ClientTrackerRow) => string | null };
+/** One column of the client tracker: its header, the cell text of a row (null = nothing recorded) and, when the API can order by it, its sort. */
+export type TrackerColumn = { key: string; label: string; cell: (row: ClientTrackerRow) => string | null; sortKey?: TrackerSortKey };
 
 /** The tracker page's route; `clientTrackerHref` adds its filters. */
 export const CLIENT_TRACKER_PATH = "/requirements/client-tracker";
@@ -30,31 +31,47 @@ export function latestInterviewText(row: Pick<ClientTrackerRow, "interviewAt" | 
   return `${formatDateTimeWithYear(row.interviewAt)} · ${row.interviewUpcoming ? "Upcoming" : "Past"}`;
 }
 
+/** A form filled before the time was kept (T-2503, D-22503): the answers are there, when they were given is not known. */
+export const FORM_TIME_UNKNOWN = "Time not recorded";
+
+/** When the client form was first filled or last changed (T-2503); null while it is not filled. */
+export function formTimestampText(row: Pick<ClientTrackerRow, "clientFormFilled" | "clientFormFilledAt">): string | null {
+  if (!row.clientFormFilled) return null;
+  return row.clientFormFilledAt ? formatDateTimeWithYear(row.clientFormFilledAt) : FORM_TIME_UNKNOWN;
+}
+
+/** The row's client form marker (T-2503), in the filter's own words. */
+export function clientFormText(row: Pick<ClientTrackerRow, "clientFormFilled">): string {
+  return TRACKER_FORM_LABEL[row.clientFormFilled ? "FILLED" : "NOT_FILLED"];
+}
+
 /**
- * The columns every client form has (Book1 REQUIREMENTS, T-2465): when the candidate was aligned, who they are, the job,
- * who aligned them and the vendor. The Client, Stage, Outcome and Latest interview columns are added by `trackerColumns`.
+ * The columns every client form has (Book1 REQUIREMENTS, T-2465): when the form was filled and whether it is (T-2503),
+ * when the candidate was put forward, who they are, the job, who aligned them and the vendor. The Client, Stage, Outcome and Latest interview columns are added by `trackerColumns`.
  */
 const FIXED: TrackerColumn[] = [
-  { key: "createdAt", label: "Timestamp", cell: (r) => formatDateTimeWithYear(r.createdAt) },
-  { key: "name", label: "Candidate name", cell: (r) => r.candidate.name },
-  { key: "phone", label: "Contact number", cell: (r) => r.candidate.phone },
-  { key: "email", label: "Mail ID", cell: (r) => r.candidate.email },
-  { key: "education", label: "Qualification", cell: (r) => r.candidate.education },
-  { key: "experience", label: "Fresher / experience", cell: (r) => formatExperience(r.candidate.experienceMonths) },
-  { key: "dob", label: "DOB", cell: (r) => (r.candidate.dateOfBirth ? formatBusinessDate(r.candidate.dateOfBirth) : null) },
-  { key: "position", label: "Position for", cell: (r) => `${r.requirement.title} (${requirementCode(r.requirement.code)})` },
-  { key: "owner", label: "Aligned by", cell: (r) => r.owner.name },
-  { key: "vendor", label: "Vendor", cell: (r) => r.vendor?.name ?? null },
+  { key: "clientFormFilledAt", label: "Timestamp", cell: formTimestampText, sortKey: "clientFormFilledAt" },
+  { key: "clientForm", label: "Client form", cell: clientFormText },
+  { key: "createdAt", label: "Put forward", cell: (r) => formatDateTimeWithYear(r.createdAt), sortKey: "createdAt" },
+  { key: "name", label: "Candidate name", cell: (r) => r.candidate.name, sortKey: "name" },
+  { key: "phone", label: "Contact number", cell: (r) => r.candidate.phone, sortKey: "phone" },
+  { key: "email", label: "Mail ID", cell: (r) => r.candidate.email, sortKey: "email" },
+  { key: "education", label: "Qualification", cell: (r) => r.candidate.education, sortKey: "qualification" },
+  { key: "experience", label: "Fresher / experience", cell: (r) => formatExperience(r.candidate.experienceMonths), sortKey: "experience" },
+  { key: "dob", label: "DOB", cell: (r) => (r.candidate.dateOfBirth ? formatBusinessDate(r.candidate.dateOfBirth) : null), sortKey: "dateOfBirth" },
+  { key: "position", label: "Position for", cell: (r) => `${r.requirement.title} (${requirementCode(r.requirement.code)})`, sortKey: "position" },
+  { key: "owner", label: "Aligned by", cell: (r) => r.owner.name, sortKey: "owner" },
+  { key: "vendor", label: "Vendor", cell: (r) => r.vendor?.name ?? null, sortKey: "vendor" },
 ];
 
 /** The Client column, shown only while no client is chosen (T-2492): the rows then mix clients. */
-const CLIENT_COLUMN: TrackerColumn = { key: "client", label: "Client", cell: (r) => r.requirement.client.name };
+const CLIENT_COLUMN: TrackerColumn = { key: "client", label: "Client", cell: (r) => r.requirement.client.name, sortKey: "client" };
 
 /** Where the candidate stands (T-2492): the stage in the agency's own words, the outcome after the interview, the latest round. */
 function progressColumns(stageName: (stage: Stage) => string): TrackerColumn[] {
   return [
-    { key: "stage", label: "Stage", cell: (r) => lineupStageLabel(r, stageName(r.stage)) },
-    { key: "outcome", label: "Outcome", cell: (r) => (r.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[r.postInterviewStatus] : null) },
+    { key: "stage", label: "Stage", cell: (r) => lineupStageLabel(r, stageName(r.stage)), sortKey: "stage" },
+    { key: "outcome", label: "Outcome", cell: (r) => (r.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[r.postInterviewStatus] : null), sortKey: "outcome" },
     { key: "interview", label: "Latest interview", cell: latestInterviewText },
   ];
 }

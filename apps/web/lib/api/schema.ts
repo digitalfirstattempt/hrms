@@ -4836,6 +4836,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/client-tracker/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/client-tracker/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerRequirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/client-tracker/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/lineups": {
         parameters: {
             query?: never;
@@ -18290,7 +18338,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "STAGE" | "REASSIGN";
+            type: "STAGE" | "REASSIGN" | "OUTCOME";
             /** Format: uuid */
             submissionId: string | null;
             requirement: components["schemas"]["HistoryRequirement"] | null;
@@ -18309,6 +18357,10 @@ export interface components {
             approvedRequest: components["schemas"]["HistoryApprovedRequest"] | null;
             fromOwner: components["schemas"]["PersonSummary"] | null;
             toOwner: components["schemas"]["PersonSummary"] | null;
+            /** @enum {string|null} */
+            fromOutcome: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** @enum {string|null} */
+            toOutcome: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
         };
         CandidateHistoryPage: {
             items: components["schemas"]["CandidateHistoryResponse"][];
@@ -18754,6 +18806,8 @@ export interface components {
             value: string;
         };
         PartnerCandidateDetails: {
+            /** @example 9876543210 */
+            phone: string;
             location: string | null;
             qualification: string | null;
             industry: string | null;
@@ -18857,6 +18911,9 @@ export interface components {
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** Format: date-time */
             createdAt: string;
+            clientFormFilled: boolean;
+            /** Format: date-time */
+            clientFormFilledAt: string | null;
             candidate: components["schemas"]["ClientTrackerCandidate"];
             requirement: components["schemas"]["ClientTrackerRequirement"];
             owner: components["schemas"]["ClientTrackerPerson"];
@@ -18869,6 +18926,24 @@ export interface components {
         ClientTrackerPage: {
             fields: components["schemas"]["ClientCustomFieldResponse"][];
             items: components["schemas"]["ClientTrackerRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientTrackerPersonPage: {
+            items: components["schemas"]["ClientTrackerPerson"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientTrackerRequirementOption: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+        };
+        ClientTrackerRequirementOptionPage: {
+            items: components["schemas"]["ClientTrackerRequirementOption"][];
             total: number;
             page: number;
             pageSize: number;
@@ -18932,6 +19007,7 @@ export interface components {
             dueOn: string | null;
             dueInDays: number | null;
             replacement: boolean;
+            inMonthlySlab: boolean;
             clientFeePaise?: number | null;
             vendorPayoutPaise?: number | null;
             billed?: boolean;
@@ -20466,6 +20542,21 @@ export interface components {
             code: number;
             name: string;
         };
+        ReplacementVendor: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        ReplacementOriginalJoining: {
+            /** Format: uuid */
+            id: string;
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            candidate: components["schemas"]["ReplacementCandidate"];
+            recruiter: components["schemas"]["ReplacementPerson"];
+            vendor: components["schemas"]["ReplacementVendor"] | null;
+        };
         ReplacementJoining: {
             /** Format: uuid */
             id: string;
@@ -20485,7 +20576,7 @@ export interface components {
             /** @enum {string} */
             status: "OPEN" | "FULFILLED" | "CANCELLED";
             client: components["schemas"]["ReplacementClient"];
-            originalJoining: components["schemas"]["ReplacementJoining"];
+            originalJoining: components["schemas"]["ReplacementOriginalJoining"];
             replacementJoining: components["schemas"]["ReplacementJoining"] | null;
             /** @example 2026-11-20 */
             deadlineOn: string;
@@ -22352,6 +22443,10 @@ export interface components {
             billingDays: number | null;
             creditDays: number | null;
         };
+        ReplacementBillingResponse: {
+            originalCandidateName: string;
+            invoiceNumber: string;
+        };
         BillableJoiningResponse: {
             /** @enum {string} */
             feeModel: "PER_JOINING" | "PER_SELECTION";
@@ -22370,6 +22465,7 @@ export interface components {
             client: components["schemas"]["BillableClient"];
             feePaise: number | null;
             blockedReason: string | null;
+            replacementBilling: components["schemas"]["ReplacementBillingResponse"] | null;
         };
         BillableJoiningPage: {
             items: components["schemas"]["BillableJoiningResponse"][];
@@ -22544,6 +22640,7 @@ export interface components {
             markupBasisPoints: number | null;
             sacCode: string | null;
             pureAgent: boolean;
+            replacementBilling: components["schemas"]["ReplacementBillingResponse"] | null;
         };
         InvoiceVoidResponse: {
             reason: string;
@@ -22662,6 +22759,8 @@ export interface components {
             placeOfSupplyCode?: "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19" | "20" | "21" | "22" | "23" | "24" | "26" | "27" | "29" | "30" | "31" | "32" | "33" | "34" | "35" | "36" | "37" | "38" | "97" | "99" | null;
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
+            /** @description Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line. */
+            confirmReplacementBilling?: boolean;
         };
         VoidInvoiceDto: {
             /** @example Billed at the wrong fee. */
@@ -23276,6 +23375,8 @@ export interface components {
         IssueInvoiceDraftDto: {
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
+            /** @description Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line. */
+            confirmReplacementBilling?: boolean;
         };
         InvoiceNotePerson: {
             /** Format: uuid */
@@ -24854,7 +24955,12 @@ export interface components {
             phone: string;
             /** @example deepa@example.test */
             email?: string | null;
+            currentCompany?: string | null;
             expectedCtcPaise?: number | null;
+            /** @example B.Com */
+            education?: string | null;
+            /** @example Retail */
+            sector?: string | null;
             /** @example Pune */
             currentLocation: string;
             experienceMonths: number;
@@ -24869,6 +24975,10 @@ export interface components {
             answers?: components["schemas"]["PrescreenAnswerDto"][];
             customFields?: {
                 [key: string]: (string | number | boolean | string[]) | null;
+            };
+            /** @description Field id to answer text. */
+            clientFieldAnswers?: {
+                [key: string]: string;
             };
         };
         PortalQuestion: {
@@ -24888,6 +24998,14 @@ export interface components {
             type: components["schemas"]["CandidateFieldType"];
             options: string[];
             hint: string | null;
+        };
+        PortalClientField: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["ClientCustomFieldType"];
+            options: string[];
+            required: boolean;
         };
         PortalJdFile: {
             fileName: string;
@@ -24916,6 +25034,7 @@ export interface components {
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];
             requiredCustomFields: components["schemas"]["PortalRequiredCustomField"][];
+            clientFields: components["schemas"]["PortalClientField"][];
             jdFile: components["schemas"]["PortalJdFile"] | null;
             myResponse: components["schemas"]["PortalJobResponse"] | null;
         };
@@ -41363,6 +41482,13 @@ export interface operations {
                 q?: string;
                 clientId?: string;
                 requirementId?: string;
+                ownerId?: string;
+                qualification?: string;
+                experience?: "FRESHER" | "EXPERIENCED";
+                interviewFrom?: string;
+                interviewTo?: string;
+                form?: "FILLED" | "NOT_FILLED";
+                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome";
             };
             header?: never;
             path?: never;
@@ -41387,6 +41513,82 @@ export interface operations {
             };
         };
     };
+    SubmissionsController_trackerClients: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPersonPage"];
+                };
+            };
+        };
+    };
+    SubmissionsController_trackerRequirements: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerRequirementOptionPage"];
+                };
+            };
+        };
+    };
+    SubmissionsController_trackerOwners: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPersonPage"];
+                };
+            };
+        };
+    };
     SubmissionsController_lineups: {
         parameters: {
             query?: {
@@ -41398,6 +41600,7 @@ export interface operations {
                 requirementId?: string;
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                label?: "NOT_INTERESTED" | "REPLACEMENT";
                 billed?: boolean;
             };
             header?: never;
@@ -42652,7 +42855,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement. */
+            /** @description A candidate you cannot work on has this phone number or email, the matching candidate may not be contacted now (do not contact, cool-down, live pipeline), or the candidate is already in the pipeline for this requirement. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -54851,7 +55054,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorSubmissionResponse"];
                 };
             };
-            /** @description A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours. */
+            /** @description A quality gate failed, a pre-screening answer is missing or does not pass, a required answer to the client’s own questions is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), or the requirement is not one of yours. */
             400: {
                 headers: {
                     [name: string]: unknown;

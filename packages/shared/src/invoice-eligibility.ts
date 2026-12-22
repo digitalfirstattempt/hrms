@@ -24,6 +24,13 @@ export const ELIGIBILITY_CODES = Object.keys(ELIGIBILITY_CHECKS) as EligibilityC
 /** The `code` of the 400 or 409 the API answers with when the checks block an invoice. */
 export const INVOICE_NOT_ELIGIBLE = "INVOICE_NOT_ELIGIBLE";
 
+/**
+ * The `code` of the 409 when a replacement's original placement is already billed and the raiser has not confirmed billing
+ * the replacement too (T-2506, D-22506). Not an eligibility check: those are the Owner's to override, this is confirmed by
+ * whoever may raise.
+ */
+export const REPLACEMENT_ALREADY_BILLED = "REPLACEMENT_ALREADY_BILLED";
+
 /** Longest reason an override may give. */
 export const ELIGIBILITY_OVERRIDE_REASON_MAX = 500;
 

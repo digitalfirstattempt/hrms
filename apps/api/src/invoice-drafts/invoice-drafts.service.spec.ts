@@ -1359,6 +1359,36 @@ describe('InvoiceDraftsService.issue', () => {
     expect(s.tx.invoiceDraftChange.create).not.toHaveBeenCalled();
   });
 
+  it('passes the confirmation to bill a replacement on to the raise (T-2506)', async () => {
+    const s = setup();
+    s.prisma.invoiceDraft.findFirst.mockResolvedValue(
+      visibleRow({ status: 'APPROVED' }),
+    );
+    raising(s, 'invoices');
+    await s.service.issue(caller, DRAFT, { confirmReplacementBilling: true });
+    expect(s.invoices.raise.mock.calls[0]?.[1]).toMatchObject({
+      confirmReplacementBilling: true,
+    });
+  });
+
+  it('a replacement not confirmed is the raise 409 unchanged, and the draft stays APPROVED (T-2506)', async () => {
+    const s = setup();
+    s.prisma.invoiceDraft.findFirst.mockResolvedValue(
+      visibleRow({ status: 'APPROVED' }),
+    );
+    const refusal = new ConflictException({
+      message: 'Deepa 2 is a replacement.',
+      code: 'REPLACEMENT_ALREADY_BILLED',
+    });
+    s.invoices.raise.mockRejectedValue(refusal);
+    await expect(s.service.issue(caller, DRAFT, {})).rejects.toBe(refusal);
+    expect(s.invoices.raise.mock.calls[0]?.[1]).toMatchObject({
+      confirmReplacementBilling: undefined,
+    });
+    expect(s.tx.invoiceDraft.updateMany).not.toHaveBeenCalled();
+    expect(s.tx.invoiceDraftChange.create).not.toHaveBeenCalled();
+  });
+
   it('a refused placement raise leaves the draft alone', async () => {
     const s = setup();
     s.prisma.invoiceDraft.findFirst.mockResolvedValue(

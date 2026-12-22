@@ -8,6 +8,7 @@ import { SelectedConfirmationService } from '../mail/selected-confirmation.servi
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { StageRequestsController } from '../stage-requests/stage-requests.controller.js';
 import type { StageRequestsService } from '../stage-requests/stage-requests.service.js';
+import type { ClientTrackerOptionsService } from './client-tracker-options.service.js';
 import { SubmissionsController } from './submissions.controller.js';
 import type { SubmissionsService } from './submissions.service.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -38,6 +39,7 @@ function submissions(stage: string, d = deps()) {
     d.webhooks,
     d.joiningMail as unknown as JoiningConfirmationService,
     d.selectedMail as unknown as SelectedConfirmationService,
+    {} as ClientTrackerOptionsService,
   );
   return { ctrl, moved, ...d };
 }

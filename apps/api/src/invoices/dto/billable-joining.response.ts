@@ -33,6 +33,17 @@ export class BillableRequirement {
   title: string;
 }
 
+/** The placement a candidate replaces, when it is already billed and not credited (T-2506, D-22506). */
+export class ReplacementBillingResponse {
+  /** The dropped candidate, as their invoice line names them. */
+  @ApiProperty()
+  originalCandidateName: string;
+
+  /** The invoice that bills them. */
+  @ApiProperty()
+  invoiceNumber: string;
+}
+
 /**
  * A candidate ready to be invoiced and on no live invoice: a joined one whose billing period is
  * over (client billed per joining), or a selected one whose billing period since the selection is
@@ -79,6 +90,13 @@ export class BillableJoiningResponse {
   /** Why it cannot be invoiced yet (no fee agreed, client has no GSTIN), or null. */
   @ApiProperty({ type: String, nullable: true })
   blockedReason: string | null;
+
+  /**
+   * Set when the candidate replaces a placement already billed on an invoice in force and not credited for the replacement
+   * (T-2506): raising it needs `CreateInvoiceDto.confirmReplacementBilling`. Null otherwise.
+   */
+  @ApiProperty({ type: ReplacementBillingResponse, nullable: true })
+  replacementBilling: ReplacementBillingResponse | null;
 }
 
 export class BillableJoiningPage implements Page<BillableJoiningResponse> {

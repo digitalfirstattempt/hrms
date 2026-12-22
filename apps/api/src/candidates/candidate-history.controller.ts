@@ -8,7 +8,8 @@ import { CandidateHistoryService } from './candidate-history.service.js';
 import { CandidateHistoryPage } from './dto/candidate-history.response.js';
 
 /**
- * A candidate's history (T-809, F-028): the stage log of all their submissions in one timeline.
+ * A candidate's history (T-809, F-028): the stage log of all their submissions in one timeline,
+ * with reassigns (T-2446c) and post-interview outcome changes (T-2504).
  * Open to the `candidates` `NavItem` roles; out of the caller's scope is 404.
  */
 @Controller('candidates/:candidateId/history')

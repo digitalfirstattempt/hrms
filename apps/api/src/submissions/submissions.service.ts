@@ -129,14 +129,20 @@ import {
   replacedJoiningIds,
   shapeLineupMoney,
 } from './lineups.js';
+import { clientTrackerOrderBy, clientTrackerWhere } from './client-tracker.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   IN_FORCE_INVOICE_LINE,
   billableJoiningIds,
   joiningAmountsOf,
-  joiningMoneyTotal,
   payoutIncentiveScope,
 } from '../joinings/joinings.service.js';
+import { slabJoiningIds } from '../incentives/slab-membership.js';
+import {
+  lineupFeeTotal,
+  selectionFeesOf,
+  type SelectionFee,
+} from './lineup-selection-fees.js';
 import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
 import type { SetPartnerCallStatusDto } from './dto/set-partner-call-status.dto.js';
 import {
@@ -363,6 +369,7 @@ const TRACKER_SELECT = {
   postInterviewStatus: true,
   createdAt: true,
   clientFieldAnswers: true,
+  clientFormFilledAt: true,
   candidate: {
     select: {
       id: true,
@@ -408,6 +415,8 @@ export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
     status: row.status,
     postInterviewStatus: row.postInterviewStatus,
     createdAt: row.createdAt.toISOString(),
+    clientFormFilled: row.clientFieldAnswers !== null,
+    clientFormFilledAt: row.clientFormFilledAt?.toISOString() ?? null,
     candidate: { ...candidate, dateOfBirth: fromDbDate(dateOfBirth) },
     requirement: row.requirement,
     owner: row.owner,
@@ -482,6 +491,7 @@ export function toLineupRow(
   | 'dueOn'
   | 'dueInDays'
   | 'replacement'
+  | 'inMonthlySlab'
   | 'lineupDate'
 > {
   const { vendor, ...candidate } = row.candidate;
@@ -686,30 +696,21 @@ export class SubmissionsService {
    * `GET /submissions/client-tracker` (T-2465, T-2492): every live submission in the caller's `submissionScope` (a
    * Recruiter their own), of one client when `clientId` is given, else of every client in scope. Each row has the
    * candidate's contact details, the job and its client, who aligned them, the vendor, the stage with its statuses, the
-   * latest round and the stored client form answers; the client's live form fields come only with a client. Newest put
-   * forward first. A page with rows writes one `CLIENT_TRACKER` list read (the contact details of many candidates,
-   * D-22465a).
+   * latest round and the stored client form answers with when they were filled; the client's live form fields come only
+   * with a client. Filters and order: `client-tracker.ts` (T-2503), newest put forward first by default. A page with
+   * rows writes one `CLIENT_TRACKER` list read (the contact details of many candidates, D-22465a).
    */
   async clientTracker(
     caller: Caller,
     query: ClientTrackerQuery,
   ): Promise<ClientTrackerPage> {
-    const filters: Prisma.SubmissionWhereInput[] = [
-      submissionScope(caller),
-      LIVE_SUBMISSION,
-    ];
-    if (query.clientId)
-      filters.push({ requirement: { clientId: query.clientId } });
-    if (query.requirementId)
-      filters.push({ requirementId: query.requirementId });
-    if (query.q) filters.push(submissionSearch(query.q));
-    const where: Prisma.SubmissionWhereInput = { AND: filters };
+    const where = clientTrackerWhere(caller, query);
     const now = new Date();
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.submission.findMany({
         where,
         select: TRACKER_SELECT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: clientTrackerOrderBy(query.sort),
         ...pageArgs(query),
       }),
       this.prisma.submission.count({ where }),
@@ -754,10 +755,12 @@ export class SubmissionsService {
    * and the days left (T-2496), the payment days, the Replacement label (no money, D-22496) and the row's Date
    * (`latestPostInterviewChanges`, else `latestStageMoves`: the latest move into the current stage); the Owner
    * and Managers also get the client fee, the vendor payout and Billed (`joiningAmountsOf`, T-2464),
-   * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable joinings only
-   * (`joiningMoneyTotal`, one read capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480,
-   * T-2484). The payout is null when the joining has no live incentive (T-2484). Every per-row money read is bounded by
-   * the page's ids.
+   * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable placements only
+   * (`lineupFeeTotal`, capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480, T-2484). A row
+   * of a client billed per selection takes its fee and Billable from the selection (`selectionFeesOf`, T-2505, D-22505),
+   * with or without a joining. The payout is null when the joining has no live incentive (T-2484); `inMonthlySlab`
+   * (`slabJoiningIds`, T-2505) says when a monthly slab counts it instead. Every per-row money read is bounded by the
+   * page's ids.
    */
   async lineups(
     caller: LineupCaller,
@@ -786,6 +789,8 @@ export class SubmissionsService {
       billed,
       replaced,
       billable,
+      selectionFees,
+      slabs,
       feeTotal,
     ] = await Promise.all([
       latestPostInterviewChanges(this.prisma, rows),
@@ -801,11 +806,18 @@ export class SubmissionsService {
       money
         ? billableJoiningIds(this.prisma, joiningIds)
         : Promise.resolve(new Set<string>()),
-      // The fee total runs over the whole filter, not only this page (T-2471), billable joinings only (T-2484).
       money
-        ? joiningMoneyTotal(this.prisma, this.revisions, caller, {
-            submission: where,
-          })
+        ? selectionFeesOf(
+            this.prisma,
+            this.revisions,
+            rows.map((row) => row.id),
+          )
+        : Promise.resolve(new Map<string, SelectionFee>()),
+      // A label for every role, no amount (T-2505).
+      slabJoiningIds(this.prisma, caller, joiningIds, now),
+      // The fee total runs over the whole filter, not only this page (T-2471), billable placements only (T-2484).
+      money
+        ? lineupFeeTotal(this.prisma, this.revisions, caller, where)
         : Promise.resolve(null),
     ]);
     const today = indiaDay(now);
@@ -814,6 +826,7 @@ export class SubmissionsService {
       const a = jid ? amounts?.get(jid) : undefined;
       const own = jid ? sums.get(jid) : undefined;
       const outcome = outcomes.get(row.id);
+      const selection = selectionFees.get(row.id);
       return {
         ...toLineupRow(row, outcome?.note ?? null),
         lineupDate: lineupDateOf(outcome?.at, moves.get(row.id)),
@@ -824,14 +837,19 @@ export class SubmissionsService {
           today,
           paymentTermsDays: row.requirement.paymentTermsDays,
           clientCreditDays: row.requirement.client.creditDays,
-          clientFeePaise: a?.clientFeePaise ?? null,
+          clientFeePaise: selection
+            ? selection.feePaise
+            : (a?.clientFeePaise ?? null),
           vendorPayout:
             a && a.vendorPayoutPaise !== null
               ? { amountPaise: a.vendorPayoutPaise, adjustmentPaise: 0 }
               : null,
           billed: billed.has(row.id),
           replacement: jid !== null && replaced.has(jid),
-          billable: jid !== null && billable.has(jid),
+          inMonthlySlab: jid !== null && slabs.has(jid),
+          billable: selection
+            ? selection.billable
+            : jid !== null && billable.has(jid),
         }),
       };
     });
@@ -1004,6 +1022,7 @@ export class SubmissionsService {
         data: {
           clientFieldAnswers:
             after.length > 0 ? after.map((a) => ({ ...a })) : Prisma.DbNull,
+          clientFormFilledAt: after.length > 0 ? new Date() : null,
         },
       });
       await tx.candidateNote.create({
@@ -1131,10 +1150,16 @@ export class SubmissionsService {
       /** Staff adding by hand: the latest contact must be Interested (T-2057, D-2241). The vendor portal leaves it off. */
       requireInterested?: boolean;
       /**
-       * Staff `POST /submissions` only (T-2457, D-22457): check and store the answers to the client's own submission
-       * fields. The vendor portal, job applications and other paths leave it off: they are not shown the fields.
+       * Staff `POST /submissions` (T-2457, D-22457) and the vendor portal's put-forward (T-2457a, D-22502): check and
+       * store the answers to the client's own submission fields. Job applications and other paths leave it off: they are
+       * not shown the fields.
        */
       askClientFields?: boolean;
+      /**
+       * With `askClientFields`: the client's name when the one answering must not learn it, a vendor on a confidential
+       * job (T-2502, D-22502). The questions were shown with the name masked, so the answers and errors are too.
+       */
+      hiddenClientName?: string;
     } = {},
   ): Promise<SubmissionResponse> {
     const interviewAt = dto.interviewAt;
@@ -1171,6 +1196,7 @@ export class SubmissionsService {
           submission.id,
           dto.clientFieldAnswers ?? {},
           Boolean(interviewAt),
+          options.hiddenClientName,
         );
         submission = { ...submission, clientFieldAnswers: answers ?? [] };
       }
@@ -1201,7 +1227,7 @@ export class SubmissionsService {
    * a label snapshot (T-2457, D-22457). 400 `CLIENT_FIELDS_MISSING` / `CLIENT_FIELDS_INVALID` roll the whole put-forward
    * back. With round 1 booked in the same request (`booking`), a missing required answer is the booking's 409
    * `CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW` with `fieldIds` instead (T-2479, D-22479), the same refusal as POST /interviews.
-   * A client with no live fields stores nothing.
+   * A client with no live fields stores nothing. `hiddenClientName` keeps the client's name out of the 400 (T-2502).
    */
   private async recordClientFieldAnswers(
     tx: Prisma.TransactionClient,
@@ -1209,6 +1235,7 @@ export class SubmissionsService {
     submissionId: string,
     answers: Record<string, string>,
     booking: boolean,
+    hiddenClientName?: string,
   ): Promise<ClientFieldAnswerSnapshot[] | null> {
     const fields = await this.clientFields(tx, requirementId);
     if (fields.length === 0) return null;
@@ -1216,11 +1243,18 @@ export class SubmissionsService {
       const { missing } = clientFieldAnswerProblems(fields, answers);
       if (missing.length > 0) throw clientFormRequired(fields, missing);
     }
-    const stored = clientFieldAnswerSnapshots(fields, answers);
+    const stored = clientFieldAnswerSnapshots(
+      fields,
+      answers,
+      hiddenClientName,
+    );
     if (stored) {
       await tx.submission.update({
         where: { id: submissionId },
-        data: { clientFieldAnswers: stored.map((a) => ({ ...a })) },
+        data: {
+          clientFieldAnswers: stored.map((a) => ({ ...a })),
+          clientFormFilledAt: new Date(),
+        },
       });
     }
     return stored;

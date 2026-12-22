@@ -2,7 +2,9 @@ import { POST_INTERVIEW_STATUSES, POST_INTERVIEW_STATUS_LABEL, STAGE_LABEL, type
 import { describe, expect, it } from "vitest";
 import {
   canOpenClientTracker,
+  clientFormText,
   clientTrackerHref,
+  formTimestampText,
   latestInterviewText,
   trackerColumns as columnsOf,
   type ClientTrackerField,
@@ -19,6 +21,8 @@ const trackerColumns = (fields: readonly ClientTrackerField[], rows: readonly Cl
 
 const FIXED_LABELS = [
   "Timestamp",
+  "Client form",
+  "Put forward",
   "Candidate name",
   "Contact number",
   "Mail ID",
@@ -49,6 +53,8 @@ const row = (extra: Partial<ClientTrackerRow> = {}): ClientTrackerRow => ({
   postInterviewStatus: null,
   // 19:00 UTC is the next day in India.
   createdAt: "2026-12-01T19:00:00.000Z",
+  clientFormFilled: false,
+  clientFormFilledAt: null,
   candidate: {
     id: "c1",
     code: 7,
@@ -79,7 +85,9 @@ describe("trackerColumns (T-2465)", () => {
 
   it("fills the fixed cells from the row, India time for instants, nothing recorded as null", () => {
     const c = cells([], row());
-    expect(c["Timestamp"]).toMatch(/2 Dec 2026/);
+    expect(c["Timestamp"]).toBeNull();
+    expect(c["Client form"]).toBe("Not filled");
+    expect(c["Put forward"]).toMatch(/2 Dec 2026/);
     expect(c["Candidate name"]).toBe("Deepa");
     expect(c["Contact number"]).toBe("9876543210");
     expect(c["Mail ID"]).toBeNull();
@@ -143,13 +151,54 @@ describe("trackerColumns (T-2465)", () => {
       const r = row({ clientFieldAnswers: [{ fieldId: "x", label: "Shift", type: "TEXT", value: "Night" }] });
       const columns = trackerColumns([field("f1", "Reference by")], [r], ALL_CLIENTS);
       const labels = columns.map((c) => c.label);
-      expect(labels).toEqual([...FIXED_LABELS.slice(0, 7), "Client", ...FIXED_LABELS.slice(7)]);
+      expect(labels).toEqual([...FIXED_LABELS.slice(0, 9), "Client", ...FIXED_LABELS.slice(9)]);
       expect(cells([], r, ALL_CLIENTS)["Client"]).toBe("Deepa Textiles");
       expect(new Set(columns.map((c) => c.key)).size).toBe(columns.length);
     });
 
     it("has no Client column once a client is chosen", () => {
       expect(trackerColumns([], [row()]).map((c) => c.label)).not.toContain("Client");
+    });
+  });
+
+  describe("client form timestamp and marker (T-2503)", () => {
+    it("shows when the form was filled, in India time, apart from the put-forward time", () => {
+      const c = cells([], row({ clientFormFilled: true, clientFormFilledAt: "2026-12-04T19:00:00.000Z" }));
+      expect(c["Timestamp"]).toMatch(/^5 Dec 2026/);
+      expect(c["Put forward"]).toMatch(/^2 Dec 2026/);
+      expect(c["Client form"]).toBe("Filled");
+    });
+
+    it("says the time was not recorded for a form filled before it was kept, never the put-forward time", () => {
+      expect(formTimestampText({ clientFormFilled: true, clientFormFilledAt: null })).toBe("Time not recorded");
+      expect(clientFormText({ clientFormFilled: true })).toBe("Filled");
+    });
+
+    it("has no timestamp while the form is not filled", () => {
+      expect(formTimestampText({ clientFormFilled: false, clientFormFilledAt: null })).toBeNull();
+      expect(clientFormText({ clientFormFilled: false })).toBe("Not filled");
+    });
+  });
+
+  it("sorts every column but the marker, the latest interview and the client's own fields (T-2503)", () => {
+    const columns = trackerColumns([field("f1", "Reference by")], [], ONE_CLIENT);
+    expect(columns.filter((c) => !c.sortKey).map((c) => c.label)).toEqual(["Client form", "Latest interview", "Reference by"]);
+    const all = trackerColumns([], [], ALL_CLIENTS);
+    expect(Object.fromEntries(all.filter((c) => c.sortKey).map((c) => [c.label, c.sortKey]))).toEqual({
+      Timestamp: "clientFormFilledAt",
+      "Put forward": "createdAt",
+      "Candidate name": "name",
+      "Contact number": "phone",
+      "Mail ID": "email",
+      Qualification: "qualification",
+      "Fresher / experience": "experience",
+      DOB: "dateOfBirth",
+      Client: "client",
+      "Position for": "position",
+      "Aligned by": "owner",
+      Vendor: "vendor",
+      Stage: "stage",
+      Outcome: "outcome",
     });
   });
 

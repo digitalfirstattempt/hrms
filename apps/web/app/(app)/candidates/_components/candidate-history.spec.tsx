@@ -30,6 +30,8 @@ const reassign = (over: Partial<CandidateHistoryItem> = {}): CandidateHistoryIte
   approvedRequest: null,
   fromOwner: person("a", "Deepa A"),
   toOwner: person("b", "Deepa B"),
+  fromOutcome: null,
+  toOutcome: null,
   ...over,
 });
 
@@ -48,6 +50,20 @@ const stage = (over: Partial<CandidateHistoryItem> = {}): CandidateHistoryItem =
   approvedRequest: null,
   fromOwner: null,
   toOwner: null,
+  fromOutcome: null,
+  toOutcome: null,
+  ...over,
+});
+
+const outcome = (over: Partial<CandidateHistoryItem> = {}): CandidateHistoryItem => ({
+  ...stage(),
+  id: "t1",
+  type: "OUTCOME",
+  toStage: null,
+  fromOutcome: "HR_SELECT",
+  toOutcome: "SHARED_WITH_CLIENT",
+  note: "CV sent to the client.",
+  createdAt: "2026-12-02T06:30:00.000Z",
   ...over,
 });
 
@@ -83,6 +99,33 @@ describe("Candidate history", () => {
     expect(rows[0]).toContain("Reassigned from Deepa A to Deepa B");
     expect(rows[1]).toContain("Driver");
     expect(rows[2]).toContain("Reassigned from Deepa A to Deepa C");
+  });
+
+  it("shows an outcome change with the job, from, to, the reason, who and when (T-2504)", () => {
+    setup([outcome()]);
+    expect(screen.getByText(/Driver · Acme/)).toBeTruthy();
+    expect(screen.getByText("HR select")).toBeTruthy();
+    expect(screen.getByLabelText("to")).toBeTruthy();
+    expect(screen.getByText("Shared with client")).toBeTruthy();
+    expect(screen.getByText("CV sent to the client.")).toBeTruthy();
+    expect(screen.getByText(`Deepa Lead · ${formatDateTimeWithYear("2026-12-02T06:30:00.000Z")}`)).toBeTruthy();
+  });
+
+  it("shows only the new outcome when there was none before, and You for the reader's own change", () => {
+    setup([outcome({ fromOutcome: null, note: null, changedBy: person("me", "Deepa Me") })]);
+    expect(screen.queryByLabelText("to")).toBeNull();
+    expect(screen.queryByText("HR select")).toBeNull();
+    expect(screen.getByText("Shared with client")).toBeTruthy();
+    expect(screen.getByText(/^You · /)).toBeTruthy();
+  });
+
+  it("keeps outcome changes, stage moves and reassigns in the order the API returns them", () => {
+    const { container } = setup([outcome(), reassign(), stage()]);
+    const rows = [...container.querySelectorAll("li")].map((li) => li.textContent ?? "");
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain("Shared with client");
+    expect(rows[1]).toContain("Reassigned from");
+    expect(rows[2]).toContain("Put forward at");
   });
 
   it("shows an empty note when there is no history", () => {

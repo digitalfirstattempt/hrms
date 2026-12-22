@@ -14,6 +14,7 @@ import {
   CLIENT_NOT_APPROVED_MESSAGE,
   INVOICE_NOT_ELIGIBLE,
   MAX_INVOICE_PAISE,
+  REPLACEMENT_ALREADY_BILLED,
   accountingExportFileName,
   canOverrideEligibility,
   placeOfSupplyOf,
@@ -48,6 +49,7 @@ import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { priceRevenuePayouts } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { requirementFee } from './selection-fee.js';
 import {
   disputeBase,
   disputesRecordedBetween,
@@ -92,6 +94,10 @@ import {
   REQUIREMENT_FEE_SELECT,
 } from './expected-invoice.js';
 import { overrideApproved } from './rate-snapshot.js';
+import {
+  findReplacementBilling,
+  type ReplacementBilling,
+} from './replacement-billing.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import type { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { accountingCsv } from './accounting-export.js';
@@ -205,6 +211,9 @@ const DETAIL_SELECT = {
       markupBasisPoints: true,
       pureAgent: true,
       sacCode: true,
+      replacesBilledLine: {
+        select: { candidateName: true, invoice: { select: { number: true } } },
+      },
     },
   },
   feeRevisionId: true,
@@ -286,10 +295,16 @@ function toResponse(
     staffingBasis: toStaffingBasis(row.staffingBasis),
     statutory: toStatutory(row),
     createdBy: row.createdBy,
-    lines: row.lines.map((line) => ({
+    lines: row.lines.map(({ replacesBilledLine, ...line }) => ({
       ...line,
       joiningDate: fromDbDate(line.joiningDate),
       selectedOn: fromDbDate(line.selectedOn),
+      replacementBilling: replacesBilledLine
+        ? {
+            originalCandidateName: replacesBilledLine.candidateName,
+            invoiceNumber: replacesBilledLine.invoice.number,
+          }
+        : null,
     })),
     voided: row.voided
       ? {
@@ -394,7 +409,7 @@ const SELECTION_SELECT = {
     select: { createdAt: true },
   },
   invoiceLines: LIVE_LINE_SELECT,
-  joining: { select: { invoiceLines: LIVE_LINE_SELECT } },
+  joining: { select: { id: true, invoiceLines: LIVE_LINE_SELECT } },
 } satisfies Prisma.SubmissionSelect;
 
 type SelectionRow = Prisma.SubmissionGetPayload<{
@@ -402,16 +417,6 @@ type SelectionRow = Prisma.SubmissionGetPayload<{
 }>;
 
 type BillingRequirement = JoiningRow['submission']['requirement'];
-
-/**
- * The fee a requirement is billed at: its own, else the client's (D-038). Its own counts only while its fee override is
- * approved (T-2151, D-2451).
- */
-function requirementFee(requirement: BillingRequirement): number | null {
-  const own =
-    requirement.commercialStatus === 'APPROVED' ? requirement.feePaise : null;
-  return own ?? requirement.client.feePaise;
-}
 
 /**
  * The payment terms of a per-selection line's JD (T-2151, D-2451): its own while its override is approved, else null.
@@ -500,9 +505,17 @@ function billableCommon(
   };
 }
 
+/** The mark of a billable item that replaces a placement already billed (T-2506), or null. */
+function replacementMark(billing: ReplacementBilling | undefined) {
+  if (!billing) return null;
+  const { originalCandidateName, invoiceNumber: number } = billing;
+  return { originalCandidateName, invoiceNumber: number };
+}
+
 function toBillable(
   row: JoiningRow,
   terms: ClientTerms,
+  replaces: ReplacementBilling | undefined,
 ): BillableJoiningResponse {
   const price = joiningPrice(row, terms);
   const { candidate, requirement } = row.submission;
@@ -514,6 +527,7 @@ function toBillable(
     selectedOn: null,
     billableFrom: billableFrom(row),
     ...billableCommon(candidate, requirement, price.amountPaise, price.missing),
+    replacementBilling: replacementMark(replaces),
   };
 }
 
@@ -584,6 +598,7 @@ function toBillingDue(
 function toBillableSelection(
   row: SelectionRow,
   today: string,
+  replaces: ReplacementBilling | undefined,
 ): BillableJoiningResponse {
   const selected = selectedOn(row) ?? today;
   return {
@@ -594,6 +609,7 @@ function toBillableSelection(
     selectedOn: selected,
     billableFrom: selectionBillableFrom(row, selected),
     ...billableCommon(row.candidate, row.requirement),
+    replacementBilling: replacementMark(replaces),
   };
 }
 
@@ -606,11 +622,15 @@ type RaiseLine = {
   joiningDate: Date | null;
   selectedOn: Date | null;
   feePaise: number;
+  /** Set only when the raiser confirmed billing a replacement whose original is billed already (T-2506). */
+  replacesBilledLineId?: string;
 };
 
 /** A candidate's invoice line with the eligibility checks it failed (T-855). */
 type Assessed = {
   submissionId: string;
+  /** The placement, also on a per-selection line once it has one: what a replacement case hangs on (T-2506). */
+  placementId: string | null;
   candidateName: string;
   line: RaiseLine;
   failures: EligibilityFailure[];
@@ -767,7 +787,8 @@ export class InvoicesService {
    * first, then by id (T-519, D-070). Prisma cannot order across the two, so `billablePage` finds
    * the page in SQL; the rows are then read with Prisma under `billableJoiningScope` and
    * `billableSubmissionScope`, in the same repeatable-read snapshot. `joiningScope` and
-   * `submissionScope` are untouched.
+   * `submissionScope` are untouched. A row that replaces a placement already billed is marked, never hidden
+   * (`replacementBilling`, T-2506, D-22506).
    */
   async billable(
     caller: Caller,
@@ -807,7 +828,11 @@ export class InvoicesService {
             select: SELECTION_SELECT,
           })
         : [];
-      return { refs, joinings, selections, total };
+      const replaced = await findReplacementBilling(tx, [
+        ...joinings.map((row) => row.id),
+        ...selections.flatMap((row) => (row.joining ? [row.joining.id] : [])),
+      ]);
+      return { refs, joinings, selections, total, replaced };
     }, READ_TRANSACTION);
     const terms = await this.applyFees(
       [
@@ -826,12 +851,21 @@ export class InvoicesService {
               toBillable(
                 row,
                 terms.get(row.submission.requirement.clientId) ?? null,
+                page.replaced.get(row.id),
               ),
             ]
           : [];
       }
       const row = selections.get(ref.id);
-      return row ? [toBillableSelection(row, today)] : [];
+      return row
+        ? [
+            toBillableSelection(
+              row,
+              today,
+              row.joining ? page.replaced.get(row.joining.id) : undefined,
+            ),
+          ]
+        : [];
     });
     return {
       items,
@@ -1224,6 +1258,7 @@ export class InvoicesService {
       const liveLine = row.invoiceLines[0] ?? row.submission.invoiceLines[0];
       return {
         submissionId: row.submissionId,
+        placementId: row.id,
         candidateName: candidate.name,
         paymentTermsDays: input.paymentTermsDays,
         failures: evaluateEligibility(
@@ -1292,6 +1327,7 @@ export class InvoicesService {
         row.invoiceLines[0] ?? row.joining?.invoiceLines[0] ?? undefined;
       return {
         submissionId: row.id,
+        placementId: row.joining?.id ?? null,
         candidateName: candidate.name,
         paymentTermsDays: selectionPaymentTerms(requirement),
         failures: evaluateEligibility(
@@ -1484,6 +1520,52 @@ export class InvoicesService {
   }
 
   /**
+   * The lines to write, or a 409 (T-2506, D-22506): a candidate who replaces a placement already billed on an invoice in
+   * force, and not credited for the replacement, is billed in full only when the raiser confirms it. The confirmed line
+   * keeps the original's line id. The refusal's `code` is REPLACEMENT_ALREADY_BILLED and it lists every such candidate.
+   */
+  private async settleReplacements(
+    assessed: Assessed[],
+    confirmed: boolean,
+  ): Promise<RaiseLine[]> {
+    const billed = await findReplacementBilling(
+      this.prisma,
+      assessed.flatMap((item) => (item.placementId ? [item.placementId] : [])),
+    );
+    const billedFor = (item: Assessed) =>
+      item.placementId === null ? undefined : billed.get(item.placementId);
+    const replacements = assessed.flatMap((item) => {
+      const mark = replacementMark(billedFor(item));
+      return mark
+        ? [
+            {
+              submissionId: item.submissionId,
+              candidateName: item.candidateName,
+              ...mark,
+            },
+          ]
+        : [];
+    });
+    const first = replacements[0];
+    if (first && !confirmed) {
+      const others = replacements.length - 1;
+      throw new ConflictException({
+        message: `${first.candidateName} is a replacement for ${first.originalCandidateName}, already billed on ${first.invoiceNumber}${
+          others > 0 ? ` (and ${others} more like this)` : ''
+        }. Confirm to bill the full fee again.`,
+        code: REPLACEMENT_ALREADY_BILLED,
+        replacements,
+      });
+    }
+    return assessed.map((item) => {
+      const original = billedFor(item);
+      return original
+        ? { ...item.line, replacesBilledLineId: original.lineId }
+        : item.line;
+    });
+  }
+
+  /**
    * Checks an invoice draft's client and candidates the way a raise does (scope, fee model, every id found), without
    * the eligibility verdict: a draft can wait for a period to end, the issue settles it (T-856, D-252).
    */
@@ -1503,7 +1585,8 @@ export class InvoicesService {
    * line is copied now (requirement fee, else client fee), GST is 18% on the subtotal, split
    * CGST + SGST within the client's state and IGST between states (first two digits of the GSTINs).
    * The invoice and its lines are written together; the partial unique indexes on live lines settle
-   * a race (409).
+   * a race (409). A replacement whose original is billed already needs `confirmReplacementBilling`
+   * (`settleReplacements`, T-2506); this is the only path that writes placement lines.
    *
    * With the Owner setting `invoices.requireApproval` on, only an approved draft raises (T-856, D-253):
    * `fromDraft` is the draft's own step, run inside this transaction after the invoice row exists, so
@@ -1557,7 +1640,10 @@ export class InvoicesService {
       assessed,
       dto.overrideReason,
     );
-    const lines = assessed.map((item) => item.line);
+    const lines = await this.settleReplacements(
+      assessed,
+      dto.confirmReplacementBilling ?? false,
+    );
     return this.issue(
       caller,
       {

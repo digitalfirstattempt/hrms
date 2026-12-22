@@ -6,6 +6,7 @@ import {
   INVOICE_DRAFT_NOTE_MAX,
   INVOICE_DRAFT_STATUSES,
   INVOICE_DRAFT_STATUS_LABEL,
+  REPLACEMENT_ALREADY_BILLED,
   ROLE_LABEL,
   canAccess,
   canDecideInvoiceDraft,
@@ -32,10 +33,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { ApiError } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTimeWithYear, formatMonth, todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { ConfirmReplacementBilling } from "./confirm-replacement-billing";
 import { useInvoiceDraftChanges, useInvoiceDraftStep, useInvoiceDrafts, useIssueInvoiceDraft, useUpdateInvoiceDraft, type InvoiceDraft } from "./queries";
 
 const ALL = "all";
@@ -333,12 +336,18 @@ function DecisionForm({ kind, row, onDone }: { kind: "approve" | "reject"; row: 
 function IssueForm({ row, onDone }: { row: InvoiceDraft; onDone: () => void }) {
   const me = useCurrentUser();
   const step = useIssueInvoiceDraft();
+  // The API says when a candidate replaces a placement already billed (T-2506); the next try then needs the confirmation.
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const reason = String(new FormData(event.currentTarget).get("overrideReason") ?? "").trim();
     step.mutate(
-      { id: row.id, overrideReason: reason || null },
+      { id: row.id, overrideReason: reason || null, confirmReplacementBilling: needsConfirm ? confirmed : undefined },
       {
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === REPLACEMENT_ALREADY_BILLED) setNeedsConfirm(true);
+        },
         onSuccess: (invoice) => {
           toast.success(`Invoice ${invoice.number} issued for ${row.clientName}.`);
           onDone();
@@ -361,11 +370,12 @@ function IssueForm({ row, onDone }: { row: InvoiceDraft; onDone: () => void }) {
           </Field>
         )}
         <FormErrorNote />
+        {needsConfirm && <ConfirmReplacementBilling lines={[]} confirmed={confirmed} onConfirmed={setConfirmed} />}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onDone}>
             Cancel
           </Button>
-          <Button type="submit" disabled={step.isPending}>
+          <Button type="submit" disabled={step.isPending || (needsConfirm && !confirmed)}>
             {step.isPending ? "Issuing…" : "Issue invoice"}
           </Button>
         </DialogFooter>

@@ -20,6 +20,8 @@ import {
   SUBMISSION_STATUS_STAGE,
   LINEUP_MANAGER_ROLES,
   LINEUP_REMARK_MAX,
+  LINEUP_LABEL_FILTERS,
+  LINEUP_LABEL_FILTER_LABEL,
   LINEUP_STAGES,
   APPROVAL_POST_INTERVIEW_STATUSES,
   POST_INTERVIEW_NEEDS_APPROVAL,
@@ -155,6 +157,13 @@ describe("Lineups (T-2471, D-22475)", () => {
   it("lists Selected, Joined and Dropped as the lineup stages, all real stages", () => {
     expect([...LINEUP_STAGES]).toEqual(["SELECTED", "JOINED", "DROPPED"]);
     for (const s of LINEUP_STAGES) expect(STAGES).toContain(s);
+  });
+
+  it("filters by the Not interested and Replacement labels, worded as on the row (T-2505)", () => {
+    expect([...LINEUP_LABEL_FILTERS]).toEqual(["NOT_INTERESTED", "REPLACEMENT"]);
+    expect(LINEUP_LABEL_FILTER_LABEL).toEqual({ NOT_INTERESTED: "Not interested", REPLACEMENT: "Replacement" });
+    const row = { stage: "DROPPED" as const, status: "NOT_INTERESTED" as const };
+    expect(lineupStageLabel(row, "Dropped")).toBe(LINEUP_LABEL_FILTER_LABEL.NOT_INTERESTED);
   });
 
   it("lets only the Owner and Managers write the manager remark", () => {

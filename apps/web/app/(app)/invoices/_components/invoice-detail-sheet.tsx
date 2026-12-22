@@ -20,6 +20,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { InvoiceReconciliation } from "./invoice-reconciliation";
 import { EMAILS_SHOWN, useDownloadInvoice, useInvoice, useInvoiceEmails, useInvoicePayments, type Invoice } from "./queries";
+import { replacementBilledText } from "./replacement-billing";
 
 /** One invoice in a dialog: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
 export function InvoiceDetailSheet({
@@ -166,6 +167,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
                     {line.lineKind ? line.requirementTitle : `${line.requirementTitle} · ${line.submissionId ? "selected" : "joined"} ${formatBusinessDate(line.selectedOn ?? line.joiningDate)}`}
                     {(line.sacCode ?? invoice.statutory.sacCode) && ` · HSN/SAC ${line.sacCode ?? invoice.statutory.sacCode}`}
                   </span>
+                  {line.replacementBilling && <span className="block text-xs break-words text-warning">{replacementBilledText(line.replacementBilling)} (confirmed)</span>}
                 </span>
                 <span className="tabular shrink-0 font-medium">{formatPaise(line.feePaise)}</span>
               </li>

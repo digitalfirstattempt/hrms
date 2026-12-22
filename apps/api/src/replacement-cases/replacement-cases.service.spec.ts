@@ -821,6 +821,59 @@ describe('ReplacementCasesService branches (r2-20)', () => {
       expect(items[1].replacementEndsOn).toBeNull();
     });
 
+    it('names who owes the replacement, recruiter and vendor, and keeps vendor out of candidate (T-2506)', async () => {
+      const { prisma, service } = setup();
+      const vendor = { id: 'v1', code: 4, name: 'Deepa Staffing' };
+      const original = (sourcedBy: typeof vendor | null) => ({
+        ...brief,
+        submission: {
+          ...brief.submission,
+          owner: { id: 'rec', name: 'Deepa R' },
+          candidate: { ...brief.submission.candidate, vendor: sourcedBy },
+        },
+        vendorPayouts: [],
+      });
+      prisma.replacementCase.findMany.mockResolvedValue([
+        caseRow({ id: 'a', originalJoining: original(vendor) }),
+        caseRow({
+          id: 'b',
+          originalJoining: original(null),
+          replacementJoining: { ...brief, id: 'j2' },
+        }),
+      ]);
+      const { items } = await service.list(caller('RECRUITER'), query(), NOW);
+      expect(items[0].originalJoining).toEqual({
+        id: 'j1',
+        joiningDate: '2026-11-01',
+        candidate: brief.submission.candidate,
+        recruiter: { id: 'rec', name: 'Deepa R' },
+        vendor,
+      });
+      expect(items[0].originalJoining.candidate).not.toHaveProperty('vendor');
+      expect(items[1].originalJoining.vendor).toBeNull();
+      expect(items[1].replacementJoining).not.toHaveProperty('recruiter');
+      const args = prisma.replacementCase.findMany.mock.calls[0][0];
+      expect(
+        args.select.originalJoining.select.submission.select,
+      ).toMatchObject({
+        owner: { select: { id: true, name: true } },
+        candidate: {
+          select: {
+            vendor: { select: { id: true, code: true, name: true } },
+          },
+        },
+      });
+      // The scope is the original joining's, unchanged.
+      expect(args.where.AND[0]).toEqual({
+        originalJoining: {
+          AND: [
+            joiningScope(caller('RECRUITER')),
+            { submission: LIVE_SUBMISSION },
+          ],
+        },
+      });
+    });
+
     it('shows the last sent reminder, or none', async () => {
       const { prisma, service } = setup();
       prisma.replacementCase.findMany.mockResolvedValue([

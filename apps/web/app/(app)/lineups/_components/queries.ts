@@ -22,15 +22,15 @@ export function useLineups(params: LineupsParams) {
 
 /**
  * Sets the post-interview outcome by hand (`POST /submissions/:id/post-interview-status`, T-2469a): HR select,
- * Shortlisted, Shared with client or a correction, with an optional reason. Refreshes Lineups and the interviews pages
- * (their outcome badge and filter read the same column).
+ * Shortlisted, Shared with client or a correction, with an optional reason. Refreshes Lineups, the interviews pages
+ * (their outcome badge and filter read the same column) and the candidate's submissions and history (T-2504).
  */
 export function useSetPostInterviewStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: SetPostInterviewStatusBody }) =>
       unwrap(api.POST("/submissions/{id}/post-interview-status", { params: { path: { id } }, body })),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: LINEUPS }), queryClient.invalidateQueries({ queryKey: ["interviews"] })]),
+    onSuccess: () => Promise.all([LINEUPS, ["interviews"], ["candidates"]].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   });
 }
 

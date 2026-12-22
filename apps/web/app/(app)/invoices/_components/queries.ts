@@ -393,8 +393,8 @@ export function useInvoiceDraftStep() {
 export function useIssueInvoiceDraft() {
   const refresh = useRefreshAfterDraft();
   return useMutation({
-    mutationFn: ({ id, overrideReason }: { id: string; overrideReason: string | null }) =>
-      unwrap(api.POST("/invoice-drafts/{id}/issue", { params: { path: { id } }, body: { overrideReason } })),
+    mutationFn: ({ id, ...body }: { id: string; overrideReason: string | null; confirmReplacementBilling?: boolean }) =>
+      unwrap(api.POST("/invoice-drafts/{id}/issue", { params: { path: { id } }, body })),
     onSettled: refresh,
   });
 }

@@ -336,12 +336,8 @@ describe("the Dropped tab (T-2362)", () => {
       ...over,
     }) as Joining;
 
-  it("maps all ten columns of a drop after joining", () => {
+  it("maps only the six drop columns of a drop after joining; the sheet cells come from joinedRow (T-2506)", () => {
     expect(droppedRow(joining())).toEqual({
-      candidate: "Deepa",
-      client: "Deepa Pvt Ltd",
-      jd: "Developer",
-      source: "Vendor Deepa Staffing · Recruiter Deepa R",
       dropDate: "20 Nov 2026",
       dropReason: "Better offer",
       previousStage: "Joined",
@@ -365,7 +361,6 @@ describe("the Dropped tab (T-2362)", () => {
       when: "Before joining",
       previousStage: "Selected",
       replacementRequired: "No",
-      source: "Recruiter Deepa R",
       payoutHold: "Not held",
     });
   });

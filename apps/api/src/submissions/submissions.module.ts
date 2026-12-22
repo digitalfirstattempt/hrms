@@ -3,13 +3,14 @@ import { ClientsModule } from '../clients/clients.module.js';
 import { IntegrationsModule } from '../integrations/integrations.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { PrescreeningModule } from '../prescreening/prescreening.module.js';
+import { ClientTrackerOptionsService } from './client-tracker-options.service.js';
 import { SubmissionsController } from './submissions.controller.js';
 import { SubmissionsService } from './submissions.service.js';
 
 @Module({
   imports: [PrescreeningModule, IntegrationsModule, MailModule, ClientsModule],
   controllers: [SubmissionsController],
-  providers: [SubmissionsService],
+  providers: [SubmissionsService, ClientTrackerOptionsService],
   exports: [SubmissionsService],
 })
 export class SubmissionsModule {}

@@ -503,6 +503,41 @@ function createdInvoice(args: CreateArgs) {
   };
 }
 
+type Replacements = Record<string, { credited?: boolean }>;
+
+/** `replacementCase` for the already-billed walk (T-2506): each key replaces "Deepa K", billed on FA/26-27/0001. */
+function caseTable(replacements: Replacements = {}) {
+  return {
+    findMany: vi.fn(
+      (args: { where: { replacementJoiningId: { in: string[] } } }) =>
+        Promise.resolve(
+          args.where.replacementJoiningId.in
+            .filter((key) => key in replacements)
+            .map((key) => ({
+              replacementJoiningId: key,
+              originalJoiningId: `original of ${key}`,
+              originalJoining: {
+                invoiceLines: [
+                  {
+                    id: `line of ${key}`,
+                    candidateName: 'Deepa K',
+                    invoice: {
+                      number: 'FA/26-27/0001',
+                      creditDebitNotes: replacements[key]?.credited
+                        ? [{ subtotalPaise: 1_000_000 }]
+                        : [],
+                      lines: [{ feePaise: 1_000_000 }],
+                    },
+                  },
+                ],
+                submission: { invoiceLines: [] },
+              },
+            })),
+        ),
+    ),
+  };
+}
+
 /** A Prisma mock that lets `raise` reach the write; `over` swaps any piece. */
 function raiseMock(
   over: {
@@ -511,6 +546,8 @@ function raiseMock(
     joinings?: unknown[];
     submissions?: unknown[];
     create?: ReturnType<typeof vi.fn>;
+    /** Closed replacement cases with a billed original, by the replacement joining's id (T-2506). */
+    replacements?: Replacements;
     /** What the counter row hands out (`RETURNING "lastSeq"`). */
     seq?: number;
     /** The latest invoice date already in the financial year, `YYYY-MM-DD`; none = the year's first. */
@@ -540,6 +577,7 @@ function raiseMock(
     submission: {
       findMany: vi.fn().mockResolvedValue(over.submissions ?? []),
     },
+    replacementCase: caseTable(over.replacements),
     // The percent-of-revenue job term pricing after the write (T-2155): no placement line here has one.
     invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
     invoice: {
@@ -1398,6 +1436,153 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
   });
 });
 
+describe('InvoicesService.raise: a replacement whose original is billed (T-2506, D-22506)', () => {
+  const dto = { clientId: CLIENT, joiningIds: [id(1), id(2)] };
+  const joinings = [billableJoining(1), billableJoining(2)];
+  const marked = { [id(2)]: {} };
+
+  it('is a 409 with the code, the sentence and the candidates, and writes nothing', async () => {
+    const prisma = raiseMock({ joinings, replacements: marked });
+    const error: unknown = await raiseService(prisma)
+      .raise(ACCOUNTS, dto, NOW)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toEqual({
+      message:
+        'Deepa 2 is a replacement for Deepa K, already billed on FA/26-27/0001. Confirm to bill the full fee again.',
+      code: 'REPLACEMENT_ALREADY_BILLED',
+      replacements: [
+        {
+          submissionId: id(1002),
+          candidateName: 'Deepa 2',
+          originalCandidateName: 'Deepa K',
+          invoiceNumber: 'FA/26-27/0001',
+        },
+      ],
+    });
+    expect(prisma.invoice.create).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('counts the other marked candidates in the sentence', async () => {
+    const prisma = raiseMock({
+      joinings,
+      replacements: { [id(1)]: {}, [id(2)]: {} },
+    });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow('(and 1 more like this)');
+  });
+
+  it('is refused when the flag is false', async () => {
+    const prisma = raiseMock({ joinings, replacements: marked });
+    await expect(
+      raiseService(prisma).raise(
+        ACCOUNTS,
+        { ...dto, confirmReplacementBilling: false },
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('is refused from an approved draft too, before the draft step runs', async () => {
+    const prisma = raiseMock({ joinings, replacements: marked });
+    const step = vi.fn();
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW, step),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(step).not.toHaveBeenCalled();
+  });
+
+  it('bills the full fee once Accounts confirms, and keeps the original line on the marked line only', async () => {
+    const prisma = raiseMock({ joinings, replacements: marked });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, confirmReplacementBilling: true },
+      NOW,
+    );
+    const { lines, subtotalPaise } = written(prisma);
+    expect(subtotalPaise).toBe(2_000_000);
+    expect(lines.create[0]).not.toHaveProperty('replacesBilledLineId');
+    expect(lines.create[1]).toMatchObject({
+      joiningId: id(2),
+      feePaise: 1_000_000,
+      replacesBilledLineId: `line of ${id(2)}`,
+    });
+  });
+
+  it('stores nothing when the flag is sent for candidates who replace nobody', async () => {
+    const prisma = raiseMock({ joinings });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...dto, confirmReplacementBilling: true },
+      NOW,
+    );
+    for (const line of written(prisma).lines.create) {
+      expect(line).not.toHaveProperty('replacesBilledLineId');
+    }
+  });
+
+  it('bills as before once the original is credited for the replacement', async () => {
+    const prisma = raiseMock({
+      joinings,
+      replacements: { [id(2)]: { credited: true } },
+    });
+    await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
+    expect(written(prisma).lines.create[1]).not.toHaveProperty(
+      'replacesBilledLineId',
+    );
+  });
+
+  it('answers an eligibility failure first, confirmed or not', async () => {
+    const prisma = raiseMock({
+      joinings: [billableJoining(1), billableJoining(2, { fee: null })],
+      replacements: marked,
+    });
+    const error: unknown = await raiseService(prisma)
+      .raise(ACCOUNTS, { ...dto, confirmReplacementBilling: true }, NOW)
+      .catch((e: unknown) => e);
+    expect((error as BadRequestException).getResponse()).toMatchObject({
+      code: 'INVOICE_NOT_ELIGIBLE',
+    });
+    expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
+  });
+
+  it('guards a per-selection candidate through their joining, and skips one with no joining', async () => {
+    const client = clientRow({ feeModel: 'PER_SELECTION' });
+    const body = { clientId: CLIENT, submissionIds: [id(5), id(6)] };
+    const submissions = [
+      {
+        ...selectedSubmission(5, { stage: 'JOINED' }),
+        joining: { id: id(55), invoiceLines: [] },
+      },
+      selectedSubmission(6),
+    ];
+    const replacements = { [id(55)]: {} };
+    const refused = raiseMock({ client, submissions, replacements });
+    await expect(
+      raiseService(refused).raise(ACCOUNTS, body, NOW),
+    ).rejects.toThrow('Deepa 5 is a replacement for Deepa K');
+    expect(
+      refused.replacementCase.findMany.mock.calls[0]?.[0].where
+        .replacementJoiningId,
+    ).toEqual({ in: [id(55)] });
+
+    const prisma = raiseMock({ client, submissions, replacements });
+    await raiseService(prisma).raise(
+      ACCOUNTS,
+      { ...body, confirmReplacementBilling: true },
+      NOW,
+    );
+    const { create } = written(prisma).lines;
+    expect(create[0]).toMatchObject({
+      submissionId: id(5),
+      replacesBilledLineId: `line of ${id(55)}`,
+    });
+    expect(create[1]).not.toHaveProperty('replacesBilledLineId');
+  });
+});
+
 describe('InvoicesService.raise: a lost race', () => {
   const dto = { clientId: CLIENT, joiningIds: [id(1)] };
   const joinings = [billableJoining(1)];
@@ -2094,6 +2279,30 @@ describe('InvoicesService.findOne', () => {
     });
   });
 
+  it('names the billed placement a confirmed replacement line stands for, null on other lines (T-2506)', async () => {
+    const [line] = detailItem.lines;
+    findFirst.mockResolvedValueOnce({
+      ...detailItem,
+      lines: [
+        {
+          ...line,
+          replacesBilledLine: {
+            candidateName: 'Deepa K',
+            invoice: { number: 'FA/26-27/0001' },
+          },
+        },
+        { ...line, id: id(201), replacesBilledLine: null },
+      ],
+    });
+    const { lines } = await service.findOne(ACCOUNTS, id(100), NOW);
+    expect(lines[0]?.replacementBilling).toEqual({
+      originalCandidateName: 'Deepa K',
+      invoiceNumber: 'FA/26-27/0001',
+    });
+    expect(lines[0]).not.toHaveProperty('replacesBilledLine');
+    expect(lines[1]?.replacementBilling).toBeNull();
+  });
+
   it('formats voided details when invoice is void', async () => {
     findFirst.mockResolvedValueOnce({
       ...detailItem,
@@ -2241,6 +2450,7 @@ describe('InvoicesService.billable', () => {
       $queryRaw: queryRaw,
       joining: { findMany: vi.fn().mockResolvedValue([joiningRow]) },
       submission: { findMany: vi.fn().mockResolvedValue([selectionRow]) },
+      replacementCase: caseTable(),
     };
 
     const prisma = {
@@ -2266,6 +2476,66 @@ describe('InvoicesService.billable', () => {
       feePaise: 400_000,
     });
     expect(result.total).toBe(2);
+  });
+
+  it('marks a replacement whose original is billed, and hides and reprices nothing (T-2506)', async () => {
+    const selection = {
+      ...selectedSubmission(5, { stage: 'JOINED' }),
+      joining: { id: id(55), invoiceLines: [] },
+    };
+    const tx = {
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([{ total: 4 }])
+        .mockResolvedValueOnce([
+          { kind: 'JOINING', id: id(1) },
+          { kind: 'JOINING', id: id(2) },
+          { kind: 'JOINING', id: id(3) },
+          { kind: 'SELECTION', id: id(5) },
+        ]),
+      joining: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            billableJoining(1),
+            billableJoining(2),
+            billableJoining(3),
+          ]),
+      },
+      submission: { findMany: vi.fn().mockResolvedValue([selection]) },
+      replacementCase: caseTable({
+        [id(2)]: {},
+        [id(3)]: { credited: true },
+        [id(55)]: {},
+      }),
+    };
+    const prisma = {
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+    const page = await new InvoicesService(
+      prisma,
+      settings,
+      noRevisions,
+    ).billable(ACCOUNTS, { page: 1, pageSize: 10 }, NOW);
+    const mark = {
+      originalCandidateName: 'Deepa K',
+      invoiceNumber: 'FA/26-27/0001',
+    };
+    expect(page.total).toBe(4);
+    expect(page.items.map((item) => item.replacementBilling)).toEqual([
+      null,
+      mark,
+      null,
+      mark,
+    ]);
+    expect(page.items[1]).toMatchObject({
+      feePaise: 1_000_000,
+      blockedReason: null,
+    });
+    // One read for the page's four placements; the second is one level up from the credited original.
+    expect(
+      tx.replacementCase.findMany.mock.calls[0]?.[0].where.replacementJoiningId,
+    ).toEqual({ in: [id(1), id(2), id(3), id(55)] });
   });
 
   it('marks blockedReason when fee is missing, zero, or client gstin is missing', async () => {
@@ -2365,6 +2635,7 @@ describe('InvoicesService.billable', () => {
           ]),
       },
       submission: { findMany: vi.fn().mockResolvedValue([]) },
+      replacementCase: caseTable(),
     };
 
     const prisma = {
@@ -3356,6 +3627,7 @@ describe('InvoicesService.billable: which rows are read', () => {
     const tx = {
       $queryRaw: refsOf(refs),
       joining: { findMany: vi.fn().mockResolvedValue(rows.joinings ?? []) },
+      replacementCase: caseTable(),
       submission: {
         findMany: vi.fn().mockResolvedValue(rows.submissions ?? []),
       },

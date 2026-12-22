@@ -2,6 +2,8 @@
 
 import {
   DEFAULT_PAGE_SIZE,
+  LINEUP_LABEL_FILTERS,
+  LINEUP_LABEL_FILTER_LABEL,
   LINEUP_REMARK_MAX,
   LINEUP_STAGES,
   POST_INTERVIEW_STATUSES,
@@ -14,6 +16,7 @@ import {
   type PostInterviewStatus,
 } from "@fa/shared";
 import { ClipboardList, Lock, MessageSquare, MoreVertical, Target } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
@@ -53,6 +56,7 @@ import {
   outcomeBadges,
   clientFeeHint,
   outcomeChoices,
+  paidByMonthlySlab,
   srNo,
   type LineupPage,
   type LineupRow,
@@ -62,14 +66,15 @@ import { useLineups, useSetManagerRemark, useSetPostInterviewStatus, useSetRefer
 const ALL_OUTCOMES = "all";
 const ALL_STAGES = "all";
 const ALL_BILLED = "all";
+const ALL_LABELS = "all";
 const BILLED_LABEL = { true: "Billed", false: "Not billed" } as const;
 
 /**
  * Lineups (T-2471, D-22475 line 11, Book1 LINEUPS): every candidate after the interview (an outcome, or Selected,
- * Joined or Dropped) in the caller's scope, with the joining day, emp ID, last working day, both remarks and the
- * caller's own payout. The Owner and Managers also see the client fee, the vendor payout, Billed and Replacement. Row
- * actions: Set outcome (T-2469a) and the remark each side may write. Search, client, outcome, stage, Billed (Owner and
- * Managers, T-2480) and page live in the URL.
+ * Joined or Dropped; not a drop by a No show alone, D-22505) in the caller's scope, with the joining day, emp ID, last working day, both remarks and the
+ * caller's own payout ("In monthly slab" when a slab pays it, T-2505) and Replacement. The Owner and Managers also see
+ * the client fee, the vendor payout and Billed. Row actions: Set outcome (T-2469a) and the remark each side may write.
+ * Search, client, outcome, stage, label (T-2505), Billed (Owner and Managers, T-2480) and page live in the URL.
  */
 export function LineupsView() {
   const me = useCurrentUser();
@@ -92,16 +97,16 @@ function LineupsBody() {
   const canFilterClient = useCan("clients", "view");
   const money = canSeeLineupMoney(me.role);
   const params = lineupsQuery(
-    { q: get("q"), outcome: get("outcome"), client: canFilterClient ? get("client") : null, stage: get("stage"), billed: get("billed"), page, pageSize: DEFAULT_PAGE_SIZE },
+    { q: get("q"), outcome: get("outcome"), client: canFilterClient ? get("client") : null, stage: get("stage"), billed: get("billed"), label: get("label"), page, pageSize: DEFAULT_PAGE_SIZE },
     me.role,
   );
-  const { q, postInterviewStatus: outcome, clientId, stage, billed } = params;
+  const { q, postInterviewStatus: outcome, clientId, stage, billed, label } = params;
   const [open, setOpen] = useState<Dialogs>(null);
 
   const { data, isPending, error, isFetching } = useLineups(params);
   const onPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
   useClampPage(data, onPage);
-  const filtered = Boolean(q || outcome || clientId || stage || billed !== undefined);
+  const filtered = Boolean(q || outcome || clientId || stage || label || billed !== undefined);
 
   return (
     <>
@@ -141,6 +146,19 @@ function LineupsBody() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={label ?? ALL_LABELS} onValueChange={(v) => setParams({ label: v === ALL_LABELS ? null : v, page: null })}>
+            <SelectTrigger aria-label="Label" className="w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_LABELS}>Any label</SelectItem>
+              {LINEUP_LABEL_FILTERS.map((l) => (
+                <SelectItem key={l} value={l}>
+                  {LINEUP_LABEL_FILTER_LABEL[l]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {money && (
             <Select value={billed === undefined ? ALL_BILLED : String(billed)} onValueChange={(v) => setParams({ billed: v === ALL_BILLED ? null : v, page: null })}>
               <SelectTrigger aria-label="Billed" className="w-36">
@@ -174,7 +192,7 @@ function LineupsBody() {
           <EmptyState
             icon={ClipboardList}
             title={filtered ? "No matches" : "No lineups yet"}
-            hint={filtered ? "Nothing matches. Clear the search or a filter." : "Candidates show up here once a round is attended, or when they are selected, join or drop."}
+            hint={filtered ? "Nothing matches. Clear the search or a filter." : "Candidates show up here once a round is attended, or when they are selected, join or drop. A no-show stays on Interviews."}
           />
         ) : (
           <LineupTable data={data} isFetching={isFetching} onPage={onPage} onAction={setOpen} />
@@ -218,6 +236,14 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             const actions = lineupActions(row, me);
             const shown = outcomeBadges(row);
             const feeHint = clientFeeHint(row);
+            // A slab pays per month, so the row links to Incentives instead of an amount (T-2505).
+            const payout = paidByMonthlySlab(row) ? (
+              <Link href="/incentives" className="underline underline-offset-4 hover:text-foreground">
+                {cells.payout}
+              </Link>
+            ) : (
+              cells.payout
+            );
             const badges = labels.map((label) => (
               <StatusBadge key={label} tone={label === "Billed" ? "success" : "warning"}>
                 {label}
@@ -251,7 +277,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                       {badges}
                     </span>
                     <span className="block tabular">
-                      DOJ {cells.joiningDate} · Payout {cells.payout}
+                      DOJ {cells.joiningDate} · Payout {payout}
                       {cells.due && ` · ${cells.due}`}
                     </span>
                   </div>
@@ -290,7 +316,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                   </span>
                 </TableCell>
                 <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">
-                  <span className="block">{cells.payout}</span>
+                  <span className="block">{payout}</span>
                   {cells.due && <span className="block text-xs text-muted-foreground">{cells.due}</span>}
                   <span className="block text-xs text-muted-foreground">Client terms {cells.paymentDays}</span>
                 </TableCell>

@@ -2,7 +2,8 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PartnerCandidateDetails } from './dto/submission.response.js';
 
 /**
- * The candidate profile the Partner applications list shows (T-2481, Book1 Partner application sheet): location,
+ * The candidate profile the Partner applications list shows (T-2481, Book1 Partner application sheet; the
+ * phone since T-2502, so the recruiter put on the job can call the candidate): phone, location,
  * qualification, industry, experience, current company and CTC. Read apart from the submission select, which every submission
  * response shares (more candidate columns there would ride on every list, and its type is already near the API
  * typecheck's heap limit). Bounded by the page: one read by the ids of rows already read in scope, none for an empty
@@ -19,6 +20,7 @@ export async function partnerCandidateDetails(
       id: true,
       candidate: {
         select: {
+          phone: true,
           currentLocation: true,
           education: true,
           sector: true,
@@ -33,6 +35,7 @@ export async function partnerCandidateDetails(
     found.map(({ id, candidate }) => [
       id,
       {
+        phone: candidate.phone,
         location: candidate.currentLocation,
         qualification: candidate.education,
         industry: candidate.sector,

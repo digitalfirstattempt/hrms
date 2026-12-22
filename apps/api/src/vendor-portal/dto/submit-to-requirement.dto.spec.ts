@@ -1,5 +1,10 @@
+import {
+  CLIENT_CUSTOM_FIELD_ANSWER_MAX,
+  CLIENT_CUSTOM_FIELDS_MAX,
+} from '@fa/shared';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { CLIENT_FIELD_ANSWERS_MESSAGE } from '../../submissions/dto/create-submission.dto.js';
 import { SubmitToRequirementDto } from './submit-to-requirement.dto.js';
 
 const id = '00000000-0000-4000-8000-0000000000b1';
@@ -75,4 +80,45 @@ describe('SubmitToRequirementDto.customFields (T-2406)', () => {
         ]);
     },
   );
+});
+
+describe('SubmitToRequirementDto.clientFieldAnswers (T-2457a)', () => {
+  const ids = (n: number) =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [
+        `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+        'Yes',
+      ]),
+    );
+
+  it.each([
+    [{}],
+    [{ [id]: 'Yes' }],
+    [{ [id]: '' }],
+    [{ [id]: 'a'.repeat(CLIENT_CUSTOM_FIELD_ANSWER_MAX) }],
+    [ids(CLIENT_CUSTOM_FIELDS_MAX)],
+  ])('accepts %j', async (clientFieldAnswers) => {
+    expect(await problems({ requirementId: id, clientFieldAnswers })).toEqual(
+      [],
+    );
+  });
+
+  it.each([
+    ['Yes'],
+    [['Yes']],
+    [{ [id]: 3 }],
+    [{ [id]: null }],
+    [{ x: 'Yes' }],
+    [{ [id]: 'a'.repeat(CLIENT_CUSTOM_FIELD_ANSWER_MAX + 1) }],
+    [ids(CLIENT_CUSTOM_FIELDS_MAX + 1)],
+  ])('refuses %j with the staff route’s sentence', async (value) => {
+    expect(
+      await problems({ requirementId: id, clientFieldAnswers: value }),
+    ).toEqual([
+      {
+        property: 'clientFieldAnswers',
+        messages: [CLIENT_FIELD_ANSWERS_MESSAGE],
+      },
+    ]);
+  });
 });

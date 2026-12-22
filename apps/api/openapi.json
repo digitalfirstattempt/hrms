@@ -18328,6 +18328,105 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "qualification",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "experience",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FRESHER",
+                "EXPERIENCED"
+              ]
+            }
+          },
+          {
+            "name": "interviewFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "interviewTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "form",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FILLED",
+                "NOT_FILLED"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "-createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "-createdAt",
+                "clientFormFilledAt",
+                "-clientFormFilledAt",
+                "name",
+                "-name",
+                "phone",
+                "-phone",
+                "email",
+                "-email",
+                "qualification",
+                "-qualification",
+                "experience",
+                "-experience",
+                "dateOfBirth",
+                "-dateOfBirth",
+                "position",
+                "-position",
+                "client",
+                "-client",
+                "owner",
+                "-owner",
+                "vendor",
+                "-vendor",
+                "stage",
+                "-stage",
+                "outcome",
+                "-outcome"
+              ]
+            }
           }
         ],
         "responses": {
@@ -18343,6 +18442,201 @@
           },
           "400": {
             "description": "An invalid filter."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker/clients": {
+      "get": {
+        "operationId": "SubmissionsController_trackerClients",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientTrackerPersonPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker/requirements": {
+      "get": {
+        "operationId": "SubmissionsController_trackerRequirements",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientTrackerRequirementOptionPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker/owners": {
+      "get": {
+        "operationId": "SubmissionsController_trackerOwners",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientTrackerPersonPage"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -18436,6 +18730,18 @@
                 "SELECTED",
                 "JOINED",
                 "DROPPED"
+              ]
+            }
+          },
+          {
+            "name": "label",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_INTERESTED",
+                "REPLACEMENT"
               ]
             }
           },
@@ -20130,7 +20436,7 @@
             "description": "Not found or outside your scope."
           },
           "409": {
-            "description": "A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement."
+            "description": "A candidate you cannot work on has this phone number or email, the matching candidate may not be contacted now (do not contact, cool-down, live pipeline), or the candidate is already in the pipeline for this requirement."
           }
         },
         "tags": [
@@ -37317,7 +37623,7 @@
             }
           },
           "400": {
-            "description": "A quality gate failed, a pre-screening answer is missing or does not pass, or the requirement is not one of yours."
+            "description": "A quality gate failed, a pre-screening answer is missing or does not pass, a required answer to the client’s own questions is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), or the requirement is not one of yours."
           },
           "401": {
             "description": "No valid vendor session."
@@ -68051,7 +68357,8 @@
             "type": "string",
             "enum": [
               "STAGE",
-              "REASSIGN"
+              "REASSIGN",
+              "OUTCOME"
             ]
           },
           "submissionId": {
@@ -68161,6 +68468,34 @@
                 "$ref": "#/components/schemas/PersonSummary"
               }
             ]
+          },
+          "fromOutcome": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
+          },
+          "toOutcome": {
+            "type": "string",
+            "enum": [
+              "INTERVIEW_DONE",
+              "FIRST_ROUND_DONE",
+              "SECOND_ROUND_DONE",
+              "HR_SELECT",
+              "SHORTLISTED",
+              "SHARED_WITH_CLIENT",
+              "SELECTED",
+              "REJECTED"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -68177,7 +68512,9 @@
           "createdAt",
           "approvedRequest",
           "fromOwner",
-          "toOwner"
+          "toOwner",
+          "fromOutcome",
+          "toOutcome"
         ]
       },
       "CandidateHistoryPage": {
@@ -69849,6 +70186,10 @@
       "PartnerCandidateDetails": {
         "type": "object",
         "properties": {
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
           "location": {
             "type": "string",
             "nullable": true
@@ -69875,6 +70216,7 @@
           }
         },
         "required": [
+          "phone",
           "location",
           "qualification",
           "industry",
@@ -70326,6 +70668,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "clientFormFilled": {
+            "type": "boolean"
+          },
+          "clientFormFilledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "candidate": {
             "$ref": "#/components/schemas/ClientTrackerCandidate"
           },
@@ -70365,6 +70715,8 @@
           "status",
           "postInterviewStatus",
           "createdAt",
+          "clientFormFilled",
+          "clientFormFilledAt",
           "candidate",
           "requirement",
           "owner",
@@ -70401,6 +70753,78 @@
         },
         "required": [
           "fields",
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ClientTrackerPersonPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientTrackerPerson"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ClientTrackerRequirementOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title"
+        ]
+      },
+      "ClientTrackerRequirementOptionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientTrackerRequirementOption"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
           "items",
           "total",
           "page",
@@ -70622,6 +71046,9 @@
           "replacement": {
             "type": "boolean"
           },
+          "inMonthlySlab": {
+            "type": "boolean"
+          },
           "clientFeePaise": {
             "type": "number",
             "nullable": true
@@ -70660,7 +71087,8 @@
           "paymentTermsDays",
           "dueOn",
           "dueInDays",
-          "replacement"
+          "replacement",
+          "inMonthlySlab"
         ]
       },
       "LineupPage": {
@@ -76416,6 +76844,61 @@
           "name"
         ]
       },
+      "ReplacementVendor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "ReplacementOriginalJoining": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ReplacementCandidate"
+          },
+          "recruiter": {
+            "$ref": "#/components/schemas/ReplacementPerson"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementVendor"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "joiningDate",
+          "candidate",
+          "recruiter",
+          "vendor"
+        ]
+      },
       "ReplacementJoining": {
         "type": "object",
         "properties": {
@@ -76476,7 +76959,7 @@
             "$ref": "#/components/schemas/ReplacementClient"
           },
           "originalJoining": {
-            "$ref": "#/components/schemas/ReplacementJoining"
+            "$ref": "#/components/schemas/ReplacementOriginalJoining"
           },
           "replacementJoining": {
             "nullable": true,
@@ -83598,6 +84081,21 @@
           "creditDays"
         ]
       },
+      "ReplacementBillingResponse": {
+        "type": "object",
+        "properties": {
+          "originalCandidateName": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "originalCandidateName",
+          "invoiceNumber"
+        ]
+      },
       "BillableJoiningResponse": {
         "type": "object",
         "properties": {
@@ -83647,6 +84145,15 @@
           "blockedReason": {
             "type": "string",
             "nullable": true
+          },
+          "replacementBilling": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementBillingResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -83660,7 +84167,8 @@
           "requirement",
           "client",
           "feePaise",
-          "blockedReason"
+          "blockedReason",
+          "replacementBilling"
         ]
       },
       "BillableJoiningPage": {
@@ -84362,6 +84870,15 @@
           },
           "pureAgent": {
             "type": "boolean"
+          },
+          "replacementBilling": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementBillingResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -84379,7 +84896,8 @@
           "costPaise",
           "markupBasisPoints",
           "sacCode",
-          "pureAgent"
+          "pureAgent",
+          "replacementBilling"
         ]
       },
       "InvoiceVoidResponse": {
@@ -84889,6 +85407,10 @@
             "nullable": true,
             "maxLength": 500,
             "description": "Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden."
+          },
+          "confirmReplacementBilling": {
+            "type": "boolean",
+            "description": "Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line."
           }
         },
         "required": [
@@ -87261,6 +87783,10 @@
             "nullable": true,
             "maxLength": 500,
             "description": "Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden."
+          },
+          "confirmReplacementBilling": {
+            "type": "boolean",
+            "description": "Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line."
           }
         }
       },
@@ -93371,11 +93897,25 @@
             "nullable": true,
             "example": "deepa@example.test"
           },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
           "expectedCtcPaise": {
             "type": "number",
             "nullable": true,
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "education": {
+            "type": "string",
+            "nullable": true,
+            "example": "B.Com"
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true,
+            "example": "Retail"
           },
           "currentLocation": {
             "type": "string",
@@ -93446,6 +93986,14 @@
               ],
               "nullable": true
             }
+          },
+          "clientFieldAnswers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "description": "Field id to answer text."
           }
         },
         "required": [
@@ -93530,6 +94078,41 @@
           "type",
           "options",
           "hint"
+        ]
+      },
+      "PortalClientField": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientCustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options",
+          "required"
         ]
       },
       "PortalJdFile": {
@@ -93647,6 +94230,12 @@
               "$ref": "#/components/schemas/PortalRequiredCustomField"
             }
           },
+          "clientFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalClientField"
+            }
+          },
           "jdFile": {
             "nullable": true,
             "type": "object",
@@ -93678,6 +94267,7 @@
           "description",
           "prescreenQuestions",
           "requiredCustomFields",
+          "clientFields",
           "jdFile",
           "myResponse"
         ]
