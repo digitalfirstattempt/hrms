@@ -60,9 +60,9 @@ const STEP_DONE: Record<PayoutApprovalStep, string> = {
   "override-approve": "approved as an exception.",
 };
 
-/** The action column stays in view while the table scrolls sideways (T-052); copy of the leads table's. */
+/** The action column stays in view while the table scrolls sideways (T-052), from md up: on a phone it would cover the row (T-2507). */
 const STICKY_ACTION =
-  "sticky right-0 bg-card group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted";
+  "md:sticky md:right-0 bg-card group-hover:bg-[color-mix(in_oklch,var(--muted)_50%,var(--card))] group-data-[state=selected]:bg-muted";
 
 /**
  * "Vendor payments" on the Payments page (T-514, D-100): one row per placement a vendor is paid for, latest terms day
@@ -275,7 +275,7 @@ export function VendorPaymentsTab({
                     {payout.approval === "HELD" && payout.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.holdReason}</span>}
                     {payout.status === "DUE" && payout.approval === "APPROVED" && payout.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">By {payout.approvedBy.name}</span>}
                     {payout.status === "DUE" && replacementEligibleNote(payout.replacementOverFrom, today) && (
-                      <span className="mt-1 block text-xs text-muted-foreground">{replacementEligibleNote(payout.replacementOverFrom, today)}</span>
+                      <span className="mt-1 block max-w-48 text-xs whitespace-normal text-muted-foreground">{replacementEligibleNote(payout.replacementOverFrom, today)}</span>
                     )}
                     {payout.eligibility === "BLOCKED" && (
                       <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">Blocked: {payout.blockedBy.map((b) => VENDOR_COMMISSION_BLOCKER_LABEL[b]).join("; ")}</span>
@@ -309,7 +309,7 @@ export function VendorPaymentsTab({
                   </TableCell>
                   {showActions && (
                     <TableCell className={cn("text-right", STICKY_ACTION)}>
-                      <div className="flex justify-end gap-1">
+                      <div className="ml-auto flex w-52 flex-wrap justify-end gap-1">
                         {canApprove && payout.status === "DUE" && payout.approval === "ELIGIBLE" && (
                           <Button variant="outline" size="sm" disabled={step.isPending} onClick={() => runStep(payout, "approve")} aria-label={`Approve ${vendorPayoutCode(payout.code)} to ${payout.vendor.name} for payment`}>
                             <CircleCheck /> Approve
@@ -380,7 +380,7 @@ export function VendorPaymentsTab({
 function OpenClawbackOffer({ payoutId, liabilityId, openPaise, canNet }: { payoutId: string; liabilityId: string; openPaise: number; canNet: boolean }) {
   const net = useNetClawback();
   return (
-    <span className="mt-1 block max-w-56 text-xs whitespace-normal">
+    <span className="mt-1 block max-w-48 text-xs whitespace-normal">
       <span className="block text-muted-foreground">Open claw-back {formatPaise(openPaise)} for this vendor</span>
       {canNet && (
         <Button

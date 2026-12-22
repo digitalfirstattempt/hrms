@@ -112,6 +112,14 @@ describe("Vendor payments row: what the vendor sees, the terms day only by name 
     expect(cancelled.queryByText(/By terms/)).toBeNull();
   });
 
+  it("the actions wrap and stay put only from md up, so they never cover the status (T-2507)", () => {
+    show({});
+    const cell = screen.getByRole("button", { name: /^Payments and adjustments/ }).closest("td");
+    expect(cell?.className).toContain("md:sticky");
+    expect(cell?.className).not.toMatch(/(^|\s)sticky/);
+    expect(cell?.firstElementChild?.className).toContain("flex-wrap");
+  });
+
   it("names the filters by what they list: the stored status and the terms day", async () => {
     const user = userEvent.setup();
     show({});
