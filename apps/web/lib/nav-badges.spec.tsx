@@ -83,9 +83,9 @@ describe("useNavBadges", () => {
     expect(calls()).toEqual(expect.arrayContaining([
       ["/chat/unread", undefined],
       ["/job-applications", { unviewed: true, pageSize: 1 }],
-      ["/submissions", { origin: "VENDOR", stage: "CV_SUBMITTED", pageSize: 1 }],
+      ["/submissions", { origin: "VENDOR", stage: "INTERESTED", pageSize: 1 }],
     ]));
-    expect(PARTNER_WAITING_STAGE).toBe("CV_SUBMITTED");
+    expect(PARTNER_WAITING_STAGE).toBe("INTERESTED");
   });
 
   it.each(["BOSS", "MANAGER", "TL", "RECRUITER"] as const)("reads all three counts for %s", async (role) => {
