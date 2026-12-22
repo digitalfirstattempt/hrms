@@ -1,21 +1,14 @@
 import { MutationObserver, QueryObserver } from "@tanstack/react-query";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 import { DASHBOARD_KEY } from "@/lib/query-keys";
+import { SESSION_KEY } from "@/lib/session";
+import { VENDOR_PORTAL, VENDOR_SESSION_KEY } from "@/lib/vendor-session";
+import { createQueryClient } from "./query-provider";
 
-// The API client throws at import time without this variable, so everything that reaches it is imported after the stub.
-let createQueryClient: typeof import("./query-provider").createQueryClient;
-let ApiError: typeof import("@/lib/api/errors").ApiError;
-let SESSION_KEY: typeof import("@/lib/session").SESSION_KEY;
-let VENDOR_PORTAL: typeof import("@/lib/vendor-session").VENDOR_PORTAL;
-let VENDOR_SESSION_KEY: typeof import("@/lib/vendor-session").VENDOR_SESSION_KEY;
-
-beforeAll(async () => {
-  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:4100/api/v1");
-  ({ createQueryClient } = await import("./query-provider"));
-  ({ ApiError } = await import("@/lib/api/errors"));
-  ({ SESSION_KEY } = await import("@/lib/session"));
-  ({ VENDOR_PORTAL, VENDOR_SESSION_KEY } = await import("@/lib/vendor-session"));
-});
+// The API client throws at import time without this variable. `vi.hoisted` runs before the imports above, and imports
+// are not under the 10 s hook limit, which a loaded machine passes.
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:4100/api/v1"));
 
 function seeded() {
   const client = createQueryClient();
