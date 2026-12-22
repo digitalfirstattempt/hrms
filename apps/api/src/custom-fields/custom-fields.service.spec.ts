@@ -124,7 +124,13 @@ describe('CustomFieldsService', () => {
       const { field, service } = setup();
       field.findMany.mockResolvedValue([{ id: 'f1', hiddenFromRoles: [] }]);
       field.count.mockResolvedValue(1);
-      await service.list(CALLER, 'CLIENT', { ...PAGE, archived: true });
+      await service.list(CALLER, 'CLIENT', {
+        page: 1,
+        pageSize: 20,
+        skip: 0,
+        take: 20,
+        archived: true,
+      } as never);
       const where = {
         agencyId: CALLER.agencyId,
         entity: 'CLIENT',
@@ -142,9 +148,12 @@ describe('CustomFieldsService', () => {
         const { field, service } = setup();
         await expect(
           service.list({ ...CALLER, role }, 'CLIENT', {
-            ...PAGE,
+            page: 1,
+            pageSize: 20,
+            skip: 0,
+            take: 20,
             archived: true,
-          }),
+          } as never),
         ).rejects.toMatchObject({ status: 403 });
         expect(field.findMany).not.toHaveBeenCalled();
       },

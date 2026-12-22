@@ -96,40 +96,40 @@ export function NotificationBell() {
           <p className="px-2 py-6 text-center text-sm text-muted-foreground">You have no notifications yet.</p>
         ) : (
           <>
-          {latest.data.map((notification) => (
-            <DropdownMenuItem
-              key={notification.id}
-              data-unread={notification.readAt ? undefined : ""}
-              className="items-start gap-2 py-2 data-unread:bg-primary-soft/40"
-              onSelect={() => onOpen(notification)}
-            >
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className="text-sm font-semibold">
-                  {NOTIFICATION_KIND_LABEL[notification.kind]}
-                  {!notification.readAt && <span className="sr-only"> (unread)</span>}
+            {latest.data.map((notification) => (
+              <DropdownMenuItem
+                key={notification.id}
+                data-unread={notification.readAt ? undefined : ""}
+                className="items-start gap-2 py-2 data-unread:bg-primary-soft/40"
+                onSelect={() => onOpen(notification)}
+              >
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="text-sm font-semibold">
+                    {NOTIFICATION_KIND_LABEL[notification.kind]}
+                    {!notification.readAt && <span className="sr-only"> (unread)</span>}
+                  </span>
+                  <span className="line-clamp-1 text-sm text-muted-foreground" title={notification.message}>
+                    {notification.message}
+                  </span>
+                  <time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)} className="text-xs text-muted-foreground">
+                    {formatRelativeTime(notification.createdAt)}
+                  </time>
                 </span>
-                <span className="line-clamp-1 text-sm text-muted-foreground" title={notification.message}>
-                  {notification.message}
-                </span>
-                <time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)} className="text-xs text-muted-foreground">
-                  {formatRelativeTime(notification.createdAt)}
-                </time>
-              </span>
-              <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", notification.readAt ? "bg-transparent" : "bg-primary")} />
-            </DropdownMenuItem>
-          ))}
-          {latest.hasNextPage && (
-            <DropdownMenuItem
-              className="justify-center font-medium text-primary"
-              disabled={latest.isFetchingNextPage}
-              onSelect={(event) => {
-                event.preventDefault();
-                void latest.fetchNextPage();
-              }}
-            >
-              {latest.isFetchingNextPage ? "Loading…" : "Show more"}
-            </DropdownMenuItem>
-          )}
+                <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", notification.readAt ? "bg-transparent" : "bg-primary")} />
+              </DropdownMenuItem>
+            ))}
+            {latest.hasNextPage && (
+              <DropdownMenuItem
+                className="justify-center font-medium text-primary"
+                disabled={latest.isFetchingNextPage}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  void latest.fetchNextPage();
+                }}
+              >
+                {latest.isFetchingNextPage ? "Loading…" : "Show more"}
+              </DropdownMenuItem>
+            )}
           </>
         )}
       </DropdownMenuContent>

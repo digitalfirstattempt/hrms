@@ -306,7 +306,7 @@ describe('Deployment timesheets (e2e)', () => {
     expect(rows.map((r) => r.action).sort()).toEqual([
       'Timesheet: Draft',
       'Timesheet: Draft → Verified',
-      'Timesheet: Verified → Client Approved',
+      'Timesheet: Verified → Client approved',
     ]);
     expect(rows[0].subject).toBe(recruiter.name);
   });

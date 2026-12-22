@@ -168,17 +168,17 @@ export function CustomFieldsSection() {
             <p className="text-sm text-muted-foreground">No archived fields.</p>
           ) : (
             <>
-            <ul className="divide-y rounded-xl border bg-card">
-              {archived.data.items.map((field) => (
-                <li key={field.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <span className="min-w-0 break-words text-muted-foreground">{field.label}</span>
-                  <Button variant="outline" size="sm" disabled={restore.isPending || full} onClick={() => onRestore(field)} aria-label={`Restore ${field.label}`}>
-                    <RotateCcw /> Restore
-                  </Button>
-                </li>
-              ))}
-            </ul>
-            {archived.data.total > archived.data.pageSize && <Pager page={archived.data.page} pageSize={archived.data.pageSize} total={archived.data.total} onPage={setArchivedPage} />}
+              <ul className="divide-y rounded-xl border bg-card">
+                {archived.data.items.map((field) => (
+                  <li key={field.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <span className="min-w-0 break-words text-muted-foreground">{field.label}</span>
+                    <Button variant="outline" size="sm" disabled={restore.isPending || full} onClick={() => onRestore(field)} aria-label={`Restore ${field.label}`}>
+                      <RotateCcw /> Restore
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {archived.data.total > archived.data.pageSize && <Pager page={archived.data.page} pageSize={archived.data.pageSize} total={archived.data.total} onPage={setArchivedPage} />}
             </>
           )}
         </div>

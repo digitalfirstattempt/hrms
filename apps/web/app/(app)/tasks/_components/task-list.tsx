@@ -193,14 +193,14 @@ export function TaskList({
                           <DropdownMenuContent align="end" className="w-auto min-w-48">
                             {canMove(task) && (
                               <>
-                            <DropdownMenuLabel>Status</DropdownMenuLabel>
-                            <DropdownMenuRadioGroup value={task.status} onValueChange={(v) => setStatus(task, v)}>
-                              {TASK_STATUSES.map((s) => (
-                                <DropdownMenuRadioItem key={s} value={s} disabled={isUpdatingTask(pending, task.id)}>
-                                  {TASK_STATUS_LABEL[s]}
-                                </DropdownMenuRadioItem>
-                              ))}
-                            </DropdownMenuRadioGroup>
+                                <DropdownMenuLabel>Status</DropdownMenuLabel>
+                                <DropdownMenuRadioGroup value={task.status} onValueChange={(v) => setStatus(task, v)}>
+                                  {TASK_STATUSES.map((s) => (
+                                    <DropdownMenuRadioItem key={s} value={s} disabled={isUpdatingTask(pending, task.id)}>
+                                      {TASK_STATUS_LABEL[s]}
+                                    </DropdownMenuRadioItem>
+                                  ))}
+                                </DropdownMenuRadioGroup>
                               </>
                             )}
                             {canMove(task) && isCreator(task) && (
@@ -212,9 +212,9 @@ export function TaskList({
                               </>
                             )}
                             {canRemove(task) && (
-                                <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(task)}>
-                                  <Trash2 /> Remove
-                                </DropdownMenuItem>
+                              <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(task)}>
+                                <Trash2 /> Remove
+                              </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>
