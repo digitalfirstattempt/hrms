@@ -13635,6 +13635,7 @@ export interface components {
             contactName: string;
             email: string;
             isMain: boolean;
+            agencyName: string;
         };
         AgencyAccessResponse: {
             /** @enum {string} */
@@ -15068,6 +15069,10 @@ export interface components {
             approvedBy: components["schemas"]["PersonSummary"] | null;
             /** Format: date-time */
             approvedAt: string | null;
+            /** @enum {string|null} */
+            paymentState: "UNPAID" | "PAID" | "NOTHING_DUE" | null;
+            /** Format: date */
+            paidOn: string | null;
         };
         DeploymentExitResponse: {
             deployment: components["schemas"]["DeploymentResponse"];
@@ -15416,12 +15421,17 @@ export interface components {
         CostSheetRow: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             approvedTimesheets: number;
             grossPaise: number;
             benefitsPaise: number;
             adjustmentsPaise: number;
             employerContributionsPaise: number;
+            settlementPaise: number;
             totalCostPaise: number;
+            weeklyPaise: number;
             /** Format: uuid */
             clientId: string;
             clientName: string;
@@ -15431,12 +15441,21 @@ export interface components {
         CostSheetFigures: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             approvedTimesheets: number;
             grossPaise: number;
             benefitsPaise: number;
             adjustmentsPaise: number;
             employerContributionsPaise: number;
+            settlementPaise: number;
             totalCostPaise: number;
+            weeklyPaise: number;
+        };
+        CostSheetUndeployed: {
+            people: number;
+            costPaise: number;
         };
         CostSheetPage: {
             items: components["schemas"]["CostSheetRow"][];
@@ -15446,12 +15465,17 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             totals: components["schemas"]["CostSheetFigures"];
+            undeployed: components["schemas"]["CostSheetUndeployed"] | null;
         };
         PayrollFundingRow: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             netPayPaise: number;
             employerCostPaise: number;
+            settlementNetPaise: number;
             requiredPaise: number;
             advanceBalancePaise: number;
             prefundedPaise: number;
@@ -15473,8 +15497,12 @@ export interface components {
         PayrollFundingFigures: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             netPayPaise: number;
             employerCostPaise: number;
+            settlementNetPaise: number;
             requiredPaise: number;
             advanceBalancePaise: number;
             prefundedPaise: number;
@@ -15542,6 +15570,9 @@ export interface components {
         PayrollProfitabilityRow: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             invoicedPaise: number;
             writtenOffPaise: number;
             noteAdjustmentPaise: number;
@@ -15549,6 +15580,8 @@ export interface components {
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;
+            settlementPaise: number;
+            totalCostPaise: number;
             extrasCostPaise: number;
             extrasMarkupPaise: number;
             feeMarginPaise: number;
@@ -15565,6 +15598,9 @@ export interface components {
         PayrollProfitabilityFigures: {
             headcount: number;
             payslipCount: number;
+            settlementCount: number;
+            weeklyCount: number;
+            unpaidCount: number;
             invoicedPaise: number;
             writtenOffPaise: number;
             noteAdjustmentPaise: number;
@@ -15572,6 +15608,8 @@ export interface components {
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;
+            settlementPaise: number;
+            totalCostPaise: number;
             extrasCostPaise: number;
             extrasMarkupPaise: number;
             feeMarginPaise: number;
@@ -15638,12 +15676,21 @@ export interface components {
             partPaidCount: number;
             paidCount: number;
         };
+        AwaitingApproval: {
+            /** @description Payslips this caller may approve. */
+            count: number;
+            /** @description Their net pay, integer paise. */
+            netPaise: number;
+            /** @description Payslips the caller ran, which another person must approve. Not in `count`. */
+            needOtherApprover: number;
+        };
         ReconciliationPage: {
             items: components["schemas"]["ReconciliationRow"][];
             total: number;
             page: number;
             pageSize: number;
             totals: components["schemas"]["ReconciliationTotals"];
+            awaitingApproval: components["schemas"]["AwaitingApproval"];
         };
         DisbursementResponse: {
             /** Format: uuid */
@@ -15731,6 +15778,11 @@ export interface components {
             errorCount: number;
             lines: components["schemas"]["StatementLineResult"][];
         };
+        ExpectedApproval: {
+            count: number;
+            /** @description Integer paise. */
+            netPaise: number;
+        };
         ApprovePayslipsDto: {
             /**
              * @description YYYY-MM. Used when no payslip ids are given.
@@ -15739,6 +15791,8 @@ export interface components {
             month?: string;
             /** @description Approve only these payslips. */
             payslipIds?: string[];
+            /** @description What the approver confirmed. 409 and nothing approved when the payslips waiting are no longer these. */
+            expected?: components["schemas"]["ExpectedApproval"];
         };
         ApprovePayslipsResponse: {
             approved: number;
@@ -15822,7 +15876,7 @@ export interface components {
             /** Format: date-time */
             approvedAt: string | null;
             /** @enum {string} */
-            state: "UNPAID" | "PAID";
+            state: "UNPAID" | "PAID" | "NOTHING_DUE";
             /** @description Payments the bank refused. */
             failedCount: number;
             /** @description Payments the bank took back. */
@@ -15989,6 +16043,14 @@ export interface components {
             rejected: number;
             joined: number;
         };
+        RequirementPaymentTermsResponse: {
+            days: number;
+            /** @enum {string} */
+            source: "JOB" | "CLIENT" | "DEFAULT";
+            heldDays: number | null;
+            /** @enum {string|null} */
+            heldBy: "NONE" | "IN_FORCE" | "PENDING" | "REJECTED" | "JOB_NOT_APPROVED" | null;
+        };
         /** @enum {string} */
         ClientCustomFieldType: "TEXT" | "NUMBER" | "DATE" | "CHOICE";
         ClientCustomFieldResponse: {
@@ -16094,6 +16156,9 @@ export interface components {
             paymentTermsDays?: number | null;
             /** @enum {string} */
             commercialStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            /** @enum {string} */
+            overrideState?: "NONE" | "IN_FORCE" | "PENDING" | "REJECTED" | "JOB_NOT_APPROVED";
+            paymentTerms?: components["schemas"]["RequirementPaymentTermsResponse"];
             commercialNote?: string | null;
             jdFile: components["schemas"]["RequirementJdFileResponse"] | null;
             client: components["schemas"]["RequirementFeeClientSummary"];
@@ -16180,6 +16245,9 @@ export interface components {
             timeSet: boolean;
             /** @enum {string} */
             status: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+            rescheduleCount: number;
+            pending: boolean;
+            notRecorded: boolean;
         };
         PipelineJoining: {
             /** Format: uuid */
@@ -16656,6 +16724,11 @@ export interface components {
             state: string | null;
             address: string | null;
         };
+        PaymentTermsResponse: {
+            days: number;
+            /** @enum {string} */
+            source: "JOB" | "CLIENT" | "DEFAULT";
+        };
         ClientManager: {
             /** Format: uuid */
             id: string;
@@ -16683,6 +16756,7 @@ export interface components {
             locations: components["schemas"]["ClientLocationResponse"][];
             billingDays: number | null;
             creditDays: number | null;
+            paymentTerms: components["schemas"]["PaymentTermsResponse"];
             replacementDeadlineDays: number | null;
             replacementConditions: string | null;
             /** @enum {string|null} */
@@ -18078,6 +18152,8 @@ export interface components {
             clientName: string;
             /** @enum {string} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string|null} */
+            status: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             count: number;
         };
         CandidateResponse: {
@@ -18998,7 +19074,9 @@ export interface components {
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
-            paymentTermsDays: number | null;
+            paymentTermsDays: number;
+            /** @enum {string|null} */
+            payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @description YYYY-MM-DD */
             dueOn: string | null;
             dueInDays: number | null;
@@ -19950,6 +20028,14 @@ export interface components {
             /** Format: date-time */
             voidedAt: string;
         };
+        PayslipPartMonth: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            paidDays: number;
+            workingDays: number;
+        };
         PayslipResponse: {
             /** Format: uuid */
             id: string;
@@ -19975,6 +20061,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             replaces: components["schemas"]["PayslipVoidResponse"] | null;
+            partMonth: components["schemas"]["PayslipPartMonth"] | null;
         };
         PayslipPage: {
             items: components["schemas"]["PayslipResponse"][];
@@ -19998,6 +20085,8 @@ export interface components {
             deductionsPaise: number;
             netPaise: number;
             employerContributionsPaise: number;
+            settlements: number;
+            settlementPaise: number;
             agencyCostPaise: number;
             contributions: components["schemas"]["PayrollCostContribution"][];
         };
@@ -20612,6 +20701,7 @@ export interface components {
             reason: string;
         };
         PublicJobResponse: {
+            agencyName: string;
             title: string;
             clientName: string | null;
             location: string | null;
@@ -20860,6 +20950,7 @@ export interface components {
             month: string;
             /** @enum {string} */
             scope: "OWN" | "CHAIN";
+            includesTeamLeads: boolean;
             submissions: number;
             submissionsTarget: number;
             joinings: number;
@@ -21016,6 +21107,7 @@ export interface components {
             /** @enum {string|null} */
             result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             pending: boolean;
+            notRecorded: boolean;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             lastNote: string | null;
             createdBy: components["schemas"]["SubmissionPerson"];
@@ -21185,7 +21277,7 @@ export interface components {
             clientFeePaise: number | null;
             vendorPayoutPaise: number | null;
             incentivePaise: number;
-            paymentTermsDays: number | null;
+            paymentTermsDays: number;
         };
         JoiningConfirmation: {
             by: components["schemas"]["SubmissionPerson"];
@@ -21241,6 +21333,7 @@ export interface components {
             billing: components["schemas"]["JoiningBilling"] | null;
             replacementFor: components["schemas"]["JoiningReplacementFor"] | null;
             amounts?: components["schemas"]["JoiningAmounts"];
+            billable?: boolean;
             joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -22528,6 +22621,8 @@ export interface components {
             pageSize: number;
             dueCount: number;
             upcomingCount: number;
+            blockedCount: number | null;
+            selectionCount: number;
         };
         ServiceTypeReportRow: {
             /** @enum {string} */
@@ -22551,12 +22646,14 @@ export interface components {
             invoiceCount: number;
             bucketPaise: number[];
             outstandingPaise: number;
+            debitOwedPaise: number;
         };
         AgingBucketTotal: {
             /** @enum {string} */
             key: "D0_30" | "D31_60" | "D61_90" | "D90_PLUS";
             invoiceCount: number;
             outstandingPaise: number;
+            debitOwedPaise: number;
         };
         ReceivablesAgingPage: {
             items: components["schemas"]["ReceivablesAgingRow"][];
@@ -23127,6 +23224,7 @@ export interface components {
             pageSize: number;
             overdueCount: number;
             overduePaise: number;
+            overdueDebitOwedPaise: number;
             missedCount: number;
             escalatedCount: number;
         };
@@ -23801,6 +23899,9 @@ export interface components {
             noteDate: string;
             subtotalPaise: number;
             totalPaise: number;
+            excessPaise: number;
+            /** @enum {string|null} */
+            excessMode: "HELD" | "REFUNDED" | null;
             /** Format: uuid */
             disputeId: string | null;
             /** Format: date-time */
@@ -23815,6 +23916,8 @@ export interface components {
             status: "ISSUED" | "VOID";
             billedPaise: number;
             creditedPaise: number;
+            creditHeldPaise: number;
+            creditRefundedPaise: number;
             paidPaise: number;
             voidedPaise: number;
             owedPaise: number;
@@ -23900,9 +24003,12 @@ export interface components {
             clientPaymentPaise: number;
             vendorPayoutsDuePaise: number;
             totalPendingPaise: number;
+            payoutUnpaidCount: number;
             payoutPendingApprovalCount: number;
+            payoutExpectedCount: number;
             payoutDueCount: number;
             payoutOverdueCount: number;
+            payoutHeldCount: number;
             payoutReleasedCount: number;
         };
         RecordPaymentDto: {
@@ -24864,6 +24970,8 @@ export interface components {
             /** @example 2026-12-05 */
             paidOn: string | null;
             eligible: boolean;
+            /** @enum {string|null} */
+            waitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
         };
         VendorSubmissionResponse: {
             /** Format: uuid */
@@ -24940,6 +25048,10 @@ export interface components {
             payoutPaise: number | null;
             /** @enum {string|null} */
             payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
+            payoutPayablePaise: number | null;
+            payoutExpectedPaise: number | null;
+            /** @enum {string|null} */
+            payoutWaitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
             /** @example 2027-01-30 */
             dueOn: string | null;
             dueInDays: number | null;
@@ -25441,6 +25553,10 @@ export interface components {
             bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2026-12-03 */
             payableOn: string | null;
+            payablePaise: number;
+            expectedPaise: number;
+            /** @enum {string|null} */
+            waitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25723,6 +25839,10 @@ export interface components {
             bucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2026-12-03 */
             payableOn: string | null;
+            payablePaise: number;
+            expectedPaise: number;
+            /** @enum {string|null} */
+            waitsFor: "CLIENT" | "REPLACEMENT_PERIOD" | "REVIEW" | null;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
@@ -25741,7 +25861,7 @@ export interface components {
             totals: components["schemas"]["VendorPayoutTotals"];
         };
         EarningsSummaryResponse: {
-            /** @description Owed, waiting on the client paying. */
+            /** @description Owed, not due yet: waits for the client, or for the replacement period. */
             expectedPaise: number;
             /** @description Already paid out. */
             receivedPaise: number;
@@ -25783,6 +25903,7 @@ export interface components {
             deductionsPaise: number;
             paidPaise: number;
             closingPaise: number;
+            openClawbackPaise: number;
         };
         VendorStatementForecast: {
             count: number;
@@ -26329,7 +26450,7 @@ export interface components {
             key: string;
             label: string;
             /** @enum {string} */
-            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS" | "MONEY" | "BASIS_POINTS";
+            format: "TEXT" | "CODE" | "COUNT" | "PERCENT" | "DAYS" | "MONEY" | "BASIS_POINTS" | "DATE";
         };
         ReportRow: {
             id: string;
@@ -27308,6 +27429,7 @@ export interface components {
         };
         JobDescriptionStatusResponse: {
             enabled: boolean;
+            aiOff: boolean;
         };
         DraftJobDescriptionDto: {
             /** @example Customer support executive */
@@ -27484,6 +27606,7 @@ export interface components {
             reason: string;
         };
         PublicOnboardingLinkResponse: {
+            agencyName: string;
             companyHint: string | null;
             /** Format: date-time */
             expiresAt: string;
@@ -27762,8 +27885,13 @@ export interface components {
         DashboardAgencies: {
             /** @description Customer agencies (the platform agency is left out). */
             total: number;
-            active: number;
-            /** @description Agencies the platform suspended (T-826 sets this). */
+            /** @description Agencies by access state now, as the Subscription page shows them (T-2508). An agency with no subscription is in none of the four. */
+            fullAccess: number;
+            /** @description Lapsed, still with full access for now. */
+            grace: number;
+            /** @description Lapsed, read only. */
+            readOnly: number;
+            /** @description Suspended, by the platform or because the grace time ran out. */
             suspended: number;
             /** @description Created in the last 30 days. */
             newLast30Days: number;
@@ -33780,6 +33908,8 @@ export interface operations {
                 /** @description YYYY-MM. */
                 month: string;
                 clientId?: string;
+                /** @description true lists one row per client and site (T-1035): revenue follows the invoice's site, or its lines' sites on an invoice for every site. */
+                bySite?: boolean;
                 format: "CSV" | "XLSX";
             };
             header?: never;
@@ -34255,7 +34385,7 @@ export interface operations {
                 q?: string;
                 /** @description YYYY-MM, the exit month. */
                 month: string;
-                state?: "UNPAID" | "PAID";
+                state?: "UNPAID" | "PAID" | "NOTHING_DUE";
             };
             header?: never;
             path?: never;
@@ -41417,6 +41547,7 @@ export interface operations {
                 requirementId?: string;
                 outcome?: "aligned" | "selected" | "rejected" | "joined";
                 origin?: "VENDOR" | "STAFF";
+                pipeline?: boolean;
                 /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
@@ -42599,6 +42730,8 @@ export interface operations {
                 q?: string;
                 source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
                 status?: "OPEN" | "CONVERTED";
+                createdFrom?: string;
+                createdTo?: string;
             };
             header?: never;
             path?: never;
@@ -46124,12 +46257,24 @@ export interface operations {
     JobApplicationsController_sources: {
         parameters: {
             query?: {
+                /** @description Search text. */
+                q?: string;
                 /** @description Sent on or after this India day (YYYY-MM-DD). */
                 createdFrom?: string;
                 /** @description Sent on or before this India day (YYYY-MM-DD). */
                 createdTo?: string;
                 /** @description Only this requirement. */
                 requirementId?: string;
+                /** @description Skill search: every word must appear in the skills or note. */
+                skill?: string;
+                /** @description Only applicants with at least this many years (T-1738). */
+                experienceMin?: number;
+                /** @description Only applicants with at most this many years (T-1738). */
+                experienceMax?: number;
+                /** @description Only applications nobody has opened yet. */
+                unviewed?: boolean;
+                /** @description Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472). */
+                callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
             header?: never;
             path?: never;
@@ -54902,6 +55047,7 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                stage?: "SELECTED_OR_JOINED" | "JOINED";
             };
             header?: never;
             path?: never;
@@ -56542,7 +56688,7 @@ export interface operations {
                 eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "BLOCKED" | "SETTLED" | "CANCELLED";
                 approval?: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
                 liabilityToRecord?: boolean;
-                bucket?: "PENDING_APPROVAL" | "DUE" | "OVERDUE" | "RELEASED";
+                bucket?: "PENDING_APPROVAL" | "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RELEASED";
             };
             header?: never;
             path?: never;
@@ -58764,6 +58910,8 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                /** @description Only these recruiters; the totals then cover them alone. People outside your scope are left out. Repeat the key. */
+                userIds?: string[];
             };
             header?: never;
             path?: never;
@@ -58983,6 +59131,8 @@ export interface operations {
                 status?: string;
                 /** @description An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486). */
                 costCentre?: string;
+                /** @description Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it. */
+                sort?: "joinings";
             };
             header?: never;
             path: {
@@ -59035,6 +59185,8 @@ export interface operations {
                 status?: string;
                 /** @description An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486). */
                 costCentre?: string;
+                /** @description Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it. */
+                sort?: "joinings";
             };
             header?: never;
             path: {

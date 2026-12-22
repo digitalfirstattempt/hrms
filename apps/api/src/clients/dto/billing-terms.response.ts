@@ -1,4 +1,6 @@
 import {
+  PAYMENT_TERMS_SOURCES,
+  type PaymentTermsSource,
   CLIENT_COMMERCIAL_MODELS,
   CLIENT_FEE_CTC_BASES,
   STAFFING_FEE_BASES,
@@ -7,6 +9,15 @@ import {
   type StaffingFeeBase,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+
+/** The days after the invoice date an invoice falls due and whose they are, as billing works them out (T-2508). */
+export class PaymentTermsResponse {
+  @ApiProperty({ type: 'integer' })
+  days: number;
+
+  @ApiProperty({ enum: PAYMENT_TERMS_SOURCES })
+  source: PaymentTermsSource;
+}
 
 /** A CTC band of a SLAB fee. Exactly one of `flatPaise` and `basisPoints` is set. */
 export class FeeSlabBody {

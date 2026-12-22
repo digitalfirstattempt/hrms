@@ -55,6 +55,7 @@ describe('CLIENT_BILLING report', () => {
       ['invoiced', 'MONEY'],
       ['collected', 'MONEY'],
       ['tds', 'MONEY'],
+      ['credits', 'MONEY'],
       ['outstanding', 'MONEY'],
     ]);
   });
@@ -78,6 +79,7 @@ describe('CLIENT_BILLING report', () => {
       100000,
       30000,
       10000,
+      0,
       60000,
     ]);
     expect(body.rows[1].cells[1]).toBe('CLI-0120');
@@ -88,6 +90,7 @@ describe('CLIENT_BILLING report', () => {
       100000,
       30000,
       10000,
+      0,
       60000,
     ]);
     expect(body.totals).toHaveLength(report.columns.length);
@@ -134,7 +137,39 @@ describe('CLIENT_BILLING report', () => {
       PAGE,
       '2026-10-15',
     );
-    expect(body.rows[0].cells.slice(2)).toEqual([1, 5000, 0, 0, 5000]);
+    expect(body.rows[0].cells.slice(2)).toEqual([1, 5000, 0, 0, 0, 5000]);
+  });
+
+  it('shows what credit notes and write-offs settled, so invoiced less the three equals outstanding (T-2508)', async () => {
+    const db = billingDb();
+    // Settled 40,000 of 100,000: 25,000 cash, 5,000 TDS, and 10,000 by a credit note and a write-off.
+    db.payment.aggregate.mockResolvedValue({
+      _sum: { amountPaise: 25000, tdsPaise: 5000 },
+    });
+    const body = await report.run(
+      db as unknown as Db,
+      owner,
+      FILTERS,
+      PAGE,
+      '2026-10-15',
+    );
+    for (const cells of [body.rows[0].cells, body.totals]) {
+      const [invoiced, collected, tds, credits, outstanding] = cells
+        .slice(3)
+        .map(Number);
+      expect(credits).toBe(10000);
+      expect(invoiced - collected - tds - credits).toBe(outstanding);
+    }
+  });
+
+  it('names the columns by what they hold: with GST, on these invoices, today', () => {
+    expect(report.columns.slice(3).map((c) => c.label)).toEqual([
+      'Invoiced (incl. GST)',
+      'Collected on these',
+      'TDS',
+      'Write-offs and credits',
+      'Outstanding today',
+    ]);
   });
 
   it('narrows clients by the name search and by the caller scope', async () => {
@@ -308,6 +343,8 @@ describe('EXPENSES report', () => {
     );
     const where = json(db.expense.groupBy.mock.calls[0][0]);
     expect(where).toContain('"category":"RENT"');
+    // The Expenses page's own search: the title or the notes (T-2508).
+    expect(where).toContain('"notes":{"contains":"office"');
     expect(where).toContain('"title":{"contains":"office"');
 
     const other = expenseDb([]);

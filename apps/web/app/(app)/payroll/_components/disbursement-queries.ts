@@ -7,6 +7,7 @@ import { invalidatePayroll } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type ReconciliationRow = components["schemas"]["ReconciliationRow"];
+export type AwaitingApproval = components["schemas"]["AwaitingApproval"];
 export type Disbursement = components["schemas"]["DisbursementResponse"];
 export type ReconciliationParams = NonNullable<operations["PayrollDisbursementsController_reconciliation"]["parameters"]["query"]>;
 export type RecordDisbursementBody = components["schemas"]["RecordDisbursementDto"];
@@ -58,12 +59,13 @@ export function useReverseDisbursement() {
   });
 }
 
-/** Approves for payment: the whole month, or only the named payslips (`POST /payroll-disbursements/approve`); the API leaves out the ones the caller ran unless they may approve their own run. */
+/** Approves for payment: the whole month, or only the named payslips (`POST /payroll-disbursements/approve`); with `expected`, only when those are still the payslips the person confirmed. The API leaves out the ones the caller ran unless they may approve their own run. */
 export function useApprovePayslips() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { month: string } | { payslipIds: string[] }) => unwrap(api.POST("/payroll-disbursements/approve", { body })),
-    onSuccess: () => invalidatePayroll(queryClient),
+    mutationFn: (body: components["schemas"]["ApprovePayslipsDto"]) => unwrap(api.POST("/payroll-disbursements/approve", { body })),
+    // A refusal can mean the payslips changed: show the new ones too.
+    onSettled: () => invalidatePayroll(queryClient),
   });
 }
 

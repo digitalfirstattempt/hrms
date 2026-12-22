@@ -15,18 +15,20 @@ import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { payoutDueText } from "@/lib/vendor-payouts";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { usePortalPayouts, useRaiseTicket, useSubmissions, type PortalTicket } from "./queries";
 
 const PICKER_ROWS = 8;
 
 /** Raise a ticket about one of the vendor's own candidates or payouts (T-884, D-219). The vendor id never goes in the body. */
 export function RaiseTicketSheet({ open, onOpenChange, onRaised }: { open: boolean; onOpenChange: (open: boolean) => void; onRaised: (ticket: PortalTicket) => void }) {
+  const { agencyName } = useCurrentVendor();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
         <SheetHeader>
           <SheetTitle>Raise a ticket</SheetTitle>
-          <SheetDescription>Tell First Attempt what looks wrong. You can attach proof once the ticket is raised.</SheetDescription>
+          <SheetDescription>Tell {agencyName} what looks wrong. You can attach proof once the ticket is raised.</SheetDescription>
         </SheetHeader>
         {open && <RaiseForm onRaised={onRaised} onCancel={() => onOpenChange(false)} />}
       </SheetContent>

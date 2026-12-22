@@ -14,9 +14,22 @@ export const REPORTS_KEY = ["reports"] as const;
 /**
  * Modules that show what an invoice owes, what was paid or whether a joining is billed (T-2507); literals, same rule as below:
  * - ["invoices"]: list, sheet, billable, billing due, collections, aging, notes, disputes, write-offs, deposits, drafts
- * - ["payments"]: tiles, outstanding, receipts; ["joinings"]: Billed badge; ["clients"]: billing figures; ["reports"]
+ * - ["payments"]: tiles, outstanding, receipts; ["joinings"], ["lineups"]: Billed badge; ["clients"]: billing figures
+ * - ["incentives"]: one waits for the client's payment; Profitability and the funding forecast count invoices and receipts
+ * - ["reports"]
  */
-export const FINANCE_KEYS = [["invoices"], ["payments"], ["joinings"], ["clients"], ["reports"], DASHBOARD_KEY] as const;
+export const FINANCE_KEYS = [
+  ["invoices"],
+  ["payments"],
+  ["joinings"],
+  ["lineups"],
+  ["incentives"],
+  ["clients"],
+  ["payroll-profitability"],
+  ["payroll-funding"],
+  ["reports"],
+  DASHBOARD_KEY,
+] as const;
 
 /** Marks every screen with client money stale. Every write that raises, settles or voids an invoice calls it. */
 export function invalidateFinance(queryClient: Invalidator) {
@@ -31,6 +44,7 @@ export function invalidateFinance(queryClient: Invalidator) {
  * - `useOwnerOptions` (candidates): ["candidates", "owners"]
  * - `useAssignees` (tasks): ["tasks", "assignees", q, pageSize]
  * - `useRecipients` (performance): ["performance", "recipients", q]
+ * - `useDefaultOnboardingOwnerOptions` (settings): ["onboarding-owner", "options"]; `useOnboardingOwnerOptions` (clients)
  * These are literals, not imports: a module's `_components` is private. Keep them in step with the hooks;
  * a renamed key there stops refreshing here and no test notices.
  */
@@ -41,6 +55,8 @@ export const STAFF_OPTION_KEYS = [
   ["candidates", "owners"],
   ["tasks", "assignees"],
   ["performance", "recipients"],
+  ["onboarding-owner"],
+  ["clients", "onboarding-owners"],
 ] as const;
 
 /** Marks every staff option list stale (prefix match). Part of `invalidateEmployees`. */
@@ -85,13 +101,24 @@ export function invalidateStageDependents(queryClient: Invalidator) {
 }
 
 /**
- * Every list that shows a client's own values (T-2507), same rule on the literals: the clients module, the requirements
- * (`usePickerClients` and the job's client name, fee and payment terms) and `useBillableJoinings` (its expected fee follows
- * the client's terms). The dashboard refreshes after every write already.
+ * Every list that shows a client's own values (T-2507, T-2508), same rule on the literals: the clients module and pickers,
+ * the requirements (client name, fee and payment terms), and the screens with a fee, a billing day or a due day worked out
+ * from the client's terms: invoices (billable, billing due, staffing), joinings, Lineups, Profitability and the funding
+ * forecast. The dashboard refreshes after every write already.
  */
-export const CLIENT_DEPENDENT_KEYS = [["clients"], ["requirements"], ["invoices", "billable"]] as const;
+export const CLIENT_DEPENDENT_KEYS = [
+  ["clients"],
+  ["client-picker"],
+  ["requirements"],
+  ["requirement-picker"],
+  ["invoices"],
+  ["joinings"],
+  ["lineups"],
+  ["payroll-profitability"],
+  ["payroll-funding"],
+] as const;
 
-/** Marks every list that shows a client stale. Every write to a client, its terms, agreements or contacts calls it. */
+/** Marks every list that shows a client stale. Every write to a client, its terms, sites, extras, agreements or contacts calls it. */
 export function invalidateClients(queryClient: Invalidator) {
   return Promise.all(CLIENT_DEPENDENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
@@ -113,7 +140,16 @@ export function invalidatePayroll(queryClient: Invalidator) {
   return refresh(queryClient, PAYROLL_DEPENDENT_KEYS);
 }
 
-/** After a check-in, break, import or leave decision: the directory and the profile show today's status. */
+/**
+ * After a vendor payout, a vendor agreement or an incentive changes (T-2508): Joinings and Lineups show both amounts and
+ * their status per placement, the vendor's page its payouts, and an incentive paid on a payslip shows there.
+ */
+export const EARNING_DEPENDENT_KEYS = [["incentives"], ["payments"], ["vendors"], ["joinings"], ["lineups"], ["payroll"], ["my-payslips"]] as const;
+export function invalidateEarnings(queryClient: Invalidator) {
+  return refresh(queryClient, EARNING_DEPENDENT_KEYS);
+}
+
+/** After a check-in, break, import or leave decision, or a change of the leave policy, a holiday, the weekly offs, a shift or an attendance rule: the directory and the profile show today's status. */
 export const ATTENDANCE_DEPENDENT_KEYS = [["attendance"], ["employees"]] as const;
 export function invalidateAttendance(queryClient: Invalidator) {
   return refresh(queryClient, ATTENDANCE_DEPENDENT_KEYS);

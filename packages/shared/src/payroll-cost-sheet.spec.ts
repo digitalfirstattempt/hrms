@@ -13,8 +13,8 @@ describe("canReadCostSheet", () => {
 });
 
 describe("costSheetTotal", () => {
-  it("adds pay, benefits, adjustments and employer contributions", () => {
-    expect(costSheetTotal({ grossPaise: 100_000, benefitsPaise: 5_000, adjustmentsPaise: -2_000, employerContributionsPaise: 12_000 })).toBe(115_000);
+  it("adds pay, benefits, adjustments, employer contributions and final settlements", () => {
+    expect(costSheetTotal({ grossPaise: 100_000, benefitsPaise: 5_000, adjustmentsPaise: -2_000, employerContributionsPaise: 12_000, settlementPaise: 30_000 })).toBe(145_000);
   });
 });
 

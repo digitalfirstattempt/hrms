@@ -20,6 +20,7 @@ const file = (name: string, buffer = PDF) => ({
 
 const open = {
   id: 'invite-1',
+  createdBy: { agency: { name: 'Deepa Staffing' } },
   companyHint: 'Deepa Textiles',
   expiresAt: new Date(NOW.getTime() + 1000),
   revokedAt: null,
@@ -88,6 +89,7 @@ describe('OnboardingPublicService', () => {
   describe('link', () => {
     it('greets and reports the state of the form', async () => {
       expect(await service.link(token, NOW)).toEqual({
+        agencyName: 'Deepa Staffing',
         companyHint: 'Deepa Textiles',
         expiresAt: open.expiresAt.toISOString(),
         submitted: false,

@@ -1,4 +1,6 @@
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { indiaDay } from '../common/date-only.js';
+import { deployedOn } from '../common/deployed-on.js';
 import { audienceIds } from '../common/notification-audience.js';
 import { createNotifications } from '../common/create-notifications.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -34,7 +36,7 @@ export function underCommitmentMessage(
 /**
  * Flags an exit or transfer that took a deployment off an agreement (T-1093, D-1112). Call it inside the
  * transaction after the deployment stopped being ACTIVE. When the agreement has a committed headcount and the
- * active deployments on it are now fewer, the client's Manager and the agency's Owners (not the person acting)
+ * people deployed on it today (`deployedOn`) are now fewer, the client's Manager and the agency's Owners (not the person acting)
  * get a `HEADCOUNT_UNDER_COMMITMENT` notice, once per person and deployment. Returns the shortfall or null.
  */
 export async function flagUnderCommitment(
@@ -56,7 +58,7 @@ export async function flagUnderCommitment(
   const committed = agreement?.committedHeadcount ?? null;
   if (!agreement || committed === null) return null;
   const deployed = await tx.employeeDeployment.count({
-    where: { agreementId, status: 'ACTIVE' },
+    where: { agreementId, ...deployedOn(indiaDay(new Date())) },
   });
   const short = shortfallOf(committed, deployed);
   if (short === null) return null;

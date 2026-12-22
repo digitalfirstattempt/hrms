@@ -6,6 +6,7 @@ import {
   quickEditPlan,
   reasonRequired,
   resultAsksApproval,
+  resultHint,
   textDiffers,
   type QuickEdit,
   type UpdatableInterview,
@@ -20,6 +21,12 @@ const interview = (over: Partial<UpdatableInterview> = {}): UpdatableInterview =
 });
 
 const edit = (over: Partial<QuickEdit> = {}): QuickEdit => ({ status: "SCHEDULED", result: "", notes: "", note: "", ...over });
+
+describe("resultHint", () => {
+  it("names the stages as the agency renamed them (T-2508)", () => {
+    expect(resultHint((stage) => (stage === "DROPPED" ? "Closed" : "Offer"))).toBe("Moves the candidate: Selected, Rejected or Not interested (Closed), Hold (Offer hold).");
+  });
+});
 
 describe("textDiffers", () => {
   it("compares the trimmed text and treats blank as none", () => {

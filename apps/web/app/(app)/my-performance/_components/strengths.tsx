@@ -2,10 +2,10 @@ import { MY_PERFORMANCE_RULE, type ConversionVerdict, type Stage } from "@fa/sha
 import { Minus, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useStageName } from "@/lib/pipeline-config";
+import { formatPercent } from "@/lib/percent";
 import { cn } from "@/lib/utils";
 import type { Conversion, MyOverview } from "./queries";
 
-const percent = (value: number | null) => (value === null ? "–" : `${value}%`);
 const stepName = (c: Conversion, stageLabel: (stage: Stage) => string) => `${stageLabel(c.from)} to ${stageLabel(c.to)}`;
 
 /**
@@ -68,7 +68,7 @@ function Group({ title, icon, empty, rows, tone }: { title: string; icon: ReactN
             <li key={c.from} className="grid gap-0.5 text-sm">
               <span className="font-medium">{stepName(c, stageLabel)}</span>
               <span className="tabular text-muted-foreground">
-                You <span className={cn("font-semibold", tone)}>{percent(c.ownPercent)}</span> · team {percent(c.teamPercent)}
+                You <span className={cn("font-semibold", tone)}>{formatPercent(c.ownPercent)}</span> · team {formatPercent(c.teamPercent)}
               </span>
             </li>
           ))}

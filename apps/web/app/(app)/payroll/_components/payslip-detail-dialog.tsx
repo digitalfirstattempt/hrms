@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { describeRate } from "@/lib/deductions";
 import { describeEmployerRate } from "@/lib/employer-cost";
 import { formatPaiseFixed } from "@/lib/money";
-import { earningHint, payslipCode, payslipPeriodPhrase } from "./format";
+import { earningHint, payslipCode, payslipPartMonth, payslipPeriodPhrase } from "./format";
 import type { Payslip } from "./queries";
 
 /**
@@ -22,7 +22,9 @@ export function PayslipDetailDialog({ payslip, onOpenChange }: { payslip: Paysli
               <DialogTitle>
                 <span className="font-mono">{payslipCode(payslip.code)}</span> · {payslip.employee.name}
               </DialogTitle>
-              <DialogDescription>Pay for {payslipPeriodPhrase(payslip)}.</DialogDescription>
+              <DialogDescription>
+                Pay for {payslipPeriodPhrase(payslip)}.{payslipPartMonth(payslip) && ` ${payslipPartMonth(payslip)}. The final settlement paid the days before.`}
+              </DialogDescription>
             </DialogHeader>
             <dl className="grid gap-2 text-sm">
               <Row label="Gross pay" amount={formatPaiseFixed(payslip.grossPaise)} />

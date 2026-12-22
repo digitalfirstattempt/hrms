@@ -355,6 +355,7 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
       prisma as unknown as PrismaService,
       {} as PrescreeningService,
       {} as FeeRevisionsService,
+      { get: vi.fn().mockResolvedValue(30) } as never,
     );
     return { prisma, tx, service };
   }

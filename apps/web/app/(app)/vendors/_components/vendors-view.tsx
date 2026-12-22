@@ -283,7 +283,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                     <TableCell>{vendor.specialties.length > 0 ? vendor.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ") : NONE}</TableCell>
                     <TableCell>{vendor.owner.id === me.id ? `${vendor.owner.name} (you)` : vendor.owner.name}</TableCell>
                     <TableCell className="tabular text-right">{vendor.candidatesCount}</TableCell>
-                    <TableCell className="max-w-56 truncate">
+                    <TableCell className="min-w-44 max-w-64 whitespace-normal">
                       {describePayoutTerms({ kind: vendor.payoutKind, basisPoints: vendor.payoutBasisPoints, flatPaise: vendor.payoutFlatPaise, days: vendor.payoutDays }) ?? NONE}
                     </TableCell>
                     <TableCell className="tabular text-right">

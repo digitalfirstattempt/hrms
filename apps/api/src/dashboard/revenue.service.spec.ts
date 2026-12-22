@@ -4,6 +4,7 @@ import type { AppSettingsService } from '../app-settings/app-settings.service.js
 import { invoiceScope } from '../common/data-scope.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { issuedBetween, totalsArgs } from '../invoices/invoice-totals.js';
+import type { PermissionsService } from '../permissions/permissions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { monthStarts, RevenueService } from './revenue.service.js';
 
@@ -68,17 +69,21 @@ describe('RevenueService', () => {
       Promise.resolve(values[key]),
     );
 
+  let permissions: { can: ReturnType<typeof vi.fn> };
+
   beforeEach(() => {
     prisma = {
       invoice: { aggregate: vi.fn() },
       $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     settings = { get: vi.fn() };
+    permissions = { can: vi.fn().mockResolvedValue(true) };
     setting({ 'dashboard.revenueChartMonths': 6 });
     totals();
     service = new RevenueService(
       prisma as unknown as PrismaService,
       settings as unknown as AppSettingsService,
+      permissions as unknown as PermissionsService,
     );
   });
 
@@ -92,6 +97,19 @@ describe('RevenueService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     },
   );
+
+  it('is 403 for a Manager whose Invoices permission is off, before any read (T-2508)', async () => {
+    permissions.can.mockResolvedValue(false);
+    await expect(service.get(as('MANAGER'), NOW)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(permissions.can).toHaveBeenCalledWith(
+      as('MANAGER'),
+      'invoices',
+      'view',
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
 
   it('reads the month count from the caller’s agency settings', async () => {
     setting({ 'dashboard.revenueChartMonths': 3 });

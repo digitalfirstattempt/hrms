@@ -511,6 +511,23 @@ export function payslipScope(user: Caller): Prisma.PayslipWhereInput {
   }
 }
 
+/** Final settlements as pay: the same readers as payslips, whoever's client the deployment was at (D-22508b). */
+export function settlementScope(
+  user: Caller,
+): Prisma.DeploymentSettlementWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+    case 'ACCOUNTS':
+      return { user: inAgency(user) };
+    case 'MANAGER':
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /**
  * A caller's own payslips (T-508, D-027, D-072): the rows `payslipScope` hides from non-finance roles
  * that the `payslip.selfService` setting opens to their owner. The caller's id comes from the session.

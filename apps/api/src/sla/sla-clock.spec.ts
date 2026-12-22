@@ -1,4 +1,9 @@
 import { slaNoticeMessage } from '../notifications/sla-escalation.service.js';
+import {
+  AWAITING_RESULT,
+  pendingInterviewWhere,
+} from '../common/interview-outcome.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { interviewStartWhere } from '../interviews/schedule-round.js';
 import {
   DAY_MS,
@@ -43,6 +48,19 @@ describe('sla clock', () => {
     expect(slaNoticeMessage('JOINING', 2, 5 * DAY_MS, 'X')).toBe(
       'Escalated: Joining SLA breached, 5d over: X.',
     );
+  });
+
+  it('waits for feedback exactly on the rounds Interviews calls Pending: live, no result, not joined or dropped (T-2508)', () => {
+    const now = new Date('2026-11-03T10:00:00Z');
+    const where = feedbackWhere(now, null);
+    expect(where.submission).toBe(LIVE_SUBMISSION);
+    expect(where.AND).toContainEqual({
+      status: 'SCHEDULED',
+      result: null,
+      submission: { stage: { notIn: ['JOINED', 'DROPPED'] } },
+    });
+    expect(pendingInterviewWhere(now)).toMatchObject(AWAITING_RESULT);
+    expect(where.AND).toContain(AWAITING_RESULT);
   });
 
   it('puts the window on the clock start', () => {

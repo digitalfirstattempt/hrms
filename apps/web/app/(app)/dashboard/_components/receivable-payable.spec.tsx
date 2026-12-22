@@ -6,6 +6,7 @@ import { formatPaise } from "@/lib/money";
 import { ReceivablePayable } from "./receivable-payable";
 
 const mocks = vi.hoisted(() => ({ role: "ACCOUNTS", get: vi.fn() }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: mocks.role }) }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: mocks.get } }));
 
@@ -39,14 +40,17 @@ const OVERVIEW = {
   clientPaymentPaise: 1_900_000,
   vendorPayoutsDuePaise: 5_000_000,
   totalPendingPaise: 6_180_000,
+  payoutUnpaidCount: 17,
   payoutPendingApprovalCount: 3,
+  payoutExpectedCount: 7,
   payoutDueCount: 4,
   payoutOverdueCount: 5,
+  payoutHeldCount: 1,
   payoutReleasedCount: 6,
 };
 
 describe("ReceivablePayable", () => {
-  it.each(["ACCOUNTS", "BOSS", "MANAGER"])("shows the two totals and the four payout counts to %s, each linking to its list", async (role) => {
+  it.each(["ACCOUNTS", "BOSS", "MANAGER"])("shows the two totals and the payout counts to %s, each linking to its list", async (role) => {
     mocks.role = role;
     mocks.get.mockResolvedValue({ response: { ok: true }, data: OVERVIEW });
     show();
@@ -57,7 +61,11 @@ describe("ReceivablePayable", () => {
     expect(card("Part paid by clients")).toContain(`2 invoices · ${formatPaise(300_000)}`);
     expect(card("Received from clients")).toContain(`11 payments · ${formatPaise(1_900_000)}`);
     expect(card("Overdue from clients")).toContain(`1 invoice · ${formatPaise(400_000)}`);
-    expect(screen.getByText("Payouts pending approval").closest("a")?.textContent).toContain("3");
+    expect(screen.getByText("Payouts not approved yet").closest("a")?.textContent).toContain("3");
+    // The four standings add up to the unpaid payouts of the Payable card (T-2508).
+    expect(card("Payable to vendors")).toContain("17 payouts not paid in full");
+    expect(card("Payouts expected")).toContain("7");
+    expect(card("Payouts on hold")).toContain("1");
     expect(screen.getByText("Payouts due").closest("a")?.textContent).toContain("4");
     expect(screen.getByText("Payouts overdue").closest("a")?.textContent).toContain("5");
     expect(screen.getByText("Payouts paid").closest("a")?.textContent).toContain("6");
@@ -65,14 +73,17 @@ describe("ReceivablePayable", () => {
     const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(links).toEqual([
       "/payments?tab=outstanding",
-      "/payments?tab=vendors",
+      // Its count is the unpaid payouts, so the list it opens leaves the paid ones out (T-2508).
+      "/payments?tab=vendors&status=DUE",
       "/payments?tab=outstanding&standing=OPEN",
       "/payments?tab=outstanding&standing=PART_PAID",
       "/payments",
       "/payments?tab=outstanding&standing=OVERDUE",
-      "/payments?tab=vendors&bucket=PENDING_APPROVAL",
+      "/payments?tab=vendors&bucket=EXPECTED",
       "/payments?tab=vendors&bucket=DUE",
       "/payments?tab=vendors&bucket=OVERDUE",
+      "/payments?tab=vendors&bucket=HELD",
+      "/payments?tab=vendors&bucket=PENDING_APPROVAL",
       "/payments?tab=vendors&bucket=RELEASED",
     ]);
   });

@@ -46,7 +46,7 @@ export function InterviewRow({ interview }: { interview: CandidateInterview }) {
         <p className="font-medium">
           Round <span className="tabular">{interview.round}</span> · {formatInterviewWhen(interview.scheduledAt, interview.timeSet, true)}
         </p>
-        <InterviewStatusBadge status={interview.status} pending={interview.pending} rescheduleCount={interview.rescheduleCount} />
+        <InterviewStatusBadge interview={interview} />
       </div>
       {(interview.interviewerName || interview.location) && (
         <p className="break-words text-xs text-muted-foreground">{[interview.interviewerName, interview.location].filter(Boolean).join(" · ")}</p>

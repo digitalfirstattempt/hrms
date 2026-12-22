@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_PAGE_SIZE,
+  OWN_CANDIDATES_LABEL,
   POSITION_OUTCOMES,
   REQUIREMENT_APPROVAL_LABEL,
   REQUIREMENT_APPROVAL_STATUSES,
@@ -13,6 +14,7 @@ import {
   canAccess,
   canSeeRequirementFee,
   canSeeRequirementTerms,
+  countsOwnCandidates,
   findNavItem,
 } from "@fa/shared";
 import { ClipboardList, Lock, Plus } from "lucide-react";
@@ -39,10 +41,11 @@ import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneeFilter } from "./assignee-filter";
 import { ClientFilter } from "./client-filter";
-import { canAssignRequirements, paymentTermsText, positionCountsLabel } from "./format";
+import { canAssignRequirements, positionCountsLabel } from "./format";
 import { PositionCountLink } from "./position-count-link";
 import { REQUIREMENT_PANEL_KEYS, requirementPanelCount } from "./list-filters";
 import { useRequirements } from "./queries";
+import { RequirementPaymentDays } from "./requirement-payment-days";
 import { RequirementFeeLine } from "./requirement-facts";
 import { RequirementDetailSheet } from "./requirement-detail-sheet";
 import { requirementEditHref, requirementNewHref } from "./requirement-wizard";
@@ -201,6 +204,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                   <TableHead className="text-overline uppercase">Client</TableHead>
                   <TableHead className="text-overline text-right uppercase">Openings</TableHead>
                   <TableHead className="text-overline text-right uppercase whitespace-nowrap" title="Aligned / selected / rejected / joined">
+                    {countsOwnCandidates(me.role) && <span className="block">{OWN_CANDIDATES_LABEL}</span>}
                     Aligned / Sel / Rej / Joined
                   </TableHead>
                   <TableHead className="text-overline uppercase">Assigned</TableHead>
@@ -274,7 +278,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
                     )}
                     {seesTerms && (
                       <TableCell className="hidden tabular whitespace-nowrap lg:table-cell">
-                        {paymentTermsText(req) ?? <span className="text-muted-foreground">—</span>}
+                        <RequirementPaymentDays requirement={req} />
                       </TableCell>
                     )}
                     {seesTerms && (

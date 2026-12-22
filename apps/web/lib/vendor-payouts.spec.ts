@@ -1,6 +1,6 @@
-import type { VendorEarningsBucket } from "@fa/shared";
+import type { VendorEarningsBucket, VendorPayoutWait } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { describeJobPayoutTerm, describePayoutDays, describePayoutTerms, payoutDueText, describeReplacementDays, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
+import { describeJobPayoutTerm, describePayoutDays, describePayoutTerms, payoutDueText, payoutSplitText, describeReplacementDays, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
 
 describe("describePayoutDays", () => {
   it("says when a payout falls due", () => {
@@ -116,13 +116,37 @@ describe("describeJobPayoutTerm (T-2412c)", () => {
 
 describe("payoutDueText (T-2412)", () => {
   it("words the day by the row's bucket", () => {
-    const text = (bucket: VendorEarningsBucket | null, payableOn: string | null = null) => payoutDueText({ bucket, payableOn, dueOn: "2026-12-03" });
+    const text = (bucket: VendorEarningsBucket | null, payableOn: string | null = null, waitsFor: VendorPayoutWait | null = null) => payoutDueText({ bucket, payableOn, waitsFor, dueOn: "2026-12-03" });
     // The payable day is the API's: 7 days after the client's receipt, not the stored day (T-2507).
     expect(text("OVERDUE", "2026-12-10")).toBe("Due since 10 Dec 2026");
     expect(text("DUE", "2026-12-20")).toBe("Due 20 Dec 2026");
-    expect(text("EXPECTED")).toBe("Once the client pays · By terms: 3 Dec 2026");
+    expect(text("EXPECTED", null, "CLIENT")).toBe("Once the client pays · By terms: 3 Dec 2026");
     expect(text("HELD")).toBe("On hold, not due yet");
     expect(text("RECEIVED")).toBe("Nothing left to pay");
     expect(text(null)).toBe("No payment due");
+  });
+});
+
+describe("an Expected payout says what it waits for (T-2508)", () => {
+  const text = (waitsFor: VendorPayoutWait, payableOn: string | null = null) => payoutDueText({ bucket: "EXPECTED", payableOn, waitsFor, dueOn: "2026-12-03" });
+
+  it("gives the day it falls due while the replacement period runs", () => {
+    expect(text("REPLACEMENT_PERIOD", "2027-02-02")).toBe("Due 2 Feb 2027, after the replacement period");
+  });
+
+  it("gives no day while it is under review, and never says why", () => {
+    expect(text("REVIEW")).toBe("Once its review is done · By terms: 3 Dec 2026");
+  });
+});
+
+describe("payoutSplitText (T-2508)", () => {
+  it("shows both parts of a payout the client paid for in part", () => {
+    expect(payoutSplitText({ payablePaise: 500_000, expectedPaise: 250_000 })).toBe("₹5,000 due now · ₹2,500 once the client pays");
+  });
+
+  it("is null when all of it stands at one place, or the caller got no amounts", () => {
+    expect(payoutSplitText({ payablePaise: 500_000, expectedPaise: 0 })).toBeNull();
+    expect(payoutSplitText({ payablePaise: 0, expectedPaise: 500_000 })).toBeNull();
+    expect(payoutSplitText({ payablePaise: null, expectedPaise: null })).toBeNull();
   });
 });

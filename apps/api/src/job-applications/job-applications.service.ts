@@ -306,13 +306,17 @@ export class JobApplicationsService {
         salaryMaxPaise: true,
         salaryBasis: true,
         showClientName: true,
-        client: { select: { name: true } },
+        client: { select: { name: true, agency: { select: { name: true } } } },
       },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
     // The client's name only when the requirement shows it (T-2054, D-2151).
     const { showClientName, client, ...shown } = job;
-    return { ...shown, clientName: showClientName ? client.name : null };
+    return {
+      ...shown,
+      agencyName: client.agency.name,
+      clientName: showClientName ? client.name : null,
+    };
   }
 
   /**
@@ -531,13 +535,10 @@ export class JobApplicationsService {
 
   // --- staff: the Applications tab ---
 
-  /** Scope, job and India-day window: the filters the list and the source counts share. */
+  /** Scope and every filter but the source: the list and the source counts share it, so a chip's number is the list it opens (T-2508). */
   private baseFilters(
     caller: Caller,
-    query: Pick<
-      ApplicationSourceCountsQuery,
-      'requirementId' | 'createdFrom' | 'createdTo'
-    >,
+    query: ApplicationSourceCountsQuery,
   ): Prisma.JobApplicationWhereInput[] {
     const filters: Prisma.JobApplicationWhereInput[] = [
       { requirement: requirementScope(caller) },
@@ -555,10 +556,42 @@ export class JobApplicationsService {
         },
       });
     }
+    if (query.experienceMin !== undefined)
+      filters.push({ experienceYears: { gte: query.experienceMin } });
+    if (query.experienceMax !== undefined)
+      filters.push({ experienceYears: { lte: query.experienceMax } });
+    if (query.unviewed) filters.push({ viewedAt: null });
+    if (query.callStatus) {
+      filters.push({
+        callStatus:
+          query.callStatus === APPLICATION_CALL_STATUS_NONE
+            ? null
+            : query.callStatus,
+      });
+    }
+    for (const word of words(query.skill ?? '')) {
+      filters.push({
+        OR: [
+          { skills: { contains: word, mode: 'insensitive' } },
+          { note: { contains: word, mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (query.q) {
+      filters.push({
+        OR: [
+          { name: { contains: query.q, mode: 'insensitive' } },
+          { phone: { contains: query.q } },
+          {
+            requirement: { title: { contains: query.q, mode: 'insensitive' } },
+          },
+        ],
+      });
+    }
     return filters;
   }
 
-  /** Applications per source (FLOW-019 reports), under the caller's scope, most first. */
+  /** Applications per source (FLOW-019 reports), under the caller's scope and the list's other filters, most first. */
   async sourceCounts(
     caller: Caller,
     query: ApplicationSourceCountsQuery,
@@ -784,38 +817,6 @@ export class JobApplicationsService {
     const filters = this.baseFilters(caller, query);
     if (query.source)
       filters.push({ source: cleanApplicationSource(query.source) });
-    if (query.experienceMin !== undefined)
-      filters.push({ experienceYears: { gte: query.experienceMin } });
-    if (query.experienceMax !== undefined)
-      filters.push({ experienceYears: { lte: query.experienceMax } });
-    if (query.unviewed) filters.push({ viewedAt: null });
-    if (query.callStatus) {
-      filters.push({
-        callStatus:
-          query.callStatus === APPLICATION_CALL_STATUS_NONE
-            ? null
-            : query.callStatus,
-      });
-    }
-    for (const word of words(query.skill ?? '')) {
-      filters.push({
-        OR: [
-          { skills: { contains: word, mode: 'insensitive' } },
-          { note: { contains: word, mode: 'insensitive' } },
-        ],
-      });
-    }
-    if (query.q) {
-      filters.push({
-        OR: [
-          { name: { contains: query.q, mode: 'insensitive' } },
-          { phone: { contains: query.q } },
-          {
-            requirement: { title: { contains: query.q, mode: 'insensitive' } },
-          },
-        ],
-      });
-    }
     const where: Prisma.JobApplicationWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction(
       [

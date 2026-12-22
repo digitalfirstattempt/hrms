@@ -1,10 +1,13 @@
 "use client";
 
+import { isAccounts } from "@fa/shared";
 import { BarChart3 } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { barPercent, chartScale, formatPaiseCompact, shortMonth } from "./revenue-format";
 import { DashboardCard } from "./dashboard-card";
@@ -18,7 +21,13 @@ type Month = DashboardTrends["months"][number];
  * dashboard tiles' definitions); the CSS bars are a picture of the figures printed under them and are `aria-hidden`.
  */
 export function TrendChart() {
-  const { data, isPending } = useDashboardTrends();
+  const me = useCurrentUser();
+  // Accounts' trend is invoiced revenue, so it needs the Invoices permission; the API answers 403 without it (T-2508).
+  const invoices = useCan("invoices", "view");
+  const allowed = !isAccounts(me.role) || invoices;
+  const { data, isPending } = useDashboardTrends(allowed);
+
+  if (!allowed) return null;
 
   // An error shows once, in the dashboard's own banner.
   if (!isPending && !data) return null;

@@ -13,7 +13,7 @@ import {
 } from "@fa/shared";
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
-import { dueText, formatBusinessDate, formatInterviewWhen } from "@/lib/datetime";
+import { dueText, formatBusinessDate, formatInterviewWhen, notDueText } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
@@ -90,8 +90,8 @@ export function lineupCells(row: LineupRow) {
     vendorRemark: vendorRemarkText(row),
     managerRemark: dash(row.managerRemark),
     payout: paidByMonthlySlab(row) ? IN_MONTHLY_SLAB : moneyText(row.payoutPaise),
-    // The caller's own payout's due day (T-2496); null with no payout, so the cell shows nothing under it.
-    due: dueText(row.dueInDays),
+    // The caller's own payout's due day (T-2496), else why it has none, as on My incentives (T-2508); null with no payout.
+    due: dueText(row.dueInDays) ?? notDueText(row.payoutBucket),
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),
     vendorPayout: moneyText(row.vendorPayoutPaise),
@@ -121,17 +121,6 @@ export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stag
   if (isLineupNotInterested(row)) return { outcome: false, stage: true };
   const outcome = row.postInterviewStatus != null && !isRejectionOvertaken(row);
   return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" || (row.stage === "SELECTED" && row.postInterviewStatus !== "SELECTED") };
-}
-
-/**
- * The hint under a client fee the fee total leaves out (T-2484, D-22484): the API sends `billable: false` for a joining
- * dropped inside the replacement period, or a dropped selection of a client billed per selection ("Not billable"), or a
- * joining not joined yet ("Not billable yet"). A live selection of such a client is billable (T-2505). Null when the row is
- * billable, has no fee to show, or the API sent no flag (every role but the Owner and Managers).
- */
-export function clientFeeHint(row: Pick<LineupRow, "billable" | "clientFeePaise" | "stage">): string | null {
-  if (row.billable !== false || row.clientFeePaise === null || row.clientFeePaise === undefined) return null;
-  return row.stage === "DROPPED" ? "Not billable" : "Not billable yet";
 }
 
 /**
@@ -181,7 +170,7 @@ export const FEE_TOTAL_CAPPED = "Too many rows to total the client fee. Narrow t
  */
 export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise" | "clientFeeTotalCapped">): string | null {
   if (page.clientFeeTotalCapped === true) return FEE_TOTAL_CAPPED;
-  return page.clientFeeTotalPaise === undefined ? null : `Client fee for this filter: ${formatPaise(page.clientFeeTotalPaise)}`;
+  return page.clientFeeTotalPaise === undefined ? null : `Client fee for this filter (billable only): ${formatPaise(page.clientFeeTotalPaise)}`;
 }
 
 /**

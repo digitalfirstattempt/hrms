@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   formatTimeOrDate,
   daysInRange,
@@ -29,6 +29,15 @@ import {
   formatRelativeTime,
   dueText,
 } from "./datetime";
+
+// A date of another year prints its year (T-2508), so these 2026 dates need a 2026 clock.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T06:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("formatRelativeTime (T-2387, PT-14)", () => {
   const now = new Date("2026-11-27T10:00:00Z");
@@ -114,6 +123,17 @@ afterEach(() => {
 });
 
 describe("formatDateTime", () => {
+  it("adds the year when it is not this India year (T-2508)", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 19:00 UTC on 31 Dec is already 1 Jan 2027 in India.
+    vi.setSystemTime(new Date("2026-12-31T19:00:00.000Z"));
+    expect(formatDateTime("2026-12-31T18:00:00.000Z")).toBe("31 Dec 2026, 11:30 pm");
+    expect(formatDateTime("2026-12-31T18:30:00.000Z")).toBe("1 Jan, 12:00 am");
+    vi.setSystemTime(new Date("2026-12-31T18:00:00.000Z"));
+    expect(formatDateTime("2026-12-31T18:00:00.000Z")).toBe("31 Dec, 11:30 pm");
+    expect(formatDateTime("2027-01-05T06:00:00.000Z")).toBe("5 Jan 2027, 11:30 am");
+  });
+
   it("shows an instant in India time", () => {
     expect(formatDateTime("2026-10-09T12:00:00.000Z")).toBe("9 Oct, 5:30 pm");
     // 19:00 UTC is already the next day in India.

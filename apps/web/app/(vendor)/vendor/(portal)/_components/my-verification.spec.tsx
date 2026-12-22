@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
 }));
 
+vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("./queries", () => ({
   usePortalVerification: () => ({
     data: {

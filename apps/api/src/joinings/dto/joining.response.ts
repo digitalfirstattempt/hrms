@@ -107,9 +107,9 @@ export class JoiningAmounts {
   @ApiProperty({ type: 'integer' })
   incentivePaise: number;
 
-  /** The days the invoice is due after: the JD's payment terms copied at Joined, else the client's credit days. */
-  @ApiProperty({ type: 'integer', nullable: true })
-  paymentTermsDays: number | null;
+  /** The days the invoice is due after: the JD's payment terms copied at Joined, else the client's credit days, else the agency default (T-2508). */
+  @ApiProperty({ type: 'integer' })
+  paymentTermsDays: number;
 }
 
 /** The joining date of a selected candidate, and the body of create and update. */
@@ -292,6 +292,13 @@ export class JoiningResponse {
    */
   @ApiPropertyOptional({ type: JoiningAmounts })
   amounts?: JoiningAmounts;
+
+  /**
+   * Whether the client fee in `amounts` is owed (T-2508, D-22508a), so whether the filter total counts it: joined, or
+   * dropped outside the replacement period; for a client billed per selection, a live selection. Sent with `amounts`.
+   */
+  @ApiPropertyOptional()
+  billable?: boolean;
 
   /** Who moved the candidate to Joined and when (T-2361); null unless at Joined now. */
   @ApiProperty({ type: JoiningConfirmation, nullable: true })

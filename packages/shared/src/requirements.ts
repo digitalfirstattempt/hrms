@@ -245,6 +245,25 @@ export const REQUIREMENT_COMMERCIAL_LABEL: Record<RequirementCommercialStatus, s
   REJECTED: "Fee override rejected",
 };
 
+/**
+ * Where a job's own fee terms stand for billing (T-2508, D-22508f). Only `IN_FORCE` prices anything; in every other state
+ * the client's terms apply. `JOB_NOT_APPROVED`: the terms are approved, the job itself is not released yet.
+ */
+export const REQUIREMENT_OVERRIDE_STATES = ["NONE", "IN_FORCE", "PENDING", "REJECTED", "JOB_NOT_APPROVED"] as const;
+export type RequirementOverrideState = (typeof REQUIREMENT_OVERRIDE_STATES)[number];
+
+export const REQUIREMENT_OVERRIDE_STATE_LABEL: Record<RequirementOverrideState, string> = {
+  NONE: "Uses the client's terms",
+  IN_FORCE: "Approved",
+  PENDING: "Fee override waiting for approval",
+  REJECTED: "Fee override rejected",
+  JOB_NOT_APPROVED: "Job not approved yet",
+};
+
+/** Whose payment days an invoice falls due by: the job's approved ones, else the client's, else the agency default (T-2508). */
+export const PAYMENT_TERMS_SOURCES = ["JOB", "CLIENT", "DEFAULT"] as const;
+export type PaymentTermsSource = (typeof PAYMENT_TERMS_SOURCES)[number];
+
 /** Who may approve or reject a JD's fee override (D-2451); the API narrows a Manager to the client's Manager and to someone other than the proposer. */
 export const REQUIREMENT_COMMERCIAL_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
@@ -428,6 +447,14 @@ export function clientDisplayName(clientName: string | null | undefined): string
  */
 export const POSITION_OUTCOMES = ["aligned", "selected", "rejected", "joined"] as const;
 export type PositionOutcome = (typeof POSITION_OUTCOMES)[number];
+
+/** Whether a role's position counts are only the candidates it may see, not everyone on the job (T-2508, D-22508f). */
+export function countsOwnCandidates(role: Role): boolean {
+  return role === "TL" || role === "RECRUITER";
+}
+
+/** What such counts are called next to a job-wide number ("4 joined of 20"). */
+export const OWN_CANDIDATES_LABEL = "Your candidates";
 
 export const POSITION_OUTCOME_LABEL: Record<PositionOutcome, string> = {
   aligned: "Aligned",

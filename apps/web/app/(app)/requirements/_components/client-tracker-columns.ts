@@ -1,4 +1,5 @@
-import { POST_INTERVIEW_STATUS_LABEL, canAccess, findNavItem, isRejectionOvertaken, lineupStageLabel, type Role, type Stage } from "@fa/shared";
+import { POST_INTERVIEW_STATUS_LABEL, canAccess, findNavItem, isRejectionOvertaken, type Role, type Stage } from "@fa/shared";
+import { lineupStageText } from "@/app/(app)/candidates/_components/submission-format";
 import type { components } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTimeWithYear, formatInterviewWhen } from "@/lib/datetime";
@@ -70,7 +71,7 @@ const CLIENT_COLUMN: TrackerColumn = { key: "client", label: "Client", cell: (r)
 /** Where the candidate stands (T-2492): the stage in the agency's own words, the outcome after the interview, the latest round. */
 function progressColumns(stageName: (stage: Stage) => string): TrackerColumn[] {
   return [
-    { key: "stage", label: "Stage", cell: (r) => lineupStageLabel(r, stageName(r.stage)), sortKey: "stage" },
+    { key: "stage", label: "Stage", cell: (r) => lineupStageText(r, stageName(r.stage)), sortKey: "stage" },
     { key: "outcome", label: "Outcome", cell: (r) => (r.postInterviewStatus && !isRejectionOvertaken(r) ? POST_INTERVIEW_STATUS_LABEL[r.postInterviewStatus] : null), sortKey: "outcome" },
     { key: "interview", label: "Latest interview", cell: latestInterviewText },
   ];

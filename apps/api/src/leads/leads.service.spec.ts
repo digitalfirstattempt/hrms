@@ -10,7 +10,11 @@ import {
   type CandidatesService,
 } from '../candidates/candidates.service.js';
 import { blockReason } from '../candidates/reengagement.service.js';
-import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  candidateWriteScope,
+  leadScope,
+} from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -183,6 +187,50 @@ describe('LeadsService', () => {
       submissions as unknown as SubmissionsService,
       webhooks as unknown as WebhookDeliveryService,
     );
+  });
+
+  describe('list (T-2508)', () => {
+    const listed = async (query: object) => {
+      const findMany = vi.fn();
+      Object.assign(prisma.lead, { findMany, count: vi.fn() });
+      prisma.$transaction.mockResolvedValueOnce([[], 0]);
+      await service.list(caller, { page: 1, pageSize: 20, ...query });
+      return findMany.mock.calls[0][0].where.AND as object[];
+    };
+
+    it('narrows to the India days a Sourcing channels row counted, both ends in', async () => {
+      const and = await listed({
+        source: 'NAUKRI',
+        createdFrom: '2026-12-01',
+        createdTo: '2026-12-31',
+      });
+      expect(and).toEqual([
+        leadScope(caller),
+        { archivedAt: null },
+        { source: 'NAUKRI' },
+        {
+          createdAt: {
+            gte: new Date('2026-12-01T00:00:00+05:30'),
+            lt: new Date('2027-01-01T00:00:00+05:30'),
+          },
+        },
+      ]);
+    });
+
+    it('has no day filter without a range, and refuses one that ends before it starts (400)', async () => {
+      expect(await listed({})).toEqual([
+        leadScope(caller),
+        { archivedAt: null },
+      ]);
+      await expect(
+        service.list(caller, {
+          page: 1,
+          pageSize: 20,
+          createdFrom: '2026-12-02',
+          createdTo: '2026-12-01',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('convert', () => {

@@ -9,7 +9,7 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { DASHBOARD_KEY } from "@/lib/query-keys";
 import { useCurrentUser } from "@/lib/session";
-import { formatPercent } from "../../vendors/_components/format";
+import { formatPercent } from "@/lib/percent";
 
 const ROWS = 5;
 
@@ -63,7 +63,7 @@ export function VendorFunnel() {
                     <span>Supplied {v.supplied}</span>
                     <span>Submitted {v.submitted}</span>
                     <span>Shortlisted {v.shortlisted}</span>
-                    <span>Selected {v.selected}</span>
+                    <span>Ever selected {v.selected}</span>
                     <span>Placed {v.placed}</span>
                     <span>Success {formatPercent(v.successPercent)}</span>
                   </p>

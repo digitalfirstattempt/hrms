@@ -452,13 +452,40 @@ describe('assertOutcomeDecider', () => {
 });
 
 describe('assertStatusFits', () => {
-  it('passes a move with no status and no interview details', () => {
-    expect(() => assertStatusFits('SELECTED', null)).not.toThrow();
-    expect(() => assertStatusFits('SELECTED', undefined)).not.toThrow();
+  const rulesDb = (rules: object[] = []) => ({
+    pipelineStageRule: { findMany: vi.fn().mockResolvedValue(rules) },
+  });
+  type Move =
+    Parameters<typeof assertStatusFits> extends [
+      unknown,
+      unknown,
+      ...infer Rest,
+    ]
+      ? Rest
+      : never;
+  const fits = (...move: Move) =>
+    assertStatusFits(rulesDb() as never, 'agency-1', ...move);
+
+  it('names the stage as the agency renamed it, and reads names only to refuse (T-2508)', async () => {
+    const db = rulesDb([
+      { stage: 'SELECTED', label: 'Offer stage', allowedFrom: [] },
+    ]);
+    await assertStatusFits(db as never, 'agency-1', 'SELECTED', null);
+    expect(db.pipelineStageRule.findMany).not.toHaveBeenCalled();
+    await expect(
+      assertStatusFits(db as never, 'agency-1', 'SELECTED', 'REJECTED'),
+    ).rejects.toThrow(
+      statusNotInStage(SUBMISSION_STATUS_LABEL.REJECTED, 'Offer stage'),
+    );
   });
 
-  it('refuses a status of another stage (400) naming both labels', () => {
-    expect(() => assertStatusFits('INTERVIEW_COMPLETED', 'REJECTED')).toThrow(
+  it('passes a move with no status and no interview details', async () => {
+    await expect(fits('SELECTED', null)).resolves.toBeUndefined();
+    await expect(fits('SELECTED', undefined)).resolves.toBeUndefined();
+  });
+
+  it('refuses a status of another stage (400) naming both labels', async () => {
+    await expect(fits('INTERVIEW_COMPLETED', 'REJECTED')).rejects.toThrow(
       new BadRequestException(
         statusNotInStage(
           SUBMISSION_STATUS_LABEL.REJECTED,
@@ -468,52 +495,44 @@ describe('assertStatusFits', () => {
     );
   });
 
-  it('accepts a status of its own stage', () => {
-    expect(() => assertStatusFits('DROPPED', 'NO_SHOW')).not.toThrow();
+  it('accepts a status of its own stage', async () => {
+    await expect(fits('DROPPED', 'NO_SHOW')).resolves.toBeUndefined();
   });
 
-  it('needs the interview time exactly with the trigger status', () => {
-    expect(() =>
-      assertStatusFits('INTERVIEW_SCHEDULED', INTERVIEW_STATUS_TRIGGER),
-    ).toThrow(new BadRequestException(INTERVIEW_TIME_REQUIRED));
-    expect(() =>
-      assertStatusFits(
-        'INTERVIEW_SCHEDULED',
-        INTERVIEW_STATUS_TRIGGER,
-        '2026-12-10T10:00',
-      ),
-    ).not.toThrow();
+  it('needs the interview time exactly with the trigger status', async () => {
+    await expect(
+      fits('INTERVIEW_SCHEDULED', INTERVIEW_STATUS_TRIGGER),
+    ).rejects.toThrow(new BadRequestException(INTERVIEW_TIME_REQUIRED));
+    await expect(
+      fits('INTERVIEW_SCHEDULED', INTERVIEW_STATUS_TRIGGER, '2026-12-10T10:00'),
+    ).resolves.toBeUndefined();
   });
 
-  it('takes the interview place, mode and interviewer with the trigger status too', () => {
-    expect(() =>
-      assertStatusFits(
+  it('takes the interview place, mode and interviewer with the trigger status too', async () => {
+    await expect(
+      fits(
         'INTERVIEW_SCHEDULED',
         INTERVIEW_STATUS_TRIGGER,
         '2026-12-10T10:00',
         true,
       ),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 
-  it('refuses an interview time with any other status or none (400)', () => {
-    expect(() =>
-      assertStatusFits(
-        'INTERVIEW_SCHEDULED',
-        'FIRST_ROUND',
-        '2026-12-10T10:00',
-      ),
-    ).toThrow(new BadRequestException(INTERVIEW_TIME_NOT_ALLOWED));
-    expect(() =>
-      assertStatusFits('SELECTED', null, '2026-12-10T10:00'),
-    ).toThrow(new BadRequestException(INTERVIEW_TIME_NOT_ALLOWED));
+  it('refuses an interview time with any other status or none (400)', async () => {
+    await expect(
+      fits('INTERVIEW_SCHEDULED', 'FIRST_ROUND', '2026-12-10T10:00'),
+    ).rejects.toThrow(new BadRequestException(INTERVIEW_TIME_NOT_ALLOWED));
+    await expect(fits('SELECTED', null, '2026-12-10T10:00')).rejects.toThrow(
+      new BadRequestException(INTERVIEW_TIME_NOT_ALLOWED),
+    );
   });
 
-  it('refuses interview details without the trigger status (400)', () => {
-    expect(() =>
-      assertStatusFits('INTERVIEW_SCHEDULED', 'FIRST_ROUND', undefined, true),
-    ).toThrow(new BadRequestException(INTERVIEW_DETAILS_NOT_ALLOWED));
-    expect(() => assertStatusFits('SELECTED', null, undefined, true)).toThrow(
+  it('refuses interview details without the trigger status (400)', async () => {
+    await expect(
+      fits('INTERVIEW_SCHEDULED', 'FIRST_ROUND', undefined, true),
+    ).rejects.toThrow(new BadRequestException(INTERVIEW_DETAILS_NOT_ALLOWED));
+    await expect(fits('SELECTED', null, undefined, true)).rejects.toThrow(
       new BadRequestException(INTERVIEW_DETAILS_NOT_ALLOWED),
     );
   });

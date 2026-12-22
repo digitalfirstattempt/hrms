@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
   INTERVIEW_STATUS_TRIGGER,
-  STAGE_LABEL,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
   type Stage,
@@ -15,6 +14,7 @@ import { applyFilledRule } from '../requirements/filled-rule.js';
 import { notifyStageMoved } from './activity-notices.js';
 import { notifyJoined } from './joined-notice.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
+import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { moveStage } from './stage-move.js';
 import {
   ONBOARDING_CLIENT,
@@ -122,17 +122,21 @@ export async function assertOutcomeDecider(
 
 /**
  * A status goes only with the stage it belongs to (T-1904, D-2280), and the interview time goes exactly with
- * Proceed for interview (T-2058, D-2281), with its place and interviewer (T-2128, D-2372). All are 400.
+ * Proceed for interview (T-2058, D-2281), with its place and interviewer (T-2128, D-2372). All are 400. `db` and
+ * `agencyId` give the refusal the agency's name of the stage (T-2508); a move that fits reads nothing.
  */
-export function assertStatusFits(
+export async function assertStatusFits(
+  db: Pick<Prisma.TransactionClient, 'pipelineStageRule'>,
+  agencyId: string,
   to: Stage,
   status: SubmissionStatus | null | undefined,
   interviewAt?: string,
   interviewDetails = false,
-): void {
+): Promise<void> {
   if (status && SUBMISSION_STATUS_STAGE[status] !== to) {
+    const nameOf = await loadStageNames(db, agencyId);
     throw new BadRequestException(
-      statusNotInStage(SUBMISSION_STATUS_LABEL[status], STAGE_LABEL[to]),
+      statusNotInStage(SUBMISSION_STATUS_LABEL[status], nameOf(to)),
     );
   }
   const books = status === INTERVIEW_STATUS_TRIGGER;

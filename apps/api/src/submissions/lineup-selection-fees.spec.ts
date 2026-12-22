@@ -32,6 +32,7 @@ const requirement = (
   client: number | null,
   commercialStatus = 'APPROVED',
 ) => ({
+  approvalStatus: 'APPROVED',
   commercialStatus,
   feePaise: own,
   client: { id: 'client-1', feePaise: client },

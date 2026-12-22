@@ -7,6 +7,7 @@ import {
   REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_COMMERCIAL_STATUSES,
   REQUIREMENT_FILLED_RULES,
+  REQUIREMENT_OVERRIDE_STATES,
   REQUIREMENT_GENDERS,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_SALARY_BASES,
@@ -18,6 +19,7 @@ import {
   type RequirementCommercialStatus,
   type RequirementFilledRule,
   type RequirementGender,
+  type RequirementOverrideState,
   type RequirementPriority,
   type RequirementSalaryBasis,
   type RequirementStatus,
@@ -29,6 +31,7 @@ import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-field
 import {
   BillingTermsResponse,
   FeeSlabBody,
+  PaymentTermsResponse,
 } from '../../clients/dto/billing-terms.response.js';
 
 /** The JD file's details (T-2151); the file itself is `GET /requirements/:id/jd-file`. */
@@ -44,6 +47,17 @@ export class RequirementJdFileResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   uploadedAt: string;
+}
+
+/** The job's payment days as billing uses them, and the job's own days while they are not in force (T-2508, D-22508f). */
+export class RequirementPaymentTermsResponse extends PaymentTermsResponse {
+  /** The job's own payment days that billing does not use yet; null when they are in force or the job has none. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  heldDays: number | null;
+
+  /** Why `heldDays` are not in force; null without them. */
+  @ApiProperty({ enum: REQUIREMENT_OVERRIDE_STATES, nullable: true })
+  heldBy: RequirementOverrideState | null;
 }
 
 /** The client a requirement belongs to. `code` is shown as CLI-0001. */
@@ -277,6 +291,17 @@ export class RequirementResponse {
    */
   @ApiPropertyOptional({ enum: REQUIREMENT_COMMERCIAL_STATUSES })
   commercialStatus?: RequirementCommercialStatus;
+
+  /**
+   * Where the job's own fee terms stand for billing (T-2508, D-22508f). Only `IN_FORCE` ones are charged; in every other
+   * state the fee of the client (`client.billingTerms`) is. Fee roles only.
+   */
+  @ApiPropertyOptional({ enum: REQUIREMENT_OVERRIDE_STATES })
+  overrideState?: RequirementOverrideState;
+
+  /** The payment days an invoice for this job uses (T-2508). For the roles that read `paymentTermsDays`. */
+  @ApiPropertyOptional({ type: RequirementPaymentTermsResponse })
+  paymentTerms?: RequirementPaymentTermsResponse;
 
   /** The reason of the latest rejection of the fee override; null otherwise. Fee roles only. */
   @ApiPropertyOptional({ type: String, nullable: true })

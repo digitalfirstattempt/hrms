@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   update: { isPending: false, isError: false, error: null as unknown },
   toast: { success: vi.fn() },
 }));
+vi.mock("@/lib/pipeline-config", async () => {
+  const { STAGE_LABEL } = await import("@fa/shared");
+  return { useStageName: () => (stage: keyof typeof STAGE_LABEL) => STAGE_LABEL[stage] };
+});
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: mocks.role }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mocks.mobile }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));

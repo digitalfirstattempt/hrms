@@ -1,3 +1,4 @@
+import { REPORT_OTHERS_ID } from '@fa/shared';
 import { REPORTS } from './report-defs.js';
 import type { ReportFilters } from './report-defs.js';
 import type { Caller, Db } from './report-metrics.js';
@@ -36,10 +37,16 @@ function setup(n = 4) {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     },
-    candidate: { count: vi.fn().mockResolvedValue(0) },
     submission: { count: vi.fn().mockResolvedValue(n) },
     interview: { count: vi.fn().mockResolvedValue(n) },
-    joining: { count: vi.fn().mockResolvedValue(n) },
+    joining: {
+      count: vi.fn().mockResolvedValue(n),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    // The vendor cohort (`vendorCohorts`): the rows of the page, then the totals.
+    $queryRaw: vi
+      .fn()
+      .mockResolvedValue([{ id: 'v1', supplied: 0, selected: 0, placed: 0 }]),
   };
   return { db, run: db as unknown as Db };
 }
@@ -53,27 +60,26 @@ const PIPELINE = [
 ];
 
 describe('pipeline report columns', () => {
-  it('end every report with the five pipeline columns', () => {
-    for (const kind of [
-      'RECRUITER',
-      'TEAM',
-      'CLIENT',
-      'JOB',
-      'VENDOR',
-    ] as const) {
+  it('end every report but the vendor one with the five pipeline columns', () => {
+    for (const kind of ['RECRUITER', 'TEAM', 'CLIENT', 'JOB'] as const) {
       expect(REPORTS[kind].columns.slice(-5).map((c) => c.label)).toEqual(
         PIPELINE,
       );
     }
   });
 
-  it('puts Candidates supplied between the vendor lead and the pipeline numbers only', () => {
+  it('gives the vendor report the Performance page numbers, then the activity in the dates (T-2508)', () => {
     expect(REPORTS.VENDOR.columns.map((c) => c.label)).toEqual([
       'Vendor',
       'Code',
       'Status',
       'Candidates supplied',
-      ...PIPELINE,
+      'Ever selected',
+      'Placed',
+      'Success %',
+      'Submissions',
+      'Interviews',
+      'Joinings',
     ]);
     expect(REPORTS.RECRUITER.columns.some((c) => c.key === 'supplied')).toBe(
       false,
@@ -347,32 +353,37 @@ describe('JOB report', () => {
 });
 
 describe('VENDOR report', () => {
-  it('adds candidates supplied (live, in the window) to rows and totals', async () => {
-    const { db, run } = setup(2);
+  it('takes supplied, ever selected, placed and success from the vendor performance cohort, never above 100% (T-2508)', async () => {
+    // Four joinings in the window over one submission: the old joinings / submissions rule said 400%.
+    const { db, run } = setup(4);
+    db.submission.count.mockResolvedValue(1);
     db.vendor.findMany.mockResolvedValue([
       { id: 'v1', code: 3, name: 'Deepa Staffing', status: 'ON_HOLD' },
+      { id: 'v2', code: 4, name: 'Deepa Two', status: 'ACTIVE' },
     ]);
-    db.vendor.count.mockResolvedValue(1);
-    db.candidate.count.mockImplementation((args: { where: unknown }) =>
-      Promise.resolve(json(args.where).includes('"vendorId":"v1"') ? 5 : 9),
-    );
+    db.vendor.count.mockResolvedValue(2);
+    db.$queryRaw
+      .mockResolvedValueOnce([
+        { id: 'v1', supplied: 6, selected: 4, placed: 3 },
+      ])
+      .mockResolvedValueOnce([{ supplied: 9, selected: 5, placed: 3 }]);
     const body = await REPORTS.VENDOR.run(run, owner, FILTERS, PAGE, TODAY);
     expect(body.rows[0].cells).toEqual([
       'Deepa Staffing',
       'VEN-0003',
       'On hold',
-      5,
-      2,
-      2,
-      2,
-      2,
-      100,
+      6,
+      4,
+      3,
+      50,
+      1,
+      4,
+      4,
     ]);
-    expect(body.totals).toEqual(['Total', null, null, 9, 2, 2, 2, 2, 100]);
+    // Nothing supplied in the window: zeros and no rate, not a missing row.
+    expect(body.rows[1].cells.slice(3, 7)).toEqual([0, 0, 0, null]);
+    expect(body.totals).toEqual(['Total', null, null, 9, 5, 3, 33.3, 1, 4, 4]);
     expect(body.totals).toHaveLength(REPORTS.VENDOR.columns.length);
-    const cand = whereOf(db.candidate.count.mock.calls[0]);
-    expect(cand).toContain('"archivedAt":null');
-    expect(cand).toContain('"createdAt"');
   });
 
   it('slices submissions by the candidate vendor', async () => {
@@ -395,6 +406,182 @@ describe('VENDOR report', () => {
     const where = whereOf(db.vendor.findMany.mock.calls[0]);
     expect(where).toContain('"status":"INACTIVE"');
     expect(where).toContain('"contains":"dee"');
+  });
+});
+
+describe('the Others row (T-2508, D-22508e)', () => {
+  /** Named rows hold `named` of everything the caller sees, `all`: a where with no slice is the whole scope. */
+  function split(named: number, all: number) {
+    const setUp = setup();
+    const answer = (args: { where: unknown }) =>
+      Promise.resolve(
+        /"owner(Id)?":[{"]|"requirement":\{"client":\{"AND"|"requirement":\{"AND"/.test(
+          json(args.where),
+        )
+          ? named
+          : all,
+      );
+    setUp.db.submission.count.mockImplementation(answer);
+    setUp.db.interview.count.mockImplementation(answer);
+    setUp.db.joining.count.mockImplementation(answer);
+    return setUp;
+  }
+
+  it.each([
+    ['RECRUITER', ['Others', null]],
+    ['TEAM', ['Others', null]],
+    ['CLIENT', ['Other clients', null, null, null, null]],
+    ['JOB', ['Other jobs', null, null, null, null, null]],
+  ] as const)(
+    'gives %s one row for the work no named row holds, so its total is everything in scope',
+    async (kind, lead) => {
+      const { run } = split(38, 86);
+      const body = await REPORTS[kind].run(run, owner, FILTERS, PAGE, TODAY);
+      expect(body.rows).toEqual([
+        { id: REPORT_OTHERS_ID, cells: [...lead, 48, 48, 48, 48, 100] },
+      ]);
+      expect(body.total).toBe(0);
+      expect(body.totals.slice(-5)).toEqual([86, 86, 86, 86, 100]);
+    },
+  );
+
+  it('leaves it out when nothing is missing', async () => {
+    const { run } = split(7, 7);
+    const body = await REPORTS.RECRUITER.run(run, owner, FILTERS, PAGE, TODAY);
+    expect(body.rows).toEqual([]);
+  });
+
+  it('leaves it out of a search or a status filter, and totals only the matches', async () => {
+    for (const extra of [{ q: 'dee' }, { status: 'ACTIVE' }]) {
+      const { run } = split(38, 86);
+      const body = await REPORTS.CLIENT.run(
+        run,
+        owner,
+        { ...FILTERS, ...extra },
+        PAGE,
+        TODAY,
+      );
+      expect(body.rows).toEqual([]);
+      expect(body.totals.slice(-5, -1)).toEqual([38, 38, 38, 38]);
+    }
+  });
+
+  it('comes once, after the last named row', async () => {
+    const { db, run } = split(38, 86);
+    db.user.count.mockResolvedValue(21);
+    const page = async (skip: number) =>
+      (
+        await REPORTS.RECRUITER.run(
+          run,
+          owner,
+          FILTERS,
+          { skip, take: 20 },
+          TODAY,
+        )
+      ).rows.map((row) => row.id);
+    expect(await page(0)).toEqual([]);
+    expect(await page(20)).toEqual([REPORT_OTHERS_ID]);
+    // A page past the end repeats nothing.
+    expect(await page(40)).toEqual([]);
+  });
+});
+
+describe('listed by joinings (T-2508)', () => {
+  const people = ['Asha', 'Bina', 'Deepa', 'Esha'].map((name) => ({
+    id: name.toLowerCase(),
+    name,
+    reportsTo: null,
+  }));
+  const joining = (ownerId: string, n: number) => ({
+    id: `j${n}`,
+    submission: {
+      ownerId,
+      requirement: { clientId: 'c1' },
+      candidate: { vendorId: null },
+    },
+  });
+
+  function ranked() {
+    const setUp = setup(0);
+    type Args = {
+      where: { AND: { id?: { in?: string[]; notIn?: string[] } }[] };
+      skip: number;
+      take: number;
+    };
+    const match = (args: Args) => {
+      const ids = args.where.AND.map((w) => w.id).find(Boolean);
+      return people.filter((p) =>
+        ids?.in ? ids.in.includes(p.id) : !ids?.notIn?.includes(p.id),
+      );
+    };
+    setUp.db.user.findMany.mockImplementation((args: Args) =>
+      Promise.resolve(match(args).slice(args.skip, args.skip + args.take)),
+    );
+    setUp.db.user.count.mockImplementation((args: Args) =>
+      Promise.resolve(match(args).length),
+    );
+    setUp.db.joining.findMany.mockResolvedValue([
+      joining('deepa', 1),
+      joining('bina', 2),
+      joining('deepa', 3),
+      // Someone who is not a row of the report.
+      joining('owner', 4),
+    ]);
+    return setUp;
+  }
+
+  const names = async (skip: number, take: number) => {
+    const { run } = ranked();
+    const body = await REPORTS.RECRUITER.run(
+      run,
+      owner,
+      { ...FILTERS, sort: 'joinings' },
+      { skip, take },
+      TODAY,
+    );
+    expect(body.total).toBe(4);
+    return body.rows.map((row) => row.cells[0]);
+  };
+
+  it('puts the most joinings first, then the rest by name, across pages', async () => {
+    expect(await names(0, 5)).toEqual(['Deepa', 'Bina', 'Asha', 'Esha']);
+    expect(await names(0, 1)).toEqual(['Deepa']);
+    expect(await names(1, 2)).toEqual(['Bina', 'Asha']);
+    expect(await names(3, 2)).toEqual(['Esha']);
+  });
+
+  it('reads the joinings of the Joinings column, inside the rows the search matches', async () => {
+    const { db, run } = ranked();
+    await REPORTS.RECRUITER.run(
+      run,
+      owner,
+      { ...FILTERS, q: 'dee', sort: 'joinings' },
+      PAGE,
+      TODAY,
+    );
+    const where = whereOf(db.joining.findMany.mock.calls[0]);
+    expect(where).toContain('"stage":"JOINED"');
+    expect(where).toContain('"contains":"dee"');
+  });
+
+  it('counts past the first batch', async () => {
+    const { db, run } = ranked();
+    db.joining.findMany
+      .mockResolvedValueOnce(
+        Array.from({ length: 1000 }, (_, i) => joining('bina', i)),
+      )
+      .mockResolvedValueOnce(
+        Array.from({ length: 999 }, (_, i) => joining('deepa', i)),
+      );
+    const body = await REPORTS.RECRUITER.run(
+      run,
+      owner,
+      { ...FILTERS, sort: 'joinings' },
+      PAGE,
+      TODAY,
+    );
+    expect(body.rows[0].cells[0]).toBe('Bina');
+    expect(whereOf(db.joining.findMany.mock.calls[1])).toContain('"gt":"j999"');
   });
 });
 

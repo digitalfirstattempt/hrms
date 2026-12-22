@@ -1,4 +1,5 @@
 import { cleanCityList } from "@fa/shared";
+import { formatPaiseFixed } from "@/lib/money";
 
 /** Letters and digits that are hard to mix up when read out or typed (no 0/O, 1/l/I). */
 const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -36,11 +37,6 @@ export function formatSourcingCapacity(capacity: number | null): string | null {
 /** A typed, comma-separated list of cities → the list the API stores (trimmed, no blanks or repeats). */
 export function parseCities(text: string): string[] {
   return cleanCityList(text.split(","));
-}
-
-/** A success rate from the API ("14.3%"); the API sends `null` when the vendor supplied nobody. */
-export function formatPercent(value: number | null): string {
-  return value === null ? "—" : `${value}%`;
 }
 
 /** Average days from the API ("3.5 days", "1 day"); `null` when no candidate has been submitted yet. */
@@ -95,4 +91,13 @@ export const UNMAPPED_RECRUITER = "unmapped";
 export function recruiterFilter(value: string | null): { recruiterId?: string; unmapped?: true } {
   if (!value) return {};
   return value === UNMAPPED_RECRUITER ? { unmapped: true } : { recruiterId: value };
+}
+
+/**
+ * Why Owed is less than the vendor's unpaid payouts on Payments (T-2508): "₹69,000.00 unpaid payouts less ₹19,000.00
+ * claw-back"; undefined with no claw-back open. Owed takes off a claw-back until it is recovered; Unpaid does not.
+ */
+export function owedHint({ closingPaise, openClawbackPaise }: { closingPaise: number; openClawbackPaise: number }): string | undefined {
+  if (openClawbackPaise <= 0) return undefined;
+  return `${formatPaiseFixed(closingPaise + openClawbackPaise)} unpaid payouts less ${formatPaiseFixed(openClawbackPaise)} claw-back`;
 }

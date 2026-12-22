@@ -236,7 +236,7 @@ const reconRow = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** Answers the six reads of `readReconciliation` in order. */
+/** Answers the six reads of `readReconciliation` in order, then the month's payslips waiting for approval. */
 function reconAnswers(
   h: Harness,
   a: {
@@ -246,6 +246,7 @@ function reconAnswers(
     byState?: { disbursementState: string; _count: { _all: number } }[];
     exceptionCount?: number;
     unapprovedCount?: number;
+    awaiting?: unknown[];
   } = {},
 ) {
   h.db.payslip.findMany.mockResolvedValue(a.rows ?? []);
@@ -254,7 +255,9 @@ function reconAnswers(
     .mockResolvedValueOnce(a.exceptionCount ?? 0)
     .mockResolvedValueOnce(a.unapprovedCount ?? 0);
   h.db.payslip.aggregate.mockResolvedValue({ _sum: a.sum ?? {} });
-  h.db.payslip.groupBy.mockResolvedValue(a.byState ?? []);
+  h.db.payslip.groupBy
+    .mockResolvedValueOnce(a.byState ?? [])
+    .mockResolvedValueOnce(a.awaiting ?? []);
 }
 
 const EXCEPTION = {
@@ -268,6 +271,88 @@ const EXCEPTION = {
 
 describe('PayrollDisbursementsService.reconciliation (T-902)', () => {
   const query = { month: '2026-10', page: 1, pageSize: 20 };
+
+  describe('awaitingApproval (T-2508, D-22508b)', () => {
+    const awaiting = [
+      {
+        generatedById: OTHER,
+        _count: { _all: 3 },
+        _sum: {
+          grossPaise: 300_000,
+          earningsPaise: 5_000,
+          unpaidLeavePaise: 10_000,
+          deductionsPaise: 45_000,
+        },
+      },
+      {
+        generatedById: ME,
+        _count: { _all: 2 },
+        _sum: {
+          grossPaise: 200_000,
+          earningsPaise: 0,
+          unpaidLeavePaise: 0,
+          deductionsPaise: null,
+        },
+      },
+    ];
+
+    it('counts the whole month whatever the filters show, and leaves out what the caller ran', async () => {
+      const h = harness();
+      reconAnswers(h, { awaiting, unapprovedCount: 1 });
+      const page = await h.service.reconciliation(CALLER, {
+        ...query,
+        q: 'deepa',
+        exceptionsOnly: true,
+      });
+      expect(h.db.payslip.groupBy).toHaveBeenLastCalledWith({
+        by: ['generatedById'],
+        where: {
+          AND: [
+            { user: { agencyId: AGENCY } },
+            { archivedAt: null, approvedAt: null, month: OCT },
+          ],
+        },
+        _count: { _all: true },
+        _sum: {
+          grossPaise: true,
+          earningsPaise: true,
+          unpaidLeavePaise: true,
+          deductionsPaise: true,
+        },
+        orderBy: { generatedById: 'asc' },
+      });
+      expect(page.awaitingApproval).toEqual({
+        count: 3,
+        netPaise: 250_000,
+        needOtherApprover: 2,
+      });
+    });
+
+    it('takes in what the Owner ran, unless the agency needs a second approver', async () => {
+      const h = harness(false);
+      reconAnswers(h, {
+        awaiting: [{ ...awaiting[1], generatedById: OWNER.id }],
+      });
+      expect(
+        (await h.service.reconciliation(OWNER, query)).awaitingApproval,
+      ).toEqual({ count: 2, netPaise: 200_000, needOtherApprover: 0 });
+      const strict = harness(true);
+      reconAnswers(strict, {
+        awaiting: [{ ...awaiting[1], generatedById: OWNER.id }],
+      });
+      expect(
+        (await strict.service.reconciliation(OWNER, query)).awaitingApproval,
+      ).toEqual({ count: 0, netPaise: 0, needOtherApprover: 2 });
+    });
+
+    it('is zero when nothing waits', async () => {
+      const h = harness();
+      reconAnswers(h);
+      expect(
+        (await h.service.reconciliation(CALLER, query)).awaitingApproval,
+      ).toEqual({ count: 0, netPaise: 0, needOtherApprover: 0 });
+    });
+  });
 
   it('reads the caller agency payslips in force of the month, newest code first, in one repeatable-read batch', async () => {
     const h = harness();
@@ -2248,7 +2333,15 @@ describe('PayrollDisbursementsService.approve (T-902, D-339, T-1022)', () => {
           { archivedAt: null, approvedAt: null, month: OCT },
         ],
       },
-      select: { id: true, generatedById: true, approvedAt: true },
+      select: {
+        id: true,
+        generatedById: true,
+        approvedAt: true,
+        grossPaise: true,
+        earningsPaise: true,
+        unpaidLeavePaise: true,
+        deductionsPaise: true,
+      },
       take: 5001,
     });
     expect(h.settings.get).toHaveBeenCalledWith(
@@ -2348,6 +2441,66 @@ describe('PayrollDisbursementsService.approve (T-902, D-339, T-1022)', () => {
     expect(await strict.service.approve(OWNER, { month: '2026-10' })).toEqual({
       approved: 1,
       needOtherApprover: 1,
+    });
+  });
+
+  describe('with the set the approver confirmed (T-2508, D-22508b)', () => {
+    const money = { earningsPaise: 0, unpaidLeavePaise: 0 };
+    const rows = [
+      {
+        id: SLIP,
+        generatedById: OTHER,
+        grossPaise: 100_000,
+        deductionsPaise: 10_000,
+        ...money,
+      },
+      {
+        id: SLIP_B,
+        generatedById: OTHER,
+        grossPaise: 50_000,
+        deductionsPaise: 0,
+        ...money,
+      },
+      // Run by the caller: not in the confirmed set.
+      {
+        id: USER_1,
+        generatedById: ME,
+        grossPaise: 1,
+        deductionsPaise: 0,
+        ...money,
+      },
+    ];
+
+    it('approves it when the count and the net pay are still the same', async () => {
+      const h = harness();
+      h.db.payslip.findMany.mockResolvedValue(rows);
+      h.db.payslip.updateManyAndReturn.mockResolvedValue([
+        { id: SLIP },
+        { id: SLIP_B },
+      ]);
+      expect(
+        await h.service.approve(CALLER, {
+          month: '2026-10',
+          expected: { count: 2, netPaise: 140_000 },
+        }),
+      ).toEqual({ approved: 2, needOtherApprover: 1 });
+    });
+
+    it.each([
+      ['another count', { count: 3, netPaise: 140_000 }],
+      ['another amount', { count: 2, netPaise: 139_999 }],
+    ])('is a 409 with %s, and approves nothing', async (_, expected) => {
+      const h = harness();
+      h.db.payslip.findMany.mockResolvedValue(rows);
+      await expect(
+        h.service.approve(CALLER, { month: '2026-10', expected }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'The payslips waiting for approval changed since you opened this page. Check them and approve again.',
+        ),
+      );
+      expect(h.db.payslip.updateManyAndReturn).not.toHaveBeenCalled();
+      expect(h.db.payslipApprovalEvent.createMany).not.toHaveBeenCalled();
     });
   });
 

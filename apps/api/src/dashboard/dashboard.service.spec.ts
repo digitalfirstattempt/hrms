@@ -1,8 +1,14 @@
-import { APP_SETTINGS, type AppSettingKey, type Role } from '@fa/shared';
+import {
+  APP_SETTINGS,
+  type AppSettingKey,
+  type PermissionModule,
+  type Role,
+} from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { onOpenDay } from '../attendance/attendance-day.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DashboardService } from './dashboard.service.js';
 
@@ -16,6 +22,22 @@ const settings = {
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const NOW = new Date('2026-10-14T10:00:00Z'); // Wednesday, 15:30 in India
 
+/** The real rule over an Owner's overrides; none = the role defaults. */
+const permissionsWith = (...denied: PermissionModule[]) =>
+  new PermissionsService({
+    permissionOverride: {
+      findMany: vi.fn().mockResolvedValue(
+        denied.map((module) => ({
+          role: null,
+          userId: 'me',
+          module,
+          action: 'view',
+          effect: 'DENY',
+        })),
+      ),
+    },
+  } as unknown as PrismaService);
+
 /** A model whose reads all answer zero, recording the `where` they were given. */
 function model() {
   return {
@@ -25,7 +47,7 @@ function model() {
   };
 }
 
-function setup() {
+function setup(...denied: PermissionModule[]) {
   const db = {
     requirement: model(),
     submission: model(),
@@ -47,6 +69,7 @@ function setup() {
     payment: model(),
     performanceTarget: model(),
     client: { ...model(), findMany: vi.fn().mockResolvedValue([]) },
+    pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
     // The invoice sums answer 0 too; `fields` holds the column references the overdue filter compares.
     invoice: {
       aggregate: vi.fn().mockResolvedValue({ _sum: {} }),
@@ -60,7 +83,11 @@ function setup() {
   };
   return {
     db,
-    service: new DashboardService(prisma as unknown as PrismaService, settings),
+    service: new DashboardService(
+      prisma as unknown as PrismaService,
+      settings,
+      permissionsWith(...denied),
+    ),
   };
 }
 
@@ -413,6 +440,10 @@ describe('DashboardService', () => {
     expect(
       body.tiles.find((t) => t.key === 'payslipsGrossThisMonth')?.value,
     ).toBe(0);
+    // Payslips only: final settlements are in the payroll cost, not here (D-22508b).
+    expect(
+      body.tiles.find((t) => t.key === 'payslipsGrossThisMonth')?.label,
+    ).toBe('Gross pay on payslips this month');
   });
 
   it('fills every stage in order, with 0 for the empty ones', async () => {
@@ -592,6 +623,7 @@ describe('DashboardService', () => {
       expect(targets).toEqual({
         month: '2026-10',
         scope: role === 'RECRUITER' ? 'OWN' : 'CHAIN',
+        includesTeamLeads: false,
         submissions: 8,
         submissionsTarget: 20,
         joinings: 2,
@@ -635,10 +667,106 @@ describe('DashboardService', () => {
       expect(body.targets).toMatchObject({ scope: 'OWN', month: '2026-10' });
       const where = db.performanceTarget.aggregate.mock.calls[0][0].where.AND;
       expect(where).toContainEqual({ user: { id: ME } });
+      // Their own numbers hold nobody else's; the Owner's sum then has the team leads too, and says so (T-2508).
+      expect(body.targets?.includesTeamLeads).toBe(false);
+      const chain = await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role: 'BOSS',
+        },
+        NOW,
+      );
+      expect(chain.targets).toMatchObject({
+        scope: 'CHAIN',
+        includesTeamLeads: true,
+      });
     } finally {
       vi.mocked(settings.get).mockImplementation((key: AppSettingKey) =>
         Promise.resolve(APP_SETTINGS[key].default),
       );
     }
   });
+});
+
+describe('DashboardService: what the Owner switched off (T-2508, D-22508f)', () => {
+  const caller = (role: Role) => ({
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    reportsToId: null,
+    role,
+  });
+  const seen = async (role: Role, ...denied: PermissionModule[]) => {
+    const { service, db } = setup(...denied);
+    const body = await service.get(caller(role), NOW);
+    return {
+      db,
+      tiles: body.tiles.map((t) => t.key),
+      alerts: (body.alerts ?? []).map((a) => a.kind),
+    };
+  };
+  const INVOICE_TILES = [
+    'invoicesOutstanding',
+    'invoicesOverdue',
+    'revenueRaisedThisMonth',
+  ];
+
+  it.each<[Role, string[]]>([
+    ['MANAGER', ['revenueRaisedThisMonth']],
+    ['ACCOUNTS', INVOICE_TILES],
+  ])(
+    'a %s without Invoices gets no invoice tile or alert, and no invoice is read',
+    async (role, own) => {
+      const all = await seen(role);
+      expect(all.tiles).toEqual(expect.arrayContaining(own));
+      const { tiles, alerts, db } = await seen(role, 'invoices');
+      for (const key of INVOICE_TILES) expect(tiles).not.toContain(key);
+      expect(alerts).not.toContain('INVOICES_TO_RAISE');
+      expect(alerts).not.toContain('BILLING_DUE');
+      expect(db.invoice.aggregate).not.toHaveBeenCalled();
+      // Money received is the Payments permission, which is still on.
+      expect(tiles).toContain('revenueCollectedThisMonth');
+    },
+  );
+
+  it('payments and payroll take their own tiles away', async () => {
+    const { tiles, alerts } = await seen('ACCOUNTS', 'payments', 'payroll');
+    expect(tiles).not.toContain('revenueCollectedThisMonth');
+    expect(tiles).not.toContain('payslipsGrossThisMonth');
+    expect(tiles).toContain('invoicesOutstanding');
+    expect(alerts).not.toContain('VENDOR_PAYOUTS_DUE');
+  });
+
+  it('the Owner always sees everything', async () => {
+    const { tiles } = await seen('BOSS', 'invoices', 'payments', 'payroll');
+    expect(tiles).toEqual(
+      expect.arrayContaining([...INVOICE_TILES, 'payslipsGrossThisMonth']),
+    );
+  });
+
+  it.each([
+    [0, false],
+    [2, true],
+  ])(
+    'a switched-off stage with %s people in it is in the pipeline: %s',
+    async (count, shown) => {
+      const { service, db } = setup();
+      db.pipelineStageRule.findMany.mockResolvedValue([
+        {
+          stage: 'SCREENING',
+          label: null,
+          enabled: false,
+          allowedFrom: [],
+          requiredChecks: [],
+        },
+      ]);
+      db.candidate.count.mockResolvedValue(count);
+      const { pipeline } = await service.get(caller('BOSS'), NOW);
+      const stages = pipeline?.map((p) => p.stage);
+      expect(stages?.includes('SCREENING')).toBe(shown);
+      // An enabled stage stays at zero.
+      expect(stages).toContain('CV_SUBMITTED');
+    },
+  );
 });

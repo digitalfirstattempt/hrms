@@ -5,6 +5,7 @@ import {
   agreementClientScope,
   clientAgreementScope,
 } from '../common/data-scope.js';
+import { deployedOn } from '../common/deployed-on.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { FileStorageService } from '../common/file-storage.service.js';
 import { recordSensitiveRead } from '../common/sensitive-read.js';
@@ -14,6 +15,7 @@ import { AGREEMENT_MAX_BYTES } from '../vendors/agreement-file.js';
 import { writeCommercialEdits } from './client-commercial-edits.js';
 import {
   agreementTerms,
+  agreementSelect,
   ClientAgreementsService,
 } from './client-agreements.service.js';
 import type { CreateClientAgreementDto } from './dto/create-client-agreement.dto.js';
@@ -139,6 +141,15 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('agreementSelect (PE-7, D-22508b)', () => {
+  it('counts the people deployed on the India day, not every active deployment', () => {
+    vi.setSystemTime(new Date('2026-12-05T20:00:00Z')); // 6 Dec 01:30 IST
+    expect(agreementSelect()._count.select.deployments).toEqual({
+      where: deployedOn('2026-12-06'),
+    });
+  });
 });
 
 describe('agreementTerms', () => {

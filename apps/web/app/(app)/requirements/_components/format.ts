@@ -3,11 +3,16 @@ import {
   canSchedule,
   needsStatusApproval,
   REQUIREMENT_FILLED_RULE_LABEL,
+  type PaymentTermsSource,
   type PositionOutcome,
   type RequirementFilledRule,
+  type RequirementOverrideState,
   type RequirementStatus,
   type Role,
 } from "@fa/shared";
+import type { components } from "@/lib/api/schema";
+
+type RequirementPaymentTerms = components["schemas"]["RequirementPaymentTermsResponse"];
 
 /**
  * Who may add, edit and archive requirements: the Owner and Managers (D-015). This only hides
@@ -87,11 +92,29 @@ export function positionOutcomeHref(requirementId: string, outcome: PositionOutc
 const daysText = (days: number) => (days === 1 ? "1 day" : `${days} days`);
 
 /**
- * The job's payment terms (T-2466): its own days, else the client's credit days marked as the client's, else null (the
- * agency's default due days apply and there is nothing to tell). Both keys are absent for roles that may not see them.
+ * Why the job's own terms are not billed, after the terms themselves ("₹10,000 waiting for approval"); null while they are
+ * in force or the job has none (T-2508, D-22508f).
  */
-export function paymentTermsText(req: { paymentTermsDays?: number | null; client: { creditDays?: number | null } }): string | null {
-  if (req.paymentTermsDays != null) return daysText(req.paymentTermsDays);
-  if (req.client.creditDays != null) return `${daysText(req.client.creditDays)} (client's)`;
-  return null;
+export function heldText(state: RequirementOverrideState | null | undefined): string | null {
+  switch (state) {
+    case "PENDING":
+      return "waiting for approval";
+    case "REJECTED":
+      return "rejected";
+    case "JOB_NOT_APPROVED":
+      return "once the job is approved";
+    default:
+      return null;
+  }
+}
+
+/** The payment days billing uses, with whose they are when not the job's own: "30 days (client's)", "15 days (default)". */
+export function paymentDaysText(terms: { days: number; source: PaymentTermsSource }): string {
+  const whose: Record<PaymentTermsSource, string> = { JOB: "", CLIENT: " (client's)", DEFAULT: " (default)" };
+  return `${daysText(terms.days)}${whose[terms.source]}`;
+}
+
+/** The job's own payment days that billing does not use yet, with why: "60 days waiting for approval"; null when there are none. */
+export function heldPaymentDaysText(terms: RequirementPaymentTerms): string | null {
+  return terms.heldDays === null ? null : `${daysText(terms.heldDays)} ${heldText(terms.heldBy) ?? ""}`.trim();
 }

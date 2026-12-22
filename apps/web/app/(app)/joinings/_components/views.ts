@@ -1,4 +1,5 @@
-import { STAGE_LABEL, VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type Role } from "@fa/shared";
+import { VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type Role, type Stage } from "@fa/shared";
+import { clientFeeHint } from "@/lib/client-fee-hint";
 import { createInvoiceHref, invoiceHref } from "@/lib/invoice-links";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
@@ -182,15 +183,15 @@ export type DroppedRow = {
 /**
  * The drop columns of one dropped placement (T-2362, D-22362). `replacementRequired` is null when the caller
  * may not read the replacement period and no case exists: a dash. The API leaves `payoutHold` out for a role that may
- * not read vendor payouts: a dash.
+ * not read vendor payouts: a dash. `stageLabel` is the agency's name of a stage (`useStageName`, T-2508).
  */
-export function droppedRow(joining: Joining): DroppedRow {
+export function droppedRow(joining: Joining, stageLabel: (stage: Stage) => string): DroppedRow {
   const { previousStage, replacementRequired, payoutHold } = joining;
   const held = payoutHold ? [payoutHold.vendorPayoutHeld ? "Vendor payout" : null, payoutHold.incentiveHeld ? "Incentive" : null].filter((h) => h !== null) : [];
   return {
     dropDate: joining.droppedOn === null ? "—" : formatBusinessDate(joining.droppedOn),
     dropReason: joining.dropReason ?? "—",
-    previousStage: previousStage === null ? "—" : STAGE_LABEL[previousStage],
+    previousStage: previousStage === null ? "—" : stageLabel(previousStage),
     when: joining.droppedAfterJoining ? "After joining" : "Before joining",
     replacementRequired: replacementRequired === null ? "—" : replacementRequired ? "Yes" : "No",
     payoutHold: !payoutHold ? "—" : held.length === 0 ? "Not held" : `${held.join(" and ")} held${payoutHold.reason ? `: ${payoutHold.reason}` : ""}`,
@@ -230,11 +231,18 @@ export function invoiceAction(joining: Joining, role: Role): InvoiceAction | nul
   }
   const joined = joining.status === "JOINED" || joining.status === "ACTIVE";
   if (!joined || !canWriteInvoices(role)) return null;
-  return { kind: "raise", label: "Raise invoice", href: createInvoiceHref({ joiningId: joining.id, candidate: joining.submission.candidate }) };
+  return { kind: "raise", label: "Raise invoice", href: createInvoiceHref({ submissionId: joining.submission.id, candidate: joining.submission.candidate }) };
 }
 
 /** The money cells of a row (T-2464), as text: null when the API left `amounts` out for the role. */
-export type JoinedAmounts = { clientFee: string; vendor: string; recruiter: string; paymentDays: string };
+export type JoinedAmounts = {
+  clientFee: string;
+  /** Why the filter total leaves the fee out (`clientFeeHint`, T-2508); null when it counts. */
+  clientFeeHint: string | null;
+  vendor: string;
+  recruiter: string;
+  paymentDays: string;
+};
 
 export function joinedAmounts(joining: Joining): JoinedAmounts | null {
   const { amounts } = joining;
@@ -243,9 +251,10 @@ export function joinedAmounts(joining: Joining): JoinedAmounts | null {
   const days = amounts.paymentTermsDays;
   return {
     clientFee: money(amounts.clientFeePaise),
+    clientFeeHint: clientFeeHint({ billable: joining.billable, clientFeePaise: amounts.clientFeePaise, stage: joining.submission.stage }),
     vendor: money(amounts.vendorPayoutPaise),
     recruiter: money(amounts.incentivePaise),
-    paymentDays: days === null ? "—" : `${days} ${days === 1 ? "day" : "days"}`,
+    paymentDays: `${days} ${days === 1 ? "day" : "days"}`,
   };
 }
 

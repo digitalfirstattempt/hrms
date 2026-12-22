@@ -116,6 +116,7 @@ export function EmployeesView() {
         employee={viewing}
         // The history is read by whoever may edit the person (`userEditScope`, D-069); the archived list only has those people.
         canSeeHistory={viewing !== null && (editable.has(viewing.id) || (mayManage && viewing.archivedAt !== null))}
+        onChanged={setViewing}
         onOpenChange={(open) => !open && setViewing(null)}
       />
       {salaryRole && <SalaryDialog employee={salaryFor} onOpenChange={(open) => !open && setSalaryFor(null)} />}

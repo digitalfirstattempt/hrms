@@ -51,6 +51,7 @@ function setup() {
   };
   const prisma = {
     $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
     automationRule: { findMany: vi.fn().mockResolvedValue([rule()]) },
     automationRun: {
       create: vi.fn().mockResolvedValue({}),

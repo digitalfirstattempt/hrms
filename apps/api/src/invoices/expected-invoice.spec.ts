@@ -8,6 +8,7 @@ import {
   type FeeCtcBasis,
   missingFeeInputMessage,
   joiningFeeInput,
+  paymentTermsFor,
   percentBase,
   requirementFeeInput,
   sourcingAmount,
@@ -706,6 +707,12 @@ describe('JD salary slabs and payment terms (T-2151, D-2451)', () => {
     expect(creditDaysFor(15, 45, 30)).toBe(15);
     expect(creditDaysFor(null, 45, 30)).toBe(45);
     expect(creditDaysFor(null, null, 30)).toBe(30);
+    expect(paymentTermsFor(0, 45, 30)).toEqual({ days: 0, source: 'JOB' });
+    expect(paymentTermsFor(null, 0, 30)).toEqual({ days: 0, source: 'CLIENT' });
+    expect(paymentTermsFor(null, null, 15)).toEqual({
+      days: 15,
+      source: 'DEFAULT',
+    });
   });
 });
 

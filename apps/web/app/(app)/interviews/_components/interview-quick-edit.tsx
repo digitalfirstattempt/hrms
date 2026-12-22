@@ -13,9 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
-import { NO_SHOW_HINT, noShowEffect } from "./no-show-hint";
-import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, RESULT_HINT, buildQuickEditBody, isOutcomeChange, quickEditPlan } from "./interview-update";
+import { noShowEffect, noShowHint } from "./no-show-hint";
+import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, resultHint, buildQuickEditBody, isOutcomeChange, quickEditPlan } from "./interview-update";
 import { useUpdateInterview, type Interview } from "./queries";
 
 /**
@@ -65,6 +66,7 @@ export function InterviewQuickEdit({ interview }: { interview: Interview }) {
 
 function QuickEditForm({ interview, onDone }: { interview: Interview; onDone: () => void }) {
   const me = useCurrentUser();
+  const stageLabel = useStageName();
   const update = useUpdateInterview();
   const [status, setStatus] = useState<InterviewStatus>(interview.status);
   const [result, setResult] = useState<InterviewResult | "">(interview.result ?? "");
@@ -92,7 +94,7 @@ function QuickEditForm({ interview, onDone }: { interview: Interview; onDone: ()
 
   return (
     <Form error={update.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={update.isError ? id("error") : undefined}>
-      <Field id={id("status")} name="status" label="Status" hint={noShow ? NO_SHOW_HINT[noShow] : undefined}>
+      <Field id={id("status")} name="status" label="Status" hint={noShow ? noShowHint(noShow, stageLabel) : undefined}>
         <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? interview.status)}>
           <SelectTrigger id={id("status")} className="w-full">
             <SelectValue />
@@ -107,7 +109,7 @@ function QuickEditForm({ interview, onDone }: { interview: Interview; onDone: ()
         </Select>
       </Field>
       {status === "COMPLETED" && (
-        <Field id={id("result")} name="result" label="Result" hint={plan.asksApproval ? RESULT_APPROVAL_HINT : RESULT_HINT}>
+        <Field id={id("result")} name="result" label="Result" hint={plan.asksApproval ? RESULT_APPROVAL_HINT : resultHint(stageLabel)}>
           <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
             <SelectTrigger id={id("result")} className="w-full">
               <SelectValue />

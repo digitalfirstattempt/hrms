@@ -1,4 +1,4 @@
-import type { PayoutTermKind, VendorEarningsBucket, VendorPayoutKind } from "@fa/shared";
+import type { PayoutTermKind, VendorEarningsBucket, VendorPayoutKind, VendorPayoutWait } from "@fa/shared";
 import { basisPointsToPercentText } from "@/lib/deductions";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
@@ -80,18 +80,27 @@ export function describeJobPayoutTerm(term: JobPayoutTermFacts): string[] {
     .map((t) => `From ${t.fromJoinings} ${t.fromJoinings === 1 ? "joining" : "joinings"}: ${formatPaise(t.amountPaise)} each`);
 }
 
+/** The API's status of a payout (`payoutStanding`), the fields the lines below read. */
+type PayoutStandingFacts = { bucket: VendorEarningsBucket | null; payableOn: string | null; waitsFor: VendorPayoutWait | null };
+
+/** What an Expected payout waits for, in words (T-2508); `payableOn` is known only for the replacement period. */
+export function payoutWaitText(waitsFor: VendorPayoutWait | null, payableOn: string | null): string {
+  if (waitsFor === "REPLACEMENT_PERIOD") return `Due ${formatBusinessDate(payableOn)}, after the replacement period`;
+  return waitsFor === "REVIEW" ? "Once its review is done" : "Once the client pays";
+}
+
 /**
- * When an unpaid payout is due (T-2412, T-2507), from the API's `bucket` and `payableOn` (the day the released part falls
- * due). The one wording on the vendor's Payouts page and every staff payout row and sheet.
+ * When an unpaid payout is due (T-2412, T-2507, T-2508), from the API's `bucket`, `payableOn` (the day the released part
+ * falls due) and `waitsFor`. The one wording on the vendor's Payouts page and every staff payout row and sheet.
  */
-export function payoutDueDay({ bucket, payableOn }: { bucket: VendorEarningsBucket | null; payableOn: string | null }): string {
+export function payoutDueDay({ bucket, payableOn, waitsFor }: PayoutStandingFacts): string {
   switch (bucket) {
     case "OVERDUE":
       return `Due since ${formatBusinessDate(payableOn)}`;
     case "DUE":
       return `Due ${formatBusinessDate(payableOn)}`;
     case "EXPECTED":
-      return "Once the client pays";
+      return payoutWaitText(waitsFor, payableOn);
     case "HELD":
       return "On hold, not due yet";
     case "RECEIVED":
@@ -101,12 +110,21 @@ export function payoutDueDay({ bucket, payableOn }: { bucket: VendorEarningsBuck
   }
 }
 
+/**
+ * The split of a payout the client paid for only in part (T-2508): "₹5,000 due now · ₹5,000 once the client pays";
+ * `null` when all of it stands at one place, where the amount and the due day say enough.
+ */
+export function payoutSplitText({ payablePaise, expectedPaise }: { payablePaise: number | null; expectedPaise: number | null }): string | null {
+  if (!payablePaise || !expectedPaise) return null;
+  return `${formatPaise(payablePaise)} due now · ${formatPaise(expectedPaise)} once the client pays`;
+}
+
 /** The stored `dueOn`, always named: only the earliest day by the vendor's terms, never the day a payout is due (T-2507). */
 export function payoutTermsDay(dueOn: string): string {
   return `By terms: ${formatBusinessDate(dueOn)}`;
 }
 
-/** `payoutDueDay` as one line, with the terms' day while the payout waits for the client. */
-export function payoutDueText(payout: { bucket: VendorEarningsBucket | null; payableOn: string | null; dueOn: string }): string {
-  return payout.bucket === "EXPECTED" ? `${payoutDueDay(payout)} · ${payoutTermsDay(payout.dueOn)}` : payoutDueDay(payout);
+/** `payoutDueDay` as one line, with the terms' day while no due day is known. */
+export function payoutDueText(payout: PayoutStandingFacts & { dueOn: string }): string {
+  return payout.bucket === "EXPECTED" && payout.payableOn === null ? `${payoutDueDay(payout)} · ${payoutTermsDay(payout.dueOn)}` : payoutDueDay(payout);
 }

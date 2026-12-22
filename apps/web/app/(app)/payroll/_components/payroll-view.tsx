@@ -20,7 +20,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { payslipCode, payslipPeriod, payslipPeriodPhrase } from "./format";
+import { payslipCode, payslipPartMonth, payslipPeriod, payslipPeriodPhrase } from "./format";
 import { useDownloadPayslip, usePayslips, type Payslip } from "./queries";
 import { DisbursementTab } from "./disbursement-tab";
 import { PayrollCostCard } from "./payroll-cost-card";
@@ -128,7 +128,7 @@ function PayslipList({ title, purpose, switcher }: { title: string; purpose: str
         ) : (
           <div className="rounded-xl border bg-card">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3">
-              <p className="text-sm text-muted-foreground">{month ? `Gross pay for ${formatMonth(month)}` : "Gross pay, all months"}</p>
+              <p className="text-sm text-muted-foreground">{month ? `Gross pay on payslips for ${formatMonth(month)}` : "Gross pay on payslips, all months"}{q && `, matching "${q}"`}</p>
               <p className="tabular text-lg font-semibold">{formatPaise(data.totalGrossPaise)}</p>
             </div>
             <Table aria-busy={isFetching}>
@@ -157,7 +157,10 @@ function PayslipList({ title, purpose, switcher }: { title: string; purpose: str
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{payslipPeriod(payslip)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {payslipPeriod(payslip)}
+                      {payslipPartMonth(payslip) && <span className="block text-xs whitespace-normal text-muted-foreground">{payslipPartMonth(payslip)}</span>}
+                    </TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{payslip.earningsPaise > 0 ? `+ ${formatPaise(payslip.earningsPaise)}` : "–"}</TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">

@@ -5,7 +5,8 @@ import {
   clientNameText,
   filledRuleText,
   loadText,
-  paymentTermsText,
+  heldPaymentDaysText,
+  paymentDaysText,
   positionCountsLabel,
   positionOutcomeHref,
   statusChoices,
@@ -108,26 +109,21 @@ describe("positionOutcomeHref (T-2493)", () => {
   });
 });
 
-describe("paymentTermsText (T-2466)", () => {
-  it("uses the job's own days first", () => {
-    expect(paymentTermsText({ paymentTermsDays: 45, client: { creditDays: 30 } })).toBe("45 days");
+describe("payment days billing uses (T-2508, D-22508f)", () => {
+  it.each([
+    [{ days: 45, source: "JOB" }, "45 days"],
+    [{ days: 1, source: "JOB" }, "1 day"],
+    [{ days: 0, source: "JOB" }, "0 days"],
+    [{ days: 30, source: "CLIENT" }, "30 days (client's)"],
+    [{ days: 15, source: "DEFAULT" }, "15 days (default)"],
+  ] as const)("%o reads %s", (terms, text) => {
+    expect(paymentDaysText(terms)).toBe(text);
   });
 
-  it("says one day in the singular", () => {
-    expect(paymentTermsText({ paymentTermsDays: 1, client: {} })).toBe("1 day");
-  });
-
-  it("keeps zero days as the job's own terms", () => {
-    expect(paymentTermsText({ paymentTermsDays: 0, client: { creditDays: 30 } })).toBe("0 days");
-  });
-
-  it("falls back to the client's credit days, marked as the client's", () => {
-    expect(paymentTermsText({ paymentTermsDays: null, client: { creditDays: 30 } })).toBe("30 days (client's)");
-    expect(paymentTermsText({ client: { creditDays: 0 } })).toBe("0 days (client's)");
-  });
-
-  it("is null when neither is set or the keys are absent (a role that may not see them)", () => {
-    expect(paymentTermsText({ paymentTermsDays: null, client: { creditDays: null } })).toBeNull();
-    expect(paymentTermsText({ client: {} })).toBeNull();
+  it("names the job's own days while they are not used", () => {
+    const terms = { days: 30, source: "CLIENT" } as const;
+    expect(heldPaymentDaysText({ ...terms, heldDays: 60, heldBy: "PENDING" })).toBe("60 days waiting for approval");
+    expect(heldPaymentDaysText({ ...terms, heldDays: 0, heldBy: "REJECTED" })).toBe("0 days rejected");
+    expect(heldPaymentDaysText({ ...terms, heldDays: null, heldBy: null })).toBeNull();
   });
 });

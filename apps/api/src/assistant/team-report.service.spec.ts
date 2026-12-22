@@ -28,7 +28,7 @@ const team: TeamNumbers = {
 const attention: FocusFacts = {
   today: '2026-11-01',
   staleSubmissions: { count: 0, notMovedForDays: 7, candidateCodes: [] },
-  interviewsToday: 0,
+  interviewsLeftToday: 0,
   overdueFollowUps: 0,
   openRequirementsWithNoCandidate: { count: 0, codes: [] },
 };

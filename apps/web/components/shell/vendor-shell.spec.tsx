@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ isMain: true, pathname: "/vendor" }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/lib/vendor-session", () => ({
-  useCurrentVendor: () => ({ name: "Deepa Agency", contactName: "Deepa", email: "deepa@agency.example", isMain: mocks.isMain }),
+  useCurrentVendor: () => ({ agencyName: "Kumar Staffing", name: "Deepa Agency", contactName: "Deepa", email: "deepa@agency.example", isMain: mocks.isMain }),
   useVendorLogout: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@/components/shell/change-vendor-password-dialog", () => ({ ChangeVendorPasswordDialog: () => null }));

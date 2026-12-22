@@ -5,14 +5,19 @@ import type {
 } from './dto/cost-sheet.response.js';
 
 const figures = (over: Partial<CostSheetFigures> = {}): CostSheetFigures => ({
-  headcount: 2,
-  payslipCount: 2,
+  headcount: 3,
+  payslipCount: 1,
+  settlementCount: 1,
+  weeklyCount: 1,
+  unpaidCount: 0,
   approvedTimesheets: 1,
   grossPaise: 5_000_050,
   benefitsPaise: 50_000,
   adjustmentsPaise: -60_005,
   employerContributionsPaise: 600_000,
-  totalCostPaise: 5_590_045,
+  settlementPaise: 1_700_000,
+  totalCostPaise: 7_290_045,
+  weeklyPaise: 700_000,
   ...over,
 });
 
@@ -31,13 +36,13 @@ describe('costSheetCsv', () => {
     const lines = csv.trimEnd().split('\r\n');
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe(
-      'Client,Client code,Site,People,People with a payslip,Approved timesheets,Salary (INR),Benefits (INR),Adjustments (INR),Employer contributions (INR),Total cost (INR)',
+      'Client,Client code,Site,People,People with a payslip,People settled,People paid weekly,Approved timesheets,Salary (INR),Benefits (INR),Adjustments (INR),Employer contributions (INR),Final settlements (INR),Total cost (INR),Weekly pay not in total (INR)',
     );
     expect(lines[1]).toBe(
-      'Deepa Traders,CLI-0007,Pune,2,2,1,50000.50,500.00,-600.05,6000.00,55900.45',
+      'Deepa Traders,CLI-0007,Pune,3,1,1,1,1,50000.50,500.00,-600.05,6000.00,17000.00,72900.45,7000.00',
     );
     expect(lines[2]).toBe(
-      'All 1 client sites,,,2,2,1,50000.50,500.00,-600.05,6000.00,55900.45',
+      'All 1 client sites,,,3,1,1,1,1,50000.50,500.00,-600.05,6000.00,17000.00,72900.45,7000.00',
     );
   });
 
@@ -62,18 +67,22 @@ describe('costSheetCsv', () => {
       figures({
         headcount: 0,
         payslipCount: 0,
+        settlementCount: 0,
+        weeklyCount: 0,
         approvedTimesheets: 0,
         grossPaise: 0,
         benefitsPaise: 0,
         adjustmentsPaise: 0,
         employerContributionsPaise: 0,
+        settlementPaise: 0,
         totalCostPaise: 0,
+        weeklyPaise: 0,
       }),
       0,
     );
     expect(csv.trimEnd().split('\r\n')).toHaveLength(2);
     expect(csv).toContain(
-      'All 0 client sites,,,0,0,0,0.00,0.00,0.00,0.00,0.00',
+      'All 0 client sites,,,0,0,0,0,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
     );
   });
 });

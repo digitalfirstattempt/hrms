@@ -46,7 +46,7 @@ import {
 import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
 
 const FULL =
-  'Too many forms are saved on this link. Send your registration, or ask your First Attempt contact for a new link.';
+  'Too many forms are saved on this link. Send your registration, or ask the person who sent the link for a new one.';
 const PAGE_FULL =
   'Too many forms are saved on this page. Send your registration, or try again later.';
 /** The page mails the link to finish (T-2150a, D-22150a), so it needs an address to send it to. */

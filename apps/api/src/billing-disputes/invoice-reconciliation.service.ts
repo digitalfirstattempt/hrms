@@ -54,6 +54,7 @@ export class InvoiceReconciliationService {
         credit,
         debit,
         debitUnpaid,
+        held,
       ] = await Promise.all([
         disputeTotals(tx, disputeBase(caller, { invoiceId })),
         tx.billingDispute.findMany({
@@ -82,6 +83,8 @@ export class InvoiceReconciliationService {
             noteDate: true,
             subtotalPaise: true,
             totalPaise: true,
+            excessPaise: true,
+            excessMode: true,
             paidAt: true,
             dispute: { select: { id: true } },
             carriedLines: {
@@ -100,6 +103,10 @@ export class InvoiceReconciliationService {
           where: { invoiceId, ...UNPAID_DEBIT_NOTE },
           _sum: { totalPaise: true },
         }),
+        tx.invoiceNote.aggregate({
+          where: { invoiceId, kind: 'CREDIT', excessMode: 'HELD' },
+          _sum: { excessPaise: true },
+        }),
       ]);
 
       return {
@@ -111,6 +118,9 @@ export class InvoiceReconciliationService {
           invoice,
           (credit._sum.totalPaise ?? 0) - (credit._sum.excessPaise ?? 0),
         ),
+        creditHeldPaise: held._sum.excessPaise ?? 0,
+        creditRefundedPaise:
+          (credit._sum.excessPaise ?? 0) - (held._sum.excessPaise ?? 0),
         debitNotesPaise: debit._sum.totalPaise ?? 0,
         debitOwedPaise: debitUnpaid._sum.totalPaise ?? 0,
         disputeCount: totals.count,

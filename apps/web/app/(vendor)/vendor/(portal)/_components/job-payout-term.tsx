@@ -4,6 +4,7 @@ import { Wallet } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { describeJobPayoutTerm, describeReplacementDays } from "@/lib/vendor-payouts";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { useJobPayoutTerm } from "./queries";
 
 /**
@@ -14,6 +15,7 @@ import { useJobPayoutTerm } from "./queries";
  * login only (a recruiter seat is 403), so the card renders it only for the main login.
  */
 export function JobPayoutTerm({ requirementId, title }: { requirementId: string; title: string }) {
+  const { agencyName } = useCurrentVendor();
   const { data, isPending, error } = useJobPayoutTerm(requirementId);
   const lines = data ? describeJobPayoutTerm(data) : [];
   // The job's replacement days (T-2491): sent with the vendor's own term, so they show only when one is set.
@@ -36,7 +38,7 @@ export function JobPayoutTerm({ requirementId, title }: { requirementId: string;
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-muted-foreground">No payout set for this job. Your agreed payout terms with First Attempt apply.</p>
+        <p className="text-xs text-muted-foreground">No payout set for this job. Your agreed payout terms with {agencyName} apply.</p>
       )}
       {!error && replacement && <p className="tabular text-xs text-muted-foreground">{replacement}</p>}
     </section>

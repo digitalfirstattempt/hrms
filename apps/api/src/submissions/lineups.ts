@@ -4,9 +4,11 @@ import {
   canWriteManagerRemark,
   type LineupLabelFilter,
   type Role,
+  type VendorEarningsBucket,
 } from '@fa/shared';
 import { submissionScope } from '../common/data-scope.js';
 import { daysBetween } from '../common/date-only.js';
+import { BILLED_SUBMISSION } from '../common/in-force-invoice-line.js';
 import {
   LIVE_SUBMISSION,
   submissionSearch,
@@ -14,7 +16,6 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { shapeJoiningAmounts } from '../joinings/joining-payouts.js';
-import { IN_FORCE_INVOICE_LINE } from '../joinings/joinings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { LineupsQuery } from './dto/lineups.query.js';
 import { postInterviewStatusWhere } from './post-interview-status.js';
@@ -47,17 +48,6 @@ export const LINEUP_ROW: Prisma.SubmissionWhereInput = {
         { stageChanges: { some: { toStage: { in: ['SELECTED', 'JOINED'] } } } },
       ],
     },
-  ],
-};
-
-/**
- * A billed Lineups row (T-2480, D-22475 line 6): an invoice line in force on the submission or on its joining, the
- * same rule as the row's Billed label (`SubmissionsService.billedOf`). Holds no scope builder, so `OR` is safe here.
- */
-export const BILLED_LINEUP: Prisma.SubmissionWhereInput = {
-  OR: [
-    { invoiceLines: { some: IN_FORCE_INVOICE_LINE } },
-    { joining: { invoiceLines: { some: IN_FORCE_INVOICE_LINE } } },
   ],
 };
 
@@ -114,7 +104,7 @@ export function lineupsWhere(
   if (query.label) filters.push(LINEUP_LABEL_WHERE[query.label]);
   if (query.q) filters.push(submissionSearch(query.q));
   if (query.billed !== undefined && canSeeLineupMoney(caller.role)) {
-    filters.push(query.billed ? BILLED_LINEUP : { NOT: BILLED_LINEUP });
+    filters.push(query.billed ? BILLED_SUBMISSION : { NOT: BILLED_SUBMISSION });
   }
   return { AND: filters };
 }
@@ -126,9 +116,11 @@ export type LineupMoney = {
    * no live incentive (T-2484: no payout is not a payout of ₹0).
    */
   payoutPaise: number | null;
-  /** The job's payment days, else the client's credit days (D-22475 line 8: every reader of the job); the client's terms, not the due day's basis (D-22496). */
-  paymentTermsDays: number | null;
-  /** The earliest stored due day of those incentives still unpaid (`YYYY-MM-DD`, T-2496); null with no payout or all paid. */
+  /** The job's approved payment days, else the client's credit days, else the agency default (`creditDaysFor`, T-2508; D-22475 line 8: every reader of the job); the client's terms, not the due day's basis (D-22496). */
+  paymentTermsDays: number;
+  /** Where those incentives stand, as on My incentives (T-2508, `incentivesStanding`); null with no payout. */
+  payoutBucket: VendorEarningsBucket | null;
+  /** The earliest due day of those due or overdue (`YYYY-MM-DD`, T-2496, T-2508); null with no payout, or while they wait for the client, are on hold or are paid. */
   dueOn: string | null;
   /** Days from today (India) to `dueOn`: 0 is today, negative is overdue; null with no `dueOn`. */
   dueInDays: number | null;
@@ -168,6 +160,8 @@ export function shapeLineupMoney(
     incentivePaise: number | null;
     paymentTermsDays: number | null;
     clientCreditDays: number | null;
+    /** The agency's `invoices.defaultDueDays`. */
+    defaultDueDays: number;
     clientFeePaise: number | null;
     vendorPayout: { amountPaise: number; adjustmentPaise: number } | null;
     billed: boolean;
@@ -176,7 +170,9 @@ export function shapeLineupMoney(
     inMonthlySlab: boolean;
     /** The joining (`BILLABLE_JOINING`, T-2484) or the selection (`SELECTION_BILLABLE`, T-2505) is billable. */
     billable: boolean;
-    /** The earliest stored `dueOn` of the caller's unpaid incentives on the joining, or null (T-2496). */
+    /** Where the caller's live incentives on the joining stand (T-2508), or null with none. */
+    payoutBucket: VendorEarningsBucket | null;
+    /** The earliest `dueOn` of those due or overdue, or null (T-2496, T-2508). */
     dueOn: string | null;
     /** Today in India (`YYYY-MM-DD`), for `dueInDays`. */
     today: string;
@@ -186,6 +182,7 @@ export function shapeLineupMoney(
     clientFeePaise: pieces.clientFeePaise,
     paymentTermsDays: pieces.paymentTermsDays,
     clientCreditDays: pieces.clientCreditDays,
+    defaultDueDays: pieces.defaultDueDays,
     vendorPayout: pieces.vendorPayout,
     incentivePaise: pieces.incentivePaise ?? 0,
   });
@@ -193,6 +190,7 @@ export function shapeLineupMoney(
   const base: LineupMoney = {
     payoutPaise: pieces.hasJoining ? pieces.incentivePaise : null,
     paymentTermsDays: amounts.paymentTermsDays,
+    payoutBucket: pieces.hasJoining ? pieces.payoutBucket : null,
     dueOn,
     dueInDays: dueInDaysFrom(pieces.today, dueOn),
     replacement: pieces.hasJoining && pieces.replacement,

@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import { dayOnlyInterview, formatDateTimeWithYear } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { usePortalSla } from "./queries";
 
 /** `5h` under two days, `3d` from then on. */
@@ -24,6 +25,7 @@ function elapsed(hours: number): string {
  * decision or a joining, against the agency's target. Read only. It shows no staff, client or job, and no figure over the vendor's own.
  */
 export function MyTurnaround() {
+  const { agencyName } = useCurrentVendor();
   const [clock, setClock] = useState<SlaClock>("SHORTLIST");
   const [page, setPage] = useState(1);
   const { data, isPending, error, isFetching } = usePortalSla({ clock, page, pageSize: DEFAULT_PAGE_SIZE });
@@ -33,7 +35,7 @@ export function MyTurnaround() {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Turnaround</CardTitle>
-        <CardDescription>How long your candidates have been waiting, against the target First Attempt works to.</CardDescription>
+        <CardDescription>How long your candidates have been waiting, against the target {agencyName} works to.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a turnaround clock">

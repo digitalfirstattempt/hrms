@@ -817,6 +817,19 @@ describe('ClientsService queries and archive', () => {
       });
     });
 
+    it.each([
+      [0, { days: 0, source: 'CLIENT' }],
+      [45, { days: 45, source: 'CLIENT' }],
+      [null, { days: 30, source: 'DEFAULT' }],
+    ])(
+      'names the payment days billing uses for credit days %s (T-2508)',
+      async (creditDays, paymentTerms) => {
+        clientFindFirst.mockResolvedValueOnce({ ...sampleRow, creditDays });
+        const result = await service.findOne(BOSS, id(10));
+        expect(result).toMatchObject({ creditDays, paymentTerms });
+      },
+    );
+
     it('returns primaryContact as null when contacts list is empty', async () => {
       clientFindFirst.mockResolvedValueOnce({
         ...sampleRow,

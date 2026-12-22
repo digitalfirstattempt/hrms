@@ -77,6 +77,7 @@ export function VendorHome() {
 
 /** The newest open jobs shared with the vendor, each with its one action (spec PT-15). */
 function FeaturedJobs() {
+  const { agencyName } = useCurrentVendor();
   const { data, isPending, error } = useAssignedRequirements({ page: 1, pageSize: DASHBOARD_ROWS });
   return (
     <Card>
@@ -87,7 +88,7 @@ function FeaturedJobs() {
             View all
           </Link>
         </CardTitle>
-        <CardDescription>Open jobs First Attempt shared with you.</CardDescription>
+        <CardDescription>Open jobs {agencyName} shared with you.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {error ? (
@@ -95,7 +96,7 @@ function FeaturedJobs() {
         ) : isPending ? (
           <RowSkeletons />
         ) : data.items.length === 0 ? (
-          <EmptyState compact icon={Briefcase} title="No jobs shared yet" hint="When First Attempt shares a job with you, it shows up here with a Submit candidate button." />
+          <EmptyState compact icon={Briefcase} title="No jobs shared yet" hint={`When ${agencyName} shares a job with you, it shows up here with a Submit candidate button.`} />
         ) : (
           <ul className="grid gap-2">
             {data.items.map((job) => (

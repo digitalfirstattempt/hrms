@@ -223,6 +223,10 @@ export class CollectionPage implements Page<CollectionRow> {
   @ApiProperty({ type: 'integer', minimum: 0 })
   overduePaise: number;
 
+  /** The unpaid debit notes in `overduePaise` (D-972), so the card can say "incl. debit note" (T-2508). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  overdueDebitOwedPaise: number;
+
   /** Listed invoices (overdue or not) with an open commitment whose day has passed. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   missedCount: number;

@@ -54,6 +54,7 @@ import { ClientCoversService } from './client-covers.service.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { assertContractOrder } from './contract-expiry.js';
+import { paymentTermsFor } from '../invoices/expected-invoice.js';
 import { billingTermsFor, type BillingTerms } from './billing-terms.js';
 import { CONTRACT_END_AGREEMENTS, contractEnd } from './contract-worklist.js';
 import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
@@ -305,6 +306,8 @@ function toResponse(
   /** The terms billing uses, or null for a role that may not see fees. */
   billingTerms: BillingTerms | null,
   showFee: boolean,
+  /** The agency's `invoices.defaultDueDays`. */
+  defaultDueDays: number,
 ): ClientResponse {
   const ending = contractEnd(row, today, alertDays);
   const {
@@ -339,6 +342,7 @@ function toResponse(
           feeCtcBasis: null,
         }),
     billingTerms: showFee ? billingTerms : null,
+    paymentTerms: paymentTermsFor(null, fields.creditDays, defaultDueDays),
     closingDate: fromDbDate(closingDate),
     contractStartsOn: fromDbDate(contractStartsOn),
     contractEndsOn: fromDbDate(contractEndsOn),
@@ -381,6 +385,10 @@ export class ClientsService {
       'clients.contractAlertDays',
       caller.agencyId,
     );
+    const defaultDueDays = await this.settings.get(
+      'invoices.defaultDueDays',
+      caller.agencyId,
+    );
     const showFee = canSeeClientFee(caller.role);
     const terms = showFee
       ? await billingTermsFor(
@@ -392,7 +400,14 @@ export class ClientsService {
     return this.hide(
       caller,
       rows.map((row) =>
-        toResponse(row, today, alertDays, terms.get(row.id) ?? null, showFee),
+        toResponse(
+          row,
+          today,
+          alertDays,
+          terms.get(row.id) ?? null,
+          showFee,
+          defaultDueDays,
+        ),
       ),
     );
   }

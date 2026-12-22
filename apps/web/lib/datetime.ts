@@ -3,7 +3,7 @@
  * Business dates (`YYYY-MM-DD`) have no time zone. Which style to use where: `docs/design-system.md` → Dates and money.
  */
 
-import { isMonth } from "@fa/shared";
+import { isMonth, type VendorEarningsBucket } from "@fa/shared";
 
 const ZONE = "Asia/Kolkata";
 
@@ -18,12 +18,16 @@ const HOUR = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23
 /** `en-CA` formats a date as `YYYY-MM-DD`. */
 const ISO_DAY = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: ZONE });
 
-/** An ISO instant as "9 Oct, 5:30 pm" in India time. */
+/**
+ * An ISO instant as "9 Oct, 5:30 pm" in India time, with the year when it is not the India year of today ("9 Oct 2025,
+ * 5:30 pm"), so an old or far date is never read as this year's (T-2508).
+ */
 export function formatDateTime(value: string) {
+  if (kolkataDay(value).slice(0, 4) !== todayInIndia().slice(0, 4)) return formatDateTimeWithYear(value);
   return DATE_TIME.format(new Date(value));
 }
 
-/** An ISO instant as "9 Oct 2026, 12:30 pm" in India time: the same as `formatDateTime`, with the year. */
+/** An ISO instant as "9 Oct 2026, 12:30 pm" in India time: always with the year, for a record or a log. */
 export function formatDateTimeWithYear(value: string) {
   return DATE_TIME_YEAR.format(new Date(value));
 }
@@ -39,6 +43,15 @@ export function dueText(days: number | null | undefined): string | null {
   if (days < 0) return `Overdue by ${n} ${unit}`;
   if (days === 0) return "Due today";
   return `Due in ${n} ${unit}`;
+}
+
+/**
+ * Why a Lineups row's payout has no due day (T-2507, T-2508), from where it stands: it waits for the client, or it is on
+ * hold; null for one that is due, paid or not there. The one wording on the staff and the vendor Lineups.
+ */
+export function notDueText(bucket: VendorEarningsBucket | null): string | null {
+  if (bucket === "EXPECTED") return "Once the client pays";
+  return bucket === "HELD" ? "On hold" : null;
 }
 
 /**

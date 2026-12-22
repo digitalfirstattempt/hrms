@@ -7,6 +7,7 @@ import { StatusTimeline } from "@/components/patterns/status-timeline";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requirementCode } from "@/lib/codes";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { submissionTimeline } from "./submission-timeline";
 import { useStatusHistory, type VendorSubmission } from "./queries";
 
@@ -15,7 +16,7 @@ import { useStatusHistory, type VendorSubmission } from "./queries";
  * (`?open=<id>`). The steps come from `submissionTimeline`; the dates from the API's status history, read when the
  * dialog opens. Above them, the job the candidate was put forward for: its title and code, and the client as the vendor
  * job list names it ("Confidential Client" when the requirement hides it; T-2396). There is no action here: the vendor
- * cannot change a status or schedule an interview, First Attempt does both (T-1903, D-1736).
+ * cannot change a status or schedule an interview, the agency does both (T-1903, D-1736).
  */
 export function SubmissionTimelineSheet({ submission, onOpenChange }: { submission: VendorSubmission | null; onOpenChange: (open: boolean) => void }) {
   return (
@@ -28,13 +29,14 @@ export function SubmissionTimelineSheet({ submission, onOpenChange }: { submissi
 }
 
 function Timeline({ submission }: { submission: VendorSubmission }) {
+  const { agencyName } = useCurrentVendor();
   const history = useStatusHistory(submission.id, true);
-  const timeline = history.data ? submissionTimeline(submission, history.data.items) : null;
+  const timeline = history.data ? submissionTimeline(submission, history.data.items, agencyName) : null;
   return (
     <>
       <SheetHeader>
         <SheetTitle>{submission.name}</SheetTitle>
-        <SheetDescription>Where this candidate is now. First Attempt updates the status; you cannot change it here.</SheetDescription>
+        <SheetDescription>Where this candidate is now. {agencyName} updates the status; you cannot change it here.</SheetDescription>
       </SheetHeader>
       <SheetBody className="gap-4">
         {submission.job && (
@@ -72,7 +74,7 @@ function Timeline({ submission }: { submission: VendorSubmission }) {
         )}
         {(submission.rejection || submission.remark) && (
           <div className="grid gap-1 rounded-lg border p-3 text-sm">
-            <p className="font-medium">Remarks from First Attempt</p>
+            <p className="font-medium">Remarks from {agencyName}</p>
             {submission.rejection && <p className="break-words text-muted-foreground">{submission.rejection.vendorFeedback}</p>}
             {submission.remark && <p className="break-words text-muted-foreground">{submission.remark}</p>}
           </div>

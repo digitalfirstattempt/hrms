@@ -14,7 +14,7 @@ vi.mock("./queries", () => ({
       id: "c1", code: 1, name: "Deepa Foods", status: "ACTIVE", approvalStatus: "PENDING", archivedAt: null, archivedBy: null,
       manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
       locations: [{ city: "Pune", state: "Maharashtra", address: "Hinjewadi" }, { city: "Nashik", state: null, address: null }],
-      serviceType: mocks.serviceType, feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeCtcBasis: mocks.basis, sourcingFeeCtcBasis: mocks.sourcing, feeModel: mocks.feeModel, billingDays: null, creditDays: null, targetJoinings: null,
+      serviceType: mocks.serviceType, feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeCtcBasis: mocks.basis, sourcingFeeCtcBasis: mocks.sourcing, feeModel: mocks.feeModel, billingDays: null, creditDays: null, paymentTerms: { days: 30, source: "DEFAULT" }, targetJoinings: null,
       billingCycle: "QUARTERLY", replacementConditions: "One free replacement.", dropPayoutRule: mocks.dropPayoutRule,
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, contractEndsFrom: null, billingTerms: mocks.billingTerms, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
@@ -105,6 +105,18 @@ describe("ClientDetailSheet fee (T-2507)", () => {
     expect(screen.getByText("10% of monthly CTC")).toBeTruthy();
     expect(screen.getByText("Agreement: Deepa MSA")).toBeTruthy();
     expect(screen.getByText("Fee worked out on")).toBeTruthy();
+  });
+
+  it("leaves the money rows out for a Team Lead, who gets none from the API (T-2508)", () => {
+    mocks.role = "TL";
+    show();
+    for (const label of ["Fee", "Fee worked out on", "Sourcing fee"]) expect(screen.queryByText(label)).toBeNull();
+    expect(screen.getByText("Payment days")).toBeTruthy();
+  });
+
+  it("shows the default payment days billing uses when the client has none (T-2508)", () => {
+    show();
+    expect(screen.getByText("Payment days").nextElementSibling?.textContent).toBe("30 (default)");
   });
 });
 

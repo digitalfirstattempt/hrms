@@ -188,6 +188,11 @@ describe('the Publish on website switch follows the job status', () => {
   it('the public page is looked up only for an open, approved, unarchived job', async () => {
     const { service, requirementFindFirst } = setup(0);
     requirementFindFirst.mockResolvedValue({ title: 'Telecaller' });
+    requirementFindFirst.mockResolvedValue({
+      title: 'Telecaller',
+      showClientName: false,
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
+    });
     await service.publicJob('t');
     expect(requirementFindFirst.mock.calls[0]?.[0]).toMatchObject({
       where: { applyToken: 't', ...open },
@@ -467,6 +472,35 @@ describe('JobApplicationsService.sourceCounts (FLOW-019 report)', () => {
     expect(JSON.stringify(args.where.AND[0])).toContain('requirement');
   });
 
+  it('takes every filter of the list but the source, so a chip opens the number it shows (T-2508)', async () => {
+    const filters = {
+      q: 'deepa',
+      skill: 'sales',
+      unviewed: true,
+      requirementId: 'r-9',
+      experienceMin: 1,
+      experienceMax: 4,
+      callStatus: 'none' as const,
+    };
+    const { service, groupBy } = countSetup([], 0);
+    await service.sourceCounts(staff, filters);
+    const findMany = vi.fn().mockReturnValue('f');
+    const listed = build({
+      jobApplication: { findMany, count: vi.fn() },
+      $transaction: vi.fn().mockResolvedValue([[], 0]),
+    });
+    await listed.list(staff, {
+      ...filters,
+      source: 'direct',
+      page: 1,
+      pageSize: 20,
+    });
+    const counted = groupBy.mock.calls[0]?.[0].where.AND as object[];
+    const rows = findMany.mock.calls[0]?.[0].where.AND as object[];
+    expect(rows).toEqual([...counted, { source: 'direct' }]);
+    expect(counted.length).toBeGreaterThan(6);
+  });
+
   it('returns the counts most first with the grand total', async () => {
     const { service } = countSetup(
       [
@@ -601,7 +635,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
     requirementFindFirst.mockResolvedValue({
       title: 'Telecaller',
       showClientName: false,
-      client: { name: 'Deepa Traders' },
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
     });
     await service.publicJob('t');
     expect(prisma.requirement.updateMany).toHaveBeenCalledWith({
@@ -621,10 +655,12 @@ describe('T-1712: views, notices, resume and conversion', () => {
     requirementFindFirst.mockResolvedValue({
       title: 'Telecaller',
       showClientName: false,
-      client: { name: 'Deepa Traders' },
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
     });
     await expect(service.publicJob('t')).resolves.toMatchObject({
       title: 'Telecaller',
+      agencyName: 'Deepa Staffing',
+      clientName: null,
     });
     await new Promise((r) => setTimeout(r, 0));
     expect(prisma.requirement.updateMany).toHaveBeenCalledTimes(1);
@@ -638,7 +674,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
     requirementFindFirst.mockResolvedValue({
       title: 'Telecaller',
       showClientName: false,
-      client: { name: 'Deepa Traders' },
+      client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
     });
     await expect(service.publicJob('t')).resolves.toMatchObject({
       title: 'Telecaller',
@@ -1646,7 +1682,7 @@ describe('round 2: public page, resume writes, staff link, resume download', () 
     title: 'Telecaller',
     location: 'Pune',
     showClientName,
-    client: { name: 'Deepa Traders' },
+    client: { name: 'Deepa Traders', agency: { name: 'Deepa Staffing' } },
   });
 
   it('publicJob shows the client name only when the requirement shows it, and never leaks the client object', async () => {

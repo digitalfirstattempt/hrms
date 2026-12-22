@@ -12,8 +12,8 @@ vi.mock("./queries", () => hooks);
 const mutate = vi.fn();
 const onDraft = vi.fn();
 
-function setup({ enabled = true, title = "Support executive", error = null as Error | null, pending = false } = {}) {
-  hooks.useJobDescriptionStatus.mockReturnValue({ data: { enabled } });
+function setup({ enabled = true, title = "Support executive", error = null as Error | null, pending = false, aiOff = true } = {}) {
+  hooks.useJobDescriptionStatus.mockReturnValue({ data: { enabled, aiOff: !enabled && aiOff } });
   hooks.useDraftJobDescription.mockReturnValue({ mutate, isPending: pending, error });
   render(<JobDescriptionWriter getTitle={() => title} onDraft={onDraft} />);
   return userEvent.setup();
@@ -36,6 +36,12 @@ describe("JobDescriptionWriter", () => {
     await user.type(screen.getByLabelText("Skills"), "Tally");
     await user.click(screen.getByRole("button", { name: "Fill template" }));
     expect(mutate.mock.calls[0]?.[0]).toEqual({ title: "Support executive", skills: "Tally", experience: null, notes: null });
+  });
+
+  it("says the server has no AI key when that is the reason (T-2508)", () => {
+    setup({ enabled: false, aiOff: false });
+    expect(screen.getByText(/AI is not set up on the server yet/)).toBeTruthy();
+    expect(screen.queryByText(/AI is off for your agency/)).toBeNull();
   });
 
   it("says nothing and keeps the panel closed while the status is unknown", () => {

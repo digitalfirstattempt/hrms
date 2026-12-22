@@ -16,10 +16,11 @@ import {
 } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trimOrNull } from '../../common/text.js';
+import {
+  SETTLEMENT_PAYMENT_STATES,
+  type SettlementPaymentState,
+} from '../../common/settlement-payment-state.js';
 import { DisbursementReferenceFields } from './record-disbursement.dto.js';
-
-export const SETTLEMENT_PAYMENT_STATES = ['UNPAID', 'PAID'] as const;
-export type SettlementPaymentState = (typeof SETTLEMENT_PAYMENT_STATES)[number];
 
 /**
  * `POST /settlement-payments` (T-1092, D-1105): the bank paid an approved final settlement, or refused it. The amount is

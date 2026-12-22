@@ -11,8 +11,8 @@ type Step = {
   by?: { name: string } | null;
 };
 
-/** A ticket's steps, oldest first, with each note (T-884, D-221). Prints what the API sent. */
-export function TicketSteps({ steps }: { steps: Step[] }) {
+/** A ticket's steps, oldest first, with each note (T-884, D-221). Prints what the API sent; `agencyName` names a staff step that carries no person (the portal, T-2508). */
+export function TicketSteps({ steps, agencyName = "Agency" }: { steps: Step[]; agencyName?: string }) {
   return (
     <ol className="grid gap-2" aria-label="Ticket history">
       {steps.map((step) => (
@@ -20,7 +20,7 @@ export function TicketSteps({ steps }: { steps: Step[] }) {
           <p className="flex flex-wrap items-baseline justify-between gap-x-2">
             <span className="font-medium">{step.toStatus === "OPEN" && step.byVendor ? "Raised" : VENDOR_TICKET_STATUS_LABEL[step.toStatus]}</span>
             <span className="text-xs text-muted-foreground">
-              {step.byVendor ? "Vendor" : (step.by?.name ?? "First Attempt")} · {formatDateTimeWithYear(step.at)}
+              {step.byVendor ? "Vendor" : (step.by?.name ?? agencyName)} · {formatDateTimeWithYear(step.at)}
             </span>
           </p>
           {step.note && <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{step.note}</p>}

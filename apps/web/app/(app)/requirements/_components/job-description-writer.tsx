@@ -1,6 +1,6 @@
 "use client";
 
-import { JOB_DESCRIPTION_INPUT_MAX } from "@fa/shared";
+import { JOB_DESCRIPTION_INPUT_MAX, aiOffReason } from "@fa/shared";
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -33,6 +33,7 @@ export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => st
 
   const enabled = status.data?.enabled === true;
   const ready = status.data !== undefined;
+  const off = status.data && aiOffReason(status.data);
 
   const write = () => {
     const title = getTitle();
@@ -65,7 +66,7 @@ export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => st
           <Sparkles aria-hidden />
           {enabled ? "Write with AI" : "Fill from template"}
         </Button>
-        {ready && !enabled && <p className="text-xs text-muted-foreground">AI is off for your agency. A template fills the description; you edit it.</p>}
+        {off && <p className="text-xs text-muted-foreground">{off.title}. A template fills the description; you edit it.</p>}
       </div>
       {open && ready && (
         <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3" role="group" aria-label={enabled ? "Write with AI" : "Fill from template"}>

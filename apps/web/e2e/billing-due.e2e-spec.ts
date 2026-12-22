@@ -16,7 +16,7 @@ const businessDate = (value: string) =>
 
 const FEE = 3_600_000;
 
-type DueRow = { joiningId: string; expected: { amountPaise: number | null; dueOn: string; daysToDue: number; replacementEndsOn: string | null } };
+type DueRow = { joiningId: string; submissionId: string; expected: { amountPaise: number | null; dueOn: string; daysToDue: number; replacementEndsOn: string | null } };
 
 // T-1807 (gap from T-1736, D-1737): the billing-due list shows each placement's expected invoice (amount and basis), the
 // payment due day and the replacement end, and its Create invoice link opens the Raise sheet with that placement ticked.
@@ -81,7 +81,7 @@ test("billing due shows the expected invoice, payment due and replacement column
 
   // Create invoice opens Invoices with the Raise sheet on and this placement ticked.
   await line.getByRole("link", { name: `Create invoice for ${candidateName}` }).click();
-  await expect(page).toHaveURL(new RegExp(`/invoices\\?.*billJoining=${row.joiningId}`));
+  await expect(page).toHaveURL(new RegExp(`/invoices\\?.*billSubmission=${row.submissionId}`));
   const raise = page.getByRole("dialog", { name: "Raise invoice" });
   await expect(raise).toBeVisible();
   await expect(raise.getByRole("checkbox", { name: new RegExp(candidateName) })).toBeChecked();

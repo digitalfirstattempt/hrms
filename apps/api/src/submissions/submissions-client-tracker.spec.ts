@@ -194,6 +194,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       prisma as unknown as PrismaService,
       {} as PrescreeningService,
       {} as FeeRevisionsService,
+      { get: vi.fn().mockResolvedValue(30) } as never,
     );
   });
 

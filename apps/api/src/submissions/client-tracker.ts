@@ -1,5 +1,6 @@
 import { submissionScope } from '../common/data-scope.js';
 import { indiaDayRange } from '../common/date-only.js';
+import { STANDING_ROUND } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
   submissionSearch,
@@ -56,11 +57,12 @@ function latestInterviewIn(
 ): Prisma.SubmissionWhereInput {
   const start = from ? indiaDayRange(from).gte : undefined;
   const end = to ? indiaDayRange(to).lt : undefined;
-  const standing = { status: { not: 'CANCELLED' } } as const;
   return {
     interviews: {
-      some: { ...standing, scheduledAt: { gte: start, lt: end } },
-      ...(end ? { none: { ...standing, scheduledAt: { gte: end } } } : {}),
+      some: { ...STANDING_ROUND, scheduledAt: { gte: start, lt: end } },
+      ...(end
+        ? { none: { ...STANDING_ROUND, scheduledAt: { gte: end } } }
+        : {}),
     },
   };
 }

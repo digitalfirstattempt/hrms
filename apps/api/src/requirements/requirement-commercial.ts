@@ -3,13 +3,14 @@ import {
   isOwner,
   type FeeSlab,
   type RequirementCommercialStatus,
+  type RequirementOverrideState,
   type RequirementSalaryBasis,
   type Role,
 } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { jdSlabTerms } from '../invoices/expected-invoice.js';
-import { slabsOf } from '../invoices/rate-snapshot.js';
+import { overrideHeldBy, slabsOf } from '../invoices/rate-snapshot.js';
 
 /**
  * A JD's fee override (T-2151, D-2451, Excel FLOW-013): what replaces the client's terms for this JD's joinings once
@@ -83,6 +84,62 @@ export function hasOverride(o: FeeOverride): boolean {
     o.paymentTermsDays !== null ||
     (o.feeSlabs !== null && o.feeSlabs.length > 0)
   );
+}
+
+/** Where a JD's own fee terms stand for billing (T-2508, D-22508f): `overrideApproved` is the one rule of "in force". */
+export function overrideStateOf(
+  jd: FeeOverride & { approvalStatus: string; commercialStatus: string },
+): RequirementOverrideState {
+  if (!hasOverride(jd)) return 'NONE';
+  return overrideHeldBy(jd) ?? 'IN_FORCE';
+}
+
+/** True when the JD names a fee of its own (an amount, a percent or slabs), whatever its approval. */
+export function namesFee(
+  jd: Pick<FeeOverride, 'feePaise' | 'feePercentBp'> & { feeSlabs: unknown },
+): boolean {
+  return (
+    jd.feePaise !== null ||
+    (jd.feePercentBp !== null && jd.feePercentBp > 0) ||
+    (Array.isArray(jd.feeSlabs) && jd.feeSlabs.length > 0)
+  );
+}
+
+/**
+ * Why a placement has no fee although the job names one (T-2508, D-22508f), or null when the job names none. Read it only
+ * when neither the job's terms in force nor the client's price the placement. `snapshotted`: the commercial was already
+ * copied at Joined, and a later approval does not reprice it (D-2453), so only a fee on the client helps.
+ */
+export function heldFeeReason(
+  jd: Pick<FeeOverride, 'feePaise' | 'feePercentBp'> & {
+    approvalStatus: string;
+    commercialStatus: string;
+    feeSlabs: unknown;
+  },
+  snapshotted: boolean,
+): string | null {
+  if (!namesFee(jd)) return null;
+  const held = overrideHeldBy(jd);
+  const joined =
+    'It was not approved when the candidate joined, so set a fee on the client.';
+  switch (held) {
+    case 'PENDING':
+      return snapshotted
+        ? `Fee is waiting for approval. ${joined}`
+        : 'Fee is waiting for approval.';
+    case 'REJECTED':
+      return snapshotted
+        ? 'The job fee was rejected. Set a fee on the client.'
+        : 'The job fee was rejected. Set a new one on the requirement, or a fee on the client.';
+    case 'JOB_NOT_APPROVED':
+      return snapshotted
+        ? 'The job was not approved when the candidate joined, so set a fee on the client.'
+        : 'The job is not approved yet, so its fee does not apply.';
+    case null:
+      return snapshotted
+        ? 'The job fee was approved after the candidate joined. Set a fee on the client.'
+        : null;
+  }
 }
 
 /**

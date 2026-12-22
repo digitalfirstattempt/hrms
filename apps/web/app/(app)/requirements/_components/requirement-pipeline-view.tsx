@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  OWN_CANDIDATES_LABEL,
   POSITION_OUTCOME_LABEL,
   POSITION_OUTCOMES,
   ROLE_LABEL,
@@ -8,6 +9,7 @@ import {
   canAccess,
   canSeeRequirementBilling,
   canSeeRequirementFee,
+  countsOwnCandidates,
   findNavItem,
   type PositionOutcome,
   type Stage,
@@ -29,6 +31,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { countText } from "@/lib/count-text";
 import { cn } from "@/lib/utils";
 import { RequirementFeeLine } from "./requirement-facts";
 import { useRequirement, useRequirementPipeline, type PipelineCandidate, type Requirement } from "./queries";
@@ -140,7 +143,8 @@ function Candidates({ req }: { req: Requirement }) {
   const seesBilling = canSeeRequirementBilling(me.role);
   const { searchParams, page, setParams } = useListParams();
   const stage = STAGES.find((s) => s === searchParams.get("stage"));
-  const outcome = POSITION_OUTCOMES.find((o) => o === searchParams.get("outcome"));
+  const archived = req.archivedAt !== null;
+  const outcome = archived ? undefined : POSITION_OUTCOMES.find((o) => o === searchParams.get("outcome"));
   const { data, error, isPending, isFetching } = useRequirementPipeline(req.id, stage, page, outcome);
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
@@ -190,7 +194,7 @@ function Candidates({ req }: { req: Requirement }) {
   return (
     <section aria-labelledby="pipeline-heading" className="grid gap-3">
       <h2 id="pipeline-heading" className="text-lg font-semibold tracking-tight">
-        Candidates
+        {countsOwnCandidates(me.role) ? OWN_CANDIDATES_LABEL : "Candidates"}
       </h2>
       {error ? (
         <LoadError error={error} />
@@ -202,7 +206,8 @@ function Candidates({ req }: { req: Requirement }) {
         </div>
       ) : (
         <>
-          {req.counts && (
+          {/* An archived job counts no one by outcome; its candidates stay under their stage (T-2508). */}
+          {req.counts && !archived && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by outcome">
               {outcomeChip("Any outcome", undefined, undefined)}
               {POSITION_OUTCOMES.map((o) => outcomeChip(POSITION_OUTCOME_LABEL[o], o, req.counts?.[o]))}
@@ -250,7 +255,7 @@ function Candidates({ req }: { req: Requirement }) {
 function StageHeading({ stage, total }: { stage: Stage; total: number }) {
   const stageLabel = useStageName();
   return (
-    <li className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 first:rounded-t-xl" aria-label={`${stageLabel(stage)}, ${total} candidates`}>
+    <li className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 first:rounded-t-xl" aria-label={`${stageLabel(stage)}, ${countText(total, "application")}`}>
       <span className={cn("size-2 rounded-full", STAGE_DOT[stage])} />
       <span className="text-overline uppercase">{stageLabel(stage)}</span>
       <span className="tabular text-xs text-muted-foreground">{total}</span>
@@ -268,7 +273,7 @@ function CandidateRow({ item, seesBilling }: { item: PipelineCandidate; seesBill
         {item.interviews.map((i) => (
           <li key={i.id} className="flex flex-wrap items-center gap-1.5">
             <span className="tabular text-muted-foreground">Round {i.round}</span>
-            <InterviewStatusBadge status={i.status} />
+            <InterviewStatusBadge interview={i} />
             <span className="tabular text-muted-foreground">{formatInterviewWhen(i.scheduledAt, i.timeSet)}</span>
           </li>
         ))}

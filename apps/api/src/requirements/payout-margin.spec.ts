@@ -163,6 +163,15 @@ describe('requirementClientFee (T-2431, CH-04)', () => {
     });
   });
 
+  it('a job fee waiting for approval is named, not called missing (T-2508)', () => {
+    expect(
+      requirementClientFee(
+        requirement({ feePaise: 1_000_000, commercialStatus: 'PENDING' }),
+        null,
+      ),
+    ).toEqual({ clientFeePaise: null, reason: 'Fee is waiting for approval.' });
+  });
+
   it('a percent fee with no CTC gives no fee and names the offered CTC', () => {
     const r = requirement({ salaryMaxPaise: null });
     const out = requirementClientFee(r, percentTerms(833));

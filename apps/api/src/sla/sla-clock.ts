@@ -1,5 +1,6 @@
 import type { SlaClock, SlaState } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { AWAITING_RESULT } from '../common/interview-outcome.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -36,12 +37,9 @@ export async function slaTargets(
  */
 export type SlaWindow = { state: SlaState; cutoff: Date } | null;
 
-const FEEDBACK_SUBMISSION: Prisma.SubmissionWhereInput = {
-  AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }],
-};
-
 /**
- * Interviews whose feedback clock is running (D-198): still SCHEDULED and already started. The clock
+ * Interviews whose feedback clock is running (D-198): waiting for a result (`AWAITING_RESULT`, the rule of the Pending
+ * list, so a candidate who joined or was dropped waits for nothing, T-2508) and already started. The clock
  * starts when the round starts (`interviewStart`: `scheduledAt`, or the end of the day for a
  * day-only round, T-2157), so the window is a filter on that.
  */
@@ -55,10 +53,8 @@ export function feedbackWhere(
       ? { lte: window.cutoff }
       : { gt: window.cutoff, lte: now };
   return {
-    AND: [
-      { status: 'SCHEDULED', submission: FEEDBACK_SUBMISSION },
-      interviewStartWhere(started),
-    ],
+    submission: LIVE_SUBMISSION,
+    AND: [AWAITING_RESULT, interviewStartWhere(started)],
   };
 }
 

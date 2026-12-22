@@ -1,6 +1,6 @@
-import { ROLES, STAGES } from "@fa/shared";
+import { ROLES, STAGES, STAGE_LABEL, type Stage } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { NO_SHOW_HINT, noShowEffect } from "./no-show-hint";
+import { noShowEffect, noShowHint } from "./no-show-hint";
 
 describe("noShowEffect (T-2357a)", () => {
   it.each(["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const)("drops the candidate directly for %s at an interview stage", (role) => {
@@ -23,9 +23,16 @@ describe("noShowEffect (T-2357a)", () => {
   });
 });
 
-describe("NO_SHOW_HINT", () => {
+describe("noShowHint", () => {
+  const defaultName = (stage: Stage) => STAGE_LABEL[stage];
+
+  it("names Dropped as the agency renamed it (T-2508)", () => {
+    expect(noShowHint("drops", () => "Closed")).toBe("Moves the candidate to Closed / Not attended.");
+    expect(noShowHint("asks", () => "Closed")).toBe("Your Team Lead or Manager approves this move (Closed / Not attended) before the candidate moves.");
+  });
+
   it("names Dropped / Not attended in both wordings, and approval only in the Recruiter's", () => {
-    expect(NO_SHOW_HINT.drops).toBe("Moves the candidate to Dropped / Not attended.");
-    expect(NO_SHOW_HINT.asks).toBe("Your Team Lead or Manager approves this move (Dropped / Not attended) before the candidate moves.");
+    expect(noShowHint("drops", defaultName)).toBe("Moves the candidate to Dropped / Not attended.");
+    expect(noShowHint("asks", defaultName)).toBe("Your Team Lead or Manager approves this move (Dropped / Not attended) before the candidate moves.");
   });
 });

@@ -65,7 +65,7 @@ const requirement = (over: Record<string, unknown> = {}) => ({
   feePaise: null,
   feePercentBp: null,
   feeCtcBasis: null,
-  paymentTermsDays: 30,
+  paymentTerms: { days: 30, source: "JOB", heldDays: null, heldBy: null },
   replacementDays: 60,
   ...over,
 });
@@ -104,18 +104,18 @@ describe("RequirementsView terms columns (T-2491)", () => {
   });
 
   it("falls back to the client's credit days when the job has no payment days, as the detail does", () => {
-    show([requirement({ paymentTermsDays: null })]);
+    show([requirement({ paymentTerms: { days: 45, source: "CLIENT", heldDays: null, heldBy: null } })]);
     expect(cellUnder("Payment days").textContent).toBe("45 days (client's)");
   });
 
-  it("shows a dash when neither the job nor the client has payment days, and when the job has no replacement days", () => {
-    show([requirement({ paymentTermsDays: null, client: { id: "c1", code: 3, name: "Deepa Foods", creditDays: null }, replacementDays: null })]);
-    expect(cellUnder("Payment days").textContent).toBe("—");
+  it("shows the agency default when neither the job nor the client has payment days (T-2508), and a dash for no replacement days", () => {
+    show([requirement({ paymentTerms: { days: 30, source: "DEFAULT", heldDays: null, heldBy: null }, replacementDays: null })]);
+    expect(cellUnder("Payment days").textContent).toBe("30 days (default)");
     expect(cellUnder("Replacement days").textContent).toBe("—");
   });
 
   it("shows zero replacement days and one payment day as values, not as none", () => {
-    show([requirement({ paymentTermsDays: 1, replacementDays: 0 })]);
+    show([requirement({ paymentTerms: { days: 1, source: "JOB", heldDays: null, heldBy: null }, replacementDays: 0 })]);
     expect(cellUnder("Payment days").textContent).toBe("1 day");
     expect(cellUnder("Replacement days").textContent).toBe("0 days");
   });
@@ -137,7 +137,7 @@ describe("RequirementsView terms columns (T-2491)", () => {
 
   it("leaves out Payment days and Replacement days for a role the API sends no terms to, and keeps Salary", () => {
     mocks.termsHidden = true;
-    show([requirement({ paymentTermsDays: undefined, replacementDays: undefined, client: { id: "c1", code: 3, name: "Deepa Foods" } })]);
+    show([requirement({ paymentTerms: undefined, replacementDays: undefined, client: { id: "c1", code: 3, name: "Deepa Foods" } })]);
     expect(header("Payment days")).toBeNull();
     expect(header("Replacement days")).toBeNull();
     expect(cellUnder("Salary").textContent).toBe("₹25,000 to ₹35,000 (Monthly CTC)");
@@ -169,7 +169,8 @@ describe("RequirementsView position counts (T-2466, T-2493)", () => {
   });
   afterEach(cleanup);
 
-  const countsCell = () => cellUnder("Aligned / Sel / Rej / Joined");
+  // A Recruiter's counts are only the candidates in their own scope, and the header says so (T-2508).
+  const countsCell = () => cellUnder("Your candidatesAligned / Sel / Rej / Joined");
 
   it("renders each count as a link to that bucket of the requirement's candidates", () => {
     show([requirement({ counts: { aligned: 7, selected: 2, rejected: 1, joined: 3 } })]);
@@ -196,6 +197,12 @@ describe("RequirementsView position counts (T-2466, T-2493)", () => {
   it("has no link when every count is zero", () => {
     show([requirement({ counts: { aligned: 0, selected: 0, rejected: 0, joined: 0 } })]);
     expect(within(countsCell()).queryAllByRole("link")).toEqual([]);
+  });
+
+  it("does not call a Manager's counts their own (T-2508)", () => {
+    mocks.role = "MANAGER";
+    show([requirement({ counts: { aligned: 7, selected: 2, rejected: 1, joined: 3 } })]);
+    expect(cellUnder("Aligned / Sel / Rej / Joined").textContent).toBe("7 / 2 / 1 / 3");
   });
 
   it("shows a dash when the API sent no counts", () => {

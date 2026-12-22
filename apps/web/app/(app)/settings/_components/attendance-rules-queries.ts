@@ -1,9 +1,13 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateAttendance } from "@/lib/query-keys";
 import type { components } from "@/lib/api/schema";
 
 const RULES = "attendance-rules";
+
+/** The panel's own lists, and the attendance and people pages whose days and statuses follow these rules (T-2508). */
+const refreshRules = (queryClient: QueryClient) => Promise.all([queryClient.invalidateQueries({ queryKey: [RULES] }), invalidateAttendance(queryClient)]);
 
 export type AttendanceRule = components["schemas"]["AttendanceRuleResponse"];
 export type AttendanceRuleInput = components["schemas"]["CreateAttendanceRuleDto"];
@@ -30,7 +34,7 @@ export function useAddAttendanceRule() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: AttendanceRuleInput) => unwrap(api.POST("/attendance-rules", { body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [RULES] }),
+    onSuccess: () => refreshRules(queryClient),
   });
 }
 
@@ -38,6 +42,6 @@ export function useArchiveAttendanceRule() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/attendance-rules/{id}/archive", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [RULES] }),
+    onSuccess: () => refreshRules(queryClient),
   });
 }

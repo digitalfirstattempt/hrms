@@ -13,6 +13,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay, monthStartOf } from '../common/date-only.js';
 import { frames } from '../common/prisma-exception.filter.js';
 import { LimitsService } from '../limits/limits.service.js';
+import { AI_OFF, aiStatus, NOT_SET_UP } from './ai-status.js';
 import { ASSISTANT_MODEL, type AssistantModel } from './assistant-model.js';
 import { AssistantThrottle } from './assistant-throttle.js';
 import { callModel } from './model-call.js';
@@ -38,11 +39,6 @@ export const LOOKUP_CONCURRENCY = 2;
 /** How long one question may take in all, whatever the provider does (D-094). */
 export const QUESTION_DEADLINE_MS = 120_000;
 
-export const NOT_SET_UP =
-  'The AI assistant is not set up yet. Ask the Owner to add an ANTHROPIC_API_KEY to the server settings.';
-/** What the assistant answers when the agency has AI switched off (T-1922, D-2030). */
-export const AI_OFF =
-  'AI is off for your agency. Ask the Owner to turn it on in Settings.';
 const TOO_MANY_ROUNDS =
   'This question needed more lookups than the assistant allows. Ask it in smaller parts.';
 const REFUSED =
@@ -88,13 +84,9 @@ export class AssistantService {
     private readonly limits: LimitsService,
   ) {}
 
-  /** `enabled`: the assistant answers for this agency. `aiOff`: a key is set but the Owner has not turned AI on (T-1922, D-2030). */
-  async status(
-    agencyId: string,
-  ): Promise<{ enabled: boolean; aiOff: boolean }> {
-    if (!this.model.enabled) return { enabled: false, aiOff: false };
-    const on = await this.settings.get('assistant.aiEnabled', agencyId);
-    return { enabled: on, aiOff: !on };
+  /** `enabled`: the assistant answers for this agency. `aiOff`: the Owner has not turned AI on (T-1922, D-2030). */
+  status(agencyId: string): Promise<{ enabled: boolean; aiOff: boolean }> {
+    return aiStatus(this.model, this.settings, agencyId);
   }
 
   /**
@@ -107,11 +99,10 @@ export class AssistantService {
     now = new Date(),
     signal?: AbortSignal,
   ): Promise<AssistantReplyResponse> {
-    if (!this.model.enabled) throw new ServiceUnavailableException(NOT_SET_UP);
     // The agency's switch (T-1922, D-2030): off means a plain answer, no lookup, no throttle slot, no AI quota.
-    if (!(await this.settings.get('assistant.aiEnabled', user.agencyId))) {
-      return { answer: AI_OFF, lookups: [] };
-    }
+    const { enabled, aiOff } = await this.status(user.agencyId);
+    if (aiOff) return { answer: AI_OFF, lookups: [] };
+    if (!enabled) throw new ServiceUnavailableException(NOT_SET_UP);
     const last = dto.messages.at(-1);
     if (dto.messages[0]?.role !== 'user' || last?.role !== 'user') {
       throw new BadRequestException(

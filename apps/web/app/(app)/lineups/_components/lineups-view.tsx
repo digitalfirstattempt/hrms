@@ -8,7 +8,6 @@ import {
   LINEUP_STAGES,
   POST_INTERVIEW_STATUSES,
   POST_INTERVIEW_STATUS_LABEL,
-  lineupStageLabel,
   ROLE_LABEL,
   canAccess,
   canSeeLineupMoney,
@@ -39,6 +38,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { clientFeeHint } from "@/lib/client-fee-hint";
 import { candidateCode } from "@/lib/codes";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
@@ -46,6 +46,7 @@ import { useCan } from "@/lib/permissions";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
+import { lineupStageText } from "@/app/(app)/candidates/_components/submission-format";
 import {
   BILLED_FILTERS,
   feeTotalText,
@@ -55,7 +56,6 @@ import {
   lineupLabels,
   lineupsQuery,
   outcomeBadges,
-  clientFeeHint,
   outcomeChoices,
   paidByMonthlySlab,
   srNo,
@@ -252,7 +252,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             ));
             const outcome = (
               <span className="inline-flex flex-wrap gap-1">
-                {shown.stage && <StatusBadge>{lineupStageLabel(row, stageName(row.stage))}</StatusBadge>}
+                {shown.stage && <StatusBadge>{lineupStageText(row, stageName(row.stage))}</StatusBadge>}
                 {shown.outcome && row.postInterviewStatus && <PostInterviewStatusBadge status={row.postInterviewStatus} />}
               </span>
             );

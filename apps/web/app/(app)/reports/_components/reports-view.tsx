@@ -154,7 +154,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
           <>
             {scheduling ? null : <TeamReportButton />}
             {notAReport ? null : (
-              <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.total === 0 || tooMany || exportReport.isPending}>
+              <Button variant="outline" onClick={onExport} disabled={!data || isPlaceholderData || data.items.length === 0 || tooMany || exportReport.isPending}>
                 <Download /> {exportReport.isPending ? "Exporting…" : "Export CSV"}
               </Button>
             )}

@@ -9,6 +9,7 @@ import { TodaysInterviews } from "./todays-interviews";
 import { TodaysTasks } from "./todays-tasks";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "BOSS" }) }));
 const hooks = vi.hoisted(() => ({
   useDashboard: vi.fn(),
@@ -19,6 +20,7 @@ const hooks = vi.hoisted(() => ({
   useClientProgress: vi.fn(),
 }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => `Our ${stage}` }));
 vi.mock("./queries", () => ({ useDashboard: hooks.useDashboard }));
 vi.mock("@/lib/interviews", () => ({ useInterviews: hooks.useInterviews }));
 vi.mock("./manager-queries", () => hooks);
@@ -43,7 +45,13 @@ describe("dashboard card links", () => {
     });
     render(<InterviewStatusChart />);
     expect(href(/View all/)).toBe("/interviews?when=TODAY&outcome=ALL");
-    expect(href(/^Selected/)).toBe("/interviews?when=TODAY&outcome=SELECTED");
+    expect(href(/^Candidate selected/)).toBe("/interviews?when=TODAY&outcome=SELECTED");
+  });
+
+  it("says what Candidate selected means, by the agency's stage names (T-2508)", () => {
+    hooks.useDashboard.mockReturnValue({ isPending: false, data: { interviewOutcomes: [{ outcome: "SELECTED", count: 3 }] } });
+    render(<InterviewStatusChart />);
+    expect(screen.getByText(/the candidate is now at Our SELECTED or Our JOINED/)).toBeTruthy();
   });
 
   it("reads today's schedule with the same filter as its link, so a cancelled round is in neither", () => {
@@ -59,7 +67,7 @@ describe("dashboard card links", () => {
     expect(href(/View all/)).toBe("/payments?tab=outstanding");
   });
 
-  it("opens the Raise invoice sheet on the placement of the row, or plain for one with no joining", () => {
+  it("opens the Raise invoice sheet on the placement of the row, a selection with no joining included (T-2508)", () => {
     const item = (submissionId: string, joiningId: string | null) => ({
       submissionId,
       joiningId,
@@ -72,8 +80,8 @@ describe("dashboard card links", () => {
     hooks.useBillableJoinings.mockReturnValue({ data: { items: [item("s1", "j1"), item("s2", null)] }, isPending: false });
     render(<TimelinesCompleted />);
     expect(screen.getAllByRole("link", { name: "Create bill" }).map((a) => a.getAttribute("href"))).toEqual([
-      "/invoices?new=1&billJoining=j1&billCandidate=Deepa+Rao",
-      "/invoices?new=1",
+      "/invoices?new=1&billSubmission=s1&billCandidate=Deepa+Rao",
+      "/invoices?new=1&billSubmission=s2&billCandidate=Deepa+Rao",
     ]);
   });
 });
@@ -108,11 +116,16 @@ describe("HiringProgress", () => {
           { id: "1", cells: ["Deepa Foods", null, 0] },
           { id: "2", cells: ["Deepa Mills", 0, 0] },
           { id: "3", cells: ["Deepa Tools", 33.3, 1] },
+          { id: "others", cells: ["Other clients", 50, 4] },
         ],
+        total: 12,
       },
     });
     render(<HiringProgress />);
     expect(screen.getByRole("heading", { name: /Hiring progress this month/ })).toBeTruthy();
+    // The Others row is no client, and the card says it is cut and how it is ordered (T-2508).
+    expect(screen.queryByText("Other clients")).toBeNull();
+    expect(screen.getByText(/^Showing 3 of 12 clients, most joinings first\./)).toBeTruthy();
     expect(screen.getByText("—")).toBeTruthy();
     expect(screen.getByText("0%")).toBeTruthy();
     expect(screen.getByText("33.3%")).toBeTruthy();

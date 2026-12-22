@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, formatMonth } from "@/lib/datetime";
+import { formatRate } from "@/lib/percent";
 import { basisPointsToPercentInput, formatPaise, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 import {
   EXTRAS_PAGE_SIZE,
@@ -44,7 +45,7 @@ const TONE: Record<StaffingExtraStatus, Tone> = { PENDING: "warning", CLIENT_APP
 
 const treatmentText = (e: StaffingExtra) =>
   e.treatment === "MARKUP" && e.markupBasisPoints !== null
-    ? `${STAFFING_EXTRA_TREATMENT_LABEL.MARKUP} ${Number((e.markupBasisPoints / 100).toFixed(2))}%`
+    ? `${STAFFING_EXTRA_TREATMENT_LABEL.MARKUP} ${formatRate(e.markupBasisPoints)}`
     : STAFFING_EXTRA_TREATMENT_LABEL.PASS_THROUGH;
 
 function RecordForm({ clientId, month, onDone }: { clientId: string; month: string; onDone: () => void }) {

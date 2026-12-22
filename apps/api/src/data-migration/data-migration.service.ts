@@ -43,6 +43,7 @@ import { ClientsService } from '../clients/clients.service.js';
 import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequirementsService } from '../requirements/requirements.service.js';
 import { moveStage } from '../submissions/stage-move.js';
@@ -659,6 +660,7 @@ export class DataMigrationService {
         .map((row) => row.cells.jobExternalId ?? '')
         .filter((id) => id !== ''),
     );
+    const nameOf = await loadStageNames(this.prisma, caller.agencyId);
     return async (cells) => {
       const converted = await convertRow({
         ...cells,
@@ -669,7 +671,7 @@ export class DataMigrationService {
       const { dto: candidate, consent } = converted;
       // A job id and a stage become a submission through SubmissionsService (T-1030, D-962); a bad one fails the whole row.
       const jobExternalId = cells.jobExternalId ?? '';
-      const stage = convertStage(cells.stage ?? '');
+      const stage = convertStage(cells.stage ?? '', nameOf);
       if (typeof stage === 'object') return stage;
       if (jobExternalId === '' && (cells.stage ?? '') !== '') {
         return { reason: MIGRATION_STAGE_NEEDS_JOB };

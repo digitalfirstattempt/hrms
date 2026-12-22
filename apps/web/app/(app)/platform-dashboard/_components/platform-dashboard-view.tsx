@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AGENCY_ACCESS_STATE_LABEL,
   BILLING_INTERVAL_LABEL,
   ROLE_LABEL,
   SUBSCRIPTION_STATUS_LABEL,
@@ -14,16 +15,16 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatCard } from "@/components/patterns/stat-card";
-import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CUSTOMER_AGENCIES_NOTE } from "@/lib/platform-agencies";
 import { formatDay } from "@/lib/datetime";
+import { SUBSCRIPTION_STATUS_TONE } from "@/lib/subscription-status";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { usePlatformDashboard } from "./queries";
 
-const STATUS_TONE: Record<SubscriptionStatus, Tone> = { TRIALING: "warning", ACTIVE: "success", CANCELLED: "neutral", EXPIRED: "danger" };
 
 /**
  * Platform overview (T-820, F-087, D-720) for the Owner of the platform agency: agencies, subscription health, recurring
@@ -68,9 +69,12 @@ function Body({ title, description }: { title: string; description: string }) {
           <p className="text-sm text-muted-foreground">{CUSTOMER_AGENCIES_NOTE}</p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard label="Agencies" value={data && String(data.agencies.total)} />
-            <StatCard label="Active" value={data && String(data.agencies.active)} />
-            <StatCard label="Suspended" value={data && String(data.agencies.suspended)} />
             <StatCard label="New in 30 days" value={data && String(data.agencies.newLast30Days)} />
+            {/* The access states of the Subscription page, under the same names (T-2508). */}
+            <StatCard label={AGENCY_ACCESS_STATE_LABEL.FULL} value={data && String(data.agencies.fullAccess)} />
+            <StatCard label={AGENCY_ACCESS_STATE_LABEL.GRACE} value={data && String(data.agencies.grace)} />
+            <StatCard label={AGENCY_ACCESS_STATE_LABEL.RESTRICTED} value={data && String(data.agencies.readOnly)} />
+            <StatCard label={AGENCY_ACCESS_STATE_LABEL.SUSPENDED} value={data && String(data.agencies.suspended)} />
           </div>
           {data && data.agencies.waitingApproval > 0 && (
             <p className="text-sm">
@@ -86,10 +90,10 @@ function Body({ title, description }: { title: string; description: string }) {
             Trials and subscriptions
           </h2>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard label="On trial" value={data && String(count("TRIALING"))} />
-            <StatCard label="Paying" value={data && String(count("ACTIVE"))} />
-            <StatCard label="Cancelled" value={data && String(count("CANCELLED"))} />
-            <StatCard label="Expired" value={data && String(count("EXPIRED"))} />
+            <StatCard label={SUBSCRIPTION_STATUS_LABEL.TRIALING} value={data && String(count("TRIALING"))} />
+            <StatCard label={SUBSCRIPTION_STATUS_LABEL.ACTIVE} value={data && String(count("ACTIVE"))} />
+            <StatCard label={SUBSCRIPTION_STATUS_LABEL.CANCELLED} value={data && String(count("CANCELLED"))} />
+            <StatCard label={SUBSCRIPTION_STATUS_LABEL.EXPIRED} value={data && String(count("EXPIRED"))} />
             <StatCard label="Trials ending in 7 days" value={data && String(data.health.trialsEndingSoon)} />
             <StatCard label="Set to cancel" value={data && String(data.health.cancelling)} />
             <StatCard label="No subscription" value={data && String(data.health.withoutSubscription)} />
@@ -119,8 +123,8 @@ function Body({ title, description }: { title: string; description: string }) {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="text-overline uppercase">Plan</TableHead>
-                    <TableHead className="text-right text-overline uppercase">On trial</TableHead>
-                    <TableHead className="text-right text-overline uppercase">Paying</TableHead>
+                    <TableHead className="text-right text-overline uppercase">{SUBSCRIPTION_STATUS_LABEL.TRIALING}</TableHead>
+                    <TableHead className="text-right text-overline uppercase">{SUBSCRIPTION_STATUS_LABEL.ACTIVE}</TableHead>
                     <TableHead className="text-right text-overline uppercase">MRR</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -170,7 +174,7 @@ function Body({ title, description }: { title: string; description: string }) {
                         <span className="block text-xs text-muted-foreground">{BILLING_INTERVAL_LABEL[r.interval]}</span>
                       </TableCell>
                       <TableCell>
-                        <StatusBadge tone={STATUS_TONE[r.status]}>{SUBSCRIPTION_STATUS_LABEL[r.status]}</StatusBadge>
+                        <StatusBadge tone={SUBSCRIPTION_STATUS_TONE[r.status]}>{SUBSCRIPTION_STATUS_LABEL[r.status]}</StatusBadge>
                         {r.cancelAtPeriodEnd && <span className="block text-xs text-muted-foreground">Will not renew</span>}
                       </TableCell>
                       <TableCell>

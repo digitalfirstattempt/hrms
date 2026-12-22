@@ -4,6 +4,7 @@ import {
   CONTACT_OUTCOMES,
   REPROCESS_DROP_STATUSES,
   STAGES,
+  SUBMISSION_STATUSES,
   type CandidateGender,
   type CandidateSource,
   type ContactOutcome,
@@ -11,6 +12,7 @@ import {
   type Page,
   type ReprocessDropStatus,
   type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CandidateResumeResponse } from './candidate-resume.response.js';
@@ -38,6 +40,10 @@ export class CandidateLatestSubmission {
 
   @ApiProperty({ enum: STAGES })
   stage: Stage;
+
+  /** The status within the stage, as on the board (T-2508); null when it has none. */
+  @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
+  status: SubmissionStatus | null;
 
   /** How many live submissions the caller can see for this candidate, this one included (the list shows `+N`). */
   @ApiProperty({ minimum: 1 })

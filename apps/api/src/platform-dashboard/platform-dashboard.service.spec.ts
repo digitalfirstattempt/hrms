@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { PLATFORM_AGENCY_ID, SUBSCRIPTION_STATUSES } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { PlatformSubscriptionsService } from '../subscriptions/platform-subscriptions.service.js';
 import {
   EXPIRY_WINDOW_DAYS,
   PlatformDashboardService,
@@ -9,6 +10,7 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-12-06T10:00:00.000Z');
 const operator = {
+  id: 'u1',
   role: 'BOSS' as const,
   agencyId: PLATFORM_AGENCY_ID,
   platformAdmin: true,
@@ -22,21 +24,19 @@ const plans = [
 describe('PlatformDashboardService', () => {
   type Fn = ReturnType<typeof vi.fn>;
   let prisma: {
-    agency: Record<'groupBy' | 'count', Fn>;
+    agency: { count: Fn };
     agencyRegistration: { count: Fn };
     agencySubscription: Record<'groupBy' | 'count' | 'findMany', Fn>;
     subscriptionPlan: { findMany: Fn };
   };
+  let subscriptions: { accessCounts: Fn };
   let service: PlatformDashboardService;
 
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     prisma = {
-      agency: {
-        groupBy: vi.fn().mockResolvedValue([]),
-        count: vi.fn().mockResolvedValue(0),
-      },
+      agency: { count: vi.fn().mockResolvedValue(0) },
       agencyRegistration: { count: vi.fn().mockResolvedValue(0) },
       agencySubscription: {
         groupBy: vi.fn().mockResolvedValue([]),
@@ -45,13 +45,27 @@ describe('PlatformDashboardService', () => {
       },
       subscriptionPlan: { findMany: vi.fn().mockResolvedValue(plans) },
     };
-    service = new PlatformDashboardService(prisma as unknown as PrismaService);
+    subscriptions = {
+      accessCounts: vi
+        .fn()
+        .mockResolvedValue({ FULL: 0, GRACE: 0, RESTRICTED: 0, SUSPENDED: 0 }),
+    };
+    service = new PlatformDashboardService(
+      prisma as unknown as PrismaService,
+      subscriptions as unknown as PlatformSubscriptionsService,
+    );
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
+  /** `agency.count` is called for all customers and for the new ones, told apart by `where`. */
+  const agencies = (total: number, recent = 0) =>
+    prisma.agency.count.mockImplementation(
+      (args: { where: { createdAt?: unknown } }) =>
+        Promise.resolve(args.where.createdAt ? recent : total),
+    );
   /** `agencySubscription.groupBy` is called twice: by status, then by plan, interval and status. */
   const groups = (byStatus: object[], byPlan: object[]) =>
     prisma.agencySubscription.groupBy.mockImplementation(
@@ -88,7 +102,7 @@ describe('PlatformDashboardService', () => {
         'Only the Owner of the platform agency sees the platform dashboard.',
       ),
     );
-    expect(prisma.agency.groupBy).not.toHaveBeenCalled();
+    expect(subscriptions.accessCounts).not.toHaveBeenCalled();
     expect(prisma.agency.count).not.toHaveBeenCalled();
     expect(prisma.agencySubscription.groupBy).not.toHaveBeenCalled();
     expect(prisma.subscriptionPlan.findMany).not.toHaveBeenCalled();
@@ -97,14 +111,10 @@ describe('PlatformDashboardService', () => {
   it('leaves the platform agency out of every customer count', async () => {
     await service.get(operator);
     const customers = { agencyId: { not: PLATFORM_AGENCY_ID } };
-    expect(prisma.agency.groupBy).toHaveBeenCalledWith({
-      by: ['status'],
-      where: { id: { not: PLATFORM_AGENCY_ID } },
-      _count: { _all: true },
-    });
-    expect(prisma.agency.count.mock.calls[0][0].where.id).toEqual({
-      not: PLATFORM_AGENCY_ID,
-    });
+    expect(prisma.agency.count).toHaveBeenCalledTimes(2);
+    for (const [args] of prisma.agency.count.mock.calls) {
+      expect(args.where.id).toEqual({ not: PLATFORM_AGENCY_ID });
+    }
     for (const [args] of [
       ...prisma.agencySubscription.groupBy.mock.calls,
       ...prisma.agencySubscription.count.mock.calls,
@@ -114,31 +124,26 @@ describe('PlatformDashboardService', () => {
     }
   });
 
-  it('adds active and suspended agencies, and counts a missing group as 0', async () => {
-    prisma.agency.groupBy.mockResolvedValue([
-      { status: 'ACTIVE', _count: { _all: 3 } },
-    ]);
+  it('counts agencies by the access state of the Subscription page, not by their own status (T-2508)', async () => {
+    agencies(6);
+    subscriptions.accessCounts.mockResolvedValue({
+      FULL: 2,
+      GRACE: 1,
+      RESTRICTED: 2,
+      SUSPENDED: 1,
+    });
     prisma.agencyRegistration.count.mockResolvedValue(4);
     const res = await service.get(operator);
     expect(res.agencies).toEqual({
-      total: 3,
-      active: 3,
-      suspended: 0,
+      total: 6,
+      fullAccess: 2,
+      grace: 1,
+      readOnly: 2,
+      suspended: 1,
       newLast30Days: 0,
       waitingApproval: 4,
     });
-    prisma.agency.groupBy.mockResolvedValue([]);
-    const empty = await service.get(operator);
-    expect(empty.agencies).toMatchObject({ total: 0, active: 0, suspended: 0 });
-    prisma.agency.groupBy.mockResolvedValue([
-      { status: 'ACTIVE', _count: { _all: 2 } },
-      { status: 'SUSPENDED', _count: { _all: 1 } },
-    ]);
-    expect((await service.get(operator)).agencies).toMatchObject({
-      total: 3,
-      active: 2,
-      suspended: 1,
-    });
+    expect(subscriptions.accessCounts).toHaveBeenCalledWith(operator, NOW);
   });
 
   it('counts registrations waiting for approval', async () => {
@@ -149,7 +154,7 @@ describe('PlatformDashboardService', () => {
   });
 
   it('counts new agencies from exactly 30 days before now', async () => {
-    prisma.agency.count.mockResolvedValue(5);
+    agencies(9, 5);
     const res = await service.get(operator);
     expect(res.agencies.newLast30Days).toBe(5);
     expect(prisma.agency.count).toHaveBeenCalledWith({
@@ -165,9 +170,7 @@ describe('PlatformDashboardService', () => {
   });
 
   it('lists every subscription status, 0 when absent, and clamps the agencies without one at 0', async () => {
-    prisma.agency.groupBy.mockResolvedValue([
-      { status: 'ACTIVE', _count: { _all: 5 } },
-    ]);
+    agencies(5);
     groups([{ status: 'ACTIVE', _count: { _all: 2 } }], []);
     const res = await service.get(operator);
     expect(res.health.byStatus.map((s) => s.status)).toEqual([
@@ -184,9 +187,7 @@ describe('PlatformDashboardService', () => {
     expect(res.health.withoutSubscription).toBe(3);
 
     // More subscriptions than agencies never goes below zero.
-    prisma.agency.groupBy.mockResolvedValue([
-      { status: 'ACTIVE', _count: { _all: 2 } },
-    ]);
+    agencies(2);
     groups([{ status: 'ACTIVE', _count: { _all: 5 } }], []);
     expect((await service.get(operator)).health.withoutSubscription).toBe(0);
   });

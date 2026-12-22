@@ -5,8 +5,10 @@ describe('requirementFee (D-038, T-2151)', () => {
     own: number | null,
     client: number | null,
     commercialStatus: 'APPROVED' | 'PENDING' = 'APPROVED',
+    approvalStatus = 'APPROVED',
   ) =>
     requirementFee({
+      approvalStatus,
       commercialStatus,
       feePaise: own,
       client: { feePaise: client },
@@ -22,5 +24,12 @@ describe('requirementFee (D-038, T-2151)', () => {
     expect(fee(4_200_000, 3_600_000, 'PENDING')).toBe(3_600_000);
     expect(fee(null, null)).toBeNull();
     expect(fee(4_200_000, null, 'PENDING')).toBeNull();
+  });
+
+  it('takes the client fee while the job itself is not released, as every other pricing does (T-2508)', () => {
+    expect(fee(4_200_000, 3_600_000, 'APPROVED', 'NOT_SUBMITTED')).toBe(
+      3_600_000,
+    );
+    expect(fee(4_200_000, null, 'APPROVED', 'PENDING')).toBeNull();
   });
 });

@@ -34,6 +34,7 @@ import type { UploadedResume } from '../candidates/resume-file.js';
 import { ResumeUploadInterceptor } from '../candidates/resume-upload.interceptor.js';
 import { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { ListVendorLineupsQuery } from './dto/list-vendor-lineups.query.js';
 import { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
 import { VendorLineupPage } from './dto/vendor-lineups.response.js';
@@ -77,7 +78,7 @@ export class VendorPortalController {
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   lineups(
     @CurrentVendor() vendor: VendorSession,
-    @Query() query: PaginationQuery,
+    @Query() query: ListVendorLineupsQuery,
   ): Promise<VendorLineupPage> {
     return this.portal.lineups(vendor, query);
   }
@@ -127,7 +128,7 @@ export class VendorPortalController {
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   scheduleInterview(): never {
     throw new ForbiddenException(
-      'Vendors cannot schedule interviews. First Attempt schedules them.',
+      'Vendors cannot schedule interviews. The agency schedules them.',
     );
   }
 

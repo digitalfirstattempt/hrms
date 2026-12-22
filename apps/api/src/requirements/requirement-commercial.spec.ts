@@ -5,6 +5,8 @@ import {
   askOverrideApproval,
   cleanSlabs,
   hasOverride,
+  heldFeeReason,
+  namesFee,
   overrideOf,
   recordOverrideStep,
   sameOverride,
@@ -339,5 +341,48 @@ describe('askOverrideApproval', () => {
     );
     expect(queryRaw).not.toHaveBeenCalled();
     expect(createNotifications).not.toHaveBeenCalled();
+  });
+});
+
+describe('heldFeeReason (T-2508, D-22508f)', () => {
+  const jd = (over: object = {}) => ({
+    ...withFee(),
+    approvalStatus: 'APPROVED',
+    commercialStatus: 'APPROVED',
+    ...over,
+  });
+
+  it('is null when the job names no fee, whatever its approval', () => {
+    const days = { ...none, paymentTermsDays: 30, feePercentBp: 0 };
+    expect(namesFee(days)).toBe(false);
+    expect(
+      heldFeeReason(jd({ ...days, commercialStatus: 'PENDING' }), false),
+    ).toBeNull();
+  });
+
+  it('is null for a fee in force that is not copied yet', () => {
+    expect(heldFeeReason(jd(), false)).toBeNull();
+  });
+
+  it.each([
+    [{ commercialStatus: 'PENDING' }, false, /^Fee is waiting for approval\.$/],
+    [{ commercialStatus: 'PENDING' }, true, /waiting.*set a fee on the client/],
+    [{ commercialStatus: 'REJECTED' }, false, /rejected.*requirement/],
+    [
+      { commercialStatus: 'REJECTED' },
+      true,
+      /rejected\. Set a fee on the client/,
+    ],
+    [{ approvalStatus: 'PENDING' }, false, /job is not approved yet/],
+    [{ approvalStatus: 'PENDING' }, true, /not approved when/],
+    [{}, true, /approved after the candidate joined/],
+  ])('says why for %o, joined: %s', (over, joined, text) => {
+    expect(heldFeeReason(jd(over), joined)).toMatch(text);
+  });
+
+  it('counts slabs and a percent as a fee', () => {
+    expect(namesFee({ ...none, feeSlabs: [band(null, 1, null)] })).toBe(true);
+    expect(namesFee({ ...none, feePercentBp: 1 })).toBe(true);
+    expect(namesFee({ ...none, feePaise: 0 })).toBe(true);
   });
 });

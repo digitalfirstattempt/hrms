@@ -32,6 +32,7 @@ export function PipelineStrip() {
           How work flows
         </h2>
         <p className="text-xs text-muted-foreground">A candidate moves through these steps. Open a step to see who is in it.</p>
+        <p className="text-xs text-muted-foreground">Each step counts a candidate once; {stageLabel("SELECTED")} counts applications.</p>
       </div>
       {/* `relative`: the row is the containing block of its `sr-only` (absolute) text, so that text scrolls with the
           row and cannot widen the page (T-2395). */}

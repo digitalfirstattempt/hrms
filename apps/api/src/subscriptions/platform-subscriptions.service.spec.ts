@@ -109,6 +109,72 @@ describe('PlatformSubscriptionsService roles', () => {
   );
 });
 
+describe('PlatformSubscriptionsService.accessCounts (T-2508, D-22508f)', () => {
+  const row = (n: number, over: Record<string, unknown> = {}) => ({
+    agencyId: `a${String(n).padStart(4, '0')}`,
+    status: 'ACTIVE',
+    currentPeriodEnd: addDays(NOW, 10),
+    cancelAtPeriodEnd: false,
+    graceUntil: null,
+    interval: 'MONTHLY',
+    plan: { name: 'Pro' },
+    agency: { name: 'Deepa Agency', status: 'ACTIVE' },
+    ...over,
+  });
+  const expired = (days: number) => ({
+    status: 'EXPIRED',
+    currentPeriodEnd: addDays(NOW, -days),
+  });
+
+  it('puts each agency in the state the list shows for it', async () => {
+    const { service, prisma } = make();
+    const rows = [
+      row(1),
+      row(2, expired(1)),
+      row(3, expired(11)),
+      row(4, expired(40)),
+      row(5, { agency: { name: 'Deepa Two', status: 'SUSPENDED' } }),
+    ];
+    prisma.agencySubscription.findMany.mockResolvedValue(rows);
+    const counts = await service.accessCounts(OPERATOR, NOW);
+    expect(counts).toEqual({ FULL: 1, GRACE: 1, RESTRICTED: 1, SUSPENDED: 2 });
+    const page = await service.list(OPERATOR, { page: 1, pageSize: 20 }, NOW);
+    for (const [state, n] of Object.entries(counts)) {
+      expect(page.items.filter((i) => i.access === state)).toHaveLength(n);
+    }
+  });
+
+  it('reads on after a full batch, from the last agency, and never the platform', async () => {
+    const { service, prisma } = make();
+    prisma.agencySubscription.findMany
+      .mockResolvedValueOnce(Array.from({ length: 500 }, (_, i) => row(i)))
+      .mockResolvedValueOnce([row(500)]);
+    expect((await service.accessCounts(OPERATOR, NOW)).FULL).toBe(501);
+    const wheres = prisma.agencySubscription.findMany.mock.calls.map(
+      ([a]) => a.where,
+    );
+    expect(wheres).toEqual([
+      { agencyId: { not: PLATFORM_AGENCY_ID } },
+      { agencyId: { not: PLATFORM_AGENCY_ID, gt: 'a0499' } },
+    ]);
+  });
+
+  it('is zeros with no agency, and 403 for anyone but the platform', async () => {
+    const { service, prisma } = make();
+    expect(await service.accessCounts(OPERATOR, NOW)).toEqual({
+      FULL: 0,
+      GRACE: 0,
+      RESTRICTED: 0,
+      SUSPENDED: 0,
+    });
+    prisma.agencySubscription.findMany.mockClear();
+    await expect(
+      service.accessCounts({ ...OPERATOR, platformAdmin: false }, NOW),
+    ).rejects.toThrow(ForbiddenException);
+    expect(prisma.agencySubscription.findMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('PlatformSubscriptionsService.list', () => {
   const listRow = (over: Record<string, unknown> = {}) => ({
     agencyId: AGENCY,

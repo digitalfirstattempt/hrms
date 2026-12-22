@@ -30,6 +30,15 @@ describe("useDownloadPayrollProfitability", () => {
     expect(saveBlob).toHaveBeenCalledWith(blob, "payroll-profitability-2026-10.csv");
   });
 
+  it("asks for the By site rows when they are on screen, and names the file so (CL-6)", async () => {
+    api.GET.mockResolvedValue({ data: new Blob(["x"]), error: undefined, response: { ok: true, status: 200 } });
+    const { result } = renderHook(() => useDownloadPayrollProfitability(), { wrapper });
+    result.current.mutate({ month: "2026-10", bySite: true, format: "CSV" });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.GET).toHaveBeenCalledWith("/payroll-profitability/export", { params: { query: { month: "2026-10", bySite: true, format: "CSV" } }, parseAs: "blob" });
+    expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), "payroll-profitability-by-site-2026-10.csv");
+  });
+
   it("names an Excel download .xlsx", async () => {
     api.GET.mockResolvedValue({ data: new Blob(["x"]), error: undefined, response: { ok: true, status: 200 } });
     const { result } = renderHook(() => useDownloadPayrollProfitability(), { wrapper });

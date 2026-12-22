@@ -12,13 +12,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { errorMessage } from "@/lib/api/errors";
 import { todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
+import { formatPercent } from "@/lib/percent";
 import { formatCell } from "./format";
 import { SavedFilters } from "./saved-filters";
 import { useDropouts } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
-
-/** A percent the API sent, or a dash when there was nothing to divide. */
-const percent = (value: number | null) => (value === null ? "—" : formatCell("PERCENT", value));
 
 /**
  * No-shows and dropouts (T-842, F-109): interview no-show rates with the effect of rescheduling, why candidates dropped and the
@@ -52,7 +50,7 @@ export function DropoutsTab() {
         onTo={(value) => setParams({ to: value })}
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="No-show rate" value={data && percent(data.noShows.noShowPercent)} error={!!error} />
+        <StatCard label="No-show rate" value={data && formatPercent(data.noShows.noShowPercent)} error={!!error} />
         <StatCard label="No-shows" value={data && formatCell("COUNT", data.noShows.noShows)} error={!!error} />
         <StatCard label="Cancelled interviews" value={data && formatCell("COUNT", data.noShows.cancelled)} error={!!error} />
         <StatCard label="Dropped (per job)" value={data && formatCell("COUNT", data.dropped)} error={!!error} />
@@ -86,18 +84,18 @@ export function DropoutsTab() {
                   <TableRow>
                     <TableCell>Moved to a new time</TableCell>
                     <TableCell className="tabular text-right">{formatCell("COUNT", data.noShows.rescheduledDecided)}</TableCell>
-                    <TableCell className="tabular text-right">{percent(data.noShows.rescheduledNoShowPercent)}</TableCell>
+                    <TableCell className="tabular text-right">{formatPercent(data.noShows.rescheduledNoShowPercent)}</TableCell>
                   </TableRow>
                   <TableRow>
                     <TableCell>Never moved</TableCell>
                     <TableCell className="tabular text-right">{formatCell("COUNT", data.noShows.notRescheduledDecided)}</TableCell>
-                    <TableCell className="tabular text-right">{percent(data.noShows.notRescheduledNoShowPercent)}</TableCell>
+                    <TableCell className="tabular text-right">{formatPercent(data.noShows.notRescheduledNoShowPercent)}</TableCell>
                   </TableRow>
                   {data.noShows.rounds.map((round) => (
                     <TableRow key={round.round}>
                       <TableCell>Round {round.round}</TableCell>
                       <TableCell className="tabular text-right">{formatCell("COUNT", round.decided)}</TableCell>
-                      <TableCell className="tabular text-right">{percent(round.noShowPercent)}</TableCell>
+                      <TableCell className="tabular text-right">{formatPercent(round.noShowPercent)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -120,7 +118,7 @@ export function DropoutsTab() {
                     <div className="flex justify-between gap-2 text-sm">
                       <span>{stageLabel(row.stage)}</span>
                       <span className="tabular text-muted-foreground">
-                        {formatCell("COUNT", row.count)} · {percent(row.percent)}
+                        {formatCell("COUNT", row.count)} · {formatPercent(row.percent)}
                       </span>
                     </div>
                     <div className="h-2 rounded-full bg-muted" aria-hidden>
@@ -152,7 +150,7 @@ export function DropoutsTab() {
                       <TableRow key={row.reasonId ?? "none"}>
                         <TableCell className={row.label ? "font-medium" : "text-muted-foreground"}>{row.label ?? DROPOUT_NO_REASON_LABEL}</TableCell>
                         <TableCell className="tabular text-right">{formatCell("COUNT", row.count)}</TableCell>
-                        <TableCell className="tabular text-right">{percent(row.percent)}</TableCell>
+                        <TableCell className="tabular text-right">{formatPercent(row.percent)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

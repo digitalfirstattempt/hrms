@@ -9,7 +9,6 @@ import {
   isOwner,
   isRecruiter,
   POST_INTERVIEW_STATUS_LABEL,
-  STAGE_LABEL,
   STAGE_REQUEST_STATUS_LABEL,
   type PostInterviewStatus,
   type Stage,
@@ -40,7 +39,11 @@ import {
   assertStatusFits,
   changeStage,
 } from '../submissions/change-stage.js';
-import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
+import {
+  assertMoveAllowed,
+  loadStageNames,
+  type StageNamer,
+} from '../pipeline-config/pipeline-rules.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
 import {
@@ -177,9 +180,10 @@ export function stageRequestDecidedMessage(
   to: Stage,
   decision: 'APPROVED' | 'REJECTED',
   note: string | null,
+  nameOf: StageNamer,
 ): string {
   const verb = decision === 'APPROVED' ? 'approved' : 'rejected';
-  const base = `${name} ${verb} moving ${candidate} to ${STAGE_LABEL[to]}.`;
+  const base = `${name} ${verb} moving ${candidate} to ${nameOf(to)}.`;
   return note ? `${base} ${note}` : base;
 }
 
@@ -321,11 +325,12 @@ export class StageRequestsService {
       }
     }
     if (submission.stage === dto.stage) {
+      const nameOf = await loadStageNames(this.prisma, caller.agencyId);
       throw new BadRequestException(
-        `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
+        `This candidate is already at ${nameOf(dto.stage)}.`,
       );
     }
-    assertStatusFits(dto.stage, dto.status);
+    await assertStatusFits(this.prisma, caller.agencyId, dto.stage, dto.status);
     await assertJoiningSet(this.prisma, submission.id, dto.stage);
     await assertMoveAllowed(this.prisma, {
       submissionId: submission.id,
@@ -385,6 +390,7 @@ export class StageRequestsService {
     }
     const candidate = request.submission.candidate.name;
     await this.settle(caller, request, to, note, async (tx) => {
+      const nameOf = await loadStageNames(tx, caller.agencyId);
       if (to === 'APPROVED') {
         const current = await tx.submission.findUniqueOrThrow({
           where: { id: request.submission.id },
@@ -392,7 +398,7 @@ export class StageRequestsService {
         });
         if (current.stage !== request.fromStage) {
           throw new ConflictException(
-            `This candidate is no longer at ${STAGE_LABEL[request.fromStage]}. Reject this request and ask again.`,
+            `This candidate is no longer at ${nameOf(request.fromStage)}. Reject this request and ask again.`,
           );
         }
         await assertJoiningSet(tx, request.submission.id, request.toStage);
@@ -445,6 +451,7 @@ export class StageRequestsService {
             request.toStage,
             to,
             note,
+            nameOf,
           ),
         },
       ]);

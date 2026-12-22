@@ -1,4 +1,5 @@
 import { crc32, deflateRawSync } from 'node:zlib';
+import { daysBetween } from '../common/date-only.js';
 import type { ReportCell, ReportColumn } from './dto/report.response.js';
 import { percentText, rupeesText } from './report-csv.js';
 
@@ -42,22 +43,28 @@ function columnName(index: number): string {
   return name;
 }
 
-/** Style ids in `STYLES`: 1 is the bold header, 2 a number with two decimals. */
+/** Style ids in `STYLES`: 1 is the bold header, 2 a number with two decimals, 3 a date. */
 const HEADER_STYLE = 1;
 const MONEY_STYLE = 2;
+const DATE_STYLE = 3;
 
 const STYLES =
   XML_HEAD +
   '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+  '<numFmts count="1"><numFmt numFmtId="164" formatCode="d\\ mmm\\ yyyy"/></numFmts>' +
   '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
   '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
   '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
   '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-  '<cellXfs count="3">' +
+  '<cellXfs count="4">' +
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
   '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
   '<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+  '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
   '</cellXfs></styleSheet>';
+
+/** Excel stores a date as the days since this one (its 1900 calendar, right from March 1900 on). */
+const EXCEL_DAY_ZERO = '1899-12-30';
 
 function textCell(ref: string, text: string, style?: number): string {
   const s = style === undefined ? '' : ` s="${style}"`;
@@ -76,6 +83,9 @@ function dataCell(ref: string, column: ReportColumn, cell: ReportCell): string {
       return `<c r="${ref}"><v>${percentText(cell)}</v></c>`;
     }
     return `<c r="${ref}"><v>${cell}</v></c>`;
+  }
+  if (column.format === 'DATE') {
+    return `<c r="${ref}" s="${DATE_STYLE}"><v>${daysBetween(EXCEL_DAY_ZERO, cell)}</v></c>`;
   }
   return textCell(ref, cell);
 }

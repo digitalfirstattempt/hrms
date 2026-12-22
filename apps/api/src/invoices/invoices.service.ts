@@ -82,8 +82,12 @@ import {
   type EligibilityFailure,
   evaluateEligibility,
 } from './invoice-eligibility.js';
-import { type BillableRef, billablePage } from './billable-page.js';
-import { billingDuePage } from './billing-due-page.js';
+import {
+  type BillableRef,
+  billablePage,
+  billableSelectionTotal,
+} from './billable-page.js';
+import { billingDueIds, billingDuePage } from './billing-due-page.js';
 import {
   creditDaysFor,
   expectedAmount,
@@ -95,6 +99,7 @@ import {
   REQUIREMENT_FEE_SELECT,
 } from './expected-invoice.js';
 import { overrideApproved } from './rate-snapshot.js';
+import { heldFeeReason } from '../requirements/requirement-commercial.js';
 import {
   findReplacementBilling,
   type ReplacementBilling,
@@ -473,12 +478,17 @@ export function billableFrom(row: JoiningRow): string {
 function blockedReason(
   requirement: BillingRequirement,
   fee: number | null,
-  missing: FeeInput | null = null,
+  missing: FeeInput | null,
+  snapshotted: boolean,
 ): string | null {
   const { client } = requirement;
   if (fee === null && missing !== null) return missingFeeInputMessage(missing);
   if (fee === null) {
-    return 'No fee is agreed. Set one on the requirement or the client.';
+    // A fee the job names but may not bill yet (T-2508) is not "no fee agreed".
+    return (
+      heldFeeReason(requirement, snapshotted) ??
+      'No fee is agreed. Set one on the requirement or the client.'
+    );
   }
   if (fee <= 0) return 'The agreed fee is zero.';
   if (!client.gstin) return `Add ${client.name}'s GSTIN on the client.`;
@@ -491,6 +501,8 @@ function billableCommon(
   requirement: BillingRequirement,
   fee: number | null = requirementFee(requirement),
   missing: FeeInput | null = null,
+  /** The commercial was copied at Joined (`rateSnapshotAt`), so a later approval does not reprice it (D-2453). */
+  snapshotted = false,
 ) {
   return {
     candidate,
@@ -502,7 +514,7 @@ function billableCommon(
       creditDays: requirement.client.creditDays,
     },
     feePaise: fee,
-    blockedReason: blockedReason(requirement, fee, missing),
+    blockedReason: blockedReason(requirement, fee, missing, snapshotted),
   };
 }
 
@@ -527,7 +539,13 @@ function toBillable(
     joiningDate: fromDbDate(row.joiningDate),
     selectedOn: null,
     billableFrom: billableFrom(row),
-    ...billableCommon(candidate, requirement, price.amountPaise, price.missing),
+    ...billableCommon(
+      candidate,
+      requirement,
+      price.amountPaise,
+      price.missing,
+      row.rateSnapshotAt !== null,
+    ),
     replacementBilling: replacementMark(replaces),
   };
 }
@@ -591,7 +609,13 @@ function toBillingDue(
     maturesOn: matures,
     status: maturityStatus(matures, today),
     daysToMaturity: daysToMaturity(matures, today),
-    ...billableCommon(candidate, requirement, price.amountPaise, price.missing),
+    ...billableCommon(
+      candidate,
+      requirement,
+      price.amountPaise,
+      price.missing,
+      row.rateSnapshotAt !== null,
+    ),
   };
 }
 
@@ -911,12 +935,42 @@ export class InvoicesService {
             select: JOINING_SELECT,
           })
         : [];
-      return { ids, rows, total, counts };
+      const filters = { clientId: query.clientId, q: query.q, today };
+      const selectionCount = await billableSelectionTotal(tx, caller, filters);
+      const dueIds = counts.DUE ? await billingDueIds(tx, caller, filters) : [];
+      const due = dueIds?.length
+        ? await tx.joining.findMany({
+            where: {
+              AND: [{ id: { in: dueIds } }, billableJoiningScope(caller)],
+            },
+            select: JOINING_SELECT,
+          })
+        : [];
+      return {
+        ids,
+        rows,
+        total,
+        counts,
+        selectionCount,
+        due: dueIds && due,
+      };
     }, READ_TRANSACTION);
     const terms = await this.applyFees(
-      found.rows.map((r) => r.submission.requirement),
+      [...found.rows, ...(found.due ?? [])].map(
+        (r) => r.submission.requirement,
+      ),
       today,
     );
+    const blocked = found.due?.filter((row) => {
+      const { requirement } = row.submission;
+      const price = joiningPrice(row, terms.get(requirement.clientId) ?? null);
+      return blockedReason(
+        requirement,
+        price.amountPaise,
+        price.missing,
+        row.rateSnapshotAt !== null,
+      );
+    });
     const defaultDueDays = await this.settings.get(
       'invoices.defaultDueDays',
       caller.agencyId,
@@ -941,6 +995,8 @@ export class InvoicesService {
       pageSize: query.pageSize,
       dueCount: found.counts.DUE,
       upcomingCount: found.counts.UPCOMING,
+      blockedCount: blocked?.length ?? null,
+      selectionCount: found.selectionCount,
     };
   }
 
@@ -1273,6 +1329,7 @@ export class InvoicesService {
             billableFrom: billableFrom(row),
             feePaise: fee,
             missingFeeInput: price.missing,
+            heldFee: heldFeeReason(requirement, row.rateSnapshotAt !== null),
             clientStatus: requirement.client.status,
             invoicedOn: liveLine?.invoice.number ?? null,
           },
@@ -1344,6 +1401,7 @@ export class InvoicesService {
             billableFrom:
               selected === null ? null : selectionBillableFrom(row, selected),
             feePaise: fee,
+            heldFee: heldFeeReason(requirement, false),
             clientStatus: requirement.client.status,
             invoicedOn: liveLine?.invoice.number ?? null,
           },

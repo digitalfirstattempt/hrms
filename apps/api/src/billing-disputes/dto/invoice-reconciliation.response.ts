@@ -2,12 +2,14 @@ import {
   BILLING_DISPUTE_KINDS,
   BILLING_DISPUTE_REASONS,
   BILLING_DISPUTE_STATUSES,
+  INVOICE_NOTE_EXCESS_MODES,
   INVOICE_NOTE_KINDS,
   INVOICE_NOTE_REASONS,
   INVOICE_STATUSES,
   type BillingDisputeKind,
   type BillingDisputeReason,
   type BillingDisputeStatus,
+  type InvoiceNoteExcessMode,
   type InvoiceNoteKind,
   type InvoiceNoteReason,
   type InvoiceStatus,
@@ -66,6 +68,14 @@ export class ReconciliationNote {
   @ApiProperty({ type: 'integer', minimum: 1 })
   totalPaise: number;
 
+  /** The part of a credit note above what the invoice owed (D-981); 0 when it fits, and on a debit note. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  excessPaise: number;
+
+  /** What was done with `excessPaise`: held as the client's credit or refunded; null when there is none. */
+  @ApiProperty({ enum: INVOICE_NOTE_EXCESS_MODES, nullable: true })
+  excessMode: InvoiceNoteExcessMode | null;
+
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   disputeId: string | null;
 
@@ -100,6 +110,14 @@ export class InvoiceReconciliationResponse {
   /** What credit notes settled on the invoice, GST included: any excess held or refunded is left out. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   creditedPaise: number;
+
+  /** Credit notes above what the invoice owed, held as the client's credit (D-981, T-2508). Not part of `creditedPaise`. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  creditHeldPaise: number;
+
+  /** The same excess paid back to the client. Not part of `creditedPaise`. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  creditRefundedPaise: number;
 
   /** Payments, TDS withheld, write-offs and deposit offsets. */
   @ApiProperty({ type: 'integer', minimum: 0 })

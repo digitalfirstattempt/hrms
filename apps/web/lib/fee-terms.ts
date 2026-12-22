@@ -1,12 +1,13 @@
 import { feeBasisPhrase, requirementFeeBasisPhrase, STAFFING_FEE_BASE_LABEL, type FeeMilestone, type FeeSlab, type RequirementSalaryBasis } from "@fa/shared";
 import type { components } from "@/lib/api/schema";
-import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
+import { formatPaise } from "@/lib/money";
+import { formatRate } from "@/lib/percent";
 
 /** The fee terms billing uses for a client (`billingTermsFor` in the API, T-2507). */
 export type BillingTerms = components["schemas"]["BillingTermsResponse"];
 type Terms = Pick<BillingTerms, "model" | "feePaise" | "feeBasisPoints" | "feeBase">;
 
-export const percent = (bps: number) => `${basisPointsToPercentInput(bps)}%`;
+export const percent = (bps: number) => formatRate(bps);
 
 /**
  * A client's fee in one line ("10% of monthly CTC", "₹1,500 per head, per month"): the one wording of the clients list,

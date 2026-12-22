@@ -4,7 +4,12 @@ import { fromDbDate, indiaDay } from '../common/date-only.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import { type Caller } from '../cost-sheet/cost-sheet-sql.js';
+import {
+  peopleOf,
+  SPLIT_PEOPLE,
+  type Caller,
+  type RawPeople,
+} from '../cost-sheet/cost-sheet-sql.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportPayrollFundingQuery } from './dto/export-payroll-funding.query.js';
@@ -18,11 +23,10 @@ import { payrollFundingCsv } from './payroll-funding-export.js';
 import { payrollFundingCtes } from './payroll-funding-sql.js';
 
 /** What the database sends back: sums arrive as bigint or numbers. */
-interface RawFigures {
-  headcount: number | bigint;
-  payslipCount: number | bigint;
+interface RawFigures extends RawPeople {
   netPayPaise: number | bigint;
   employerCostPaise: number | bigint;
+  settlementNetPaise: number | bigint;
   advanceBalancePaise: number | bigint;
   prefundedPaise: number | bigint;
   shortagePaise: number | bigint;
@@ -53,14 +57,15 @@ interface RawTotals extends RawFigures {
 export function fundingFigures(raw: RawFigures): PayrollFundingFigures {
   const netPayPaise = Number(raw.netPayPaise);
   const employerCostPaise = Number(raw.employerCostPaise);
+  const settlementNetPaise = Number(raw.settlementNetPaise);
   const advanceBalancePaise = Number(raw.advanceBalancePaise);
   const prefundedPaise = Number(raw.prefundedPaise);
   return {
-    headcount: Number(raw.headcount),
-    payslipCount: Number(raw.payslipCount),
+    ...peopleOf(raw),
     netPayPaise,
     employerCostPaise,
-    requiredPaise: netPayPaise + employerCostPaise,
+    settlementNetPaise,
+    requiredPaise: netPayPaise + employerCostPaise + settlementNetPaise,
     advanceBalancePaise,
     prefundedPaise,
     fundsPaise: advanceBalancePaise + prefundedPaise,
@@ -77,8 +82,8 @@ export function fundingFigures(raw: RawFigures): PayrollFundingFigures {
 
 /**
  * Payroll funding and advance tracker (T-903, F-170, D-375 to D-377). Read-only and derived, no table: for one
- * month, per client, what payroll needs (net pay and employer contributions of the payslips in force, by the cost
- * sheet's rule through `payrollCtes`) against the money the client has put up: its advance balance as of the end of the month (T-907, T-1161, D-952)
+ * month, per client, what payroll needs (net pay and employer contributions of the payslips in force and the net of
+ * the approved final settlements, by the cost sheet's rule through `payrollSplitCtes`, D-22508b) against the money the client has put up: its advance balance as of the end of the month (T-907, T-1161, D-952)
  * and the cash paid plus advance applied to the staffing invoice of that work month. The caller's client scope is
  * applied inside every CTE that reads money. `totals` always cover every client in scope; `shortageOnly` only
  * filters the rows.
@@ -168,11 +173,11 @@ export class PayrollFundingService {
     const [totals, rows] = await this.prisma.$transaction(async (tx) => {
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
           ${base}
-          SELECT COUNT(*)::int AS "groups",
-            COALESCE(SUM("headcount"), 0)::bigint AS "headcount",
-            COALESCE(SUM("payslipCount"), 0)::bigint AS "payslipCount",
+          SELECT money.*, people.*
+          FROM (SELECT COUNT(*)::int AS "groups",
             COALESCE(SUM("netPayPaise"), 0)::bigint AS "netPayPaise",
             COALESCE(SUM("employerCostPaise"), 0)::bigint AS "employerCostPaise",
+            COALESCE(SUM("settlementNetPaise"), 0)::bigint AS "settlementNetPaise",
             COALESCE(SUM("advanceBalancePaise"), 0)::bigint AS "advanceBalancePaise",
             COALESCE(SUM("prefundedPaise"), 0)::bigint AS "prefundedPaise",
             COALESCE(SUM("shortagePaise"), 0)::bigint AS "shortagePaise",
@@ -183,7 +188,11 @@ export class PayrollFundingService {
             COALESCE(SUM("expectedPaise"), 0)::bigint AS "expectedPaise",
             COALESCE(SUM("uncoveredPaise"), 0)::bigint AS "uncoveredPaise",
             COUNT(*) FILTER (WHERE "shortagePaise" > 0)::int AS "shortClients"
-          FROM grouped`);
+          FROM grouped) money
+          CROSS JOIN (
+            SELECT ${SPLIT_PEOPLE}
+            FROM split s WHERE s."clientId" IN (SELECT "clientId" FROM grouped)
+          ) people`);
       const only = query.shortageOnly
         ? Prisma.sql`WHERE "shortagePaise" > 0`
         : Prisma.empty;

@@ -24,35 +24,42 @@ function initials(name: string) {
 }
 
 /**
- * Top performers this month (Figma, Owner and Manager): the Performance leaderboard's first five, with a Recruiters
- * and Team leads tab. Rank, joinings and score are the API's; the bar is each score against the best of the five.
+ * Top performers this month (Figma, Owner and Manager): the Performance leaderboard's first five, ranked by
+ * joinings, of recruiters only. The Team leads tab shows only while the Owner's setting ranks team leads (T-431). Rank, joinings and score are the API's; the bar is each score against the best of the five.
  */
 export function TopPerformers() {
   const me = useCurrentUser();
   const allowed = canManage(me.role);
   const [tab, setTab] = useState<Tab>("RECRUITER");
-  const { data, isPending } = useTopPerformers(currentMonthInIndia(), tab, allowed);
+  const month = currentMonthInIndia();
+  // Every leaderboard page says whether team leads are ranked; without it their tab would only ever be refused (T-2508).
+  const teamLeadsRanked = useTopPerformers(month, "RECRUITER", allowed).data?.teamLeadsRanked ?? false;
+  const shown = teamLeadsRanked ? tab : "RECRUITER";
+  const { data, isPending } = useTopPerformers(month, shown, allowed);
   if (!allowed) return null;
 
   return (
     <DashboardCard id="top-performers-heading" title="Top performers this month" icon={Trophy} action={{ href: "/performance", label: "View all" }}>
-      <div role="tablist" aria-label="Who to rank" className="mb-3 flex gap-4 border-b">
-        {(["RECRUITER", "TL"] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={cn(
-              "-mb-px border-b-2 px-1 pb-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
-              tab === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {TAB_LABEL[value]}
-          </button>
-        ))}
-      </div>
+      <p className="mb-3 text-xs text-muted-foreground">{shown === "TL" ? "Team leads" : "Recruiters"} only, ranked by joinings, then submissions. The bar is the score.</p>
+      {teamLeadsRanked && (
+        <div role="tablist" aria-label="Who to rank" className="mb-3 flex gap-4 border-b">
+          {(["RECRUITER", "TL"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={shown === value}
+              onClick={() => setTab(value)}
+              className={cn(
+                "-mb-px border-b-2 px-1 pb-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring",
+                shown === value ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {TAB_LABEL[value]}
+            </button>
+          ))}
+        </div>
+      )}
       {isPending ? (
         <Skeleton className="h-40 rounded-lg" />
       ) : !data || data.items.length === 0 ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_COMMERCIAL_MODEL_LABEL, isStaffingFeeModel, quoteFeeOnBasis } from "@fa/shared";
+import { CLIENT_COMMERCIAL_MODEL_LABEL, DEPOSIT_READ_ROLES, isStaffingFeeModel, quoteFeeOnBasis } from "@fa/shared";
 import { CalendarClock, History, Pencil } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MonthSwitch } from "@/components/patterns/month-switch";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { formatRate } from "@/lib/percent";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { AdvanceBalance } from "./advance-balance";
 import { BillingMinimum } from "./billing-minimum";
@@ -107,7 +108,7 @@ function TryMonth({ clientId }: { clientId: string }) {
         <p className="text-xs text-muted-foreground">
           Site rates used:{" "}
           {data.siteRates
-            .map((r) => `${r.site} ${r.ratePaise !== null ? `${formatPaise(r.ratePaise)} per head` : `${(r.rateBasisPoints ?? 0) / 100}%`}`)
+            .map((r) => `${r.site} ${r.ratePaise !== null ? `${formatPaise(r.ratePaise)} per head` : formatRate(r.rateBasisPoints)}`)
             .join(" · ")}
           . The other sites are at the contract price.
         </p>
@@ -161,6 +162,7 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
   const [showVersions, setShowVersions] = useState(false);
   const [showRevisions, setShowRevisions] = useState(false);
   const { role } = useCurrentUser();
+  const canSeeDeposits = DEPOSIT_READ_ROLES.some((r) => r === role);
 
   return (
     <section aria-labelledby="client-commercial" className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -217,9 +219,12 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
                 {data.model !== "RETAINER" && <SiteBillingSection clientId={clientId} isOwner={role === "BOSS" && canWrite} />}
               </>
             ) : null
-          ) : data.billing.model !== "FLAT" || data.billing.feePaise !== null ? (
-            <TryCtc terms={data.billing} />
-          ) : null}
+          ) : (
+            <>
+              {(data.billing.model !== "FLAT" || data.billing.feePaise !== null) && <TryCtc terms={data.billing} />}
+              {canSeeDeposits && <AdvanceBalance clientId={clientId} hideEmpty />}
+            </>
+          )}
           <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showRevisions} onClick={() => setShowRevisions((v) => !v)}>
             <CalendarClock /> {showRevisions ? "Hide rate revisions" : "Rate revisions"}
           </Button>

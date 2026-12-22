@@ -4,11 +4,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { OnboardingIntake } from "./onboarding-intake";
+import { OnboardingIntake, OnboardingPage } from "./onboarding-intake";
 
 const mocks = vi.hoisted(() => ({ bodies: [] as Record<string, unknown>[] }));
 vi.mock("./queries", () => ({
-  useOnboardingLink: () => ({ isPending: false, error: null, data: { companyHint: null, submitted: false, documentCount: 0 } }),
+  useOnboardingLink: () => ({ isPending: false, error: null, data: { agencyName: "Deepa Staffing", companyHint: null, submitted: false, documentCount: 0 } }),
   useSubmitOnboarding: () => ({
     mutate: (body: Record<string, unknown>, options: { onSuccess: (r: { reference: string }) => void }) => {
       mocks.bodies.push(body);
@@ -83,4 +83,10 @@ describe("OnboardingIntake GSTIN and contact checks (T-2441a)", () => {
     await send({});
     expect(mocks.bodies[0]).toMatchObject({ gstin: null, contacts: [{ name: "Deepa", email: null, phone: null }] });
   });
+});
+
+it("puts the agency of the link on the page, not a fixed name (T-2508)", () => {
+  render(<OnboardingPage token="t" />);
+  expect(screen.getByText(/^Deepa Staffing · /)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("First Attempt");
 });

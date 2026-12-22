@@ -9,9 +9,11 @@ import { useDeposits } from "../../invoices/_components/queries";
 /**
  * What the client has paid in advance and not yet used (T-1154, D-1142): the open ADVANCE deposits and their total. Advances with
  * automatic offset are used against each staffing invoice, oldest first. The ledger is on the Invoices page, Deposits tab.
+ * `hideEmpty`: a placement client shows it only while an advance is held (T-2508).
  */
-export function AdvanceBalance({ clientId }: { clientId: string }) {
+export function AdvanceBalance({ clientId, hideEmpty = false }: { clientId: string; hideEmpty?: boolean }) {
   const { data, error, isPending } = useDeposits({ clientId, kind: "ADVANCE", status: "OPEN", page: 1, pageSize: 20 });
+  if (hideEmpty && !error && !data?.items.length) return null;
   return (
     <section aria-label="Advance balance" className="grid gap-2 rounded-lg border p-3">
       <div className="flex items-baseline justify-between gap-2">

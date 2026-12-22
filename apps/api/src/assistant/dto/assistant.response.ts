@@ -11,7 +11,7 @@ export class AssistantStatusResponse {
   @ApiProperty()
   enabled: boolean;
 
-  /** True when a key is set but the agency's Owner has not turned AI on (`assistant.aiEnabled`, T-1922, D-2030). */
+  /** True when the agency's Owner has not turned AI on (`assistant.aiEnabled`, T-1922, D-2030), with a key on the server or not (T-2508). */
   @ApiProperty()
   aiOff: boolean;
 }
@@ -20,6 +20,10 @@ export class JobDescriptionStatusResponse {
   /** True when the AI writes the drafts for this agency; false means the template does (T-1910, D-1910). */
   @ApiProperty()
   enabled: boolean;
+
+  /** True when the agency's own switch is off; false with `enabled` false means the server has no AI key (T-2508). */
+  @ApiProperty()
+  aiOff: boolean;
 }
 
 export class AssistantReplyResponse {

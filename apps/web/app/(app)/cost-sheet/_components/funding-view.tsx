@@ -22,12 +22,13 @@ import { useClampPage } from "@/lib/pagination";
 import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { PeopleNotes } from "./cost-notes";
 import { FundingPromisesDialog } from "./funding-promises-dialog";
 import { useDownloadPayrollFunding, usePayrollFunding, type FundingFigures } from "./queries";
 
 /**
  * Payroll funding and advance tracker (T-903, F-170, D-375 to D-377): for one month (`?month`, `?q`, `?short`, `?page`),
- * what payroll needs per client (net pay plus employer contributions) against the advance balance and what the month's
+ * what payroll needs per client (net pay, employer contributions and final settlements) against the advance balance and what the month's
  * invoices already received. The API adds everything up; this page only prints its numbers. It reads the cost sheet's roles. Export CSV (T-1160, D-540) downloads the month, search and shortage filter on screen, every client and not the page.
  */
 export function FundingView() {
@@ -43,7 +44,10 @@ export function FundingView() {
 function Figures({ figures, nextPromiseOn }: { figures: FundingFigures; nextPromiseOn?: string | null }) {
   return (
     <>
-      <TableCell className="tabular text-right">{formatPaise(figures.requiredPaise)}</TableCell>
+      <TableCell className="tabular text-right">
+        {formatPaise(figures.requiredPaise)}
+        {figures.settlementNetPaise > 0 && <p className="text-xs font-normal text-muted-foreground">Settlements {formatPaise(figures.settlementNetPaise)}</p>}
+      </TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.advanceBalancePaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.prefundedPaise)}</TableCell>
       <TableCell className={cn("tabular text-right font-medium", figures.shortagePaise > 0 && "text-destructive")}>
@@ -76,7 +80,7 @@ function Funding() {
     <>
       <PageHeader
         title="Payroll funding"
-        description="What the month's payroll needs per client against the advance each client holds with us and what its invoices dated in the month have already paid. Shortage is what we must find; exposure is salary already paid out beyond that."
+        description="What the month's payroll needs per client against the advance each client holds with us and what its staffing invoices for this billing month have already paid. Shortage is what we must find; exposure is salary already paid out beyond that."
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -90,7 +94,7 @@ function Funding() {
           </Button>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <StatCard label="Needed (net pay + employer)" value={data && formatPaise(data.totals.requiredPaise)} error={Boolean(error)} />
+          <StatCard label="Needed (net pay + employer + settlements)" value={data && formatPaise(data.totals.requiredPaise)} error={Boolean(error)} />
           <StatCard label="Funds (advance at month end + paid)" value={data && formatPaise(data.totals.fundsPaise)} error={Boolean(error)} />
           <StatCard label={data ? `Shortage · ${data.totals.shortClients} clients` : "Shortage"} value={data && formatPaise(data.totals.shortagePaise)} error={Boolean(error)} />
           <StatCard label="Still short after promises" value={data && formatPaise(data.totals.uncoveredPaise)} error={Boolean(error)} />
@@ -125,7 +129,7 @@ function Funding() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-overline uppercase">Client</TableHead>
-                  <TableHead className="text-right text-overline uppercase" title="Net pay plus employer contributions of the month's payslips">Needed</TableHead>
+                  <TableHead className="text-right text-overline uppercase" title="Net pay plus employer contributions of the month's payslips, plus the net of approved final settlements">Needed</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Balance on the client's advances as of the last day of the month">Advance at month end</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Cash paid plus advance applied to this work month's staffing invoice">Paid for month</TableHead>
                   <TableHead className="text-right text-overline uppercase" title="Needed above advance and received, per client">Shortage</TableHead>
@@ -146,7 +150,7 @@ function Funding() {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {row.headcount === 0 ? "Nobody deployed" : `${row.headcount} deployed`}
-                        {row.payslipCount < row.headcount && <span className="text-warning"> · {row.headcount - row.payslipCount} without a payslip</span>}
+                        <PeopleNotes {...row} />
                         {row.disbursedPaise > 0 && ` · ${formatPaise(row.disbursedPaise)} paid out`}
                       </p>
                     </TableCell>
@@ -174,7 +178,7 @@ function Funding() {
               Salaries for this month are paid out on {formatBusinessDate(data.payoutOn)}; the Owner and Accounts get an alert {data.alertDays} days before it for each client still short. A client&apos;s promise due by the payout day, and not yet past, moves its shortage to Expected, up to the shortage; Still short is what no promise covers. Cancel a promise once the money has arrived, so it is not counted twice.
             </p>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-              Shortage and surplus are worked out per client, so one client&apos;s surplus never covers another&apos;s shortage; the footer adds the rows. Advance at month end is the balance on the client&apos;s advances up to the last day of the month, so a later advance never changes an earlier month. Paid for month is the cash paid (GST included, TDS not) plus advance applied to the staffing invoice for this work month. Need is net pay plus employer contributions; It leaves out TDS and
+              Shortage and surplus are worked out per client, so one client&apos;s surplus never covers another&apos;s shortage; the footer adds the rows. Advance at month end is the balance on the client&apos;s advances up to the last day of the month, so a later advance never changes an earlier month. Paid for month is the cash paid (GST included, TDS not) plus advance applied to the staffing invoice for this work month. Need is net pay plus employer contributions, plus the net of approved final settlements. It leaves out weekly pay, and TDS and
               employee PF withheld from staff, which the agency remits separately. The footer always covers every client, even with the shortage filter on.
             </p>
           </div>

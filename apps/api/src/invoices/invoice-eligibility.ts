@@ -28,6 +28,8 @@ export type EligibilityFacts = {
   feePaise: number | null;
   /** The joining value a fee is worked out from when it is not entered, so there is no fee (T-1797, T-2087). */
   missingFeeInput?: FeeInput | null;
+  /** Why the fee the job names cannot be billed yet (`heldFeeReason`, T-2508), or null when it names none. */
+  heldFee?: string | null;
   clientStatus: 'ACTIVE' | 'ON_HOLD' | 'CLOSED';
   /** The number of the live invoice that bills this candidate, if any. */
   invoicedOn: string | null;
@@ -91,7 +93,9 @@ export function evaluateEligibility(
     failures.push(
       failure(
         'FEE_NOT_AGREED',
-        `No fee is agreed for ${name}. Set one on the requirement or the client first.`,
+        facts.heldFee
+          ? `${name}: ${facts.heldFee}`
+          : `No fee is agreed for ${name}. Set one on the requirement or the client first.`,
       ),
     );
   } else if (facts.feePaise <= 0) {

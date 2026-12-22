@@ -8,7 +8,9 @@ import {
   canSeeSalary,
   isAccounts,
   isOwner,
+  isPermissionModule,
   isRecruiter,
+  permissionActionsOf,
   STAGES,
   todaysInterviewsHref,
 } from '@fa/shared';
@@ -49,6 +51,8 @@ import {
   standingWhere,
 } from '../invoices/invoice-totals.js';
 import { joiningsWhere } from '../joinings/joinings.service.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
+import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { dueWindowWhere } from '../tasks/tasks.service.js';
 import { dashboardAlerts } from './alerts.js';
@@ -68,6 +72,8 @@ type Body = Pick<
   'tiles' | 'pipeline' | 'interviewOutcomes' | 'contractsEnding'
 >;
 type Db = Prisma.TransactionClient;
+/** Whether the caller may open a page, by its nav slug: the `view` permission of the module it belongs to. */
+type MayView = (slug: string) => boolean;
 
 function tile(
   key: string,
@@ -81,17 +87,20 @@ function tile(
 /**
  * Role dashboards (T-601, D-036). Every number is counted here, in one repeatable-read
  * transaction so the tiles agree with each other, and every query composes the caller's data
- * scope with `AND` (never inside `OR`). Tiles a role may not see are left out, not zeroed.
+ * scope with `AND` (never inside `OR`). Tiles a role may not see are left out, not zeroed, and so are the money tiles and
+ * alerts of a module the Owner switched off for the caller (D-661, T-2508): the page they open would refuse them.
  */
 @Injectable()
 export class DashboardService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly permissions: PermissionsService,
   ) {}
 
   async get(user: Caller, now = new Date()): Promise<DashboardResponse> {
     const periods = periodsAt(now);
+    const mayView = await this.mayView(user);
     const teamLeadTargets = await this.settings.get(
       'performance.teamLeadTargets',
       user.agencyId,
@@ -110,14 +119,19 @@ export class DashboardService {
     );
     const body = await this.prisma.$transaction(
       async (db) => ({
-        ...(await this.forRole(db, user, periods, now)),
-        alerts: await dashboardAlerts(db, user, {
-          now,
-          today: periods.today,
-          contractAlertDays,
-          fundingPayoutDay,
-          fundingAlertDays,
-        }),
+        ...(await this.forRole(db, user, periods, now, mayView)),
+        alerts: await dashboardAlerts(
+          db,
+          user,
+          {
+            now,
+            today: periods.today,
+            contractAlertDays,
+            fundingPayoutDay,
+            fundingAlertDays,
+          },
+          mayView,
+        ),
         // Target against achievement (T-808): the recruiting roles; Accounts has none.
         targets: await dashboardTargets(
           db,
@@ -131,15 +145,31 @@ export class DashboardService {
     return { generatedAt: now.toISOString(), periods, ...body };
   }
 
+  /** One read of the caller's overrides; a page outside the permission builder is always open here. */
+  private async mayView(user: Caller): Promise<MayView> {
+    const { items } = await this.permissions.mine(user);
+    const open = new Set<string>(
+      items
+        .filter((i) => i.action === 'view' && i.allowed)
+        .map((i) => i.module),
+    );
+    return (slug) =>
+      !isPermissionModule(slug) ||
+      !permissionActionsOf(slug).includes('view') ||
+      open.has(slug);
+  }
+
   private forRole(
     db: Db,
     user: Caller,
     periods: DashboardPeriods,
     now: Date,
+    mayView: MayView,
   ): Promise<Body> {
-    if (canSchedule(user.role)) return this.lead(db, user, periods, now);
+    if (canSchedule(user.role))
+      return this.lead(db, user, periods, now, mayView);
     if (isRecruiter(user.role)) return this.recruiter(db, user, periods, now);
-    if (isAccounts(user.role)) return this.accounts(db, user, periods);
+    if (isAccounts(user.role)) return this.accounts(db, user, periods, mayView);
     return unknownRole(user.role);
   }
 
@@ -149,6 +179,7 @@ export class DashboardService {
     user: Caller,
     periods: DashboardPeriods,
     now: Date,
+    mayView: MayView,
   ): Promise<Body> {
     const tiles = [
       await this.openRequirements(db, user, 'Open requirements'),
@@ -206,14 +237,14 @@ export class DashboardService {
         }),
       );
     }
-    if (canSeeSalary(user.role)) {
+    if (canSeeSalary(user.role) && mayView('payroll')) {
       tiles.push(...(await this.payslipTiles(db, user, periods)));
     }
-    if (canSeeInvoiceTiles(user.role)) {
+    if (canSeeInvoiceTiles(user.role) && mayView('invoices')) {
       tiles.push(...(await this.invoiceTiles(db, user, periods)));
     }
     if (canSeeRevenueTiles(user.role)) {
-      tiles.push(...(await this.revenueTiles(db, user, periods)));
+      tiles.push(...(await this.revenueTiles(db, user, periods, mayView)));
     }
     return {
       tiles,
@@ -336,6 +367,7 @@ export class DashboardService {
     db: Db,
     user: Caller,
     periods: DashboardPeriods,
+    mayView: MayView,
   ): Promise<Body> {
     const pending = await db.expense.aggregate({
       where: this.pendingExpenses(user),
@@ -379,12 +411,14 @@ export class DashboardService {
           approved._sum.amountPaise ?? 0,
           { unit: 'PAISE', href: approvedHref },
         ),
-        ...(await this.payslipTiles(db, user, periods)),
-        ...(canSeeInvoiceTiles(user.role)
+        ...(mayView('payroll')
+          ? await this.payslipTiles(db, user, periods)
+          : []),
+        ...(canSeeInvoiceTiles(user.role) && mayView('invoices')
           ? await this.invoiceTiles(db, user, periods)
           : []),
         ...(canSeeRevenueTiles(user.role)
-          ? await this.revenueTiles(db, user, periods)
+          ? await this.revenueTiles(db, user, periods, mayView)
           : []),
       ],
     };
@@ -436,40 +470,46 @@ export class DashboardService {
     db: Db,
     user: Caller,
     periods: DashboardPeriods,
+    mayView: MayView,
   ): Promise<DashboardTile[]> {
     const month = periods.monthStart.slice(0, 7);
     const from = periods.monthStart;
     const to = monthEndOf(periods.monthStart);
-    const raised = await invoiceTotals(db, {
-      AND: [invoiceScope(user), issuedBetween(from, to)],
-    });
-    const collected = await db.payment.aggregate({
-      where: {
-        AND: [
-          paymentScope(user),
-          { archivedAt: null },
-          { receivedOn: { gte: toDbDate(from), lte: toDbDate(to) } },
-        ],
-      },
-      _sum: { amountPaise: true },
-    });
-    return [
-      tile(
-        'revenueRaisedThisMonth',
-        'Invoiced this month',
-        raised.invoicedPaise,
-        {
-          unit: 'PAISE',
-          href: `/invoices?month=${month}`,
+    const tiles: DashboardTile[] = [];
+    if (mayView('invoices')) {
+      const raised = await invoiceTotals(db, {
+        AND: [invoiceScope(user), issuedBetween(from, to)],
+      });
+      tiles.push(
+        tile(
+          'revenueRaisedThisMonth',
+          'Invoiced this month',
+          raised.invoicedPaise,
+          { unit: 'PAISE', href: `/invoices?month=${month}` },
+        ),
+      );
+    }
+    if (mayView('payments')) {
+      const collected = await db.payment.aggregate({
+        where: {
+          AND: [
+            paymentScope(user),
+            { archivedAt: null },
+            { receivedOn: { gte: toDbDate(from), lte: toDbDate(to) } },
+          ],
         },
-      ),
-      tile(
-        'revenueCollectedThisMonth',
-        'Collected this month',
-        collected._sum.amountPaise ?? 0,
-        { unit: 'PAISE', href: `/payments?month=${month}` },
-      ),
-    ];
+        _sum: { amountPaise: true },
+      });
+      tiles.push(
+        tile(
+          'revenueCollectedThisMonth',
+          'Collected this month',
+          collected._sum.amountPaise ?? 0,
+          { unit: 'PAISE', href: `/payments?month=${month}` },
+        ),
+      );
+    }
+    return tiles;
   }
 
   private async payslipTiles(
@@ -495,7 +535,7 @@ export class DashboardService {
       }),
       tile(
         'payslipsGrossThisMonth',
-        'Gross pay this month',
+        'Gross pay on payslips this month',
         payslips._sum.grossPaise ?? 0,
         { unit: 'PAISE', href },
       ),
@@ -615,9 +655,12 @@ export class DashboardService {
   /**
    * How many people the page of each pipeline step lists (T-2394, T-2507), in `STAGES` order. A step opens
    * Candidates narrowed to the stage, which lists a person once however many submissions they have there;
-   * Selected opens the Selected page, which lists submissions.
+   * Selected opens the Selected page, which lists submissions. A step the agency switched off is left out once nobody is
+   * in it, as on the board (T-2508).
    */
   private async pipeline(db: Db, user: Caller): Promise<PipelineStageCount[]> {
+    const rules = await loadPipelineRules(db, user.agencyId);
+    const off = new Set(rules.filter((r) => !r.enabled).map((r) => r.stage));
     const counts: PipelineStageCount[] = [];
     for (const stage of STAGES) {
       const count =
@@ -636,7 +679,7 @@ export class DashboardService {
                 ],
               },
             });
-      counts.push({ stage, count });
+      if (count > 0 || !off.has(stage)) counts.push({ stage, count });
     }
     return counts;
   }

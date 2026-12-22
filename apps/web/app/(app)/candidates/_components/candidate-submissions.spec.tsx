@@ -16,6 +16,7 @@ const submission = (id: string, over: Partial<Submission> = {}) =>
     id,
     stage: "INTERVIEW_SCHEDULED",
     requirement: { id: `req-${id}`, title: `Job ${id}`, client: { id: "cli-1", name: "Acme" } },
+    status: null,
     postInterviewStatus: null,
     postInterviewNote: null,
     ...over,
@@ -46,6 +47,14 @@ describe("Candidate submissions", () => {
     expect(within(b!).queryByText("Good with customers.")).toBeNull();
     expect(within(c!).getByText("Job c")).toBeTruthy();
     expect(within(c!).queryByText("After interview")).toBeNull();
+  });
+
+  it("shows the status beside the stage, as the board does, and nothing where there is none (T-2508)", () => {
+    setup([submission("a", { stage: "DROPPED", status: "NO_SHOW" }), submission("b", { stage: "SCREENING", status: null })]);
+    const [a, b] = screen.getAllByRole("listitem");
+    expect(within(a!).getByText("DROPPED")).toBeTruthy();
+    expect(within(a!).getByText("Not attended")).toBeTruthy();
+    expect(within(b!).queryByText("Not attended")).toBeNull();
   });
 
   it("hides a Rejected outcome once the candidate was selected or joined after all (T-2507)", () => {

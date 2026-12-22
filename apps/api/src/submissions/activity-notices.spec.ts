@@ -38,9 +38,15 @@ const submission = (over: object = {}) => ({
   ...over,
 });
 
-function build(row = submission()) {
+function build(row = submission(), rules: object[] = []) {
   const findUniqueOrThrow = vi.fn().mockResolvedValue(row);
-  return { tx: { submission: { findUniqueOrThrow } } as never, findUniqueOrThrow };
+  return {
+    tx: {
+      submission: { findUniqueOrThrow },
+      pipelineStageRule: { findMany: vi.fn().mockResolvedValue(rules) },
+    } as never,
+    findUniqueOrThrow,
+  };
 }
 
 beforeEach(() => {
@@ -94,9 +100,26 @@ describe('notifyStageMoved (T-2452)', () => {
     },
   );
 
+  it('names the stages as the agency renamed them (T-2508)', async () => {
+    const { tx } = build(submission(), [
+      { stage: 'INTERESTED', label: 'New profile', allowedFrom: [] },
+    ]);
+    await notifyStageMoved(tx, {
+      submissionId: 's1',
+      from: 'INTERESTED',
+      to: 'SCREENING',
+      changedById: 'mover',
+    });
+    expect(sent.calls[0]!.notice.message('Tina')).toBe(
+      'Tina moved Deepa from New profile to Screening at Acme.',
+    );
+  });
+
   it("names the recruiter's Team Lead only when the line above is a Team Lead", async () => {
     const { tx } = build(
-      submission({ owner: { id: 'recruiter', reportsTo: { id: 'm', role: 'MANAGER' } } }),
+      submission({
+        owner: { id: 'recruiter', reportsTo: { id: 'm', role: 'MANAGER' } },
+      }),
     );
     await notifyStageMoved(tx, {
       submissionId: 's1',

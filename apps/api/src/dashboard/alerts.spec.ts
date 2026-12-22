@@ -49,7 +49,7 @@ function setup(total = 3) {
   };
   return {
     db,
-    run: (role: (typeof ROLES)[number]) =>
+    run: (role: (typeof ROLES)[number], mayView = (_slug: string) => true) =>
       dashboardAlerts(
         db as unknown as Prisma.TransactionClient,
         {
@@ -59,11 +59,24 @@ function setup(total = 3) {
           role,
         },
         CTX,
+        mayView,
       ),
   };
 }
 
 describe('dashboardAlerts', () => {
+  it('leaves out the alerts of a page the caller may not open, uncounted (T-2508)', async () => {
+    const { run } = setup(3);
+    const kinds = (await run('ACCOUNTS', (slug) => slug !== 'invoices')).map(
+      (a) => a.kind,
+    );
+    expect(kinds).toEqual(
+      alertsForRole('ACCOUNTS').filter(
+        (k) => k !== 'INVOICES_TO_RAISE' && k !== 'BILLING_DUE',
+      ),
+    );
+  });
+
   it('sends each role the alerts it can act on, with label, link and count, in registry order', async () => {
     for (const role of ROLES) {
       const { run } = setup(3);

@@ -5,11 +5,11 @@ import { ApiProperty } from '@nestjs/swagger';
  * This week, Selected and No show. Upcoming and Pending are counts of now and have no period before.
  */
 export class InterviewCountsPrevious {
-  /** Rounds on yesterday's India day. */
+  /** Rounds on yesterday's India day, not cancelled. */
   @ApiProperty({ type: 'integer' })
   today: number;
 
-  /** Rounds in last India week, Monday to Sunday. */
+  /** Rounds in last India week, Monday to Sunday, not cancelled. */
   @ApiProperty({ type: 'integer' })
   thisWeek: number;
 
@@ -27,11 +27,11 @@ export class InterviewCountsPrevious {
  * each card links to, so a card equals that list's total.
  */
 export class InterviewCountsResponse {
-  /** Rounds on today's India day, any status. The Today view. */
+  /** Rounds on today's India day that were not cancelled, attended ones included (T-2508): the Today view and the dashboard tile. */
   @ApiProperty({ type: 'integer' })
   today: number;
 
-  /** Rounds in this India week, Monday to Sunday, any status. The week calendar. */
+  /** Rounds in this India week, Monday to Sunday, not cancelled (T-2508). The week calendar. */
   @ApiProperty({ type: 'integer' })
   thisWeek: number;
 

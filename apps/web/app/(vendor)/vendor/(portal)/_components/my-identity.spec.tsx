@@ -70,7 +70,7 @@ describe("MyIdentity (T-2340, D-22340)", () => {
 
   it("offers no edit when locked and says why", () => {
     mocks.identity.editable = false;
-    mocks.identity.lockedReason = "Your details are approved. Ask your First Attempt contact to change them.";
+    mocks.identity.lockedReason = "Your details are approved. Ask your Kumar Staffing contact to change them.";
     render(<MyIdentity />);
     expect(screen.queryByRole("button", { name: /Edit details/ })).toBeNull();
     expect(screen.getByText(/Your details are approved/)).toBeTruthy();

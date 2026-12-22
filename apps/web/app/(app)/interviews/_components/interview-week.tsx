@@ -6,11 +6,12 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, formatBusinessDay, formatTime, kolkataDay, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
+import { countText } from "@/lib/count-text";
 import { cn } from "@/lib/utils";
 import { type Interview, useInterviewWeek } from "./queries";
 
 /**
- * The week calendar (T-766): Monday to Sunday in India time, each day's rounds by time. `monday` comes from `?week=`;
+ * The week calendar (T-766): Monday to Sunday in India time, each day's rounds that were not cancelled, by time, and their number. `monday` comes from `?week=`;
  * the days are seven columns on a wide screen and a stack on a phone. Clicking a round opens the interview sheet.
  */
 export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: string; onWeek: (monday: string) => void; onOpen?: (interview: Interview) => void; enabled: boolean }) {
@@ -24,6 +25,7 @@ export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: str
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 aria-live="polite" className="text-base font-semibold tabular">
           {formatBusinessDate(monday)} – {formatBusinessDate(days[6])}
+          {data && <span className="ml-2 text-sm font-normal text-muted-foreground">{countText(data.length, "interview")}</span>}
         </h2>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => onWeek(shiftDay(monday, -7))}>
@@ -70,7 +72,7 @@ export function InterviewWeek({ monday, onWeek, onOpen, enabled }: { monday: str
                             Round {interview.round} · {interview.submission.requirement.title}, {interview.submission.requirement.client.name}
                           </span>
                           <span>
-                            <InterviewStatusBadge status={interview.status} rescheduleCount={interview.rescheduleCount} />
+                            <InterviewStatusBadge interview={interview} />
                           </span>
                         </button>
                       </li>

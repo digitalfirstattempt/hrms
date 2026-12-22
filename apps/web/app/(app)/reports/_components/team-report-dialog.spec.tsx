@@ -6,14 +6,15 @@ import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { TeamReportButton } from "./team-report-dialog";
 
-const hooks = vi.hoisted(() => ({ useTeamReport: vi.fn(), useCurrentUser: vi.fn() }));
-vi.mock("@/lib/assistant", () => ({ useTeamReport: hooks.useTeamReport }));
+const hooks = vi.hoisted(() => ({ useTeamReport: vi.fn(), useAssistantStatus: vi.fn(), useCurrentUser: vi.fn() }));
+vi.mock("@/lib/assistant", () => ({ useTeamReport: hooks.useTeamReport, useAssistantStatus: hooks.useAssistantStatus }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const mutate = vi.fn();
 
-function setup({ role = "MANAGER", write = {} as Record<string, unknown> } = {}) {
+function setup({ role = "MANAGER", write = {} as Record<string, unknown>, ai = { enabled: false, aiOff: true } } = {}) {
+  hooks.useAssistantStatus.mockReturnValue({ data: ai });
   hooks.useCurrentUser.mockReturnValue({ role });
   hooks.useTeamReport.mockReturnValue({ mutate, isPending: false, error: null, data: undefined, ...write });
   render(<TeamReportButton />);
@@ -59,8 +60,14 @@ describe("TeamReportButton", () => {
   it("says when fixed rules wrote the report because AI is off for the agency (T-1910)", async () => {
     const user = setup({ write: { data: { period: "WEEK", from: "2026-11-01", to: "2026-11-10", report: "From 2026-11-01: submissions up from 6 to 8.", source: "RULES" } } });
     await user.click(screen.getByRole("button", { name: /Team report/ }));
-    expect(screen.getByText(/Worked out from counts by fixed rules/)).toBeTruthy();
+    expect(screen.getByText("Worked out from counts by fixed rules. AI is off for your agency.")).toBeTruthy();
     expect(screen.queryByText(/Written by AI/)).toBeNull();
+  });
+
+  it("gives the server's missing key as the reason when that is why (T-2508)", async () => {
+    const user = setup({ ai: { enabled: false, aiOff: false }, write: { data: { period: "WEEK", from: "2026-11-01", to: "2026-11-10", report: "Submissions up.", source: "RULES" } } });
+    await user.click(screen.getByRole("button", { name: /Team report/ }));
+    expect(screen.getByText("Worked out from counts by fixed rules. AI is not set up on the server yet.")).toBeTruthy();
   });
 
   it("shows the API's sentence when the report fails", async () => {

@@ -41,7 +41,7 @@ export function PlatformInvoiceTable({
           <TableHead>Plan and period</TableHead>
           <TableHead className="text-right">Total</TableHead>
           <TableHead className="text-right">Tax</TableHead>
-          <TableHead className="text-right">Owed</TableHead>
+          <TableHead className="text-right">Outstanding</TableHead>
           <TableHead>Due</TableHead>
           <TableHead>Status</TableHead>
           <TableHead className="text-right">

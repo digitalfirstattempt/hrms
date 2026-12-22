@@ -26,6 +26,11 @@ const steps = () => screen.getAllByRole("listitem");
 const chevrons = () => document.querySelectorAll('li[aria-hidden="true"]');
 
 describe("PipelineStrip", () => {
+  it("says a step counts candidates and Selected counts applications (T-2508)", () => {
+    show("BOSS");
+    expect(screen.getByText(/counts a candidate once; .+ counts applications\./)).toBeTruthy();
+  });
+
   it("shows the heading and one line of help", () => {
     show("BOSS");
     expect(screen.getByRole("heading", { name: "How work flows" })).toBeTruthy();

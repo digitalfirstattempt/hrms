@@ -21,13 +21,13 @@ import {
   DEFAULT_PERFORMANCE_SORT,
   PERFORMANCE_SORT_LABEL,
   formatDays,
-  formatPercent,
   nextPerformanceSort,
   parsePerformanceSort,
   recruiterFilter,
   UNMAPPED_RECRUITER,
   type PerformanceSortKey,
 } from "./format";
+import { formatPercent } from "@/lib/percent";
 import { useManagerOptions, useVendorPerformance, useVendorRecruiterOptions } from "./queries";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VisibilityRankingSheet } from "./visibility-ranking-sheet";
@@ -45,7 +45,7 @@ const DEFINITIONS = [
   ["Supplied", "Candidates the vendor sent that are not archived."],
   ["Submitted", "Supplied candidates put forward for at least one requirement."],
   ["Shortlisted", "Submitted candidates that reached Interview scheduled or later, even if they dropped out afterwards."],
-  ["Selected", "Submitted candidates that reached Selected or Joined, even if they dropped out afterwards."],
+  ["Ever selected", "Submitted candidates that reached Selected or Joined, even if they dropped out afterwards."],
   ["Placed", "Submitted candidates who joined (stage Joined)."],
   ["Success rate", "Placed divided by supplied."],
   ["Time to submit", "Average days from a candidate being supplied to their first submission."],
@@ -224,7 +224,7 @@ function PerformanceTable() {
                   <SortHead label="Supplied" column="supplied" sort={sort} onSort={onSort} numeric />
                   <TableHead className="text-overline text-right uppercase">Submitted</TableHead>
                   <TableHead className="text-overline text-right uppercase">Shortlisted</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Selected</TableHead>
+                  <TableHead className="text-overline text-right uppercase">Ever selected</TableHead>
                   <SortHead label="Placed" column="placed" sort={sort} onSort={onSort} numeric />
                   <SortHead label="Success rate" column="successPercent" sort={sort} onSort={onSort} numeric />
                   <TableHead className="text-overline text-right uppercase">Time to submit</TableHead>
@@ -253,7 +253,7 @@ function PerformanceTable() {
                     <NumberCell label="Supplied">{row.supplied}</NumberCell>
                     <NumberCell label="Submitted">{row.submitted}</NumberCell>
                     <NumberCell label="Shortlisted">{row.shortlisted}</NumberCell>
-                    <NumberCell label="Selected">{row.selected}</NumberCell>
+                    <NumberCell label="Ever selected">{row.selected}</NumberCell>
                     <NumberCell label="Placed">{row.placed}</NumberCell>
                     <NumberCell label="Success rate">{formatPercent(row.successPercent)}</NumberCell>
                     <NumberCell label="Time to submit">{formatDays(row.averageDaysToSubmit)}</NumberCell>
@@ -275,7 +275,7 @@ function PerformanceTable() {
                   <NumberCell label="Supplied" total>{data.totals.supplied}</NumberCell>
                   <NumberCell label="Submitted" total>{data.totals.submitted}</NumberCell>
                   <NumberCell label="Shortlisted" total>{data.totals.shortlisted}</NumberCell>
-                  <NumberCell label="Selected" total>{data.totals.selected}</NumberCell>
+                  <NumberCell label="Ever selected" total>{data.totals.selected}</NumberCell>
                   <NumberCell label="Placed" total>{data.totals.placed}</NumberCell>
                   <NumberCell label="Success rate" total>{formatPercent(data.totals.successPercent)}</NumberCell>
                   <NumberCell label="Time to submit" total>{formatDays(data.totals.averageDaysToSubmit)}</NumberCell>

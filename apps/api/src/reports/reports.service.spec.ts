@@ -47,7 +47,14 @@ function setup(recruiterRows = 0) {
     },
     submission: { count: vi.fn().mockResolvedValue(0) },
     interview: { count: vi.fn().mockResolvedValue(0) },
-    joining: { count: vi.fn().mockResolvedValue(0) },
+    joining: {
+      count: vi.fn().mockResolvedValue(0),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    client: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
   };
   const prisma = {
     $transaction: vi.fn((fn: (tx: typeof db) => unknown, _options?: unknown) =>
@@ -72,11 +79,11 @@ const exportQuery = (extra: Partial<ExportReportQuery> = {}) =>
   ({ ...extra }) as ExportReportQuery;
 
 describe('ReportsService', () => {
-  it('defaults the window to this India month so far', async () => {
+  it('defaults the window to this whole India month', async () => {
     const { service } = setup();
     const body = await service.list(caller('BOSS'), 'RECRUITER', query(), NOW);
     expect(body.from).toBe('2026-10-01');
-    expect(body.to).toBe('2026-10-15');
+    expect(body.to).toBe('2026-10-31');
   });
 
   it('reads in one repeatable-read transaction', async () => {
@@ -132,6 +139,20 @@ describe('ReportsService', () => {
     ).resolves.toMatchObject({ kind: 'JOB' });
   });
 
+  it('lists the reports that can by joinings, and refuses the order on the others', async () => {
+    const { service, db } = setup();
+    await service.list(
+      caller('BOSS'),
+      'CLIENT',
+      query({ sort: 'joinings' }),
+      NOW,
+    );
+    expect(db.joining.findMany).toHaveBeenCalledTimes(1);
+    await expect(
+      service.list(caller('BOSS'), 'JOB', query({ sort: 'joinings' }), NOW),
+    ).rejects.toThrow('This report cannot be listed by joinings.');
+  });
+
   it('refuses to export more rows than the cap instead of cutting the file short', async () => {
     const { service, db } = setup(REPORT_EXPORT_MAX_ROWS + 1);
     await expect(
@@ -157,14 +178,14 @@ describe('ReportsService', () => {
 });
 
 describe('ReportsService.summary (T-603)', () => {
-  it("counts the caller's whole scope over this India month so far by default", async () => {
+  it("counts the caller's whole scope over this whole India month by default", async () => {
     const { service, db, prisma } = setup();
     db.submission.count.mockResolvedValue(8);
     db.joining.count.mockResolvedValue(2);
     const summary = await service.summary(caller('MANAGER'), {}, NOW);
     expect(summary).toEqual({
       from: '2026-10-01',
-      to: '2026-10-15',
+      to: '2026-10-31',
       submissions: 8,
       interviews: 0,
       selections: 8,
@@ -220,11 +241,11 @@ describe('ReportsService.summary (T-603)', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('uses this month for a missing end and today for a missing start', async () => {
+  it("uses this month's last day for a missing end and its first for a missing start", async () => {
     const { service } = setup();
     expect(
       await service.summary(caller('BOSS'), { from: '2026-09-01' }, NOW),
-    ).toMatchObject({ from: '2026-09-01', to: '2026-10-15' });
+    ).toMatchObject({ from: '2026-09-01', to: '2026-10-31' });
     expect(
       await service.summary(caller('BOSS'), { to: '2026-10-20' }, NOW),
     ).toMatchObject({ from: '2026-10-01', to: '2026-10-20' });
@@ -286,7 +307,7 @@ describe('ReportsService filters', () => {
     );
     expect(run.mock.calls[0][2]).toEqual({
       from: '2026-10-01',
-      to: '2026-10-15',
+      to: '2026-10-31',
       q: undefined,
       status: undefined,
       costCentre: undefined,
@@ -531,12 +552,12 @@ describe('ReportsService recruiter views', () => {
       return { db, prisma, service };
     }
 
-    it('uses this India month so far when the window is left out', async () => {
+    it('uses this whole India month when the window is left out', async () => {
       const { service } = dropDb();
       const body = await service.dropouts(caller('BOSS'), dropQuery(), NOW);
       expect(body).toMatchObject({
         from: '2026-10-01',
-        to: '2026-10-15',
+        to: '2026-10-31',
         generatedAt: NOW.toISOString(),
         dropped: 0,
         reasons: [],

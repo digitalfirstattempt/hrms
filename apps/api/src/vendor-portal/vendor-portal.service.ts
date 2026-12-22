@@ -12,6 +12,7 @@ import {
   vendorCandidateStatus,
   type PipelineStageRule,
   type Stage,
+  type VendorLineupStage,
 } from '@fa/shared';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
@@ -68,12 +69,14 @@ import type {
 import type { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
 import { vendorCaps } from '../vendors/vendor-caps.js';
 import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
+import type { ListVendorLineupsQuery } from './dto/list-vendor-lineups.query.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import { gateProblem } from './submission-gates.js';
 import { submissionCheck } from './submit-for-approval.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
+import { LATEST_ROUND } from '../common/interview-outcome.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { agreementOn } from '../vendors/commercial-terms.js';
 import {
@@ -146,7 +149,7 @@ async function vendorSafe<T>(write: () => Promise<T>): Promise<T> {
  * Manager (T-711). It says nothing about who or why: staff data never reaches the portal.
  */
 export const SUBMISSIONS_UNAVAILABLE =
-  'Submissions are not available right now. Please contact First Attempt.';
+  'Submissions are not available right now. Please contact the agency.';
 
 /**
  * What a vendor is told when the chosen requirement is not one it may submit against: not shared
@@ -178,7 +181,8 @@ const SUBMISSION_SELECT = {
   // Only the stage and the job of the most recently changed submission. The client's name is read only to pass on
   // when the requirement shows it (`clientNameOf`): a confidential client never leaves the API.
   submissions: {
-    where: { archivedAt: null },
+    // A job that was archived is off the vendor's Lineups and the vendor report, so it is off its candidate row too (T-2508).
+    where: LIVE_SUBMISSION,
     select: {
       stage: true,
       // Rejected or Not interested within Dropped, for a drop with no reason (`vendorCandidateStatus`, T-2507).
@@ -213,8 +217,11 @@ type SubmissionRow = Prisma.CandidateGetPayload<{
  */
 export const PAYOUT_READ_MAX = 500;
 
-/** The pipeline stages that count as selected (T-2375): Selected, and Joined, which comes after it. */
-export const SELECTED_STAGES = ['SELECTED', 'JOINED'] as const;
+/** The stages each Lineups filter keeps (T-2375, T-2508): selected counts Selected, and Joined, which comes after it. */
+export const LINEUP_STAGE_IN: Record<VendorLineupStage, readonly Stage[]> = {
+  SELECTED_OR_JOINED: ['SELECTED', 'JOINED'],
+  JOINED: ['JOINED'],
+};
 
 /**
  * A payout as the timeline needs it, with the candidate it belongs to: what the earnings buckets read
@@ -309,11 +316,8 @@ const LINEUP_SELECT = {
       lastWorkingDay: true,
     },
   },
-  interviews: {
-    select: { scheduledAt: true, timeSet: true },
-    orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
-    take: 1,
-  },
+  // The latest round that stands, as staff Lineups print it (T-2508).
+  interviews: LATEST_ROUND,
 } satisfies Prisma.SubmissionSelect;
 
 /** Agreement versions read for one vendor's payment days (T-2471); a vendor has a handful. */
@@ -321,11 +325,13 @@ export const LINEUP_AGREEMENTS_MAX = 200;
 
 /**
  * The `where` of the vendor's Lineups (T-2471): live submissions of the signed-in login's own candidates
- * (`vendorCandidateScope`, a seat only what it added) that are on Lineups (`LINEUP_ROW`); `q` matches the name.
+ * (`vendorCandidateScope`, a seat only what it added) that are on Lineups (`LINEUP_ROW`); `q` matches the name, `stage`
+ * keeps the rows there now. The dashboard's Selected and Joined counts are this `where` too (T-2508), so a card and the
+ * list it opens cannot differ.
  */
 export function vendorLineupsWhere(
   vendor: VendorSession,
-  q: string | undefined,
+  { q, stage }: Pick<ListVendorLineupsQuery, 'q' | 'stage'>,
 ): Prisma.SubmissionWhereInput {
   const filters: Prisma.SubmissionWhereInput[] = [
     { candidate: vendorCandidateScope(vendor) },
@@ -337,6 +343,7 @@ export function vendorLineupsWhere(
       candidate: { name: { contains: q, mode: 'insensitive' } },
     });
   }
+  if (stage) filters.push({ stage: { in: [...LINEUP_STAGE_IN[stage]] } });
   return { AND: filters };
 }
 
@@ -477,12 +484,11 @@ export class VendorPortalService {
       filters.push({ OR: match });
     }
     const where: Prisma.CandidateWhereInput = { AND: filters };
-    // The counts follow the login's scope only (T-2375, D-22375): the same two scope filters as the rows, no search.
-    const reached = (
-      stage: Prisma.SubmissionWhereInput['stage'],
-    ): Prisma.CandidateWhereInput => ({
-      AND: [...scope, { submissions: { some: { archivedAt: null, stage } } }],
-    });
+    // The counts follow the login's scope only (T-2375, D-22375), no search; selected and joined are the Lineups rows they open (T-2508).
+    const lineupsAt = (stage: VendorLineupStage) =>
+      this.prisma.submission.count({
+        where: vendorLineupsWhere(vendor, { stage }),
+      });
     const rules = await loadPipelineRules(this.prisma, vendor.agencyId);
     const [rows, total, all, selected, joined] = await this.prisma.$transaction(
       [
@@ -494,10 +500,8 @@ export class VendorPortalService {
         }),
         this.prisma.candidate.count({ where }),
         this.prisma.candidate.count({ where: { AND: scope } }),
-        this.prisma.candidate.count({
-          where: reached({ in: [...SELECTED_STAGES] }),
-        }),
-        this.prisma.candidate.count({ where: reached('JOINED') }),
+        lineupsAt('SELECTED_OR_JOINED'),
+        lineupsAt('JOINED'),
       ],
     );
     const payouts = await this.payoutsOf(
@@ -589,13 +593,17 @@ export class VendorPortalService {
       if (kept && (kept.status !== 'CANCELLED' || row.status === 'CANCELLED')) {
         continue;
       }
-      const { payableOn } = payoutStanding(earningsPayout(row), today);
+      const { payablePaise, waitsFor } = payoutStanding(
+        earningsPayout(row),
+        today,
+      );
       byCandidate.set(candidateId, {
         status: row.status,
         onHold: row.heldAt !== null && row.status === 'DUE',
         dueOn: fromDbDate(row.dueOn),
         paidOn: fromDbDate(row.paidOn),
-        eligible: payableOn !== null,
+        eligible: payablePaise > 0,
+        waitsFor,
       });
     }
     return byCandidate;
@@ -1050,7 +1058,7 @@ export class VendorPortalService {
       },
       select: {
         submissions: {
-          where: { archivedAt: null },
+          where: LIVE_SUBMISSION,
           orderBy: { updatedAt: 'desc' },
           take: 1,
           select: {
@@ -1110,10 +1118,10 @@ export class VendorPortalService {
    */
   async lineups(
     vendor: VendorSession,
-    query: PaginationQuery,
+    query: ListVendorLineupsQuery,
     now: Date = new Date(),
   ): Promise<VendorLineupPage> {
-    const where = vendorLineupsWhere(vendor, query.q);
+    const where = vendorLineupsWhere(vendor, query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.submission.findMany({
         where,
@@ -1232,6 +1240,9 @@ export class VendorPortalService {
         managerRemark: row.managerRemark,
         payoutPaise: payout?.amountPaise ?? null,
         payoutBucket: payout?.standing?.bucket ?? null,
+        payoutPayablePaise: payout?.standing?.payablePaise ?? null,
+        payoutExpectedPaise: payout?.standing?.expectedPaise ?? null,
+        payoutWaitsFor: payout?.standing?.waitsFor ?? null,
         dueOn,
         dueInDays: dueInDaysFrom(today, dueOn),
         paymentDays: vendor.isMain

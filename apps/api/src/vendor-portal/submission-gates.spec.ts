@@ -25,7 +25,7 @@ describe('gateProblem', () => {
         noticePeriodDays: null,
       }),
     ).toBe(
-      'This candidate is not ready to submit. Upload the resume. Ask First Attempt to complete: experience, current location, current CTC, expected CTC, notice period.',
+      'This candidate is not ready to submit. Upload the resume. Ask the agency to complete: experience, current location, current CTC, expected CTC, notice period.',
     );
   });
 
@@ -35,9 +35,9 @@ describe('gateProblem', () => {
     );
   });
 
-  it('asks only First Attempt when the resume is there', () => {
+  it('asks only the agency when the resume is there', () => {
     expect(gateProblem({ ...complete, noticePeriodDays: null })).toBe(
-      'This candidate is not ready to submit. Ask First Attempt to complete: notice period.',
+      'This candidate is not ready to submit. Ask the agency to complete: notice period.',
     );
   });
 });

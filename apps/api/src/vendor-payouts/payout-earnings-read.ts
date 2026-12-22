@@ -41,12 +41,15 @@ export const EARNINGS_SELECT = {
   paidPaise: true,
   dueOn: true,
   seatEligibleOn: true,
+  replacementEndsOn: true,
   needsClientPaid: true,
-  // The approved liability's claw-back still to recover counts in `adjustedPaise` (T-2304).
+  // The one live liability: a proposed one keeps the payout Expected (T-2508); an approved one's claw-back still to recover counts in `adjustedPaise` (T-2304).
   liabilities: {
-    where: { status: 'APPROVED', recoveredAt: null },
+    where: {
+      OR: [{ status: 'PROPOSED' }, { status: 'APPROVED', recoveredAt: null }],
+    },
     take: 1,
-    select: { clawbackPaise: true },
+    select: { status: true, clawbackPaise: true },
   },
   joining: {
     select: {
@@ -64,11 +67,17 @@ export type EarningsRow = Prisma.VendorPayoutGetPayload<{
 export function earningsPayout(row: EarningsRow): PayoutForEarnings {
   const line =
     row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+  const liability = row.liabilities[0];
   return {
     ...row,
-    openClawbackPaise: row.liabilities[0]?.clawbackPaise ?? 0,
+    openClawbackPaise:
+      liability?.status === 'APPROVED' ? (liability.clawbackPaise ?? 0) : 0,
+    liabilityOpen: liability?.status === 'PROPOSED',
     dueOn: fromDbDate(row.dueOn),
     seatEligibleOn: row.seatEligibleOn ? fromDbDate(row.seatEligibleOn) : null,
+    replacementEndsOn: row.replacementEndsOn
+      ? fromDbDate(row.replacementEndsOn)
+      : null,
     invoice: line
       ? {
           totalPaise: line.invoice.totalPaise,

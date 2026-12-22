@@ -45,10 +45,10 @@ export class JobDescriptionService {
   constructor(private readonly writer: PlainWriter) {}
 
   /** True when the AI writes drafts for this agency; false means the template does (T-1910, D-1910). */
-  async status(
+  status(
     user: Pick<SessionUser, 'agencyId'>,
-  ): Promise<{ enabled: boolean }> {
-    return { enabled: await this.writer.available(user.agencyId) };
+  ): Promise<{ enabled: boolean; aiOff: boolean }> {
+    return this.writer.status(user.agencyId);
   }
 
   /** `signal` ends the draft early (the browser went away); the draft's own deadline ends it too. */

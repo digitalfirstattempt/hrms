@@ -1,6 +1,6 @@
 "use client";
 
-import { canUseAssistant } from "@fa/shared";
+import { aiOffReason, canUseAssistant } from "@fa/shared";
 import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { useSuggestions } from "@/lib/assistant";
+import { useAssistantStatus, useSuggestions } from "@/lib/assistant";
 import { DashboardCard } from "./dashboard-card";
 
 /**
@@ -26,6 +26,8 @@ export function AiSuggestions() {
 
 function SuggestionsCard() {
   const suggestions = useSuggestions();
+  const { data: ai } = useAssistantStatus();
+  const off = ai && aiOffReason(ai);
   const { data, error, isFetching } = suggestions;
 
   return (
@@ -62,7 +64,7 @@ function SuggestionsCard() {
           <p className="mt-3 text-xs text-muted-foreground">
             {data.source === "AI"
               ? `Written by AI from your own counts at ${formatTime(data.generatedAt)}. Check before you act.`
-              : `Worked out from your own counts at ${formatTime(data.generatedAt)}. AI is off for your agency.`}
+              : `Worked out from your own counts at ${formatTime(data.generatedAt)}.${off ? ` ${off.title}.` : ""}`}
           </p>
         </>
       )}

@@ -44,15 +44,15 @@ afterEach(() => {
 });
 
 describe("LineupView: post-interview outcome filter (T-2469)", () => {
-  it("reads the whole sheet with All outcomes by default", () => {
+  it("reads the whole sheet with any outcome by default", () => {
     setup();
-    expect(outcomeSelect().textContent).toContain("All outcomes");
+    expect(outcomeSelect().textContent).toContain("Any outcome now");
     expect(hooks.useLineupSheet).toHaveBeenLastCalledWith("FRESH", "2026-12-09", "2026-12-09", 1, 20, true, undefined);
   });
 
   it("narrows the sheet to the outcome in ?postInterview=, and names it when empty", () => {
     setup("postInterview=HR_SELECT&lineup=RESCHEDULED");
-    expect(outcomeSelect().textContent).toContain("HR select");
+    expect(outcomeSelect().textContent).toContain("Now: HR select");
     expect(hooks.useLineupSheet).toHaveBeenLastCalledWith("RESCHEDULED", "2026-12-09", "2026-12-09", 1, 20, true, "HR_SELECT");
     expect(screen.getByText("No rescheduled line-ups at HR select in these days.")).toBeTruthy();
   });
@@ -66,12 +66,12 @@ describe("LineupView: post-interview outcome filter (T-2469)", () => {
   it("sets the outcome from the select and goes back to page 1, and All clears it", async () => {
     let user = setup("page=3");
     await user.click(outcomeSelect());
-    await user.click(screen.getByRole("option", { name: "Shared with client" }));
+    await user.click(screen.getByRole("option", { name: "Now: Shared with client" }));
     expect(nav.replace.mock.calls.at(-1)?.[0]).toBe("/interviews?postInterview=SHARED_WITH_CLIENT");
     cleanup();
     user = setup("postInterview=SELECTED&page=2");
     await user.click(outcomeSelect());
-    await user.click(screen.getByRole("option", { name: "All outcomes" }));
+    await user.click(screen.getByRole("option", { name: "Any outcome now" }));
     expect(nav.replace.mock.calls.at(-1)?.[0]).toBe("/interviews");
   });
 });

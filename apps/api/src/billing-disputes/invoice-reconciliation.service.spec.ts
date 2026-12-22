@@ -34,6 +34,7 @@ function setup(
     invoice?: Record<string, unknown> | null;
     credit?: number | null;
     creditExcess?: number | null;
+    creditHeld?: number;
     debit?: number | null;
     debitUnpaid?: number | null;
   } = {},
@@ -63,14 +64,24 @@ function setup(
     invoiceNote: {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
-      aggregate: vi.fn((args: { where: { kind: string; paidAt?: null } }) =>
-        Promise.resolve(
-          args.where.paidAt === null
-            ? pick('debitUnpaid', 0)
-            : args.where.kind === 'CREDIT'
-              ? pick('credit', 23_600)
-              : pick('debit', 0),
-        ),
+      aggregate: vi.fn(
+        (args: {
+          where: { kind: string; paidAt?: null; excessMode?: string };
+        }) =>
+          Promise.resolve(
+            args.where.excessMode === 'HELD'
+              ? {
+                  _sum: {
+                    totalPaise: null,
+                    excessPaise: over.creditHeld ?? null,
+                  },
+                }
+              : args.where.paidAt === null
+                ? pick('debitUnpaid', 0)
+                : args.where.kind === 'CREDIT'
+                  ? pick('credit', 23_600)
+                  : pick('debit', 0),
+          ),
       ),
     },
   };
@@ -135,6 +146,32 @@ describe('InvoiceReconciliationService.get', () => {
       owedPaise: 65_000,
       debitNotesPaise: 0,
       debitOwedPaise: 0,
+    });
+  });
+
+  it('says how much of the credit notes is held for the client and how much was refunded (T-2508)', async () => {
+    const { service, tx } = setup({
+      credit: 118_001,
+      creditExcess: 118_001,
+      creditHeld: 100_000,
+    });
+    const result = await service.get(as('ACCOUNTS'), INVOICE);
+    expect(result).toMatchObject({
+      creditedPaise: 0,
+      creditHeldPaise: 100_000,
+      creditRefundedPaise: 18_001,
+    });
+    expect(tx.invoiceNote.aggregate).toHaveBeenCalledWith({
+      where: { invoiceId: INVOICE, kind: 'CREDIT', excessMode: 'HELD' },
+      _sum: { excessPaise: true },
+    });
+  });
+
+  it('holds and refunds nothing when every credit note fits', async () => {
+    const { service } = setup();
+    expect(await service.get(as('BOSS'), INVOICE)).toMatchObject({
+      creditHeldPaise: 0,
+      creditRefundedPaise: 0,
     });
   });
 

@@ -167,6 +167,7 @@ type Link = { externalId: string; recordId: string };
 
 function harness(links: { CLIENT?: Link[]; REQUIREMENT?: Link[] } = {}) {
   const prisma = {
+    pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
     migrationRecord: {
       findMany: vi.fn(({ where }: { where: { entity: string } }) =>
         Promise.resolve(links[where.entity as 'CLIENT' | 'REQUIREMENT'] ?? []),

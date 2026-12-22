@@ -58,3 +58,25 @@ export const TEAM_REPORT_PERIOD_LABEL: Record<TeamReportPeriod, string> = {
  */
 export const WRITER_SOURCES = ["AI", "RULES"] as const;
 export type WriterSource = (typeof WRITER_SOURCES)[number];
+
+/**
+ * Why no AI answers or writes, said the same way on every screen and in the API's messages (T-2508, D-22508f). The
+ * agency's switch comes first: it is the one the Owner can change, and with it off a missing key makes no difference.
+ */
+export const AI_OFF_REASON = {
+  title: "AI is off for your agency",
+  hint: "The Owner can turn it on in Settings.",
+} as const;
+export const AI_NOT_SET_UP_REASON = {
+  title: "AI is not set up on the server yet",
+  hint: "Ask the Owner to add an AI key to the server settings.",
+} as const;
+
+/** The reason for a status from the API; null when the AI answers. */
+export function aiOffReason(status: {
+  enabled: boolean;
+  aiOff: boolean;
+}): typeof AI_OFF_REASON | typeof AI_NOT_SET_UP_REASON | null {
+  if (status.enabled) return null;
+  return status.aiOff ? AI_OFF_REASON : AI_NOT_SET_UP_REASON;
+}

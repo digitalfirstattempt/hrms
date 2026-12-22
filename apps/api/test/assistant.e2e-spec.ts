@@ -14,10 +14,8 @@ import {
   type AssistantModel,
   type AssistantRequest,
 } from './../src/assistant/assistant-model.js';
-import {
-  MAX_ROUNDS,
-  NOT_SET_UP,
-} from './../src/assistant/assistant.service.js';
+import { NOT_SET_UP } from './../src/assistant/ai-status.js';
+import { MAX_ROUNDS } from './../src/assistant/assistant.service.js';
 import { AssistantThrottle } from './../src/assistant/assistant-throttle.js';
 import { toDbDate, indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';

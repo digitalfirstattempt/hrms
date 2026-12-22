@@ -11,6 +11,7 @@ import { StatCard } from "@/components/patterns/stat-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useListParams } from "@/lib/list-params";
+import { debitNoteHint } from "@/lib/debit-note-hint";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -52,6 +53,7 @@ function AgingList() {
                 key={bucket.key}
                 label={total ? `${bucket.label} · ${total.invoiceCount} ${total.invoiceCount === 1 ? "invoice" : "invoices"}` : bucket.label}
                 value={total ? formatPaise(total.outstandingPaise) : undefined}
+                hint={debitNoteHint(total?.debitOwedPaise)}
                 error={Boolean(error)}
               />
             );
@@ -105,7 +107,10 @@ function AgingList() {
                         {paise === 0 ? "—" : formatPaise(paise)}
                       </TableCell>
                     ))}
-                    <TableCell className="text-right font-medium whitespace-nowrap tabular">{formatPaise(row.outstandingPaise)}</TableCell>
+                    <TableCell className="text-right font-medium whitespace-nowrap tabular">
+                      {formatPaise(row.outstandingPaise)}
+                      {row.debitOwedPaise > 0 && <span className="block text-xs font-normal text-muted-foreground">{debitNoteHint(row.debitOwedPaise)}</span>}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

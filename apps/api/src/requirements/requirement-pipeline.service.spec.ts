@@ -250,6 +250,8 @@ describe('RequirementPipelineService (T-794)', () => {
             scheduledAt: new Date('2026-11-10T04:30:00Z'),
             timeSet: true,
             status: 'SCHEDULED',
+            result: null,
+            rescheduleCount: 2,
           },
         ],
       }),
@@ -265,6 +267,39 @@ describe('RequirementPipelineService (T-794)', () => {
       '2026-11-10T04:30:00.000Z',
     );
   });
+
+  it.each([
+    ['INTERVIEW_SCHEDULED', true, false],
+    ['DROPPED', false, true],
+  ] as const)(
+    'a past round with no result at %s says pending %s, not recorded %s and how often it moved, never the result (T-2508)',
+    async (stage, pending, notRecorded) => {
+      const { service, tx } = setup();
+      const round = {
+        id: id(70),
+        round: 1,
+        scheduledAt: new Date('2020-01-10T04:30:00Z'),
+        timeSet: true,
+        status: 'SCHEDULED',
+      };
+      tx.submission.findMany.mockResolvedValueOnce([
+        submission(1, {
+          stage,
+          interviews: [{ ...round, result: null, rescheduleCount: 2 }],
+        }),
+      ]);
+      const page = await service.pipeline(caller(), id(20), query());
+      expect(page.items[0]?.interviews).toEqual([
+        {
+          ...round,
+          scheduledAt: '2020-01-10T04:30:00.000Z',
+          rescheduleCount: 2,
+          pending,
+          notRecorded,
+        },
+      ]);
+    },
+  );
 
   describe('outcome bucket (T-2493, D-22493)', () => {
     const bucketWhere = (c: ReturnType<typeof caller>, o: PositionOutcome) => ({

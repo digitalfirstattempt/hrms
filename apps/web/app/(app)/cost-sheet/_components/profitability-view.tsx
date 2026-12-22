@@ -19,15 +19,17 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { errorMessage } from "@/lib/api/errors";
+import { formatRate } from "@/lib/percent";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { PeopleNotes } from "./cost-notes";
 import { useDownloadPayrollProfitability, usePayrollProfitability, type ProfitabilityFigures } from "./queries";
 
 /**
  * Client-wise payroll profitability (T-905, F-172, D-345 to D-347): for one month (`?month`, `?q`, `?page`), what each
  * client was invoiced against what payroll cost for the people deployed there. The API adds everything up; this page
  * only prints its numbers. It reads the cost sheet's roles. Export CSV and Export Excel download the month for the
- * search on screen, every client and the same totals (T-1034, D-490).
+ * search and grouping on screen, every client and the same totals (T-1034, D-490).
  */
 export function ProfitabilityView() {
   const me = useCurrentUser();
@@ -37,13 +39,6 @@ export function ProfitabilityView() {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open payroll profitability.`} />;
   }
   return <Profitability />;
-}
-
-/** `64.29%` from integer basis points, by integer maths; a dash when there is no revenue. */
-function percent(basisPoints: number | null): string {
-  if (basisPoints === null) return "—";
-  const abs = Math.abs(basisPoints);
-  return `${basisPoints < 0 ? "-" : ""}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}%`;
 }
 
 const lossClass = (paise: number) => (paise < 0 ? "text-destructive" : undefined);
@@ -60,13 +55,14 @@ function Figures({ figures }: { figures: ProfitabilityFigures }) {
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.expectedFeePaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.payrollCostPaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.employerCostPaise)}</TableCell>
+      <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.settlementPaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">
         {formatPaise(figures.extrasCostPaise)}
         {figures.extrasMarkupPaise !== 0 && <p className="text-xs font-normal text-muted-foreground">Markup {formatPaise(figures.extrasMarkupPaise)}</p>}
       </TableCell>
       <TableCell className={cn("tabular text-right font-medium", lossClass(figures.feeMarginPaise))}>
         {formatPaise(figures.feeMarginPaise)}
-        <p className="text-xs font-normal text-muted-foreground">{percent(figures.marginBasisPoints)}</p>
+        <p className="text-xs font-normal text-muted-foreground">{formatRate(figures.marginBasisPoints)}</p>
       </TableCell>
       <TableCell className="tabular hidden text-right sm:table-cell">{formatPaise(figures.outstandingPaise)}</TableCell>
     </>
@@ -106,7 +102,7 @@ function Profitability() {
                 key={format}
                 variant="outline"
                 disabled={!data || Boolean(error) || download.isPending}
-                onClick={() => download.mutate({ month, q: q || undefined, format }, { onError: (err) => toast.error(errorMessage(err)) })}
+                onClick={() => download.mutate({ month, q: q || undefined, bySite: bySite || undefined, format }, { onError: (err) => toast.error(errorMessage(err)) })}
               >
                 <Download /> {download.isPending && download.variables?.format === format ? "Preparing…" : `Export ${COST_SHEET_EXPORT_LABEL[format]}`}
               </Button>
@@ -117,15 +113,15 @@ function Profitability() {
           <StatCard label="Revenue by billing month" value={data && formatPaise(data.totals.revenuePaise)} error={Boolean(error)} />
           <StatCard
             label="Total cost"
-            value={data && formatPaise(data.totals.payrollCostPaise + data.totals.employerCostPaise)}
+            value={data && formatPaise(data.totals.totalCostPaise)}
             error={Boolean(error)}
           />
           <StatCard
             label="Fee margin"
-            value={data && `${formatPaise(data.totals.feeMarginPaise)} · ${percent(data.totals.marginBasisPoints)}`}
+            value={data && `${formatPaise(data.totals.feeMarginPaise)} · ${formatRate(data.totals.marginBasisPoints)}`}
             error={Boolean(error)}
           />
-          <StatCard label="Outstanding on this month's invoices" value={data && formatPaise(data.totals.outstandingPaise)} error={Boolean(error)} />
+          <StatCard label="Outstanding by billing month" value={data && formatPaise(data.totals.outstandingPaise)} error={Boolean(error)} />
         </div>
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search client" label="Search payroll profitability" />
 
@@ -153,9 +149,10 @@ function Profitability() {
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="The fee the terms in force on the month promised, as priced on the staffing invoice (service fee, committed head count and minimum top-up)">Expected fee</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Payroll</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Employer</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Approved final settlements of people who left this client">Settlements</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="What the overtime, incentives and reimbursements billed this month cost; their billed amount is in revenue, their markup is margin">Extras</TableHead>
                   <TableHead className="text-right text-overline uppercase">Fee margin</TableHead>
-                  <TableHead className="hidden text-right text-overline uppercase sm:table-cell" title="Still owed today on the invoices dated in this month">Outstanding on this month&apos;s invoices</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase sm:table-cell" title="Still owed today on the staffing invoices for this billing month">Outstanding by billing month</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -171,7 +168,7 @@ function Profitability() {
                           : row.headcount === 0
                             ? "Nobody deployed"
                             : `${row.headcount} deployed · ${row.sites}`}
-                        {row.payslipCount < row.headcount && <span className="text-warning"> · {row.headcount - row.payslipCount} without a payslip</span>}
+                        <PeopleNotes {...row} />
                       </p>
                     </TableCell>
                     <Figures figures={row} />
@@ -190,7 +187,7 @@ function Profitability() {
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
               Revenue is the issued staffing invoices for the billing month (placement invoices are not counted) before GST, plus debit notes less credit notes, less approved write-offs; expected fee is what the fee terms in force on the month promised on the invoice; outstanding is what is still owed today on those invoices. Payroll is salary, benefits and adjustments; employer is the
-              statutory share; extras are the cost of overtime, incentives and reimbursements billed on those invoices (their billed amount is in revenue, so only the markup adds margin). By site, revenue follows the site on the invoice, or the sites on the lines of an invoice for every site; a minimum top-up or adjustment with no site is its own row, and invoice-level amounts (outstanding, write-offs, notes, expected fee) are shared by each site&apos;s part of the subtotal, so the sites add up to the client.
+              statutory share; settlements are the approved final settlements of people who left; weekly pay is not a cost here, and the cost sheet says how much it is; extras are the cost of overtime, incentives and reimbursements billed on those invoices (their billed amount is in revenue, so only the markup adds margin). By site, revenue follows the site on the invoice, or the sites on the lines of an invoice for every site; a minimum top-up or adjustment with no site is its own row, and invoice-level amounts (outstanding, write-offs, notes, expected fee) are shared by each site&apos;s part of the subtotal, so the sites add up to the client.
             </p>
           </div>
         )}

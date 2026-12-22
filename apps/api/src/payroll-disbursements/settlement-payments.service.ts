@@ -8,6 +8,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { employeeDeploymentScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
+import { settlementPaymentState } from '../common/settlement-payment-state.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -105,12 +106,15 @@ export class SettlementPaymentsService {
     }
     const base: Prisma.DeploymentSettlementWhereInput = { AND: filters };
     const paid = { disbursements: { some: { status: 'PAID' } } } as const;
-    const where: Prisma.DeploymentSettlementWhereInput =
-      query.state === 'PAID'
-        ? { AND: [base, paid] }
-        : query.state === 'UNPAID'
-          ? { AND: [base, { NOT: paid }] }
-          : base;
+    const unpaid = { netPaise: { gt: 0 }, NOT: paid };
+    const inState = {
+      PAID: paid,
+      UNPAID: unpaid,
+      NOTHING_DUE: { netPaise: { lte: 0 }, NOT: paid },
+    };
+    const where: Prisma.DeploymentSettlementWhereInput = query.state
+      ? { AND: [base, inState[query.state]] }
+      : base;
     const [rows, total, approved, paidSum, unpaidCount] =
       await this.prisma.$transaction(
         [
@@ -130,7 +134,7 @@ export class SettlementPaymentsService {
             _sum: { amountPaise: true },
           }),
           this.prisma.deploymentSettlement.count({
-            where: { AND: [where, { NOT: paid }] },
+            where: { AND: [where, unpaid] },
           }),
         ],
         READ_TRANSACTION,
@@ -324,7 +328,7 @@ function toRow(
     lastWorkingDay: fromDbDate(row.lastWorkingDay),
     netPaise: row.netPaise,
     approvedAt: row.approvedAt?.toISOString() ?? null,
-    state: counts.PAID > 0 ? 'PAID' : 'UNPAID',
+    state: settlementPaymentState(row.netPaise, counts.PAID > 0),
     failedCount: counts.FAILED,
     reversedCount: counts.REVERSED,
     payments,

@@ -21,6 +21,7 @@ import {
 } from '../incentives/incentive-sync.js';
 import {
   NO_DEADLINE_DAYS,
+  NEVER_JOINED,
   NOT_DROPPED,
   openReplacementCase,
   ReplacementCasesService,
@@ -73,6 +74,7 @@ function joining(over: Record<string, unknown> = {}) {
         replacementDays: 90,
         client: { replacementDeadlineDays: 30 },
       },
+      _count: { stageChanges: 1 },
       stageChanges: [],
     },
     ...over,
@@ -169,6 +171,20 @@ describe('ReplacementCasesService.open after T-2365', () => {
       new BadRequestException(NOT_DROPPED),
     );
     expect(prisma.replacementCase.create).not.toHaveBeenCalled();
+  });
+
+  it('is 400 for a candidate dropped inside the period who never joined (T-2508)', async () => {
+    const j = joining();
+    j.submission._count.stageChanges = 0;
+    const { prisma, service } = mock({ joining: j });
+    await expect(service.open(caller(), 'j1', NOW)).rejects.toThrow(
+      new BadRequestException(NEVER_JOINED),
+    );
+    expect(prisma.replacementCase.create).not.toHaveBeenCalled();
+    expect(
+      prisma.joining.findFirst.mock.calls[0]?.[0].select.submission.select
+        ._count,
+    ).toEqual({ select: { stageChanges: { where: { toStage: 'JOINED' } } } });
   });
 
   it('is 400 with the clause reason outside the replacement period', async () => {

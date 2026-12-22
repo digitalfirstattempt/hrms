@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
+import { ShowingChip } from "@/components/patterns/showing-chip";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -14,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
-import { useListParams } from "@/lib/list-params";
+import { readListRange, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -31,7 +32,8 @@ const ALL = "all";
 
 /**
  * Leads and sourcing inbox (T-306): people sourced from portals, referrals and walk-ins, waiting to
- * be screened and converted into candidates. Search, source, status and page live in the URL. The
+ * be screened and converted into candidates. Search, source, status and page live in the URL, and
+ * the days a Sourcing channels row was counted on (`?from=&to=`, T-2508), shown as a chip with Clear. The
  * API limits rows to the caller's reporting line (D-031).
  */
 export function LeadsView() {
@@ -54,6 +56,8 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
   const source = LEAD_SOURCES.find((s) => s === searchParams.get("source"));
   const status = LEAD_STATUSES.find((s) => s === searchParams.get("status"));
 
+  const range = readListRange(searchParams);
+
   // `"new"` = the add form; a lead = its edit form.
   const [editing, setEditing] = useState<Lead | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -63,7 +67,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
   const [selected, setSelected] = useState<Record<string, Lead>>({});
   const selectedLeads = Object.values(selected);
 
-  const { data, isPending, error, isFetching } = useLeads({ q: q || undefined, source, status, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useLeads({ q: q || undefined, source, status, createdFrom: range?.from, createdTo: range?.to, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
@@ -92,7 +96,7 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
       return next;
     });
 
-  const filtered = Boolean(q || source || status);
+  const filtered = Boolean(q || source || status || range);
   const addButton = canCreate && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add lead
@@ -159,6 +163,9 @@ function LeadList({ title, purpose }: { title: string; purpose: string }) {
           )}
         </div>
 
+        {range && (
+          <ShowingChip label={`Added ${formatBusinessDate(range.from)} to ${formatBusinessDate(range.to)}`} onClear={() => setParams({ from: null, to: null, page: null })} />
+        )}
         {error ? (
           <LoadError error={error} />
         ) : isPending ? (

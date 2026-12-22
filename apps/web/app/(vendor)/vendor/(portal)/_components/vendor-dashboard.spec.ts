@@ -10,16 +10,16 @@ const byKey = (cards: ReturnType<typeof kpiCards>) => Object.fromEntries(cards.m
 describe("kpiCards (T-2375, spec PT-15)", () => {
   it("gives the main login five cards in order, with the API's numbers", () => {
     const cards = kpiCards(counts, totals, earnings, true);
-    expect(cards.map((card) => card.label)).toEqual(["Submissions", "Selected", "Joined", "Payouts due", "Payouts paid"]);
+    expect(cards.map((card) => card.label)).toEqual(["Submissions", "Selected or joined now", "Joined now", "Payouts due", "Payouts paid"]);
     expect(cards.map((card) => card.value)).toEqual(["12", "4", "3", "₹50,000.50", "₹25,000"]);
-    expect(cards.map((card) => card.hint)).toEqual([undefined, undefined, undefined, "₹15,000 more once the client pays", "1 payout"]);
+    expect(cards.map((card) => card.hint)).toEqual(["All you added, put forward or not", undefined, undefined, "₹15,000 more expected later", "1 payout paid in full"]);
   });
 
   it("links each card to the page that lists what it counts", () => {
     const cards = byKey(kpiCards(counts, totals, earnings, true));
     expect(cards.submissions?.href).toBe("/vendor/submissions");
-    expect(cards.selected?.href).toBe("/vendor/lineups");
-    expect(cards.joined?.href).toBe("/vendor/lineups");
+    expect(cards.selected?.href).toBe("/vendor/lineups?stage=SELECTED_OR_JOINED");
+    expect(cards.joined?.href).toBe("/vendor/lineups?stage=JOINED");
     expect(cards["payouts-due"]?.href).toBe("/vendor/payouts");
     expect(cards["payouts-paid"]?.href).toBe("/vendor/payouts");
   });
@@ -43,12 +43,12 @@ describe("kpiCards (T-2375, spec PT-15)", () => {
 
   it("does not call money the client has not released due (T-2507)", () => {
     const cards = byKey(kpiCards(counts, totals, { ...noEarnings, expectedPaise: 1_500_000 }, true));
-    expect(cards["payouts-due"]).toMatchObject({ value: "₹0", hint: "₹15,000 more once the client pays" });
+    expect(cards["payouts-due"]).toMatchObject({ value: "₹0", hint: "₹15,000 more expected later" });
   });
 
   it("keeps the empty line off a card with a number", () => {
     const cards = kpiCards({ total: 1, selected: 0, joined: 0 }, totals, earnings, true);
-    expect(cards[0]?.hint).toBeUndefined();
+    expect(cards[0]?.hint).toBe("All you added, put forward or not");
     expect(cards[1]?.hint).toBe("Candidates a client selects are counted here.");
   });
 

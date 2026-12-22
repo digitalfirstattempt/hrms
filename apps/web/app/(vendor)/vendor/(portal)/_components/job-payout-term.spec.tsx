@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/vendor-session", async (original) => ({ ...(await original<typeof import("@/lib/vendor-session")>()), useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: true }) }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
 
 import { JobPayoutTerm } from "./job-payout-term";
@@ -57,7 +58,7 @@ describe("JobPayoutTerm (T-2412c)", () => {
   it("says the default terms apply when no term is set (`term: null`)", async () => {
     ok(null);
     show();
-    expect(await screen.findByText(/No payout set for this job\. Your agreed payout terms with First Attempt apply\./)).toBeTruthy();
+    expect(await screen.findByText(/No payout set for this job\. Your agreed payout terms with Kumar Staffing apply\./)).toBeTruthy();
   });
 
   it("says the default terms apply when the term lacks the field of its kind", async () => {

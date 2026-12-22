@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, PAYOUT_JOINING_STATUS_LABEL, type PayoutJoiningStatus } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL, PAYOUT_JOINING_STATUS_LABEL, RECEIPT_PAYOUT_DAYS, type PayoutJoiningStatus } from "@fa/shared";
 import { Download, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -20,11 +20,11 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { pageParam, useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
-import { describePayoutTerms, describeReplacementEnd, payoutDueText, portalLiabilityText } from "@/lib/vendor-payouts";
+import { describePayoutTerms, describeReplacementEnd, payoutDueText, payoutSplitText, portalLiabilityText } from "@/lib/vendor-payouts";
 import { useDownloadPayoutAgreement, usePortalPayoutEarnings, usePortalPayouts, type PortalPayout } from "./queries";
 
 /**
- * "Payouts" (T-702, D-100): what First Attempt owes this vendor and has paid, one row per candidate who
+ * "Payouts" (T-702, D-100): what the agency owes this vendor and has paid, one row per candidate who
  * joined. Read only. The vendor sees its own rows with the rate and the due day, never the offered CTC,
  * the client or the job. The page lives in the URL (`ppage`, apart from the other lists).
  */
@@ -40,13 +40,13 @@ export function MyPayouts() {
     <Card id="payouts" className="scroll-mt-4">
       <CardHeader>
         <CardTitle className="text-base">Payouts</CardTitle>
-        <CardDescription>What you are owed for candidates who joined, and what has been paid. A payout falls due after the days in your terms and, where it waits for the client, 7 days after the client pays.</CardDescription>
+        <CardDescription>What you are owed for candidates who joined, and what has been paid. A payout falls due after the days in your terms and the replacement period and, where it waits for the client, {RECEIPT_PAYOUT_DAYS} days after the client pays.</CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <PayoutTiles totals={data?.totals} error={Boolean(error)} />
         <div className="grid gap-2">
           <h3 className="text-sm font-medium">Against the client&apos;s payments</h3>
-          <p className="text-xs text-muted-foreground">Expected: the client has not paid for it yet. Due: the client paid, and it falls due 7 days after their payment. Overdue: that day has passed.</p>
+          <p className="text-xs text-muted-foreground">Expected: the client has not paid for it yet, or its replacement period is not over. Due: it can be paid, and falls due on the day shown. Overdue: that day has passed.</p>
           <EarningsTiles summary={earnings.data} error={Boolean(earnings.error)} />
         </div>
         {error ? (
@@ -91,6 +91,7 @@ export function PayoutRow({ payout }: { payout: PortalPayout }) {
         <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise + payout.adjustmentPaise)}</span>
         <span className="text-xs text-muted-foreground">{paid && payout.paidOn ? `Paid ${formatBusinessDate(payout.paidOn)}` : payoutDueText(payout)}</span>
       </div>
+      {payoutSplitText(payout) && <p className="text-xs text-muted-foreground tabular">{payoutSplitText(payout)}</p>}
       {(payout.adjustmentPaise !== 0 || (payout.status === "DUE" && payout.paidPaise > 0)) && (
         <p className="text-xs text-muted-foreground tabular">
           {payout.adjustmentPaise !== 0 && `${formatPaise(payout.amountPaise)} ${payout.adjustmentPaise < 0 ? "−" : "+"} ${formatPaise(Math.abs(payout.adjustmentPaise))} adjusted`}

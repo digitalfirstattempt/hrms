@@ -2,6 +2,7 @@ import { MAX_PAGE_SIZE } from "@fa/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { invalidateClients } from "@/lib/query-keys";
 
 /** Every key starts with the slug, so the save refreshes the default and its choices. */
 const ONBOARDING_OWNER = "onboarding-owner";
@@ -26,6 +27,10 @@ export function useSetDefaultOnboardingOwner() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (userId: string | null) => unwrap(api.PUT("/onboarding-owner", { body: { userId } })),
-    onSuccess: (saved) => queryClient.setQueryData([ONBOARDING_OWNER, "default"], saved),
+    // A client left on "Agency default" shows the new person.
+    onSuccess: (saved) => {
+      queryClient.setQueryData([ONBOARDING_OWNER, "default"], saved);
+      return invalidateClients(queryClient);
+    },
   });
 }

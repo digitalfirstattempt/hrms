@@ -7,6 +7,7 @@ import {
   REPORT_EXPORT_MAX_ROWS,
   REPORT_LABEL,
   REPORT_COST_CENTRE_FILTER,
+  REPORT_JOININGS_SORT,
   REPORT_STATUS_FILTER,
   canOpenReport,
   type ReportKind,
@@ -23,6 +24,7 @@ import type {
 } from './dto/compare.response.js';
 import type { DropoutsQuery } from './dto/dropouts.query.js';
 import type { DropoutsResponse } from './dto/dropouts.response.js';
+import type { WorkloadQuery } from './dto/workload.query.js';
 import type { RecruiterWorkloadResponse } from './dto/workload.response.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import type { ReportResponse } from './dto/report.response.js';
@@ -132,7 +134,7 @@ export class ReportsService {
 
   /**
    * The pipeline counts of the whole caller's scope over a window, with the numbers and rules of
-   * the reports and the dashboard (T-603). The window defaults like a report's: this month so far.
+   * the reports and the dashboard (T-603). The window defaults like a report's: this whole month.
    */
   async summary(
     user: Caller,
@@ -193,7 +195,7 @@ export class ReportsService {
    */
   async workload(
     user: Caller,
-    query: PaginationQuery,
+    query: WorkloadQuery,
     now = new Date(),
   ): Promise<RecruiterWorkloadResponse> {
     this.assertMayCompare(user);
@@ -235,11 +237,14 @@ export class ReportsService {
     }
   }
 
-  /** Checks the role and the filters; fills the window with this month so far when it is left out. */
+  /** Checks the role and the filters; fills the window with this whole month when it is left out. */
   private filters(
     user: Caller,
     kind: ReportKind,
-    query: Pick<ReportQuery, 'from' | 'to' | 'q' | 'status' | 'costCentre'>,
+    query: Pick<
+      ReportQuery,
+      'from' | 'to' | 'q' | 'status' | 'costCentre' | 'sort'
+    >,
     now: Date,
   ): ReportFilters {
     if (!canOpenReport(user.role, kind)) {
@@ -260,6 +265,18 @@ export class ReportsService {
     if (costCentre !== undefined && !REPORT_COST_CENTRE_FILTER.includes(kind)) {
       throw new BadRequestException('This report has no cost centre filter.');
     }
-    return { from, to, q: query.q || undefined, status, costCentre };
+    if (query.sort !== undefined && !REPORT_JOININGS_SORT.includes(kind)) {
+      throw new BadRequestException(
+        'This report cannot be listed by joinings.',
+      );
+    }
+    return {
+      from,
+      to,
+      q: query.q || undefined,
+      status,
+      costCentre,
+      sort: query.sort,
+    };
   }
 }

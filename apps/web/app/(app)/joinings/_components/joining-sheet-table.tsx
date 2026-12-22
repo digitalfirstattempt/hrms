@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
+import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { Joining } from "./queries";
@@ -41,6 +42,7 @@ export function JoiningSheetTable({
   onDocuments: (joining: Joining) => void;
 }) {
   const me = useCurrentUser();
+  const stageLabel = useStageName();
   const dates = variant === "dates";
   const dropped = variant === "dropped";
   // Edit for schedulers, View or Raise invoice for the roles that open invoices (T-2464).
@@ -111,7 +113,7 @@ export function JoiningSheetTable({
           {data.items.map((joining) => {
             const row = joinedRow(joining);
             const money = joinedAmounts(joining);
-            const drop = dropped ? droppedRow(joining) : null;
+            const drop = dropped ? droppedRow(joining, stageLabel) : null;
             return (
               <TableRow key={joining.id}>
                 <TableCell className="min-w-40 max-w-72">
@@ -193,7 +195,10 @@ export function JoiningSheetTable({
                 <TableCell className="hidden text-right whitespace-nowrap tabular md:table-cell">{row.ctc}</TableCell>
                 {showAmounts && (
                   <>
-                    <TableCell className="hidden text-right whitespace-nowrap tabular lg:table-cell">{money?.clientFee ?? "—"}</TableCell>
+                    <TableCell className="hidden text-right whitespace-nowrap tabular lg:table-cell">
+                      {money?.clientFee ?? "—"}
+                      {money?.clientFeeHint && <span className="block text-xs text-muted-foreground">{money.clientFeeHint}</span>}
+                    </TableCell>
                     <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.vendor ?? "—"}</TableCell>
                     <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.recruiter ?? "—"}</TableCell>
                     <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{money?.paymentDays ?? "—"}</TableCell>

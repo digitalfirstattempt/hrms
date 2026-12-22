@@ -88,9 +88,9 @@ describe("payout approval", () => {
   });
 
   it("lists the four payout buckets with labels", () => {
-    expect([...VENDOR_PAYOUT_BUCKETS]).toEqual(["PENDING_APPROVAL", "DUE", "OVERDUE", "RELEASED"]);
+    expect([...VENDOR_PAYOUT_BUCKETS]).toEqual(["PENDING_APPROVAL", "EXPECTED", "DUE", "OVERDUE", "HELD", "RELEASED"]);
     // Due and Overdue here go by the stored day (D-22311), so the label says so (T-2507).
-    expect(VENDOR_PAYOUT_BUCKETS.map((b) => VENDOR_PAYOUT_BUCKET_LABEL[b])).toEqual(["Pending approval", "Due", "Overdue", "Paid"]);
+    expect(VENDOR_PAYOUT_BUCKETS.map((b) => VENDOR_PAYOUT_BUCKET_LABEL[b])).toEqual(["Not approved yet", "Expected", "Due", "Overdue", "On hold", "Paid"]);
   });
 
   it("lets the Owner and a Manager approve, and Accounts hold but not approve", () => {

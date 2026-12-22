@@ -296,6 +296,9 @@ describe('candidates dataset', () => {
   });
 });
 
+/** A job whose own fee is billed. */
+const IN_FORCE = { approvalStatus: 'APPROVED', commercialStatus: 'APPROVED' };
+
 describe('requirements dataset', () => {
   const def = BUILDER_DATASET_DEFS.REQUIREMENTS;
   const row = {
@@ -358,12 +361,15 @@ describe('requirements dataset', () => {
     expect(out.values).toMatchObject({
       code: 'REQ-0007',
       client: 'Acme',
+      // Words, not codes (T-2508).
+      status: 'Open',
+      priority: 'High',
       added: '2026-11-10',
     });
   });
 
   it('selects and returns the fee in whole paise for a fee role', async () => {
-    const requirement = model([{ ...row, feePaise: 150000 }]);
+    const requirement = model([{ ...row, ...IN_FORCE, feePaise: 150000 }]);
     const [out] = await def.find(
       asDb({ requirement }),
       caller('BOSS'),
@@ -376,8 +382,27 @@ describe('requirements dataset', () => {
     expect(out.values.jobFee).toBe(150000);
   });
 
+  it.each([
+    ['waiting for approval', { commercialStatus: 'PENDING' }],
+    ['rejected', { commercialStatus: 'REJECTED' }],
+    ['of a job not released', { approvalStatus: 'NOT_SUBMITTED' }],
+  ])('leaves a job fee %s blank (T-2508)', async (_name, over) => {
+    const requirement = model([
+      { ...row, ...IN_FORCE, ...over, feePaise: 1_000_000 },
+    ]);
+    const [out] = await def.find(
+      asDb({ requirement }),
+      caller('BOSS'),
+      RANGE,
+      PAGE,
+      TODAY,
+      true,
+    );
+    expect(out.values.jobFee).toBeNull();
+  });
+
   it('keeps a fee of zero rather than null', async () => {
-    const requirement = model([{ ...row, feePaise: 0 }]);
+    const requirement = model([{ ...row, ...IN_FORCE, feePaise: 0 }]);
     const [out] = await def.find(
       asDb({ requirement }),
       caller('BOSS'),
@@ -484,7 +509,10 @@ describe('submissions dataset', () => {
       without.submission.findMany.mock.calls[0][0].select.requirement.select,
     ).not.toHaveProperty('feePaise');
     const withFee = db([
-      { ...sub, requirement: { ...sub.requirement, feePaise: 99000 } },
+      {
+        ...sub,
+        requirement: { ...sub.requirement, ...IN_FORCE, feePaise: 99000 },
+      },
     ]);
     const [out] = await def.find(
       asDb(withFee),
@@ -733,7 +761,7 @@ describe('clients dataset', () => {
     });
   });
 
-  it('maps the manager name, the padded code and the raw status', async () => {
+  it('maps the manager name, the padded code and the status label (T-2508)', async () => {
     const client = model([
       {
         id: 'c1',
@@ -757,7 +785,7 @@ describe('clients dataset', () => {
       'cf:f-1': 'x',
       code: 'CLI-0042',
       name: 'Acme',
-      status: 'ACTIVE',
+      status: 'Active',
       manager: 'Deepa M',
       added: '2026-12-01',
     });

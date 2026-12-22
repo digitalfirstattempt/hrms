@@ -1,5 +1,5 @@
 import { isOwner, isRecruiter, type Role } from "./roles.js";
-import { STAGE_LABEL, type Stage } from "./stages.js";
+import type { Stage } from "./stages.js";
 
 /** Where a stage-change request is (T-800, D-133). The API's Prisma enum `StageRequestStatus` uses this list. */
 export const STAGE_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "OUT_OF_DATE"] as const;
@@ -47,7 +47,7 @@ export function sentForConfirmationMessage(confirmer: string): string {
   return `Sent to ${confirmer} for confirmation.`;
 }
 
-/** The sentence that sends a Recruiter to the request instead of the move. */
-export function needsApprovalMessage(to: Stage): string {
-  return `Moving a candidate to ${STAGE_LABEL[to]} needs approval. Send a request instead.`;
+/** The sentence that sends a Recruiter to the request instead of the move; `stageLabel` is the agency's name of the stage (T-2508). */
+export function needsApprovalMessage(stageLabel: string): string {
+  return `Moving a candidate to ${stageLabel} needs approval. Send a request instead.`;
 }

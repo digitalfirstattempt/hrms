@@ -20,6 +20,7 @@ import { useBeforeUnload } from "@/lib/before-unload";
 import { type CustomTexts, customFieldsBody, customValueLabel } from "@/lib/custom-fields";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { vendorSubmissionHref } from "@/lib/vendor-portal-links";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { linkedJob, noticeLabel, NOTICE_CHOICES, pinnedJobRows } from "./format";
 import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmitCandidate, type VendorSubmission } from "./queries";
 import { type Answers, blankQuestion, type Choice, clientProblem, customFieldProblems, RequirementAnswers, requirementPayload, toChoice } from "./requirement-answers";
@@ -56,6 +57,7 @@ const JOBS_HREF = "/vendor/jobs";
  * send twice, and leaving with typed text asks first.
  */
 export function SubmitCandidateWizard() {
+  const { agencyName } = useCurrentVendor();
   const router = useRouter();
   const submit = useSubmitCandidate();
   const retry = usePutForward();
@@ -247,7 +249,7 @@ export function SubmitCandidateWizard() {
       clientAnswers={clientAnswers}
       onClientAnswers={setClientAnswers}
       showClientErrors={errors.clientFields !== undefined}
-      hint="Pick the job this candidate is for, or leave it open for First Attempt to place them."
+      hint={`Pick the job this candidate is for, or leave it open for ${agencyName} to place them.`}
     />
   );
 
@@ -283,13 +285,13 @@ export function SubmitCandidateWizard() {
               <HelperPanel
                 icon={UserPlus}
                 title="A new submission"
-                line="A candidate you send to First Attempt, for one of your jobs or for any that fits."
+                line={`A candidate you send to ${agencyName}, for one of your jobs or for any that fits.`}
                 steps={SUBMIT_WIZARD_STEPS}
                 current={step}
                 done={(index) => stepDone(index, step, input, context)}
                 tips={[
                   "Send only candidates who agreed to be represented by your agency.",
-                  "A phone or email First Attempt already has is refused.",
+                  `A phone or email ${agencyName} already has is refused.`,
                   "You follow every step in My submissions.",
                 ]}
               />
@@ -306,7 +308,7 @@ export function SubmitCandidateWizard() {
             <>
               {questions}
               {jobs.data?.total === 0 && (
-                <p className="text-sm text-muted-foreground">No job is shared with you yet. Continue to send the candidate for First Attempt to place.</p>
+                <p className="text-sm text-muted-foreground">No job is shared with you yet. Continue to send the candidate for {agencyName} to place.</p>
               )}
             </>
           )}
@@ -482,7 +484,7 @@ export function SubmitCandidateWizard() {
                 )}
                 onEdit={(index) => go(index)}
                 missing={reviewMissing(input, context)}
-                next={{ text: "First Attempt reviews the candidate and moves them through the pipeline. You follow every step in My submissions." }}
+                next={{ text: `${agencyName} reviews the candidate and moves them through the pipeline. You follow every step in My submissions.` }}
               />
             ))}
           <FormErrorNote id="submit-error" />
@@ -494,8 +496,8 @@ export function SubmitCandidateWizard() {
         title="Submit this candidate?"
         description={
           requirement
-            ? `${input.name.trim()} is sent to First Attempt for ${requirement.job.title}. You cannot take a submission back.`
-            : `${input.name.trim()} is sent to First Attempt to place. You cannot take a submission back.`
+            ? `${input.name.trim()} is sent to ${agencyName} for ${requirement.job.title}. You cannot take a submission back.`
+            : `${input.name.trim()} is sent to ${agencyName} to place. You cannot take a submission back.`
         }
         confirmLabel="Submit candidate"
         pending={submit.isPending || leaving}

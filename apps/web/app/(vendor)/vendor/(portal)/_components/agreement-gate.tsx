@@ -31,6 +31,7 @@ export function AgreementGate({ children }: { children: React.ReactNode }) {
 }
 
 function AcceptAgreement({ agreement }: { agreement: PortalAgreement }) {
+  const { agencyName } = useCurrentVendor();
   const accept = useAcceptAgreement();
   // The version's PDF (T-2066, D-2202), opened before accepting when the version carries one.
   const downloadPdf = useDownloadAgreementPdf();
@@ -44,7 +45,7 @@ function AcceptAgreement({ agreement }: { agreement: PortalAgreement }) {
         title={again ? "Accept the updated vendor agreement" : "Accept the vendor agreement"}
         description={
           again
-            ? "First Attempt published a new version of the vendor agreement. Read it and accept it to keep putting candidates forward."
+            ? `${agencyName} published a new version of the vendor agreement. Read it and accept it to keep putting candidates forward.`
             : "Read the vendor agreement and accept it before you submit candidates or open any other page."
         }
       />

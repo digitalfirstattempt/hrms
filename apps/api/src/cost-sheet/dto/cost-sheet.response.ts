@@ -1,15 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PayrollPeople } from './payroll-people.response.js';
 
 /** The money and counts of one group of deployed people. All paise are integers; `adjustmentsPaise` may be negative. */
-export class CostSheetFigures {
-  /** People whose main deployment falls in the group. */
-  @ApiProperty()
-  headcount: number;
-
-  /** Of those, how many have a live monthly payslip. Costs cover only these. */
-  @ApiProperty()
-  payslipCount: number;
-
+export class CostSheetFigures extends PayrollPeople {
   /** Deployments of the group whose month timesheet is client approved. */
   @ApiProperty()
   approvedTimesheets: number;
@@ -29,9 +22,17 @@ export class CostSheetFigures {
   @ApiProperty({ type: Number })
   employerContributionsPaise: number;
 
-  /** Gross + benefits + adjustments + employer contributions. */
+  /** What the approved final settlements of the month's leavers here cost: their pay before deductions and TDS (D-22508b). */
+  @ApiProperty({ type: Number })
+  settlementPaise: number;
+
+  /** Gross + benefits + adjustments + employer contributions + settlements. */
   @ApiProperty({ type: Number })
   totalCostPaise: number;
+
+  /** Cost of the weekly payslips of the people here. Not in `totalCostPaise`: the sheet is of monthly pay (D-315). */
+  @ApiProperty({ type: Number })
+  weeklyPaise: number;
 }
 
 export class CostSheetRow extends CostSheetFigures {
@@ -46,6 +47,16 @@ export class CostSheetRow extends CostSheetFigures {
 
   @ApiProperty()
   site: string;
+}
+
+/** Payslips of the month that no deployed day carries: people deployed nowhere. They belong to no client. */
+export class CostSheetUndeployed {
+  @ApiProperty()
+  people: number;
+
+  /** Their gross, earnings and employer contributions less unpaid leave, weekly payslips included. */
+  @ApiProperty({ type: Number })
+  costPaise: number;
 }
 
 /** One page of client and site rows, plus the totals over every row the caller can see. */
@@ -67,4 +78,8 @@ export class CostSheetPage {
 
   @ApiProperty({ type: CostSheetFigures })
   totals: CostSheetFigures;
+
+  /** Pay of the month the sheet leaves out because the person is deployed nowhere. Null for a Manager and while a client or search narrows the sheet. */
+  @ApiProperty({ type: CostSheetUndeployed, nullable: true })
+  undeployed: CostSheetUndeployed | null;
 }

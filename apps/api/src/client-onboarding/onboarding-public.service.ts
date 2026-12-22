@@ -38,6 +38,7 @@ const WRONG_TYPE = 'The document must be a PDF, JPG or PNG file.';
 
 type OpenLink = {
   id: string;
+  createdBy: { agency: { name: string } };
   companyHint: string | null;
   expiresAt: Date;
   submission: { id: string; status: string; code: number } | null;
@@ -71,6 +72,7 @@ export class OnboardingPublicService {
         })
       : 0;
     return {
+      agencyName: link.createdBy.agency.name,
       companyHint: link.companyHint,
       expiresAt: link.expiresAt.toISOString(),
       submitted: link.submission !== null,
@@ -217,6 +219,7 @@ export class OnboardingPublicService {
       where: { tokenHash: hashOnboardingToken(token) },
       select: {
         id: true,
+        createdBy: { select: { agency: { select: { name: true } } } },
         companyHint: true,
         expiresAt: true,
         revokedAt: true,

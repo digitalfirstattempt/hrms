@@ -11,7 +11,7 @@ import type { AssistantModel } from './assistant-model.js';
 import type { LimitsService } from '../limits/limits.service.js';
 import { AssistantThrottle } from './assistant-throttle.js';
 import { PlainWriter } from './plain-writer.js';
-import { NOT_SET_UP } from './assistant.service.js';
+import { NOT_SET_UP } from './ai-status.js';
 import type { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
 import {
   DRAFT_DEADLINE_MS,
@@ -85,13 +85,15 @@ describe('JobDescriptionService', () => {
   it('reports whether the AI writes for the agency: a key and the agency setting', async () => {
     await expect(build().service.status(user)).resolves.toEqual({
       enabled: true,
+      aiOff: false,
     });
+    // On for the agency, no key on the server.
     await expect(build(undefined, false).service.status(user)).resolves.toEqual(
-      { enabled: false },
+      { enabled: false, aiOff: false },
     );
     await expect(
       build(undefined, true, false).service.status(user),
-    ).resolves.toEqual({ enabled: false });
+    ).resolves.toEqual({ enabled: false, aiOff: true });
   });
 
   it.each([

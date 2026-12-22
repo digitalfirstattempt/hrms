@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   DASH,
   FEE_TOTAL_CAPPED,
-  clientFeeHint,
   clientPosition,
   dash,
   daysText,
@@ -22,6 +21,7 @@ import {
   type LineupFilters,
   type LineupRow,
 } from "./lineups";
+import { clientFeeHint } from "@/lib/client-fee-hint";
 
 const ME = "6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e";
 const OTHER = "7a2d3b5f-1c8e-4d2f-8b66-3e4f5a6b7c8d";
@@ -47,7 +47,8 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   vendorRemark: null,
   managerRemark: null,
   payoutPaise: null,
-  paymentTermsDays: null,
+  payoutBucket: null,
+  paymentTermsDays: 30,
   dueOn: null,
   dueInDays: null,
   replacement: false,
@@ -69,7 +70,6 @@ describe("cells", () => {
       referenceRemark: DASH,
       managerRemark: DASH,
       payout: DASH,
-      paymentDays: DASH,
       clientFee: DASH,
       vendorPayout: DASH,
       vendorRemark: null,
@@ -115,6 +115,12 @@ describe("cells", () => {
     [-3, "Overdue by 3 days"],
   ])("says the own payout's due day %i as %s (T-2496)", (dueInDays, text) => {
     expect(lineupCells(row({ payoutPaise: 250000, dueOn: "2026-12-26", dueInDays })).due).toBe(text);
+  });
+
+  it("says what an own payout with no due day waits for, as on My incentives (T-2508)", () => {
+    expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "EXPECTED" })).due).toBe("Once the client pays");
+    expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "HELD" })).due).toBe("On hold");
+    expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "RECEIVED" })).due).toBeNull();
   });
 
   it("shows nothing under the payout with no due day (T-2496)", () => {
@@ -174,14 +180,14 @@ describe("labels", () => {
   });
 
   it("shows the filter fee total only when the API sent one", () => {
-    expect(feeTotalText({ clientFeeTotalPaise: 750000 })).toBe("Client fee for this filter: ₹7,500");
-    expect(feeTotalText({ clientFeeTotalPaise: 0 })).toBe("Client fee for this filter: ₹0");
+    expect(feeTotalText({ clientFeeTotalPaise: 750000 })).toBe("Client fee for this filter (billable only): ₹7,500");
+    expect(feeTotalText({ clientFeeTotalPaise: 0 })).toBe("Client fee for this filter (billable only): ₹0");
     expect(feeTotalText({})).toBeNull();
   });
 
   it("says to narrow the filter, never a partial sum, when the API capped the total (T-2480)", () => {
     expect(feeTotalText({ clientFeeTotalCapped: true })).toBe(FEE_TOTAL_CAPPED);
-    expect(feeTotalText({ clientFeeTotalCapped: false, clientFeeTotalPaise: 100 })).toBe("Client fee for this filter: ₹1");
+    expect(feeTotalText({ clientFeeTotalCapped: false, clientFeeTotalPaise: 100 })).toBe("Client fee for this filter (billable only): ₹1");
   });
 });
 

@@ -40,15 +40,22 @@ export function billableFilter(
   return filters.length ? Prisma.join(filters, ' ') : Prisma.empty;
 }
 
+/** The candidate of the submission `s` did join: the SQL twin of `EVER_JOINED_SUBMISSION` (T-2508, D-22508a). */
+export const EVER_JOINED_SQL = Prisma.sql`EXISTS (
+          SELECT 1 FROM "submission_stage_changes" joined
+          WHERE joined."submissionId" = s."id" AND joined."toStage" = 'JOINED'
+        )`;
+
 /**
  * A joining whose candidate has joined, as SQL over the aliases `j` (joining), `s` (submission), `r` (requirement) and
  * `ca` (candidate): a live submission at Joined, or one dropped outside the replacement period (D-22470): the SQL twin of
- * `DROPPED_OUTSIDE_PERIOD_JOINING` (live submission at Dropped, `droppedOn` set, no replacement case). Its fee is owed
+ * `DROPPED_OUTSIDE_PERIOD_JOINING` (live submission at Dropped, `droppedOn` set, a move to Joined in the log, no replacement case). Its fee is owed
  * because the window passed; a drop inside the period opens a case and stays unbillable. Change both together.
  */
 export const BILLABLE_JOINING_SQL = Prisma.sql`s."archivedAt" IS NULL
       AND (s."stage" = 'JOINED' OR (
         s."stage" = 'DROPPED' AND j."droppedOn" IS NOT NULL
+        AND ${EVER_JOINED_SQL}
         AND ca."archivedAt" IS NULL AND r."archivedAt" IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM "replacement_cases" rc WHERE rc."originalJoiningId" = j."id"
@@ -71,6 +78,11 @@ export const BILLABLE_JOINING_SQL = Prisma.sql`s."archivedAt" IS NULL
  * The client scope is `invoiceClientSql`, the SQL twin of `invoiceClientScope`.
  */
 function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
+  return Prisma.sql`${joiningItems(caller, query)}
+    UNION ALL ${selectionItems(caller, query)}`;
+}
+
+function joiningItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
   const scope = invoiceClientSql(caller);
   const filter = billableFilter(query);
   const today = Prisma.sql`${query.today}::date`;
@@ -90,8 +102,14 @@ function billableItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
         WHERE l."archivedAt" IS NULL
           AND (l."joiningId" = j."id" OR l."submissionId" = s."id")
       )
-      ${filter}
-    UNION ALL
+      ${filter}`;
+}
+
+function selectionItems(caller: Caller, query: BillablePageQuery): Prisma.Sql {
+  const scope = invoiceClientSql(caller);
+  const filter = billableFilter(query);
+  const today = Prisma.sql`${query.today}::date`;
+  return Prisma.sql`
     SELECT 'SELECTION' AS "kind", s."id", sel."day"
     FROM "submissions" s
     JOIN "requirements" r ON r."id" = s."requirementId"
@@ -123,6 +141,18 @@ export async function billableTotal(
 ): Promise<number> {
   const items = billableItems(caller, { ...query, skip: 0, take: 0 });
   return countItems(db, items);
+}
+
+/**
+ * How many of the billable items are selections of clients billed per selection (T-2508, B7): with the due count of the
+ * billing due list, which has joinings only, they make the "invoices to raise" of `billableTotal`.
+ */
+export async function billableSelectionTotal(
+  db: Prisma.TransactionClient,
+  caller: Caller,
+  query: Pick<BillablePageQuery, 'today' | 'clientId' | 'q'>,
+): Promise<number> {
+  return countItems(db, selectionItems(caller, { ...query, skip: 0, take: 0 }));
 }
 
 async function countItems(

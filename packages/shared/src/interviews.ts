@@ -96,7 +96,8 @@ export function interviewDisplayStatus(status: InterviewStatus, rescheduleCount:
 /**
  * How a non-cancelled interview counts on the dashboard donut (T-776, D-107) and in the Interviews `?outcome=` filter.
  * Scheduled and No show (read Not attended, T-2469) are the interview's status. Completed and Selected split the Completed status by the candidate's
- * stage now: at Selected or Joined it is Selected, at any other stage it is Completed. Cancelled has no outcome.
+ * stage now: at Selected or Joined it is Selected, at any other stage it is Completed. Cancelled has no outcome. It reads
+ * "Candidate selected", since a round's own result is a different fact ("Result: selected", T-2508, D-22508d).
  */
 export const INTERVIEW_OUTCOMES = ["SCHEDULED", "COMPLETED", "NO_SHOW", "SELECTED"] as const;
 export type InterviewOutcome = (typeof INTERVIEW_OUTCOMES)[number];
@@ -105,8 +106,11 @@ export const INTERVIEW_OUTCOME_LABEL: Record<InterviewOutcome, string> = {
   SCHEDULED: "Scheduled",
   COMPLETED: "Completed",
   NO_SHOW: "Not attended",
-  SELECTED: "Selected",
+  SELECTED: "Candidate selected",
 };
+
+/** The wording of a count or filter of rounds whose recorded result is Selected, apart from "Candidate selected" (D-22508d). */
+export const INTERVIEW_RESULT_SELECTED_LABEL = "Result: selected";
 
 /**
  * What `GET /interviews?outcome=` takes (T-2507): one donut segment, or ALL for every round that was not cancelled, which
@@ -159,8 +163,30 @@ export function isInterviewPending(
   now: Date = new Date(),
   timeSet = true,
 ): boolean {
-  // A day-only interview (no time known) is pending once its whole India day has passed.
+  return isUnmarked(status, scheduledAt, result, now, timeSet) && !isDecided(stage);
+}
+
+/**
+ * True when a Scheduled interview's time has passed with no result recorded and nobody waits for one, because the
+ * candidate has joined or was dropped (T-2508, D-22508d). It reads "Not recorded", never "Scheduled".
+ */
+export function isInterviewNotRecorded(
+  status: InterviewStatus,
+  scheduledAt: Date | string,
+  result: string | null,
+  stage: Stage,
+  now: Date = new Date(),
+  timeSet = true,
+): boolean {
+  return isUnmarked(status, scheduledAt, result, now, timeSet) && isDecided(stage);
+}
+
+function isDecided(stage: Stage): boolean {
+  return INTERVIEW_DECIDED_STAGES.some((s) => s === stage);
+}
+
+/** Scheduled, past and with no result. A day-only interview (no time known) is past once its whole India day is. */
+function isUnmarked(status: InterviewStatus, scheduledAt: Date | string, result: string | null, now: Date, timeSet: boolean): boolean {
   const end = new Date(scheduledAt).getTime() + (timeSet ? 0 : 24 * 3600 * 1000);
-  const decided = INTERVIEW_DECIDED_STAGES.some((s) => s === stage);
-  return status === "SCHEDULED" && result === null && !decided && end < now.getTime();
+  return status === "SCHEDULED" && result === null && end < now.getTime();
 }

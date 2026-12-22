@@ -1,3 +1,4 @@
+import { deployedOn } from '../common/deployed-on.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { audienceIds } from '../common/notification-audience.js';
 import { createNotifications } from '../common/create-notifications.js';
@@ -16,6 +17,13 @@ vi.mock('../common/create-notifications.js', () => ({
 }));
 
 const CALLER = { id: 'u9', agencyId: 'agy-1' };
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-05T20:00:00Z') }); // 6 Dec 01:30 IST
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('shortfallOf', () => {
   it.each([
@@ -94,11 +102,11 @@ describe('flagUnderCommitment', () => {
     expect(createNotifications).not.toHaveBeenCalled();
   });
 
-  it('counts only the active deployments of that agreement', async () => {
+  it('counts only the people deployed on that agreement today', async () => {
     const { tx, db } = setup(agreement(2), 2);
     await flagUnderCommitment(db, CALLER, 'ag1', 'd1');
     expect(tx.employeeDeployment.count).toHaveBeenCalledWith({
-      where: { agreementId: 'ag1', status: 'ACTIVE' },
+      where: { agreementId: 'ag1', ...deployedOn('2026-12-06') },
     });
   });
 
@@ -205,7 +213,7 @@ describe('flagUnderCommitment more cases (r2-06 round 2)', () => {
     );
   });
 
-  it('reads the agreement by id only and the active deployments of that agreement only', async () => {
+  it('reads the agreement by id only and the people deployed today on that agreement only', async () => {
     const { tx, db } = setup(agreement({ committedHeadcount: 3 }), 2);
     await flagUnderCommitment(db, CALLER, 'ag1', 'd1');
     expect(tx.clientAgreement.findUnique).toHaveBeenCalledWith({
@@ -218,7 +226,7 @@ describe('flagUnderCommitment more cases (r2-06 round 2)', () => {
       },
     });
     expect(tx.employeeDeployment.count).toHaveBeenCalledWith({
-      where: { agreementId: 'ag1', status: 'ACTIVE' },
+      where: { agreementId: 'ag1', ...deployedOn('2026-12-06') },
     });
   });
 

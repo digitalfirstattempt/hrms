@@ -7087,6 +7087,15 @@
             }
           },
           {
+            "name": "bySite",
+            "required": false,
+            "in": "query",
+            "description": "true lists one row per client and site (T-1035): revenue follows the invoice's site, or its lines' sites on an invoice for every site.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "format",
             "required": true,
             "in": "query",
@@ -7774,7 +7783,8 @@
               "type": "string",
               "enum": [
                 "UNPAID",
-                "PAID"
+                "PAID",
+                "NOTHING_DUE"
               ]
             }
           }
@@ -18175,6 +18185,14 @@
             }
           },
           {
+            "name": "pipeline",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "callStatus",
             "required": false,
             "in": "query",
@@ -20117,6 +20135,24 @@
                 "OPEN",
                 "CONVERTED"
               ]
+            }
+          },
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
             }
           }
         ],
@@ -25104,6 +25140,15 @@
         "operationId": "JobApplicationsController_sources",
         "parameters": [
           {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "createdFrom",
             "required": false,
             "in": "query",
@@ -25131,6 +25176,60 @@
             "schema": {
               "format": "uuid",
               "type": "string"
+            }
+          },
+          {
+            "name": "skill",
+            "required": false,
+            "in": "query",
+            "description": "Skill search: every word must appear in the skills or note.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "experienceMin",
+            "required": false,
+            "in": "query",
+            "description": "Only applicants with at least this many years (T-1738).",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "experienceMax",
+            "required": false,
+            "in": "query",
+            "description": "Only applicants with at most this many years (T-1738).",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "unviewed",
+            "required": false,
+            "in": "query",
+            "description": "Only applications nobody has opened yet.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "callStatus",
+            "required": false,
+            "in": "query",
+            "description": "Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_CONNECTED",
+                "CONTACTED",
+                "INTERESTED",
+                "NOT_INTERESTED",
+                "none"
+              ]
             }
           }
         ],
@@ -37439,6 +37538,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SELECTED_OR_JOINED",
+                "JOINED"
+              ]
+            }
           }
         ],
         "responses": {
@@ -39583,8 +39694,10 @@
               "type": "string",
               "enum": [
                 "PENDING_APPROVAL",
+                "EXPECTED",
                 "DUE",
                 "OVERDUE",
+                "HELD",
                 "RELEASED"
               ]
             }
@@ -42572,6 +42685,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "userIds",
+            "required": false,
+            "in": "query",
+            "description": "Only these recruiters; the totals then cover them alone. People outside your scope are left out. Repeat the key.",
+            "schema": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
           }
         ],
         "responses": {
@@ -42920,6 +43047,18 @@
             }
           },
           {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "joinings"
+              ]
+            }
+          },
+          {
             "name": "kind",
             "required": true,
             "in": "path",
@@ -43015,6 +43154,18 @@
             "description": "An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486).",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Most joinings first instead of by name. Only the Recruiter, Client and Vendor reports have it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "joinings"
+              ]
             }
           },
           {
@@ -51081,6 +51232,9 @@
           },
           "isMain": {
             "type": "boolean"
+          },
+          "agencyName": {
+            "type": "string"
           }
         },
         "required": [
@@ -51089,7 +51243,8 @@
           "name",
           "contactName",
           "email",
-          "isMain"
+          "isMain",
+          "agencyName"
         ]
       },
       "AgencyAccessResponse": {
@@ -56325,6 +56480,20 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "paymentState": {
+            "type": "string",
+            "enum": [
+              "UNPAID",
+              "PAID",
+              "NOTHING_DUE"
+            ],
+            "nullable": true
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
@@ -56356,7 +56525,9 @@
           "netPaise",
           "computedAt",
           "approvedBy",
-          "approvedAt"
+          "approvedAt",
+          "paymentState",
+          "paidOn"
         ]
       },
       "DeploymentExitResponse": {
@@ -57463,6 +57634,15 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "approvedTimesheets": {
             "type": "number"
           },
@@ -57478,7 +57658,13 @@
           "employerContributionsPaise": {
             "type": "number"
           },
+          "settlementPaise": {
+            "type": "number"
+          },
           "totalCostPaise": {
+            "type": "number"
+          },
+          "weeklyPaise": {
             "type": "number"
           },
           "clientId": {
@@ -57498,12 +57684,17 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "approvedTimesheets",
           "grossPaise",
           "benefitsPaise",
           "adjustmentsPaise",
           "employerContributionsPaise",
+          "settlementPaise",
           "totalCostPaise",
+          "weeklyPaise",
           "clientId",
           "clientName",
           "clientCode",
@@ -57517,6 +57708,15 @@
             "type": "number"
           },
           "payslipCount": {
+            "type": "number"
+          },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
             "type": "number"
           },
           "approvedTimesheets": {
@@ -57534,19 +57734,45 @@
           "employerContributionsPaise": {
             "type": "number"
           },
+          "settlementPaise": {
+            "type": "number"
+          },
           "totalCostPaise": {
+            "type": "number"
+          },
+          "weeklyPaise": {
             "type": "number"
           }
         },
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "approvedTimesheets",
           "grossPaise",
           "benefitsPaise",
           "adjustmentsPaise",
           "employerContributionsPaise",
-          "totalCostPaise"
+          "settlementPaise",
+          "totalCostPaise",
+          "weeklyPaise"
+        ]
+      },
+      "CostSheetUndeployed": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "number"
+          },
+          "costPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "people",
+          "costPaise"
         ]
       },
       "CostSheetPage": {
@@ -57573,6 +57799,15 @@
           },
           "totals": {
             "$ref": "#/components/schemas/CostSheetFigures"
+          },
+          "undeployed": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CostSheetUndeployed"
+              }
+            ]
           }
         },
         "required": [
@@ -57581,7 +57816,8 @@
           "page",
           "pageSize",
           "month",
-          "totals"
+          "totals",
+          "undeployed"
         ]
       },
       "PayrollFundingRow": {
@@ -57593,10 +57829,22 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "netPayPaise": {
             "type": "number"
           },
           "employerCostPaise": {
+            "type": "number"
+          },
+          "settlementNetPaise": {
             "type": "number"
           },
           "requiredPaise": {
@@ -57653,8 +57901,12 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "netPayPaise",
           "employerCostPaise",
+          "settlementNetPaise",
           "requiredPaise",
           "advanceBalancePaise",
           "prefundedPaise",
@@ -57682,10 +57934,22 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "netPayPaise": {
             "type": "number"
           },
           "employerCostPaise": {
+            "type": "number"
+          },
+          "settlementNetPaise": {
             "type": "number"
           },
           "requiredPaise": {
@@ -57728,8 +57992,12 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "netPayPaise",
           "employerCostPaise",
+          "settlementNetPaise",
           "requiredPaise",
           "advanceBalancePaise",
           "prefundedPaise",
@@ -57909,6 +58177,15 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "invoicedPaise": {
             "type": "number"
           },
@@ -57928,6 +58205,12 @@
             "type": "number"
           },
           "employerCostPaise": {
+            "type": "number"
+          },
+          "settlementPaise": {
+            "type": "number"
+          },
+          "totalCostPaise": {
             "type": "number"
           },
           "extrasCostPaise": {
@@ -57970,6 +58253,9 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "invoicedPaise",
           "writtenOffPaise",
           "noteAdjustmentPaise",
@@ -57977,6 +58263,8 @@
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
+          "settlementPaise",
+          "totalCostPaise",
           "extrasCostPaise",
           "extrasMarkupPaise",
           "feeMarginPaise",
@@ -57997,6 +58285,15 @@
             "type": "number"
           },
           "payslipCount": {
+            "type": "number"
+          },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
             "type": "number"
           },
           "invoicedPaise": {
@@ -58020,6 +58317,12 @@
           "employerCostPaise": {
             "type": "number"
           },
+          "settlementPaise": {
+            "type": "number"
+          },
+          "totalCostPaise": {
+            "type": "number"
+          },
           "extrasCostPaise": {
             "type": "number"
           },
@@ -58040,6 +58343,9 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "invoicedPaise",
           "writtenOffPaise",
           "noteAdjustmentPaise",
@@ -58047,6 +58353,8 @@
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
+          "settlementPaise",
+          "totalCostPaise",
           "extrasCostPaise",
           "extrasMarkupPaise",
           "feeMarginPaise",
@@ -58248,6 +58556,28 @@
           "paidCount"
         ]
       },
+      "AwaitingApproval": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "description": "Payslips this caller may approve."
+          },
+          "netPaise": {
+            "type": "number",
+            "description": "Their net pay, integer paise."
+          },
+          "needOtherApprover": {
+            "type": "number",
+            "description": "Payslips the caller ran, which another person must approve. Not in `count`."
+          }
+        },
+        "required": [
+          "count",
+          "netPaise",
+          "needOtherApprover"
+        ]
+      },
       "ReconciliationPage": {
         "type": "object",
         "properties": {
@@ -58268,6 +58598,9 @@
           },
           "totals": {
             "$ref": "#/components/schemas/ReconciliationTotals"
+          },
+          "awaitingApproval": {
+            "$ref": "#/components/schemas/AwaitingApproval"
           }
         },
         "required": [
@@ -58275,7 +58608,8 @@
           "total",
           "page",
           "pageSize",
-          "totals"
+          "totals",
+          "awaitingApproval"
         ]
       },
       "DisbursementResponse": {
@@ -58550,6 +58884,22 @@
           "lines"
         ]
       },
+      "ExpectedApproval": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "netPaise": {
+            "type": "number",
+            "description": "Integer paise."
+          }
+        },
+        "required": [
+          "count",
+          "netPaise"
+        ]
+      },
       "ApprovePayslipsDto": {
         "type": "object",
         "properties": {
@@ -58565,6 +58915,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "expected": {
+            "description": "What the approver confirmed. 409 and nothing approved when the payslips waiting are no longer these.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpectedApproval"
+              }
+            ]
           }
         }
       },
@@ -58826,7 +59184,8 @@
             "type": "string",
             "enum": [
               "UNPAID",
-              "PAID"
+              "PAID",
+              "NOTHING_DUE"
             ]
           },
           "failedCount": {
@@ -59445,6 +59804,43 @@
           "joined"
         ]
       },
+      "RequirementPaymentTermsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "JOB",
+              "CLIENT",
+              "DEFAULT"
+            ]
+          },
+          "heldDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "heldBy": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "IN_FORCE",
+              "PENDING",
+              "REJECTED",
+              "JOB_NOT_APPROVED"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "days",
+          "source",
+          "heldDays",
+          "heldBy"
+        ]
+      },
       "ClientCustomFieldType": {
         "type": "string",
         "enum": [
@@ -59883,6 +60279,19 @@
               "REJECTED"
             ]
           },
+          "overrideState": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "IN_FORCE",
+              "PENDING",
+              "REJECTED",
+              "JOB_NOT_APPROVED"
+            ]
+          },
+          "paymentTerms": {
+            "$ref": "#/components/schemas/RequirementPaymentTermsResponse"
+          },
           "commercialNote": {
             "type": "string",
             "nullable": true
@@ -60251,6 +60660,15 @@
               "NO_SHOW",
               "CANCELLED"
             ]
+          },
+          "rescheduleCount": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "notRecorded": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -60258,7 +60676,10 @@
           "round",
           "scheduledAt",
           "timeSet",
-          "status"
+          "status",
+          "rescheduleCount",
+          "pending",
+          "notRecorded"
         ]
       },
       "PipelineJoining": {
@@ -62086,6 +62507,26 @@
           "address"
         ]
       },
+      "PaymentTermsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "JOB",
+              "CLIENT",
+              "DEFAULT"
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "source"
+        ]
+      },
       "ClientManager": {
         "type": "object",
         "properties": {
@@ -62182,6 +62623,9 @@
           "creditDays": {
             "type": "number",
             "nullable": true
+          },
+          "paymentTerms": {
+            "$ref": "#/components/schemas/PaymentTermsResponse"
           },
           "replacementDeadlineDays": {
             "type": "number",
@@ -62416,6 +62860,7 @@
           "locations",
           "billingDays",
           "creditDays",
+          "paymentTerms",
           "replacementDeadlineDays",
           "replacementConditions",
           "billingCycle",
@@ -67396,6 +67841,20 @@
               "DROPPED"
             ]
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
           "count": {
             "type": "number",
             "minimum": 1
@@ -67405,6 +67864,7 @@
           "requirementTitle",
           "clientName",
           "stage",
+          "status",
           "count"
         ]
       },
@@ -71093,7 +71553,17 @@
             "nullable": true
           },
           "paymentTermsDays": {
-            "type": "number",
+            "type": "number"
+          },
+          "payoutBucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
             "nullable": true
           },
           "dueOn": {
@@ -71148,6 +71618,7 @@
           "managerRemark",
           "payoutPaise",
           "paymentTermsDays",
+          "payoutBucket",
           "dueOn",
           "dueInDays",
           "replacement",
@@ -74823,6 +75294,31 @@
           "voidedAt"
         ]
       },
+      "PayslipPartMonth": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "paidDays": {
+            "type": "number"
+          },
+          "workingDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "paidDays",
+          "workingDays"
+        ]
+      },
       "PayslipResponse": {
         "type": "object",
         "properties": {
@@ -74905,6 +75401,15 @@
                 "$ref": "#/components/schemas/PayslipVoidResponse"
               }
             ]
+          },
+          "partMonth": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayslipPartMonth"
+              }
+            ]
           }
         },
         "required": [
@@ -74927,7 +75432,8 @@
           "employee",
           "generatedBy",
           "createdAt",
-          "replaces"
+          "replaces",
+          "partMonth"
         ]
       },
       "PayslipPage": {
@@ -75006,6 +75512,12 @@
           "employerContributionsPaise": {
             "type": "number"
           },
+          "settlements": {
+            "type": "number"
+          },
+          "settlementPaise": {
+            "type": "number"
+          },
           "agencyCostPaise": {
             "type": "number"
           },
@@ -75026,6 +75538,8 @@
           "deductionsPaise",
           "netPaise",
           "employerContributionsPaise",
+          "settlements",
+          "settlementPaise",
           "agencyCostPaise",
           "contributions"
         ]
@@ -77179,6 +77693,9 @@
       "PublicJobResponse": {
         "type": "object",
         "properties": {
+          "agencyName": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -77228,6 +77745,7 @@
           }
         },
         "required": [
+          "agencyName",
           "title",
           "clientName",
           "location",
@@ -78165,6 +78683,9 @@
               "CHAIN"
             ]
           },
+          "includesTeamLeads": {
+            "type": "boolean"
+          },
           "submissions": {
             "type": "number"
           },
@@ -78181,6 +78702,7 @@
         "required": [
           "month",
           "scope",
+          "includesTeamLeads",
           "submissions",
           "submissionsTarget",
           "joinings",
@@ -78803,6 +79325,9 @@
           "pending": {
             "type": "boolean"
           },
+          "notRecorded": {
+            "type": "boolean"
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -78834,6 +79359,7 @@
           "rescheduleSide",
           "result",
           "pending",
+          "notRecorded",
           "submission",
           "lastNote",
           "createdBy",
@@ -79477,8 +80003,7 @@
             "type": "integer"
           },
           "paymentTermsDays": {
-            "type": "integer",
-            "nullable": true
+            "type": "integer"
           }
         },
         "required": [
@@ -79692,6 +80217,9 @@
           },
           "amounts": {
             "$ref": "#/components/schemas/JoiningAmounts"
+          },
+          "billable": {
+            "type": "boolean"
           },
           "joinedConfirmation": {
             "nullable": true,
@@ -84480,6 +85008,15 @@
           "upcomingCount": {
             "type": "integer",
             "minimum": 0
+          },
+          "blockedCount": {
+            "type": "integer",
+            "minimum": 0,
+            "nullable": true
+          },
+          "selectionCount": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -84488,7 +85025,9 @@
           "page",
           "pageSize",
           "dueCount",
-          "upcomingCount"
+          "upcomingCount",
+          "blockedCount",
+          "selectionCount"
         ]
       },
       "ServiceTypeReportRow": {
@@ -84570,13 +85109,18 @@
           "outstandingPaise": {
             "type": "integer",
             "minimum": 1
+          },
+          "debitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "client",
           "invoiceCount",
           "bucketPaise",
-          "outstandingPaise"
+          "outstandingPaise",
+          "debitOwedPaise"
         ]
       },
       "AgingBucketTotal": {
@@ -84598,12 +85142,17 @@
           "outstandingPaise": {
             "type": "integer",
             "minimum": 0
+          },
+          "debitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
           "key",
           "invoiceCount",
-          "outstandingPaise"
+          "outstandingPaise",
+          "debitOwedPaise"
         ]
       },
       "ReceivablesAgingPage": {
@@ -86902,6 +87451,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "overdueDebitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "missedCount": {
             "type": "integer",
             "minimum": 0
@@ -86918,6 +87471,7 @@
           "pageSize",
           "overdueCount",
           "overduePaise",
+          "overdueDebitOwedPaise",
           "missedCount",
           "escalatedCount"
         ]
@@ -89522,6 +90076,18 @@
             "type": "integer",
             "minimum": 1
           },
+          "excessPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "excessMode": {
+            "type": "string",
+            "enum": [
+              "HELD",
+              "REFUNDED"
+            ],
+            "nullable": true
+          },
           "disputeId": {
             "type": "string",
             "format": "uuid",
@@ -89545,6 +90111,8 @@
           "noteDate",
           "subtotalPaise",
           "totalPaise",
+          "excessPaise",
+          "excessMode",
           "disputeId",
           "paidAt",
           "carriedOnNumber"
@@ -89572,6 +90140,14 @@
             "minimum": 0
           },
           "creditedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "creditHeldPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "creditRefundedPaise": {
             "type": "integer",
             "minimum": 0
           },
@@ -89654,6 +90230,8 @@
           "status",
           "billedPaise",
           "creditedPaise",
+          "creditHeldPaise",
+          "creditRefundedPaise",
           "paidPaise",
           "voidedPaise",
           "owedPaise",
@@ -89913,13 +90491,22 @@
           "totalPendingPaise": {
             "type": "number"
           },
+          "payoutUnpaidCount": {
+            "type": "number"
+          },
           "payoutPendingApprovalCount": {
+            "type": "number"
+          },
+          "payoutExpectedCount": {
             "type": "number"
           },
           "payoutDueCount": {
             "type": "number"
           },
           "payoutOverdueCount": {
+            "type": "number"
+          },
+          "payoutHeldCount": {
             "type": "number"
           },
           "payoutReleasedCount": {
@@ -89941,9 +90528,12 @@
           "clientPaymentPaise",
           "vendorPayoutsDuePaise",
           "totalPendingPaise",
+          "payoutUnpaidCount",
           "payoutPendingApprovalCount",
+          "payoutExpectedCount",
           "payoutDueCount",
           "payoutOverdueCount",
+          "payoutHeldCount",
           "payoutReleasedCount"
         ]
       },
@@ -93570,6 +94160,15 @@
           },
           "eligible": {
             "type": "boolean"
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -93577,7 +94176,8 @@
           "onHold",
           "dueOn",
           "paidOn",
-          "eligible"
+          "eligible",
+          "waitsFor"
         ]
       },
       "VendorSubmissionResponse": {
@@ -93916,6 +94516,23 @@
             ],
             "nullable": true
           },
+          "payoutPayablePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "payoutExpectedPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "payoutWaitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
+          },
           "dueOn": {
             "type": "string",
             "nullable": true,
@@ -93953,6 +94570,9 @@
           "managerRemark",
           "payoutPaise",
           "payoutBucket",
+          "payoutPayablePaise",
+          "payoutExpectedPaise",
+          "payoutWaitsFor",
           "dueOn",
           "dueInDays",
           "paymentDays"
@@ -95987,6 +96607,21 @@
             "nullable": true,
             "example": "2026-12-03"
           },
+          "payablePaise": {
+            "type": "integer"
+          },
+          "expectedPaise": {
+            "type": "integer"
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -96143,6 +96778,9 @@
           "status",
           "bucket",
           "payableOn",
+          "payablePaise",
+          "expectedPaise",
+          "waitsFor",
           "paidOn",
           "method",
           "reference",
@@ -97077,6 +97715,21 @@
             "nullable": true,
             "example": "2026-12-03"
           },
+          "payablePaise": {
+            "type": "integer"
+          },
+          "expectedPaise": {
+            "type": "integer"
+          },
+          "waitsFor": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REPLACEMENT_PERIOD",
+              "REVIEW"
+            ],
+            "nullable": true
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -97139,6 +97792,9 @@
           "onHold",
           "bucket",
           "payableOn",
+          "payablePaise",
+          "expectedPaise",
+          "waitsFor",
           "paidOn",
           "method",
           "reference",
@@ -97184,7 +97840,7 @@
         "properties": {
           "expectedPaise": {
             "type": "number",
-            "description": "Owed, waiting on the client paying."
+            "description": "Owed, not due yet: waits for the client, or for the replacement period."
           },
           "receivedPaise": {
             "type": "number",
@@ -97328,6 +97984,9 @@
           },
           "closingPaise": {
             "type": "integer"
+          },
+          "openClawbackPaise": {
+            "type": "integer"
           }
         },
         "required": [
@@ -97338,7 +97997,8 @@
           "earningsPaise",
           "deductionsPaise",
           "paidPaise",
-          "closingPaise"
+          "closingPaise",
+          "openClawbackPaise"
         ]
       },
       "VendorStatementForecast": {
@@ -99494,7 +100154,8 @@
               "PERCENT",
               "DAYS",
               "MONEY",
-              "BASIS_POINTS"
+              "BASIS_POINTS",
+              "DATE"
             ]
           }
         },
@@ -103110,10 +103771,14 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "aiOff": {
+            "type": "boolean"
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "aiOff"
         ]
       },
       "DraftJobDescriptionDto": {
@@ -103747,6 +104412,9 @@
       "PublicOnboardingLinkResponse": {
         "type": "object",
         "properties": {
+          "agencyName": {
+            "type": "string"
+          },
           "companyHint": {
             "type": "string",
             "nullable": true
@@ -103766,6 +104434,7 @@
           }
         },
         "required": [
+          "agencyName",
           "companyHint",
           "expiresAt",
           "submitted",
@@ -104704,12 +105373,21 @@
             "type": "number",
             "description": "Customer agencies (the platform agency is left out)."
           },
-          "active": {
-            "type": "number"
+          "fullAccess": {
+            "type": "number",
+            "description": "Agencies by access state now, as the Subscription page shows them (T-2508). An agency with no subscription is in none of the four."
+          },
+          "grace": {
+            "type": "number",
+            "description": "Lapsed, still with full access for now."
+          },
+          "readOnly": {
+            "type": "number",
+            "description": "Lapsed, read only."
           },
           "suspended": {
             "type": "number",
-            "description": "Agencies the platform suspended (T-826 sets this)."
+            "description": "Suspended, by the platform or because the grace time ran out."
           },
           "newLast30Days": {
             "type": "number",
@@ -104722,7 +105400,9 @@
         },
         "required": [
           "total",
-          "active",
+          "fullAccess",
+          "grace",
+          "readOnly",
           "suspended",
           "newLast30Days",
           "waitingApproval"

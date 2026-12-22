@@ -55,11 +55,11 @@ const UNREADABLE =
   'This value could not be read. Ask whoever runs the server to check the encryption key.';
 /** Why the vendor may not change its details now (T-2340, D-22340). */
 export const IDENTITY_LOCKED_APPROVED =
-  'Your details are approved. Ask your First Attempt contact to change them.';
+  'Your details are approved. Ask your agency contact to change them.';
 export const IDENTITY_LOCKED_REJECTED =
-  'Your registration was not approved. Ask your First Attempt contact for help.';
+  'Your registration was not approved. Ask your agency contact for help.';
 export const IDENTITY_LOCKED_IN_REVIEW =
-  'Your details are being checked. You can change them again if First Attempt asks for a correction.';
+  'Your details are being checked. You can change them again if the agency asks for a correction.';
 
 /**
  * Who writes identity details: a staff user (`PATCH /vendors/:id/identity`, and the staff actor of a registration) or

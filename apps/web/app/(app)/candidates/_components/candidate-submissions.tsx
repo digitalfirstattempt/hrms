@@ -1,20 +1,20 @@
 "use client";
 
-import { isRejectionOvertaken } from "@fa/shared";
+import { SUBMISSION_STATUS_LABEL, isRejectionOvertaken } from "@fa/shared";
 import { Columns3 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
 import { PostInterviewStatusBadge } from "@/components/patterns/post-interview-status-badge";
-import { StageBadge } from "@/components/patterns/status-badge";
+import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { useCandidateSubmissions } from "./queries";
 
 /**
- * Where the candidate is in the pipeline: their submissions, latest change first, each with its stage and the
+ * Where the candidate is in the pipeline: their submissions, latest change first, each with its stage and status (as the board shows them, T-2508) and the
  * post-interview outcome and its reason once there is one (T-2504), and a link to the board filtered to them (T-038).
  */
 export function CandidateSubmissions({ candidateId }: { candidateId: string }) {
@@ -41,7 +41,10 @@ export function CandidateSubmissions({ candidateId }: { candidateId: string }) {
                     <p className="truncate font-medium">{s.requirement.title}</p>
                     <p className="truncate text-xs text-muted-foreground">{s.requirement.client.name}</p>
                   </div>
-                  <StageBadge stage={s.stage} />
+                  <div className="flex flex-wrap items-center gap-1">
+                    <StageBadge stage={s.stage} />
+                    {s.status && <StatusBadge>{SUBMISSION_STATUS_LABEL[s.status]}</StatusBadge>}
+                  </div>
                 </div>
                 {s.postInterviewStatus && !isRejectionOvertaken(s) && (
                   <div className="flex flex-wrap items-center gap-2">

@@ -2,6 +2,7 @@ import {
   INTERVIEW_DISPLAY_STATUS_LABEL,
   INTERVIEW_RESULT_FILTERS,
   INTERVIEW_RESULT_FILTER_LABEL,
+  INTERVIEW_RESULT_SELECTED_LABEL,
   INTERVIEW_STATUSES,
   INTERVIEW_STATUS_LABEL,
   PRE_ATTENDANCE_STATUSES,
@@ -11,7 +12,7 @@ import {
 } from "@fa/shared";
 import type { StatusTab } from "@/components/patterns/status-tabs";
 import type { InterviewListFilter, InterviewTotalFilter, When } from "@/lib/interviews";
-import { isDay, mondayOf, shiftDay } from "@/lib/datetime";
+import { mondayOf, shiftDay } from "@/lib/datetime";
 import { listParamsUrl, type ParamChanges } from "@/lib/list-params";
 
 /**
@@ -68,7 +69,14 @@ const isTab = (value: string): value is PreAttendanceStatus => (PRE_ATTENDANCE_S
 const isStatus = (value: string): value is InterviewStatus => (INTERVIEW_STATUSES as readonly string[]).includes(value);
 const isResult = (value: string): value is InterviewResultFilter => (INTERVIEW_RESULT_FILTERS as readonly string[]).includes(value);
 
-export function lineupStatusLabel(status: LineupStatus): string {
+/**
+ * The name of a status under the time choice. In the Past list a Scheduled round is over with no result, so its tab reads
+ * "No result": its rows are Pending, or Not recorded once the candidate joined or was dropped (T-2508). Selected is the
+ * round's result, apart from "Candidate selected" on the dashboard (D-22508d).
+ */
+export function lineupStatusLabel(status: LineupStatus, when?: When): string {
+  if (status === "SCHEDULED" && when === "PAST") return "No result";
+  if (status === "SELECTED") return INTERVIEW_RESULT_SELECTED_LABEL;
   if (isTab(status)) return INTERVIEW_DISPLAY_STATUS_LABEL[status];
   return isStatus(status) ? INTERVIEW_STATUS_LABEL[status] : INTERVIEW_RESULT_FILTER_LABEL[status];
 }
@@ -92,16 +100,6 @@ export function readLineupStatus(search: { get(key: string): string | null }): L
   return isResult(result) ? result : undefined;
 }
 
-/**
- * The India day range a list is narrowed to (`?from=&to=`, a KPI card's week, T-2462): both must be days and `to` not
- * before `from`, else the list has no range.
- */
-export function readListRange(search: { get(key: string): string | null }): { from: string; to: string } | undefined {
-  const from = search.get("from") ?? "";
-  const to = search.get("to") ?? "";
-  return isDay(from) && isDay(to) && to >= from ? { from, to } : undefined;
-}
-
 /** The URL change that turns an older `?result=` link into `?status=`; `null` when the URL has no `result` key. */
 export function legacyResultChanges(search: { get(key: string): string | null }): ParamChanges | null {
   if (search.get("result") === null) return null;
@@ -112,11 +110,19 @@ export function legacyResultChanges(search: { get(key: string): string | null })
  * How a `?status=` reads the API (T-2470). "All" and every tab are rounds before attendance (`phase=PRE_ATTENDANCE`),
  * a tab adds `preAttendance`; Pending is a Scheduled round, so it keeps the phase. A value off the tabs (a KPI card's
  * Selected, an older link's Completed) reads its own status or result without the phase, so its card's count and the
- * list agree (D-22462). A dashboard `?outcome=` counts attended rounds too, so "All" under one has no phase either and
- * lists exactly the rounds the dashboard counted (T-2507).
+ * list agree (D-22462). "All" of Today is every round not cancelled, attended ones included (`outcome=ALL`), so the list,
+ * its tab, the Today card and the dashboard tile are one number (T-2508, D-22508d). A dashboard `?outcome=` counts
+ * attended rounds too, so "All" under one has no phase either and lists exactly the rounds the dashboard counted (T-2507).
  */
-export function lineupStatusQuery(status: LineupStatus | undefined, outcome?: InterviewListFilter["outcome"]): Pick<InterviewListFilter, "status" | "result" | "phase" | "preAttendance"> {
-  if (status === undefined) return outcome ? {} : { phase: "PRE_ATTENDANCE" };
+export function lineupStatusQuery(
+  status: LineupStatus | undefined,
+  when: When,
+  outcome?: InterviewListFilter["outcome"],
+): Pick<InterviewListFilter, "status" | "result" | "phase" | "preAttendance" | "outcome"> {
+  if (status === undefined) {
+    if (outcome) return { outcome };
+    return when === "TODAY" ? { outcome: "ALL" } : { phase: "PRE_ATTENDANCE" };
+  }
   if (isTab(status)) return { phase: "PRE_ATTENDANCE", preAttendance: status };
   if (status === "PENDING") return { phase: "PRE_ATTENDANCE", result: status };
   return isStatus(status) ? { status } : { result: status };
@@ -128,7 +134,7 @@ export function lineupStatusQuery(status: LineupStatus | undefined, outcome?: In
  * rows that tab lists.
  */
 export function lineupTotalFilters(when: When, base: Pick<InterviewListFilter, "q" | "outcome" | "from" | "to"> = {}): InterviewTotalFilter[] {
-  return [{ ...base, when, ...lineupStatusQuery(undefined, base.outcome) }, ...COUNTED_STATUSES.map((status) => ({ ...base, when, ...lineupStatusQuery(status) }))];
+  return [undefined, ...COUNTED_STATUSES].map((status) => ({ ...base, when, ...lineupStatusQuery(status, when, base.outcome) }));
 }
 
 /**
@@ -161,11 +167,12 @@ export function lineupStatusHref(pathname: string, search: URLSearchParams, stat
  */
 export function lineupStatusTabs(
   counts: Partial<Record<LineupStatus, number>>,
+  when: When,
   open?: { status: LineupStatus | undefined; total: number | undefined },
 ): StatusTab[] {
   return LINEUP_STATUSES.map((status) => ({
     value: status,
-    label: lineupStatusLabel(status),
+    label: lineupStatusLabel(status, when),
     count: counts[status] ?? (open && open.status === status ? open.total : undefined),
   }));
 }

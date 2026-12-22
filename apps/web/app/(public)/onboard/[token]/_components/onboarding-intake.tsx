@@ -14,6 +14,7 @@ import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { PublicPage } from "@/components/patterns/public-page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,16 @@ function fileProblem(file: File): string | null {
   return null;
 }
 
+/** The whole page: the agency's name around the form, both read from the link once. */
+export function OnboardingPage({ token }: { token: string }) {
+  const link = useOnboardingLink(token);
+  return (
+    <PublicPage agencyName={link.data?.agencyName} purpose="Client onboarding">
+      <OnboardingIntake token={token} />
+    </PublicPage>
+  );
+}
+
 /**
  * The public page a client opens from an onboarding link (T-830, F-097, D-324): company details,
  * contacts, then documents. No sign-in and no other part of the app. A link that is not valid
@@ -51,7 +62,7 @@ export function OnboardingIntake({ token }: { token: string }) {
       <Card className="w-full max-w-xl">
         <CardHeader>
           <CardTitle className="text-lg">{invalid ? "This link is not valid" : "Something went wrong"}</CardTitle>
-          <CardDescription>{invalid ? "It may have expired or been replaced. Ask your First Attempt contact for a new one." : errorMessage(link.error)}</CardDescription>
+          <CardDescription>{invalid ? "It may have expired or been replaced. Ask the person who sent it for a new one." : errorMessage(link.error)}</CardDescription>
         </CardHeader>
         {!invalid && (
           <CardContent>
@@ -78,7 +89,7 @@ function Steps({ token, link }: { token: string; link: OnboardingLink }) {
             <CheckCircle2 className="size-5 text-success" aria-hidden /> Thank you
           </CardTitle>
           <CardDescription>
-            We have your details{link.documentCount > 0 ? " and documents" : ""}. Someone from First Attempt will review them and get in touch.
+            We have your details{link.documentCount > 0 ? " and documents" : ""}. Someone from {link.agencyName} will review them and get in touch.
             {reference && (
               <>
                 {" "}

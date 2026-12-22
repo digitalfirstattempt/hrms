@@ -23,6 +23,10 @@ const payout = (over: Partial<NoticePayout> = {}): NoticePayout => ({
   amountPaise: 5_000_000,
   adjustmentPaise: 0,
   paidPaise: 0,
+  dueOn: '2026-11-01',
+  seatEligibleOn: null,
+  replacementEndsOn: null,
+  liabilityOpen: false,
   invoice: {
     totalPaise: 1_000_000,
     offsetPaise: 0,
@@ -121,6 +125,43 @@ describe('vendorPayoutNotices (T-2342)', () => {
   });
 });
 
+describe('the due day of the pages (T-2508, D-22508c)', () => {
+  const guarded = payout({ replacementEndsOn: '2026-11-25' });
+
+  it('tells nobody while the replacement period runs, on its last day too', () => {
+    for (const today of ['2026-11-18', '2026-11-25']) {
+      expect(payoutNotices(guarded, today)).toEqual([]);
+      expect(vendorPayoutNotices(guarded, today)).toEqual([]);
+    }
+  });
+
+  it('names the day the period is over as the due day, and is late only after it', () => {
+    expect(payoutNotices(guarded, '2026-11-26').map((n) => n.message)).toEqual([
+      '₹25,000 of VPY-0007 to Deepa Staffing falls due on 26 Nov 2026: the client paid on 10 Nov 2026.',
+      '₹25,000 of VPY-0007 to Deepa Staffing falls due on 26 Nov 2026: the client paid on 15 Nov 2026.',
+    ]);
+    expect(vendorPayoutNotices(guarded, '2026-11-26')[0]!.message).toBe(
+      'A payout of ₹25,000 for Deepa (VPY-0007) is due: its due day is 26 Nov 2026.',
+    );
+    expect(payoutNotices(guarded, '2026-11-27').map((n) => n.kind)).toEqual([
+      'VENDOR_PAYOUT_OVERDUE',
+      'VENDOR_PAYOUT_OVERDUE',
+    ]);
+  });
+
+  it('tells nobody while a liability is undecided', () => {
+    const review = payout({ liabilityOpen: true });
+    expect(payoutNotices(review, '2026-11-30')).toEqual([]);
+    expect(vendorPayoutNotices(review, '2026-11-30')).toEqual([]);
+  });
+
+  it("waits for the payout's own later day", () => {
+    const later = payout({ dueOn: '2026-12-10' });
+    expect(vendorPayoutNotices(later, '2026-12-09')).toEqual([]);
+    expect(vendorPayoutNotices(later, '2026-12-10')).toHaveLength(2);
+  });
+});
+
 describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
   /** A due payout row as the query returns it, with one live receipt of the whole invoice on 10 Nov. */
   const row = (n: number) => ({
@@ -133,6 +174,10 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
     amountPaise: 5_000_000,
     adjustmentPaise: 0,
     paidPaise: 0,
+    dueOn: new Date('2026-11-01T00:00:00Z'),
+    seatEligibleOn: null as Date | null,
+    replacementEndsOn: null as Date | null,
+    liabilities: [] as { id: string }[],
     joining: {
       invoiceLines: [
         {
@@ -193,6 +238,42 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
     expect(written.map((n) => n.documentKey)).toContain(
       payoutDueKey(row(PAYOUT_NOTICE_PAGE).id, '2026-11-10'),
     );
+  });
+
+  it("reads each payout's own days and open liability (T-2508)", async () => {
+    const createManyAndReturn = vi.fn().mockResolvedValue([]);
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        ...row(1),
+        replacementEndsOn: new Date('2026-12-31T00:00:00Z'),
+      },
+      { ...row(2), liabilities: [{ id: 'l1' }] },
+      { ...row(3), seatEligibleOn: new Date('2026-11-20T00:00:00Z') },
+    ]);
+    const service = new VendorPayoutNoticesService({
+      vendorPayout: { findMany },
+      notification: {
+        findMany: vi.fn().mockResolvedValue([]),
+        createManyAndReturn,
+      },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+      notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService);
+    await service.raiseFor(
+      { id: 'owner', agencyId: 'a', role: 'BOSS' },
+      new Date('2026-11-18T06:00:00Z'),
+    );
+    expect(findMany.mock.calls[0]![0].select).toMatchObject({
+      replacementEndsOn: true,
+      liabilities: { where: { status: 'PROPOSED' } },
+    });
+    const { data } = createManyAndReturn.mock.calls[0]![0] as {
+      data: { kind: string; documentKey: string }[];
+    };
+    expect(data.map((n) => [n.kind, n.documentKey])).toEqual([
+      ['VENDOR_PAYOUT_DUE', 'payout-due:p0003:2026-11-10'],
+    ]);
   });
 
   describe('who is told (T-2311, T-2108: the Owner is told by design)', () => {
@@ -475,6 +556,10 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
     amountPaise: 5_000_000,
     adjustmentPaise: 0,
     paidPaise: 0,
+    dueOn: new Date('2026-11-01T00:00:00Z'),
+    seatEligibleOn: null,
+    replacementEndsOn: null,
+    liabilities: [],
     joining: {
       invoiceLines: joining.own ?? [],
       submission: {
@@ -888,6 +973,10 @@ describe('VendorPayoutNoticesService, paging and errors (r2-11)', () => {
     amountPaise: 5_000_000,
     adjustmentPaise: 0,
     paidPaise: 0,
+    dueOn: new Date('2026-11-01T00:00:00Z'),
+    seatEligibleOn: null,
+    replacementEndsOn: null,
+    liabilities: [],
     joining: {
       invoiceLines: [
         {

@@ -1,6 +1,10 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { BILLABLE_JOINING_SQL } from './billable-page.js';
-import { billingDuePage } from './billing-due-page.js';
+import {
+  BLOCKED_COUNT_CAP,
+  billingDueIds,
+  billingDuePage,
+} from './billing-due-page.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -79,5 +83,37 @@ describe('billingDuePage', () => {
     expect(result.ids).toEqual([]);
     expect(result.total).toBe(4);
     expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('billingDueIds (T-2508)', () => {
+  const run = async (n: number) => {
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValue(Array.from({ length: n }, (_, i) => ({ id: id(i) })));
+    const ids = await billingDueIds(
+      { $queryRaw: queryRaw } as unknown as Prisma.TransactionClient,
+      BOSS,
+      { today: '2026-11-01', q: 'deepa' },
+    );
+    return { ids, queryRaw };
+  };
+
+  it('reads the due ids of the filters, one past the cap at most', async () => {
+    const { ids, queryRaw } = await run(2);
+    expect(ids).toEqual([id(0), id(1)]);
+    const [strings, items, limit] = queryRaw.mock.calls[0] as [
+      string[],
+      Prisma.Sql,
+      number,
+    ];
+    expect(strings.join('?')).toContain(`WHERE i."status" = 'DUE'`);
+    expect(items.values).toContain('%deepa%');
+    expect(limit).toBe(BLOCKED_COUNT_CAP + 1);
+  });
+
+  it('gives every id at the cap and null over it', async () => {
+    expect((await run(BLOCKED_COUNT_CAP)).ids).toHaveLength(BLOCKED_COUNT_CAP);
+    expect((await run(BLOCKED_COUNT_CAP + 1)).ids).toBeNull();
   });
 });

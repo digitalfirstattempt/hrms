@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementProblem, formatDays, formatPercent, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, parseCities, parsePerformanceSort, PERFORMANCE_SORT_KEYS, PERFORMANCE_SORT_LABEL, recruiterFilter } from "./format";
+import { agreementProblem, formatDays, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, owedHint, parseCities, parsePerformanceSort, PERFORMANCE_SORT_KEYS, PERFORMANCE_SORT_LABEL, recruiterFilter } from "./format";
 
 describe("agreementProblem", () => {
   it("accepts a PDF up to 2 MB and says why anything else is refused", () => {
@@ -20,11 +20,8 @@ describe("formatReplacementDays", () => {
   });
 });
 
-describe("formatPercent and formatDays", () => {
+describe("formatDays", () => {
   it("show the API's numbers and a dash for none", () => {
-    expect(formatPercent(14.3)).toBe("14.3%");
-    expect(formatPercent(0)).toBe("0%");
-    expect(formatPercent(null)).toBe("—");
     expect(formatDays(3.5)).toBe("3.5 days");
     expect(formatDays(1)).toBe("1 day");
     expect(formatDays(0)).toBe("0 days");
@@ -97,5 +94,15 @@ describe("PERFORMANCE_SORT_LABEL (T-2120)", () => {
     const values = Object.keys(PERFORMANCE_SORT_LABEL);
     expect(values.sort()).toEqual(PERFORMANCE_SORT_KEYS.flatMap((k) => [k, `-${k}`]).sort());
     for (const value of values) expect(parsePerformanceSort(value)).toBe(value);
+  });
+});
+
+describe("owedHint (T-2508)", () => {
+  it("explains why Owed is less than the unpaid payouts while a claw-back is open", () => {
+    expect(owedHint({ closingPaise: 5_000_000, openClawbackPaise: 1_900_000 })).toBe("₹69,000.00 unpaid payouts less ₹19,000.00 claw-back");
+  });
+
+  it("says nothing with no claw-back open", () => {
+    expect(owedHint({ closingPaise: 5_000_000, openClawbackPaise: 0 })).toBeUndefined();
   });
 });

@@ -18,12 +18,14 @@ import {
   type VendorLiabilityStatus,
   VENDOR_PAYOUT_KINDS,
   VENDOR_PAYOUT_STATUSES,
+  VENDOR_PAYOUT_WAITS,
   VENDOR_EARNINGS_BUCKETS,
   type VendorEarningsBucket,
   type Page,
   type PaymentMethod,
   type VendorPayoutKind,
   type VendorPayoutStatus,
+  type VendorPayoutWait,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
@@ -307,9 +309,21 @@ export class VendorPayoutResponse {
   @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
   bucket: VendorEarningsBucket | null;
 
-  /** The day the released, unpaid part falls due (T-2507, `payoutStanding`): only while `bucket` is DUE or OVERDUE, else null. `dueOn` is the earliest day by the terms. */
+  /** The day the released, unpaid part falls due (T-2507, `payoutStanding`): while `bucket` is DUE or OVERDUE, and while it is EXPECTED only for its replacement period (T-2508); else null. `dueOn` is the earliest day by the terms. */
   @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
   payableOn: string | null;
+
+  /** The part that is due or overdue now (T-2508); less than what is owed while the client has paid only a part. */
+  @ApiProperty({ type: 'integer' })
+  payablePaise: number;
+
+  /** The part still owed that is not due yet; 0 when held, settled or all due (T-2508). */
+  @ApiProperty({ type: 'integer' })
+  expectedPaise: number;
+
+  /** What `expectedPaise` waits for (T-2508): the client's payment, the end of the replacement period or a review; null when it is 0. */
+  @ApiProperty({ enum: VENDOR_PAYOUT_WAITS, nullable: true })
+  waitsFor: VendorPayoutWait | null;
 
   /** `YYYY-MM-DD`; set once paid in full (the date of the last payment). */
   @ApiProperty({ type: String, nullable: true })
@@ -563,9 +577,21 @@ export class PortalPayoutResponse {
   @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
   bucket: VendorEarningsBucket | null;
 
-  /** The day the released, unpaid part falls due (T-2507, `payoutStanding`): only while `bucket` is DUE or OVERDUE, else null. `dueOn` is the earliest day by the terms. */
+  /** The day the released, unpaid part falls due (T-2507, `payoutStanding`): while `bucket` is DUE or OVERDUE, and while it is EXPECTED only for its replacement period (T-2508); else null. `dueOn` is the earliest day by the terms. */
   @ApiProperty({ type: String, nullable: true, example: '2026-12-03' })
   payableOn: string | null;
+
+  /** The part that is due or overdue now (T-2508); less than what is owed while the client has paid only a part. */
+  @ApiProperty({ type: 'integer' })
+  payablePaise: number;
+
+  /** The part still owed that is not due yet; 0 when held, settled or all due (T-2508). */
+  @ApiProperty({ type: 'integer' })
+  expectedPaise: number;
+
+  /** What `expectedPaise` waits for (T-2508): the client's payment, the end of the replacement period or a review; null when it is 0. */
+  @ApiProperty({ enum: VENDOR_PAYOUT_WAITS, nullable: true })
+  waitsFor: VendorPayoutWait | null;
 
   @ApiProperty({ type: String, nullable: true })
   paidOn: string | null;

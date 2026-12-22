@@ -29,6 +29,7 @@ import {
   parseConditions,
   withContext,
 } from './automation-rule.js';
+import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 
 /** One action's outcome, as stored in `automation_runs.results`. */
 export type AutomationRunResult = {
@@ -209,7 +210,13 @@ export class AutomationRunnerService implements OnModuleInit {
     if (!run) return;
     const actions = parseActions(rule.actions);
     const creator = rule.createdBy;
-    const context = contextOf(subject.facts);
+    const context =
+      subject.facts.stage === undefined
+        ? ''
+        : contextOf(
+            subject.facts,
+            await loadStageNames(this.prisma, creator.agencyId),
+          );
     const results: AutomationRunResult[] = [];
     await running.run(new Set([...parents, rule.id]), async () => {
       for (const action of actions) {

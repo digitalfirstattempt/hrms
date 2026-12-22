@@ -5,6 +5,19 @@ import {
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
+/** A round that stands: every status but Cancelled. Today and This week count these (T-2508, D-22508d). */
+export const STANDING_ROUND = {
+  status: { not: 'CANCELLED' },
+} as const satisfies Prisma.InterviewWhereInput;
+
+/** The one interview date a submission row prints: its latest round, past or to come, that was not cancelled (D-22492, T-2508). */
+export const LATEST_ROUND = {
+  where: STANDING_ROUND,
+  select: { scheduledAt: true, timeSet: true, status: true },
+  orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
+  take: 1,
+} satisfies Prisma.Submission$interviewsArgs;
+
 /** Stages that make a completed interview count as Selected (T-776, D-107): Selected, and Joined after it. */
 const SELECTED_STAGES = ['SELECTED', 'JOINED'] as const;
 
@@ -21,7 +34,7 @@ export function interviewOutcomeWhere(
 ): Prisma.InterviewWhereInput {
   switch (outcome) {
     case 'ALL':
-      return { status: { not: 'CANCELLED' } };
+      return STANDING_ROUND;
     case 'SCHEDULED':
       return { status: 'SCHEDULED' };
     case 'NO_SHOW':
@@ -54,15 +67,23 @@ export function interviewResultFilterWhere(
 }
 
 /**
+ * A Scheduled round with no result of a candidate who neither joined nor was dropped, so a result is still waited for
+ * (T-2508, D-22508d). Pending and the SLA feedback clock both read it, so they never count different candidates.
+ */
+export const AWAITING_RESULT = {
+  status: 'SCHEDULED',
+  result: null,
+  submission: { stage: { notIn: [...INTERVIEW_DECIDED_STAGES] } },
+} satisfies Prisma.InterviewWhereInput;
+
+/**
  * Scheduled with no result and past, of a candidate who neither joined nor was dropped: the explicit Pending state
  * (T-2332, T-2507). The list, its count, the dashboard alert and the reminder all read it; `isInterviewPending` is its
  * twin in memory.
  */
 export function pendingInterviewWhere(now: Date): Prisma.InterviewWhereInput {
   return {
-    status: 'SCHEDULED',
-    result: null,
-    submission: { stage: { notIn: [...INTERVIEW_DECIDED_STAGES] } },
+    ...AWAITING_RESULT,
     OR: [
       { timeSet: true, scheduledAt: { lt: now } },
       {

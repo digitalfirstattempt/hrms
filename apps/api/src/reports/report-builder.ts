@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  BUILDER_CUSTOM_ENTITY,
   BUILDER_FILTER,
   CANDIDATE_FIELDS_MAX,
   CUSTOM_COLUMN_PREFIX,
@@ -9,7 +10,9 @@ import {
   stageName,
   INVOICE_STANDING_LABEL,
   type BuilderDataset,
-  type CustomFieldEntity,
+  CLIENT_STATUS_LABEL,
+  REQUIREMENT_PRIORITY_LABEL,
+  REQUIREMENT_STATUS_LABEL,
   type InvoiceStanding,
   type Stage,
   VENDOR_STATUS_LABEL,
@@ -36,6 +39,7 @@ import {
 } from '../custom-fields/custom-fields.js';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { outstandingOf, standingOf } from '../invoices/gst.js';
+import { overrideApproved } from '../invoices/rate-snapshot.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 import type { ReportCell } from './dto/report.response.js';
 import type { PageArgs } from './report-defs.js';
@@ -54,6 +58,29 @@ import {
  * value for all of them and the service keeps the ones asked for. The job fee, the one column a
  * role may be refused, is added to the `select` only when `fee` is true.
  */
+
+/** What the job fee column reads: the fee and whether it is in force (T-2508). */
+const JOB_FEE_SELECT = {
+  feePaise: true,
+  approvalStatus: true,
+  commercialStatus: true,
+} as const;
+
+/** The columns are left out of the row when the caller may not read the fee or did not choose it. */
+type JobFeeRow = {
+  feePaise?: number | null;
+  approvalStatus?: string;
+  commercialStatus?: string;
+};
+
+/** The job's own fee while it is in force (`overrideApproved`); blank = the client's fee applies (T-2508, D-22508f). */
+function jobFeeInForce(job: JobFeeRow): number | null {
+  const { feePaise, approvalStatus, commercialStatus } = job;
+  if (feePaise == null || !approvalStatus || !commercialStatus) return null;
+  return overrideApproved({ approvalStatus, commercialStatus })
+    ? feePaise
+    : null;
+}
 
 /** The filters of a builder query: the window, the search and the dataset's own filter (stage or standing). */
 export type BuilderFilters = ReportRange & { q?: string; filter?: string };
@@ -78,14 +105,6 @@ export type BuilderDatasetDef = {
   ): Promise<BuilderRow[]>;
 };
 
-/** The datasets that carry custom fields, and the entity of those fields (T-986; clients T-2421, D-22407). */
-const CUSTOM_ENTITY: Partial<Record<BuilderDataset, CustomFieldEntity>> = {
-  CANDIDATES: 'CANDIDATE',
-  CLIENTS: 'CLIENT',
-  VENDORS: 'VENDOR',
-  REQUIREMENTS: 'REQUIREMENT',
-};
-
 /**
  * The columns a role is offered for a dataset: the fixed list, and for candidates one column per live custom field of
  * the caller's agency (T-986, D-933), oldest field first; vendors get the same for the live vendor fields (T-2423,
@@ -97,7 +116,7 @@ export async function offeredColumns(
   dataset: BuilderDataset,
 ): Promise<BuilderColumn[]> {
   const fixed = builderColumnsFor(user.role, dataset);
-  const entity = CUSTOM_ENTITY[dataset];
+  const entity = BUILDER_CUSTOM_ENTITY[dataset];
   if (!entity) return fixed;
   const fields = await db.customField.findMany({
     where: {
@@ -115,8 +134,6 @@ export async function offeredColumns(
   });
   return [...fixed, ...fields.map(customBuilderColumn)];
 }
-
-/** The custom-field entity whose fields a dataset offers as `cf:<id>` columns. */
 
 const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
 
@@ -267,7 +284,7 @@ const requirements: BuilderDatasetDef = {
         createdAt: true,
         customFields: true,
         client: { select: { name: true } },
-        ...(fee ? { feePaise: true } : {}),
+        ...(fee ? JOB_FEE_SELECT : {}),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       skip: page.skip,
@@ -286,11 +303,11 @@ const requirements: BuilderDatasetDef = {
         code: padded('REQ', r.code),
         title: r.title,
         client: r.client.name,
-        status: r.status,
-        priority: r.priority,
+        status: REQUIREMENT_STATUS_LABEL[r.status],
+        priority: REQUIREMENT_PRIORITY_LABEL[r.priority],
         openings: r.openings,
         location: r.location,
-        jobFee: r.feePaise ?? null,
+        jobFee: jobFeeInForce(r),
         added: day(r.createdAt),
       },
     }));
@@ -310,7 +327,7 @@ function submissionSelect(fee: boolean) {
         code: true,
         title: true,
         client: { select: { name: true } },
-        ...(fee ? { feePaise: true } : {}),
+        ...(fee ? JOB_FEE_SELECT : {}),
       },
     },
   } satisfies Prisma.SubmissionSelect;
@@ -323,8 +340,7 @@ type SubmissionBrief = {
     code: number;
     title: string;
     client: { name: string };
-    feePaise?: number | null;
-  };
+  } & JobFeeRow;
 };
 
 function briefValues(s: SubmissionBrief): Record<string, ReportCell> {
@@ -335,7 +351,7 @@ function briefValues(s: SubmissionBrief): Record<string, ReportCell> {
     job: s.requirement.title,
     client: s.requirement.client.name,
     recruiter: s.owner.name,
-    jobFee: s.requirement.feePaise ?? null,
+    jobFee: jobFeeInForce(s.requirement),
   };
 }
 
@@ -551,7 +567,7 @@ const clients: BuilderDatasetDef = {
         ),
         code: padded('CLI', r.code),
         name: r.name,
-        status: r.status,
+        status: CLIENT_STATUS_LABEL[r.status],
         manager: r.manager.name,
         added: day(r.createdAt),
       },

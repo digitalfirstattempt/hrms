@@ -10,6 +10,7 @@ import {
   paymentScope,
 } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
+import { expenseSearch } from '../expenses/expense-search.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   issuedBetween,
@@ -81,9 +82,10 @@ function invoicesWhere(
 }
 
 /**
- * Count, invoiced, collected (cash), TDS and outstanding over the invoices in `where`. Invoiced and
- * outstanding are the invoice list's own totals (`totalsArgs` / `totalsOf`, D-053); the cash and TDS
- * are the live payments on those invoices, so invoiced less collected and TDS is outstanding.
+ * Count, invoiced, collected (cash), TDS, write-offs and credits, and outstanding over the invoices in `where`.
+ * Invoiced and outstanding are the invoice list's own totals (`totalsArgs` / `totalsOf`, D-053); the cash and TDS are
+ * the live payments on those invoices. Whatever else settled them (credit notes and approved write-offs, D-946) is the
+ * rest of what is settled, so invoiced less collected, TDS and that column is always outstanding (T-2508).
  */
 async function billingCells(
   db: Db,
@@ -100,11 +102,14 @@ async function billingCells(
     }),
   ]);
   const { invoicedPaise, outstandingPaise } = totalsOf(invoices._sum);
+  const collectedPaise = payments._sum.amountPaise ?? 0;
+  const tdsPaise = payments._sum.tdsPaise ?? 0;
   return [
     invoices._count,
     invoicedPaise,
-    payments._sum.amountPaise ?? 0,
-    payments._sum.tdsPaise ?? 0,
+    collectedPaise,
+    tdsPaise,
+    invoicedPaise - outstandingPaise - collectedPaise - tdsPaise,
     outstandingPaise,
   ];
 }
@@ -114,10 +119,11 @@ const clientBilling: RunnableReport = {
     { key: 'client', label: 'Client', format: 'TEXT' },
     { key: 'code', label: 'Code', format: 'CODE' },
     { key: 'invoices', label: 'Invoices', format: 'COUNT' },
-    { key: 'invoiced', label: 'Invoiced', format: 'MONEY' },
-    { key: 'collected', label: 'Collected', format: 'MONEY' },
+    { key: 'invoiced', label: 'Invoiced (incl. GST)', format: 'MONEY' },
+    { key: 'collected', label: 'Collected on these', format: 'MONEY' },
     { key: 'tds', label: 'TDS', format: 'MONEY' },
-    { key: 'outstanding', label: 'Outstanding', format: 'MONEY' },
+    { key: 'credits', label: 'Write-offs and credits', format: 'MONEY' },
+    { key: 'outstanding', label: 'Outstanding today', format: 'MONEY' },
   ],
   count: (db, user, f) =>
     db.client.count({ where: billedClientsWhere(user, f) }),
@@ -180,7 +186,7 @@ function monthLabel(month: string): string {
 
 /**
  * Expenses in the caller's scope that were spent in the window, not archived, rejected ones left
- * out (they are not money spent), narrowed by the category and a search on the title.
+ * out (they are not money spent), narrowed by the category and the Expenses page's own search.
  */
 function expensesWhere(
   user: Caller,
@@ -196,7 +202,7 @@ function expensesWhere(
         spentOn: { gte: toDbDate(f.from), lte: toDbDate(f.to) },
       },
       category ? { category } : {},
-      f.q ? { title: contains(f.q) } : {},
+      f.q ? expenseSearch(f.q) : {},
     ],
   };
 }

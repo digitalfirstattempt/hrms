@@ -65,7 +65,7 @@ function Progress({ targets, own }: { targets: Targets; own: boolean }) {
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         {formatMonth(targets.month)}
-        {own ? ", your numbers" : ", all your recruiters together"}
+        {own ? ", your numbers" : `, your ${targets.includesTeamLeads ? "recruiters and team leads" : "recruiters"} together. Work by anyone else is not counted here.`}
       </p>
       <ul className="grid grid-cols-2 gap-3">
         {rows.map((row) => (

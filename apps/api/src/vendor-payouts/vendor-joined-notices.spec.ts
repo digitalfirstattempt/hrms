@@ -176,6 +176,30 @@ describe('notifyVendorJoined', () => {
 });
 
 describe('vendor payout change notices (the payout audit)', () => {
+  it('says a payment was reversed, with the job when it is shared, and that the payout is cancelled when it is (T-2508)', () => {
+    const change = {
+      kind: 'PAYMENT_REVERSED',
+      eventId: 'e-9',
+      amountPaise: 1_000_000,
+      cancelled: false,
+    } as const;
+    expect(vendorPayoutChangeKey(change)).toBe(
+      'vendor-payout-payment-reversed:e-9',
+    );
+    const deepa = { candidateName: 'Deepa', jobTitle: 'Sales Executive' };
+    expect(vendorPayoutChangeMessage(deepa, change)).toBe(
+      'The payment of ₹10,000 for Deepa (Sales Executive) was reversed, so it no longer counts as paid. The amount is owed to you again.',
+    );
+    expect(
+      vendorPayoutChangeMessage(
+        { ...deepa, jobTitle: null },
+        { ...change, cancelled: true },
+      ),
+    ).toBe(
+      'The payment of ₹10,000 for Deepa was reversed, so it no longer counts as paid. The payout is cancelled because the candidate is no longer joined.',
+    );
+  });
+
   const facts = { candidateName: 'Deepa', jobTitle: 'Sales Executive' };
 
   it('keys each notice on its kind and the payout event, so one change tells once', () => {
