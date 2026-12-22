@@ -125,7 +125,7 @@ describe("deductionVersionsForCycle (T-2337, D-22337)", () => {
 });
 
 describe("cycleWindow (T-2507)", () => {
-  const person = { id: "p", department: null, employeeType: null };
+  const person = { id: "p", department: null, employeeType: "FULL_TIME" as const };
   const agency = (effectiveFrom: string, cycleStartDay: number) => ({ scopeKind: "AGENCY" as const, scopeValue: "", effectiveFrom, cycleStartDay });
   const days = (versions: ReturnType<typeof agency>[], month: string) => {
     const { first, last, cycleFirst } = cycleWindow(versions, month, person);

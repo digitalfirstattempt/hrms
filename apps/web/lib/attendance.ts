@@ -53,8 +53,9 @@ export function useAutoAttendance() {
       } catch {
         // A 409 or 403 means the day moved on elsewhere; the read below shows the truth.
       } finally {
-        busy.current = false;
+        // Free only once the new day is read: input in between would act on the old one and end the same break twice.
         await invalidateAttendance(queryClient);
+        busy.current = false;
       }
     },
     [queryClient],
