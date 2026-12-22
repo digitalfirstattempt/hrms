@@ -144,12 +144,12 @@ export function Leaderboard({
                       {row.activity[kind]}
                     </TableCell>
                   ))}
-                  <TableCell className="text-right whitespace-nowrap">
+                  <TableCell className="grid justify-items-end gap-1 whitespace-nowrap">
                     <Button size="sm" variant="outline" onClick={() => setViewing(row)} aria-label={`Calls and activity of ${row.name}`}>
                       Activity
                     </Button>
                     {canSetForMonth && (
-                      <Button size="sm" variant="outline" className="ml-2" onClick={() => setEditing(row)} aria-label={`Set targets for ${row.name}`}>
+                      <Button size="sm" variant="outline" onClick={() => setEditing(row)} aria-label={`Set targets for ${row.name}`}>
                         Set targets
                       </Button>
                     )}
@@ -164,7 +164,7 @@ export function Leaderboard({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. {data && `Score is ${pointsText(data.points)} (the Owner sets the points). `}Ranked by {sort === "score" ? "score, then joinings, then submissions" : "joinings, then submissions"}; a tie shares a rank. Badges: first joining, 5 joinings in the month and top score of
+        Submissions are candidates put forward in the month. Joinings are candidates at Joined whose joining date is in the month. {data && `Score is ${pointsText(data.points)} (the Owner sets the points). `}Ranked by {sort === "score" ? "score, then joinings, then submissions" : "joinings, then submissions"}; a tie shares a rank. The interviews under a score are every round dated in the month, also the ones still to come; Reports counts them up to its end date. Badges: first joining, 5 joinings in the month and top score of
         the people listed here. Calls, lineups, interviews and selections are what each person typed in for their days of the month. Today is the India day: submissions put forward and joinings dated today, against the daily goals set with the targets (the first meter is submissions, the second joinings). Months are counted in India time.
       </p>
       <ActivitySheet person={viewing} month={month} canCorrect={isOwner(me.role)} onOpenChange={(open) => !open && setViewing(null)} />
