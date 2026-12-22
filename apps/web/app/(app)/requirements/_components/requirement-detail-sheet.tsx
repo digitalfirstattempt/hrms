@@ -201,7 +201,7 @@ function RequirementDetail({
         {(canWrite || canAskReplacementDays(me.role)) && <RequirementReplacementDays requirement={req} archived={archived} />}
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
         {canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
-        {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} />}
+        {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} live={!archived && req.status === "OPEN" && req.approvalStatus === "APPROVED"} />}
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         {req.assignments.some((a) => a.user.id === me.id) && !archived && <RequirementReminderButton requirementId={req.id} />}
