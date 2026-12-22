@@ -86,6 +86,9 @@ export class UsageAnalyticsResponse {
   @ApiProperty({ description: 'Empty when the agency has no subscription.' })
   planCode: string;
 
+  @ApiProperty({ description: 'Empty when the agency has no subscription.' })
+  planName: string;
+
   @ApiProperty({ type: PlanLimitsResponse })
   limits: PlanLimitsResponse;
 
@@ -121,6 +124,9 @@ export class PlatformUsageRowResponse {
 
   @ApiProperty()
   planCode: string;
+
+  @ApiProperty({ description: 'Empty when the agency has no subscription.' })
+  planName: string;
 
   @ApiProperty({ type: PlanLimitsResponse })
   limits: PlanLimitsResponse;

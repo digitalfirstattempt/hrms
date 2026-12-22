@@ -11,6 +11,7 @@ import { UsageAnalyticsPanel } from "@/components/patterns/usage-analytics-panel
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CUSTOMER_AGENCIES_NOTE } from "@/lib/platform-agencies";
 import { formatStorage } from "@/lib/file-size";
 import { useListParams, type SetParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
@@ -76,6 +77,7 @@ function List({ q, page, setParams }: { q: string; page: number; setParams: SetP
   return (
     <div className="grid gap-3">
       <SearchBox value={q} onSearch={(value) => setParams({ q: value || null, page: null })} placeholder="Search agencies" label="Search agencies" />
+      <p className="text-sm text-muted-foreground">{CUSTOMER_AGENCIES_NOTE}</p>
       {error ? (
         <LoadError error={error} onRetry={refetch} />
       ) : !data ? (
@@ -107,7 +109,7 @@ function List({ q, page, setParams }: { q: string; page: number; setParams: SetP
                       <span className="block font-medium">{row.agencyName}</span>
                       <span className="block font-mono text-xs text-muted-foreground">{row.agencyCode}</span>
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell">{row.planCode || "No plan"}</TableCell>
+                    <TableCell className="hidden sm:table-cell">{row.planName || "No plan"}</TableCell>
                     <TableCell className="tabular text-right">{of(count(row.usage.seats), row.limits.seats, count)}</TableCell>
                     <TableCell className="tabular hidden text-right md:table-cell">{count(row.activeInWindow)}</TableCell>
                     <TableCell className="tabular hidden text-right md:table-cell">{of(formatStorage(row.usage.storageBytes), row.limits.storageBytes, formatStorage)}</TableCell>

@@ -1,17 +1,19 @@
 "use client";
 
-import { CUSTOM_FIELDS_MAX_PER_ENTITY, CUSTOM_FIELD_ENTITIES, CUSTOM_FIELD_ENTITY_LABEL, CUSTOM_FIELD_TYPE_LABEL, ROLE_LABEL } from "@fa/shared";
+import { CUSTOM_FIELDS_MAX_PER_ENTITY, CUSTOM_FIELD_ENTITIES, CUSTOM_FIELD_ENTITY_LABEL, CUSTOM_FIELD_TYPE_LABEL, ROLE_LABEL, type CustomFieldEntity } from "@fa/shared";
 import { Archive, ArrowDown, ArrowUp, ListPlus, Pencil, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
+import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { useCustomFields, type CustomField } from "@/lib/custom-field-list";
+import { CUSTOM_FIELD_ENTITIES_IN_FORMS, useArchivedCustomFields, useCustomFields, type CustomField } from "@/lib/custom-field-list";
 import { useListParams } from "@/lib/list-params";
+import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { CustomFieldDialog } from "./custom-field-dialog";
 import { entityFromParam, movedIds } from "./custom-field-order";
@@ -19,8 +21,9 @@ import { useArchiveCustomField, useReorderCustomFields, useRestoreCustomField } 
 
 /**
  * Owner-only "Custom fields" (T-845, T-2424, D-22407): the extra attributes the agency keeps on candidates, clients, jobs
- * and vendors, one record kind at a time (`?entity=`). The API checks each value by the field's type. The list API names
- * live fields only, so "Show archived" lists the fields archived in this visit, each with Restore.
+ * and vendors, one record kind at a time (`?entity=`). The API checks each value by the field's type. Only kinds whose
+ * forms show their fields are offered (`CUSTOM_FIELD_ENTITIES_IN_FORMS`, T-2507); another kind stays listed while it has
+ * live fields, with a note and no "Add field". "Show archived" pages through the archived fields, each with Restore (T-2424a).
  */
 export function CustomFieldsSection() {
   const { get, setParams } = useListParams();
@@ -28,7 +31,7 @@ export function CustomFieldsSection() {
   const { data, error, isPending, refetch } = useCustomFields(entity);
   const [editing, setEditing] = useState<{ field: CustomField | null } | null>(null);
   const [archiving, setArchiving] = useState<CustomField | null>(null);
-  const [archivedNow, setArchivedNow] = useState<CustomField[]>([]);
+  const [archivedPage, setArchivedPage] = useState(1);
   const [showArchived, setShowArchived] = useState(false);
   const archive = useArchiveCustomField();
   const restore = useRestoreCustomField();
@@ -36,7 +39,10 @@ export function CustomFieldsSection() {
   const used = data?.total ?? 0;
   const full = used >= CUSTOM_FIELDS_MAX_PER_ENTITY;
   const noun = CUSTOM_FIELD_ENTITY_LABEL[entity].toLowerCase();
-  const archivedHere = archivedNow.filter((f) => f.entity === entity);
+  const inForms = CUSTOM_FIELD_ENTITIES_IN_FORMS.includes(entity);
+  const kinds = useOfferedKinds(entity);
+  const archived = useArchivedCustomFields(entity, archivedPage, showArchived);
+  useClampPage(archived.data, setArchivedPage);
 
   const onArchive = () => {
     if (!archiving) return;
@@ -44,7 +50,6 @@ export function CustomFieldsSection() {
     archive.mutate(field.id, {
       onSuccess: () => {
         toast.success(`${field.label} archived.`);
-        setArchivedNow((now) => [...now.filter((f) => f.id !== field.id), field]);
         setArchiving(null);
       },
       onError: (err) => toast.error(errorMessage(err)),
@@ -53,10 +58,7 @@ export function CustomFieldsSection() {
 
   const onRestore = (field: CustomField) =>
     restore.mutate(field.id, {
-      onSuccess: () => {
-        toast.success(`${field.label} restored.`);
-        setArchivedNow((now) => now.filter((f) => f.id !== field.id));
-      },
+      onSuccess: () => toast.success(`${field.label} restored.`),
       onError: (err) => toast.error(errorMessage(err)),
     });
 
@@ -76,17 +78,31 @@ export function CustomFieldsSection() {
             Extra details the agency keeps on each {noun.replace(/s$/, "")}, such as a preferred shift. A field can be hidden from some roles or required. Archiving a field hides it; records keep what was entered. Custom fields are not for sensitive data such as ID numbers, bank or health details.
           </p>
         </div>
-        <Button onClick={() => setEditing({ field: null })} disabled={full}>
-          <Plus /> Add field
-        </Button>
-      </div>
-      <div role="group" aria-label="Fields for" className="flex flex-wrap gap-2">
-        {CUSTOM_FIELD_ENTITIES.map((e) => (
-          <Button key={e} size="sm" variant={e === entity ? "default" : "outline"} aria-pressed={e === entity} onClick={() => setParams({ entity: e })}>
-            {CUSTOM_FIELD_ENTITY_LABEL[e]}
+        {inForms && (
+          <Button onClick={() => setEditing({ field: null })} disabled={full}>
+            <Plus /> Add field
           </Button>
-        ))}
+        )}
       </div>
+      {kinds.length > 1 && (
+        <div role="group" aria-label="Fields for" className="flex flex-wrap gap-2">
+          {kinds.map((e) => (
+            <Button
+              key={e}
+              size="sm"
+              variant={e === entity ? "default" : "outline"}
+              aria-pressed={e === entity}
+              onClick={() => {
+                setArchivedPage(1);
+                setParams({ entity: e });
+              }}
+            >
+              {CUSTOM_FIELD_ENTITY_LABEL[e]}
+            </Button>
+          ))}
+        </div>
+      )}
+      {!inForms && <p className="rounded-md bg-muted px-3 py-2 text-sm">These fields are not shown in the {noun.replace(/s$/, "")} forms yet.</p>}
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className={cn("tabular", full ? "text-destructive" : "text-muted-foreground")} aria-live="polite">
           {used}/{CUSTOM_FIELDS_MAX_PER_ENTITY} fields used
@@ -105,7 +121,7 @@ export function CustomFieldsSection() {
           <Skeleton className="h-16 rounded-xl" />
         </div>
       ) : data.items.length === 0 ? (
-        <EmptyState icon={ListPlus} title="No custom fields" hint={`Add one, such as Preferred shift, and it appears on every ${noun.replace(/s$/, "")}.`} compact />
+        <EmptyState icon={ListPlus} title="No custom fields" hint={inForms ? `Add one, such as Preferred shift, and it appears on every ${noun.replace(/s$/, "")}.` : undefined} compact />
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {data.items.map((field, index) => (
@@ -143,12 +159,17 @@ export function CustomFieldsSection() {
       )}
       {showArchived && (
         <div className="grid gap-2">
-          <h3 className="text-sm font-medium">Archived in this visit</h3>
-          {archivedHere.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing archived yet. Fields you archive here can be restored until you leave this page.</p>
+          <h3 className="text-sm font-medium">Archived fields</h3>
+          {archived.error ? (
+            <LoadError error={archived.error} compact onRetry={() => void archived.refetch()} />
+          ) : !archived.data ? (
+            <Skeleton className="h-12 rounded-xl" />
+          ) : archived.data.items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No archived fields.</p>
           ) : (
+            <>
             <ul className="divide-y rounded-xl border bg-card">
-              {archivedHere.map((field) => (
+              {archived.data.items.map((field) => (
                 <li key={field.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <span className="min-w-0 break-words text-muted-foreground">{field.label}</span>
                   <Button variant="outline" size="sm" disabled={restore.isPending || full} onClick={() => onRestore(field)} aria-label={`Restore ${field.label}`}>
@@ -157,6 +178,8 @@ export function CustomFieldsSection() {
                 </li>
               ))}
             </ul>
+            {archived.data.total > archived.data.pageSize && <Pager page={archived.data.page} pageSize={archived.data.pageSize} total={archived.data.total} onPage={setArchivedPage} />}
+            </>
           )}
         </div>
       )}
@@ -173,3 +196,16 @@ export function CustomFieldsSection() {
     </section>
   );
 }
+
+/** The record kinds to show: those in forms, the one open by its link, and any other that already has live fields. */
+function useOfferedKinds(current: CustomFieldEntity): CustomFieldEntity[] {
+  const used: Record<CustomFieldEntity, boolean> = {
+    CANDIDATE: true,
+    CLIENT: hasFields(useCustomFields("CLIENT").data),
+    REQUIREMENT: hasFields(useCustomFields("REQUIREMENT").data),
+    VENDOR: hasFields(useCustomFields("VENDOR").data),
+  };
+  return CUSTOM_FIELD_ENTITIES.filter((e) => e === current || used[e]);
+}
+
+const hasFields = (page: { total: number } | undefined) => (page?.total ?? 0) > 0;

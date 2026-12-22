@@ -15223,6 +15223,11 @@ export interface components {
         UsageResponse: {
             /** @example GROWTH */
             planCode: string;
+            /**
+             * @description Empty when the agency has no subscription.
+             * @example Growth
+             */
+            planName: string;
             limits: components["schemas"]["PlanLimitsResponse"];
             usage: components["schemas"]["PlanUsageFigures"];
             /**
@@ -27994,6 +27999,8 @@ export interface components {
             agencyCode: string;
             /** @description Empty when the agency has no subscription. */
             planCode: string;
+            /** @description Empty when the agency has no subscription. */
+            planName: string;
             limits: components["schemas"]["PlanLimitsResponse"];
             usage: components["schemas"]["PlanUsageFigures"];
             /** @description Oldest first. */
@@ -28010,6 +28017,8 @@ export interface components {
             /** @example AGY-0001 */
             agencyCode: string;
             planCode: string;
+            /** @description Empty when the agency has no subscription. */
+            planName: string;
             limits: components["schemas"]["PlanLimitsResponse"];
             usage: components["schemas"]["PlanUsageFigures"];
             activeInWindow: number;
@@ -41049,6 +41058,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 entity: components["schemas"]["CustomFieldEntity"];
+                /** @description true lists the archived fields instead; Owner only. */
+                archived?: boolean;
             };
             header?: never;
             path?: never;

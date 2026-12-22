@@ -17666,6 +17666,15 @@
             "schema": {
               "$ref": "#/components/schemas/CustomFieldEntity"
             }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "description": "true lists the archived fields instead; Owner only.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -56824,6 +56833,11 @@
             "type": "string",
             "example": "GROWTH"
           },
+          "planName": {
+            "type": "string",
+            "example": "Growth",
+            "description": "Empty when the agency has no subscription."
+          },
           "limits": {
             "$ref": "#/components/schemas/PlanLimitsResponse"
           },
@@ -56838,6 +56852,7 @@
         },
         "required": [
           "planCode",
+          "planName",
           "limits",
           "usage",
           "periodStart"
@@ -105724,6 +105739,10 @@
             "type": "string",
             "description": "Empty when the agency has no subscription."
           },
+          "planName": {
+            "type": "string",
+            "description": "Empty when the agency has no subscription."
+          },
           "limits": {
             "$ref": "#/components/schemas/PlanLimitsResponse"
           },
@@ -105756,6 +105775,7 @@
           "agencyName",
           "agencyCode",
           "planCode",
+          "planName",
           "limits",
           "usage",
           "history",
@@ -105781,6 +105801,10 @@
           "planCode": {
             "type": "string"
           },
+          "planName": {
+            "type": "string",
+            "description": "Empty when the agency has no subscription."
+          },
           "limits": {
             "$ref": "#/components/schemas/PlanLimitsResponse"
           },
@@ -105796,6 +105820,7 @@
           "agencyName",
           "agencyCode",
           "planCode",
+          "planName",
           "limits",
           "usage",
           "activeInWindow"

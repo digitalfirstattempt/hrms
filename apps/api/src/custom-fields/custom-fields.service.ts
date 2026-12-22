@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -24,6 +25,7 @@ import type {
   CustomFieldPage,
   CustomFieldResponse,
 } from './dto/custom-field.response.js';
+import type { ListCustomFieldsQuery } from './dto/list-custom-fields.query.js';
 import type { CreateCustomFieldDto } from './dto/create-custom-field.dto.js';
 import type { UpdateCustomFieldDto } from './dto/update-custom-field.dto.js';
 
@@ -78,6 +80,7 @@ export async function hiddenFieldIds(
   return new Set(rows.map((r) => r.id));
 }
 
+const ARCHIVED_OWNER_ONLY = 'Only the Owner sees archived fields.';
 export const FIELD_NOT_FOUND = 'This field was not found.';
 const FIELD_NULL = 'A field name or choice list cannot be empty.';
 export const FIELD_DUPLICATE = 'A field with this name already exists.';
@@ -110,16 +113,21 @@ function capSentence(): string {
 export class CustomFieldsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Live fields of one record kind, in the Owner's order (`sortOrder`, then oldest first). */
+  /**
+   * Live fields of one record kind, in the Owner's order (`sortOrder`, then oldest first). `archived` lists the archived
+   * ones instead, for Restore: the Owner only (T-2424a).
+   */
   async list(
     caller: Caller,
     entity: CustomFieldEntity,
-    query: PaginationQuery,
+    query: PaginationQuery & Pick<ListCustomFieldsQuery, 'archived'>,
   ): Promise<CustomFieldPage> {
+    if (query.archived && caller.role !== 'BOSS')
+      throw new ForbiddenException(ARCHIVED_OWNER_ONLY);
     const where = {
       agencyId: caller.agencyId,
       entity,
-      archivedAt: null,
+      archivedAt: query.archived ? { not: null } : null,
       // A field hidden from the caller's role is not listed at all (T-990, D-945).
       ...(caller.role === 'BOSS'
         ? {}

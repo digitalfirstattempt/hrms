@@ -119,6 +119,36 @@ describe('CustomFieldsService', () => {
       );
       expect(page.items[0].hiddenFromRoles).toEqual([]);
     });
+
+    it('lists the archived fields to the Owner with archived=true (T-2424a)', async () => {
+      const { field, service } = setup();
+      field.findMany.mockResolvedValue([{ id: 'f1', hiddenFromRoles: [] }]);
+      field.count.mockResolvedValue(1);
+      await service.list(CALLER, 'CLIENT', { ...PAGE, archived: true });
+      const where = {
+        agencyId: CALLER.agencyId,
+        entity: 'CLIENT',
+        archivedAt: { not: null },
+      };
+      expect(field.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where }),
+      );
+      expect(field.count).toHaveBeenCalledWith({ where });
+    });
+
+    it.each(['MANAGER', 'TL', 'RECRUITER'] as const)(
+      'refuses the archived list to %s and reads nothing',
+      async (role) => {
+        const { field, service } = setup();
+        await expect(
+          service.list({ ...CALLER, role }, 'CLIENT', {
+            ...PAGE,
+            archived: true,
+          }),
+        ).rejects.toMatchObject({ status: 403 });
+        expect(field.findMany).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('create', () => {

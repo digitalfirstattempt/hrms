@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL } from "@fa/shared";
+import { ROLE_LABEL, isOwner } from "@fa/shared";
 import { LoadError } from "@/components/patterns/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shiftLabel } from "@/app/(app)/attendance/_components/format";
@@ -12,7 +12,7 @@ import { useProfile, type Profile } from "./queries";
  * role, reporting line and shift on Employees, so none of it is editable here.
  */
 export function ProfileSection() {
-  const { id } = useCurrentUser();
+  const { id, role } = useCurrentUser();
   const { data, error, isPending, refetch } = useProfile(id);
   return (
     <section aria-labelledby="profile-heading" className="grid gap-4">
@@ -20,7 +20,7 @@ export function ProfileSection() {
         <h2 id="profile-heading" className="text-xl font-semibold tracking-tight">
           Your profile
         </h2>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">How you appear in the directory. Ask the Owner or your manager to change your name, role, reporting line or shift.</p>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">How you appear in the directory. {isOwner(role) ? "Change your name or shift in Employees." : "Ask the Owner or your manager to change your name, role, reporting line or shift."}</p>
       </div>
       {error ? (
         <LoadError error={error} onRetry={() => void refetch()} />
