@@ -111,6 +111,8 @@ function WhatsAppAction({ phone }: { phone: string }) {
 
 function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string; onClose: () => void; onEdit: (candidate: Candidate) => void }) {
   const me = useCurrentUser();
+  const canEdit = useCan("candidates", "edit");
+  const canArchive = useCan("candidates", "delete");
   const { data: candidate, error } = useCandidate(candidateId);
   const customFields = useCandidateFields();
   const archive = useArchiveCandidate();
@@ -152,8 +154,6 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
   const canNote = canNoteCandidate(me.role);
   const canJoining = JOINING_READ_ROLES.some((r) => r === me.role);
   const canPrivacy = canLogCandidatePrivacy(me.role);
-  const canEdit = useCan("candidates", "edit");
-  const canArchive = useCan("candidates", "delete");
   const canContact = canReengage(me.role);
   const canMerge = canMergeCandidates(me.role);
   const canWhatsApp = canWhatsAppCandidate(me.role);

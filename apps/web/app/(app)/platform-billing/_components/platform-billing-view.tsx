@@ -187,7 +187,7 @@ function Agencies({
                 <TableRow key={row.id}>
                   <TableCell className="font-medium">
                     {row.name}
-                    {row.id === PLATFORM_AGENCY_ID && <p className="text-xs font-normal text-muted-foreground">The platform's own agency</p>}
+                    {row.id === PLATFORM_AGENCY_ID && <p className="text-xs font-normal text-muted-foreground">The platform&apos;s own agency</p>}
                   </TableCell>
                   <TableCell>
                     {row.planName ?? "No plan"}
