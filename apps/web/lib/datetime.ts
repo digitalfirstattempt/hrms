@@ -149,9 +149,13 @@ export function interviewTimeValue(day: string, time: string) {
   return time ? kolkataLocalToIso(`${day}T${time}`) : day;
 }
 
-/** When an interview is, in India time: "9 Oct, 5:30 pm", or "Fri, 9 Oct, 2026 (time not set)" when only the day is known (T-2157). */
-export function formatInterviewWhen(iso: string, timeSet: boolean) {
-  return timeSet ? formatDateTime(iso) : `${formatDay(iso)} (time not set)`;
+/**
+ * When an interview is, in India time: "9 Oct, 5:30 pm", or "Fri, 9 Oct, 2026 (time not set)" when only the day is known
+ * (T-2157). Every page prints an interview's time with it; `withYear` for a list that reaches into other years.
+ */
+export function formatInterviewWhen(iso: string, timeSet: boolean, withYear = false) {
+  if (timeSet) return withYear ? formatDateTimeWithYear(iso) : formatDateTime(iso);
+  return `${formatDay(iso)} (time not set)`;
 }
 
 /**

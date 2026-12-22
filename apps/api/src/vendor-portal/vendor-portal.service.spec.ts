@@ -2882,7 +2882,9 @@ describe('VendorPortalService', () => {
         employeeCode: string | null;
         lastWorkingDay: Date | null;
       } | null,
-      interviews: [{ scheduledAt: new Date('2026-11-20T05:00:00Z') }],
+      interviews: [
+        { scheduledAt: new Date('2026-11-20T05:00:00Z'), timeSet: true },
+      ],
       ...extra,
     });
 
@@ -3183,6 +3185,7 @@ describe('VendorPortalService', () => {
         // The day of its latest outcome change, separate from the interview time (T-2496).
         lineupDate: '2026-12-13',
         interviewAt: '2026-11-20T05:00:00.000Z',
+        interviewTimeSet: true,
         // A confidential client's name never leaves the API.
         job: { title: 'Telecaller', code: 12, clientName: null },
         stage: 'JOINED',
@@ -3552,6 +3555,7 @@ describe('VendorPortalService', () => {
         job: null,
         joiningDate: null,
         interviewAt: null,
+        interviewTimeSet: true,
         payoutPaise: null,
         paymentDays: 60,
       });

@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { invalidateStageDependents } from "@/lib/query-keys";
 
 export type PartnerApplication = components["schemas"]["SubmissionResponse"];
 export type PartnerCallStatusBody = components["schemas"]["SetPartnerCallStatusDto"];
@@ -29,7 +30,7 @@ export function useSetPartnerCallStatus() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: PartnerCallStatusBody }) =>
       unwrap(api.PUT("/submissions/{id}/call-status", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["candidates"] }),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canReengage, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canReengage, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { ClipboardCheck, Lock, MessageCircle, Plus, Upload, UserRoundPen, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -271,7 +271,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
               <SelectItem value={ALL}>Any stage</SelectItem>
               {STAGES.map((s) => (
                 <SelectItem key={s} value={s}>
-                  {STAGE_LABEL[s]}
+                  {stageName(s)}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { DASHBOARD_KEY, REPORTS_KEY, invalidateClients, invalidateFinance, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
 
@@ -18,22 +18,24 @@ describe("invalidateStaffOptions", () => {
 });
 
 describe("invalidateStageDependents", () => {
-  it("invalidates every list that shows or counts a submission's stage", () => {
+  it("marks every module that shows a submission stale, by its whole slug", async () => {
     const invalidateQueries = vi.fn((_filters: unknown) => Promise.resolve());
-    invalidateStageDependents({ invalidateQueries } as Pick<QueryClient, "invalidateQueries">);
-    expect(invalidateQueries.mock.calls.map(([filters]) => filters)).toEqual([
-      { queryKey: ["invoices", "billable"] },
-      { queryKey: ["joinings"] },
-      { queryKey: ["interviews"] },
-      { queryKey: ["submission-picker"] },
-      { queryKey: ["vendors"] },
-      { queryKey: ["mapped-vendors"] },
-      { queryKey: ["payments", "vendor-payouts"] },
-      { queryKey: ["performance", "leaderboard"] },
-      { queryKey: ["leads", "channels"] },
-      { queryKey: ["requirements", "pipeline"] },
-      { queryKey: ["requirements", "inventory"] },
-    ]);
+    await invalidateStageDependents({ invalidateQueries } as Pick<QueryClient, "invalidateQueries">);
+    const keys = invalidateQueries.mock.calls.map(([filters]) => (filters as { queryKey: string[] }).queryKey);
+    expect(keys.every((key) => key.length === 1)).toBe(true);
+    expect(keys.map(([slug]) => slug)).toEqual(
+      expect.arrayContaining(["candidates", "requirements", "interviews", "lineups", "joinings", "job-applications", "submission-picker", "follow-ups", "leads", "vendors", "clients", "invoices", "payments", "incentives", "performance", "reports"]),
+    );
+  });
+
+  it("makes the requirement list, the client tracker and the candidate list stale in a real client", async () => {
+    const client = new QueryClient();
+    const seen = [["requirements", "list", {}], ["requirements", "detail", "r1"], ["requirements", "client-tracker", {}], ["candidates", "list", {}], ["candidates", "partner-applications", "nav-badge"], ["lineups", {}]];
+    for (const key of seen) client.setQueryData(key, 1);
+    client.setQueryData(["tasks", "list"], 1);
+    await invalidateStageDependents(client);
+    expect(seen.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual(seen.map(() => true));
+    expect(client.getQueryState(["tasks", "list"])?.isInvalidated).toBe(false);
   });
 });
 

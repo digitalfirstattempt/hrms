@@ -69,6 +69,7 @@ const row = (extra: Partial<ClientTrackerRow> = {}): ClientTrackerRow => ({
   owner: { id: "u1", name: "Deepa Rao" },
   vendor: null,
   interviewAt: null,
+  interviewTimeSet: true,
   interviewUpcoming: false,
   clientFieldAnswers: [],
   ...extra,
@@ -224,12 +225,14 @@ describe("trackerColumns (T-2465)", () => {
   describe("Latest interview (T-2492)", () => {
     it("says a past round is past and a round to come is upcoming, in India time", () => {
       // 19:00 UTC is the next day in India.
-      expect(latestInterviewText({ interviewAt: "2026-12-01T19:00:00.000Z", interviewUpcoming: false })).toMatch(/^2 Dec 2026.* · Past$/);
-      expect(latestInterviewText({ interviewAt: "2026-12-20T04:30:00.000Z", interviewUpcoming: true })).toMatch(/^20 Dec 2026.* · Upcoming$/);
+      expect(latestInterviewText({ interviewAt: "2026-12-01T19:00:00.000Z", interviewTimeSet: true, interviewUpcoming: false })).toMatch(/^2 Dec 2026.* · Past$/);
+      expect(latestInterviewText({ interviewAt: "2026-12-20T04:30:00.000Z", interviewTimeSet: true, interviewUpcoming: true })).toMatch(/^20 Dec 2026.* · Upcoming$/);
+      // Only the day is known: never "12:00 am" (T-2507).
+      expect(latestInterviewText({ interviewAt: "2026-12-21T18:30:00.000Z", interviewTimeSet: false, interviewUpcoming: true })).toBe("Tue, 22 Dec, 2026 (time not set) · Upcoming");
     });
 
     it("is empty when no round was booked", () => {
-      expect(latestInterviewText({ interviewAt: null, interviewUpcoming: false })).toBeNull();
+      expect(latestInterviewText({ interviewAt: null, interviewTimeSet: true, interviewUpcoming: false })).toBeNull();
     });
   });
 

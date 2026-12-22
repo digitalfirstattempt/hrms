@@ -1,4 +1,4 @@
-import { SUBMISSION_STATUS_LABEL, type SubmissionStatus } from "@fa/shared";
+import { SUBMISSION_STATUS_LABEL, type Stage, type SubmissionStatus } from "@fa/shared";
 import { vendorCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 
@@ -15,4 +15,9 @@ export function submittedOn(createdAt: string): string {
 /** The stage name, with the status inside it when there is one: "Screening · Telephonic done". */
 export function stageAndStatus(stageName: string, status: SubmissionStatus | null): string {
   return status ? `${stageName} · ${SUBMISSION_STATUS_LABEL[status]}` : stageName;
+}
+
+/** Where a stage request asks to move the candidate: the stage by the agency's name, then the status within it (T-2142). */
+export function moveTargetText(move: { toStage: Stage; toStatus: SubmissionStatus | null }, stageLabel: (stage: Stage) => string): string {
+  return move.toStatus ? `${stageLabel(move.toStage)} (${SUBMISSION_STATUS_LABEL[move.toStatus]})` : stageLabel(move.toStage);
 }

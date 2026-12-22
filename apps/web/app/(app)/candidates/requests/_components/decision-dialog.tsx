@@ -1,6 +1,5 @@
 "use client";
 
-import { SUBMISSION_STATUS_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -9,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import { moveTargetText } from "../../_components/submission-format";
 import { useChangeStageRequest, type StageRequest, type StageRequestAction } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
@@ -67,8 +67,7 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
           {copy.title} {request.submission.candidate.name}
         </DialogTitle>
         <DialogDescription>
-          {stageLabel(request.fromStage)} → {stageLabel(request.toStage)}
-          {request.toStatus && ` (${SUBMISSION_STATUS_LABEL[request.toStatus]})`} · asked by {request.requestedBy.name}
+          {stageLabel(request.fromStage)} → {moveTargetText(request, stageLabel)} · asked by {request.requestedBy.name}
           {request.note ? `: “${request.note}”` : "."}
         </DialogDescription>
       </DialogHeader>

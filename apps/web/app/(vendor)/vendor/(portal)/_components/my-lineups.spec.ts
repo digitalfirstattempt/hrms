@@ -10,6 +10,7 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   currentLocation: null,
   lineupDate: null,
   interviewAt: null,
+  interviewTimeSet: true,
   job: null,
   stage: "SELECTED",
   stageLabel: "Selected",

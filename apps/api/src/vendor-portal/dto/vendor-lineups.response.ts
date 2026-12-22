@@ -50,6 +50,10 @@ export class VendorLineupRow {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   interviewAt: string | null;
 
+  /** False when only the day of the interview is known (T-2157): the instant above is then the start of its India day. True otherwise. */
+  @ApiProperty()
+  interviewTimeSet: boolean;
+
   /** Null for a job staff placed the candidate on and never shared; kept after a close, fill or unshare on the vendor's own row (D-22502). */
   @ApiProperty({ type: VendorSubmissionJob, nullable: true })
   job: VendorSubmissionJob | null;

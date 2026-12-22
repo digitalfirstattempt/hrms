@@ -29,6 +29,7 @@ const OTHER = "7a2d3b5f-1c8e-4d2f-8b66-3e4f5a6b7c8d";
 const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   id: "sub-1",
   interviewAt: null,
+  interviewTimeSet: true,
   updatedAt: "2026-12-10T05:00:00.000Z",
   lineupDate: null,
   candidate: { id: "cand-1", code: 7, name: "Deepa", phone: "9876543210", currentLocation: null },

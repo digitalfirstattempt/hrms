@@ -76,6 +76,7 @@ import {
 } from './change-stage.js';
 import {
   clientFormRequired,
+  interviewStart,
   interviewTime,
   scheduleRound,
 } from '../interviews/schedule-round.js';
@@ -296,6 +297,7 @@ const SUBMISSION_SELECT = {
     select: {
       id: true,
       toStage: true,
+      toStatus: true,
       createdAt: true,
       requestedBy: PERSON,
     },
@@ -396,7 +398,7 @@ const TRACKER_SELECT = {
   // The latest round, past or upcoming; a cancelled booking never took place (T-2492, D-22492).
   interviews: {
     where: { status: { not: 'CANCELLED' } },
-    select: { scheduledAt: true, status: true },
+    select: { scheduledAt: true, timeSet: true, status: true },
     orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
@@ -406,7 +408,7 @@ type TrackerRow = Prisma.SubmissionGetPayload<{
   select: typeof TRACKER_SELECT;
 }>;
 
-/** One tracker row; the latest round is upcoming only while it is still scheduled and not yet past `now` (T-2492). */
+/** One tracker row; the latest round is upcoming only while it is still scheduled and has not started by `now` (`interviewStart`: a day-only round is upcoming all day, T-2492, T-2507). */
 export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
   const { vendor, dateOfBirth, ...candidate } = row.candidate;
   const round = row.interviews[0];
@@ -423,10 +425,11 @@ export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
     owner: row.owner,
     vendor,
     interviewAt: round ? round.scheduledAt.toISOString() : null,
+    interviewTimeSet: round?.timeSet ?? true,
     interviewUpcoming:
       round !== undefined &&
       round.status === 'SCHEDULED' &&
-      round.scheduledAt.getTime() >= now.getTime(),
+      interviewStart(round).getTime() >= now.getTime(),
     clientFieldAnswers: clientFieldAnswersOf(row.clientFieldAnswers),
   };
 }
@@ -471,7 +474,7 @@ const LINEUP_SELECT = {
     },
   },
   interviews: {
-    select: { scheduledAt: true },
+    select: { scheduledAt: true, timeSet: true },
     orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
@@ -497,10 +500,11 @@ export function toLineupRow(
 > {
   const { vendor, ...candidate } = row.candidate;
   const { requirement } = row;
-  const at = row.interviews[0]?.scheduledAt ?? null;
+  const round = row.interviews[0];
   return {
     id: row.id,
-    interviewAt: at ? at.toISOString() : null,
+    interviewAt: round ? round.scheduledAt.toISOString() : null,
+    interviewTimeSet: round?.timeSet ?? true,
     updatedAt: row.updatedAt.toISOString(),
     candidate,
     requirement: {

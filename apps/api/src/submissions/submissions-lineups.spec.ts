@@ -111,7 +111,10 @@ const lineupRow = (extra: Record<string, unknown> = {}) => ({
     employeeCode: string | null;
     lastWorkingDay: Date | null;
   } | null,
-  interviews: [{ scheduledAt: ROUND }] as { scheduledAt: Date }[],
+  interviews: [{ scheduledAt: ROUND, timeSet: true }] as {
+    scheduledAt: Date;
+    timeSet: boolean;
+  }[],
   ...extra,
 });
 
@@ -484,6 +487,7 @@ describe('toLineupRow (T-2471)', () => {
     expect(row).toEqual({
       id: SUBMISSION,
       interviewAt: ROUND.toISOString(),
+      interviewTimeSet: true,
       updatedAt: UPDATED.toISOString(),
       candidate: {
         id: CANDIDATE,
@@ -529,6 +533,19 @@ describe('toLineupRow (T-2471)', () => {
     expect(row).toMatchObject({
       referenceRemark: 'Joined on time',
       vendorRemark: 'Candidate confirmed DOJ',
+    });
+  });
+
+  it('says when only the day of the interview is known (T-2507)', () => {
+    const row = toLineupRow(
+      lineupRow({
+        interviews: [{ scheduledAt: ROUND, timeSet: false }],
+      }) as never,
+      null,
+    );
+    expect(row).toMatchObject({
+      interviewAt: ROUND.toISOString(),
+      interviewTimeSet: false,
     });
   });
 

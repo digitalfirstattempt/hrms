@@ -310,7 +310,7 @@ const LINEUP_SELECT = {
     },
   },
   interviews: {
-    select: { scheduledAt: true },
+    select: { scheduledAt: true, timeSet: true },
     orderBy: [{ scheduledAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
@@ -1191,7 +1191,7 @@ export class VendorPortalService {
     );
     const items = rows.map((row): VendorLineupRow => {
       const joinedOn = row.joining ? fromDbDate(row.joining.joiningDate) : null;
-      const at = row.interviews[0]?.scheduledAt ?? null;
+      const round = row.interviews[0];
       const payout =
         vendor.isMain && row.joining ? payoutBy.get(row.joining.id) : undefined;
       const dueOn = payout?.standing?.payableOn ?? null;
@@ -1202,7 +1202,8 @@ export class VendorPortalService {
         phone: row.candidate.phone,
         currentLocation: row.candidate.currentLocation,
         lineupDate: lineupDateOf(outcomes.get(row.id)?.at, moves.get(row.id)),
-        interviewAt: at ? at.toISOString() : null,
+        interviewAt: round ? round.scheduledAt.toISOString() : null,
+        interviewTimeSet: round?.timeSet ?? true,
         job:
           visible.has(row.requirement.id) || marks.submitted.has(row.id)
             ? {

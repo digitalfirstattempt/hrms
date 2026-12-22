@@ -4,12 +4,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
+import { STAGE_DEPENDENT_KEYS } from "@/lib/query-keys";
 import { useChangeStageRequest, useStageRequests } from "./queries";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api }));
-const keys = vi.hoisted(() => ({ invalidateStageDependents: vi.fn() }));
-vi.mock("@/lib/query-keys", () => keys);
 
 const ok = (data: unknown) => ({ data, error: undefined, response: { ok: true, status: 200 } });
 const refused = (statusCode: number, message: string) => ({ data: undefined, error: { statusCode, message }, response: { ok: false, status: statusCode } });
@@ -20,7 +19,6 @@ const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider 
 beforeEach(() => {
   api.GET.mockReset();
   api.POST.mockReset();
-  keys.invalidateStageDependents.mockReset();
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
 
@@ -107,8 +105,7 @@ describe("useChangeStageRequest", () => {
     await act(async () => {
       await result.current.mutateAsync({ id: "r1", action: "approve", note: "" });
     });
-    expect(keys.invalidateStageDependents).toHaveBeenCalledTimes(1);
-    expect(keys.invalidateStageDependents).toHaveBeenCalledWith(client);
+    for (const queryKey of STAGE_DEPENDENT_KEYS) expect(spy).toHaveBeenCalledWith({ queryKey });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates"] });
   });
 
@@ -126,7 +123,6 @@ describe("useChangeStageRequest", () => {
     // onSettled returns the refetch, so the mutation reports its error once the list is back.
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect((result.current.error as ApiError).message).toBe("Already decided.");
-    expect(keys.invalidateStageDependents).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(api.GET).toHaveBeenCalledTimes(2));
   });
 });

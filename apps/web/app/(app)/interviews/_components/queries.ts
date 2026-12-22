@@ -6,13 +6,14 @@ import type { components } from "@/lib/api/schema";
 import { shiftDay } from "@/lib/datetime";
 import { INTERVIEWS } from "@/lib/interviews";
 import { lastPage } from "@/lib/pagination";
+import { invalidateStageDependents } from "@/lib/query-keys";
 
 export type Interview = components["schemas"]["InterviewResponse"];
 export type InterviewChange = components["schemas"]["InterviewChangeResponse"];
 export type CreateInterviewBody = components["schemas"]["CreateInterviewDto"];
 export type UpdateInterviewBody = components["schemas"]["UpdateInterviewDto"];
 
-/** The list read, `useInterviews`, is in `lib/interviews.ts` (the dashboard card uses it too); its key starts with the same slug, so the writes below refresh it. A write also refreshes the pipeline, since the stage may move. */
+/** The list read, `useInterviews`, is in `lib/interviews.ts` (the dashboard card uses it too); its key starts with the same slug, so the writes below refresh it. A write refreshes every page that shows the submission, since the stage may move. */
 
 /**
  * Every interview of the week that starts on `monday`, Monday to Sunday in India time, soonest first (T-766).
@@ -44,24 +45,19 @@ export function useInterviewChanges(id: string) {
   });
 }
 
-function useRefresh() {
-  const queryClient = useQueryClient();
-  return () => Promise.all([queryClient.invalidateQueries({ queryKey: [INTERVIEWS] }), queryClient.invalidateQueries({ queryKey: ["candidates"] })]);
-}
-
 export function useScheduleInterview() {
-  const refresh = useRefresh();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateInterviewBody) => unwrap(api.POST("/interviews", { body })),
-    onSuccess: refresh,
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
 /** Reschedules, changes the status or edits the details (`PATCH /interviews/:id`). */
 export function useUpdateInterview() {
-  const refresh = useRefresh();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateInterviewBody }) => unwrap(api.PATCH("/interviews/{id}", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }

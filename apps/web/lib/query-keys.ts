@@ -46,34 +46,39 @@ export function invalidateStaffOptions(queryClient: Invalidator) {
 }
 
 /**
- * Lists outside the pipeline that show or count a submission's stage (T-718); same rule on the literals:
- * - `useBillableJoinings` (invoices): ["invoices", "billable", params]
- * - `useJoinings`: ["joinings", ...] and `useInterviews` (lib/interviews.ts): ["interviews", ...]
- * - `SubmissionPicker` (components/patterns): ["submission-picker", { stage, q }]
- * - the vendors list, sheet and performance: ["vendors", ...] (a move to or out of Joined raises or cancels the payout, T-2507)
- * - `useMappedVendors`: ["mapped-vendors", "list", page, pageSize] and the Payments vendor payouts: ["payments", "vendor-payouts", params]
- * - `useLeaderboard` (performance): ["performance", "leaderboard", params]
- * - `useLeadChannels` (leads): ["leads", "channels", params] (submissions and joinings per channel)
- * - `useRequirementPipeline` (requirements): ["requirements", "pipeline", id, ...] (a requirement's candidates by stage, T-794)
- * - `useVacancyInventory` (requirements): ["requirements", "inventory", page] (filled vacancies follow Joined, T-838)
+ * Every module that shows, counts or bills a submission, its candidate or its interviews and joinings (T-718, T-2507).
+ * Whole module slugs, never single lists: a new page of a module is covered without a change here, and only queries on
+ * screen refetch. The dashboard is not listed: `QueryProvider` refreshes it after every write.
  */
 export const STAGE_DEPENDENT_KEYS = [
-  ["invoices", "billable"],
-  ["joinings"],
+  ["candidates"],
+  ["requirements"],
   ["interviews"],
+  ["lineups"],
+  ["joinings"],
+  ["job-applications"],
   ["submission-picker"],
+  ["requirement-picker"],
+  ["follow-ups"],
+  ["leads"],
   ["vendors"],
   ["mapped-vendors"],
-  ["payments", "vendor-payouts"],
-  ["performance", "leaderboard"],
-  ["leads", "channels"],
-  ["requirements", "pipeline"],
-  ["requirements", "inventory"],
+  ["clients"],
+  ["invoices"],
+  ["payments"],
+  ["incentives"],
+  ["performance"],
+  ["reports"],
+  ["sla"],
 ] as const;
 
-/** Marks every list that shows or counts a submission's stage stale. Fire and forget: the caller does not wait for refetches. */
+/**
+ * The one refresh after a write that changes a submission, its candidate, interview, joining, offer or replacement
+ * (T-2507). Return it from the mutation's callback so the caller waits until what is on screen is fresh.
+ * `submission-writes.spec.ts` fails when a hook that writes one of these does not call it.
+ */
 export function invalidateStageDependents(queryClient: Invalidator) {
-  for (const queryKey of STAGE_DEPENDENT_KEYS) void queryClient.invalidateQueries({ queryKey });
+  return Promise.all(STAGE_DEPENDENT_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 /**

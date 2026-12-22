@@ -175,7 +175,17 @@ describe("RequirementWizardForm in edit mode", () => {
     expect(screen.getByRole("button", { name: /^Continue/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(mocks.update).toHaveBeenCalledOnce();
-    expect(mocks.update.mock.calls[0]?.[0]).toMatchObject({ id: "r1", body: { title: "Customer support executive", openings: 2 } });
+    // Nothing was edited, so nothing is written back (T-2507).
+    expect(mocks.update.mock.calls[0]?.[0]).toEqual({ id: "r1", body: {} });
+  });
+
+  it("sends only the edited field, and keeps the server's link and status when they moved behind the open form (T-2507)", async () => {
+    const { rerender } = render(<RequirementWizardForm requirement={REQUIREMENT} onCancel={vi.fn()} onSaved={onSaved} />);
+    rerender(<RequirementWizardForm requirement={{ ...REQUIREMENT, publishedOnWebsite: true, status: "CLOSED" }} onCancel={vi.fn()} onSaved={onSaved} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/^Location/), "Pune");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update.mock.calls[0]?.[0]).toEqual({ id: "r1", body: { location: "Pune" } });
   });
 
   it("saves on Enter in a field instead of moving to the next step", async () => {
@@ -196,16 +206,17 @@ describe("RequirementWizardForm in edit mode", () => {
   // the T-2405 case in wizard-layout.spec.tsx; this one pins the form's flow.
   it("opens Review from 'Continue to review' with the current values and saves only from Review (T-2405)", async () => {
     const user = setup();
+    await user.type(screen.getByLabelText(/Job title/), " lead");
     await user.click(screen.getByRole("button", { name: /^Continue/ }));
     await user.click(screen.getByRole("button", { name: /^Continue/ }));
     await user.click(screen.getByRole("button", { name: /^Continue to review/ }));
     expect(mocks.update).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { level: 2, name: "Review" })).toBeTruthy();
-    expect(screen.getAllByText("Customer support executive").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Customer support executive lead").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(mocks.update).toHaveBeenCalledOnce();
-    expect(mocks.update.mock.calls[0]?.[0]).toMatchObject({ id: "r1", body: { title: "Customer support executive" } });
+    expect(mocks.update.mock.calls[0]?.[0]).toEqual({ id: "r1", body: { title: "Customer support executive lead" } });
   });
 
   it("opens the first failing step instead of saving when a field is wrong", async () => {

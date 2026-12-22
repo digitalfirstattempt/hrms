@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
-import { invalidateFinance } from "@/lib/query-keys";
+import { invalidateFinance, invalidateStageDependents } from "@/lib/query-keys";
 import { saveBlob } from "@/lib/save-blob";
 
 export type InvoiceSummary = components["schemas"]["InvoiceSummary"];
@@ -415,7 +415,7 @@ export function useRaiseInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: RaiseInvoiceBody) => unwrap(api.POST("/invoices", { body })),
-    onSuccess: () => invalidateFinance(queryClient),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -425,7 +425,7 @@ export function useVoidInvoice() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/invoices/{id}/void", { params: { path: { id } }, body: { reason } })),
-    onSuccess: () => invalidateFinance(queryClient),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 
@@ -435,7 +435,7 @@ export function useSetBillingDays() {
   return useMutation({
     mutationFn: ({ joiningId, billingDays, note }: { joiningId: string; billingDays: number; note?: string }) =>
       unwrap(api.PATCH("/joinings/{id}/billing-days", { params: { path: { id: joiningId } }, body: { billingDays, note } })),
-    onSuccess: () => invalidateFinance(queryClient),
+    onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
 

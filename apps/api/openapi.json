@@ -67601,6 +67601,9 @@
           },
           "inPipeline": {
             "type": "boolean"
+          },
+          "canEdit": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -70172,6 +70175,20 @@
               "DROPPED"
             ]
           },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "TELEPHONIC_DONE",
+              "PROCEED_FOR_INTERVIEW",
+              "FIRST_ROUND",
+              "SECOND_ROUND",
+              "SELECTED_HOLD",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "NO_SHOW"
+            ],
+            "nullable": true
+          },
           "requestedBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -70183,6 +70200,7 @@
         "required": [
           "id",
           "toStage",
+          "toStatus",
           "requestedBy",
           "createdAt"
         ]
@@ -70731,6 +70749,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewTimeSet": {
+            "type": "boolean"
+          },
           "interviewUpcoming": {
             "type": "boolean"
           },
@@ -70754,6 +70775,7 @@
           "owner",
           "vendor",
           "interviewAt",
+          "interviewTimeSet",
           "interviewUpcoming",
           "clientFieldAnswers"
         ]
@@ -70960,6 +70982,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewTimeSet": {
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": "string",
             "format": "date-time"
@@ -71099,6 +71124,7 @@
         "required": [
           "id",
           "interviewAt",
+          "interviewTimeSet",
           "updatedAt",
           "lineupDate",
           "candidate",
@@ -93750,6 +93776,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "interviewTimeSet": {
+            "type": "boolean"
+          },
           "job": {
             "nullable": true,
             "type": "object",
@@ -93878,6 +93907,7 @@
           "currentLocation",
           "lineupDate",
           "interviewAt",
+          "interviewTimeSet",
           "job",
           "stage",
           "stageLabel",
