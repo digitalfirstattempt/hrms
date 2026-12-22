@@ -1,16 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PayrollPeople } from '../../cost-sheet/dto/payroll-people.response.js';
 
 /** The money of one client, or of every client the filters match. All paise are integers. */
-export class PayrollFundingFigures {
-  /** People whose main deployment of the month is at the client (D-316). */
-  @ApiProperty()
-  headcount: number;
-
-  /** Of those, how many have a live monthly payslip. The need covers only these. */
-  @ApiProperty()
-  payslipCount: number;
-
-  /** Net pay of the month's payslips in force. */
+export class PayrollFundingFigures extends PayrollPeople {
+  /** Net pay of the month's payslips in force, split over the days on each deployment (the cost sheet's rule, D-22508b). */
   @ApiProperty({ type: Number })
   netPayPaise: number;
 
@@ -18,7 +11,11 @@ export class PayrollFundingFigures {
   @ApiProperty({ type: Number })
   employerCostPaise: number;
 
-  /** What the month needs: net pay plus employer contributions. */
+  /** Net of the month's approved final settlements, each on its own deployment's client (D-22508b). */
+  @ApiProperty({ type: Number })
+  settlementNetPaise: number;
+
+  /** What the month needs: net pay plus employer contributions plus settlements. */
   @ApiProperty({ type: Number })
   requiredPaise: number;
 
@@ -42,7 +39,7 @@ export class PayrollFundingFigures {
   @ApiProperty({ type: Number })
   surplusPaise: number;
 
-  /** Net pay already paid out to staff (the disbursement ledger, D-339). */
+  /** Net pay and settlements already paid out to staff (the disbursement ledger, D-339). */
   @ApiProperty({ type: Number })
   disbursedPaise: number;
 

@@ -3,7 +3,9 @@ import { monthEndOf, toDbDate } from '../common/date-only.js';
 import {
   costClientScope,
   likePattern,
-  payrollCtes,
+  payrollSplitCtes,
+  SPLIT_MONEY,
+  SPLIT_PEOPLE,
   type Caller,
 } from '../cost-sheet/cost-sheet-sql.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -22,7 +24,9 @@ export interface FundingSqlQuery {
 /**
  * The CTEs up to `grouped` of the payroll funding report (T-903, D-375 to D-377; promises T-1162, D-1114): one row
  * per client in the caller's scope that has a deployed person, an advance balance or an issued invoice in the month.
- * A client with funds and no payroll shows a surplus. Shared by the report and the dashboard alert, so the alert's
+ * What is needed is the net pay and employer
+ * contributions of the payslips, split by the cost sheet's rule, plus the net of the approved final settlements
+ * (D-22508b); money paid out counts both. A client with funds and no payroll shows a surplus. Shared by the report and the dashboard alert, so the alert's
  * count is the report's `uncoveredPaise > 0` rows, never a second rule. A promise counts as expected only while it is
  * live, not lapsed (dated today or later) and due by the payout day, never for more than the shortage, and net of the staffing cash and deposit offsets received after the earliest live promise was made.
  */
@@ -42,17 +46,13 @@ export function payrollFundingCtes(
     ? Prisma.sql`AND c."name" ILIKE ${likePattern(query.q)}`
     : Prisma.empty;
   return Prisma.sql`
-      ${payrollCtes(query.month, caller.agencyId)},
+      ${payrollSplitCtes(query.month, caller.agencyId)},
       need AS (
-        SELECT m."clientId",
-          COUNT(*)::int AS "headcount",
-          COUNT(pay."userId")::int AS "payslipCount",
-          COALESCE(SUM(pay."grossPaise" + pay."earningsPaise" - pay."unpaidLeavePaise" - pay."deductionsPaise"), 0)::bigint AS "netPayPaise",
-          COALESCE(SUM(pay."employerContributionsPaise"), 0)::bigint AS "employerCostPaise",
-          COALESCE(SUM(pay."disbursedPaise"), 0)::bigint AS "disbursedPaise"
-        FROM main m
-        LEFT JOIN pay ON pay."userId" = m."userId"
-        GROUP BY m."clientId"
+        SELECT s."clientId",
+          ${SPLIT_PEOPLE},
+          ${SPLIT_MONEY}
+        FROM split s
+        GROUP BY s."clientId"
       ),
       adv AS (
         SELECT d."clientId", SUM(e."deltaPaise")::bigint AS "advanceBalancePaise"
@@ -114,11 +114,16 @@ export function payrollFundingCtes(
         SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode",
           COALESCE(need."headcount", 0) AS "headcount",
           COALESCE(need."payslipCount", 0) AS "payslipCount",
+          COALESCE(need."settlementCount", 0) AS "settlementCount",
+          COALESCE(need."weeklyCount", 0) AS "weeklyCount",
+          COALESCE(need."unpaidCount", 0) AS "unpaidCount",
           COALESCE(need."netPayPaise", 0) AS "netPayPaise",
-          COALESCE(need."employerCostPaise", 0) AS "employerCostPaise",
+          COALESCE(need."employerContributionsPaise", 0) AS "employerCostPaise",
+          COALESCE(need."settlementNetPaise", 0) AS "settlementNetPaise",
+          COALESCE(need."netPayPaise" + need."employerContributionsPaise" + need."settlementNetPaise", 0) AS "requiredPaise",
           COALESCE(adv."advanceBalancePaise", 0) AS "advanceBalancePaise",
           COALESCE(rev."prefundedPaise", 0) AS "prefundedPaise",
-          COALESCE(need."disbursedPaise", 0) AS "disbursedPaise",
+          COALESCE(need."disbursedPaise" + need."settlementDisbursedPaise", 0) AS "disbursedPaise",
           COALESCE(prom."promisedPaise", 0) AS "promisedPaise",
           COALESCE(prom."inTimePaise", 0) AS "inTimePaise",
           prom."nextPromiseOn" AS "nextPromiseOn"
@@ -133,12 +138,12 @@ export function payrollFundingCtes(
       ),
       short AS (
         SELECT f.*,
-          GREATEST(f."netPayPaise" + f."employerCostPaise" - f."advanceBalancePaise" - f."prefundedPaise", 0)::bigint AS "shortagePaise"
+          GREATEST(f."requiredPaise" - f."advanceBalancePaise" - f."prefundedPaise", 0)::bigint AS "shortagePaise"
         FROM merged f
       ),
       grouped AS (
         SELECT s.*,
-          GREATEST(s."advanceBalancePaise" + s."prefundedPaise" - s."netPayPaise" - s."employerCostPaise", 0)::bigint AS "surplusPaise",
+          GREATEST(s."advanceBalancePaise" + s."prefundedPaise" - s."requiredPaise", 0)::bigint AS "surplusPaise",
           GREATEST(s."disbursedPaise" - s."advanceBalancePaise" - s."prefundedPaise", 0)::bigint AS "exposurePaise",
           LEAST(s."shortagePaise", s."inTimePaise")::bigint AS "expectedPaise",
           (s."shortagePaise" - LEAST(s."shortagePaise", s."inTimePaise"))::bigint AS "uncoveredPaise"

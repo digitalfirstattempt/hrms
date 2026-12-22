@@ -17,7 +17,7 @@ import { formatPaise } from "@/lib/money";
 import { useMyPayslipsOpen } from "@/lib/my-payslips";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { payslipCode, payslipFileName, payslipPeriod, payslipPeriodPhrase } from "../../payroll/_components/format";
+import { payslipCode, payslipFileName, payslipPartMonth, payslipPeriod, payslipPeriodPhrase } from "../../payroll/_components/format";
 import { useDownloadMyPayslip, useMyPayslips, type MyPayslip } from "./queries";
 
 /**
@@ -96,6 +96,7 @@ function OwnPayslips({ title, purpose }: { title: string; purpose: string }) {
                   <TableRow key={payslip.id}>
                     <TableCell>
                       <span className="block font-medium whitespace-nowrap">{payslipPeriod(payslip)}</span>
+                      {payslipPartMonth(payslip) && <span className="block text-xs whitespace-normal text-muted-foreground">{payslipPartMonth(payslip)}</span>}
                       <span className="block font-mono text-xs text-muted-foreground">{payslipCode(payslip.code)}</span>
                     </TableCell>
                     <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(payslip.grossPaise)}</TableCell>

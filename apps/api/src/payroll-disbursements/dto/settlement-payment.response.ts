@@ -8,7 +8,7 @@ import { DisbursementPerson } from './payroll-disbursement.response.js';
 import {
   SETTLEMENT_PAYMENT_STATES,
   type SettlementPaymentState,
-} from './settlement-payment.dto.js';
+} from '../../common/settlement-payment-state.js';
 
 /** One recorded bank payment, refusal or reversal of a final settlement (T-1092, D-1105). */
 export class SettlementPaymentResponse {
@@ -72,6 +72,7 @@ export class SettlementPaymentRow {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   approvedAt: string | null;
 
+  /** NOTHING_DUE when the net is 0: there is nothing to pay and it is not counted as unpaid. */
   @ApiProperty({ enum: SETTLEMENT_PAYMENT_STATES })
   state: SettlementPaymentState;
 

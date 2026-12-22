@@ -140,8 +140,9 @@ describe('SettlementPaymentsService.list (T-1092)', () => {
     }
   });
 
-  it('adds the PAID state term, the UNPAID one, or none', async () => {
+  it('adds the term of each state, or none, and never counts a net of 0 as unpaid (D-22508b)', async () => {
     const paid = { disbursements: { some: { status: 'PAID' } } };
+    const unpaid = { netPaise: { gt: 0 }, NOT: paid };
     const h = harness();
     await h.service.list(CALLER, { ...query, state: 'PAID' });
     const paidWhere = { AND: [base, paid] };
@@ -153,12 +154,17 @@ describe('SettlementPaymentsService.list (T-1092)', () => {
     });
     // The unpaid count is the chosen state's own matches that hold no paid payment.
     expect(h.db.deploymentSettlement.count).toHaveBeenNthCalledWith(2, {
-      where: { AND: [paidWhere, { NOT: paid }] },
+      where: { AND: [paidWhere, unpaid] },
     });
     const h2 = harness();
     await h2.service.list(CALLER, { ...query, state: 'UNPAID' });
     expect(h2.db.deploymentSettlement.findMany.mock.calls[0][0].where).toEqual({
-      AND: [base, { NOT: paid }],
+      AND: [base, unpaid],
+    });
+    const h4 = harness();
+    await h4.service.list(CALLER, { ...query, state: 'NOTHING_DUE' });
+    expect(h4.db.deploymentSettlement.findMany.mock.calls[0][0].where).toEqual({
+      AND: [base, { netPaise: { lte: 0 }, NOT: paid }],
     });
     const h3 = harness();
     await h3.service.list(CALLER, query);
@@ -203,6 +209,16 @@ describe('SettlementPaymentsService.list (T-1092)', () => {
       unpaidPaise: 0,
       unpaidCount: 0,
     });
+  });
+
+  it('gives a settlement with nothing to pay its own state (D-22508b)', async () => {
+    const h = harness();
+    h.db.deploymentSettlement.findMany.mockResolvedValue([
+      settlementRow({ netPaise: 0 }),
+      settlementRow({ id: SETTLEMENT_B, netPaise: 1 }),
+    ]);
+    const page = await h.service.list(CALLER, query);
+    expect(page.items.map((i) => i.state)).toEqual(['NOTHING_DUE', 'UNPAID']);
   });
 
   it('takes a row state and counts from the group-by over every payment, not the ones shown', async () => {

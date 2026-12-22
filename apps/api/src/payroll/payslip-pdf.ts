@@ -30,10 +30,13 @@ const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
 });
 
-/** The pay period as "1 Oct 2026 to 31 Oct 2026", or for a weekly payslip (T-506) the Monday to the Sunday. */
+/** The pay period as "1 Oct 2026 to 31 Oct 2026", the days it pays when a settlement paid the rest of the month (D-22508b), or for a weekly payslip (T-506) the Monday to the Sunday. */
 function periodLabel(payslip: PayslipResponse): string {
   if (payslip.weekStart) {
     return `${sentenceDay(payslip.weekStart)} to ${sentenceDay(addDays(payslip.weekStart, 6))}`;
+  }
+  if (payslip.partMonth) {
+    return `${sentenceDay(payslip.partMonth.from)} to ${sentenceDay(payslip.partMonth.to)}`;
   }
   const first = `${payslip.month}-01`;
   return `${sentenceDay(first)} to ${sentenceDay(monthEndOf(first))}`;
@@ -113,6 +116,14 @@ export function payslipPdf(
     ['Employee type', EMPLOYEE_TYPE_LABEL[e.employeeType]],
     ['Joining date', e.joiningDate ? sentenceDay(e.joiningDate) : '-'],
     ['Pay period', periodLabel(payslip)],
+    ...(payslip.partMonth
+      ? [
+          [
+            'Paid days',
+            `${payslip.partMonth.paidDays} of ${payslip.partMonth.workingDays} working days. The final settlement paid the days before.`,
+          ] satisfies [string, string],
+        ]
+      : []),
   ];
   y -= 24;
   for (const [label, value] of details) {

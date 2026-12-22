@@ -58,6 +58,10 @@ function setup(totals: object, rows: object[]) {
 const raw = {
   headcount: 3n,
   payslipCount: 2n,
+  settlementCount: 0n,
+  weeklyCount: 0n,
+  unpaidCount: 1n,
+  settlementPaise: 0n,
   invoicedPaise: 1_500_000n,
   writtenOffPaise: 100_000n,
   noteAdjustmentPaise: 0n,
@@ -65,7 +69,7 @@ const raw = {
   grossPaise: 5_000_000n,
   benefitsPaise: 50_000n,
   adjustmentsPaise: -10_000n,
-  employerCostPaise: 600_000n,
+  employerContributionsPaise: 600_000n,
   outstandingPaise: 700_000n,
   extrasCostPaise: 0n,
   extrasBilledPaise: 0n,
@@ -76,6 +80,9 @@ describe('profitabilityFigures', () => {
     expect(profitabilityFigures(raw)).toEqual({
       headcount: 3,
       payslipCount: 2,
+      settlementCount: 0,
+      weeklyCount: 0,
+      unpaidCount: 1,
       invoicedPaise: 1_500_000,
       writtenOffPaise: 100_000,
       noteAdjustmentPaise: 0,
@@ -83,6 +90,8 @@ describe('profitabilityFigures', () => {
       revenuePaise: 1_400_000,
       payrollCostPaise: 5_040_000,
       employerCostPaise: 600_000,
+      settlementPaise: 0,
+      totalCostPaise: 5_640_000,
       extrasCostPaise: 0,
       extrasMarkupPaise: 0,
       feeMarginPaise: 1_400_000 - 5_640_000,
@@ -211,6 +220,19 @@ describe('PayrollProfitabilityService', () => {
       expect(xlsx.bytes.subarray(0, 2).toString()).toBe('PK');
     });
 
+    it('writes the By site rows under their own file name when asked (CL-6)', async () => {
+      const { service, queryRaw } = setup({ ...raw, groups: 1n }, [
+        { ...rawRow, site: 'Nashik', sites: '' },
+      ]);
+      const csv = await service.export(BOSS, {
+        ...exportQuery('CSV'),
+        bySite: true,
+      });
+      expect(csv.fileName).toBe('payroll-profitability-by-site-2026-10.csv');
+      expect(csv.bytes.toString('utf8')).toContain('CLI-0007,Nashik,');
+      expect(JSON.stringify(queryRaw.mock.calls[1][0])).toContain('site_cost');
+    });
+
     it('refuses a report over the row cap rather than cut it short', async () => {
       const { service } = setup({ ...raw, groups: 5001n }, [rawRow]);
       await expect(
@@ -233,6 +255,10 @@ describe('profitabilityFigures edge cases', () => {
   const zero = {
     headcount: 0,
     payslipCount: 0,
+    settlementCount: 0,
+    weeklyCount: 0,
+    unpaidCount: 0,
+    settlementPaise: 0,
     invoicedPaise: 0,
     writtenOffPaise: 0,
     noteAdjustmentPaise: 0,
@@ -240,7 +266,7 @@ describe('profitabilityFigures edge cases', () => {
     grossPaise: 0,
     benefitsPaise: 0,
     adjustmentsPaise: 0,
-    employerCostPaise: 0,
+    employerContributionsPaise: 0,
     outstandingPaise: 0,
     extrasCostPaise: 0,
     extrasBilledPaise: 0,
@@ -270,19 +296,33 @@ describe('profitabilityFigures edge cases', () => {
     expect(f.feeMarginPaise).toBe(100_000 - 5);
   });
 
+  it('charges final settlements on their own line and in the total and the margin (T-2508)', () => {
+    const f = profitabilityFigures({
+      ...zero,
+      invoicedPaise: 500_000,
+      grossPaise: 100_000,
+      settlementPaise: 40_000,
+    });
+    expect(f.payrollCostPaise).toBe(100_000);
+    expect(f.settlementPaise).toBe(40_000);
+    expect(f.totalCostPaise).toBe(140_000);
+    expect(f.feeMarginPaise).toBe(360_000);
+  });
+
   it('leaves the employer contribution out of the payroll cost but in the margin', () => {
     const f = profitabilityFigures({
       ...zero,
       grossPaise: 100_000,
       benefitsPaise: 20_000,
       adjustmentsPaise: -5_000,
-      employerCostPaise: 10_000,
+      employerContributionsPaise: 10_000,
     });
     const total = costSheetTotal({
       grossPaise: 100_000,
       benefitsPaise: 20_000,
       adjustmentsPaise: -5_000,
       employerContributionsPaise: 10_000,
+      settlementPaise: 0,
     });
     expect(f.payrollCostPaise).toBe(total - 10_000);
     expect(f.feeMarginPaise).toBe(0 - total);
@@ -392,6 +432,10 @@ describe('PayrollProfitabilityService queries', () => {
       groups: 0,
       headcount: 0,
       payslipCount: 0,
+      settlementCount: 0,
+      weeklyCount: 0,
+      unpaidCount: 0,
+      settlementPaise: 0,
       invoicedPaise: 0,
       writtenOffPaise: 0,
       noteAdjustmentPaise: 0,
@@ -399,7 +443,7 @@ describe('PayrollProfitabilityService queries', () => {
       grossPaise: 0,
       benefitsPaise: 0,
       adjustmentsPaise: 0,
-      employerCostPaise: 0,
+      employerContributionsPaise: 0,
       outstandingPaise: 0,
       extrasCostPaise: 0,
       extrasBilledPaise: 0,
@@ -537,8 +581,8 @@ describe('PayrollProfitabilityService per-site report scope and filters (r2-22)'
     expect(count.sql).toContain('c."managerId" =');
     expect(count.values).toContain('c1');
     expect(count.values).toContain(MANAGER.id);
-    expect(count.sql).not.toContain('LIMIT');
-    expect(page.sql).toContain('LIMIT');
+    expect(count.sql).not.toContain('OFFSET');
+    expect(page.sql).toContain('OFFSET');
   });
 
   it('limits a Manager to the clients they run on the per-site report', async () => {
@@ -613,7 +657,7 @@ describe('PayrollProfitabilityService per-site report scope and filters (r2-22)'
       grossPaise: 100_000n,
       benefitsPaise: 0n,
       adjustmentsPaise: 0n,
-      employerCostPaise: 0n,
+      employerContributionsPaise: 0n,
     });
     expect(f.revenuePaise).toBe(0);
     expect(f.marginBasisPoints).toBeNull();

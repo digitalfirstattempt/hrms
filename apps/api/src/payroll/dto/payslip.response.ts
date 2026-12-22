@@ -177,6 +177,24 @@ export class PayslipEmployerContributionResponse {
   amountPaise: number;
 }
 
+/** The days a payslip pays when a final settlement already paid the start of its month (D-1110, D-22508b). */
+export class PayslipPartMonth {
+  /** First day paid, `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date' })
+  from: string;
+
+  @ApiProperty({ type: String, format: 'date' })
+  to: string;
+
+  /** Working days it pays. */
+  @ApiProperty()
+  paidDays: number;
+
+  /** Working days of the whole month. */
+  @ApiProperty()
+  workingDays: number;
+}
+
 /** A payslip in the list, and the body of `GET /payslips/:id`. */
 export class PayslipResponse {
   @ApiProperty({ format: 'uuid' })
@@ -254,6 +272,10 @@ export class PayslipResponse {
   /** The voided payslip this one re-issues, or null when nothing was voided before it (T-507). */
   @ApiProperty({ type: PayslipVoidResponse, nullable: true })
   replaces: PayslipVoidResponse | null;
+
+  /** Set when the payslip pays only part of its month, because a final settlement paid the days before (D-1110); null when it pays the whole month or week. */
+  @ApiProperty({ type: PayslipPartMonth, nullable: true })
+  partMonth: PayslipPartMonth | null;
 }
 
 export class PayslipPage implements Page<PayslipResponse> {
@@ -342,7 +364,7 @@ export class PayrollCostContribution {
   amountPaise: number;
 }
 
-/** `GET /payslips/cost-report`: what a month's payslips in force cost the agency (T-754, D-086). */
+/** `GET /payslips/cost-report`: what a month's payslips in force and final settlements cost the agency (T-754, D-086, D-22508b). */
 export class PayrollCostReportResponse {
   /** `YYYY-MM`. */
   @ApiProperty({ example: '2026-10' })
@@ -377,7 +399,15 @@ export class PayrollCostReportResponse {
   @ApiProperty()
   employerContributionsPaise: number;
 
-  /** gross + earnings - unpaid leave + employer contributions. */
+  /** Approved final settlements of the month. */
+  @ApiProperty()
+  settlements: number;
+
+  /** What they cost: salary due, earnings and incentives, less unpaid leave and notice not served (D-22508b). */
+  @ApiProperty()
+  settlementPaise: number;
+
+  /** gross + earnings - unpaid leave + employer contributions, plus the settlements. */
   @ApiProperty()
   agencyCostPaise: number;
 

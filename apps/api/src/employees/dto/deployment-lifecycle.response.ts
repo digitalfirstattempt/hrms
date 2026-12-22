@@ -14,6 +14,10 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientEscalationClient } from '../../clients/dto/client-escalation.response.js';
 import { PersonSummary } from '../../common/person-summary.response.js';
+import {
+  SETTLEMENT_PAYMENT_STATES,
+  type SettlementPaymentState,
+} from '../../common/settlement-payment-state.js';
 import { DeploymentResponse } from './deployment.response.js';
 
 export class DeploymentEventRelated {
@@ -172,6 +176,14 @@ export class SettlementResponse {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   approvedAt: string | null;
+
+  /** What the bank has done about it, as on Payroll > Disbursement; null while it is a draft (D-22508b). */
+  @ApiProperty({ enum: SETTLEMENT_PAYMENT_STATES, nullable: true })
+  paymentState: SettlementPaymentState | null;
+
+  /** The day the bank paid it; null until then. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  paidOn: string | null;
 }
 
 export class DeploymentTransferResponse {

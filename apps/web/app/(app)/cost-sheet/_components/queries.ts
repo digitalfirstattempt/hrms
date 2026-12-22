@@ -6,6 +6,7 @@ import type { components, operations } from "@/lib/api/schema";
 import { saveBlob } from "@/lib/save-blob";
 
 export type CostSheetRow = components["schemas"]["CostSheetRow"];
+export type CostSheetPage = components["schemas"]["CostSheetPage"];
 export type CostSheetFigures = components["schemas"]["CostSheetFigures"];
 export type CostSheetParams = NonNullable<operations["CostSheetController_list"]["parameters"]["query"]>;
 
@@ -47,12 +48,12 @@ export function usePayrollProfitability(params: ProfitabilityParams) {
 
 export type ProfitabilityExportParams = Omit<ProfitabilityParams, "page" | "pageSize">;
 
-/** Downloads the month's profitability (`GET /payroll-profitability/export`) for the search on screen: every client row and the same totals as the table (T-1034). */
+/** Downloads the month's profitability (`GET /payroll-profitability/export`) for the search and grouping on screen: every row and the same totals as the table (T-1034, D-22508b). */
 export function useDownloadPayrollProfitability() {
   return useMutation({
     mutationFn: async ({ format, ...query }: ProfitabilityExportParams & { format: CostSheetExportFormat }) => {
       const blob = await unwrap(api.GET("/payroll-profitability/export", { params: { query: { ...query, format } }, parseAs: "blob" }));
-      saveBlob(blob, `payroll-profitability-${query.month}.${EXPORT_EXTENSION[format]}`);
+      saveBlob(blob, `payroll-profitability-${query.bySite ? "by-site-" : ""}${query.month}.${EXPORT_EXTENSION[format]}`);
     },
   });
 }

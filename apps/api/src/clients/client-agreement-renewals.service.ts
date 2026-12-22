@@ -23,7 +23,7 @@ import { agreementExpiry } from './agreement-expiry.js';
 import { contractsToRenew, type ContractToRenew } from './contract-worklist.js';
 import { assertContractOrder } from './contract-expiry.js';
 import {
-  AGREEMENT_SELECT,
+  agreementSelect,
   ClientAgreementsService,
 } from './client-agreements.service.js';
 import type {
@@ -93,7 +93,7 @@ export class ClientAgreementRenewalsService {
     );
     const rows = await this.prisma.clientAgreement.findMany({
       where: { AND: [clientAgreementScope(caller), { id: { in: ids } }] },
-      select: AGREEMENT_SELECT,
+      select: agreementSelect(),
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return {

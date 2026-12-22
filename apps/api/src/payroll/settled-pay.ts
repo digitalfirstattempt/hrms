@@ -5,7 +5,7 @@ import {
   monthStartOf,
   toDbDate,
 } from '../common/date-only.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { financialYearOf } from './deductions.js';
 import { unpaidLeaveAmount } from './unpaid-leave.js';
 
@@ -60,6 +60,50 @@ export const NOTHING_SETTLED: SettledMonth = {
   leaveOwedPaise: 0,
   taken: new Map(),
 };
+
+/**
+ * What an approved final settlement costs the agency, column by column: the pay owed for the days worked, less the pay forfeited
+ * (unpaid leave, notice not served). Deductions and TDS are still paid out, to others, so they stay in the cost (D-22508b).
+ */
+const SETTLEMENT_COST_SIGN = {
+  salaryDuePaise: 1,
+  earningsPaise: 1,
+  incentivesPaise: 1,
+  unpaidLeavePaise: -1,
+  noticeShortfallPaise: -1,
+} as const;
+type SettlementCostColumn = keyof typeof SETTLEMENT_COST_SIGN;
+const COST_COLUMNS = Object.keys(
+  SETTLEMENT_COST_SIGN,
+) as SettlementCostColumn[];
+
+/** The cost of one settlement, or of a sum of them. */
+export function settlementCostPaise(
+  s: Readonly<Record<SettlementCostColumn, number | null>>,
+): number {
+  return COST_COLUMNS.reduce(
+    (total, c) => total + SETTLEMENT_COST_SIGN[c] * (s[c] ?? 0),
+    0,
+  );
+}
+
+/** The same rule as SQL over the table alias `alias`. */
+export function settlementCostSql(alias: string): Prisma.Sql {
+  return Prisma.raw(
+    COST_COLUMNS.map(
+      (c) => `${SETTLEMENT_COST_SIGN[c]} * ${alias}."${c}"`,
+    ).join(' + '),
+  );
+}
+
+/** The columns `settlementCostPaise` adds, for a Prisma `_sum`. */
+export const SETTLEMENT_COST_SUM = {
+  salaryDuePaise: true,
+  earningsPaise: true,
+  incentivesPaise: true,
+  unpaidLeavePaise: true,
+  noticeShortfallPaise: true,
+} as const satisfies Record<SettlementCostColumn, true>;
 
 /** A person's approved settlements as one payroll month sees them. */
 export interface SettledPay {

@@ -19,6 +19,7 @@ import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { ApprovePayslipsDialog, otherApproverNote } from "./approve-payslips-dialog";
 import { BankFileDialog } from "./bank-file-dialog";
 import { StatementImportDialog } from "./statement-import-dialog";
 import { BatchDisbursementDialog } from "./batch-disbursement-dialog";
@@ -51,12 +52,13 @@ export function DisbursementTab() {
   const [selected, setSelected] = useState<ReadonlyMap<string, number>>(new Map());
   const [batching, setBatching] = useState(false);
   const [revoking, setRevoking] = useState<ReconciliationRow | null>(null);
+  const [approving, setApproving] = useState(false);
   const [bankFile, setBankFile] = useState(false);
   const [importing, setImporting] = useState(false);
   const approve = useApprovePayslips();
   const exportFile = useDownloadReconciliation();
 
-  const { data, isPending, error, isFetching } = useReconciliation({ month, q: q || undefined, state, exceptionsOnly: exceptionsOnly || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching, isPlaceholderData } = useReconciliation({ month, q: q || undefined, state, exceptionsOnly: exceptionsOnly || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const change = (changes: Record<string, string | null>) => {
@@ -72,16 +74,9 @@ export function DisbursementTab() {
   const owedPaise = [...selected.values()].reduce((sum, paise) => sum + paise, 0);
   const totals = data?.totals;
   const filtered = Boolean(q || state || exceptionsOnly);
-  const unapproved = totals?.unapprovedCount ?? 0;
-
-  const onApprove = () =>
-    approve.mutate({ month }, {
-      onSuccess: (result) => {
-        const left = result.needOtherApprover > 0 ? ` ${result.needOtherApprover} you ran yourself need another approver.` : "";
-        toast.success(`${result.approved} payslips approved for payment.${left}`);
-      },
-      onError: (err) => toast.error(errorMessage(err)),
-    });
+  // The whole month, whatever the filters show; the figures of the month before stay on screen while a new one loads.
+  const awaiting = data && !isPlaceholderData ? data.awaitingApproval : undefined;
+  const otherApprover = awaiting ? otherApproverNote(awaiting.needOtherApprover) : null;
 
   const onApproveRow = (row: ReconciliationRow) =>
     approve.mutate(
@@ -98,8 +93,8 @@ export function DisbursementTab() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <MonthSwitch month={month} onChange={(m) => change({ month: m })} />
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onApprove} disabled={unapproved === 0 || approve.isPending}>
-            <CheckCheck /> {approve.isPending ? "Approving…" : `Approve for payment${unapproved > 0 ? ` (${unapproved})` : ""}`}
+          <Button onClick={() => setApproving(true)} disabled={!awaiting || awaiting.count === 0}>
+            <CheckCheck /> Approve for payment{awaiting && awaiting.count > 0 ? ` (${awaiting.count})` : ""}
           </Button>
           <Button
             variant="outline"
@@ -121,6 +116,8 @@ export function DisbursementTab() {
           </Button>
         </div>
       </div>
+
+      {otherApprover && <p className="text-sm text-muted-foreground">{otherApprover}</p>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Net pay due" value={totals ? formatPaise(totals.duePaise) : undefined} error={Boolean(error)} />
@@ -238,6 +235,7 @@ export function DisbursementTab() {
         </div>
       )}
       <SettlementPayments key={month} month={month} q={q} />
+      {awaiting && <ApprovePayslipsDialog month={month} awaiting={awaiting} open={approving} onOpenChange={setApproving} />}
       <BankFileDialog month={month} open={bankFile} onOpenChange={setBankFile} />
       <StatementImportDialog open={importing} onOpenChange={setImporting} />
       <RecordDisbursementDialog row={recording} onOpenChange={(open) => !open && setRecording(null)} />

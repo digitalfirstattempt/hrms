@@ -20,12 +20,14 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { errorMessage } from "@/lib/api/errors";
+import { PeopleNotes, leftOutNotes } from "./cost-notes";
 import { useCostSheet, useDownloadCostSheet, type CostSheetFigures } from "./queries";
 
 /**
  * Monthly payroll cost sheet (T-899, F-166, D-315 to D-317): what payroll cost for the people deployed at each client
  * site in one month (`?month`, `?q`, `?page`). The API adds everything up; this page only prints its numbers. Staff
- * placed at two clients in a month are split between them by working days (T-1003, D-1111). Export CSV and Export Excel
+ * placed at two clients in a month are split between them by working days (T-1003, D-1111). Final settlements have their own column, and the
+ * note under the table says what the total leaves out (D-22508b). Export CSV and Export Excel
  * download the month for the search on screen, every row and the same totals (T-983, D-450).
  */
 export function CostSheetView() {
@@ -45,6 +47,7 @@ function Figures({ figures }: { figures: CostSheetFigures }) {
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.benefitsPaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.adjustmentsPaise)}</TableCell>
       <TableCell className="tabular hidden text-right sm:table-cell">{formatPaise(figures.employerContributionsPaise)}</TableCell>
+      <TableCell className="tabular hidden text-right sm:table-cell">{formatPaise(figures.settlementPaise)}</TableCell>
       <TableCell className="tabular text-right font-medium">{formatPaise(figures.totalCostPaise)}</TableCell>
     </>
   );
@@ -78,15 +81,12 @@ function CostSheet({ description }: { description: string }) {
             ))}
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <StatCard label="Total cost" value={data && formatPaise(data.totals.totalCostPaise)} error={Boolean(error)} />
           <StatCard label="Salary" value={data && formatPaise(data.totals.grossPaise)} error={Boolean(error)} />
           <StatCard label="Employer contributions" value={data && formatPaise(data.totals.employerContributionsPaise)} error={Boolean(error)} />
-          <StatCard
-            label="People with a payslip"
-            value={data && `${data.totals.payslipCount} of ${data.totals.headcount}`}
-            error={Boolean(error)}
-          />
+          <StatCard label="Final settlements" value={data && formatPaise(data.totals.settlementPaise)} error={Boolean(error)} />
+          <StatCard label="People paid" value={data && `${data.totals.headcount - data.totals.unpaidCount} of ${data.totals.headcount}`} error={Boolean(error)} />
         </div>
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search client or site" label="Search the cost sheet" />
 
@@ -115,6 +115,7 @@ function CostSheet({ description }: { description: string }) {
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Benefits</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Adjustments</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase sm:table-cell">Employer</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase sm:table-cell" title="Approved final settlements of people who left this site, less unpaid leave and notice not served">Settlements</TableHead>
                   <TableHead className="text-right text-overline uppercase">Total</TableHead>
                 </TableRow>
               </TableHeader>
@@ -127,7 +128,7 @@ function CostSheet({ description }: { description: string }) {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {row.site}
-                        {row.payslipCount < row.headcount && <span className="text-warning"> · {row.headcount - row.payslipCount} without a payslip</span>}
+                        <PeopleNotes {...row} />
                       </p>
                     </TableCell>
                     <TableCell className="tabular hidden text-right text-xs text-muted-foreground lg:table-cell">
@@ -149,6 +150,10 @@ function CostSheet({ description }: { description: string }) {
             <div className="border-t px-4 py-3">
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
+            <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+              A payslip is split by the working days on each deployment. A final settlement is charged to the site the person left. Someone who moved between sites counts at each of them and once in the total.{" "}
+              {leftOutNotes(data).join(" ")}
+            </p>
           </div>
         )}
       </div>

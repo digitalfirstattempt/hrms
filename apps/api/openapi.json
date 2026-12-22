@@ -7087,6 +7087,15 @@
             }
           },
           {
+            "name": "bySite",
+            "required": false,
+            "in": "query",
+            "description": "true lists one row per client and site (T-1035): revenue follows the invoice's site, or its lines' sites on an invoice for every site.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "format",
             "required": true,
             "in": "query",
@@ -7774,7 +7783,8 @@
               "type": "string",
               "enum": [
                 "UNPAID",
-                "PAID"
+                "PAID",
+                "NOTHING_DUE"
               ]
             }
           }
@@ -56363,6 +56373,20 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "paymentState": {
+            "type": "string",
+            "enum": [
+              "UNPAID",
+              "PAID",
+              "NOTHING_DUE"
+            ],
+            "nullable": true
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
@@ -56394,7 +56418,9 @@
           "netPaise",
           "computedAt",
           "approvedBy",
-          "approvedAt"
+          "approvedAt",
+          "paymentState",
+          "paidOn"
         ]
       },
       "DeploymentExitResponse": {
@@ -57501,6 +57527,15 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "approvedTimesheets": {
             "type": "number"
           },
@@ -57516,7 +57551,13 @@
           "employerContributionsPaise": {
             "type": "number"
           },
+          "settlementPaise": {
+            "type": "number"
+          },
           "totalCostPaise": {
+            "type": "number"
+          },
+          "weeklyPaise": {
             "type": "number"
           },
           "clientId": {
@@ -57536,12 +57577,17 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "approvedTimesheets",
           "grossPaise",
           "benefitsPaise",
           "adjustmentsPaise",
           "employerContributionsPaise",
+          "settlementPaise",
           "totalCostPaise",
+          "weeklyPaise",
           "clientId",
           "clientName",
           "clientCode",
@@ -57555,6 +57601,15 @@
             "type": "number"
           },
           "payslipCount": {
+            "type": "number"
+          },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
             "type": "number"
           },
           "approvedTimesheets": {
@@ -57572,19 +57627,45 @@
           "employerContributionsPaise": {
             "type": "number"
           },
+          "settlementPaise": {
+            "type": "number"
+          },
           "totalCostPaise": {
+            "type": "number"
+          },
+          "weeklyPaise": {
             "type": "number"
           }
         },
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "approvedTimesheets",
           "grossPaise",
           "benefitsPaise",
           "adjustmentsPaise",
           "employerContributionsPaise",
-          "totalCostPaise"
+          "settlementPaise",
+          "totalCostPaise",
+          "weeklyPaise"
+        ]
+      },
+      "CostSheetUndeployed": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "number"
+          },
+          "costPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "people",
+          "costPaise"
         ]
       },
       "CostSheetPage": {
@@ -57611,6 +57692,15 @@
           },
           "totals": {
             "$ref": "#/components/schemas/CostSheetFigures"
+          },
+          "undeployed": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CostSheetUndeployed"
+              }
+            ]
           }
         },
         "required": [
@@ -57619,7 +57709,8 @@
           "page",
           "pageSize",
           "month",
-          "totals"
+          "totals",
+          "undeployed"
         ]
       },
       "PayrollFundingRow": {
@@ -57631,10 +57722,22 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "netPayPaise": {
             "type": "number"
           },
           "employerCostPaise": {
+            "type": "number"
+          },
+          "settlementNetPaise": {
             "type": "number"
           },
           "requiredPaise": {
@@ -57691,8 +57794,12 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "netPayPaise",
           "employerCostPaise",
+          "settlementNetPaise",
           "requiredPaise",
           "advanceBalancePaise",
           "prefundedPaise",
@@ -57720,10 +57827,22 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "netPayPaise": {
             "type": "number"
           },
           "employerCostPaise": {
+            "type": "number"
+          },
+          "settlementNetPaise": {
             "type": "number"
           },
           "requiredPaise": {
@@ -57766,8 +57885,12 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "netPayPaise",
           "employerCostPaise",
+          "settlementNetPaise",
           "requiredPaise",
           "advanceBalancePaise",
           "prefundedPaise",
@@ -57947,6 +58070,15 @@
           "payslipCount": {
             "type": "number"
           },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          },
           "invoicedPaise": {
             "type": "number"
           },
@@ -57966,6 +58098,12 @@
             "type": "number"
           },
           "employerCostPaise": {
+            "type": "number"
+          },
+          "settlementPaise": {
+            "type": "number"
+          },
+          "totalCostPaise": {
             "type": "number"
           },
           "extrasCostPaise": {
@@ -58008,6 +58146,9 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "invoicedPaise",
           "writtenOffPaise",
           "noteAdjustmentPaise",
@@ -58015,6 +58156,8 @@
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
+          "settlementPaise",
+          "totalCostPaise",
           "extrasCostPaise",
           "extrasMarkupPaise",
           "feeMarginPaise",
@@ -58035,6 +58178,15 @@
             "type": "number"
           },
           "payslipCount": {
+            "type": "number"
+          },
+          "settlementCount": {
+            "type": "number"
+          },
+          "weeklyCount": {
+            "type": "number"
+          },
+          "unpaidCount": {
             "type": "number"
           },
           "invoicedPaise": {
@@ -58058,6 +58210,12 @@
           "employerCostPaise": {
             "type": "number"
           },
+          "settlementPaise": {
+            "type": "number"
+          },
+          "totalCostPaise": {
+            "type": "number"
+          },
           "extrasCostPaise": {
             "type": "number"
           },
@@ -58078,6 +58236,9 @@
         "required": [
           "headcount",
           "payslipCount",
+          "settlementCount",
+          "weeklyCount",
+          "unpaidCount",
           "invoicedPaise",
           "writtenOffPaise",
           "noteAdjustmentPaise",
@@ -58085,6 +58246,8 @@
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
+          "settlementPaise",
+          "totalCostPaise",
           "extrasCostPaise",
           "extrasMarkupPaise",
           "feeMarginPaise",
@@ -58286,6 +58449,28 @@
           "paidCount"
         ]
       },
+      "AwaitingApproval": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "description": "Payslips this caller may approve."
+          },
+          "netPaise": {
+            "type": "number",
+            "description": "Their net pay, integer paise."
+          },
+          "needOtherApprover": {
+            "type": "number",
+            "description": "Payslips the caller ran, which another person must approve. Not in `count`."
+          }
+        },
+        "required": [
+          "count",
+          "netPaise",
+          "needOtherApprover"
+        ]
+      },
       "ReconciliationPage": {
         "type": "object",
         "properties": {
@@ -58306,6 +58491,9 @@
           },
           "totals": {
             "$ref": "#/components/schemas/ReconciliationTotals"
+          },
+          "awaitingApproval": {
+            "$ref": "#/components/schemas/AwaitingApproval"
           }
         },
         "required": [
@@ -58313,7 +58501,8 @@
           "total",
           "page",
           "pageSize",
-          "totals"
+          "totals",
+          "awaitingApproval"
         ]
       },
       "DisbursementResponse": {
@@ -58588,6 +58777,22 @@
           "lines"
         ]
       },
+      "ExpectedApproval": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "netPaise": {
+            "type": "number",
+            "description": "Integer paise."
+          }
+        },
+        "required": [
+          "count",
+          "netPaise"
+        ]
+      },
       "ApprovePayslipsDto": {
         "type": "object",
         "properties": {
@@ -58603,6 +58808,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "expected": {
+            "description": "What the approver confirmed. 409 and nothing approved when the payslips waiting are no longer these.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExpectedApproval"
+              }
+            ]
           }
         }
       },
@@ -58864,7 +59077,8 @@
             "type": "string",
             "enum": [
               "UNPAID",
-              "PAID"
+              "PAID",
+              "NOTHING_DUE"
             ]
           },
           "failedCount": {
@@ -74861,6 +75075,31 @@
           "voidedAt"
         ]
       },
+      "PayslipPartMonth": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "paidDays": {
+            "type": "number"
+          },
+          "workingDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "paidDays",
+          "workingDays"
+        ]
+      },
       "PayslipResponse": {
         "type": "object",
         "properties": {
@@ -74943,6 +75182,15 @@
                 "$ref": "#/components/schemas/PayslipVoidResponse"
               }
             ]
+          },
+          "partMonth": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayslipPartMonth"
+              }
+            ]
           }
         },
         "required": [
@@ -74965,7 +75213,8 @@
           "employee",
           "generatedBy",
           "createdAt",
-          "replaces"
+          "replaces",
+          "partMonth"
         ]
       },
       "PayslipPage": {
@@ -75044,6 +75293,12 @@
           "employerContributionsPaise": {
             "type": "number"
           },
+          "settlements": {
+            "type": "number"
+          },
+          "settlementPaise": {
+            "type": "number"
+          },
           "agencyCostPaise": {
             "type": "number"
           },
@@ -75064,6 +75319,8 @@
           "deductionsPaise",
           "netPaise",
           "employerContributionsPaise",
+          "settlements",
+          "settlementPaise",
           "agencyCostPaise",
           "contributions"
         ]

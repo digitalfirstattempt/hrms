@@ -35,6 +35,8 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { deployedOn, isDeployedOn } from '../common/deployed-on.js';
+import { settlementPaymentState } from '../common/settlement-payment-state.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { POLICY_SUBJECT_SELECT } from '../common/policy-scope.js';
@@ -114,6 +116,12 @@ const SETTLEMENT_SELECT = {
   computedAt: true,
   approvedAt: true,
   approvedBy: { select: PERSON_SELECT },
+  // The bank's one payment of it, if any (T-1092).
+  disbursements: {
+    where: { status: 'PAID' },
+    select: { paidOn: true },
+    take: 1,
+  },
 } satisfies Prisma.DeploymentSettlementSelect;
 
 /** The figures of a draft that must still be the same when it is approved (T-2507). */
@@ -181,8 +189,10 @@ function toSettlement(row: SettlementRow): SettlementResponse {
     computedAt,
     approvedAt,
     noticeGivenOn,
+    disbursements,
     ...rest
   } = row;
+  const paid = disbursements.at(0);
   return {
     ...rest,
     noticeGivenOn: noticeGivenOn ? fromDbDate(noticeGivenOn) : null,
@@ -198,6 +208,11 @@ function toSettlement(row: SettlementRow): SettlementResponse {
       row.earningLines as unknown as SettlementResponse['earningLines'],
     computedAt: computedAt.toISOString(),
     approvedAt: approvedAt?.toISOString() ?? null,
+    paymentState:
+      row.status === 'APPROVED'
+        ? settlementPaymentState(row.netPaise, paid !== undefined)
+        : null,
+    paidOn: fromDbDate(paid?.paidOn ?? null),
   };
 }
 
@@ -551,6 +566,8 @@ export class EmployeeDeploymentLifecycleService {
         clientId: true,
         agreementId: true,
         status: true,
+        startsOn: true,
+        endsOn: true,
         client: { select: { id: true, code: true, name: true } },
         agreement: {
           select: {
@@ -566,18 +583,19 @@ export class EmployeeDeploymentLifecycleService {
       },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
+    const today = indiaDay(new Date());
     const [clientHeadcount, agreementHeadcount] =
       await this.prisma.$transaction([
         this.prisma.employeeDeployment.count({
-          where: { clientId: row.clientId, status: 'ACTIVE' },
+          where: { clientId: row.clientId, ...deployedOn(today) },
         }),
         this.prisma.employeeDeployment.count({
           where: row.agreementId
-            ? { agreementId: row.agreementId, status: 'ACTIVE' }
+            ? { agreementId: row.agreementId, ...deployedOn(today) }
             : { id: { in: [] } },
         }),
       ]);
-    const counts = row.status === 'ACTIVE' ? 1 : 0;
+    const counts = isDeployedOn(row, today) ? 1 : 0;
     const committed = row.agreement?.committedHeadcount ?? null;
     return {
       deploymentId: row.id,

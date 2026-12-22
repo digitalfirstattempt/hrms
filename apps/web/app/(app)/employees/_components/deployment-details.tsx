@@ -125,6 +125,13 @@ function SettlementPanel({ id }: { id: string }) {
   );
 }
 
+/** What the bank has done about an approved settlement, as on Payroll, Disbursement (D-22508b). */
+export function settlementPaymentNote({ paymentState, paidOn }: Pick<Settlement, "paymentState" | "paidOn">) {
+  if (paymentState === "PAID") return `Paid on ${formatBusinessDate(paidOn)}.`;
+  if (paymentState === "NOTHING_DUE") return "There is nothing to pay.";
+  return "Not paid yet. Record the payment in Payroll, on the Disbursement tab.";
+}
+
 function SettlementBody({ settlement: s, busy, onCalculate, onApprove }: { settlement: Settlement; busy: boolean; onCalculate: () => void; onApprove: () => void }) {
   return (
     <div className="grid gap-2">
@@ -153,7 +160,7 @@ function SettlementBody({ settlement: s, busy, onCalculate, onApprove }: { settl
       </dl>
       <p className="text-muted-foreground">
         {s.status === "APPROVED" && s.approvedBy && s.approvedAt
-          ? `Approved by ${s.approvedBy.name} on ${formatDateTime(s.approvedAt)}. Pay it outside the app.`
+          ? `Approved by ${s.approvedBy.name} on ${formatDateTime(s.approvedAt)}. ${settlementPaymentNote(s)}`
           : "A draft for review. Approving records the decision; it does not pay."}
       </p>
       {s.status === "DRAFT" && (

@@ -59,6 +59,7 @@ import {
   paymentScope,
   policyAudienceScope,
   payslipScope,
+  settlementScope,
   peopleScope,
   requirementScope,
   rewardScope,
@@ -631,6 +632,22 @@ describe('data scope', () => {
     ])('%s', (role, where) => {
       expect(expenseScope(as(role))).toEqual(where);
     });
+  });
+
+  describe('settlementScope (D-22508b)', () => {
+    it.each(['BOSS', 'ACCOUNTS'] as const)(
+      '%s reads the settlements of their agency',
+      (role) => {
+        expect(settlementScope(as(role))).toEqual({ user: IN_AGENCY });
+      },
+    );
+
+    it.each(['MANAGER', 'TL', 'RECRUITER'] as const)(
+      '%s reads none',
+      (role) => {
+        expect(settlementScope(as(role))).toEqual({ id: { in: [] } });
+      },
+    );
   });
 
   describe('payslipScope', () => {
@@ -1230,6 +1247,7 @@ describe('data scope', () => {
     ['leadScope', leadScope],
     ['dataLogScope', dataLogScope],
     ['payslipScope', payslipScope],
+    ['settlementScope', settlementScope],
     ['userEditScope', userEditScope],
     ['clientContactScope', clientContactScope],
     ['escalationClientScope', escalationClientScope],

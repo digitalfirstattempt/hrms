@@ -1,15 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { PayrollPeople } from '../../cost-sheet/dto/payroll-people.response.js';
 
 /** The money and counts of one client, or of every client the filters match. All paise are integers. */
-export class PayrollProfitabilityFigures {
-  /** People whose main deployment of the month is at the client (D-316). */
-  @ApiProperty()
-  headcount: number;
-
-  /** Of those, how many have a live monthly payslip. Cost covers only these. */
-  @ApiProperty()
-  payslipCount: number;
-
+export class PayrollProfitabilityFigures extends PayrollPeople {
   /** Subtotals (before GST) of the issued staffing invoices billed for the month. */
   @ApiProperty({ type: Number })
   invoicedPaise: number;
@@ -30,12 +23,20 @@ export class PayrollProfitabilityFigures {
   @ApiProperty({ type: Number })
   revenuePaise: number;
 
-  /** Salary, benefits and adjustments of the month's payslips (the cost sheet's total less employer contributions). */
+  /** Salary, benefits and adjustments of the month's payslips split over the days on each deployment (the cost sheet's salary, benefits and adjustments). */
   @ApiProperty({ type: Number })
   payrollCostPaise: number;
 
   @ApiProperty({ type: Number })
   employerCostPaise: number;
+
+  /** What the approved final settlements of the month's leavers here cost (the cost sheet's figure, D-22508b). */
+  @ApiProperty({ type: Number })
+  settlementPaise: number;
+
+  /** Payroll, employer cost and settlements: the cost sheet's total. */
+  @ApiProperty({ type: Number })
+  totalCostPaise: number;
 
   /** What the month's billed overtime, incentives and reimbursements cost (T-1202): the cost on their invoice lines. Their billed amount is already in revenue. */
   @ApiProperty({ type: Number })
@@ -45,7 +46,7 @@ export class PayrollProfitabilityFigures {
   @ApiProperty({ type: Number })
   extrasMarkupPaise: number;
 
-  /** Revenue less payroll cost less employer cost less extras cost. May be negative. */
+  /** Revenue less total cost less extras cost. May be negative. */
   @ApiProperty({ type: Number })
   feeMarginPaise: number;
 

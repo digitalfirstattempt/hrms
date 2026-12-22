@@ -20,6 +20,12 @@ export function payslipPeriod(payslip: Period) {
   return payslip.weekStart ? `Week of ${formatBusinessDate(payslip.weekStart)}` : formatMonth(payslip.month);
 }
 
+/** The days a monthly payslip pays when a final settlement already paid the start of its month: "14 Dec 2026 to 31 Dec 2026 · 16 of 27 working days" (D-22508b). Null for a whole month. */
+export function payslipPartMonth({ partMonth }: Pick<Payslip, "partMonth">) {
+  if (!partMonth) return null;
+  return `${formatBusinessDate(partMonth.from)} to ${formatBusinessDate(partMonth.to)} · ${partMonth.paidDays} of ${partMonth.workingDays} working days`;
+}
+
 /** The same inside a sentence: "October 2026" or "the week of 5 Oct 2026". */
 export function payslipPeriodPhrase(payslip: Period) {
   return payslip.weekStart ? `the week of ${formatBusinessDate(payslip.weekStart)}` : formatMonth(payslip.month);
