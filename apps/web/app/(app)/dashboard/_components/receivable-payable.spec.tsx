@@ -73,7 +73,8 @@ describe("ReceivablePayable", () => {
     const links = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(links).toEqual([
       "/payments?tab=outstanding",
-      "/payments?tab=vendors",
+      // Its count is the unpaid payouts, so the list it opens leaves the paid ones out (T-2508).
+      "/payments?tab=vendors&status=DUE",
       "/payments?tab=outstanding&standing=OPEN",
       "/payments?tab=outstanding&standing=PART_PAID",
       "/payments",

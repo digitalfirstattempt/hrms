@@ -37,7 +37,7 @@ export function ReceivablePayable() {
       <div className="@container">
         <div className="grid gap-3 @sm:grid-cols-2">
           <StatCard label="Receivable from clients" icon={ArrowDownLeft} tone="info" value={data && formatPaise(data.clientOutstandingPaise)} error={isError} href="/payments?tab=outstanding" />
-          <StatCard label="Payable to vendors" icon={ArrowUpRight} tone="warning" value={data && formatPaise(data.vendorPayoutsDuePaise)} hint={data && `${data.payoutUnpaidCount} ${data.payoutUnpaidCount === 1 ? "payout" : "payouts"} not paid in full`} error={isError} href="/payments?tab=vendors" />
+          <StatCard label="Payable to vendors" icon={ArrowUpRight} tone="warning" value={data && formatPaise(data.vendorPayoutsDuePaise)} hint={data && `${data.payoutUnpaidCount} ${data.payoutUnpaidCount === 1 ? "payout" : "payouts"} not paid in full`} error={isError} href="/payments?tab=vendors&status=DUE" />
         </div>
         <div className="mt-3 grid gap-3 @sm:grid-cols-2 @4xl:grid-cols-4">
           <StatCard label="Pending from clients" icon={Clock} tone="info" value={data && countAndAmount(data.clientPendingCount, data.clientPendingPaise)} error={isError} href="/payments?tab=outstanding&standing=OPEN" />
