@@ -21,6 +21,7 @@ import type { PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import { SELECTION_BILLABLE } from '../invoices/selection-fee.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import {
@@ -34,10 +35,13 @@ import {
   AMOUNTS_FEE_SELECT,
   FEE_TOTAL_CAP,
   IN_FORCE_INVOICE_LINE,
+  joiningAmountsOf,
   joiningMoneyTotal,
   moneyTotalFields,
   billableJoiningIds,
   BILLABLE_JOINING,
+  TOTALLED_JOINING,
+  TOTAL_FEE_SELECT,
   payoutIncentiveScope,
   payoutVendorScope,
   dateFilter,
@@ -3234,8 +3238,8 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       const q = { ...query, clientId: OTHER } as ListJoiningsQuery;
       const res = await service(prisma).list(caller(role), q);
       expect(prisma.joining.findMany).toHaveBeenCalledWith({
-        where: { AND: [joiningsWhere(caller(role), q), BILLABLE_JOINING] },
-        select: AMOUNTS_FEE_SELECT,
+        where: { AND: [joiningsWhere(caller(role), q), TOTALLED_JOINING] },
+        select: TOTAL_FEE_SELECT,
         orderBy: { id: 'asc' },
         take: FEE_TOTAL_CAP + 1,
       });
@@ -3396,8 +3400,8 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
     expect(await total(prisma, f)).toEqual(fee(10_000_000));
     expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
     expect(prisma.joining.findMany).toHaveBeenCalledWith({
-      where: { AND: [WHERE, BILLABLE_JOINING] },
-      select: AMOUNTS_FEE_SELECT,
+      where: { AND: [WHERE, TOTALLED_JOINING] },
+      select: TOTAL_FEE_SELECT,
       orderBy: { id: 'asc' },
       take: FEE_TOTAL_CAP + 1,
     });
@@ -3444,6 +3448,32 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
     expect(await total(prisma, revisions())).toEqual(fee(0));
   });
 
+  it("prices a list row of a per-selection client with the invoice's own price, as Lineups does (T-2505a, T-2507)", async () => {
+    const { prisma } = mock();
+    const base = feeRow('j-1', 'cl-1', 3_000_000);
+    const { requirement } = base.submission;
+    prisma.joining.findMany.mockResolvedValue([
+      {
+        ...base,
+        annualCtcPaise: 36_000_000,
+        submission: {
+          requirement: {
+            ...requirement,
+            feePercentBp: 1_000,
+            client: { ...requirement.client, feeModel: 'PER_SELECTION' },
+          },
+        },
+      },
+    ]);
+    const amounts = await joiningAmountsOf(
+      prisma as unknown as PrismaService,
+      revisions() as unknown as FeeRevisionsService,
+      caller('BOSS'),
+      ['j-1'],
+    );
+    expect(amounts?.get('j-1')?.clientFeePaise).toBe(3_000_000);
+  });
+
   it('prices on the fee in force that applyInForce sets for every row of the client', async () => {
     const { prisma } = mock();
     prisma.joining.findMany.mockResolvedValue(
@@ -3458,6 +3488,96 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
     );
     expect(await total(prisma, f)).toEqual(fee(900));
     expect(f.applyInForce).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a client billed per selection (T-2505a, T-2507)', () => {
+    /** A per-selection placement of a client at ₹30,000 with this stage, job fee and approval. */
+    const selection = (
+      id: string,
+      over: {
+        stage?: string;
+        moved?: boolean;
+        archivedAt?: Date | null;
+        feePaise?: number | null;
+        feePercentBp?: number | null;
+        commercialStatus?: string;
+      } = {},
+    ) => {
+      const base = feeRow(id, 'cl-sel', 3_000_000);
+      const { requirement } = base.submission;
+      return {
+        ...base,
+        annualCtcPaise: 36_000_000,
+        submission: {
+          stage: over.stage ?? 'JOINED',
+          archivedAt: over.archivedAt ?? null,
+          stageChanges: over.moved === false ? [] : [{ id: 'move-1' }],
+          requirement: {
+            ...requirement,
+            feePaise: over.feePaise ?? null,
+            feePercentBp: over.feePercentBp ?? null,
+            commercialStatus: over.commercialStatus ?? 'APPROVED',
+            client: { ...requirement.client, feeModel: 'PER_SELECTION' },
+          },
+        },
+      };
+    };
+    const totalOf = async (...rows: unknown[]) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue(rows);
+      return (await total(prisma, revisions()))?.clientFeePaise;
+    };
+
+    it('counts Selected and Joined, as billing and Lineups do', async () => {
+      expect(
+        await totalOf(selection('j-1'), selection('j-2', { stage: 'SELECTED' })),
+      ).toBe(6_000_000);
+    });
+
+    it('leaves out a drop after the period, an archived one and one never moved to Selected', async () => {
+      expect(await totalOf(selection('j-1', { stage: 'DROPPED' }))).toBe(0);
+      expect(
+        await totalOf(selection('j-1', { archivedAt: new Date('2026-12-01') })),
+      ).toBe(0);
+      expect(await totalOf(selection('j-1', { moved: false }))).toBe(0);
+    });
+
+    it('prices with the approved job fee, else the client fee, never a percent of the CTC', async () => {
+      expect(await totalOf(selection('j-1', { feePaise: 4_000_000 }))).toBe(
+        4_000_000,
+      );
+      expect(
+        await totalOf(
+          selection('j-1', {
+            feePaise: 4_000_000,
+            commercialStatus: 'PENDING',
+          }),
+        ),
+      ).toBe(3_000_000);
+      expect(await totalOf(selection('j-1', { feePercentBp: 1_000 }))).toBe(
+        3_000_000,
+      );
+    });
+
+    it('reads the billable selections next to the billable joinings, in the one capped read', () => {
+      expect(TOTALLED_JOINING).toEqual({
+        OR: [BILLABLE_JOINING, { submission: SELECTION_BILLABLE }],
+      });
+    });
+
+    it('still counts the vendor payout of a drop after the period', async () => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([
+        selection('j-1', { stage: 'DROPPED' }),
+      ]);
+      prisma.vendorPayout.findMany.mockResolvedValue([
+        { joiningId: 'j-1', amountPaise: 500_000, adjustmentPaise: 0 },
+      ]);
+      expect(await total(prisma, revisions())).toEqual({
+        ...fee(0),
+        vendorPayoutPaise: 500_000,
+      });
+    });
   });
 
   it('reads the client terms on the India day, not the UTC day', async () => {

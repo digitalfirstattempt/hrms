@@ -23,3 +23,49 @@ export function requirementFee(requirement: {
     requirement.commercialStatus === 'APPROVED' ? requirement.feePaise : null;
   return own ?? requirement.client.feePaise;
 }
+
+/** A submission for a client billed per selection (D-052). */
+export const PER_SELECTION: Prisma.SubmissionWhereInput = {
+  requirement: { client: { feeModel: 'PER_SELECTION' } },
+};
+
+/** The stages at which a per-selection client owes the fee. */
+const SELECTION_BILLABLE_STAGES = ['SELECTED', 'JOINED'] as const;
+
+/**
+ * A selection whose client fee is owed (T-2505, D-22505): the Prisma twin of the SELECTION branch of `billableItems`
+ * (`invoices/billable-page.ts`), without its billing-days wait and its "not invoiced yet" (the Lineups and Joinings totals are what the
+ * filter earns, D-22484, not what can be invoiced today). Change both together. Holds no scope builder; `AND` it next
+ * to the caller's scope.
+ */
+export const SELECTION_BILLABLE: Prisma.SubmissionWhereInput = {
+  AND: [
+    { archivedAt: null, stage: { in: [...SELECTION_BILLABLE_STAGES] } },
+    PER_SELECTION,
+    { stageChanges: { some: { toStage: 'SELECTED' } } },
+  ],
+};
+
+/** The submission columns `selectionBillable` reads. */
+export const SELECTION_BILLABLE_SELECT = {
+  stage: true,
+  archivedAt: true,
+  stageChanges: {
+    where: { toStage: 'SELECTED' },
+    select: { id: true },
+    take: 1,
+  },
+} satisfies Prisma.SubmissionSelect;
+
+/** `SELECTION_BILLABLE` in memory, for a submission already known to be of a client billed per selection. */
+export function selectionBillable(
+  row: Prisma.SubmissionGetPayload<{
+    select: typeof SELECTION_BILLABLE_SELECT;
+  }>,
+): boolean {
+  return (
+    row.archivedAt === null &&
+    SELECTION_BILLABLE_STAGES.some((stage) => stage === row.stage) &&
+    row.stageChanges.length > 0
+  );
+}

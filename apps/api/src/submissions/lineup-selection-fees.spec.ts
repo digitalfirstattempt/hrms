@@ -5,10 +5,10 @@ import {
   FEE_TOTAL_CAP,
   joiningMoneyTotal,
 } from '../joinings/joinings.service.js';
+import { SELECTION_BILLABLE } from '../invoices/selection-fee.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   lineupFeeTotal,
-  SELECTION_BILLABLE,
   selectionFeesOf,
 } from './lineup-selection-fees.js';
 
