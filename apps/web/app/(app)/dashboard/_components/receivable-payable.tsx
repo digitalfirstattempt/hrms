@@ -9,15 +9,16 @@ import { DashboardCard } from "./dashboard-card";
 import { usePaymentTotals } from "./manager-queries";
 
 /** "3 invoices · ₹1,00,000": a client card's count and amount. */
-function countAndAmount(count: number, paise: number) {
-  return `${count} ${count === 1 ? "invoice" : "invoices"} · ${formatPaise(paise)}`;
+function countAndAmount(count: number, paise: number, noun = "invoice") {
+  return `${count} ${count === 1 ? noun : `${noun}s`} · ${formatPaise(paise)}`;
 }
 
 /**
  * Receivable and payable (T-2064, FLOW-050, D-2223; T-2311), Owner, Manager and Accounts: what clients still owe on issued
  * invoices, what vendors are still owed on due payouts, and the payout counts pending approval, due, overdue and released.
- * The four client cards (T-2314) show invoice count and amount per standing (pending = open, part paid, received = paid in full, overdue), each
- * from the same `standingWhere` the invoice list filters with, and link to that list with `standing=`.
+ * Three client cards (T-2314) show invoice count and amount per standing (pending = open, part paid, overdue), each from the
+ * same `standingWhere` the invoice list filters with, and link to that list with `standing=`. Received is the cash of every
+ * payment in force, the total of the payments list it opens, never an invoice closed by a write-off or credit note (T-2507).
  * All are `GET /payments/overview` over the caller's scope (a Manager sees their own clients and vendors); each links to
  * its list, the counts to the vendor payouts of that `bucket`.
  * The tiles reflow by the card's own width (container queries, T-2417): the card sits in a half-width dashboard cell, so a
@@ -38,7 +39,7 @@ export function ReceivablePayable() {
         <div className="mt-3 grid gap-3 @sm:grid-cols-2 @4xl:grid-cols-4">
           <StatCard label="Pending from clients" icon={Clock} tone="info" value={data && countAndAmount(data.clientPendingCount, data.clientPendingPaise)} error={isError} href="/payments?tab=outstanding&standing=OPEN" />
           <StatCard label="Part paid by clients" icon={Hourglass} tone="warning" value={data && countAndAmount(data.clientPartialCount, data.clientPartialPaise)} error={isError} href="/payments?tab=outstanding&standing=PART_PAID" />
-          <StatCard label="Received from clients" icon={CircleCheck} tone="success" value={data && countAndAmount(data.clientPaidCount, data.clientPaidPaise)} error={isError} href="/invoices?standing=PAID" />
+          <StatCard label="Received from clients" icon={CircleCheck} tone="success" value={data && countAndAmount(data.clientPaymentCount, data.clientPaymentPaise, "payment")} error={isError} href="/payments" />
           <StatCard label="Overdue from clients" icon={TriangleAlert} tone="danger" value={data && countAndAmount(data.clientOverdueCount, data.clientOverduePaise)} error={isError} href="/payments?tab=outstanding&standing=OVERDUE" />
         </div>
         <div className="mt-3 grid gap-3 @sm:grid-cols-2 @4xl:grid-cols-4">

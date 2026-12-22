@@ -37,7 +37,7 @@ export function InvoiceReconciliation({ invoiceId }: { invoiceId: string }) {
         )}
         {data.paidPaise > 0 && (
           <>
-            <dt className="text-muted-foreground">Less paid, withheld or written off</dt>
+            <dt className="text-muted-foreground">Less paid, withheld, written off or offset</dt>
             <dd className="tabular text-right">− {formatPaise(data.paidPaise)}</dd>
           </>
         )}
@@ -120,7 +120,8 @@ export function InvoiceReconciliation({ invoiceId }: { invoiceId: string }) {
                     </span>
                     <span className="shrink-0 text-right">
                       <span className="tabular block font-medium">{formatPaise(note.totalPaise)}</span>
-                      {note.kind === "DEBIT" && <StatusBadge tone={note.paidAt ? "success" : "warning"}>{note.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
+                      {note.carriedOnNumber && <StatusBadge>Carried on {note.carriedOnNumber}</StatusBadge>}
+                      {note.kind === "DEBIT" && !note.carriedOnNumber && <StatusBadge tone={note.paidAt ? "success" : "warning"}>{note.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
                     </span>
                   </li>
                 ))}

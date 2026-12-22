@@ -23798,6 +23798,7 @@ export interface components {
             disputeId: string | null;
             /** Format: date-time */
             paidAt: string | null;
+            carriedOnNumber: string | null;
         };
         InvoiceReconciliationResponse: {
             /** Format: uuid */
@@ -23888,6 +23889,8 @@ export interface components {
             clientOverdueCount: number;
             clientOverduePaise: number;
             clientReceivedPaise: number;
+            clientPaymentCount: number;
+            clientPaymentPaise: number;
             vendorPayoutsDuePaise: number;
             totalPendingPaise: number;
             payoutPendingApprovalCount: number;

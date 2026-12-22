@@ -153,7 +153,7 @@ export async function noteTotalsDatedBetween(
 /**
  * What one invoice owes, broken down (T-1171, D-590). Gross paise, GST included, because that is what a client pays.
  * `billed - credited - paid - voided = owed` always holds, and `owed` is `outstandingOf` (D-039):
- * - `credited`: the totals of every credit note on the invoice (a credit note adds its total to `settledPaise`, D-286);
+ * - `credited`: what the credit notes settled on the invoice, their totals less any excess held or refunded (D-286, D-981);
  * - `paid`: the rest of `settledPaise`, payments, TDS withheld, write-offs and deposit offsets;
  * - `voided`: what a void invoice no longer asks for, so a void invoice still adds up to 0.
  * A debit note changes nothing on the invoice (D-286), so it stays out of this sum.
@@ -168,13 +168,13 @@ export type InvoiceBridge = {
 
 export function invoiceBridge(
   invoice: { status: InvoiceStatus; totalPaise: number; settledPaise: number },
-  creditNotesPaise: number,
+  creditSettledPaise: number,
 ): InvoiceBridge {
   const voided = invoice.status === 'VOID';
   return {
     billedPaise: invoice.totalPaise,
-    creditedPaise: creditNotesPaise,
-    paidPaise: invoice.settledPaise - creditNotesPaise,
+    creditedPaise: creditSettledPaise,
+    paidPaise: invoice.settledPaise - creditSettledPaise,
     voidedPaise: voided ? invoice.totalPaise - invoice.settledPaise : 0,
     owedPaise: voided ? 0 : invoice.totalPaise - invoice.settledPaise,
   };

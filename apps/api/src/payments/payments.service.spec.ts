@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { IncentiveRaiseService } from '../incentives/incentive-raise.service.js';
+import { paymentScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PaymentsService } from './payments.service.js';
 
@@ -732,6 +733,7 @@ describe('PaymentsService.overview', () => {
     invoiceSum: object,
     groups: object[],
     counts: number[] = [0, 0, 0, 0],
+    cash: { count: number; paise: number | null } = { count: 0, paise: null },
   ) {
     const totalPaise = { ref: 'totalPaise' };
     const prisma = {
@@ -745,6 +747,12 @@ describe('PaymentsService.overview', () => {
           .mockResolvedValueOnce(2)
           .mockResolvedValueOnce(3)
           .mockResolvedValueOnce(4),
+      },
+      payment: {
+        aggregate: vi.fn().mockResolvedValue({
+          _count: { _all: cash.count },
+          _sum: { amountPaise: cash.paise },
+        }),
       },
       vendorPayout: {
         groupBy: vi.fn().mockResolvedValue(groups),
@@ -779,6 +787,7 @@ describe('PaymentsService.overview', () => {
       { totalPaise: 5_000_000, settledPaise: 1_000_000 },
       [DUE, PAID],
       [3, 4, 5, 6],
+      { count: 2, paise: 900_000 },
     );
     await expect(service(prisma).overview(ACCOUNTS)).resolves.toEqual({
       clientOutstandingPaise: 4_000_000,
@@ -792,6 +801,9 @@ describe('PaymentsService.overview', () => {
       clientOverdueCount: 4,
       clientOverduePaise: 4_000_000,
       clientReceivedPaise: 1_000_000,
+      // Cash of live payments only: less than what is settled when TDS, a write-off or a credit note settled the rest.
+      clientPaymentCount: 2,
+      clientPaymentPaise: 900_000,
       vendorPayoutsDuePaise: 700_000,
       totalPendingPaise: 4_700_000,
       payoutPendingApprovalCount: 3,
@@ -814,12 +826,24 @@ describe('PaymentsService.overview', () => {
       clientOverdueCount: 4,
       clientOverduePaise: 0,
       clientReceivedPaise: 0,
+      clientPaymentCount: 0,
+      clientPaymentPaise: 0,
       vendorPayoutsDuePaise: 0,
       totalPendingPaise: 0,
       payoutPendingApprovalCount: 0,
       payoutDueCount: 0,
       payoutOverdueCount: 0,
       payoutReleasedCount: 0,
+    });
+  });
+
+  it('sums payments with the same where as the unfiltered payments list, so the card and the list agree (T-2507)', async () => {
+    const prisma = overviewPrisma({ totalPaise: 0, settledPaise: 0 }, []);
+    await service(prisma).overview(ACCOUNTS);
+    expect(prisma.payment.aggregate).toHaveBeenCalledWith({
+      where: { AND: [paymentScope(ACCOUNTS), { archivedAt: null }] },
+      _count: { _all: true },
+      _sum: { amountPaise: true },
     });
   });
 

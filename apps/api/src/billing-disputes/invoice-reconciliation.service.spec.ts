@@ -33,6 +33,7 @@ function setup(
   over: {
     invoice?: Record<string, unknown> | null;
     credit?: number | null;
+    creditExcess?: number | null;
     debit?: number | null;
     debitUnpaid?: number | null;
   } = {},
@@ -48,7 +49,10 @@ function setup(
         }
       : over.invoice;
   const pick = (key: 'credit' | 'debit' | 'debitUnpaid', fallback: number) => ({
-    _sum: { totalPaise: key in over ? over[key] : fallback },
+    _sum: {
+      totalPaise: key in over ? over[key] : fallback,
+      excessPaise: key === 'credit' ? (over.creditExcess ?? null) : null,
+    },
   });
   const tx = {
     invoice: { findFirst: vi.fn().mockResolvedValue(invoice) },
@@ -134,16 +138,40 @@ describe('InvoiceReconciliationService.get', () => {
     });
   });
 
+  it('leaves the held or refunded part of a credit note out of what it settled (T-2507)', async () => {
+    const { service } = setup({
+      invoice: {
+        id: INVOICE,
+        number: 'INV-0042',
+        status: 'ISSUED',
+        totalPaise: 118_000,
+        settledPaise: 118_000,
+      },
+      credit: 11_800,
+      creditExcess: 10_000,
+    });
+    expect(await service.get(as('BOSS'), INVOICE)).toMatchObject({
+      creditedPaise: 1_800,
+      paidPaise: 116_200,
+      owedPaise: 0,
+    });
+  });
+
   it('sums unpaid debit notes separately from all debit notes', async () => {
     const { service, tx } = setup({ debit: 11_800, debitUnpaid: 5_900 });
     const result = await service.get(as('BOSS'), INVOICE);
     expect(tx.invoiceNote.aggregate).toHaveBeenCalledWith({
-      where: { invoiceId: INVOICE, kind: 'DEBIT', paidAt: null },
+      where: {
+        invoiceId: INVOICE,
+        kind: 'DEBIT',
+        paidAt: null,
+        carriedLines: { none: { archivedAt: null } },
+      },
       _sum: { totalPaise: true },
     });
     expect(tx.invoiceNote.aggregate).toHaveBeenCalledWith({
       where: { invoiceId: INVOICE, kind: 'DEBIT' },
-      _sum: { totalPaise: true },
+      _sum: { totalPaise: true, excessPaise: true },
     });
     expect(result.debitNotesPaise).toBe(11_800);
     expect(result.debitOwedPaise).toBe(5_900);
@@ -210,6 +238,7 @@ describe('InvoiceReconciliationService.get', () => {
         totalPaise: 1,
         paidAt: null,
         dispute: null,
+        carriedLines: [],
       })),
     );
     tx.invoiceNote.count.mockResolvedValue(51);
@@ -278,6 +307,7 @@ describe('InvoiceReconciliationService.get', () => {
         totalPaise: 12,
         paidAt: new Date('2026-05-02T06:00:00.000Z'),
         dispute: { id: 'd1' },
+        carriedLines: [],
       },
       {
         id: 'n2',
@@ -289,6 +319,7 @@ describe('InvoiceReconciliationService.get', () => {
         totalPaise: 12,
         paidAt: null,
         dispute: null,
+        carriedLines: [{ invoice: { number: 'SI/26-27/0011' } }],
       },
     ]);
     const r = await service.get(as('BOSS'), INVOICE);
@@ -304,6 +335,8 @@ describe('InvoiceReconciliationService.get', () => {
       paidAt: '2026-05-02T06:00:00.000Z',
       disputeId: 'd1',
     });
+    expect(r.notes[0]?.carriedOnNumber).toBeNull();
+    expect(r.notes[1]?.carriedOnNumber).toBe('SI/26-27/0011');
     expect(r.notes[0]).not.toHaveProperty('dispute');
     expect(r.notes[1]).toMatchObject({
       noteDate: '2026-05-01',
