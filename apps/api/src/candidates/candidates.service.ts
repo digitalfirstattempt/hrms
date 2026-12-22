@@ -61,7 +61,8 @@ import {
   type ResumeMimeType,
   type UploadedResume,
 } from './resume-file.js';
-import { normalizePhone, yearsBefore } from '@fa/shared';
+import { yearsBefore } from '@fa/shared';
+import { phoneSearchDigits } from './phone.js';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 import { parseResumeText } from './resume-parse.js';
 import { resumeText } from './resume-text.js';
@@ -261,10 +262,8 @@ export function candidateSearch(q: string): Prisma.CandidateWhereInput {
     { skills: contains },
   ];
   // A whole number typed as `+91 98765-43210` is looked up in its stored form.
-  const digits = normalizePhone(q) ?? q.replace(/\D/g, '');
-  if (digits.length >= 3 && /^[\d\s()+.-]+$/.test(q)) {
-    or.push({ phone: { contains: digits } });
-  }
+  const digits = phoneSearchDigits(q);
+  if (digits) or.push({ phone: { contains: digits } });
   const code = /^(?:CAND-?)?(\d{1,10})$/i.exec(q);
   if (code && Number(code[1]) <= INT_MAX) or.push({ code: Number(code[1]) });
   return { OR: or };

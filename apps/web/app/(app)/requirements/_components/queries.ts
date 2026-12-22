@@ -636,30 +636,70 @@ export function useClientTracker(params: ClientTrackerParams) {
 }
 
 /**
- * The tracker's client choices for someone who may not read clients (a Recruiter): the clients of their open
- * requirements (`GET /requirements/client-options`, T-2459), a small page at a time.
+ * The tracker's client choices (T-2503): every client with a row in the caller's tracker, whatever its jobs' status, a
+ * small page at a time (`GET /submissions/client-tracker/clients`).
  */
-export function useTrackerClientOptions(q: string, enabled: boolean) {
+export function useTrackerClientOptions(q: string) {
   return useInfiniteQuery({
     queryKey: [REQUIREMENTS, "tracker-clients", q],
     queryFn: ({ pageParam }) =>
-      unwrap(api.GET("/requirements/client-options", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+      unwrap(api.GET("/submissions/client-tracker/clients", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
     initialPageParam: 1,
     getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
-    enabled,
   });
 }
 
-/** One client's requirements the caller works on, any status, matching `q` (`GET /requirements?clientId=`), for the tracker's job filter. */
+/** The tracker's position choices (T-2503): every job with a row in the caller's tracker, any status, of one client when `clientId` is set. */
 export function useTrackerRequirementOptions(clientId: string | undefined, q: string) {
   return useInfiniteQuery({
     queryKey: [REQUIREMENTS, "tracker-requirements", clientId ?? "", q],
     queryFn: ({ pageParam }) =>
-      unwrap(api.GET("/requirements", { params: { query: { clientId, q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+      unwrap(
+        api.GET("/submissions/client-tracker/requirements", { params: { query: { clientId, q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } }),
+      ),
     initialPageParam: 1,
     getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
-    enabled: clientId !== undefined,
+  });
+}
+
+/** The tracker's Aligned by choices (T-2503): the people who own a row in the caller's tracker. */
+export function useTrackerOwnerOptions(q: string) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "tracker-owners", q],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/submissions/client-tracker/owners", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * One tracker choice by id (T-2503), to name the value a link carries when the loaded pages lack it: null when it has no
+ * row in the caller's tracker. Off while `id` is undefined.
+ */
+export function useTrackerClientChoice(id: string | undefined) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "tracker-client", id],
+    queryFn: async () => (await unwrap(api.GET("/submissions/client-tracker/clients", { params: { query: { id, pageSize: 1 } } }))).items[0] ?? null,
+    enabled: id !== undefined,
+  });
+}
+
+export function useTrackerRequirementChoice(id: string | undefined) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "tracker-requirement", id],
+    queryFn: async () => (await unwrap(api.GET("/submissions/client-tracker/requirements", { params: { query: { id, pageSize: 1 } } }))).items[0] ?? null,
+    enabled: id !== undefined,
+  });
+}
+
+export function useTrackerOwnerChoice(id: string | undefined) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "tracker-owner", id],
+    queryFn: async () => (await unwrap(api.GET("/submissions/client-tracker/owners", { params: { query: { id, pageSize: 1 } } }))).items[0] ?? null,
+    enabled: id !== undefined,
   });
 }

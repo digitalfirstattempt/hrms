@@ -1,12 +1,13 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canOverrideVendorVisibility, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
-import { ArrowDown, ArrowUp, ArrowUpDown, Lock, TrendingUp } from "lucide-react";
+import { Lock, TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
+import { SortHead } from "@/components/patterns/sort-head";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +26,6 @@ import {
   parsePerformanceSort,
   recruiterFilter,
   UNMAPPED_RECRUITER,
-  type PerformanceSort,
   type PerformanceSortKey,
 } from "./format";
 import { useManagerOptions, useVendorPerformance, useVendorRecruiterOptions } from "./queries";
@@ -306,42 +306,6 @@ function PerformanceTable() {
         </details>
       </div>
     </>
-  );
-}
-
-/**
- * A column header that sorts the table on the server (T-707). `aria-sort` tells a screen reader the
- * current order; the button names the column. Numbers sit on the right, so their icon does too.
- */
-function SortHead({
-  label,
-  column,
-  sort,
-  onSort,
-  numeric = false,
-}: {
-  label: string;
-  column: PerformanceSortKey;
-  sort: PerformanceSort;
-  onSort: (column: PerformanceSortKey) => void;
-  numeric?: boolean;
-}) {
-  const direction = sort === column ? "ascending" : sort === `-${column}` ? "descending" : "none";
-  const Icon = direction === "ascending" ? ArrowUp : direction === "descending" ? ArrowDown : ArrowUpDown;
-  return (
-    <TableHead aria-sort={direction} className={cn("text-overline uppercase", numeric && "text-right")}>
-      <button
-        type="button"
-        onClick={() => onSort(column)}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-sm uppercase outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-          direction !== "none" && "text-foreground",
-        )}
-      >
-        {label}
-        <Icon aria-hidden className={cn("size-3.5", direction === "none" && "opacity-50")} />
-      </button>
-    </TableHead>
   );
 }
 

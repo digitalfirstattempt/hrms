@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { DEFAULT_PAGE_SIZE, STAGE_LABEL, type Stage } from "@fa/shared";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   setParams: vi.fn(),
   useClientTracker: vi.fn(),
   trackerClients: vi.fn(),
+  trackerRequirements: vi.fn(),
+  choice: vi.fn(),
   query: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
 }));
 const paged = { data: { pages: [{ items: [] }] }, error: null, isPending: false, hasNextPage: false, fetchNextPage: vi.fn(), isFetchingNextPage: false };
@@ -20,17 +22,24 @@ vi.mock("@/lib/list-params", () => ({
 }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: vi.fn() }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: Stage) => STAGE_LABEL[stage] }));
-vi.mock("./client-filter", () => ({ ClientFilter: () => <div data-testid="client-filter" /> }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("./queries", () => ({
   useClientTracker: (params: unknown) => {
     mocks.useClientTracker(params);
     return mocks.query;
   },
-  useTrackerClientOptions: (q: string, enabled: boolean) => {
-    mocks.trackerClients(q, enabled);
+  useTrackerClientOptions: (q: string) => {
+    mocks.trackerClients(q);
     return paged;
   },
-  useTrackerRequirementOptions: () => paged,
+  useTrackerRequirementOptions: (clientId: string | undefined, q: string) => {
+    mocks.trackerRequirements(clientId, q);
+    return paged;
+  },
+  useTrackerOwnerOptions: () => paged,
+  useTrackerClientChoice: (id: string | undefined) => mocks.choice("client", id),
+  useTrackerRequirementChoice: (id: string | undefined) => mocks.choice("requirement", id),
+  useTrackerOwnerChoice: (id: string | undefined) => mocks.choice("owner", id),
 }));
 
 import { ClientTrackerView } from "./client-tracker-view";
@@ -41,6 +50,8 @@ const row = {
   status: null,
   postInterviewStatus: "SHORTLISTED",
   createdAt: "2026-12-01T05:00:00.000Z",
+  clientFormFilled: true,
+  clientFormFilledAt: "2026-12-03T05:00:00.000Z",
   candidate: { id: "c1", code: 7, name: "Deepa", phone: "9876543210", email: null, education: null, experienceMonths: 0, dateOfBirth: null },
   requirement: { id: "r1", code: 12, title: "Telecaller", client: { id: "cl1", name: "Deepa Textiles" } },
   owner: { id: "u1", name: "Deepa Rao" },
@@ -59,6 +70,7 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
     vi.clearAllMocks();
     mocks.role = "MANAGER";
     mocks.params = {};
+    mocks.choice.mockReturnValue({ data: undefined, isError: false });
     mocks.query = { data: undefined, isPending: true, error: null, isFetching: true };
   });
   afterEach(cleanup);
@@ -66,9 +78,9 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
   it("reads every client in scope with no client chosen, with a Client column and no answer columns (T-2492)", () => {
     mocks.query = loaded({ fields: [], items: [row], total: 1, page: 1, pageSize: DEFAULT_PAGE_SIZE });
     render(<ClientTrackerView />);
-    expect(mocks.useClientTracker).toHaveBeenCalledWith({ clientId: undefined, requirementId: undefined, q: undefined, page: 1, pageSize: DEFAULT_PAGE_SIZE });
+    expect(mocks.useClientTracker).toHaveBeenCalledWith({ sort: "-createdAt", page: 1, pageSize: DEFAULT_PAGE_SIZE });
     expect(screen.queryByText("Choose a client")).toBeNull();
-    expect(screen.getByTestId("client-filter")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Filter by client" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Client" })).toBeTruthy();
     expect(screen.getByRole("cell", { name: "Deepa Textiles" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Stage" })).toBeTruthy();
@@ -79,11 +91,126 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
     expect(screen.queryByRole("columnheader", { name: "Reference by" })).toBeNull();
   });
 
-  it("hides the job filter until a client is chosen, and ignores a job in the URL without a client", () => {
+  it("offers the position without a client and keeps a job in the URL on its own (T-2503)", () => {
     mocks.params = { requirement: "r1" };
     render(<ClientTrackerView />);
-    expect(screen.queryByRole("combobox", { name: "Filter by position" })).toBeNull();
-    expect(mocks.useClientTracker).toHaveBeenCalledWith(expect.objectContaining({ clientId: undefined, requirementId: undefined }));
+    expect(screen.getByRole("combobox", { name: "Filter by position" })).toBeTruthy();
+    expect(mocks.trackerRequirements).toHaveBeenCalledWith(undefined, "");
+    expect(mocks.useClientTracker).toHaveBeenCalledWith(expect.objectContaining({ clientId: undefined, requirementId: "r1" }));
+  });
+
+  describe("filters, order and form marker (T-2503)", () => {
+    const show = (items: unknown[] = [row]) => {
+      mocks.query = loaded({ fields: [], items, total: items.length, page: 1, pageSize: DEFAULT_PAGE_SIZE });
+      render(<ClientTrackerView />);
+    };
+    const openPanel = () => fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+
+    it("sends every filter and the sort from the URL, and counts the panel's", () => {
+      mocks.params = {
+        qualification: "B.Com",
+        experience: "FRESHER",
+        owner: "u1",
+        interviewFrom: "2026-12-01",
+        interviewTo: "2026-12-31",
+        form: "FILLED",
+        sort: "name",
+      };
+      show();
+      expect(mocks.useClientTracker).toHaveBeenCalledWith({
+        qualification: "B.Com",
+        experience: "FRESHER",
+        ownerId: "u1",
+        interviewFrom: "2026-12-01",
+        interviewTo: "2026-12-31",
+        form: "FILLED",
+        sort: "name",
+        page: 1,
+        pageSize: DEFAULT_PAGE_SIZE,
+      });
+      expect(screen.getByRole("button", { name: "Filters · 5" })).toBeTruthy();
+    });
+
+    it("re-sorts on a header click and goes back to page 1; the default order leaves the URL clean", () => {
+      show();
+      expect(screen.getByRole("columnheader", { name: "Put forward" }).getAttribute("aria-sort")).toBe("descending");
+      fireEvent.click(screen.getByRole("button", { name: "Candidate name" }));
+      expect(mocks.setParams).toHaveBeenLastCalledWith({ sort: "name", page: null });
+      cleanup();
+      mocks.params = { sort: "createdAt" };
+      show();
+      fireEvent.click(screen.getByRole("button", { name: "Put forward" }));
+      expect(mocks.setParams).toHaveBeenLastCalledWith({ sort: null, page: null });
+    });
+
+    it("has no sort on the latest interview", () => {
+      show();
+      expect(screen.queryByRole("button", { name: "Latest interview" })).toBeNull();
+    });
+
+    it("marks each row filled or not, with the form's own time", () => {
+      show([row, { ...row, id: "s2", clientFormFilledAt: null }, { ...row, id: "s3", clientFormFilled: false, clientFormFilledAt: null }]);
+      const [, filled, old, none] = screen.getAllByRole("row");
+      expect(within(filled).getByText("Filled")).toBeTruthy();
+      expect(within(filled).getByText(/^3 Dec 2026/)).toBeTruthy();
+      expect(within(filled).getByText(/^1 Dec 2026/)).toBeTruthy();
+      expect(within(old).getByText("Time not recorded")).toBeTruthy();
+      expect(within(none).getByText("Not filled")).toBeTruthy();
+    });
+
+    it("saves the typed qualification on Enter and when the panel closes, only when it changed", () => {
+      show();
+      openPanel();
+      const box = screen.getByRole("textbox", { name: "Filter by qualification" });
+      fireEvent.blur(box);
+      expect(mocks.setParams).not.toHaveBeenCalled();
+      fireEvent.change(box, { target: { value: " MBA " } });
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      expect(mocks.setParams).toHaveBeenCalledWith({ qualification: "MBA", page: null });
+    });
+
+    it("sets one end of the interview range and resets the page", () => {
+      show();
+      openPanel();
+      fireEvent.change(screen.getByLabelText("Interview from"), { target: { value: "2026-12-01" } });
+      expect(mocks.setParams).toHaveBeenLastCalledWith({ interviewFrom: "2026-12-01", page: null });
+    });
+
+    it("clears only the panel's filters", () => {
+      mocks.params = { client: "cl1", form: "FILLED" };
+      show();
+      openPanel();
+      fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+      expect(mocks.setParams).toHaveBeenLastCalledWith({
+        qualification: null,
+        experience: null,
+        owner: null,
+        interviewFrom: null,
+        interviewTo: null,
+        form: null,
+        page: null,
+      });
+    });
+
+    it("names a linked client and position that are not on the first picker page", () => {
+      mocks.params = { client: "cl9", requirement: "r9" };
+      mocks.choice.mockImplementation((kind: string, id: string | undefined) => ({
+        isError: false,
+        data: id && (kind === "client" ? { id, name: "Deepa Foods" } : { id, code: 9, title: "Field sales" }),
+      }));
+      show();
+      expect(mocks.choice).toHaveBeenCalledWith("client", "cl9");
+      expect(screen.getByRole("combobox", { name: "Filter by client" }).textContent).toBe("Deepa Foods");
+      expect(screen.getByRole("combobox", { name: "Filter by position" }).textContent).toBe("Field sales (REQ-0009)");
+    });
+
+    it("says a linked job with nobody aligned has no candidates, and a failed lookup is unavailable", () => {
+      mocks.params = { client: "cl9", requirement: "r9" };
+      mocks.choice.mockImplementation((kind: string, id: string | undefined) => (kind === "client" ? { data: undefined, isError: id !== undefined } : { data: id && null, isError: false }));
+      show([]);
+      expect(screen.getByRole("combobox", { name: "Filter by client" }).textContent).toBe("Unavailable");
+      expect(screen.getByRole("combobox", { name: "Filter by position" }).textContent).toBe("No aligned candidates");
+    });
   });
 
   it("shows the loading skeleton, not an empty state, while the first page loads", () => {
@@ -103,7 +230,7 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
     mocks.params = { client: "cl1", requirement: "r1", q: "deepa" };
     mocks.query = loaded({ fields, items: [row], total: 1, page: 1, pageSize: DEFAULT_PAGE_SIZE });
     render(<ClientTrackerView />);
-    expect(mocks.useClientTracker).toHaveBeenCalledWith({ clientId: "cl1", requirementId: "r1", q: "deepa", page: 1, pageSize: DEFAULT_PAGE_SIZE });
+    expect(mocks.useClientTracker).toHaveBeenCalledWith({ clientId: "cl1", requirementId: "r1", q: "deepa", sort: "-createdAt", page: 1, pageSize: DEFAULT_PAGE_SIZE });
     expect(screen.getByRole("columnheader", { name: "Contact number" })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: "Client" })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Filter by position" })).toBeTruthy();
@@ -125,11 +252,10 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
     expect(screen.getByText("No candidates match these filters")).toBeTruthy();
   });
 
-  it("gives a Recruiter the clients of their open requirements instead of the clients list", () => {
-    mocks.role = "RECRUITER";
+  it.each(["BOSS", "MANAGER", "TL", "RECRUITER"])("gives a %s the tracker's own client choices (T-2503)", (role) => {
+    mocks.role = role;
     render(<ClientTrackerView />);
-    expect(screen.queryByTestId("client-filter")).toBeNull();
-    expect(mocks.trackerClients).toHaveBeenCalledWith("", true);
+    expect(mocks.trackerClients).toHaveBeenCalledWith("");
   });
 
   it("refuses Accounts without reading", () => {

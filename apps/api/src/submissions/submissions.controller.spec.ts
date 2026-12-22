@@ -4,6 +4,7 @@ import { ROLES_KEY } from '../auth/roles.decorator.js';
 import type { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { JoiningConfirmationService } from '../mail/joining-confirmation.service.js';
 import type { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
+import type { ClientTrackerOptionsService } from './client-tracker-options.service.js';
 import { SubmissionsController } from './submissions.controller.js';
 import type { SubmissionsService } from './submissions.service.js';
 
@@ -59,8 +60,14 @@ describe('SubmissionsController client tracker and client answers (T-2465)', () 
       {} as WebhookDeliveryService,
       {} as JoiningConfirmationService,
       {} as SelectedConfirmationService,
+      {} as ClientTrackerOptionsService,
     );
-    const query = { clientId: CLIENT, page: 1, pageSize: 20 };
+    const query = {
+      clientId: CLIENT,
+      page: 1,
+      pageSize: 20,
+      sort: '-createdAt' as const,
+    };
     await ctrl.clientTracker(user, query);
     expect(service.clientTracker).toHaveBeenCalledWith(user, query);
     const body = { clientFieldAnswers: {} };
@@ -69,6 +76,39 @@ describe('SubmissionsController client tracker and client answers (T-2465)', () 
     });
     expect(service.updateClientAnswers).toHaveBeenCalledWith(user, ID, body);
   });
+});
+
+describe('SubmissionsController client tracker pickers (T-2503)', () => {
+  const PICKERS = [
+    ['trackerClients', 'clients'],
+    ['trackerRequirements', 'requirements'],
+    ['trackerOwners', 'owners'],
+  ] as const;
+
+  it.each(PICKERS)(
+    '%s has the tracker’s roles, its own path before GET :id, and delegates',
+    async (name, part) => {
+      expect(rolesOf(name)).toEqual(rolesOf('clientTracker'));
+      expect(rolesOf(name)).not.toContain('ACCOUNTS');
+      expect(Reflect.getMetadata('path', handler(name))).toBe(
+        `client-tracker/${part}`,
+      );
+      const names = Object.getOwnPropertyNames(SubmissionsController.prototype);
+      expect(names.indexOf(name)).toBeLessThan(names.indexOf('findOne'));
+      const answer = { items: [], total: 0, page: 1, pageSize: 8 };
+      const options = { [part]: vi.fn().mockResolvedValue(answer) };
+      const ctrl = new SubmissionsController(
+        {} as SubmissionsService,
+        {} as WebhookDeliveryService,
+        {} as JoiningConfirmationService,
+        {} as SelectedConfirmationService,
+        options as unknown as ClientTrackerOptionsService,
+      );
+      const query = { page: 1, pageSize: 8, q: 'deepa' };
+      await expect(ctrl[name](user, query)).resolves.toBe(answer);
+      expect(options[part]).toHaveBeenCalledExactlyOnceWith(user, query);
+    },
+  );
 });
 
 describe('SubmissionsController partner call status (T-2474)', () => {
@@ -104,6 +144,7 @@ describe('SubmissionsController partner call status (T-2474)', () => {
       {} as WebhookDeliveryService,
       {} as JoiningConfirmationService,
       {} as SelectedConfirmationService,
+      {} as ClientTrackerOptionsService,
     );
     await ctrl.setCallStatus(user, ID, { status: 'CONTACTED', note: 'ok' });
     expect(service.setCallStatus).toHaveBeenCalledWith(user, ID, {

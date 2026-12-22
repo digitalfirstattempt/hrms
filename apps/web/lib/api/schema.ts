@@ -4836,6 +4836,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/client-tracker/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/client-tracker/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerRequirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/client-tracker/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/lineups": {
         parameters: {
             query?: never;
@@ -18863,6 +18911,9 @@ export interface components {
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             /** Format: date-time */
             createdAt: string;
+            clientFormFilled: boolean;
+            /** Format: date-time */
+            clientFormFilledAt: string | null;
             candidate: components["schemas"]["ClientTrackerCandidate"];
             requirement: components["schemas"]["ClientTrackerRequirement"];
             owner: components["schemas"]["ClientTrackerPerson"];
@@ -18875,6 +18926,24 @@ export interface components {
         ClientTrackerPage: {
             fields: components["schemas"]["ClientCustomFieldResponse"][];
             items: components["schemas"]["ClientTrackerRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientTrackerPersonPage: {
+            items: components["schemas"]["ClientTrackerPerson"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ClientTrackerRequirementOption: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+        };
+        ClientTrackerRequirementOptionPage: {
+            items: components["schemas"]["ClientTrackerRequirementOption"][];
             total: number;
             page: number;
             pageSize: number;
@@ -41413,6 +41482,13 @@ export interface operations {
                 q?: string;
                 clientId?: string;
                 requirementId?: string;
+                ownerId?: string;
+                qualification?: string;
+                experience?: "FRESHER" | "EXPERIENCED";
+                interviewFrom?: string;
+                interviewTo?: string;
+                form?: "FILLED" | "NOT_FILLED";
+                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome";
             };
             header?: never;
             path?: never;
@@ -41434,6 +41510,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    SubmissionsController_trackerClients: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPersonPage"];
+                };
+            };
+        };
+    };
+    SubmissionsController_trackerRequirements: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerRequirementOptionPage"];
+                };
+            };
+        };
+    };
+    SubmissionsController_trackerOwners: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPersonPage"];
+                };
             };
         };
     };
