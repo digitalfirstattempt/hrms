@@ -3396,8 +3396,12 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     const { prisma } = mock();
     prisma.joining.findMany.mockResolvedValue([feeRow(JOINING)]);
     const res = await service(prisma).findOne(caller('BOSS'), JOINING);
-    expect(prisma.joining.findMany.mock.calls[0]?.[0].where).toEqual({
-      id: { in: [JOINING] },
+    // The amounts read, next to the billable read (T-2508): both only ever ask for the one joining.
+    const wheres = prisma.joining.findMany.mock.calls.map((c) => c[0].where);
+    expect(wheres).toHaveLength(2);
+    expect(wheres).toContainEqual({ id: { in: [JOINING] } });
+    expect(wheres).toContainEqual({
+      AND: [{ id: { in: [JOINING] } }, expect.anything()],
     });
     expect(res.amounts).toMatchObject({ clientFeePaise: 5_000_000 });
   });

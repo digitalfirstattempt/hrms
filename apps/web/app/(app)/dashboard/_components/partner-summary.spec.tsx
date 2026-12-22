@@ -53,7 +53,7 @@ describe("PartnerSummary (T-2508)", () => {
   it("prints the vendor report's placed and success, says how many vendors are shown and opens that report", async () => {
     show();
     expect(await screen.findByText("Deepa Staffing")).toBeTruthy();
-    for (const text of ["Supplied 4", "Placed 2", "Success 50.0%", "Interviews 3", "Joinings 7"]) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ["Supplied 4", "Placed 2", "Success 50%", "Interviews 3", "Joinings 7"]) expect(screen.getByText(text)).toBeTruthy();
     expect(screen.getByText(/^Showing 1 of 9 vendors, most joinings first\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open vendor report" }).getAttribute("href")).toBe("/reports?report=VENDOR");
     expect(screen.getByRole("link", { name: "Open recruiter report" }).getAttribute("href")).toBe("/reports?report=RECRUITER");
