@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { isAccounts } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope, submissionScope } from '../common/data-scope.js';
@@ -13,6 +13,7 @@ import {
   joinedInMonth,
   submittedInMonth,
 } from '../performance/performance-counts.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   DashboardTrendsResponse,
@@ -36,13 +37,20 @@ export const TREND_MONTHS = 6;
  */
 @Injectable()
 export class TrendsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissions: PermissionsService,
+  ) {}
 
   async get(user: Caller, now = new Date()): Promise<DashboardTrendsResponse> {
     const starts = monthStarts(indiaDay(now), TREND_MONTHS);
     const scope = submissionScope(user);
     // One batch `$transaction([...])` (one round trip, one snapshot), like `RevenueService`.
     if (isAccounts(user.role)) {
+      // Their trend is invoiced revenue, so the Invoices permission decides it (D-661, T-2508).
+      if (!(await this.permissions.can(user, 'invoices', 'view'))) {
+        throw new ForbiddenException('You do not have permission to do this.');
+      }
       const sums = await this.prisma.$transaction(
         starts.map((start) =>
           this.prisma.invoice.aggregate(

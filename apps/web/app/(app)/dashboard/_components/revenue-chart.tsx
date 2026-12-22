@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { DashboardCard } from "./dashboard-card";
@@ -20,7 +21,8 @@ import { useRevenueChart, type RevenueChart as Revenue } from "./revenue-queries
  */
 export function RevenueChart() {
   const me = useCurrentUser();
-  const allowed = canManage(me.role);
+  const invoices = useCan("invoices", "view");
+  const allowed = canManage(me.role) && invoices;
   const { data, isPending } = useRevenueChart(allowed);
 
   if (!allowed) return null;

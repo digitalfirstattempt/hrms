@@ -4,6 +4,7 @@ import { isAccounts, isManager, isOwner } from "@fa/shared";
 import { ArrowDownLeft, ArrowUpRight, CircleCheck, Clock, Hourglass, Scale, TriangleAlert } from "lucide-react";
 import { StatCard } from "@/components/patterns/stat-card";
 import { formatPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { DashboardCard } from "./dashboard-card";
 import { usePaymentTotals } from "./manager-queries";
@@ -26,7 +27,8 @@ function countAndAmount(count: number, paise: number, noun = "invoice") {
  */
 export function ReceivablePayable() {
   const me = useCurrentUser();
-  const allowed = isOwner(me.role) || isAccounts(me.role) || isManager(me.role);
+  const payments = useCan("payments", "view");
+  const allowed = (isOwner(me.role) || isAccounts(me.role) || isManager(me.role)) && payments;
   const { data, isError } = usePaymentTotals(allowed);
   if (!allowed) return null;
   return (

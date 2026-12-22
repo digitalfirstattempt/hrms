@@ -251,10 +251,13 @@ export async function dashboardAlerts(
   db: Db,
   user: Caller,
   ctx: AlertContext,
+  mayView: (slug: string) => boolean,
 ): Promise<DashboardAlert[]> {
   const alerts: DashboardAlert[] = [];
   for (const kind of alertsForRole(user.role)) {
-    const { label, href } = ALERTS[kind];
+    const { label, href, slug } = ALERTS[kind];
+    // An alert opens a page: one the Owner switched off for the caller has none (T-2508).
+    if (!mayView(slug)) continue;
     const count = await COUNTS[kind](db, user, ctx);
     const items = count > 0 ? await ITEMS[kind]?.(db, user, ctx) : undefined;
     alerts.push({ kind, label, href, count, ...(items && { items }) });

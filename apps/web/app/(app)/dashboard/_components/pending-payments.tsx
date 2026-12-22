@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { DashboardCard } from "./dashboard-card";
@@ -23,7 +24,8 @@ const STANDING: Record<string, { label: string; className: string }> = {
  */
 export function PendingPayments() {
   const me = useCurrentUser();
-  const allowed = isOwner(me.role) || canManage(me.role) || isAccounts(me.role);
+  const invoices = useCan("invoices", "view");
+  const allowed = (isOwner(me.role) || canManage(me.role) || isAccounts(me.role)) && invoices;
   const { data, isPending } = usePendingInvoices(allowed);
   if (!allowed || (!isPending && !data)) return null;
 

@@ -14,6 +14,7 @@ import { PaymentsService } from '../payments/payments.service.js';
 import { RequirementsService } from '../requirements/requirements.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
 import { DashboardService } from './dashboard.service.js';
 
 /** The settings service of the lists; only `invoices.defaultDueDays` is read. */
@@ -116,10 +117,11 @@ const normal = (where: unknown) => [...new Set(terms(where))].sort().join('\n');
 
 async function dashboard(role: Role) {
   const { db, seen } = recorder();
-  const body = await new DashboardService(db, settings as never).get(
-    caller(role),
-    NOW,
-  );
+  const body = await new DashboardService(
+    db,
+    settings as never,
+    new PermissionsService(db),
+  ).get(caller(role), NOW);
   return { body, seen };
 }
 
