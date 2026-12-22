@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { DASHBOARD_KEY, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
+import { DASHBOARD_KEY, invalidateFinance, invalidateStaffOptions, invalidateStageDependents } from "./query-keys";
 
 describe("invalidateStaffOptions", () => {
   it("invalidates the prefix of every option list built from the employee list", async () => {
@@ -32,6 +32,21 @@ describe("invalidateStageDependents", () => {
       { queryKey: ["leads", "channels"] },
       { queryKey: ["requirements", "pipeline"] },
       { queryKey: ["requirements", "inventory"] },
+    ]);
+  });
+});
+
+describe("invalidateFinance", () => {
+  it("invalidates every module that shows what an invoice owes or whether a joining is billed", async () => {
+    const invalidateQueries = vi.fn((_filters: unknown) => Promise.resolve());
+    await invalidateFinance({ invalidateQueries } as Pick<QueryClient, "invalidateQueries">);
+    expect(invalidateQueries.mock.calls.map(([filters]) => filters)).toEqual([
+      { queryKey: ["invoices"] },
+      { queryKey: ["payments"] },
+      { queryKey: ["joinings"] },
+      { queryKey: ["clients"] },
+      { queryKey: ["reports"] },
+      { queryKey: ["dashboard"] },
     ]);
   });
 });
