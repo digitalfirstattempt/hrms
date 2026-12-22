@@ -22367,6 +22367,10 @@ export interface components {
             billingDays: number | null;
             creditDays: number | null;
         };
+        ReplacementBillingResponse: {
+            originalCandidateName: string;
+            invoiceNumber: string;
+        };
         BillableJoiningResponse: {
             /** @enum {string} */
             feeModel: "PER_JOINING" | "PER_SELECTION";
@@ -22385,6 +22389,7 @@ export interface components {
             client: components["schemas"]["BillableClient"];
             feePaise: number | null;
             blockedReason: string | null;
+            replacementBilling: components["schemas"]["ReplacementBillingResponse"] | null;
         };
         BillableJoiningPage: {
             items: components["schemas"]["BillableJoiningResponse"][];
@@ -22559,6 +22564,7 @@ export interface components {
             markupBasisPoints: number | null;
             sacCode: string | null;
             pureAgent: boolean;
+            replacementBilling: components["schemas"]["ReplacementBillingResponse"] | null;
         };
         InvoiceVoidResponse: {
             reason: string;
@@ -22677,6 +22683,8 @@ export interface components {
             placeOfSupplyCode?: "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19" | "20" | "21" | "22" | "23" | "24" | "26" | "27" | "29" | "30" | "31" | "32" | "33" | "34" | "35" | "36" | "37" | "38" | "97" | "99" | null;
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
+            /** @description Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line. */
+            confirmReplacementBilling?: boolean;
         };
         VoidInvoiceDto: {
             /** @example Billed at the wrong fee. */
@@ -23291,6 +23299,8 @@ export interface components {
         IssueInvoiceDraftDto: {
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
+            /** @description Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line. */
+            confirmReplacementBilling?: boolean;
         };
         InvoiceNotePerson: {
             /** Format: uuid */

@@ -27,6 +27,7 @@ function line(i: number) {
     markupBasisPoints: null,
     pureAgent: false,
     sacCode: null as string | null,
+    replacementBilling: null,
   };
 }
 

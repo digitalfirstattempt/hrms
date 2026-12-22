@@ -1,6 +1,6 @@
 "use client";
 
-import { GST_STATES, MAX_INVOICE_LINES } from "@fa/shared";
+import { GST_STATES, MAX_INVOICE_LINES, REPLACEMENT_ALREADY_BILLED } from "@fa/shared";
 import { FilePen, FileText } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
@@ -13,13 +13,15 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { errorMessage } from "@/lib/api/errors";
+import { ApiError, errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
+import { ConfirmReplacementBilling } from "./confirm-replacement-billing";
 import { EligibilityPanel } from "./eligibility-panel";
 import { useBillableJoinings, useCreateInvoiceDraft, useInvoiceEligibility, useRaiseInvoice, type BillableJoining, type EligibilityBody, type Invoice } from "./queries";
+import { replacementBilledText } from "./replacement-billing";
 
 const PAGE_SIZE = 8;
 
@@ -99,11 +101,24 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
   const eligibility = useInvoiceEligibility(eligibilityBody).data;
   const eligibilityOk = Boolean(eligibility) && !eligibility?.blocked && (!eligibility?.needsOverride || (eligibility.canOverride && overrideReason.trim() !== ""));
 
+  /** The raiser's confirmation to bill a replacement whose original is billed already (T-2506); off again on any change of candidates. */
+  const [confirmReplacement, setConfirmReplacement] = useState(false);
+  const replacementLines = pickedList.flatMap((joining) => (joining.replacementBilling ? [`${joining.candidate.name}: ${replacementBilledText(joining.replacementBilling)}.`] : []));
+  // The API may know of a replacement linked after the list was read: its refusal asks for the same confirmation.
+  const [confirmAsked, setConfirmAsked] = useState(false);
+  const needsConfirm = replacementLines.length > 0 || confirmAsked;
+  const selectionChanged = () => {
+    setConfirmReplacement(false);
+    setConfirmAsked(false);
+    raise.reset();
+    setPage(1);
+  };
+
   const subtotal = pickedList.reduce((sum, joining) => sum + (joining.feePaise ?? 0), 0);
   const full = pickedList.length >= MAX_INVOICE_LINES;
 
   const toggle = (joining: BillableJoining) => {
-    setPage(1);
+    selectionChanged();
     setPicked((current) => {
       const next = { ...current };
       if (next[joining.submissionId]) delete next[joining.submissionId];
@@ -136,6 +151,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
         // A client is billed one way, so the ticked ones are all joinings or all selections.
         ...eligibilityBody,
         overrideReason: eligibility?.needsOverride ? overrideReason.trim() : null,
+        confirmReplacementBilling: needsConfirm ? confirmReplacement : undefined,
         placeOfSupplyCode: GST_STATES.find((state) => state.code === supplyState)?.code,
         invoiceDate: value("invoiceDate") || null,
         dueDate: value("dueDate") || null,
@@ -146,6 +162,9 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
           toast.success(`${invoice.number} raised for ${invoice.client.name}.`);
           onRaised(invoice);
           onDone();
+        },
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === REPLACEMENT_ALREADY_BILLED) setConfirmAsked(true);
         },
       },
     );
@@ -165,7 +184,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
               Ready to invoice
             </h3>
             {client && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => { setPicked({}); setPage(1); }}>
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setPicked({}); selectionChanged(); }}>
                 Clear selection
               </Button>
             )}
@@ -229,6 +248,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
                             {joining.client.billingDays ? `, billable from ${formatBusinessDate(joining.billableFrom)}` : ""}
                           </span>
                           {blocked && <span className="block text-xs text-danger">{joining.blockedReason}</span>}
+                          {joining.replacementBilling && <span className="block text-xs break-words text-warning">{replacementBilledText(joining.replacementBilling)}</span>}
                         </span>
                         {joining.feePaise !== null && <span className="tabular shrink-0 font-medium">{formatPaise(joining.feePaise)}</span>}
                       </label>
@@ -278,6 +298,8 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
 
         <EligibilityPanel body={eligibilityBody} reason={overrideReason} onReason={setOverrideReason} />
 
+        {needsConfirm && <ConfirmReplacementBilling lines={replacementLines} confirmed={confirmReplacement} onConfirmed={setConfirmReplacement} />}
+
         <div className="rounded-md bg-muted px-3 py-2 text-sm">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-muted-foreground">
@@ -298,7 +320,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
         <Button type="submit" name="intent" value="draft" variant="secondary" disabled={saveDraft.isPending || pickedList.length === 0}>
           <FilePen /> {saveDraft.isPending ? "Saving…" : "Save as draft"}
         </Button>
-        <Button type="submit" disabled={raise.isPending || pickedList.length === 0 || settingsMissing || !eligibilityOk}>
+        <Button type="submit" disabled={raise.isPending || pickedList.length === 0 || settingsMissing || !eligibilityOk || (needsConfirm && !confirmReplacement)}>
           <FileText /> {raise.isPending ? "Raising…" : "Raise invoice"}
         </Button>
       </SheetFooter>

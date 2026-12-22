@@ -83653,6 +83653,21 @@
           "creditDays"
         ]
       },
+      "ReplacementBillingResponse": {
+        "type": "object",
+        "properties": {
+          "originalCandidateName": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "originalCandidateName",
+          "invoiceNumber"
+        ]
+      },
       "BillableJoiningResponse": {
         "type": "object",
         "properties": {
@@ -83702,6 +83717,15 @@
           "blockedReason": {
             "type": "string",
             "nullable": true
+          },
+          "replacementBilling": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementBillingResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -83715,7 +83739,8 @@
           "requirement",
           "client",
           "feePaise",
-          "blockedReason"
+          "blockedReason",
+          "replacementBilling"
         ]
       },
       "BillableJoiningPage": {
@@ -84417,6 +84442,15 @@
           },
           "pureAgent": {
             "type": "boolean"
+          },
+          "replacementBilling": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementBillingResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -84434,7 +84468,8 @@
           "costPaise",
           "markupBasisPoints",
           "sacCode",
-          "pureAgent"
+          "pureAgent",
+          "replacementBilling"
         ]
       },
       "InvoiceVoidResponse": {
@@ -84944,6 +84979,10 @@
             "nullable": true,
             "maxLength": 500,
             "description": "Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden."
+          },
+          "confirmReplacementBilling": {
+            "type": "boolean",
+            "description": "Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line."
           }
         },
         "required": [
@@ -87316,6 +87355,10 @@
             "nullable": true,
             "maxLength": 500,
             "description": "Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden."
+          },
+          "confirmReplacementBilling": {
+            "type": "boolean",
+            "description": "Bills a replacement in full although the placement it replaces is already billed and not credited (T-2506, D-22506). Without it such a raise is a 409 with code `REPLACEMENT_ALREADY_BILLED`. The confirmation is kept on the invoice line."
           }
         }
       },
