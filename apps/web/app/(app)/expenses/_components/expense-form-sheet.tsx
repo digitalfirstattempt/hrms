@@ -101,7 +101,7 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
             />
           </Field>
           <Field id="spentOn" label="Date spent" required>
-            <Input id="spentOn" name="spentOn" type="date" required defaultValue={todayInIndia()} />
+            <Input id="spentOn" name="spentOn" type="date" required defaultValue={todayInIndia()} max={todayInIndia()} />
           </Field>
         </div>
         <Field id="notes" label="Notes">

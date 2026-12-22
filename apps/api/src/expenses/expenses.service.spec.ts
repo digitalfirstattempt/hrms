@@ -319,6 +319,17 @@ describe('ExpensesService', () => {
     /** Accounts (ME) report to the Manager OTHER, who decides their expenses. */
     const accounts = { ...as('ACCOUNTS'), reportsToId: OTHER };
 
+    it('refuses a day after today in India, and accepts today (T-2507)', async () => {
+      // 19:00 UTC on 8 October is already 9 October in India.
+      const now = new Date('2026-10-08T19:00:00.000Z');
+      await expect(
+        service.create(accounts, { ...dto, spentOn: '2026-10-10' }, now),
+      ).rejects.toThrow("The date spent can't be in the future.");
+      expect(tx.expense.create).not.toHaveBeenCalled();
+      await service.create(accounts, { ...dto, spentOn: '2026-10-09' }, now);
+      expect(tx.expense.create).toHaveBeenCalledTimes(1);
+    });
+
     it('logs an expense as pending for the caller with its first audit row', async () => {
       const res = await service.create(accounts, dto);
       expect(tx.expense.create).toHaveBeenCalledWith(
