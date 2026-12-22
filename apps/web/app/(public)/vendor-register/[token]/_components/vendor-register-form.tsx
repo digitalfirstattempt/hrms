@@ -8,6 +8,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { IdentityNumberFields, identityValuesFrom } from "@/components/patterns/identity-number-fields";
+import { PublicPage } from "@/components/patterns/public-page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,16 @@ type Resumed = SavedRegistration & { token: string };
 
 type CardProps = { kind: RegistrationKind; token: string; agencyName: string; agreement: RegistrationAgreement; onAgreementChanged: () => void };
 
+/** The whole page: the agency's name around the form, both read from the link once. */
+export function VendorRegisterPage({ kind = "link", token }: { kind?: RegistrationKind; token: string }) {
+  const link = useRegistrationLink(kind, token);
+  return (
+    <PublicPage agencyName={link.data?.agencyName} purpose="Vendor registration">
+      <VendorRegisterForm kind={kind} token={token} />
+    </PublicPage>
+  );
+}
+
 /**
  * What a vendor opens from a registration link (T-1905, D-1930): who it is, where it is based and which cities and
  * states it works in. It lands in staff's onboarding review; it sees nothing else of the agency. A link that is not
@@ -46,7 +57,7 @@ export function VendorRegisterForm({ kind = "link", token }: { kind?: Registrati
         <CardHeader>
           <CardTitle className="text-lg">{!invalid ? "Something went wrong" : kind === "link" ? "This link is not valid" : "Registration is closed"}</CardTitle>
           <CardDescription>
-            {!invalid ? errorMessage(link.error) : kind === "link" ? "It may have expired or been closed. Ask your First Attempt contact for a new one." : "This agency is not taking vendor registrations here right now. Ask your contact there for a registration link."}
+            {!invalid ? errorMessage(link.error) : kind === "link" ? "It may have expired or been closed. Ask the person who sent it for a new one." : "This agency is not taking vendor registrations here right now. Ask your contact there for a registration link."}
           </CardDescription>
         </CardHeader>
         {!invalid && (

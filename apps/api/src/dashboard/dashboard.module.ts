@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
+import { PermissionsModule } from '../permissions/permissions.module.js';
 import { ActivityController } from './activity.controller.js';
 import { ActivityService } from './activity.service.js';
 import { DashboardController } from './dashboard.controller.js';
@@ -17,7 +18,7 @@ import { TrendsService } from './trends.service.js';
 
 /** Role dashboards (T-601, D-036): read-only KPIs over other modules' tables. */
 @Module({
-  imports: [AppSettingsModule],
+  imports: [AppSettingsModule, PermissionsModule],
   controllers: [
     DashboardController,
     ActivityController,

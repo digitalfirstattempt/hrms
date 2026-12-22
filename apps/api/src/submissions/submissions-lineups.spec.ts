@@ -99,6 +99,10 @@ const lineupRow = (extra: Record<string, unknown> = {}) => ({
     id: REQUIREMENT,
     code: 12,
     title: 'Telecaller',
+    approvalStatus: 'APPROVED',
+    commercialStatus: 'APPROVED',
+    feeCtcBasis: null,
+    feeSlabs: null,
     paymentTermsDays: null as number | null,
     client: { id: CLIENT, name: 'Deepa Textiles', creditDays: 45 },
   },
@@ -313,6 +317,7 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
     incentivePaise: 250_000,
     paymentTermsDays: null,
     clientCreditDays: 45,
+    defaultDueDays: 30,
     clientFeePaise: 5_000_000,
     vendorPayout: { amountPaise: 900_000, adjustmentPaise: 100_000 },
     billed: true,
@@ -446,7 +451,7 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
     ).toBe(false);
   });
 
-  it('prefers the job payment days, even 0, over the client credit days', () => {
+  it('prefers the job payment days, even 0, over the client credit days, then the agency default (T-2508)', () => {
     expect(
       shapeLineupMoney('RECRUITER', pieces({ paymentTermsDays: 0 }))
         .paymentTermsDays,
@@ -456,7 +461,7 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
         'RECRUITER',
         pieces({ paymentTermsDays: null, clientCreditDays: null }),
       ).paymentTermsDays,
-    ).toBeNull();
+    ).toBe(30);
   });
 
   it('keeps an unpriced fee and a missing vendor payout as null, never 0 (and no due day as null)', () => {
@@ -708,6 +713,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
       prisma as unknown as PrismaService,
       {} as PrescreeningService,
       revisions,
+      { get: vi.fn().mockResolvedValue(30) } as never,
     );
   });
 
@@ -763,6 +769,37 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     expect('clientFeeTotalCapped' in res).toBe(false);
   });
 
+  it('counts the job payment days only while they are in force, or as copied at Joined (T-2508)', async () => {
+    const base = lineupRow();
+    const job = { ...base.requirement, paymentTermsDays: 10 };
+    const held = { ...job, commercialStatus: 'PENDING' };
+    const copied = {
+      ...base.joining,
+      rateSnapshotAt: new Date('2026-12-15T06:00:00Z'),
+      rateFeeSlabs: null,
+      ratePaymentTermsDays: 20,
+    } as unknown as typeof base.joining;
+    prisma.submission.findMany.mockResolvedValue([
+      lineupRow({ requirement: job }),
+      lineupRow({ requirement: held }),
+      lineupRow({ requirement: held, joining: null }),
+      lineupRow({ requirement: held, joining: copied }),
+      lineupRow({
+        requirement: {
+          ...held,
+          client: { ...held.client, creditDays: null as unknown as number },
+        },
+      }),
+    ]);
+    const res = await service.lineups(as('RECRUITER'), query);
+    expect(res.items.map((i) => i.paymentTermsDays)).toEqual([
+      10, 45, 45, 20, 30,
+    ]);
+    // Neither the approval nor the fee columns reach the caller.
+    expect(res.items[0].requirement).not.toHaveProperty('commercialStatus');
+    expect(res.items[0].requirement).not.toHaveProperty('feeSlabs');
+  });
+
   it('reads no incentive when the page has no joining', async () => {
     prisma.submission.findMany.mockResolvedValue([
       lineupRow({ joining: null }),
@@ -800,6 +837,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
         revisions,
         as(role),
         [JOINING],
+        30,
       );
       expect(lineupFeeTotal).toHaveBeenCalledWith(
         prisma,

@@ -9,6 +9,10 @@ import { ApiProperty } from '@nestjs/swagger';
 
 /** What the public job page shows: the job, never staff, and the client only when the job shows it (D-2151). */
 export class PublicJobResponse {
+  /** The agency hiring for the job (T-2508). */
+  @ApiProperty()
+  agencyName: string;
+
   @ApiProperty()
   title: string;
 

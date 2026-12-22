@@ -1,6 +1,7 @@
 import { BUILDER_EXPORT_EXTENSION, type BuilderExportFormat, type ReportColumnFormat } from "@fa/shared";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaiseFixed } from "@/lib/money";
+import { formatPercent, formatRate } from "@/lib/percent";
 
 /** One report cell: text, a number, or `null` when there is nothing to show (a rate over zero rows). */
 export type Cell = string | number | null;
@@ -16,8 +17,8 @@ export function isNumeric(format: ReportColumnFormat) {
  */
 export function formatCell(format: ReportColumnFormat, cell: Cell) {
   if (cell === null) return "—";
-  if (format === "PERCENT" && typeof cell === "number") return `${cell.toFixed(1)}%`;
-  if (format === "BASIS_POINTS" && typeof cell === "number") return `${(cell / 100).toFixed(2)}%`;
+  if (format === "PERCENT" && typeof cell === "number") return formatPercent(cell);
+  if (format === "BASIS_POINTS" && typeof cell === "number") return formatRate(cell);
   if (format === "MONEY" && typeof cell === "number") return formatPaiseFixed(cell);
   if (format === "DATE") return formatBusinessDate(String(cell));
   return String(cell);

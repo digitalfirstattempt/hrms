@@ -21,13 +21,13 @@ import {
   DEFAULT_PERFORMANCE_SORT,
   PERFORMANCE_SORT_LABEL,
   formatDays,
-  formatPercent,
   nextPerformanceSort,
   parsePerformanceSort,
   recruiterFilter,
   UNMAPPED_RECRUITER,
   type PerformanceSortKey,
 } from "./format";
+import { formatPercent } from "@/lib/percent";
 import { useManagerOptions, useVendorPerformance, useVendorRecruiterOptions } from "./queries";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VisibilityRankingSheet } from "./visibility-ranking-sheet";

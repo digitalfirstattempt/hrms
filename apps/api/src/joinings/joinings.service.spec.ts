@@ -335,6 +335,7 @@ const service = (
   new JoiningsService(
     prisma as unknown as PrismaService,
     fees as unknown as FeeRevisionsService,
+    { get: vi.fn().mockResolvedValue(30) } as never,
   );
 
 type CreateDto = Parameters<JoiningsService['create']>[1];
@@ -3275,7 +3276,7 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     expect(res.items.map((i) => i.billable)).toEqual([true, false]);
   });
 
-  it('gives null fee and vendor, 0 incentives and null terms when none are known', async () => {
+  it('gives null fee and vendor, 0 incentives and the agency default days when none are known (T-2508)', async () => {
     const { prisma } = page(
       [rowOf(JOINING)],
       [feeRow(JOINING, { clientFeePaise: null, creditDays: null })],
@@ -3285,7 +3286,7 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       clientFeePaise: null,
       vendorPayoutPaise: null,
       incentivePaise: 0,
-      paymentTermsDays: null,
+      paymentTermsDays: 30,
     });
   });
 
@@ -3579,6 +3580,7 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
       revisions() as unknown as FeeRevisionsService,
       caller('BOSS'),
       ['j-1'],
+      30,
     );
     expect(amounts?.get('j-1')?.clientFeePaise).toBe(3_000_000);
   });

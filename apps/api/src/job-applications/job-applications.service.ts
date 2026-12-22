@@ -306,13 +306,17 @@ export class JobApplicationsService {
         salaryMaxPaise: true,
         salaryBasis: true,
         showClientName: true,
-        client: { select: { name: true } },
+        client: { select: { name: true, agency: { select: { name: true } } } },
       },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
     // The client's name only when the requirement shows it (T-2054, D-2151).
     const { showClientName, client, ...shown } = job;
-    return { ...shown, clientName: showClientName ? client.name : null };
+    return {
+      ...shown,
+      agencyName: client.agency.name,
+      clientName: showClientName ? client.name : null,
+    };
   }
 
   /**

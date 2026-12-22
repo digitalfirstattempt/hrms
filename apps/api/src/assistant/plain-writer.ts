@@ -8,9 +8,9 @@ import {
 } from '@nestjs/common';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { LimitsService } from '../limits/limits.service.js';
+import { aiStatus, NOT_SET_UP } from './ai-status.js';
 import { ASSISTANT_MODEL, type AssistantModel } from './assistant-model.js';
 import { AssistantThrottle } from './assistant-throttle.js';
-import { NOT_SET_UP } from './assistant.service.js';
 import { callModel } from './model-call.js';
 
 const TOOK_TOO_LONG = 'The AI service took too long. Try again in a moment.';
@@ -51,8 +51,9 @@ export class PlainWriter {
     private readonly limits: LimitsService,
   ) {}
 
-  get enabled(): boolean {
-    return this.model.enabled;
+  /** Whether the AI writes for this agency and, when not, whether its own switch is why (T-2508). */
+  status(agencyId: string): Promise<{ enabled: boolean; aiOff: boolean }> {
+    return aiStatus(this.model, this.settings, agencyId);
   }
 
   /**
@@ -60,10 +61,7 @@ export class PlainWriter {
    * `assistant.aiEnabled` on (off by default). When false the callers write from fixed rules and the model is never called.
    */
   async available(agencyId: string): Promise<boolean> {
-    return (
-      this.model.enabled &&
-      (await this.settings.get('assistant.aiEnabled', agencyId))
-    );
+    return (await this.status(agencyId)).enabled;
   }
 
   /** Throws the 503, 429, 504 or 502; returns the model's text, trimmed and never empty. */

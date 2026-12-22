@@ -134,6 +134,9 @@ import {
   shapeLineupMoney,
 } from './lineups.js';
 import { clientTrackerOrderBy, clientTrackerWhere } from './client-tracker.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { NO_SNAPSHOT } from '../invoices/expected-invoice.js';
+import { overrideFor } from '../invoices/rate-snapshot.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   IN_FORCE_INVOICE_LINE,
@@ -462,7 +465,12 @@ const LINEUP_SELECT = {
       id: true,
       code: true,
       title: true,
-      // The job's payment days and the client's credit days: every reader of the job (D-22475 line 8).
+      // The job's payment days, what says they are in force (`overrideFor`), and the client's credit days: every reader of
+      // the job (D-22475 line 8). The fee columns stay on the server.
+      approvalStatus: true,
+      commercialStatus: true,
+      feeCtcBasis: true,
+      feeSlabs: true,
       paymentTermsDays: true,
       client: { select: { id: true, name: true, creditDays: true } },
     },
@@ -473,6 +481,9 @@ const LINEUP_SELECT = {
       joiningDate: true,
       employeeCode: true,
       lastWorkingDay: true,
+      rateSnapshotAt: true,
+      rateFeeSlabs: true,
+      ratePaymentTermsDays: true,
     },
   },
   interviews: LATEST_ROUND,
@@ -557,6 +568,7 @@ export class SubmissionsService {
     private readonly prisma: PrismaService,
     private readonly prescreening: PrescreeningService,
     private readonly revisions: FeeRevisionsService,
+    private readonly settings: AppSettingsService,
   ) {}
 
   async list(
@@ -798,6 +810,10 @@ export class SubmissionsService {
     );
     const money = canSeeLineupMoney(caller.role);
     const today = indiaDay(now);
+    const defaultDueDays = await this.settings.get(
+      'invoices.defaultDueDays',
+      caller.agencyId,
+    );
     const [
       outcomes,
       moves,
@@ -813,7 +829,13 @@ export class SubmissionsService {
       latestPostInterviewChanges(this.prisma, rows),
       latestStageMoves(this.prisma, rows),
       money
-        ? joiningAmountsOf(this.prisma, this.revisions, caller, joiningIds)
+        ? joiningAmountsOf(
+            this.prisma,
+            this.revisions,
+            caller,
+            joiningIds,
+            defaultDueDays,
+          )
         : Promise.resolve(null),
       // Every role's payout comes from here, so a joining with no live incentive is null, not 0 (T-2484).
       this.ownPayouts(caller, joiningIds, today),
@@ -852,8 +874,12 @@ export class SubmissionsService {
           payoutBucket: own?.bucket ?? null,
           dueOn: own?.dueOn ?? null,
           today,
-          paymentTermsDays: row.requirement.paymentTermsDays,
+          paymentTermsDays: overrideFor(
+            row.joining ?? NO_SNAPSHOT,
+            row.requirement,
+          ).paymentTermsDays,
           clientCreditDays: row.requirement.client.creditDays,
+          defaultDueDays,
           clientFeePaise: selection
             ? selection.feePaise
             : (a?.clientFeePaise ?? null),

@@ -83,6 +83,7 @@ const service = (prisma: object) =>
   new JoiningsService(
     prisma as unknown as PrismaService,
     {} as FeeRevisionsService,
+    { get: vi.fn().mockResolvedValue(30) } as never,
   );
 
 describe('JoiningsService.setBillingDays', () => {

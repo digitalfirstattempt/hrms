@@ -41,6 +41,7 @@ import { SubscriptionsService } from './subscriptions.service.js';
     SubscriptionsRunner,
     AgencyAccessService,
     AgencyAccessGuard,
+    PlatformSubscriptionsService,
   ],
 })
 export class SubscriptionsModule {}

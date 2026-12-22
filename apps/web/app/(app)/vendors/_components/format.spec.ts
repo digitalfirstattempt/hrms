@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementProblem, formatDays, formatPercent, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, owedHint, parseCities, parsePerformanceSort, PERFORMANCE_SORT_KEYS, PERFORMANCE_SORT_LABEL, recruiterFilter } from "./format";
+import { agreementProblem, formatDays, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, owedHint, parseCities, parsePerformanceSort, PERFORMANCE_SORT_KEYS, PERFORMANCE_SORT_LABEL, recruiterFilter } from "./format";
 
 describe("agreementProblem", () => {
   it("accepts a PDF up to 2 MB and says why anything else is refused", () => {
@@ -20,11 +20,8 @@ describe("formatReplacementDays", () => {
   });
 });
 
-describe("formatPercent and formatDays", () => {
+describe("formatDays", () => {
   it("show the API's numbers and a dash for none", () => {
-    expect(formatPercent(14.3)).toBe("14.3%");
-    expect(formatPercent(0)).toBe("0%");
-    expect(formatPercent(null)).toBe("—");
     expect(formatDays(3.5)).toBe("3.5 days");
     expect(formatDays(1)).toBe("1 day");
     expect(formatDays(0)).toBe("0 days");

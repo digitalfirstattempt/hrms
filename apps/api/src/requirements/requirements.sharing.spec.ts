@@ -67,7 +67,10 @@ function build() {
       work(prisma),
     ),
   };
-  const service = new RequirementsService(prisma as unknown as PrismaService);
+  const service = new RequirementsService(
+    prisma as unknown as PrismaService,
+    { get: vi.fn().mockResolvedValue(30) } as never,
+  );
   const done = { id: REQ };
   vi.spyOn(
     service as unknown as { read: () => Promise<unknown> },

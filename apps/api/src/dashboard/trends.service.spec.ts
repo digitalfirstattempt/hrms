@@ -1,3 +1,4 @@
+import type { PermissionsService } from '../permissions/permissions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { TrendsService } from './trends.service.js';
 
@@ -9,7 +10,7 @@ function caller(role: 'RECRUITER' | 'MANAGER' | 'ACCOUNTS') {
   return { agencyId: AGENCY, id: ME, reportsToId: null, role };
 }
 
-function setup() {
+function setup(mayView = true) {
   const prisma = {
     submission: { count: vi.fn().mockResolvedValue(0) },
     invoice: {
@@ -23,11 +24,25 @@ function setup() {
   };
   return {
     prisma,
-    service: new TrendsService(prisma as unknown as PrismaService),
+    service: new TrendsService(
+      prisma as unknown as PrismaService,
+      {
+        can: vi.fn().mockResolvedValue(mayView),
+      } as unknown as PermissionsService,
+    ),
   };
 }
 
 describe('TrendsService', () => {
+  it('is 403 for Accounts without Invoices, whose trend is revenue; others are not asked (T-2508)', async () => {
+    const { service, prisma } = setup(false);
+    await expect(service.get(caller('ACCOUNTS'), NOW)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(prisma.invoice.aggregate).not.toHaveBeenCalled();
+    expect((await service.get(caller('MANAGER'), NOW)).months).toHaveLength(6);
+  });
+
   it('gives six India months, oldest first, ending with this one', async () => {
     const { service } = setup();
     const { months } = await service.get(caller('RECRUITER'), NOW);

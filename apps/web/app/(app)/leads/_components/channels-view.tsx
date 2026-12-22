@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
-import { formatPercent } from "./format";
+import { formatPercent } from "@/lib/percent";
 import { useLeadChannels } from "./queries";
 
 /**

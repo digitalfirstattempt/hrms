@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { InquiryForm } from "./inquiry-form";
+import { InquiryForm, InquiryPage } from "./inquiry-form";
 
 const mocks = vi.hoisted(() => ({ bodies: [] as Record<string, unknown>[] }));
 vi.mock("./queries", () => ({
@@ -56,4 +56,10 @@ describe("InquiryForm email and phone (T-2441a)", () => {
     await send("", "");
     expect(mocks.bodies[0]).toMatchObject({ email: null, phone: null });
   });
+});
+
+it("puts the agency of the link on the page, not a fixed name (T-2508)", () => {
+  render(<InquiryPage token="t" />);
+  expect(screen.getByText(/^Deepa Staffing · /)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("First Attempt");
 });

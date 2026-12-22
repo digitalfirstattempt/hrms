@@ -39,11 +39,6 @@ export function parseCities(text: string): string[] {
   return cleanCityList(text.split(","));
 }
 
-/** A success rate from the API ("14.3%"); the API sends `null` when the vendor supplied nobody. */
-export function formatPercent(value: number | null): string {
-  return value === null ? "—" : `${value}%`;
-}
-
 /** Average days from the API ("3.5 days", "1 day"); `null` when no candidate has been submitted yet. */
 export function formatDays(value: number | null): string {
   if (value === null) return "—";

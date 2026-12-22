@@ -306,6 +306,7 @@ describe('SubmissionsService', () => {
       prisma as unknown as PrismaService,
       { assertNoRequiredQuestions: vi.fn() } as unknown as PrescreeningService,
       {} as FeeRevisionsService,
+      { get: vi.fn().mockResolvedValue(30) } as never,
     );
   });
 
@@ -1383,6 +1384,7 @@ describe('SubmissionsService', () => {
           recordAnswers,
         } as unknown as PrescreeningService,
         {} as FeeRevisionsService,
+        { get: vi.fn().mockResolvedValue(30) } as never,
       );
     });
 
@@ -1651,6 +1653,7 @@ describe('SubmissionsService', () => {
           recordAnswers: vi.fn().mockResolvedValue(undefined),
         } as unknown as PrescreeningService,
         {} as FeeRevisionsService,
+        { get: vi.fn().mockResolvedValue(30) } as never,
       );
     });
 

@@ -5,6 +5,7 @@ import { Lock } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
+import { useAgencyShell } from "@/lib/agency-shell";
 import { useChatUnread } from "@/lib/chat-unread";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
@@ -31,6 +32,7 @@ export function ChatView() {
   // Keeps the nav badge on the page's own, faster, interval while the page is open.
   useChatUnread(CHAT_POLL_MS);
 
+  const { agencyName } = useAgencyShell();
   const withParam = searchParams.get("with");
   const selected = withParam ?? COMPANY;
   const peerId = selected === COMPANY ? undefined : selected;
@@ -45,7 +47,7 @@ export function ChatView() {
 
   const peer = listed?.peer ?? lookup.data;
   const title = peerId === undefined ? "Company chat" : (peer?.name ?? "Loading…");
-  const subtitle = peerId === undefined ? "Everyone at First Attempt can read this." : peer ? `${ROLE_LABEL[peer.role]} · only the two of you can read this.` : "";
+  const subtitle = peerId === undefined ? `Everyone at ${agencyName ?? "your agency"} can read this.` : peer ? `${ROLE_LABEL[peer.role]} · only the two of you can read this.` : "";
   const unread = peerId === undefined ? (conversations.data?.company.unread ?? 0) : (listed?.unread ?? 0);
 
   return (

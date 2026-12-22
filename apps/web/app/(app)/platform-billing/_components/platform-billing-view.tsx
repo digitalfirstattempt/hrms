@@ -175,7 +175,7 @@ function Agencies({
                 <TableHead>Plan</TableHead>
                 <TableHead>Period ends</TableHead>
                 <TableHead className="text-right">Period price</TableHead>
-                <TableHead className="text-right">Owed</TableHead>
+                <TableHead className="text-right">Outstanding</TableHead>
                 <TableHead>This period</TableHead>
                 <TableHead className="text-right">
                   <span className="sr-only">Actions</span>
@@ -193,8 +193,8 @@ function Agencies({
                     {row.planName ?? "No plan"}
                     {row.subscriptionStatus && <p className="text-xs text-muted-foreground">{SUBSCRIPTION_STATUS_LABEL[row.subscriptionStatus]}</p>}
                   </TableCell>
-                  <TableCell>{row.currentPeriodEnd ? formatBusinessDate(kolkataDay(row.currentPeriodEnd)) : "–"}</TableCell>
-                  <TableCell className="tabular text-right">{row.pricePaise !== null ? formatPaise(row.pricePaise) : "–"}</TableCell>
+                  <TableCell>{row.currentPeriodEnd ? formatBusinessDate(kolkataDay(row.currentPeriodEnd)) : "—"}</TableCell>
+                  <TableCell className="tabular text-right">{row.pricePaise !== null ? formatPaise(row.pricePaise) : "—"}</TableCell>
                   <TableCell className="tabular text-right">{formatPaise(row.outstandingPaise)}</TableCell>
                   <TableCell>{row.currentPeriodInvoiced ? <StatusBadge tone="success">Invoiced</StatusBadge> : <StatusBadge tone="warning">Not invoiced</StatusBadge>}</TableCell>
                   <TableCell className="text-right">

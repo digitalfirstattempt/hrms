@@ -140,7 +140,8 @@ describe('requirementSelect (T-206)', () => {
         feePercentBp: fee,
         feeCtcBasis: fee,
         feeSlabs: fee,
-        commercialStatus: fee,
+        // Read for every role to tell which payment days are in force; sent to fee roles only (T-2508).
+        commercialStatus: true,
         commercialNote: fee,
       });
     },
@@ -292,7 +293,107 @@ describe('RequirementsService rules', () => {
       $transaction: (arg) =>
         Array.isArray(arg) ? Promise.all(arg) : arg(prisma),
     };
-    service = new RequirementsService(prisma as unknown as PrismaService);
+    service = new RequirementsService(
+      prisma as unknown as PrismaService,
+      { get: vi.fn().mockResolvedValue(30) } as never,
+    );
+  });
+
+  describe('the terms in force (T-2508, D-22508f)', () => {
+    const job = (over: object = {}, creditDays: number | null = 45) => ({
+      ...row,
+      commercialStatus: 'APPROVED',
+      feePaise: null,
+      feePercentBp: null,
+      feeCtcBasis: null,
+      feeSlabs: null,
+      paymentTermsDays: null,
+      client: { ...row.client, creditDays },
+      ...over,
+    });
+    /** TL and Recruiter rows come without the fee columns, as `requirementSelect` leaves them out. */
+    const read = async (role: Role, stored: object) => {
+      prisma.requirement.findFirst.mockResolvedValue(stored);
+      vi.spyOn(
+        service as unknown as {
+          withClientTerms: (...a: unknown[]) => Promise<unknown>;
+        },
+        'withClientTerms',
+      ).mockImplementation((...args) => Promise.resolve(args[2]));
+      return service.findOne(caller(role), id(20));
+    };
+
+    it.each([
+      ['no terms of its own', {}, 'NONE'],
+      ['an approved fee', { feePaise: 1_000_000 }, 'IN_FORCE'],
+      ['a fee of zero', { feePaise: 0 }, 'IN_FORCE'],
+      [
+        'a waiting fee',
+        { feePaise: 1_000_000, commercialStatus: 'PENDING' },
+        'PENDING',
+      ],
+      [
+        'a rejected fee of a job not submitted',
+        {
+          feePaise: 700_000,
+          commercialStatus: 'REJECTED',
+          approvalStatus: 'NOT_SUBMITTED',
+        },
+        'REJECTED',
+      ],
+      [
+        'an approved fee of a job waiting for approval',
+        { feePercentBp: 800, approvalStatus: 'PENDING' },
+        'JOB_NOT_APPROVED',
+      ],
+    ])('tells a fee role where %s stands', async (_name, over, state) => {
+      const res = await read('MANAGER', job(over));
+      expect(res.overrideState).toBe(state);
+    });
+
+    it.each([
+      ['approved days', { paymentTermsDays: 0 }, 45, [0, 'JOB', null, null]],
+      [
+        'waiting days',
+        { paymentTermsDays: 60, commercialStatus: 'PENDING' },
+        45,
+        [45, 'CLIENT', 60, 'PENDING'],
+      ],
+      [
+        'rejected days and no client days',
+        { paymentTermsDays: 60, commercialStatus: 'REJECTED' },
+        null,
+        [30, 'DEFAULT', 60, 'REJECTED'],
+      ],
+      ['no days anywhere', {}, null, [30, 'DEFAULT', null, null]],
+      [
+        'a waiting fee and no days',
+        { feePaise: 1, commercialStatus: 'PENDING' },
+        45,
+        [45, 'CLIENT', null, null],
+      ],
+    ] as const)(
+      'gives the payment days billing uses: %s',
+      async (_name, over, creditDays, [days, source, heldDays, heldBy]) => {
+        const res = await read('MANAGER', job(over, creditDays));
+        expect(res.paymentTerms).toEqual({ days, source, heldDays, heldBy });
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'gives a %s the payment days, never the approval of the fee',
+      async (role) => {
+        const res = await read(role, {
+          ...row,
+          commercialStatus: 'PENDING',
+          paymentTermsDays: 60,
+          client: { ...row.client, creditDays: 45 },
+        });
+        expect(res.paymentTerms).toMatchObject({ days: 45, heldDays: 60 });
+        expect(res).not.toHaveProperty('commercialStatus');
+        expect(res).not.toHaveProperty('overrideState');
+      },
+    );
   });
 
   it('creates only for an active client in scope, as the caller', async () => {
@@ -1585,7 +1686,10 @@ describe('RequirementsService.assignMany (T-2445, D-22445)', () => {
         work(prisma),
       ),
     };
-    service = new RequirementsService(prisma as unknown as PrismaService);
+    service = new RequirementsService(
+      prisma as unknown as PrismaService,
+      { get: vi.fn().mockResolvedValue(30) } as never,
+    );
     // The re-read after the change is `read`, covered by the single-assign cases; here it only returns.
     vi.spyOn(
       service as unknown as { read: () => Promise<unknown> },
@@ -2109,7 +2213,10 @@ describe('RequirementsService more rules (r2-01)', () => {
           ? Promise.all(arg)
           : (arg as (t: unknown) => Promise<unknown>)(prisma),
     };
-    const service = new RequirementsService(prisma as unknown as PrismaService);
+    const service = new RequirementsService(
+      prisma as unknown as PrismaService,
+      { get: vi.fn().mockResolvedValue(30) } as never,
+    );
     return { prisma, service };
   }
 

@@ -107,9 +107,9 @@ export class JoiningAmounts {
   @ApiProperty({ type: 'integer' })
   incentivePaise: number;
 
-  /** The days the invoice is due after: the JD's payment terms copied at Joined, else the client's credit days. */
-  @ApiProperty({ type: 'integer', nullable: true })
-  paymentTermsDays: number | null;
+  /** The days the invoice is due after: the JD's payment terms copied at Joined, else the client's credit days, else the agency default (T-2508). */
+  @ApiProperty({ type: 'integer' })
+  paymentTermsDays: number;
 }
 
 /** The joining date of a selected candidate, and the body of create and update. */

@@ -4,6 +4,7 @@ import {
   type ClientSourcingFeeBasis,
   type CommercialTerms,
   type FeeSlab,
+  type PaymentTermsSource,
 } from '@fa/shared';
 import { addDays, daysBetween } from '../common/date-only.js';
 import {
@@ -403,7 +404,7 @@ export function joiningFeeInput(
 }
 
 /** A joining with no snapshot taken yet: every `rate*` column null, so the live JD and client terms price it. */
-const NO_SNAPSHOT = {
+export const NO_SNAPSHOT = {
   rateSnapshotAt: null,
   rateFeePaise: null,
   rateFeePercentBp: null,
@@ -436,15 +437,30 @@ export function requirementFeeInput(
 }
 
 /**
- * The credit days a joining's invoice is due after (T-2151, D-2451): the approved JD's payment terms (copied at
- * Joined), else the client's credit days, else the agency's default due days.
+ * The days an invoice is due after and whose they are (T-2508, D-22508f): the approved JD's payment terms, else the
+ * client's credit days, else the agency's default due days. The one rule of the due day and of every screen that shows
+ * payment days.
  */
+export function paymentTermsFor(
+  paymentTermsDays: number | null,
+  clientCreditDays: number | null,
+  defaultDueDays: number,
+): { days: number; source: PaymentTermsSource } {
+  if (paymentTermsDays != null)
+    return { days: paymentTermsDays, source: 'JOB' };
+  if (clientCreditDays != null)
+    return { days: clientCreditDays, source: 'CLIENT' };
+  return { days: defaultDueDays, source: 'DEFAULT' };
+}
+
+/** The credit days a joining's invoice is due after (T-2151, D-2451): the days of `paymentTermsFor`. */
 export function creditDaysFor(
   paymentTermsDays: number | null,
   clientCreditDays: number | null,
   defaultDueDays: number,
 ): number {
-  return paymentTermsDays ?? clientCreditDays ?? defaultDueDays;
+  return paymentTermsFor(paymentTermsDays, clientCreditDays, defaultDueDays)
+    .days;
 }
 
 /**

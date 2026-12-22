@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASSISTANT_ROLES, MAX_SUGGESTIONS, TEAM_REPORT_PERIODS, TEAM_REPORT_PERIOD_LABEL, canUseAssistant } from "./assistant.js";
+import { AI_NOT_SET_UP_REASON, AI_OFF_REASON, ASSISTANT_ROLES, MAX_SUGGESTIONS, TEAM_REPORT_PERIODS, TEAM_REPORT_PERIOD_LABEL, aiOffReason, canUseAssistant } from "./assistant.js";
 import { findNavItem } from "./nav.js";
 import { ROLES } from "./roles.js";
 
@@ -18,5 +18,13 @@ describe("suggestions and team reports", () => {
     expect(MAX_SUGGESTIONS).toBe(5);
     expect([...TEAM_REPORT_PERIODS]).toEqual(["WEEK", "MONTH"]);
     expect(Object.keys(TEAM_REPORT_PERIOD_LABEL)).toEqual([...TEAM_REPORT_PERIODS]);
+  });
+});
+
+describe("aiOffReason (T-2508)", () => {
+  it("is null while the AI answers, else names the switch before the missing key", () => {
+    expect(aiOffReason({ enabled: true, aiOff: false })).toBeNull();
+    expect(aiOffReason({ enabled: false, aiOff: true })).toBe(AI_OFF_REASON);
+    expect(aiOffReason({ enabled: false, aiOff: false })).toBe(AI_NOT_SET_UP_REASON);
   });
 });

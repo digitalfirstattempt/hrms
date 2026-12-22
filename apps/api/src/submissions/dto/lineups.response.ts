@@ -146,11 +146,11 @@ export class LineupRow {
   payoutPaise: number | null;
 
   /**
-   * The job's payment days, else the client's credit days: when the client pays the agency, shown as the client's
+   * The job's approved payment days, else the client's credit days, else the agency default (T-2508): when the client pays the agency, shown as the client's
    * terms. Not what `dueOn` is counted from (D-22496).
    */
-  @ApiProperty({ type: Number, nullable: true })
-  paymentTermsDays: number | null;
+  @ApiProperty({ type: Number })
+  paymentTermsDays: number;
 
   /**
    * Where the caller's live incentives on the joining stand, by the rule of My incentives' figures (T-2508, D-22508c):

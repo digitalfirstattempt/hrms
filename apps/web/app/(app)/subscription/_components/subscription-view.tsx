@@ -12,7 +12,6 @@ import {
   findNavItem,
   SUBSCRIPTION_RENEW_WINDOW_DAYS,
   type BillingInterval,
-  type SubscriptionStatus,
 } from "@fa/shared";
 import { Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -20,13 +19,14 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
-import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTimeWithYear, kolkataDay } from "@/lib/datetime";
+import { SUBSCRIPTION_STATUS_TONE } from "@/lib/subscription-status";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -45,8 +45,6 @@ import {
   type SubscriptionPlan,
 } from "./queries";
 import { UsageCard } from "./usage-card";
-
-const STATUS_TONE: Record<SubscriptionStatus, Tone> = { TRIALING: "info", ACTIVE: "success", CANCELLED: "neutral", EXPIRED: "danger" };
 
 const day = (iso: string) => formatBusinessDate(kolkataDay(iso));
 const priceFor = (plan: SubscriptionPlan, interval: BillingInterval) => (interval === "YEARLY" ? plan.yearlyPaise : plan.monthlyPaise);
@@ -133,7 +131,7 @@ function CurrentPlan({ subscription: s, plans }: { subscription: Subscription; p
             <CardTitle className="text-xl">
               {s.plan.name} <span className="text-base font-normal text-muted-foreground">· {BILLING_INTERVAL_LABEL[s.interval].toLowerCase()}</span>
             </CardTitle>
-            <StatusBadge tone={STATUS_TONE[s.status]}>{SUBSCRIPTION_STATUS_LABEL[s.status]}</StatusBadge>
+            <StatusBadge tone={SUBSCRIPTION_STATUS_TONE[s.status]}>{SUBSCRIPTION_STATUS_LABEL[s.status]}</StatusBadge>
           </div>
           <CardDescription>{periodLine(s)}</CardDescription>
         </CardHeader>

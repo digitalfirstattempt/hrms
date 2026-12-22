@@ -6,6 +6,7 @@ import { formatPaise } from "@/lib/money";
 import { ReceivablePayable } from "./receivable-payable";
 
 const mocks = vi.hoisted(() => ({ role: "ACCOUNTS", get: vi.fn() }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: mocks.role }) }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: mocks.get } }));
 

@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientsView } from "./clients-view";
 
-const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean>, items: [] as unknown[], setParams: vi.fn() }));
+const mocks = vi.hoisted(() => ({ role: "MANAGER", perms: {} as Record<string, boolean>, items: [] as unknown[], setParams: vi.fn() }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
-vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANAGER" }) }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), page: 1, setParams: mocks.setParams }) }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
@@ -32,6 +32,7 @@ vi.mock("./client-form-sheet", () => ({
 
 beforeEach(() => {
   installDomPolyfills();
+  mocks.role = "MANAGER";
   mocks.perms = {};
   mocks.items = [];
   mocks.setParams.mockReset();
@@ -92,5 +93,24 @@ describe("ClientsView permissions", () => {
     await user.click(screen.getByRole("button", { name: "Fake save" }));
     expect(mocks.setParams).toHaveBeenCalledWith({ open: "c1" });
     expect(screen.getByTestId("client-form-sheet").textContent).toContain("closed");
+  });
+});
+
+describe("ClientsView fee column (T-2508)", () => {
+  const client = {
+    id: "c1", code: 1, name: "Deepa Textiles", industry: null, serviceType: "RECRUITMENT", contractEndsInDays: null, contractEndsFrom: null,
+    primaryContact: null, locations: [], city: null, state: null, manager: { id: "m1", name: "Deepa" }, feeModel: "PER_JOINING", billingTerms: null, status: "ACTIVE", approvalStatus: "APPROVED",
+  };
+
+  it.each([
+    ["TL", false],
+    ["MANAGER", true],
+    ["ACCOUNTS", true],
+  ])("a %s sees the Fee column: %s", (role, seen) => {
+    mocks.role = role;
+    mocks.items = [client];
+    render(<ClientsView />);
+    expect(screen.queryByRole("columnheader", { name: "Fee" }) !== null).toBe(seen);
+    expect(screen.getAllByRole("columnheader")).toHaveLength(screen.getAllByRole("cell").length);
   });
 });

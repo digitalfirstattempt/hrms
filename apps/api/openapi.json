@@ -59804,6 +59804,43 @@
           "joined"
         ]
       },
+      "RequirementPaymentTermsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "JOB",
+              "CLIENT",
+              "DEFAULT"
+            ]
+          },
+          "heldDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "heldBy": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "IN_FORCE",
+              "PENDING",
+              "REJECTED",
+              "JOB_NOT_APPROVED"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "days",
+          "source",
+          "heldDays",
+          "heldBy"
+        ]
+      },
       "ClientCustomFieldType": {
         "type": "string",
         "enum": [
@@ -60241,6 +60278,19 @@
               "APPROVED",
               "REJECTED"
             ]
+          },
+          "overrideState": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "IN_FORCE",
+              "PENDING",
+              "REJECTED",
+              "JOB_NOT_APPROVED"
+            ]
+          },
+          "paymentTerms": {
+            "$ref": "#/components/schemas/RequirementPaymentTermsResponse"
           },
           "commercialNote": {
             "type": "string",
@@ -62457,6 +62507,26 @@
           "address"
         ]
       },
+      "PaymentTermsResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "JOB",
+              "CLIENT",
+              "DEFAULT"
+            ]
+          }
+        },
+        "required": [
+          "days",
+          "source"
+        ]
+      },
       "ClientManager": {
         "type": "object",
         "properties": {
@@ -62553,6 +62623,9 @@
           "creditDays": {
             "type": "number",
             "nullable": true
+          },
+          "paymentTerms": {
+            "$ref": "#/components/schemas/PaymentTermsResponse"
           },
           "replacementDeadlineDays": {
             "type": "number",
@@ -62787,6 +62860,7 @@
           "locations",
           "billingDays",
           "creditDays",
+          "paymentTerms",
           "replacementDeadlineDays",
           "replacementConditions",
           "billingCycle",
@@ -71479,8 +71553,7 @@
             "nullable": true
           },
           "paymentTermsDays": {
-            "type": "number",
-            "nullable": true
+            "type": "number"
           },
           "payoutBucket": {
             "type": "string",
@@ -77620,6 +77693,9 @@
       "PublicJobResponse": {
         "type": "object",
         "properties": {
+          "agencyName": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -77669,6 +77745,7 @@
           }
         },
         "required": [
+          "agencyName",
           "title",
           "clientName",
           "location",
@@ -79926,8 +80003,7 @@
             "type": "integer"
           },
           "paymentTermsDays": {
-            "type": "integer",
-            "nullable": true
+            "type": "integer"
           }
         },
         "required": [
@@ -103695,10 +103771,14 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "aiOff": {
+            "type": "boolean"
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "aiOff"
         ]
       },
       "DraftJobDescriptionDto": {
@@ -104332,6 +104412,9 @@
       "PublicOnboardingLinkResponse": {
         "type": "object",
         "properties": {
+          "agencyName": {
+            "type": "string"
+          },
           "companyHint": {
             "type": "string",
             "nullable": true
@@ -104351,6 +104434,7 @@
           }
         },
         "required": [
+          "agencyName",
           "companyHint",
           "expiresAt",
           "submitted",
@@ -105289,12 +105373,21 @@
             "type": "number",
             "description": "Customer agencies (the platform agency is left out)."
           },
-          "active": {
-            "type": "number"
+          "fullAccess": {
+            "type": "number",
+            "description": "Agencies by access state now, as the Subscription page shows them (T-2508). An agency with no subscription is in none of the four."
+          },
+          "grace": {
+            "type": "number",
+            "description": "Lapsed, still with full access for now."
+          },
+          "readOnly": {
+            "type": "number",
+            "description": "Lapsed, read only."
           },
           "suspended": {
             "type": "number",
-            "description": "Agencies the platform suspended (T-826 sets this)."
+            "description": "Suspended, by the platform or because the grace time ran out."
           },
           "newLast30Days": {
             "type": "number",
@@ -105307,7 +105400,9 @@
         },
         "required": [
           "total",
-          "active",
+          "fullAccess",
+          "grace",
+          "readOnly",
           "suspended",
           "newLast30Days",
           "waitingApproval"

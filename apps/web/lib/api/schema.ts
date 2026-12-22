@@ -16043,6 +16043,14 @@ export interface components {
             rejected: number;
             joined: number;
         };
+        RequirementPaymentTermsResponse: {
+            days: number;
+            /** @enum {string} */
+            source: "JOB" | "CLIENT" | "DEFAULT";
+            heldDays: number | null;
+            /** @enum {string|null} */
+            heldBy: "NONE" | "IN_FORCE" | "PENDING" | "REJECTED" | "JOB_NOT_APPROVED" | null;
+        };
         /** @enum {string} */
         ClientCustomFieldType: "TEXT" | "NUMBER" | "DATE" | "CHOICE";
         ClientCustomFieldResponse: {
@@ -16148,6 +16156,9 @@ export interface components {
             paymentTermsDays?: number | null;
             /** @enum {string} */
             commercialStatus?: "PENDING" | "APPROVED" | "REJECTED";
+            /** @enum {string} */
+            overrideState?: "NONE" | "IN_FORCE" | "PENDING" | "REJECTED" | "JOB_NOT_APPROVED";
+            paymentTerms?: components["schemas"]["RequirementPaymentTermsResponse"];
             commercialNote?: string | null;
             jdFile: components["schemas"]["RequirementJdFileResponse"] | null;
             client: components["schemas"]["RequirementFeeClientSummary"];
@@ -16713,6 +16724,11 @@ export interface components {
             state: string | null;
             address: string | null;
         };
+        PaymentTermsResponse: {
+            days: number;
+            /** @enum {string} */
+            source: "JOB" | "CLIENT" | "DEFAULT";
+        };
         ClientManager: {
             /** Format: uuid */
             id: string;
@@ -16740,6 +16756,7 @@ export interface components {
             locations: components["schemas"]["ClientLocationResponse"][];
             billingDays: number | null;
             creditDays: number | null;
+            paymentTerms: components["schemas"]["PaymentTermsResponse"];
             replacementDeadlineDays: number | null;
             replacementConditions: string | null;
             /** @enum {string|null} */
@@ -19057,7 +19074,7 @@ export interface components {
             vendorRemark: string | null;
             managerRemark: string | null;
             payoutPaise: number | null;
-            paymentTermsDays: number | null;
+            paymentTermsDays: number;
             /** @enum {string|null} */
             payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @description YYYY-MM-DD */
@@ -20684,6 +20701,7 @@ export interface components {
             reason: string;
         };
         PublicJobResponse: {
+            agencyName: string;
             title: string;
             clientName: string | null;
             location: string | null;
@@ -21259,7 +21277,7 @@ export interface components {
             clientFeePaise: number | null;
             vendorPayoutPaise: number | null;
             incentivePaise: number;
-            paymentTermsDays: number | null;
+            paymentTermsDays: number;
         };
         JoiningConfirmation: {
             by: components["schemas"]["SubmissionPerson"];
@@ -27411,6 +27429,7 @@ export interface components {
         };
         JobDescriptionStatusResponse: {
             enabled: boolean;
+            aiOff: boolean;
         };
         DraftJobDescriptionDto: {
             /** @example Customer support executive */
@@ -27587,6 +27606,7 @@ export interface components {
             reason: string;
         };
         PublicOnboardingLinkResponse: {
+            agencyName: string;
             companyHint: string | null;
             /** Format: date-time */
             expiresAt: string;
@@ -27865,8 +27885,13 @@ export interface components {
         DashboardAgencies: {
             /** @description Customer agencies (the platform agency is left out). */
             total: number;
-            active: number;
-            /** @description Agencies the platform suspended (T-826 sets this). */
+            /** @description Agencies by access state now, as the Subscription page shows them (T-2508). An agency with no subscription is in none of the four. */
+            fullAccess: number;
+            /** @description Lapsed, still with full access for now. */
+            grace: number;
+            /** @description Lapsed, read only. */
+            readOnly: number;
+            /** @description Suspended, by the platform or because the grace time ran out. */
             suspended: number;
             /** @description Created in the last 30 days. */
             newLast30Days: number;

@@ -12,13 +12,12 @@ import { Clock } from '../auth/login-throttle.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { MAX_ASSISTANT_MESSAGES } from '@fa/shared';
 import type { AssistantModel } from './assistant-model.js';
+import { AI_OFF, NOT_SET_UP } from './ai-status.js';
 import {
-  AI_OFF,
   AssistantService,
   LOOKUP_CONCURRENCY,
   MAX_CALLS_PER_REPLY,
   MAX_ROUNDS,
-  NOT_SET_UP,
   QUESTION_DEADLINE_MS,
   systemPrompt,
 } from './assistant.service.js';
@@ -150,6 +149,19 @@ describe('AssistantService', () => {
   });
 
   describe('when the agency has AI switched off (T-1922)', () => {
+    it('gives the switch as the reason whether the server has a key or not (T-2508)', async () => {
+      const { service, model } = build(undefined, false, false);
+      await expect(service.status(user.agencyId)).resolves.toEqual({
+        enabled: false,
+        aiOff: true,
+      });
+      await expect(service.ask(user, ask('hi'))).resolves.toEqual({
+        answer: AI_OFF,
+        lookups: [],
+      });
+      expect(model.create).not.toHaveBeenCalled();
+    });
+
     it('says so on status and answers plainly, with no model call, lookup, throttle slot or quota', async () => {
       const { service, model, run } = build(undefined, true, false);
       await expect(service.status(user.agencyId)).resolves.toEqual({

@@ -8,6 +8,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { isPlatformOperator } from '../common/agency.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PlatformSubscriptionsService } from '../subscriptions/platform-subscriptions.service.js';
 import type {
   DashboardPlanRow,
   PlatformDashboardResponse,
@@ -31,10 +32,13 @@ const NOT_PLATFORM =
  */
 @Injectable()
 export class PlatformDashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly subscriptions: PlatformSubscriptionsService,
+  ) {}
 
   async get(
-    caller: Pick<SessionUser, 'role' | 'agencyId' | 'platformAdmin'>,
+    caller: Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>,
   ): Promise<PlatformDashboardResponse> {
     if (!isPlatformOperator(caller)) throw new ForbiddenException(NOT_PLATFORM);
     const now = new Date();
@@ -49,7 +53,7 @@ export class PlatformDashboardService {
     };
 
     const [
-      agencyGroups,
+      agencies,
       newAgencies,
       waitingApproval,
       statusGroups,
@@ -61,11 +65,7 @@ export class PlatformDashboardService {
       endingRows,
       expired,
     ] = await Promise.all([
-      this.prisma.agency.groupBy({
-        by: ['status'],
-        where: { id: { not: PLATFORM_AGENCY_ID } },
-        _count: { _all: true },
-      }),
+      this.prisma.agency.count({ where: { id: { not: PLATFORM_AGENCY_ID } } }),
       this.prisma.agency.count({
         where: {
           id: { not: PLATFORM_AGENCY_ID },
@@ -123,17 +123,15 @@ export class PlatformDashboardService {
       }),
     ]);
 
-    const agencyCount = (status: 'ACTIVE' | 'SUSPENDED') =>
-      agencyGroups.find((g) => g.status === status)?._count._all ?? 0;
-    const active = agencyCount('ACTIVE');
-    const suspended = agencyCount('SUSPENDED');
-    const total = active + suspended;
+    const total = agencies;
+    const access = await this.subscriptions.accessCounts(caller, now);
 
     const byStatus = SUBSCRIPTION_STATUSES.map((status) => ({
       status,
       count: statusGroups.find((g) => g.status === status)?._count._all ?? 0,
     }));
     const subscribed = byStatus.reduce((n, s) => n + s.count, 0);
+    const withoutSubscription = Math.max(total - subscribed, 0);
 
     // One row per plan; revenue counts only paying (ACTIVE) subscriptions, yearly prices spread over 12 months.
     const byPlan: DashboardPlanRow[] = plans.map((p) => ({
@@ -168,14 +166,16 @@ export class PlatformDashboardService {
       asOf: now.toISOString(),
       agencies: {
         total,
-        active,
-        suspended,
+        fullAccess: access.FULL,
+        grace: access.GRACE,
+        readOnly: access.RESTRICTED,
+        suspended: access.SUSPENDED,
         newLast30Days: newAgencies,
         waitingApproval,
       },
       health: {
         byStatus,
-        withoutSubscription: Math.max(total - subscribed, 0),
+        withoutSubscription,
         trialsEndingSoon,
         cancelling,
       },

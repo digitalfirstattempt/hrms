@@ -62,6 +62,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   expectedAmount,
@@ -69,6 +70,7 @@ import {
   joiningFeeInput,
   REQUIREMENT_FEE_SELECT,
 } from '../invoices/expected-invoice.js';
+import { overrideApproved } from '../invoices/rate-snapshot.js';
 import {
   NOT_PER_SELECTION,
   requirementFee,
@@ -209,9 +211,7 @@ function joiningClientFee(
   }
   const amountPaise = requirementFee(requirement);
   if (amountPaise === null) return { amountPaise, basis: null, missing: null };
-  const own =
-    requirement.commercialStatus === 'APPROVED' &&
-    requirement.feePaise !== null;
+  const own = overrideApproved(requirement) && requirement.feePaise !== null;
   return { amountPaise, basis: own ? 'JD_FLAT' : 'CLIENT', missing: null };
 }
 
@@ -278,6 +278,7 @@ export async function joiningAmountsOf(
   revisions: FeeRevisionsService,
   caller: Caller,
   ids: readonly string[],
+  defaultDueDays: number,
 ): Promise<Map<string, JoiningAmounts> | null> {
   if (!canSeeAllJoiningPayouts(caller.role)) return null;
   if (ids.length === 0) return new Map();
@@ -303,6 +304,7 @@ export async function joiningAmountsOf(
           clientFeePaise: joiningClientFee(row, term).amountPaise,
           paymentTermsDays: input.paymentTermsDays,
           clientCreditDays: client.creditDays,
+          defaultDueDays,
           vendorPayout: vendorPayouts.get(row.id) ?? null,
           incentivePaise: incentives.get(row.id) ?? 0,
         }),
@@ -509,7 +511,7 @@ export const PAYOUT_FEE_SELECT = {
 
 /**
  * The joining columns the list amounts read (T-2464, D-22464a): the payout fee columns, the id, and the client's credit
- * days for the payment terms (`creditDaysFor`'s rule without the agency default). Read for `canSeeAllJoiningPayouts`.
+ * days for the payment terms (`creditDaysFor`). Read for `canSeeAllJoiningPayouts`.
  */
 export const AMOUNTS_FEE_SELECT = {
   id: true,
@@ -1035,6 +1037,7 @@ export class JoiningsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly revisions: FeeRevisionsService,
+    private readonly settings: AppSettingsService,
   ) {}
 
   async list(caller: Caller, query: ListJoiningsQuery): Promise<JoiningPage> {
@@ -1277,15 +1280,18 @@ export class JoiningsService {
    * The money of a page of joinings (T-2464, D-22464a), the numbers `GET /joinings/:id/payouts` gives, for
    * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). See `joiningAmountsOf`.
    */
-  private amounts(
+  private async amounts(
     caller: Caller,
     rows: JoiningRow[],
   ): Promise<Map<string, JoiningAmounts> | null> {
+    // Nothing is read for a role that gets no amounts.
+    if (!canSeeAllJoiningPayouts(caller.role)) return null;
     return joiningAmountsOf(
       this.prisma,
       this.revisions,
       caller,
       rows.map((row) => row.id),
+      await this.settings.get('invoices.defaultDueDays', caller.agencyId),
     );
   }
 

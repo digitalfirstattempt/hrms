@@ -5,6 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { PublicPage } from "@/components/patterns/public-page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +14,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { contactFieldProblems } from "@/lib/contact-fields";
 import { usePublicInquiryForm, useSendInquiry } from "./queries";
+
+/** The whole page: the agency's name around the form, both read from the link once. */
+export function InquiryPage({ token }: { token: string }) {
+  const form = usePublicInquiryForm(token);
+  return (
+    <PublicPage agencyName={form.data?.agencyName} purpose="Hiring inquiry">
+      <InquiryForm token={token} />
+    </PublicPage>
+  );
+}
 
 /**
  * The form a company sees from the agency's website inquiry link (T-1692, D-2251). The agency is the link's; the

@@ -187,6 +187,7 @@ describe('shapeJoiningAmounts (T-2464, D-22464a)', () => {
     clientFeePaise: 12_000_000 as number | null,
     paymentTermsDays: null as number | null,
     clientCreditDays: 30 as number | null,
+    defaultDueDays: 15,
     vendorPayout: { amountPaise: 1_000_000, adjustmentPaise: 0 } as {
       amountPaise: number;
       adjustmentPaise: number;
@@ -243,13 +244,13 @@ describe('shapeJoiningAmounts (T-2464, D-22464a)', () => {
     ).toBe(0);
   });
 
-  it('falls back to the client credit days, and null with neither (no agency default)', () => {
+  it('falls back to the client credit days, then the agency default the invoice uses (T-2508)', () => {
     expect(
       shapeJoiningAmounts(pieces({ clientCreditDays: 60 })).paymentTermsDays,
     ).toBe(60);
     expect(
       shapeJoiningAmounts(pieces({ clientCreditDays: null })).paymentTermsDays,
-    ).toBeNull();
+    ).toBe(15);
   });
 
   it('sums only pending, approved and paid incentives', () => {

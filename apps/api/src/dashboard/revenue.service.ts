@@ -15,6 +15,7 @@ import {
   totalsArgs,
   totalsOf,
 } from '../invoices/invoice-totals.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { percentOf } from '../reports/report-metrics.js';
 import type { RevenueChartResponse } from './dto/revenue.response.js';
@@ -41,13 +42,18 @@ export class RevenueService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly permissions: PermissionsService,
   ) {}
 
   async get(
     user: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
     now = new Date(),
   ): Promise<RevenueChartResponse> {
-    if (!canManage(user.role)) {
+    // The figures are invoices, so the Invoices permission decides them too (D-661, T-2508).
+    if (
+      !canManage(user.role) ||
+      !(await this.permissions.can(user, 'invoices', 'view'))
+    ) {
       throw new ForbiddenException('You do not have permission to do this.');
     }
     const starts = monthStarts(

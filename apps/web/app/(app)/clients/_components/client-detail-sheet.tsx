@@ -142,15 +142,18 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     { label: "GSTIN", value: client.gstin, mono: true },
     { label: CLIENT_BILLING_CYCLE_FIELD.label, value: client.billingCycle && CLIENT_BILLING_CYCLE_LABEL[client.billingCycle] },
     { label: "Billing days", value: client.billingDays === null ? null : <span className="tabular">{client.billingDays}</span> },
-    { label: "Payment days", value: client.creditDays === null ? null : <span className="tabular">{client.creditDays}</span> },
+    // The days billing uses: the client's own, else the agency default (T-2508).
+    { label: "Payment days", value: <span className="tabular">{client.paymentTerms.days}{client.paymentTerms.source === "DEFAULT" && " (default)"}</span> },
     { label: "Billing address", value: client.address, wide: true },
   ];
+  // Client money is for the fee roles only: the API sends it empty to the rest, so the rows are left out (T-2508).
+  const seesFee = canSeeClientFee(me.role);
   const fees: (DetailItem | false)[] = [
-    { label: "Fee", value: client.billingTerms && billingFeeText(client.billingTerms) !== null ? <ClientFee terms={client.billingTerms} /> : null },
-    { label: CLIENT_COMMERCIAL_FIELD_LABEL.feeCtcBasis, value: client.feeCtcBasis && CLIENT_FEE_CTC_BASIS_LABEL[client.feeCtcBasis] },
+    seesFee && { label: "Fee", value: client.billingTerms && billingFeeText(client.billingTerms) !== null ? <ClientFee terms={client.billingTerms} /> : null },
+    seesFee && { label: CLIENT_COMMERCIAL_FIELD_LABEL.feeCtcBasis, value: client.feeCtcBasis && CLIENT_FEE_CTC_BASIS_LABEL[client.feeCtcBasis] },
     // A Payroll Staffing client has no recruitment fee model: the API sends null and the row is left out (T-2344c).
     client.feeModel !== null && { label: CLIENT_COMMERCIAL_FIELD_LABEL.feeModel, value: CLIENT_FEE_MODEL_LABEL[client.feeModel] },
-    {
+    seesFee && {
       label: "Sourcing fee",
       value:
         client.sourcingFeePaise !== null ? (

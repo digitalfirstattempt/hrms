@@ -3,6 +3,7 @@
 import { canManage } from "@fa/shared";
 import { Briefcase } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { formatPercent } from "@/lib/percent";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/lib/session";
 import { DashboardCard } from "./dashboard-card";
@@ -55,7 +56,7 @@ export function HiringProgress() {
                     <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, percent ?? 0))}%` }} />
                   </span>
                   <span className="tabular text-right text-xs">
-                    <span className="block font-semibold">{percent === null ? "—" : `${percent}%`}</span>
+                    <span className="block font-semibold">{formatPercent(percent)}</span>
                     <span className="block text-muted-foreground">{joined} joined</span>
                   </span>
                 </li>

@@ -254,7 +254,7 @@ export function joinedAmounts(joining: Joining): JoinedAmounts | null {
     clientFeeHint: clientFeeHint({ billable: joining.billable, clientFeePaise: amounts.clientFeePaise, stage: joining.submission.stage }),
     vendor: money(amounts.vendorPayoutPaise),
     recruiter: money(amounts.incentivePaise),
-    paymentDays: days === null ? "—" : `${days} ${days === 1 ? "day" : "days"}`,
+    paymentDays: `${days} ${days === 1 ? "day" : "days"}`,
   };
 }
 

@@ -75,6 +75,19 @@ describe("RequirementPipelineView outcome bucket (T-2493, D-22493)", () => {
     expect(screen.getByText("No candidates yet")).toBeTruthy();
   });
 
+  it("an archived job has no outcome counts and ignores ?outcome, so its history shows (T-2508)", () => {
+    mocks.requirement = requirement({ archivedAt: "2026-11-28T08:47:50Z", counts: { aligned: 0, selected: 0, rejected: 0, joined: 0 } });
+    mocks.params = { outcome: "joined" };
+    render(<RequirementPipelineView id="r1" />);
+    expect(outcomeGroup()).toBeNull();
+    expect(mocks.pipeline).toHaveBeenLastCalledWith("r1", undefined, 1, undefined);
+  });
+
+  it("calls a Recruiter's list Your candidates, like the counts (T-2508)", () => {
+    render(<RequirementPipelineView id="r1" />);
+    expect(screen.getByRole("heading", { name: "Your candidates" })).toBeTruthy();
+  });
+
   it.each(["aligned", "selected", "rejected", "joined"] as const)("reads ?outcome=%s and asks the API for that bucket", (outcome) => {
     mocks.params = { outcome };
     render(<RequirementPipelineView id="r1" />);

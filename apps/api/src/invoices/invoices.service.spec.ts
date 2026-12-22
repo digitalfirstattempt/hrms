@@ -80,6 +80,7 @@ function joining(
         id: 'r',
         title: 'Telecaller',
         feePaise: over.requirementFee ?? null,
+        approvalStatus: 'APPROVED',
         commercialStatus: 'APPROVED',
         clientId: CLIENT,
         client: {
@@ -453,6 +454,7 @@ function selectedSubmission(
       id: id(n + 3000),
       title: 'Telecaller',
       feePaise: (over.fee ?? 800_000) as number | null,
+      approvalStatus: 'APPROVED',
       commercialStatus: 'APPROVED',
       clientId: CLIENT,
       client: {
@@ -1275,6 +1277,17 @@ describe('InvoicesService.raise: refusing a joining', () => {
       status: 400,
       message:
         'No fee is agreed for Deepa 1. Set one on the requirement or the client first.',
+    });
+  });
+
+  it('says the job fee is waiting for approval, not that none is agreed (T-2508)', async () => {
+    const row = billableJoining(1, { fee: 1_000_000 });
+    Object.assign(row.submission.requirement, { commercialStatus: 'PENDING' });
+    Object.assign(row, { rateSnapshotAt: null });
+    const { run } = raiseWith(row);
+    await expect(run()).rejects.toMatchObject({
+      status: 400,
+      message: 'Deepa 1: Fee is waiting for approval.',
     });
   });
 
@@ -3126,6 +3139,52 @@ describe('InvoicesService.billingDue', () => {
     expect(out.blockedCount).toBeNull();
     expect(tx.joining.findMany).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [
+      'waiting, joined before a decision',
+      { commercialStatus: 'PENDING' },
+      new Date('2026-09-01T06:00:00Z'),
+      'Fee is waiting for approval. It was not approved when the candidate joined, so set a fee on the client.',
+    ],
+    [
+      'waiting, nothing copied yet',
+      { commercialStatus: 'PENDING' },
+      null,
+      'Fee is waiting for approval.',
+    ],
+    [
+      'rejected',
+      { commercialStatus: 'REJECTED' },
+      null,
+      'The job fee was rejected. Set a new one on the requirement, or a fee on the client.',
+    ],
+  ])(
+    'billing due names why a job fee %s is not billed (T-2508)',
+    async (_name, over, rateSnapshotAt, reason) => {
+      const row = dueRow(1);
+      // Nothing was approved to copy at Joined.
+      Object.assign(row, {
+        rateSnapshotAt,
+        rateFeePaise: null,
+        rateFeePercentBp: null,
+        rateReplacementDays: null,
+        rateFeeSlabs: null,
+        ratePaymentTermsDays: null,
+      });
+      Object.assign(row.submission.requirement, over);
+      const { service } = run([id(1)], [row]);
+      const result = await service.billingDue(
+        ACCOUNTS,
+        { page: 1, pageSize: 10 },
+        NOW,
+      );
+      expect(result.items[0]).toMatchObject({
+        feePaise: null,
+        blockedReason: reason,
+      });
+    },
+  );
 
   it('skips the joining read when the page has no ids', async () => {
     const { tx, service } = run([], [], { DUE: 0, UPCOMING: 0 }, 0);

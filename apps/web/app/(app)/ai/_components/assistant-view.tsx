@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_ASSISTANT_MESSAGE, MAX_ASSISTANT_MESSAGES, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { MAX_ASSISTANT_MESSAGE, MAX_ASSISTANT_MESSAGES, ROLE_LABEL, aiOffReason, canAccess, findNavItem } from "@fa/shared";
 import { Loader2, Lock, Send, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -105,23 +105,12 @@ function AssistantBody({ title, purpose }: { title: string; purpose: string }) {
       </>
     );
   }
-  if (status.data.aiOff) {
+  const off = aiOffReason(status.data);
+  if (off) {
     return (
       <>
         {header}
-        <EmptyState icon={Sparkles} title="AI is off for your agency" hint="The Owner can turn it on in Settings. Until then nothing you type here is sent anywhere." />
-      </>
-    );
-  }
-  if (!status.data.enabled) {
-    return (
-      <>
-        {header}
-        <EmptyState
-          icon={Sparkles}
-          title="The AI assistant is not set up yet"
-          hint="It needs an Anthropic API key on the server. Ask the Owner to add it. Until then nothing you type here is sent anywhere."
-        />
+        <EmptyState icon={Sparkles} title={off.title} hint={`${off.hint} Until then nothing you type here is sent anywhere.`} />
       </>
     );
   }

@@ -1,4 +1,9 @@
-import type { FeeSlab, RequirementSalaryBasis, Stage } from '@fa/shared';
+import type {
+  FeeSlab,
+  RequirementOverrideState,
+  RequirementSalaryBasis,
+  Stage,
+} from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import type { FeeCtcBasis } from './expected-invoice.js';
 
@@ -42,6 +47,20 @@ export function overrideApproved(jd: {
   commercialStatus: string;
 }): boolean {
   return jd.approvalStatus === 'APPROVED' && jd.commercialStatus === 'APPROVED';
+}
+
+/**
+ * Why a JD's fee terms are not in force (T-2508, D-22508f), or null when `overrideApproved`. It says nothing about
+ * whether the JD has terms of its own (`overrideStateOf` in `requirements/requirement-commercial.ts` does).
+ */
+export function overrideHeldBy(jd: {
+  approvalStatus: string;
+  commercialStatus: string;
+}): Exclude<RequirementOverrideState, 'NONE' | 'IN_FORCE'> | null {
+  if (overrideApproved(jd)) return null;
+  if (jd.commercialStatus === 'PENDING') return 'PENDING';
+  if (jd.commercialStatus === 'REJECTED') return 'REJECTED';
+  return 'JOB_NOT_APPROVED';
 }
 
 /** The fee basis a JD names, in the client's terms (`clients.feeCtcBasis`, null = annual CTC). */

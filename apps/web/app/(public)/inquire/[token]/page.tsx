@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { Logo } from "@/components/shell/logo";
-import { InquiryForm } from "./_components/inquiry-form";
+import { InquiryPage } from "./_components/inquiry-form";
 
 export const metadata: Metadata = {
   title: "Send an inquiry",
@@ -12,11 +11,5 @@ export const metadata: Metadata = {
 /** The agency's public website inquiry form (T-1692, D-2251): no sign-in, no shell, one form. */
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  return (
-    <main className="flex min-h-svh flex-col items-center gap-6 bg-muted px-4 py-10">
-      <Logo />
-      <InquiryForm token={token} />
-      <p className="text-xs text-muted-foreground">First Attempt · Hiring inquiry</p>
-    </main>
-  );
+  return <InquiryPage token={token} />;
 }

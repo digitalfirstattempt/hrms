@@ -240,6 +240,31 @@ describe("RequirementFeeLine on its own", () => {
     expect(document.body.textContent).not.toContain("%");
   });
 
+  const billed = { billingTerms: { model: "PERCENT_OF_CTC", feePaise: null, feeBasisPoints: 1000, feeBase: null, feeCtcBasis: "MONTHLY_CTC", agreement: null } } as unknown as Partial<Requirement["client"]>;
+
+  it.each([
+    ["PENDING", "₹10,000 waiting for approval"],
+    ["REJECTED", "₹10,000 rejected"],
+    ["JOB_NOT_APPROVED", "₹10,000 once the job is approved"],
+  ] as const)("a %s fee is never the fee: the client's leads, the job's stands beside it (T-2508)", (overrideState, note) => {
+    render(<RequirementFeeLine requirement={bare({ feePaise: 1_000_000, feeCtcBasis: "ANNUAL_CTC", overrideState }, billed)} />);
+    // The job's own basis waits too, so the client's percent keeps the client's basis.
+    expect(document.body.textContent).toBe(`${CLIENT_FEE_TEXT} · 10% of monthly CTC${note}`);
+  });
+
+  it("shows an approved fee alone (T-2508)", () => {
+    render(<RequirementFeeLine requirement={bare({ feePaise: 1_000_000, overrideState: "IN_FORCE" }, billed)} />);
+    expect(document.body.textContent).toBe("₹10,000");
+  });
+
+  it("says a new basis waits, and nothing when only payment days do (T-2508)", () => {
+    render(<RequirementFeeLine requirement={bare({ feeCtcBasis: "ANNUAL_CTC", overrideState: "PENDING" }, billed)} />);
+    expect(document.body.textContent).toContain("New fee basis waiting for approval");
+    cleanup();
+    render(<RequirementFeeLine requirement={bare({ paymentTermsDays: 60, overrideState: "PENDING" }, billed)} />);
+    expect(document.body.textContent).toBe(`${CLIENT_FEE_TEXT} · 10% of monthly CTC`);
+  });
+
   it("with no fee of its own it says the client's fee", () => {
     render(<RequirementFeeLine requirement={bare()} />);
     expect(document.body.textContent).toContain(CLIENT_FEE_TEXT);
@@ -248,6 +273,22 @@ describe("RequirementFeeLine on its own", () => {
 
 describe("RequirementFacts position counts (T-2466, D-22466)", () => {
   const counts = { aligned: 7, selected: 2, rejected: 1, joined: 1 };
+  it.each([
+    ["TL", true],
+    ["RECRUITER", true],
+    ["BOSS", false],
+    ["MANAGER", false],
+  ] as const)("a %s's counts are under Your candidates: %s (T-2508)", (role, own) => {
+    show(bare({ counts }), role);
+    expect(screen.queryByRole("region", { name: "Your candidates" }) !== null).toBe(own);
+    expect(within(screen.getByRole("region", { name: own ? "Your candidates" : "Role" })).getByText("Aligned")).toBeTruthy();
+  });
+
+  it("shows no counts of an archived job, which are always zero (T-2508)", () => {
+    show(bare({ counts: { aligned: 0, selected: 0, rejected: 0, joined: 0 }, archivedAt: "2026-12-02T10:00:00Z" }));
+    expect(screen.queryByText("Aligned")).toBeNull();
+  });
+
 
   it.each(["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const)("shows the four counts to %s", (role) => {
     show(bare({ counts }), role);
@@ -296,31 +337,31 @@ describe("RequirementFacts position counts (T-2466, D-22466)", () => {
   });
 });
 
-describe("RequirementFacts payment terms (T-2466, T-2477)", () => {
-  it.each(ALL_ROLES)("shows the job's own payment days to %s", (role) => {
-    show(bare({ paymentTermsDays: 45 }, { creditDays: 30 }), role);
+describe("RequirementFacts payment terms (T-2466, T-2477, T-2508)", () => {
+  const terms = (over: object = {}) => bare({ paymentTerms: { days: 45, source: "JOB", heldDays: null, heldBy: null, ...over } });
+
+  it.each(ALL_ROLES)("shows %s the days billing uses, the agency default too", (role) => {
+    show(terms(), role);
     expect(valueOf("Payment terms")).toBe("45 days");
+    cleanup();
+    show(terms({ days: 15, source: "DEFAULT" }), role);
+    expect(valueOf("Payment terms")).toBe("15 days (default)");
   });
 
-  it.each(ALL_ROLES)("falls back to the client's credit days for %s", (role) => {
-    show(bare({ paymentTermsDays: null }, { creditDays: 30 }), role);
-    expect(valueOf("Payment terms")).toBe("30 days (client's)");
-  });
-
-  it.each(ALL_ROLES)("leaves the fact out for %s when neither is set", (role) => {
-    show(bare({ paymentTermsDays: null }, { creditDays: null }), role);
-    expect(screen.queryByText("Payment terms", { selector: "dt" })).toBeNull();
+  it("names the job's own days beside the client's while they wait", () => {
+    show(terms({ days: 30, source: "CLIENT", heldDays: 60, heldBy: "PENDING" }));
+    expect(valueOf("Payment terms")).toBe("30 days (client's)60 days waiting for approval");
   });
 
   it.each(["TL", "RECRUITER"] as const)("%s sees the terms but no Fee row", (role) => {
-    show(bare({ paymentTermsDays: 45, replacementDays: 30, feePaise: 5_000_000 }, { creditDays: 30 }), role);
+    show({ ...terms(), replacementDays: 30, feePaise: 5_000_000 }, role);
     expect(valueOf("Payment terms")).toBe("45 days");
     expect(valueOf("Replacement")).toBe("30 days");
     expect(screen.queryByText("Fee", { selector: "dt" })).toBeNull();
   });
 
   it.each(["BOSS", "MANAGER", "ACCOUNTS"] as const)("%s sees the terms and the Fee row", (role) => {
-    show(bare({ paymentTermsDays: 45, replacementDays: 30 }, { creditDays: 30 }), role);
+    show({ ...terms(), replacementDays: 30 }, role);
     expect(valueOf("Payment terms")).toBe("45 days");
     expect(screen.getByText("Fee", { selector: "dt" })).toBeTruthy();
   });

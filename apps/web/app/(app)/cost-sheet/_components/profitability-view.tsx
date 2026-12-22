@@ -19,6 +19,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { errorMessage } from "@/lib/api/errors";
+import { formatRate } from "@/lib/percent";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { PeopleNotes } from "./cost-notes";
@@ -38,13 +39,6 @@ export function ProfitabilityView() {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open payroll profitability.`} />;
   }
   return <Profitability />;
-}
-
-/** `64.29%` from integer basis points, by integer maths; a dash when there is no revenue. */
-function percent(basisPoints: number | null): string {
-  if (basisPoints === null) return "—";
-  const abs = Math.abs(basisPoints);
-  return `${basisPoints < 0 ? "-" : ""}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}%`;
 }
 
 const lossClass = (paise: number) => (paise < 0 ? "text-destructive" : undefined);
@@ -68,7 +62,7 @@ function Figures({ figures }: { figures: ProfitabilityFigures }) {
       </TableCell>
       <TableCell className={cn("tabular text-right font-medium", lossClass(figures.feeMarginPaise))}>
         {formatPaise(figures.feeMarginPaise)}
-        <p className="text-xs font-normal text-muted-foreground">{percent(figures.marginBasisPoints)}</p>
+        <p className="text-xs font-normal text-muted-foreground">{formatRate(figures.marginBasisPoints)}</p>
       </TableCell>
       <TableCell className="tabular hidden text-right sm:table-cell">{formatPaise(figures.outstandingPaise)}</TableCell>
     </>
@@ -124,7 +118,7 @@ function Profitability() {
           />
           <StatCard
             label="Fee margin"
-            value={data && `${formatPaise(data.totals.feeMarginPaise)} · ${percent(data.totals.marginBasisPoints)}`}
+            value={data && `${formatPaise(data.totals.feeMarginPaise)} · ${formatRate(data.totals.marginBasisPoints)}`}
             error={Boolean(error)}
           />
           <StatCard label="Outstanding by billing month" value={data && formatPaise(data.totals.outstandingPaise)} error={Boolean(error)} />

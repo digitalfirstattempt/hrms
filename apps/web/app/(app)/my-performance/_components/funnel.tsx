@@ -1,13 +1,14 @@
 import { Filter } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { STAGE_DOT } from "@/components/patterns/status-badge";
+import { formatPercent } from "@/lib/percent";
 import { cn } from "@/lib/utils";
 import type { MyOverview } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
-/** The step's share of the one before, whole percent; "–" when nothing reached the step before. */
+/** The step's share of the one before; a dash when nothing reached the step before. */
 function sharePrevious(reached: number, previous: number) {
-  return previous > 0 ? `${Math.round((reached / previous) * 100)}%` : "–";
+  return formatPercent(previous > 0 ? (reached / previous) * 100 : null);
 }
 
 /**

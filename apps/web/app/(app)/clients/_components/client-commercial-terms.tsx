@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MonthSwitch } from "@/components/patterns/month-switch";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { formatRate } from "@/lib/percent";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { AdvanceBalance } from "./advance-balance";
 import { BillingMinimum } from "./billing-minimum";
@@ -107,7 +108,7 @@ function TryMonth({ clientId }: { clientId: string }) {
         <p className="text-xs text-muted-foreground">
           Site rates used:{" "}
           {data.siteRates
-            .map((r) => `${r.site} ${r.ratePaise !== null ? `${formatPaise(r.ratePaise)} per head` : `${(r.rateBasisPoints ?? 0) / 100}%`}`)
+            .map((r) => `${r.site} ${r.ratePaise !== null ? `${formatPaise(r.ratePaise)} per head` : formatRate(r.rateBasisPoints)}`)
             .join(" · ")}
           . The other sites are at the contract price.
         </p>

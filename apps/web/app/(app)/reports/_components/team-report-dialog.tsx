@@ -1,6 +1,6 @@
 "use client";
 
-import { TEAM_REPORT_PERIODS, TEAM_REPORT_PERIOD_LABEL, canUseAssistant, type TeamReportPeriod } from "@fa/shared";
+import { TEAM_REPORT_PERIODS, TEAM_REPORT_PERIOD_LABEL, aiOffReason, canUseAssistant, type TeamReportPeriod } from "@fa/shared";
 import { Copy, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { useTeamReport } from "@/lib/assistant";
+import { useAssistantStatus, useTeamReport } from "@/lib/assistant";
 
 /**
  * "Team report" (T-810, F-076): a short summary of the signed-in person's own scope for this week or this month, from
@@ -36,6 +36,8 @@ export function TeamReportButton() {
 
 function TeamReportForm() {
   const write = useTeamReport();
+  const { data: ai } = useAssistantStatus();
+  const off = ai && aiOffReason(ai);
   const [period, setPeriod] = useState<TeamReportPeriod>("WEEK");
   const report = write.data;
 
@@ -83,7 +85,7 @@ function TeamReportForm() {
                 {report.report}
               </p>
               <p className="text-xs text-muted-foreground">
-                {report.source === "AI" ? "Written by AI from counts. Check before you share it." : "Worked out from counts by fixed rules. AI is off for your agency."}
+                {report.source === "AI" ? "Written by AI from counts. Check before you share it." : `Worked out from counts by fixed rules.${off ? ` ${off.title}.` : ""}`}
               </p>
             </div>
           )}

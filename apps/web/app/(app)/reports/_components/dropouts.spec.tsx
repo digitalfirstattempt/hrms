@@ -55,7 +55,7 @@ afterEach(cleanup);
 describe("DropoutsTab", () => {
   it("prints the API's rates, reasons and stages", () => {
     setup({ data: body });
-    expect(screen.getByText("40.0%", { selector: "p, div" })).toBeTruthy();
+    expect(screen.getByText("40%", { selector: "p, div" })).toBeTruthy();
     expect(screen.getByText("Moved to a new time")).toBeTruthy();
     expect(screen.getByText("Round 1")).toBeTruthy();
     expect(screen.getByText("Better offer")).toBeTruthy();

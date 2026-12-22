@@ -39,6 +39,7 @@ import {
 } from '../custom-fields/custom-fields.js';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { outstandingOf, standingOf } from '../invoices/gst.js';
+import { overrideApproved } from '../invoices/rate-snapshot.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 import type { ReportCell } from './dto/report.response.js';
 import type { PageArgs } from './report-defs.js';
@@ -57,6 +58,29 @@ import {
  * value for all of them and the service keeps the ones asked for. The job fee, the one column a
  * role may be refused, is added to the `select` only when `fee` is true.
  */
+
+/** What the job fee column reads: the fee and whether it is in force (T-2508). */
+const JOB_FEE_SELECT = {
+  feePaise: true,
+  approvalStatus: true,
+  commercialStatus: true,
+} as const;
+
+/** The columns are left out of the row when the caller may not read the fee or did not choose it. */
+type JobFeeRow = {
+  feePaise?: number | null;
+  approvalStatus?: string;
+  commercialStatus?: string;
+};
+
+/** The job's own fee while it is in force (`overrideApproved`); blank = the client's fee applies (T-2508, D-22508f). */
+function jobFeeInForce(job: JobFeeRow): number | null {
+  const { feePaise, approvalStatus, commercialStatus } = job;
+  if (feePaise == null || !approvalStatus || !commercialStatus) return null;
+  return overrideApproved({ approvalStatus, commercialStatus })
+    ? feePaise
+    : null;
+}
 
 /** The filters of a builder query: the window, the search and the dataset's own filter (stage or standing). */
 export type BuilderFilters = ReportRange & { q?: string; filter?: string };
@@ -260,7 +284,7 @@ const requirements: BuilderDatasetDef = {
         createdAt: true,
         customFields: true,
         client: { select: { name: true } },
-        ...(fee ? { feePaise: true } : {}),
+        ...(fee ? JOB_FEE_SELECT : {}),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       skip: page.skip,
@@ -283,7 +307,7 @@ const requirements: BuilderDatasetDef = {
         priority: REQUIREMENT_PRIORITY_LABEL[r.priority],
         openings: r.openings,
         location: r.location,
-        jobFee: r.feePaise ?? null,
+        jobFee: jobFeeInForce(r),
         added: day(r.createdAt),
       },
     }));
@@ -303,7 +327,7 @@ function submissionSelect(fee: boolean) {
         code: true,
         title: true,
         client: { select: { name: true } },
-        ...(fee ? { feePaise: true } : {}),
+        ...(fee ? JOB_FEE_SELECT : {}),
       },
     },
   } satisfies Prisma.SubmissionSelect;
@@ -316,8 +340,7 @@ type SubmissionBrief = {
     code: number;
     title: string;
     client: { name: string };
-    feePaise?: number | null;
-  };
+  } & JobFeeRow;
 };
 
 function briefValues(s: SubmissionBrief): Record<string, ReportCell> {
@@ -328,7 +351,7 @@ function briefValues(s: SubmissionBrief): Record<string, ReportCell> {
     job: s.requirement.title,
     client: s.requirement.client.name,
     recruiter: s.owner.name,
-    jobFee: s.requirement.feePaise ?? null,
+    jobFee: jobFeeInForce(s.requirement),
   };
 }
 

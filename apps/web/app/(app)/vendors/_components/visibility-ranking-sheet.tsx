@@ -11,7 +11,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorCode } from "@/lib/codes";
 import { useClampPage } from "@/lib/pagination";
-import { formatPercent } from "./format";
+import { formatPercent } from "@/lib/percent";
 import { useVisibilityRanking } from "./queries";
 
 /**

@@ -244,6 +244,10 @@ export class OnboardingSubmissionResponse {
 
 /** What the open link tells the client: a greeting and the state of their form. Nothing else. */
 export class PublicOnboardingLinkResponse {
+  /** The agency that sent the link (T-2508). */
+  @ApiProperty()
+  agencyName: string;
+
   @ApiProperty({ type: String, nullable: true })
   companyHint: string | null;
 

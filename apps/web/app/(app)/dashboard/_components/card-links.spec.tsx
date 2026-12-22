@@ -9,6 +9,7 @@ import { TodaysInterviews } from "./todays-interviews";
 import { TodaysTasks } from "./todays-tasks";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "BOSS" }) }));
 const hooks = vi.hoisted(() => ({
   useDashboard: vi.fn(),

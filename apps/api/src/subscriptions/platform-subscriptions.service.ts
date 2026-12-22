@@ -5,13 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PLATFORM_AGENCY_ID } from '@fa/shared';
+import { PLATFORM_AGENCY_ID, type AgencyAccessState } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { isPlatformOperator } from '../common/agency.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { accessOf, hasLapsed } from './access-rules.js';
+import { accessOf, hasLapsed, type AccessInput } from './access-rules.js';
 import { PlatformAccessSettingsService } from './platform-access-settings.service.js';
 import { overdueSinceByAgency } from './overdue-invoices.js';
 import type { ExtendTrialDto, GrantCompDto } from './dto/platform-plan.dto.js';
@@ -26,6 +26,22 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
 const NOT_PLATFORM = 'Only the platform owner can do this.';
 const NO_AGENCY = 'Agency not found.';
+/** How many agencies one step of the platform-wide access count reads. */
+const ACCESS_BATCH = 500;
+
+/** What the access state reads of a subscription row. */
+const ACCESS_SELECT = {
+  agencyId: true,
+  status: true,
+  currentPeriodEnd: true,
+  cancelAtPeriodEnd: true,
+  graceUntil: true,
+  agency: { select: { name: true, status: true } },
+} satisfies Prisma.AgencySubscriptionSelect;
+
+type AccessRow = Prisma.AgencySubscriptionGetPayload<{
+  select: typeof ACCESS_SELECT;
+}>;
 
 /**
  * Platform side of suspension (T-826, F-093, D-750). It reads and writes across agencies on purpose, so every method
@@ -56,29 +72,18 @@ export class PlatformSubscriptionsService {
       this.prisma.agencySubscription.findMany({
         where,
         select: {
-          agencyId: true,
-          status: true,
+          ...ACCESS_SELECT,
           interval: true,
-          currentPeriodEnd: true,
-          cancelAtPeriodEnd: true,
-          graceUntil: true,
           plan: { select: { name: true } },
-          agency: { select: { name: true, status: true } },
         },
         orderBy: [{ agency: { name: 'asc' } }, { agencyId: 'asc' }],
         ...pageArgs(query),
       }),
       this.prisma.agencySubscription.count({ where }),
     ]);
-    const lengths = await this.settings.lengths();
-    const overdue = await overdueSinceByAgency(
-      this.prisma,
-      rows.map((r) => r.agencyId),
-      now,
-    );
+    const states = await this.statesOf(rows, now);
     return {
-      items: rows.map((r) => {
-        const suspended = r.agency.status === 'SUSPENDED';
+      items: rows.map((r, i) => {
         return {
           agencyId: r.agencyId,
           agencyName: r.agency.name,
@@ -86,25 +91,66 @@ export class PlatformSubscriptionsService {
           planName: r.plan.name,
           interval: r.interval,
           currentPeriodEnd: r.currentPeriodEnd.toISOString(),
-          access: accessOf(
-            {
-              status: r.status,
-              currentPeriodEnd: r.currentPeriodEnd,
-              cancelAtPeriodEnd: r.cancelAtPeriodEnd,
-              graceUntil: r.graceUntil,
-              overdueSince: overdue.get(r.agencyId) ?? null,
-              agencySuspended: suspended,
-              lengths,
-            },
-            now,
-          ).state,
-          suspendedByPlatform: suspended,
+          access: states[i],
+          suspendedByPlatform: r.agency.status === 'SUSPENDED',
         };
       }),
       total,
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * How many customer agencies are in each access state now: the states of `list`, over every page (T-2508). The
+   * overview counts with it, so it never calls an agency active that the Subscription page shows as suspended. Read in
+   * batches by agency id. An agency with no subscription row is not here; `AgencyAccessService` gives it a trial.
+   */
+  async accessCounts(
+    caller: Caller,
+    now: Date = new Date(),
+  ): Promise<Record<AgencyAccessState, number>> {
+    assertPlatform(caller);
+    const counts = { FULL: 0, GRACE: 0, RESTRICTED: 0, SUSPENDED: 0 };
+    let after: string | null = null;
+    for (;;) {
+      const rows: AccessRow[] = await this.prisma.agencySubscription.findMany({
+        where: {
+          agencyId: { not: PLATFORM_AGENCY_ID, ...(after && { gt: after }) },
+        },
+        select: ACCESS_SELECT,
+        orderBy: { agencyId: 'asc' },
+        take: ACCESS_BATCH,
+      });
+      for (const state of await this.statesOf(rows, now)) counts[state] += 1;
+      if (rows.length < ACCESS_BATCH) return counts;
+      after = rows[rows.length - 1].agencyId;
+    }
+  }
+
+  /** The access state of each row, in order. */
+  private async statesOf(
+    rows: readonly AccessRow[],
+    now: Date,
+  ): Promise<AgencyAccessState[]> {
+    const lengths = await this.settings.lengths();
+    const overdue = await overdueSinceByAgency(
+      this.prisma,
+      rows.map((r) => r.agencyId),
+      now,
+    );
+    return rows.map((r) => {
+      const input: AccessInput = {
+        status: r.status,
+        currentPeriodEnd: r.currentPeriodEnd,
+        cancelAtPeriodEnd: r.cancelAtPeriodEnd,
+        graceUntil: r.graceUntil,
+        overdueSince: overdue.get(r.agencyId) ?? null,
+        agencySuspended: r.agency.status === 'SUSPENDED',
+        lengths,
+      };
+      return accessOf(input, now).state;
+    });
   }
 
   async suspend(

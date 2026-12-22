@@ -69,13 +69,16 @@ import type { ListRequirementsQuery } from './dto/list-requirements.query.js';
 import type { RequirementChangePage } from './dto/requirement-change.response.js';
 import type {
   RequirementPage,
+  RequirementPaymentTermsResponse,
   RequirementResponse,
 } from './dto/requirement.response.js';
 import type { RejectRequirementDto } from './dto/reject-requirement.dto.js';
 import type { SetVendorPublicationDto } from './dto/set-vendor-publication.dto.js';
 import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import type { RequirementCommercialChangePage } from './dto/requirement-commercial-change.response.js';
-import { slabsOf } from '../invoices/rate-snapshot.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { paymentTermsFor } from '../invoices/expected-invoice.js';
+import { overrideHeldBy, slabsOf } from '../invoices/rate-snapshot.js';
 import {
   askOverrideApproval,
   cleanSlabs,
@@ -83,6 +86,7 @@ import {
   type FeeOverride,
   hasOverride,
   overrideOf,
+  overrideStateOf,
   recordOverrideStep,
   sameOverride,
   slabsError,
@@ -233,7 +237,9 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
     // The rest of the fee override and its approval (T-2151, D-2451): fee roles only, like the fee.
     feeCtcBasis: fee,
     feeSlabs: fee,
-    commercialStatus: fee,
+    // Read for the terms roles too, to tell which payment days are in force (T-2508); `toResponse` sends the status itself
+    // to fee roles only.
+    commercialStatus: terms,
     commercialNote: fee,
     // The requirement's terms (T-2477, D-22475 line 8): every role that reads the requirement sees its payment days
     // and replacement days. Writes stay with fee roles (`assertCommercialsAllowed`); a Team Lead asks (T-1746).
@@ -246,9 +252,43 @@ type RequirementRow = Prisma.RequirementGetPayload<{
   select: ReturnType<typeof requirementSelect>;
 }>;
 
+/**
+ * What a role may know of the job's own terms (T-2508, D-22508f): their approval and state for fee roles; for the terms
+ * roles only the job's payment days when billing does not use them yet. The days in force are `paymentTermsOf`.
+ */
+function overrideFacts(
+  row: RequirementRow,
+  caller: Pick<Caller, 'role'>,
+): Pick<RequirementResponse, 'commercialStatus' | 'overrideState'> {
+  if (!canSeeRequirementFee(caller.role)) return {};
+  return {
+    commercialStatus: row.commercialStatus,
+    overrideState: overrideStateOf({ ...row, ...overrideOf(row) }),
+  };
+}
+
+/** The payment days in force of a requirement, and its own days while they are held (T-2508, D-22508f). */
+function paymentTermsOf(
+  row: RequirementRow,
+  defaultDueDays: number,
+): RequirementPaymentTermsResponse {
+  const heldBy = row.paymentTermsDays === null ? null : overrideHeldBy(row);
+  return {
+    ...paymentTermsFor(
+      heldBy === null ? row.paymentTermsDays : null,
+      row.client.creditDays,
+      defaultDueDays,
+    ),
+    heldDays: heldBy === null ? null : row.paymentTermsDays,
+    heldBy,
+  };
+}
+
 function toResponse(
   row: RequirementRow,
   caller: Pick<Caller, 'role'>,
+  /** The agency's `invoices.defaultDueDays`. */
+  defaultDueDays: number,
 ): RequirementResponse {
   const {
     applyToken,
@@ -263,10 +303,15 @@ function toResponse(
     jdFileSizeBytes,
     jdFileUploadedAt,
     customFields,
+    commercialStatus: _commercialStatus,
     ...fields
   } = row;
   return {
     ...fields,
+    ...overrideFacts(row, caller),
+    ...(canSeeRequirementTerms(caller.role)
+      ? { paymentTerms: paymentTermsOf(row, defaultDueDays) }
+      : {}),
     customFields: readCustomValues(customFields),
     // Absent for roles that do not read the fee (the key is not selected), like `feePaise`.
     ...(feeSlabs === undefined ? {} : { feeSlabs: slabsOf(feeSlabs) }),
@@ -429,7 +474,10 @@ function notAssignable(caller: Caller): string {
 
 @Injectable()
 export class RequirementsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   /** Requirements in the caller's scope, newest first. Archived ones are left out. */
   async list(
@@ -475,11 +523,7 @@ export class RequirementsService {
     return {
       items: await this.withCounts(
         caller,
-        await this.hide(
-          this.prisma,
-          caller,
-          rows.map((r) => toResponse(r, caller)),
-        ),
+        await this.shape(this.prisma, caller, rows),
       ),
       total,
       page: query.page,
@@ -494,9 +538,7 @@ export class RequirementsService {
       select: requirementSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const [one] = await this.hide(this.prisma, caller, [
-      toResponse(row, caller),
-    ]);
+    const [one] = await this.shape(this.prisma, caller, [row]);
     return (await this.withCounts(caller, [one]))[0];
   }
 
@@ -554,15 +596,23 @@ export class RequirementsService {
     }));
   }
 
-  /** Drops the values of custom fields hidden from the caller's role (T-2422, D-22407); the Owner keeps every value. */
-  private async hide(
+  /**
+   * Rows as this caller may read them: the payment days in force (the agency default read once, T-2508), the client's fee
+   * terms, and no value of a custom field hidden from the caller's role (T-2422, D-22407; the Owner keeps every value).
+   */
+  private async shape(
     db: Pick<
       Prisma.TransactionClient,
       'customField' | 'client' | 'clientFeeRevision' | 'clientAgreement'
     >,
     caller: Caller,
-    items: RequirementResponse[],
+    rows: RequirementRow[],
   ): Promise<RequirementResponse[]> {
+    const defaultDueDays = await this.settings.get(
+      'invoices.defaultDueDays',
+      caller.agencyId,
+    );
+    const items = rows.map((row) => toResponse(row, caller, defaultDueDays));
     const hidden = await hiddenFieldIds(
       db,
       caller.agencyId,
@@ -746,7 +796,7 @@ export class RequirementsService {
       userIds: [client.managerId],
       clientId: client.id,
     });
-    return (await this.hide(db, caller, [toResponse(row, caller)]))[0];
+    return (await this.shape(db, caller, [row]))[0];
   }
 
   /** The requirement row of `create`. */
@@ -1903,6 +1953,6 @@ export class RequirementsService {
       where: { id },
       select: requirementSelect(caller),
     });
-    return (await this.hide(this.prisma, caller, [toResponse(row, caller)]))[0];
+    return (await this.shape(this.prisma, caller, [row]))[0];
   }
 }
