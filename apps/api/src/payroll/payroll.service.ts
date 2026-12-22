@@ -242,6 +242,9 @@ const PAYSLIP_SELECT = {
       value: true,
       capPaise: true,
       amountPaise: true,
+      component: {
+        select: { wageBase: true, wageCeilingPaise: true, ceilingRule: true },
+      },
     },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
   },
@@ -361,6 +364,10 @@ function toResponse(
       ...line,
       tds: componentId === null,
     })),
+    // The wage a contribution was worked out on, so its rate is not read as a share of gross pay (T-2507).
+    employerContributions: fields.employerContributions.map(
+      ({ component, ...line }) => ({ ...line, ...component }),
+    ),
     weekStart: fromDbDate(weekStart),
     unpaidLeaveDays: unpaidLeaveHalfDays / 2,
     month: month.toISOString().slice(0, 7),

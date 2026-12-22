@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeDays, describeEmployerCost, type EmployerCostTerms } from "./employer-cost";
+import { describeDays, describeEmployerCost, describeEmployerRate, type EmployerCostTerms } from "./employer-cost";
 
 const base: EmployerCostTerms = { kind: "PERCENT_OF_GROSS", value: 1200, capPaise: null, appliesToEmployeeTypes: [], wageCeilingPaise: null, ceilingRule: "CAP_BASE", wageBase: "GROSS", rounding: "PAISE_HALF_UP", effectiveFrom: "2026-04-01", effectiveTo: null };
 
@@ -24,5 +24,12 @@ describe("describeEmployerCost", () => {
       "Intern",
     ]);
     expect(describeEmployerCost({ ...base, wageCeilingPaise: 1_500_000 })[1]).toBe("on wages up to ₹15,000");
+  });
+});
+
+describe("describeEmployerRate", () => {
+  it("names the wage and its ceiling on a payslip line, without who it applies to", () => {
+    expect(describeEmployerRate({ ...base, wageBase: "BASIC", wageCeilingPaise: 1_500_000 })).toEqual(["12% of basic wage", "on wages up to ₹15,000"]);
+    expect(describeEmployerRate(base)).toEqual(["12% of gross pay"]);
   });
 });

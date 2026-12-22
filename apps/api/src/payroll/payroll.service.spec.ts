@@ -119,7 +119,20 @@ describe('PayrollService', () => {
     tdsPaise: 0,
     deductions: [],
     employerContributionsPaise: 0,
-    employerContributions: [],
+    employerContributions: [
+      {
+        name: 'Employer PF',
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        capPaise: null,
+        amountPaise: 90_000,
+        component: {
+          wageBase: 'BASIC',
+          wageCeilingPaise: 1_500_000,
+          ceilingRule: 'CAP_BASE',
+        },
+      },
+    ],
     createdAt: CREATED,
     user: {
       agencyId: '00000000-0000-4000-8000-000000000001',
@@ -156,7 +169,18 @@ describe('PayrollService', () => {
     netPaise: 3_500_000,
     deductions: [],
     employerContributionsPaise: 0,
-    employerContributions: [],
+    employerContributions: [
+      {
+        name: 'Employer PF',
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        capPaise: null,
+        amountPaise: 90_000,
+        wageBase: 'BASIC',
+        wageCeilingPaise: 1_500_000,
+        ceilingRule: 'CAP_BASE',
+      },
+    ],
     createdAt: CREATED.toISOString(),
     employee: { ...row.user, joiningDate: '2026-01-05' },
     generatedBy: row.generatedBy,

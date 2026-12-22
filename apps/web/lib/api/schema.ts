@@ -19919,6 +19919,11 @@ export interface components {
             kind: "PERCENT_OF_GROSS" | "FLAT_PAISE";
             value: number;
             capPaise: number | null;
+            /** @enum {string} */
+            wageBase: "GROSS" | "BASIC";
+            wageCeilingPaise: number | null;
+            /** @enum {string} */
+            ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
             amountPaise: number;
         };
         PayslipEmployee: {

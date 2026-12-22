@@ -74626,6 +74626,24 @@
             "type": "number",
             "nullable": true
           },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ]
+          },
+          "wageCeilingPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "ceilingRule": {
+            "type": "string",
+            "enum": [
+              "CAP_BASE",
+              "EXEMPT_ABOVE"
+            ]
+          },
           "amountPaise": {
             "type": "number"
           }
@@ -74635,6 +74653,9 @@
           "kind",
           "value",
           "capPaise",
+          "wageBase",
+          "wageCeilingPaise",
+          "ceilingRule",
           "amountPaise"
         ]
       },
