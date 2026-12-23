@@ -124,7 +124,7 @@ function LineupsBody() {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-56 flex-1">
             <SearchBox value={q ?? ""} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search lineups" />
           </div>
           <Select value={outcome ?? ALL_OUTCOMES} onValueChange={(v) => setParams({ outcome: v === ALL_OUTCOMES ? null : v, page: null })}>
