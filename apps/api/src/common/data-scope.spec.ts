@@ -1,5 +1,5 @@
 import { matchesRow, readCandidates, readRows } from './vendor-scope-spec.js';
-import { RECORD_SCOPES, type Role } from '@fa/shared';
+import { RECORD_SCOPES, type Role, type Stage } from '@fa/shared';
 import {
   agreementClientScope,
   chatMessageScope,
@@ -75,6 +75,8 @@ import {
   stageRequestWriteScope,
   submissionScope,
   submissionTotalsScope,
+  joiningWorkScope,
+  submissionMoveScope,
   submissionWriteScope,
   taskScope,
   userEditScope,
@@ -195,6 +197,7 @@ describe('data scope', () => {
             {
               requirement: {
                 assignments: { some: { userId: ME } },
+                covers: { none: { status: 'ACTIVE', toUserId: ME } },
                 client: IN_AGENCY,
               },
             },
@@ -209,6 +212,7 @@ describe('data scope', () => {
             {
               requirement: {
                 assignments: { some: { userId: ME } },
+                covers: { none: { status: 'ACTIVE', toUserId: ME } },
                 client: IN_AGENCY,
               },
             },
@@ -261,6 +265,7 @@ describe('data scope', () => {
         {
           requirement: {
             assignments: { some: { userId: ME } },
+            covers: { none: { status: 'ACTIVE', toUserId: ME } },
             client: IN_AGENCY,
           },
         },
@@ -626,6 +631,12 @@ describe('data scope', () => {
       vendorId?: string | null;
       ownerId?: string;
       team?: string[];
+      /** People on the job only as a cover, and the state of that cover. */
+      covering?: string[];
+      coverStatus?: string;
+      stage?: string;
+      joining?: object | null;
+      onboardingOwnerId?: string | null;
       agencyId?: string;
       candidateOwnerId?: string;
       archivedAt?: Date | null;
@@ -656,11 +667,19 @@ describe('data scope', () => {
         requirement: {
           archivedAt: null,
           assignments: (over.team ?? []).map((userId) => ({ userId })),
+          covers: (over.covering ?? []).map((toUserId) => ({
+            status: over.coverStatus ?? 'ACTIVE',
+            toUserId,
+          })),
           client: {
             agencyId: over.agencyId ?? AGENCY,
             managerId: 'client-manager',
+            onboardingOwnerId: over.onboardingOwnerId ?? null,
+            onboardingOwner: null,
           },
         },
+        stage: over.stage ?? 'SELECTED',
+        joining: over.joining === undefined ? { id: 'j' } : over.joining,
       };
       return {
         submission,
@@ -728,6 +747,74 @@ describe('data scope', () => {
         expect(matchesRow(candidateScope(user), gone.candidate)).toBe(false);
       },
     );
+
+    it.each(readers)(
+      'a $role at record scope $recordScope on the job only as an active cover does not see or work it',
+      (user) => {
+        const covering = row({ team: [ME], covering: [ME] });
+        for (const scope of [submissionScope, submissionWriteScope]) {
+          expect(matchesRow(scope(user), covering.submission)).toBe(false);
+        }
+        expect(matchesRow(candidateScope(user), covering.candidate)).toBe(
+          false,
+        );
+        // Someone else's cover, or one that is over, changes nothing for a person put on the job.
+        for (const over of [
+          { covering: ['someone'] },
+          { covering: [ME], coverStatus: 'ENDED' },
+          { covering: [ME], coverStatus: 'PENDING' },
+        ]) {
+          const { submission } = row({ team: [ME], ...over });
+          expect(matchesRow(submissionScope(user), submission)).toBe(true);
+        }
+        // Their own row stays theirs while they cover.
+        const own = row({ ownerId: ME, team: [ME], covering: [ME] });
+        expect(matchesRow(submissionWriteScope(user), own.submission)).toBe(
+          true,
+        );
+      },
+    );
+
+    it('a Team Lead who owns the client’s onboarding works its joinings: a joining date and the outcome, no other move', () => {
+      const tl = { ...as('TL', ME), reportsToId: 'client-manager' };
+      const at = (over: Row) =>
+        row({ onboardingOwnerId: ME, ...over }).submission;
+      const may = (to: Stage, over: Row = {}) =>
+        matchesRow(submissionMoveScope(tl, to), at(over));
+      expect(matchesRow(submissionWriteScope(tl), at({}))).toBe(false);
+      expect(matchesRow(joiningWorkScope(tl), at({ joining: null }))).toBe(
+        true,
+      );
+      expect(may('JOINED')).toBe(true);
+      expect(may('JOINED', { stage: 'DROPPED' })).toBe(true);
+      expect(may('DROPPED')).toBe(true);
+      expect(may('DROPPED', { stage: 'JOINED' })).toBe(true);
+      expect(may('DROPPED', { joining: null })).toBe(false);
+      expect(may('DROPPED', { stage: 'DROPPED' })).toBe(false);
+      expect(may('JOINED', { stage: 'JOINED' })).toBe(false);
+      expect(may('SCREENING')).toBe(false);
+      // Another client, and a client of another Manager.
+      for (const over of [{ onboardingOwnerId: 'x' }, { agencyId: 'other' }]) {
+        expect(may('JOINED', over)).toBe(false);
+        expect(matchesRow(joiningWorkScope(tl), at(over))).toBe(false);
+      }
+    });
+
+    it('joiningWorkScope and submissionMoveScope are the write scope for everyone else', () => {
+      const others = [
+        ...(['BOSS', 'MANAGER', 'RECRUITER', 'ACCOUNTS'] as const).map((r) =>
+          as(r),
+        ),
+        // A Team Lead with no Manager owns no client's onboarding.
+        { ...as('TL'), reportsToId: null },
+      ];
+      for (const user of others) {
+        const write = submissionWriteScope(user);
+        expect(joiningWorkScope(user)).toEqual(write);
+        expect(submissionMoveScope(user, 'JOINED')).toEqual(write);
+        expect(submissionMoveScope(user, 'DROPPED')).toEqual(write);
+      }
+    });
 
     it('gives no write on a staff row through the job (T-2518)', () => {
       const { submission } = row({ vendorId: null, team: [ME] });

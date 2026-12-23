@@ -38,6 +38,7 @@ function fakeTx(reportsTo: object | null) {
         candidate: { name: 'Deepa', vendorId: null },
         requirement: {
           assignments: [],
+          covers: [],
           client: {
             name: 'Acme',
             agencyId: '00000000-0000-4000-8000-000000000001',
@@ -122,17 +123,25 @@ describe('notifyJoined', () => {
   });
 
   it.each([
-    ['is not told, not being on the job', [], null, false],
-    ['is told when put on the job', [{ userId: 'tl1' }], null, true],
+    ['is not told, not being on the job', [], [], null, false],
+    ['is told when put on the job', [{ userId: 'tl1' }], [], null, true],
+    [
+      'is not told as a temporary cover',
+      [{ userId: 'tl1' }],
+      [{ toUserId: 'tl1' }],
+      null,
+      false,
+    ],
     [
       'is told as the onboarding owner',
+      [],
       [],
       { id: 'tl1', role: 'TL', reportsToId: 'mgr', archivedAt: null },
       true,
     ],
   ])(
     'a vendor’s candidate: the recruiter’s Team Lead %s (T-2486a)',
-    async (_label, assignments, onboardingOwner, told) => {
+    async (_label, assignments, covers, onboardingOwner, told) => {
       const { tx, raw, findMany } = fakeTx(line);
       const reply = await raw.submission.findUniqueOrThrow();
       raw.submission.findUniqueOrThrow.mockResolvedValue({
@@ -140,6 +149,7 @@ describe('notifyJoined', () => {
         candidate: { name: 'Deepa', vendorId: 'v1' },
         requirement: {
           assignments,
+          covers,
           client: { ...reply.requirement.client, onboardingOwner },
         },
       });
@@ -160,6 +170,8 @@ describe('notifyJoined', () => {
     raw.submission.findUniqueOrThrow.mockResolvedValue({
       ...reply,
       requirement: {
+        assignments: [],
+        covers: [],
         client: { ...reply.requirement.client, onboardingOwner: ops },
       },
     });
@@ -179,6 +191,8 @@ describe('notifyJoined', () => {
     raw.submission.findUniqueOrThrow.mockResolvedValue({
       ...reply,
       requirement: {
+        assignments: [],
+        covers: [],
         client: {
           ...reply.requirement.client,
           agency: { onboardingOwner: other },

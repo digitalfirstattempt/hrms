@@ -1,6 +1,6 @@
 // Shared by several specs; the name keeps it out of the build (tsconfig.build.json) and is no spec of its own.
 
-/** A tiny Prisma `where` evaluator over one stored row: AND, OR, `some`, `not`, `in`, `equals`, relations and equality. */
+/** A tiny Prisma `where` evaluator over one stored row: AND, OR, `some`, `none`, `isNot`, `not`, `in`, `equals`, relations and equality. */
 export function matchesRow(where: unknown, rec: unknown): boolean {
   if (where === null || typeof where !== 'object') return where === rec;
   if (rec === null || rec === undefined) return false;
@@ -16,6 +16,10 @@ export function matchesRow(where: unknown, rec: unknown): boolean {
         if ('some' in cond) {
           return (value as unknown[]).some((v) => matchesRow(cond.some, v));
         }
+        if ('none' in cond) {
+          return !(value as unknown[]).some((v) => matchesRow(cond.none, v));
+        }
+        if ('isNot' in cond) return !matchesRow(cond.isNot, value);
         if ('not' in cond) return value !== cond.not;
         if ('in' in cond) return (cond.in as unknown[]).includes(value);
         // A case-insensitive `equals` (the BRANCH record scope's branch match).
@@ -31,13 +35,14 @@ export function matchesRow(where: unknown, rec: unknown): boolean {
   );
 }
 
-/** A vendor's row a TL or Recruiter reads: their own, or one of a job they are put on (D-22486). Spelled out on purpose. */
+/** A vendor's row a TL or Recruiter reads: their own, or one of a job they are put on, not covering (D-22486). Spelled out on purpose. */
 export const partnerRows = (me: string, agencyId: string) => ({
   OR: [
     { ownerId: me },
     {
       requirement: {
         assignments: { some: { userId: me } },
+        covers: { none: { status: 'ACTIVE', toUserId: me } },
         client: { agencyId },
       },
     },

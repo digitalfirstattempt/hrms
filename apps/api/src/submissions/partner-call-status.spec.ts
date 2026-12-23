@@ -164,7 +164,11 @@ describe('partnerCallRights (T-2474)', () => {
       ],
     );
     expect(prisma.requirementAssignment.findMany).toHaveBeenCalledWith({
-      where: { userId: ME, requirementId: { in: [REQUIREMENT, 'r-2'] } },
+      where: {
+        userId: ME,
+        requirementId: { in: [REQUIREMENT, 'r-2'] }, // Not the jobs they only cover for a while (T-2486a).
+        requirement: { covers: { none: { status: 'ACTIVE', toUserId: ME } } },
+      },
       select: { requirementId: true },
     });
     expect([...rights].sort()).toEqual([SUBMISSION, 's-2'].sort());
@@ -668,7 +672,11 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
         status: 'CONTACTED',
       });
       expect(prisma.requirementAssignment.findMany).toHaveBeenCalledWith({
-        where: { userId: ME, requirementId: { in: [REQUIREMENT] } },
+        where: {
+          userId: ME,
+          requirementId: { in: [REQUIREMENT] },
+          requirement: { covers: { none: { status: 'ACTIVE', toUserId: ME } } },
+        },
         select: { requirementId: true },
       });
       expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
@@ -818,6 +826,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
       requirement: {
         archivedAt: null,
         assignments: (opts.assigned ?? []).map((userId) => ({ userId })),
+        covers: [],
         client: {
           agencyId: opts.agencyId ?? AGENCY,
           managerId: opts.clientManagerId ?? OTHER,

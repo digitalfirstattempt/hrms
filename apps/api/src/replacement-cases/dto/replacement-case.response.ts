@@ -95,7 +95,7 @@ export class ReplacementCaseResponse {
   @ApiProperty({ type: ReplacementOriginalJoining })
   originalJoining: ReplacementOriginalJoining;
 
-  /** Set when `status` is FULFILLED. */
+  /** Set when `status` is FULFILLED; null too when it is a vendor's candidate the caller may not see (T-2486a). */
   @ApiProperty({ type: ReplacementJoining, nullable: true })
   replacementJoining: ReplacementJoining | null;
 

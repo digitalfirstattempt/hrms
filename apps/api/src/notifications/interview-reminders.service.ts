@@ -10,6 +10,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay, indiaDayRange } from '../common/date-only.js';
 import { pendingInterviewWhere } from '../common/interview-outcome.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { putOnJob } from '../common/vendor-row-lead.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createNotifications } from '../common/create-notifications.js';
@@ -75,7 +76,7 @@ function remindedRows(caller: Caller): Prisma.SubmissionWhereInput[] {
         {
           OR: [
             { candidate: { vendorId: null } },
-            { requirement: { assignments: { some: { userId: caller.id } } } },
+            { requirement: putOnJob(caller.id) },
           ],
         },
       ],

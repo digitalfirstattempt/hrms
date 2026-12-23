@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { joiningWriteScope } from '../common/data-scope.js';
+import { joiningsReach } from '../joinings/joinings-reach.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   MAIL_NOT_SET_UP,
@@ -412,7 +412,7 @@ describe('ReplacementReminderMailService branches (r2-20)', () => {
         { id: 'c1' },
         {
           originalJoining: {
-            AND: [joiningWriteScope(caller), { submission: LIVE_SUBMISSION }],
+            AND: [joiningsReach(caller, true), { submission: LIVE_SUBMISSION }],
           },
         },
       ],

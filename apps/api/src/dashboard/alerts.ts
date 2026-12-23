@@ -21,10 +21,8 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pendingInterviewWhere } from '../common/interview-outcome.js';
 import { fundingShortages } from '../payroll-funding/funding-alert.js';
 import { LIABILITY_TO_RECORD_WHERE } from '../vendor-payouts/payout-liability.js';
-import {
-  joiningsTotalsReach,
-  joiningsWhere,
-} from '../joinings/joinings.service.js';
+import { joiningsTotalsReach } from '../joinings/joinings-reach.js';
+import { joiningsWhere } from '../joinings/joinings.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
 import { billingDueTotal } from '../invoices/billing-due-page.js';

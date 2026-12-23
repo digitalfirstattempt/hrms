@@ -18,6 +18,7 @@ type Opts = {
   clientManager?: Person;
   vendorId?: string;
   team?: string[];
+  covering?: string[];
   vendor?: { contactEmail: string | null; recruiter: Person | null } | null;
   latest?: Change | null;
   entries?: number;
@@ -60,6 +61,7 @@ function setup(opts: Opts = {}) {
           },
           requirement: {
             assignments: (opts.team ?? []).map((userId) => ({ userId })),
+            covers: (opts.covering ?? []).map((toUserId) => ({ toUserId })),
             title: 'Dev',
             showClientName: !opts.hideClient,
             client: { name: 'Acme', manager: opts.clientManager ?? clientMgr },
@@ -92,13 +94,19 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('SelectedConfirmationService recipients (T-2364)', () => {
   it.each([
-    ['not on the job', [], 'clientmgr@x.test'],
-    ['put on the job', ['tl'], 'tl@x.test'],
+    ['put on the job: not on it', [], [], 'clientmgr@x.test'],
+    ['put on the job: put on it', ['tl'], [], 'tl@x.test'],
+    ['put on the job: a temporary cover', ['tl'], ['tl'], 'clientmgr@x.test'],
   ])(
     'CCs the Team Lead above on a vendor’s candidate only when they are %s (T-2486a)',
-    async (_label, team, cc) => {
+    async (_label, team, covering, cc) => {
       const tl = { id: 'tl', role: 'TL', email: 'tl@x.test', archivedAt: null };
-      const { svc, sent } = setup({ reportsTo: tl, vendorId: 'v1', team });
+      const { svc, sent } = setup({
+        reportsTo: tl,
+        vendorId: 'v1',
+        team,
+        covering,
+      });
       await svc.send('s1');
       expect(sent[0]?.cc).toEqual([cc]);
     },

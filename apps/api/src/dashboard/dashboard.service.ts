@@ -50,10 +50,8 @@ import {
   issuedBetween,
   standingWhere,
 } from '../invoices/invoice-totals.js';
-import {
-  joiningsTotalsReach,
-  joiningsWhere,
-} from '../joinings/joinings.service.js';
+import { joiningsTotalsReach } from '../joinings/joinings-reach.js';
+import { joiningsWhere } from '../joinings/joinings.service.js';
 import { PermissionsService } from '../permissions/permissions.service.js';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';

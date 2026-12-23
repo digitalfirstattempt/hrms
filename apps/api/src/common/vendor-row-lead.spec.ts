@@ -1,4 +1,4 @@
-import { hiddenFromLead } from './vendor-row-lead.js';
+import { hiddenFromLead, jobTeamOf, putOnJob } from './vendor-row-lead.js';
 
 describe('hiddenFromLead (T-2486a)', () => {
   const lead = { id: 'tl', role: 'TL' };
@@ -32,4 +32,22 @@ describe('hiddenFromLead (T-2486a)', () => {
       ).toBe(false);
     },
   );
+});
+
+describe('the people put on a job, a temporary cover left out (T-2486a)', () => {
+  it('drops the covering person from the assignments and keeps the rest', () => {
+    const assignments = [{ userId: 'rec' }, { userId: 'cover' }];
+    expect(jobTeamOf({ assignments, covers: [] })).toEqual(assignments);
+    expect(jobTeamOf({ assignments, covers: [{ toUserId: 'cover' }] })).toEqual(
+      [{ userId: 'rec' }],
+    );
+    expect(jobTeamOf({ assignments: [], covers: [] })).toEqual([]);
+  });
+
+  it('asks for an assignment and no active cover by the same person', () => {
+    expect(putOnJob('me')).toEqual({
+      assignments: { some: { userId: 'me' } },
+      covers: { none: { status: 'ACTIVE', toUserId: 'me' } },
+    });
+  });
 });

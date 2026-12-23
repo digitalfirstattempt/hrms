@@ -1,7 +1,11 @@
 import type { Stage } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
 import { audienceIds } from '../common/notification-audience.js';
-import { hiddenFromLead, JOB_TEAM_SELECT } from '../common/vendor-row-lead.js';
+import {
+  hiddenFromLead,
+  JOB_TEAM_SELECT,
+  jobTeamOf,
+} from '../common/vendor-row-lead.js';
 import {
   ONBOARDING_PERSON,
   onboardingOwnerOf,
@@ -109,8 +113,11 @@ export async function notifyJoined(
       },
     },
   });
-  const { client, assignments } = submission.requirement;
-  const row = { vendorId: submission.candidate.vendorId, jobTeam: assignments };
+  const { client } = submission.requirement;
+  const row = {
+    vendorId: submission.candidate.vendorId,
+    jobTeam: jobTeamOf(submission.requirement),
+  };
   const onboarding = onboardingOwnerOf(
     client.managerId,
     client.onboardingOwner,

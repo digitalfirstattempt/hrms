@@ -6,6 +6,7 @@ import {
   OWNER_ROLE,
   RECRUITING_ROLES,
   type RecordScope,
+  type Stage,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -15,6 +16,7 @@ import {
   onboardingOwnedClients,
 } from '../clients/onboarding-owner.js';
 import { LIVE_SUBMISSION } from './live-submission.js';
+import { putOnJob } from './vendor-row-lead.js';
 
 /**
  * Data scope (T-103, D-010). Each builder returns the Prisma `where` that limits a model
@@ -394,7 +396,7 @@ function staffOrVendorRows(
 /**
  * Vendor submissions as the Partner applications tab lists them (T-2359, D-22359; narrowed by T-2486, D-22486): only
  * the Owner, the owning vendor (portal, `vendorCandidateScope`), the row's recruiter (`ownerId`), the recruiters put on
- * the requirement (`requirement_assignments`; a temporary cover does not count, T-2483, D-22483), the vendor's Manager
+ * the requirement (`putOnJob`: `requirement_assignments` less an active temporary cover, T-2483, D-22483), the vendor's Manager
  * (`vendor.ownerId`, mirroring `candidateScope`, T-2338a) and the client's Manager. A TL's team and a wider record
  * scope (TEAM, BRANCH, AGENCY) do not reach a partner row. For a TL or Recruiter it is also the vendor half of
  * `submissionScope` (T-2486a, D-22486a). The Manager's vendor term is for this tab, logging a call and opening the row
@@ -419,7 +421,7 @@ export function partnerSubmissionScope(
           { ownerId: user.id },
           {
             requirement: {
-              assignments: { some: { userId: user.id } },
+              ...putOnJob(user.id),
               client: inAgency(user),
             },
           },
@@ -1361,9 +1363,48 @@ export function joiningScope(user: Caller): Prisma.JoiningWhereInput {
  * it; dashboards and reports keep the team scope.
  */
 export function onboardingJoiningScope(user: Caller): Prisma.JoiningWhereInput {
-  if (user.role !== 'TL') return NOTHING;
-  const client = onboardingOwnedClients(user);
+  const client = onboardingClients(user);
   return client ? { submission: { requirement: { client } } } : NOTHING;
+}
+
+/** The clients whose onboarding a Team Lead owns; null for every other role and for a Team Lead with no Manager. */
+function onboardingClients(user: Caller): Prisma.ClientWhereInput | null {
+  return user.role === 'TL' ? onboardingOwnedClients(user) : null;
+}
+
+/**
+ * Submissions whose joining a caller may work: `submissionWriteScope` plus, for a Team Lead, those of the clients whose
+ * onboarding they own, a vendor's candidate hidden from them elsewhere included (D-22486a line 4). It holds adding a
+ * joining date; every other write on the submission keeps `submissionWriteScope`.
+ */
+export function joiningWorkScope(user: Caller): Prisma.SubmissionWhereInput {
+  const own = submissionWriteScope(user);
+  const client = onboardingClients(user);
+  return client ? { OR: [own, { requirement: { client } }] } : own;
+}
+
+/**
+ * Submissions a caller may move to `to`: `submissionWriteScope` plus, for the Team Lead who owns the client's onboarding,
+ * the moves that decide a joining (D-22363, D-22486a line 4): to Joined, and to Dropped once there is a joining (Not joined,
+ * or a drop after joining). A move within one stage is not one of them. Who may confirm it stays `assertOutcomeDecider`.
+ */
+export function submissionMoveScope(
+  user: Caller,
+  to: Stage,
+): Prisma.SubmissionWhereInput {
+  const own = submissionWriteScope(user);
+  const client = onboardingClients(user);
+  if (!client || (to !== 'JOINED' && to !== 'DROPPED')) return own;
+  return {
+    OR: [
+      own,
+      {
+        requirement: { client },
+        stage: { not: to },
+        ...(to === 'DROPPED' ? { joining: { isNot: null } } : {}),
+      },
+    ],
+  };
 }
 
 /**
@@ -1374,8 +1415,7 @@ export function onboardingJoiningScope(user: Caller): Prisma.JoiningWhereInput {
 function joiningRequestsToDecide(
   user: Caller,
 ): Prisma.StageChangeRequestWhereInput | null {
-  if (user.role !== 'TL') return null;
-  const client = onboardingOwnedClients(user);
+  const client = onboardingClients(user);
   if (!client) return null;
   return {
     submission: { requirement: { client } },

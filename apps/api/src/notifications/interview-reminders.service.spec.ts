@@ -121,6 +121,7 @@ describe('a Team Lead is reminded of a vendor’s candidate only when put on the
   const row = (over: {
     vendorId?: string;
     team?: string[];
+    covering?: string[];
     ownerId?: string;
   }) => ({
     archivedAt: null,
@@ -131,6 +132,10 @@ describe('a Team Lead is reminded of a vendor’s candidate only when put on the
     requirement: {
       archivedAt: null,
       assignments: (over.team ?? []).map((userId) => ({ userId })),
+      covers: (over.covering ?? []).map((toUserId) => ({
+        status: 'ACTIVE',
+        toUserId,
+      })),
     },
   });
 
@@ -143,6 +148,19 @@ describe('a Team Lead is reminded of a vendor’s candidate only when put on the
     expect(matchesRow(where, row({ vendorId: 'v1', team: [id(2)] }))).toBe(
       true,
     );
+    // On the job only as a temporary cover.
+    expect(
+      matchesRow(
+        where,
+        row({ vendorId: 'v1', team: [id(2)], covering: [id(2)] }),
+      ),
+    ).toBe(false);
+    expect(
+      matchesRow(
+        where,
+        row({ vendorId: 'v1', team: [id(2)], covering: [id(9)] }),
+      ),
+    ).toBe(true);
     // Their own row, a vendor's included.
     expect(matchesRow(where, row({ vendorId: 'v1', ownerId: id(2) }))).toBe(
       true,

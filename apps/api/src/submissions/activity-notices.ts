@@ -1,7 +1,11 @@
 import type { Stage } from '@fa/shared';
 import { notifyActivity } from '../common/activity-notice.js';
 import { indiaDay, sentenceDay } from '../common/date-only.js';
-import { hiddenFromLead, JOB_TEAM_SELECT } from '../common/vendor-row-lead.js';
+import {
+  hiddenFromLead,
+  JOB_TEAM_SELECT,
+  jobTeamOf,
+} from '../common/vendor-row-lead.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 
@@ -29,13 +33,13 @@ async function lineOf(tx: Tx, submissionId: string) {
       },
     },
   });
-  const { client, assignments } = s.requirement;
+  const { client } = s.requirement;
   const above = s.owner.reportsTo;
   const lead =
     above?.role === 'TL' &&
     !hiddenFromLead(above, {
       vendorId: s.candidate.vendorId,
-      jobTeam: assignments,
+      jobTeam: jobTeamOf(s.requirement),
     })
       ? above.id
       : null;

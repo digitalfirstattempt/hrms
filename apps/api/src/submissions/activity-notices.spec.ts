@@ -34,6 +34,7 @@ const submission = (over: object = {}) => ({
   candidate: { name: 'Deepa', vendorId: null as string | null },
   requirement: {
     assignments: [] as { userId: string }[],
+    covers: [] as { toUserId: string }[],
     client: { id: 'c1', name: 'Acme', managerId: 'manager', agencyId: 'a1' },
   },
   ...over,
@@ -151,16 +152,22 @@ describe('notifyStageMoved (T-2452)', () => {
   });
 
   it.each([
-    ['not on the job', [{ userId: 'other' }], null],
-    ['put on the job', [{ userId: 'other' }, { userId: 'tl' }], 'tl'],
+    ['on the job (not on it)', [{ userId: 'other' }], [], null],
+    [
+      'on the job (put on it)',
+      [{ userId: 'other' }, { userId: 'tl' }],
+      [],
+      'tl',
+    ],
+    ['on the job (a cover)', [{ userId: 'tl' }], [{ toUserId: 'tl' }], null],
   ])(
     'tells the Team Lead of a vendor’s candidate only when they are %s (T-2486a)',
-    async (_label, assignments, lead) => {
+    async (_label, assignments, covers, lead) => {
       const { requirement } = submission();
       const { tx, findUniqueOrThrow } = build(
         submission({
           candidate: { name: 'Deepa', vendorId: 'v1' },
-          requirement: { ...requirement, assignments },
+          requirement: { ...requirement, assignments, covers },
         }),
       );
       await notifyStageMoved(tx, {
@@ -183,7 +190,10 @@ describe('notifyStageMoved (T-2452)', () => {
       expect(findUniqueOrThrow.mock.calls[0]![0].select).toMatchObject({
         candidate: { select: { vendorId: true } },
         requirement: {
-          select: { assignments: { select: { userId: true } } },
+          select: {
+            assignments: { select: { userId: true } },
+            covers: { where: { status: 'ACTIVE' }, select: { toUserId: true } },
+          },
         },
       });
     },

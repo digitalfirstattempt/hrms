@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { joiningWriteScope } from '../common/data-scope.js';
+import { joiningsReach } from '../joinings/joinings-reach.js';
 import { fromDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
@@ -38,7 +38,7 @@ const REMINDER_SEND_TIMEOUT_MS = 60_000;
 /**
  * Emails the people on an open replacement case when someone chooses to (T-1719, FLOW-043); never on a schedule.
  * The case is read through the caller's joining write scope (404 outside it), so a Recruiter can mail about their own
- * placement, a TL about their team's and a Manager about their clients'. The scope check comes first, so a caller outside
+ * placement, a TL about their team's and the clients whose onboarding they own and a Manager about their clients'. The scope check comes first, so a caller outside
  * it gets 404 whether or not mail is set up (T-2402); then 409 when the case is closed or mail is not set up, 502 when
  * the relay refuses.
  */
@@ -58,7 +58,10 @@ export class ReplacementReminderMailService {
           { id },
           {
             originalJoining: {
-              AND: [joiningWriteScope(caller), { submission: LIVE_SUBMISSION }],
+              AND: [
+                joiningsReach(caller, true),
+                { submission: LIVE_SUBMISSION },
+              ],
             },
           },
         ],

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { JOB_TEAM_SELECT } from '../common/vendor-row-lead.js';
+import { JOB_TEAM_SELECT, jobTeamOf } from '../common/vendor-row-lead.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { mailClientName, mailRecipients } from './mail-recipients.js';
 import { MailSendError, MailService } from './mail.service.js';
@@ -74,7 +74,7 @@ export class SelectedConfirmationService {
       const recipients = mailRecipients({
         owner: s.owner,
         vendorId: s.candidate.vendorId,
-        jobTeam: s.requirement.assignments,
+        jobTeam: jobTeamOf(s.requirement),
         vendor: s.candidate.vendor,
         clientManager: client.manager,
       });

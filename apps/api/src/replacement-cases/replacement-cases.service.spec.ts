@@ -5,7 +5,8 @@ import {
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { joiningScope, joiningWriteScope } from '../common/data-scope.js';
+import { onboardingJoiningScope } from '../common/data-scope.js';
+import { joiningsReach } from '../joinings/joinings-reach.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
@@ -133,7 +134,7 @@ describe('ReplacementCasesService.open after T-2365', () => {
     expect(prisma.joining.findFirst.mock.calls[0]?.[0].where).toEqual({
       AND: [
         { id: 'j1' },
-        joiningWriteScope(caller('TL')),
+        joiningsReach(caller('TL'), true),
         { submission: LIVE_SUBMISSION },
       ],
     });
@@ -679,7 +680,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
       incentive: { count: vi.fn().mockResolvedValue(0) },
     };
     const prisma = {
-      joining: { findFirst: vi.fn() },
+      joining: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
       replacementCase: {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
@@ -728,7 +729,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
           {
             originalJoining: {
               AND: [
-                joiningScope(caller('TL')),
+                joiningsReach(caller('TL')),
                 { submission: LIVE_SUBMISSION },
               ],
             },
@@ -745,6 +746,66 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         take: 5,
       });
       expect(prisma.replacementCase.count).toHaveBeenCalledWith({ where });
+    });
+
+    it.each(['TL', 'RECRUITER'] as const)(
+      'does not name to a %s a replacement who is a vendor’s candidate outside their reach (T-2486a)',
+      async (role) => {
+        const { prisma, service } = setup();
+        const linked = (id: string, joiningId: string) =>
+          caseRow({
+            id,
+            status: 'FULFILLED',
+            replacementJoining: { ...brief, id: joiningId },
+          });
+        prisma.replacementCase.findMany.mockResolvedValue([
+          linked('a', 'j2'),
+          linked('b', 'j3'),
+          caseRow({ id: 'c' }),
+        ]);
+        prisma.joining.findMany.mockResolvedValue([{ id: 'j3' }]);
+        const { items } = await service.list(caller(role), query(), NOW);
+        expect(items.map((i) => i.replacementJoining?.id ?? null)).toEqual([
+          null,
+          'j3',
+          null,
+        ]);
+        expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+        expect(prisma.joining.findMany).toHaveBeenCalledWith({
+          where: {
+            AND: [
+              { id: { in: ['j2', 'j3'] } },
+              {
+                OR: [
+                  { submission: { candidate: { vendorId: null } } },
+                  joiningsReach(caller(role)),
+                ],
+              },
+            ],
+          },
+          select: { id: true },
+          take: 2,
+        });
+      },
+    );
+
+    it('reaches the clients whose onboarding a Team Lead owns, to read and to write (T-2486a)', async () => {
+      const { prisma, service } = setup();
+      const lead = { ...caller('TL'), reportsToId: 'mgr' };
+      const owned = onboardingJoiningScope(lead);
+      expect(owned).toHaveProperty('submission.requirement.client');
+      await service.list(lead, query(), NOW);
+      expect(
+        prisma.replacementCase.findMany.mock.calls[0][0].where.AND[0]
+          .originalJoining.AND[0].OR[1],
+      ).toEqual(owned);
+      prisma.joining.findFirst.mockResolvedValue(null);
+      await expect(service.open(lead, 'j1', NOW)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(
+        prisma.joining.findFirst.mock.calls[0][0].where.AND[1].OR[1],
+      ).toEqual(owned);
     });
 
     it('adds no status or candidate term when none is given', async () => {
@@ -849,6 +910,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         },
         vendorPayouts: [],
       });
+      prisma.joining.findMany.mockResolvedValue([{ id: 'j2' }]);
       prisma.replacementCase.findMany.mockResolvedValue([
         caseRow({ id: 'a', originalJoining: original(vendor) }),
         caseRow({
@@ -883,7 +945,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
       expect(args.where.AND[0]).toEqual({
         originalJoining: {
           AND: [
-            joiningScope(caller('RECRUITER')),
+            joiningsReach(caller('RECRUITER')),
             { submission: LIVE_SUBMISSION },
           ],
         },
@@ -1095,7 +1157,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
           {
             originalJoining: {
               AND: [
-                joiningWriteScope(caller('RECRUITER')),
+                joiningsReach(caller('RECRUITER'), true),
                 { submission: LIVE_SUBMISSION },
               ],
             },
@@ -1132,7 +1194,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         ),
       );
       expect(prisma.joining.findFirst.mock.calls[0][0].where).toEqual({
-        AND: [{ id: 'j2' }, joiningWriteScope(caller()), JOINED_JOINING],
+        AND: [{ id: 'j2' }, joiningsReach(caller(), true), JOINED_JOINING],
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
@@ -1243,7 +1305,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
       ).toEqual({
         originalJoining: {
           AND: [
-            joiningWriteScope(caller('RECRUITER')),
+            joiningsReach(caller('RECRUITER'), true),
             { submission: LIVE_SUBMISSION },
           ],
         },
@@ -1316,7 +1378,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
           {
             originalJoining: {
               AND: [
-                joiningScope(caller('TL')),
+                joiningsReach(caller('TL')),
                 { submission: LIVE_SUBMISSION },
               ],
             },

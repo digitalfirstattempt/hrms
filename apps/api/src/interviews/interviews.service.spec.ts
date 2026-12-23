@@ -826,6 +826,7 @@ describe('InterviewsService.create', () => {
               requirement: {
                 archivedAt: null,
                 assignments: team.map((userId) => ({ userId })),
+                covers: [],
                 client: { agencyId: caller(role).agencyId, managerId: 'mgr' },
               },
             })

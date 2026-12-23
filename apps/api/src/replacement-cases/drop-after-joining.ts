@@ -7,7 +7,11 @@ import { createNotifications } from '../common/create-notifications.js';
 import { fromDbDate, sentenceDay } from '../common/date-only.js';
 import { audienceIds } from '../common/notification-audience.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
-import { hiddenFromLead, JOB_TEAM_SELECT } from '../common/vendor-row-lead.js';
+import {
+  hiddenFromLead,
+  JOB_TEAM_SELECT,
+  jobTeamOf,
+} from '../common/vendor-row-lead.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   applyDropIncentiveRule,
@@ -362,10 +366,10 @@ async function notifyDrop(
       },
     },
   });
-  const { client, assignments } = submission.requirement;
+  const { client } = submission.requirement;
   const row = {
     vendorId: submission.candidate.vendorId,
-    jobTeam: assignments,
+    jobTeam: jobTeamOf(submission.requirement),
   };
   const mapped = submission.candidate.vendor?.recruiter;
   const accountsIds = await audienceIds(

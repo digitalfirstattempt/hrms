@@ -32,6 +32,7 @@ type Opts = {
   hideClient?: boolean;
   vendorId?: string;
   team?: string[];
+  covering?: string[];
 };
 
 function setup(
@@ -61,6 +62,7 @@ function setup(
           },
           requirement: {
             assignments: (opts.team ?? []).map((userId) => ({ userId })),
+            covers: (opts.covering ?? []).map((toUserId) => ({ toUserId })),
             title: 'Dev',
             showClientName: !opts.hideClient,
             client: { name: 'Acme', manager: clientManager },
@@ -100,15 +102,17 @@ describe('JoiningConfirmationService CC', () => {
   });
 
   it.each([
-    ['not on the job', [], 'clientmgr@x.test'],
-    ['put on the job', ['tl'], 'tl@x.test'],
+    ['put on the job: not on it', [], [], 'clientmgr@x.test'],
+    ['put on the job: put on it', ['tl'], [], 'tl@x.test'],
+    ['put on the job: a temporary cover', ['tl'], ['tl'], 'clientmgr@x.test'],
   ])(
     'CCs the Team Lead above on a vendor’s candidate only when they are %s (T-2486a)',
-    async (_label, team, cc) => {
+    async (_label, team, covering, cc) => {
       const tl = { id: 'tl', role: 'TL', email: 'tl@x.test', archivedAt: null };
       const { svc, sent } = setup({ reportsTo: tl }, clientManager, {
         vendorId: 'v1',
         team,
+        covering,
       });
       await svc.send('s1');
       expect(sent[0]?.cc).toEqual([cc]);

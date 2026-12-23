@@ -47,6 +47,8 @@ import {
   requirementScope,
   partnerSubmissionScope,
   submissionScope,
+  joiningWorkScope,
+  submissionMoveScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { LATEST_ROUND, STANDING_ROUND } from '../common/interview-outcome.js';
@@ -55,7 +57,7 @@ import {
   SUBMISSION_BRIEF_SELECT,
   submissionSearch,
 } from '../common/live-submission.js';
-import { hiddenFromLead } from '../common/vendor-row-lead.js';
+import { hiddenFromLead, notCovering } from '../common/vendor-row-lead.js';
 import { positionOutcomeWhere } from '../requirements/position-counts.js';
 import { indiaDay } from '../common/date-only.js';
 import { joinedLockStands, joinedWhere } from './joined-lock.js';
@@ -688,7 +690,13 @@ export class SubmissionsService {
   }
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
-    const row = await this.readable(caller, id);
+    return this.respondOne(caller, await this.readable(caller, id));
+  }
+
+  private async respondOne(
+    caller: Caller,
+    row: SubmissionRow,
+  ): Promise<SubmissionResponse> {
     const [response] = await this.respond(caller, [row]);
     if (!response) throw new NotFoundException(NO_SUBMISSION);
     return response;
@@ -1588,6 +1596,7 @@ export class SubmissionsService {
                 where: {
                   requirementId: requirement.id,
                   userId: me.reportsTo.id,
+                  requirement: notCovering(me.reportsTo.id),
                 },
                 select: { userId: true },
                 take: 1,
@@ -1621,7 +1630,8 @@ export class SubmissionsService {
    * Moves a submission to another stage and logs who, when, from, to and the note, together.
    * Any stage may follow any other (corrections included); the same stage is a 400, and so is a
    * move to Joined before the submission has a joining row (T-432, D-095: a joining counts on its
-   * date, so Joined needs one). 404 outside the caller's scope. A move racing another one gets
+   * date, so Joined needs one). 404 outside `submissionMoveScope`: the write scope, plus a joining's outcome for the
+   * Team Lead who owns the client's onboarding (D-22486a). A move racing another one gets
    * 409: the update only applies while the stage is still the one this request read. A Recruiter's
    * move to Selected or Dropped is 403: it goes through a stage-change request (T-800, D-133). A move to Joined is 403
    * `NOT_JOINING_CONFIRMER` for anyone but the Owner and the client's onboarding owner, who are asked by request instead
@@ -1634,7 +1644,10 @@ export class SubmissionsService {
     id: string,
     dto: MoveSubmissionDto,
   ): Promise<SubmissionResponse> {
-    const current = await this.visible(caller, id, true);
+    const current = await this.rowIn(
+      submissionMoveScope(caller, dto.stage),
+      id,
+    );
     const sameStage = current.stage === dto.stage;
     // Not sent keeps the custom stage within the same stage (a status-only change); null or another stage clears it.
     const customStageId =
@@ -1734,7 +1747,11 @@ export class SubmissionsService {
         });
       }
     });
-    return this.findOne(caller, id);
+    // Read back in the scope the move was allowed in: an onboarding owner does not read a vendor's row otherwise.
+    return this.respondOne(
+      caller,
+      await this.rowIn(joiningWorkScope(caller), id),
+    );
   }
 
   /**
@@ -2029,10 +2046,6 @@ export class SubmissionsService {
   }
 
   /**
-   * An active submission in the caller's scope, or 404 (out of scope looks like missing). A write is held to
-   * `submissionWriteScope`: a wider record scope reads more, it does not move more (T-865, D-591).
-   */
-  /**
    * A custom stage named in a move must be the caller's agency's (404 otherwise, like any record outside the scope),
    * live and inside the stage moved to (400), T-2456, D-22456. `moveStage` checks it again under a row lock.
    */
@@ -2066,19 +2079,28 @@ export class SubmissionsService {
     }
   }
 
+  /**
+   * An active submission in the caller's scope, or 404 (out of scope looks like missing). A write is held to
+   * `submissionWriteScope`: a wider record scope reads more, it does not move more (T-865, D-591).
+   */
   private async visible(
     caller: Caller,
     id: string,
     forWrite = false,
   ): Promise<SubmissionRow> {
+    return this.rowIn(
+      forWrite ? submissionWriteScope(caller) : submissionScope(caller),
+      id,
+    );
+  }
+
+  /** An active submission in `scope`, or 404. */
+  private async rowIn(
+    scope: Prisma.SubmissionWhereInput,
+    id: string,
+  ): Promise<SubmissionRow> {
     const row = await this.prisma.submission.findFirst({
-      where: {
-        AND: [
-          { id },
-          forWrite ? submissionWriteScope(caller) : submissionScope(caller),
-          LIVE_SUBMISSION,
-        ],
-      },
+      where: { AND: [{ id }, scope, LIVE_SUBMISSION] },
       select: SUBMISSION_SELECT,
     });
     if (!row) throw new NotFoundException(NO_SUBMISSION);

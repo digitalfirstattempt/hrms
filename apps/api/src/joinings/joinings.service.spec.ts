@@ -8,9 +8,10 @@ import { JOINING_DOCUMENT_TYPES, type Role } from '@fa/shared';
 import {
   incentiveScope,
   joiningScope,
+  joiningWorkScope,
+  submissionWriteScope,
   joiningWriteScope,
   onboardingJoiningScope,
-  submissionWriteScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import { BILLED_JOINING } from '../common/in-force-invoice-line.js';
@@ -56,8 +57,6 @@ import {
   JoiningsService,
   joiningSelect,
   seesJoinerContact,
-  joiningsReach,
-  joiningsTotalsReach,
   joiningRatio,
   joiningsWhere,
   payoutHoldOf,
@@ -70,6 +69,8 @@ import {
   SAME_DATE,
   statusFilter,
 } from './joinings.service.js';
+import { onboardingOwnedClients } from '../clients/onboarding-owner.js';
+import { joiningsReach, joiningsTotalsReach } from './joinings-reach.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 // The drop hook (T-2365) is tested on its own; here only that `update` calls it.
@@ -374,6 +375,21 @@ const updateDto = (over: Partial<UpdateDto> = {}) =>
   ({ joiningDate: '2026-11-09', ...over }) as UpdateDto;
 
 describe('JoiningsService.create', () => {
+  it('lets the Team Lead who owns the client’s onboarding add the date (T-2486a)', async () => {
+    const { prisma } = mock();
+    const lead = { ...caller('TL'), reportsToId: 'mgr' };
+    await service(prisma).create(lead, createDto());
+    expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND[1]).toEqual(
+      {
+        OR: [
+          submissionWriteScope(lead),
+          { requirement: { client: onboardingOwnedClients(lead) } },
+        ],
+      },
+    );
+    expect(prisma.joining.create).toHaveBeenCalledTimes(1);
+  });
+
   it('is 404 for a candidate outside the scope, looked up under the caller scope and the live rule', async () => {
     const { prisma } = mock({ submission: null });
     await expect(
@@ -381,7 +397,7 @@ describe('JoiningsService.create', () => {
     ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
     expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: SUBMISSION },
-      submissionWriteScope(caller('TL')),
+      joiningWorkScope(caller('TL')),
       LIVE_SUBMISSION,
     ]);
     expect(prisma.joining.create).not.toHaveBeenCalled();
@@ -3193,6 +3209,78 @@ describe('JoiningsService.list: billing and replacementFor (T-2464)', () => {
       joiningId: 'orig-1',
       candidateName: 'Deepa Original',
     });
+  });
+});
+
+describe('replacementFor of a vendor’s candidate the caller may not see (T-2486a)', () => {
+  const query = { page: 1, pageSize: 20 } as ListJoiningsQuery;
+  const setup = (shown: { id: string }[]) => {
+    const { prisma } = mock();
+    const row = joiningRow();
+    row.replacementFor = {
+      originalJoining: {
+        id: 'orig-1',
+        submission: { candidate: { name: 'Deepa Original' } },
+      },
+    };
+    prisma.joining.findMany
+      .mockResolvedValueOnce([row])
+      .mockResolvedValue(shown);
+    return prisma;
+  };
+
+  it.each(['TL', 'RECRUITER'] as const)(
+    'a %s is told only of a staff candidate or one in their reach, in one read bounded by the page',
+    async (role) => {
+      const hidden = setup([]);
+      const page = await service(hidden).list(caller(role), query);
+      expect(page.items[0].replacementFor).toBeNull();
+      expect(JSON.stringify(page)).not.toContain('Deepa Original');
+      expect(hidden.joining.findMany).toHaveBeenCalledTimes(2);
+      expect(hidden.joining.findMany.mock.calls[1]?.[0]).toEqual({
+        where: {
+          AND: [
+            { id: { in: ['orig-1'] } },
+            {
+              OR: [
+                { submission: { candidate: { vendorId: null } } },
+                joiningsReach(caller(role)),
+              ],
+            },
+          ],
+        },
+        select: { id: true },
+        take: 1,
+      });
+      const shown = await service(setup([{ id: 'orig-1' }])).list(
+        caller(role),
+        query,
+      );
+      expect(shown.items[0].replacementFor).toEqual({
+        joiningId: 'orig-1',
+        candidateName: 'Deepa Original',
+      });
+    },
+  );
+
+  it.each(['BOSS', 'MANAGER'] as const)(
+    'a %s is told as before, with no read',
+    async (role) => {
+      const prisma = setup([]);
+      const page = await service(prisma).list(caller(role), query);
+      expect(page.items[0].replacementFor?.joiningId).toBe('orig-1');
+      // The money roles read their billable joinings here; none is the read of linked ones.
+      expect(JSON.stringify(prisma.joining.findMany.mock.calls)).not.toContain(
+        'orig-1',
+      );
+    },
+  );
+
+  it('reads nothing for a page that replaces nobody', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+    await service(prisma).list(caller('TL'), query);
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
   });
 });
 

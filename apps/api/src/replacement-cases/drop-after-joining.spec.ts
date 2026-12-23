@@ -107,6 +107,7 @@ function submission(
     onboardingOwner?: OnboardingPerson | null;
     vendorId?: string | null;
     team?: string[];
+    covering?: string[];
     droppedOn?: Date | null;
   } = {},
 ) {
@@ -126,6 +127,7 @@ function submission(
     },
     requirement: {
       assignments: (over.team ?? []).map((userId) => ({ userId })),
+      covers: (over.covering ?? []).map((toUserId) => ({ toUserId })),
       client: {
         name: 'Acme',
         agencyId: AGENCY,
@@ -517,16 +519,23 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
   });
 
   it.each([
-    ['nobody above is on the job', [], ['rec', 'vrec', 'mgr']],
-    ['both are on the job', ['tl', 'vtl'], ['rec', 'tl', 'vrec', 'vtl', 'mgr']],
-    ['only the mapped line is', ['vtl'], ['rec', 'vrec', 'vtl', 'mgr']],
+    ['nobody above is on the job', [], [], ['rec', 'vrec', 'mgr']],
+    [
+      'both are on the job',
+      ['tl', 'vtl'],
+      [],
+      ['rec', 'tl', 'vrec', 'vtl', 'mgr'],
+    ],
+    ['only the mapped line is', ['vtl'], [], ['rec', 'vrec', 'vtl', 'mgr']],
+    ['one only covers', ['tl', 'vtl'], ['vtl'], ['rec', 'tl', 'vrec', 'mgr']],
   ])(
     "tells a vendor candidate's mapped recruiter too, and a Team Lead above only when put on the job: %s (T-2486a)",
-    async (_label, team, told) => {
+    async (_label, team, covering, told) => {
       const { tx, raw } = fakeTx({
         submission: submission({
           mapped: { id: 'vrec', reportsToId: 'vtl' },
           team,
+          covering,
         }),
       });
       await onDropAfterJoining(tx, move());

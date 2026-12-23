@@ -24,12 +24,7 @@ import { inAgency } from '../common/agency.js';
 import {
   billableJoiningScope,
   incentiveScope,
-  joiningScope,
-  joiningTotalsScope,
-  joiningWriteScope,
-  onboardingJoiningScope,
-  recordOwnerFilter,
-  submissionWriteScope,
+  joiningWorkScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import {
@@ -119,6 +114,7 @@ import {
   latestStageMoves,
   lineupDateOf,
 } from '../submissions/post-interview-status.js';
+import { joiningsReach, linkedJoiningsShown } from './joinings-reach.js';
 import {
   REPLACEMENT_FOR,
   replacementDaysOf,
@@ -127,28 +123,6 @@ import {
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
-
-/** The joinings this page reads (or changes): the caller's scope plus those of clients they own onboarding for (T-2157). */
-export function joiningsReach(
-  caller: Caller,
-  forWrite = false,
-): Prisma.JoiningWhereInput {
-  const own = forWrite ? joiningWriteScope(caller) : joiningScope(caller);
-  // Only a TL can add onboarding joinings, whatever their record scope: even an agency-wide one does not reach a vendor's
-  // joining without it (T-2486a, D-22486a).
-  if (caller.role !== 'TL') return own;
-  return { OR: [own, onboardingJoiningScope(caller)] };
-}
-
-/**
- * `joiningsReach` as the dashboard counts it (T-2486a, D-22486a): the reach before vendor rows were hidden, so no tile
- * changes. An agency-wide TL's `joiningTotalsScope` is already every joining. Counts only.
- */
-export function joiningsTotalsReach(caller: Caller): Prisma.JoiningWhereInput {
-  const own = joiningTotalsScope(caller);
-  if (caller.role !== 'TL' || recordOwnerFilter(caller) === null) return own;
-  return { OR: [own, onboardingJoiningScope(caller)] };
-}
 
 /**
  * The joinings whose payouts the caller may read (T-2366, D-22366): `joiningsReach`, except that Accounts read through
@@ -711,6 +685,8 @@ type PayoutRead = { status: VendorPayoutStatus; holdReason: string | null };
  * case, and the held incentives per joining.
  */
 type JoiningExtras = {
+  /** Whether the caller may be told of the placement a joining replaces (`linkedJoiningsShown`, T-2486a). */
+  linkedShown: (joiningId: string) => boolean;
   confirmations: Map<string, Confirmation>;
   /** Null when the caller may not read vendor payouts (D-22361): the key is left out of the response. */
   payouts: Map<string, PayoutRead> | null;
@@ -876,7 +852,10 @@ function toResponse(
           invoiceStatus: invoice.status,
         }
       : null,
-    replacementFor: replacementForOf(replacementFor),
+    replacementFor:
+      replacementFor && extras.linkedShown(replacementFor.originalJoining.id)
+        ? replacementForOf(replacementFor)
+        : null,
     ...(amounts
       ? {
           amounts,
@@ -1303,20 +1282,29 @@ export class JoiningsService {
       );
     }
     const dated = rows.map(({ submission }) => submission);
-    const [outcomes, stageMoves, amounts, billable] = await Promise.all([
-      latestPostInterviewChanges(this.prisma, dated),
-      latestStageMoves(this.prisma, dated),
-      this.amounts(caller, rows),
-      canSeeAllJoiningPayouts(caller.role)
-        ? billableJoiningIds(
-            this.prisma,
-            rows.map((row) => row.id),
-            FEE_BILLABLE_JOINING,
-          )
-        : null,
-    ]);
+    const [outcomes, stageMoves, linkedShown, amounts, billable] =
+      await Promise.all([
+        latestPostInterviewChanges(this.prisma, dated),
+        latestStageMoves(this.prisma, dated),
+        linkedJoiningsShown(
+          this.prisma,
+          caller,
+          rows.flatMap((row) =>
+            row.replacementFor ? [row.replacementFor.originalJoining.id] : [],
+          ),
+        ),
+        this.amounts(caller, rows),
+        canSeeAllJoiningPayouts(caller.role)
+          ? billableJoiningIds(
+              this.prisma,
+              rows.map((row) => row.id),
+              FEE_BILLABLE_JOINING,
+            )
+          : null,
+      ]);
     return {
       amounts,
+      linkedShown,
       billable,
       dates: new Map(
         dated.map(({ id }) => [
@@ -1385,7 +1373,7 @@ export class JoiningsService {
       where: {
         AND: [
           { id: dto.submissionId },
-          submissionWriteScope(caller),
+          joiningWorkScope(caller),
           LIVE_SUBMISSION,
         ],
       },
