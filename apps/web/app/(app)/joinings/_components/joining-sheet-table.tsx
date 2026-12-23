@@ -200,7 +200,10 @@ export function JoiningSheetTable({
                       {money?.clientFeeHint && <span className="block text-xs text-muted-foreground">{money.clientFeeHint}</span>}
                     </TableCell>
                     <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.vendor ?? "—"}</TableCell>
-                    <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">{money?.recruiter ?? "—"}</TableCell>
+                    <TableCell className="hidden text-right whitespace-nowrap tabular xl:table-cell">
+                      {money?.recruiter ?? "—"}
+                      {money?.recruiterHint && <span className="block ml-auto max-w-56 whitespace-normal text-xs text-muted-foreground">{money.recruiterHint}</span>}
+                    </TableCell>
                     <TableCell className="hidden whitespace-nowrap tabular xl:table-cell">{money?.paymentDays ?? "—"}</TableCell>
                   </>
                 )}

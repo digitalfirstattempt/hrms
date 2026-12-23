@@ -73,7 +73,7 @@ const BILLED_LABEL = { true: "Billed", false: "Not billed" } as const;
 /**
  * Lineups (T-2471, D-22475 line 11, Book1 LINEUPS): every candidate after the interview (an outcome, or Selected,
  * Joined or Dropped; not a drop by a No show alone, D-22505) in the caller's scope, with the joining day, emp ID, last working day, both remarks and the
- * caller's own payout ("In monthly slab" when a slab pays it, T-2505) and Replacement. The Owner and Managers also see
+ * caller's own payout ("Expected" with its due day until it is raised, T-2514; "In monthly slab" when a slab pays it, T-2505) and Replacement. The Owner and Managers also see
  * the client fee, the vendor payout and Billed. Row actions: Set outcome (T-2469a) and the remark each side may write.
  * Search, client, outcome, stage, label (T-2505), Billed (Owner and Managers, T-2480) and page live in the URL.
  */
@@ -280,6 +280,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                     <span className="block tabular">
                       DOJ {cells.joiningDate} · Payout {payout}
                       {cells.due && ` · ${cells.due}`}
+                      {cells.morePayout && ` · ${cells.morePayout}`}
                     </span>
                   </div>
                 </TableCell>
@@ -319,6 +320,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                 <TableCell className="hidden whitespace-nowrap tabular sm:table-cell">
                   <span className="block">{payout}</span>
                   {cells.due && <span className="block text-xs text-muted-foreground">{cells.due}</span>}
+                  {cells.morePayout && <span className="block max-w-56 whitespace-normal text-xs text-muted-foreground">{cells.morePayout}</span>}
                   <span className="block text-xs text-muted-foreground">Client terms {cells.paymentDays}</span>
                 </TableCell>
                 {columns.has("clientFee") && (

@@ -9,7 +9,9 @@ import {
   INCENTIVE_APPROVE_ROLES,
   INCENTIVE_PAY_ROLES,
   INCENTIVE_READ_ROLES,
+  RECRUITING_ROLES,
 } from '@fa/shared';
+import { PaginationQuery } from '../common/pagination.query.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
 import { IncentiveReasonDto } from './dto/incentive-reason.dto.js';
@@ -58,6 +60,13 @@ const ROUTES: {
     method: RequestMethod.GET,
     path: 'earnings',
     roles: undefined,
+  },
+  // Accounts reads raised incentives only.
+  {
+    name: 'expected',
+    method: RequestMethod.GET,
+    path: 'expected',
+    roles: RECRUITING_ROLES,
   },
   {
     name: 'refresh',
@@ -156,6 +165,7 @@ describe('IncentivesController access and wiring', () => {
 
   it('types the query and bodies with their DTO classes', () => {
     expect(paramType('list', 1)).toBe(ListIncentivesQuery);
+    expect(paramType('expected', 1)).toBe(PaginationQuery);
     expect(paramType('reject', 2)).toBe(IncentiveReasonDto);
     expect(paramType('cancel', 2)).toBe(IncentiveReasonDto);
     expect(paramType('reverse', 2)).toBe(IncentiveReasonDto);
@@ -167,6 +177,7 @@ describe('IncentivesController handlers', () => {
   function build() {
     const service = {
       list: vi.fn().mockResolvedValue('page'),
+      expected: vi.fn().mockResolvedValue('expected'),
       earnings: vi.fn().mockResolvedValue('earn'),
       refresh: vi.fn().mockResolvedValue('refreshed'),
       approve: vi.fn().mockResolvedValue('approved'),
@@ -186,6 +197,13 @@ describe('IncentivesController handlers', () => {
     const query = new ListIncentivesQuery();
     expect(await controller.list(USER, query)).toBe('page');
     expect(service.list).toHaveBeenCalledWith(USER, query);
+  });
+
+  it('passes the caller and query to expected (T-2514)', async () => {
+    const { service, controller } = build();
+    const query = new PaginationQuery();
+    expect(await controller.expected(USER, query)).toBe('expected');
+    expect(service.expected).toHaveBeenCalledWith(USER, query);
   });
 
   it('passes the caller to earnings and refresh', async () => {

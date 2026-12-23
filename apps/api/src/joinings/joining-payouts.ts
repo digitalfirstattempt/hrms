@@ -106,7 +106,7 @@ export const LIVE_INCENTIVE_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
 /**
  * One joining's money on the list (T-2464, D-22464a), for `canSeeAllJoiningPayouts` only (the service reads nothing for
  * any other role). The vendor amount is the latest live payout's amount plus its adjustment, as `shapePayouts` shows it;
- * a fee that cannot be priced stays null, never 0. The payment terms are `creditDaysFor`, as the invoice's
+ * a fee that cannot be priced stays null, never 0, and so does an incentive sum with nothing raised (T-2514). The payment terms are `creditDaysFor`, as the invoice's
  * due day (T-2508): the JD's terms (the Joined snapshot, else the live approved JD), else the client's credit days, else
  * the agency default.
  */
@@ -116,11 +116,11 @@ export function shapeJoiningAmounts(pieces: {
   clientCreditDays: number | null;
   defaultDueDays: number;
   vendorPayout: { amountPaise: number; adjustmentPaise: number } | null;
-  incentivePaise: number;
+  incentivePaise: number | null;
 }): {
   clientFeePaise: number | null;
   vendorPayoutPaise: number | null;
-  incentivePaise: number;
+  incentivePaise: number | null;
   paymentTermsDays: number;
 } {
   const p = pieces.vendorPayout;

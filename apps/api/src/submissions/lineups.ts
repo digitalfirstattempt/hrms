@@ -15,6 +15,10 @@ import {
 } from '../common/live-submission.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  type ExpectedMoney,
+  NOTHING_EXPECTED,
+} from '../incentives/incentive-expected.js';
 import { shapeJoiningAmounts } from '../joinings/joining-payouts.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { LineupsQuery } from './dto/lineups.query.js';
@@ -109,8 +113,11 @@ export function lineupsWhere(
   return { AND: filters };
 }
 
-/** The money and labels of one Lineups row as the caller may see them (T-2471). */
-export type LineupMoney = {
+/**
+ * The money and labels of one Lineups row as the caller may see them (T-2471), with what is expected and not raised yet
+ * apart from the raised payout (`ExpectedMoney`, T-2514).
+ */
+export type LineupMoney = ExpectedMoney & {
   /**
    * The live incentives of the joining in the caller's payout scope (a Recruiter their own); null with no joining or
    * no live incentive (T-2484: no payout is not a payout of ₹0).
@@ -174,6 +181,8 @@ export function shapeLineupMoney(
     payoutBucket: VendorEarningsBucket | null;
     /** The earliest `dueOn` of those due or overdue, or null (T-2496, T-2508). */
     dueOn: string | null;
+    /** What the caller may expect on the joining and is not raised yet (`expectedMoneyOf`, T-2514). */
+    expected: ExpectedMoney;
     /** Today in India (`YYYY-MM-DD`), for `dueInDays`. */
     today: string;
   },
@@ -184,7 +193,7 @@ export function shapeLineupMoney(
     clientCreditDays: pieces.clientCreditDays,
     defaultDueDays: pieces.defaultDueDays,
     vendorPayout: pieces.vendorPayout,
-    incentivePaise: pieces.incentivePaise ?? 0,
+    incentivePaise: pieces.incentivePaise,
   });
   const dueOn = pieces.hasJoining ? pieces.dueOn : null;
   const base: LineupMoney = {
@@ -195,6 +204,7 @@ export function shapeLineupMoney(
     dueInDays: dueInDaysFrom(pieces.today, dueOn),
     replacement: pieces.hasJoining && pieces.replacement,
     inMonthlySlab: pieces.hasJoining && pieces.inMonthlySlab,
+    ...(pieces.hasJoining ? pieces.expected : NOTHING_EXPECTED),
   };
   if (!canSeeLineupMoney(role)) return base;
   return {

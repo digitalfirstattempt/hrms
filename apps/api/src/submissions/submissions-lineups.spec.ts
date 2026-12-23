@@ -23,6 +23,10 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import { BILLED_SUBMISSION } from '../common/in-force-invoice-line.js';
 import { INCENTIVE_EARNINGS_SELECT } from '../incentives/incentive-earnings.js';
+import {
+  expectedIncentivesOf,
+  NOTHING_EXPECTED,
+} from '../incentives/incentive-expected.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { lineupFeeTotal, selectionFeesOf } from './lineup-selection-fees.js';
 import { LineupsQuery } from './dto/lineups.query.js';
@@ -46,6 +50,12 @@ vi.mock('../joinings/joinings.service.js', async (importOriginal) => ({
 vi.mock('./lineup-selection-fees.js', () => ({
   lineupFeeTotal: vi.fn(),
   selectionFeesOf: vi.fn(),
+}));
+vi.mock('../incentives/incentive-expected.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../incentives/incentive-expected.js')
+  >()),
+  expectedIncentivesOf: vi.fn(),
 }));
 vi.mock('../incentives/slab-membership.js', () => ({
   slabJoiningIds: vi.fn(),
@@ -323,6 +333,7 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
     billed: true,
     replacement: false,
     inMonthlySlab: false,
+    expected: NOTHING_EXPECTED,
     billable: true,
     payoutBucket: null,
     dueOn: null as string | null,
@@ -342,6 +353,7 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
         dueInDays: null,
         replacement: false,
         inMonthlySlab: false,
+        ...NOTHING_EXPECTED,
       });
       expect('clientFeePaise' in res).toBe(false);
       expect('billed' in res).toBe(false);
@@ -370,6 +382,11 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
       expect(Object.keys(res).sort()).toEqual([
         'dueInDays',
         'dueOn',
+        'expectedDueInDays',
+        'expectedDueOn',
+        'expectedPaise',
+        'expectedState',
+        'expectedWaitingPaise',
         'inMonthlySlab',
         'paymentTermsDays',
         'payoutBucket',
@@ -419,6 +436,7 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
       billed: true,
       replacement: false,
       inMonthlySlab: false,
+      ...NOTHING_EXPECTED,
       billable: true,
     });
   });
@@ -659,6 +677,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     vi.mocked(lineupFeeTotal).mockReset();
     vi.mocked(selectionFeesOf).mockReset().mockResolvedValue(new Map());
     vi.mocked(slabJoiningIds).mockReset().mockResolvedValue(new Set());
+    vi.mocked(expectedIncentivesOf).mockReset().mockResolvedValue(new Map());
     prisma = {
       submission: {
         findMany: vi.fn().mockResolvedValue([
@@ -1070,6 +1089,57 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
           dueOn: null,
         });
         expect(res.items[1].inMonthlySlab).toBe(false);
+      },
+    );
+
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+      'sends %s the expected payout in its own fields, read once for the page’s joinings (T-2514)',
+      async (role) => {
+        prisma.incentive.findMany.mockResolvedValue([]);
+        vi.mocked(expectedIncentivesOf).mockResolvedValue(
+          new Map([
+            [
+              JOINING,
+              [
+                {
+                  recipient: { id: 'rec', name: 'Deepa', role: 'RECRUITER' },
+                  ruleName: 'Flat',
+                  state: 'EXPECTED',
+                  amountPaise: 100_000,
+                  dueOn: '2027-01-04',
+                  dueInDays: 19,
+                },
+                {
+                  recipient: { id: 'rec', name: 'Deepa', role: 'RECRUITER' },
+                  ruleName: 'Receipts',
+                  state: 'WAITS_FOR_CLIENT',
+                  amountPaise: 50_000,
+                  dueOn: null,
+                  dueInDays: null,
+                },
+              ],
+            ],
+          ]),
+        );
+        const res = await service.lineups(as(role), query, NOW);
+        expect(expectedIncentivesOf).toHaveBeenCalledTimes(1);
+        expect(expectedIncentivesOf).toHaveBeenCalledWith(
+          prisma,
+          revisions,
+          as(role),
+          [JOINING],
+          NOW,
+        );
+        expect(res.items[0]).toMatchObject({
+          payoutPaise: null,
+          dueOn: null,
+          expectedPaise: 100_000,
+          expectedDueOn: '2027-01-04',
+          expectedDueInDays: 19,
+          expectedState: 'EXPECTED',
+          expectedWaitingPaise: 50_000,
+        });
+        expect(res.items[1]).toMatchObject(NOTHING_EXPECTED);
       },
     );
 

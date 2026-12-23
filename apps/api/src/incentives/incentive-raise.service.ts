@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  INCENTIVE_LOOKBACK_MONTHS,
   isRecruiter,
   isTeamLead,
   type PayoutTermValues,
@@ -15,15 +14,8 @@ import {
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
-import {
-  expectedAmount,
-  JOINING_FEE_SELECT,
-  joiningFeeInput,
-  REQUIREMENT_FEE_SELECT,
-} from '../invoices/expected-invoice.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
-  incentiveDueOn,
   percentOfFeePaise,
   receiptsReleaseSchedule,
   unraisedReceiptShares,
@@ -34,13 +26,29 @@ import {
   slabTopUp,
   type HeldSlabRow,
 } from './incentive-amount.js';
-import { commercialFor } from '../invoices/rate-snapshot.js';
 import {
   coveredByOriginal,
   coveredByOriginalTerm,
   DROPPED_PAYABLE_JOINING,
-  raisedDropAmountPaise,
 } from './incentive-sync.js';
+import {
+  creatorCovers,
+  dropRaise,
+  invoicedLine,
+  JOINING_SELECT,
+  type JoiningRow,
+  joiningDueOn,
+  lookbackStart,
+  onReceipts,
+  PER_JOINING_SELECT,
+  type Person,
+  PERSON_CHAIN,
+  recipientOf,
+  RULE_SELECT,
+  ruleJoiningPrice,
+  type RuleRow,
+  termPairs,
+} from './incentive-price.js';
 import {
   isReceiptTerm,
   loadRecruiterTerms,
@@ -55,22 +63,13 @@ import type { InvoiceReceipt } from '../vendor-payouts/payout-release.js';
 import type { EarningsBuckets } from '../vendor-payouts/payout-earnings.js';
 import { addIncentive, receiptsForecastPaise } from './incentive-earnings.js';
 
+export { creatorCovers, dropRaise, recipientOf } from './incentive-price.js';
+
 /** Joinings one rule reads in one sweep. A sweep that reaches it carries on at the next one (oldest first). */
 const RAISE_BATCH = 2000;
 
 /** Joinings `forecastOnReceipts` reads per batch. */
 const FORECAST_BATCH = 500;
-
-/** A person with the two links up the reporting line that decide who an incentive is for and which Manager covers them. */
-const PERSON_CHAIN = {
-  id: true,
-  role: true,
-  archivedAt: true,
-  reportsToId: true,
-  reportsTo: {
-    select: { id: true, role: true, archivedAt: true, reportsToId: true },
-  },
-} satisfies Prisma.UserSelect;
 
 /** A job with a Recruiter term of these kinds is priced per joining by the term; the percent kind only on receipts (T-2307). */
 const PER_JOINING_TERM = {
@@ -86,82 +85,6 @@ const RECEIPT_TERM = {
     some: { kind: 'PERCENT_OF_REVENUE', userId: { not: null } },
   },
 } satisfies Prisma.RequirementWhereInput;
-
-/** The ids the terms of a batch are read for: each joining's job and its owner and the owner's Team Lead. */
-function termPairs(
-  joinings: {
-    submission: {
-      requirementId: string;
-      owner: { id: string; reportsTo: { id: string } | null };
-    };
-  }[],
-): { requirementId: string; userIds: string[] }[] {
-  return joinings.map(({ submission }) => ({
-    requirementId: submission.requirementId,
-    userIds: [
-      submission.owner.id,
-      ...(submission.owner.reportsTo ? [submission.owner.reportsTo.id] : []),
-    ],
-  }));
-}
-
-const JOINING_SELECT = {
-  id: true,
-  joiningDate: true,
-  // A dropped joining is priced by its client's drop payout rule (T-2367a).
-  droppedOn: true,
-  // The fee a percent rule is a share of is the one the joining is invoiced at (T-2151): the same columns the raise reads.
-  ...JOINING_FEE_SELECT,
-  submission: {
-    select: {
-      requirementId: true,
-      stage: true,
-      owner: { select: PERSON_CHAIN },
-      requirement: {
-        select: {
-          ...REQUIREMENT_FEE_SELECT,
-          client: {
-            select: {
-              id: true,
-              feePaise: true,
-              billingDays: true,
-              serviceType: true,
-              sourcingFeePaise: true,
-              sourcingFeeBasisPoints: true,
-              sourcingFeeCtcBasis: true,
-              feeCtcBasis: true,
-              dropPayoutRule: true,
-            },
-          },
-        },
-      },
-    },
-  },
-} satisfies Prisma.JoiningSelect;
-
-type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
-
-/**
- * The placement's live invoice line (not archived, on an issued invoice: a void one does not count) with the fee it was
- * invoiced at (D-22465): a percent rule is a share of that fee once the joining is invoiced.
- */
-const INVOICED_FEE_LINE = {
-  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
-  select: { feePaise: true },
-  take: 1,
-} as const satisfies Prisma.Joining$invoiceLinesArgs;
-
-/** `JOINING_SELECT` plus the live invoice line on the joining or on its selection, for a percent rule. */
-const PER_JOINING_SELECT = {
-  ...JOINING_SELECT,
-  invoiceLines: INVOICED_FEE_LINE,
-  submission: {
-    select: {
-      ...JOINING_SELECT.submission.select,
-      invoiceLines: INVOICED_FEE_LINE,
-    },
-  },
-} satisfies Prisma.JoiningSelect;
 
 /** The note on the RAISED event of a slab top-up row (D-22464). */
 export const SLAB_TOP_UP_NOTE =
@@ -187,95 +110,6 @@ type HeldRow = Prisma.IncentiveGetPayload<{ select: typeof HELD_SLAB_SELECT }>;
 const PER_JOINING_RAISABLE: Prisma.JoiningWhereInput = {
   OR: [JOINED_JOINING, DROPPED_PAYABLE_JOINING],
 };
-
-/** The columns of a new incentive row the client's drop payout rule decides (T-2367a). */
-type DropRaise = Pick<
-  Prisma.IncentiveCreateManyInput,
-  'amountPaise' | 'amountBeforeDropPaise'
->;
-
-/**
- * What a per-joining raise writes for a joining (T-2367a, D-22367, D-22367a): a Joined one its full amount. A joining
- * dropped inside the replacement period (`DROPPED_PAYABLE_JOINING`, its case open or cancelled, T-2367aaa) before its
- * incentive was raised gets what the client's
- * drop payout rule keeps (`raisedDropAmountPaise`, the one pro-rata formula), over the replacement days the case was
- * opened on (`commercialFor`, as `openReplacementCase`): Pro rata the share served, the full amount kept in
- * `amountBeforeDropPaise` so a replacement joining or a return to Joined restores it (`releaseIncentiveHold`); Full the
- * whole with no hold, payable at once like a row raised before the drop (`applyDropIncentiveRule` lifts that one's hold;
- * T-2367aa, D-22367a). Null raises nothing: Zero, unknown replacement days, or a cut below 1 paise.
- */
-export function dropRaise(
-  joining: Pick<
-    JoiningRow,
-    | 'joiningDate'
-    | 'droppedOn'
-    | 'rateSnapshotAt'
-    | 'rateFeePaise'
-    | 'rateFeePercentBp'
-    | 'rateReplacementDays'
-  > & {
-    submission: {
-      stage: JoiningRow['submission']['stage'];
-      requirement: Pick<
-        JoiningRow['submission']['requirement'],
-        'approvalStatus' | 'feePaise' | 'feePercentBp' | 'replacementDays'
-      > & {
-        client: Pick<
-          JoiningRow['submission']['requirement']['client'],
-          'dropPayoutRule'
-        >;
-      };
-    };
-  },
-  amountPaise: number,
-): DropRaise | null {
-  const { droppedOn, submission } = joining;
-  if (submission.stage !== 'DROPPED' || !droppedOn) return { amountPaise };
-  const rule = submission.requirement.client.dropPayoutRule;
-  const { replacementDays, jdApproved } = commercialFor(joining, {
-    approvalStatus: submission.requirement.approvalStatus,
-    feePaise: submission.requirement.feePaise,
-    feePercentBp: submission.requirement.feePercentBp,
-    replacementDays: submission.requirement.replacementDays,
-  });
-  if (!jdApproved || replacementDays === null) return null;
-  const kept = raisedDropAmountPaise(
-    rule,
-    amountPaise,
-    fromDbDate(joining.joiningDate),
-    fromDbDate(droppedOn),
-    replacementDays,
-  );
-  if (kept < 1) return null;
-  return kept === amountPaise
-    ? { amountPaise }
-    : { amountPaise: kept, amountBeforeDropPaise: amountPaise };
-}
-
-type Person = {
-  id: string;
-  role: Role;
-  archivedAt: Date | null;
-  reportsToId: string | null;
-  reportsTo: { reportsToId: string | null } | null;
-};
-
-const RULE_SELECT = {
-  id: true,
-  name: true,
-  roleScope: true,
-  kind: true,
-  amountPaise: true,
-  basisPoints: true,
-  onReceipts: true,
-  clientId: true,
-  agencyId: true,
-  activeFrom: true,
-  createdBy: { select: { id: true, role: true, archivedAt: true } },
-  slabs: { select: { fromJoinings: true, amountPaise: true } },
-} satisfies Prisma.IncentiveRuleSelect;
-
-type RuleRow = Prisma.IncentiveRuleGetPayload<{ select: typeof RULE_SELECT }>;
 
 /** The placement's live invoice line with what its invoice collected and every live receipt on it (T-2155, T-2333). */
 const RECEIPT_LINE = {
@@ -384,43 +218,6 @@ function termHeldBy(
 }
 
 /**
- * Who a joining earns for under a rule's `roleScope` (D-119): the submission's owner when they are
- * a Recruiter, or that Recruiter's Team Lead. A joining owned by a Team Lead or anyone else earns
- * nothing, and neither does an archived person.
- */
-export function recipientOf(
-  scope: RuleRow['roleScope'],
-  owner: JoiningRow['submission']['owner'],
-): Person | null {
-  if (owner.role !== 'RECRUITER') return null;
-  const person: Person | null =
-    scope === 'RECRUITER'
-      ? owner
-      : owner.reportsTo?.role === 'TL'
-        ? { ...owner.reportsTo, reportsTo: null }
-        : null;
-  return person && person.archivedAt === null ? person : null;
-}
-
-/**
- * Whether a rule's creator covers a person: the Owner everyone, a Manager the people who report to
- * them or to one of their reports (their `peopleScope`), nobody else, nobody if the creator has
- * been archived. A Manager's rule therefore never pays someone outside their chain.
- */
-export function creatorCovers(
-  creator: RuleRow['createdBy'],
-  person: Person,
-): boolean {
-  if (creator.archivedAt !== null) return false;
-  if (creator.role === 'BOSS') return true;
-  if (creator.role !== 'MANAGER') return false;
-  return (
-    person.reportsToId === creator.id ||
-    person.reportsTo?.reportsToId === creator.id
-  );
-}
-
-/**
  * Raises incentives (T-783, D-119): for every live rule, one `PENDING` incentive per matured joining
  * (flat and percent rules) or per person and ended month (slab rules). It is idempotent: a partial
  * unique index per key (and `skipDuplicates`) means running it again, or twice at once, raises
@@ -494,7 +291,7 @@ export class IncentiveRaiseService {
   ) {
     if (invoiceIds) {
       // A payment only matters to a receipts rule; the term sweep reads the same invoices separately.
-      return this.onReceipts(rule)
+      return onReceipts(rule)
         ? [await this.raiseOnReceipts(rule, today, invoiceIds)]
         : [];
     }
@@ -508,7 +305,7 @@ export class IncentiveRaiseService {
     if (rule.kind === 'SLAB') {
       return [await this.raiseSlab(rule, today, options)];
     }
-    if (this.onReceipts(rule)) {
+    if (onReceipts(rule)) {
       return [await this.raiseOnReceipts(rule, today, undefined, options)];
     }
     return [await this.raisePerJoining(rule, today, options)];
@@ -600,11 +397,6 @@ export class IncentiveRaiseService {
         today,
       );
     }
-  }
-
-  /** A percent rule paid on receipts. */
-  private onReceipts(rule: RuleRow): boolean {
-    return rule.onReceipts && rule.kind === 'PERCENT_OF_FEE';
   }
 
   /**
@@ -741,10 +533,7 @@ export class IncentiveRaiseService {
         if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
         if (leftOut(options, recipient.id)) continue;
         const joiningDay = fromDbDate(joining.joiningDate);
-        const dueOn = incentiveDueOn(
-          joiningDay,
-          requirement.client.billingDays,
-        );
+        const dueOn = joiningDueOn(joining);
         if (dueOn > today) continue;
         // The job's term for this person prices the joining, as its own row (`raiseTerms`, T-2317).
         if (
@@ -754,31 +543,18 @@ export class IncentiveRaiseService {
         ) {
           continue;
         }
-        let amountPaise: number | null;
-        let feePaise: number | null = null;
-        if (rule.kind === 'PERCENT_OF_FEE') {
-          // The fee on the joining's live invoice line (D-22465). Not invoiced yet (or its invoice voided): the
-          // fee it will be invoiced at (`expectedAmount`, T-2151, D-2455): the commercial copied at Joined, so a later JD
-          // fee edit waiting for approval never moves it, else the live approved JD, else the client's terms.
-          feePaise =
-            invoicedLine(joining)?.feePaise ??
-            expectedAmount(
-              joiningFeeInput(
-                joining,
-                terms?.get(requirement.client.id) ?? null,
-              ),
-            ).amountPaise;
-          if (!feePaise || feePaise < 1 || rule.basisPoints === null) {
-            noFee += 1;
-            continue;
-          }
-          amountPaise = percentOfFeePaise(feePaise, rule.basisPoints);
-        } else {
-          amountPaise = rule.amountPaise;
+        const price = ruleJoiningPrice(
+          rule,
+          joining,
+          terms?.get(requirement.client.id) ?? null,
+        );
+        if (price === 'NO_FEE') {
+          noFee += 1;
+          continue;
         }
-        if (amountPaise === null || amountPaise < 1) continue;
+        if (!price) continue;
         // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
-        const kept = dropRaise(joining, amountPaise);
+        const kept = dropRaise(joining, price.amountPaise);
         if (!kept) continue;
         data.push({
           ruleId: rule.id,
@@ -789,7 +565,7 @@ export class IncentiveRaiseService {
           kind: rule.kind,
           basisPoints: rule.kind === 'PERCENT_OF_FEE' ? rule.basisPoints : null,
           ratePaise: rule.kind === 'PER_JOINING' ? rule.amountPaise : null,
-          feePaise,
+          feePaise: price.feePaise,
           dueOn: toDbDate(dueOn),
           ...kept,
         });
@@ -988,12 +764,9 @@ export class IncentiveRaiseService {
         );
         const paid = await this.paidPairs(joinings.map((j) => j.id));
         for (const joining of joinings) {
-          const { owner, requirement, requirementId } = joining.submission;
+          const { owner, requirementId } = joining.submission;
           const joiningDay = fromDbDate(joining.joiningDate);
-          const dueOn = incentiveDueOn(
-            joiningDay,
-            requirement.client.billingDays,
-          );
+          const dueOn = joiningDueOn(joining);
           if (dueOn > today) continue;
           for (const { person, term } of termHolders(
             requirementId,
@@ -1184,7 +957,7 @@ export class IncentiveRaiseService {
     } satisfies Prisma.InvoiceLineWhereInput;
     for (const rule of rules) {
       // Only a receipts rule pays on receipts; a job's percent term is forecast apart from the rules (T-2317).
-      if (!this.onReceipts(rule) || rule.basisPoints === null) continue;
+      if (!onReceipts(rule) || rule.basisPoints === null) continue;
       let cursor: string | undefined;
       for (;;) {
         const joinings = await this.prisma.joining.findMany({
@@ -1431,13 +1204,13 @@ export class IncentiveRaiseService {
       termPairs(joinings),
     );
     for (const joining of joinings) {
-      const { owner, requirement } = joining.submission;
+      const { owner } = joining.submission;
       const recipient = recipientOf(rule.roleScope, owner);
       if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
       if (leftOut(options, recipient.id)) continue;
       const joiningDay = fromDbDate(joining.joiningDate);
       const month = monthStartOf(joiningDay);
-      const dueOn = incentiveDueOn(joiningDay, requirement.client.billingDays);
+      const dueOn = joiningDueOn(joining);
       // The job's term for this person prices the joining, as its own row (`raiseTerms`, T-2317): not counted in the slab.
       if (
         recruiterTerms.has(
@@ -1534,21 +1307,6 @@ export class IncentiveRaiseService {
       return rows.length;
     });
   }
-}
-
-/** The first day of the month `INCENTIVE_LOOKBACK_MONTHS` before `thisMonth` (`YYYY-MM-01`). */
-function lookbackStart(thisMonth: string): string {
-  const date = toDbDate(thisMonth);
-  date.setUTCMonth(date.getUTCMonth() - INCENTIVE_LOOKBACK_MONTHS);
-  return fromDbDate(date);
-}
-
-/** The live invoice line a percent rule prices on (D-22465): the joining's own, else its selection's. */
-function invoicedLine(joining: {
-  invoiceLines: { feePaise: number }[];
-  submission: { invoiceLines: { feePaise: number }[] };
-}): { feePaise: number } | undefined {
-  return joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
 }
 
 /** A held row as `slabTopUp` reads it. */

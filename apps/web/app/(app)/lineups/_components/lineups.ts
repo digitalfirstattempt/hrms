@@ -14,6 +14,7 @@ import {
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
 import { dueText, formatBusinessDate, formatInterviewWhen, notDueText } from "@/lib/datetime";
+import { IN_MONTHLY_SLAB, recruiterPayoutText } from "@/lib/expected-incentive";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
@@ -62,19 +63,24 @@ export function daysText(days: number | null | undefined): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-/** The payout text of a joining that a monthly slab counts (T-2505, D-22505); the page links it to Incentives. */
-export const IN_MONTHLY_SLAB = "In monthly slab";
-
 /**
- * Whether the Payout cell says `IN_MONTHLY_SLAB`: the row has no payout of its own and the API says the joining counts
- * in a slab, which pays per month. A row with an amount (even ₹0) shows the amount.
+ * Whether the Payout cell says `IN_MONTHLY_SLAB`: the row has no payout of its own, raised or expected (T-2514), and the
+ * API says the joining counts in a slab, which pays per month. A row with an amount (even ₹0) shows the amount.
  */
-export function paidByMonthlySlab(row: Pick<LineupRow, "payoutPaise" | "inMonthlySlab">): boolean {
-  return row.payoutPaise === null && row.inMonthlySlab;
+export function paidByMonthlySlab(row: PayoutRow): boolean {
+  return payoutOf(row).text === IN_MONTHLY_SLAB;
+}
+
+type PayoutRow = Pick<LineupRow, "payoutPaise" | "inMonthlySlab" | "expectedPaise" | "expectedDueInDays" | "expectedState" | "expectedWaitingPaise">;
+
+/** The caller's own payout in words, as on Joinings (T-2514). */
+function payoutOf(row: PayoutRow) {
+  return recruiterPayoutText({ ...row, raisedPaise: row.payoutPaise });
 }
 
 /** The text of every cell of a row (the table and the phone layout read the same). */
 export function lineupCells(row: LineupRow) {
+  const payout = payoutOf(row);
   return {
     // The Date column (T-2496, D-22496): the day of the latest outcome change, else of the move into the stage.
     date: formatBusinessDate(row.lineupDate),
@@ -89,9 +95,12 @@ export function lineupCells(row: LineupRow) {
     referenceRemark: dash(row.referenceRemark),
     vendorRemark: vendorRemarkText(row),
     managerRemark: dash(row.managerRemark),
-    payout: paidByMonthlySlab(row) ? IN_MONTHLY_SLAB : moneyText(row.payoutPaise),
+    payout: payout.text,
     // The caller's own payout's due day (T-2496), else why it has none, as on My incentives (T-2508); null with no payout.
-    due: dueText(row.dueInDays) ?? notDueText(row.payoutBucket),
+    // One that is only expected (T-2514) has its own: "Due in 20 days" or "Once the client pays".
+    due: payout.expectedDue ?? dueText(row.dueInDays) ?? notDueText(row.payoutBucket),
+    // Still expected beside a raised payout, or waiting for the client beside a dated one: never added to it (T-2514).
+    morePayout: payout.more,
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),
     vendorPayout: moneyText(row.vendorPayoutPaise),

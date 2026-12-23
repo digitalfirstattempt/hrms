@@ -15,6 +15,11 @@ import {
 } from '../common/data-scope.js';
 import { BILLED_JOINING } from '../common/in-force-invoice-line.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
+import {
+  expectedIncentivesOf,
+  NOTHING_EXPECTED,
+} from '../incentives/incentive-expected.js';
+import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import type { OnboardingPerson } from '../clients/onboarding-owner.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
@@ -66,6 +71,20 @@ import {
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 // The drop hook (T-2365) is tested on its own; here only that `update` calls it.
+vi.mock('../incentives/incentive-expected.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../incentives/incentive-expected.js')
+  >()),
+  expectedIncentivesOf: vi.fn(),
+}));
+vi.mock('../incentives/slab-membership.js', () => ({
+  slabJoiningIds: vi.fn(),
+}));
+// Their own rules are tested next to them; here only what the joinings do with the result (T-2514).
+beforeEach(() => {
+  vi.mocked(expectedIncentivesOf).mockReset().mockResolvedValue(new Map());
+  vi.mocked(slabJoiningIds).mockReset().mockResolvedValue(new Set());
+});
 vi.mock('../replacement-cases/drop-after-joining.js', () => ({
   onDropAfterJoining: vi.fn().mockResolvedValue(null),
 }));
@@ -3258,7 +3277,84 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       vendorPayoutPaise: 950_000,
       incentivePaise: 750_000,
       paymentTermsDays: 30,
+      inMonthlySlab: false,
+      ...NOTHING_EXPECTED,
     });
+  });
+
+  const EXPECTED = {
+    recipient: { id: 'rec', name: 'Deepa', role: 'RECRUITER' as Role },
+    ruleName: 'Flat',
+    state: 'EXPECTED' as const,
+    amountPaise: 100_000,
+    dueOn: '2027-01-04',
+    dueInDays: 19,
+  };
+
+  it.each<Role>(['BOSS', 'MANAGER', 'ACCOUNTS'])(
+    'reads what is expected and the slab label once per page for a %s, for the page ids only (T-2514)',
+    async (role) => {
+      const { prisma } = page(
+        [rowOf(JOINING), rowOf(OTHER)],
+        [feeRow(JOINING), feeRow(OTHER)],
+      );
+      await service(prisma).list(caller(role), query);
+      expect(expectedIncentivesOf).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(expectedIncentivesOf).mock.calls[0]?.[2]).toEqual(
+        caller(role),
+      );
+      expect(vi.mocked(expectedIncentivesOf).mock.calls[0]?.[3]).toEqual([
+        JOINING,
+        OTHER,
+      ]);
+      expect(slabJoiningIds).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('sends the expected amount in its own field, never as raised and never in the totals (T-2514)', async () => {
+    const { prisma } = page(
+      [rowOf(JOINING), rowOf(OTHER)],
+      [feeRow(JOINING), feeRow(OTHER)],
+      [feeRow(JOINING), feeRow(OTHER)],
+    );
+    prisma.incentive.groupBy.mockResolvedValue([
+      { joiningId: OTHER, _sum: { amountPaise: 0 } },
+    ]);
+    vi.mocked(expectedIncentivesOf).mockResolvedValue(
+      new Map([
+        [
+          JOINING,
+          [
+            EXPECTED,
+            {
+              ...EXPECTED,
+              state: 'WAITS_FOR_CLIENT',
+              amountPaise: 50_000,
+              dueOn: null,
+              dueInDays: null,
+            },
+          ],
+        ],
+      ]),
+    );
+    vi.mocked(slabJoiningIds).mockResolvedValue(new Set([OTHER]));
+    const res = await service(prisma).list(caller('BOSS'), query);
+    expect(res.items[0].amounts).toMatchObject({
+      incentivePaise: null,
+      expectedPaise: 100_000,
+      expectedDueOn: '2027-01-04',
+      expectedDueInDays: 19,
+      expectedState: 'EXPECTED',
+      expectedWaitingPaise: 50_000,
+      inMonthlySlab: false,
+    });
+    // A real incentive of 0 stays 0.
+    expect(res.items[1].amounts).toMatchObject({
+      incentivePaise: 0,
+      inMonthlySlab: true,
+      ...NOTHING_EXPECTED,
+    });
+    expect(res.recruiterPayoutTotalPaise).toBe(0);
   });
 
   it('flags each row billable or not next to its amounts (T-2508)', async () => {
@@ -3276,7 +3372,7 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     expect(res.items.map((i) => i.billable)).toEqual([true, false]);
   });
 
-  it('gives null fee and vendor, 0 incentives and the agency default days when none are known (T-2508)', async () => {
+  it('gives null fee, vendor and incentive (never ₹0, T-2514) and the agency default days when none are known (T-2508)', async () => {
     const { prisma } = page(
       [rowOf(JOINING)],
       [feeRow(JOINING, { clientFeePaise: null, creditDays: null })],
@@ -3285,8 +3381,10 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     expect(res.items[0].amounts).toEqual({
       clientFeePaise: null,
       vendorPayoutPaise: null,
-      incentivePaise: 0,
+      incentivePaise: null,
       paymentTermsDays: 30,
+      inMonthlySlab: false,
+      ...NOTHING_EXPECTED,
     });
   });
 

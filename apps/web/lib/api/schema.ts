@@ -11269,6 +11269,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/incentives/expected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncentivesController_expected"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/incentives/refresh": {
         parameters: {
             query?: never;
@@ -19083,6 +19099,13 @@ export interface components {
             name: string;
         };
         LineupRow: {
+            expectedPaise: number | null;
+            /** @description YYYY-MM-DD */
+            expectedDueOn: string | null;
+            expectedDueInDays: number | null;
+            /** @enum {string|null} */
+            expectedState: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE" | null;
+            expectedWaitingPaise: number | null;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -21317,9 +21340,17 @@ export interface components {
             candidateName: string;
         };
         JoiningAmounts: {
+            expectedPaise: number | null;
+            /** @description YYYY-MM-DD */
+            expectedDueOn: string | null;
+            expectedDueInDays: number | null;
+            /** @enum {string|null} */
+            expectedState: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE" | null;
+            expectedWaitingPaise: number | null;
             clientFeePaise: number | null;
             vendorPayoutPaise: number | null;
-            incentivePaise: number;
+            incentivePaise: number | null;
+            inMonthlySlab: boolean;
             paymentTermsDays: number;
         };
         JoiningConfirmation: {
@@ -26323,6 +26354,30 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["IncentiveTotals"];
+        };
+        ExpectedIncentiveLine: {
+            recipient: components["schemas"]["PersonSummary"];
+            ruleName: string;
+            /** @enum {string} */
+            state: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE";
+            amountPaise: number | null;
+            /** @example 2026-12-03 */
+            dueOn: string | null;
+            dueInDays: number | null;
+        };
+        ExpectedIncentiveRow: {
+            /** Format: uuid */
+            joiningId: string;
+            candidate: components["schemas"]["IncentiveCandidate"];
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            lines: components["schemas"]["ExpectedIncentiveLine"][];
+        };
+        ExpectedIncentivePage: {
+            items: components["schemas"]["ExpectedIncentiveRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         IncentiveRefreshResponse: {
             raised: number;
@@ -58733,6 +58788,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EarningsSummaryResponse"];
+                };
+            };
+        };
+    };
+    IncentivesController_expected: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectedIncentivePage"];
                 };
             };
         };

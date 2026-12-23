@@ -2,6 +2,7 @@ import { VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, i
 import { clientFeeHint } from "@/lib/client-fee-hint";
 import { createInvoiceHref, invoiceHref } from "@/lib/invoice-links";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
+import { recruiterPayoutText } from "@/lib/expected-incentive";
 import { formatPaise } from "@/lib/money";
 import { listParamsUrl } from "@/lib/list-params";
 import type { Joining, JoiningCounts } from "./queries";
@@ -240,7 +241,10 @@ export type JoinedAmounts = {
   /** Why the filter total leaves the fee out (`clientFeeHint`, T-2508); null when it counts. */
   clientFeeHint: string | null;
   vendor: string;
+  /** The raised amount, else "Expected ₹…", "In monthly slab" or a dash (`recruiterPayoutText`, T-2514). */
   recruiter: string;
+  /** When an expected amount falls due and what else is still expected, also beside a raised one; null for neither. */
+  recruiterHint: string | null;
   paymentDays: string;
 };
 
@@ -249,11 +253,13 @@ export function joinedAmounts(joining: Joining): JoinedAmounts | null {
   if (!amounts) return null;
   const money = (paise: number | null) => (paise === null ? "—" : formatPaise(paise));
   const days = amounts.paymentTermsDays;
+  const recruiter = recruiterPayoutText({ ...amounts, raisedPaise: amounts.incentivePaise });
   return {
     clientFee: money(amounts.clientFeePaise),
     clientFeeHint: clientFeeHint({ billable: joining.billable, clientFeePaise: amounts.clientFeePaise, stage: joining.submission.stage }),
     vendor: money(amounts.vendorPayoutPaise),
-    recruiter: money(amounts.incentivePaise),
+    recruiter: recruiter.text,
+    recruiterHint: [recruiter.expectedDue, recruiter.more].filter((part) => part !== null).join(" · ") || null,
     paymentDays: `${days} ${days === 1 ? "day" : "days"}`,
   };
 }
