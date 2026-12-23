@@ -14,6 +14,7 @@ import {
   NOT_JOINED_REQUEST,
   onboardingOwnedClients,
 } from '../clients/onboarding-owner.js';
+import { LIVE_SUBMISSION } from './live-submission.js';
 
 /**
  * Data scope (T-103, D-010). Each builder returns the Prisma `where` that limits a model
@@ -325,8 +326,22 @@ export function savedBuilderReportScope(
   return { ownerId: user.id, ...inAgency(user) };
 }
 
-/** Submissions: Manager via requirement → client; TL and Recruiter by `ownerId`. */
-export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
+/** Candidates staff added, and those a vendor sent (`candidates.vendorId`). */
+const FROM_STAFF = { vendorId: null } satisfies Prisma.CandidateWhereInput;
+const FROM_VENDOR = {
+  vendorId: { not: null },
+} satisfies Prisma.CandidateWhereInput;
+
+/**
+ * Submissions as the totals count them (T-2486a, D-22486a): Manager via requirement → client; TL and Recruiter by
+ * owner through their record scope, vendor rows included. Dashboards, reports and analytics take this builder and its
+ * followers (`interviewTotalsScope`, `joiningTotalsScope`, `stageChangeTotalsScope`, `candidateTotalsScope`), so hiding
+ * a vendor's candidate never changes a number. Counts only: a query that returns rows, names, codes or ids takes
+ * `submissionScope`.
+ */
+export function submissionTotalsScope(
+  user: Caller,
+): Prisma.SubmissionWhereInput {
   switch (user.role) {
     case 'BOSS':
       return { requirement: { client: inAgency(user) } };
@@ -350,15 +365,41 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
 }
 
 /**
+ * Submissions a caller reads: Manager via requirement → client; a TL or Recruiter the staff rows their record scope
+ * reaches, and a vendor's row only as its recruiter or when put on its job (`partnerSubmissionScope`, T-2486a, D-22486a):
+ * neither a TL's team nor a wider record scope reaches a vendor's row. Interviews, joinings, offer letters, Lineups, the
+ * client tracker and every other list follow it.
+ */
+export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
+  if (!hasRecordScope(user.role)) return submissionTotalsScope(user);
+  return staffOrVendorRows(
+    submissionTotalsScope(user),
+    partnerSubmissionScope(user),
+  );
+}
+
+/** Staff rows in `staff` plus vendor rows in `vendor`; each side is `AND`ed with its origin, so neither widens the other. */
+function staffOrVendorRows(
+  staff: Prisma.SubmissionWhereInput,
+  vendor: Prisma.SubmissionWhereInput,
+): Prisma.SubmissionWhereInput {
+  return {
+    OR: [
+      { AND: [{ candidate: FROM_STAFF }, staff] },
+      { AND: [{ candidate: FROM_VENDOR }, vendor] },
+    ],
+  };
+}
+
+/**
  * Vendor submissions as the Partner applications tab lists them (T-2359, D-22359; narrowed by T-2486, D-22486): only
  * the Owner, the owning vendor (portal, `vendorCandidateScope`), the row's recruiter (`ownerId`), the recruiters put on
  * the requirement (`requirement_assignments`; a temporary cover does not count, T-2483, D-22483), the vendor's Manager
  * (`vendor.ownerId`, mirroring `candidateScope`, T-2338a) and the client's Manager. A TL's team and a wider record
- * scope (TEAM, BRANCH, AGENCY) do not reach a partner row, unlike `submissionScope`. Read only and list only (plus
- * logging a call, `mayLogPartnerCall`, and opening a vendor row read only through `SubmissionsService.readable`, T-2494,
- * D-22494): `submissionScope` and `submissionWriteScope` stay as they are, so such a row never moves or is edited
- * through this builder. The vendor is in the Manager's agency; the assignment term is bound
- * to the caller's agency through the job's client.
+ * scope (TEAM, BRANCH, AGENCY) do not reach a partner row. For a TL or Recruiter it is also the vendor half of
+ * `submissionScope` (T-2486a, D-22486a). The Manager's vendor term is for this tab, logging a call and opening the row
+ * read only (`SubmissionsService.readable`, T-2494, D-22494); it is in no plain or write scope. The vendor is in the
+ * Manager's agency; the assignment term is bound to the caller's agency through the job's client.
  */
 export function partnerSubmissionScope(
   user: Caller,
@@ -393,9 +434,22 @@ export function partnerSubmissionScope(
 }
 
 /**
- * Candidates. A TL or Recruiter sees a candidate only through its owner: self, or the owners their record scope
- * reaches (`recordOwnerFilter`, T-865); at the AGENCY level that is every candidate of the agency (`inAgency`).
- * A submission on someone else's candidate never opens it (CH-10, T-2430, replaces the D-591 submission term).
+ * Candidates as the totals count them (T-2486a, D-22486a), the twin of `submissionTotalsScope`: counts only. A TL or
+ * Recruiter by the candidate's owner: self, or the owners their record scope reaches (`recordOwnerFilter`, T-865); at the
+ * AGENCY level every candidate of the agency (`inAgency`). Other roles as `candidateScope`.
+ */
+export function candidateTotalsScope(user: Caller): Prisma.CandidateWhereInput {
+  if (!hasRecordScope(user.role)) return candidateScope(user);
+  const owned = ownedByScope(user);
+  // The whole agency (record scope AGENCY): bound to the agency, never an unbound {} (CH-10, T-2430).
+  return Object.keys(owned).length === 0 ? inAgency(user) : owned;
+}
+
+/**
+ * Candidates. A TL or Recruiter sees a candidate staff added only through its owner (`candidateTotalsScope`): a
+ * submission on someone else's candidate never opens it (CH-10, T-2430, replaces the D-591 submission term). A vendor's
+ * candidate they see only as its owner or through a live submission `partnerSubmissionScope` gives them (its recruiter, or
+ * put on its job): a TL's team and a wider record scope do not reach it (T-2486a, D-22486a).
  * A Manager still reads their own candidates and those on a submission to their clients' jobs, and also reads the candidates of the vendors they own
  * (`vendor.ownerId`, T-2338a, D-22338a), even one owned by the mapped recruiter and not yet put forward; the
  * vendor is in the Manager's agency, so the term stays agency-bound. Read only: `candidateWriteScope` leaves it out.
@@ -409,12 +463,29 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
         OR: [...managerCandidateTerms(user), { vendor: { ownerId: user.id } }],
       };
     case 'TL':
-    case 'RECRUITER': {
-      const owned = ownedByScope(user);
-      // The whole agency (record scope AGENCY): bound to the agency, never an unbound {} (CH-10, T-2430).
-      if (Object.keys(owned).length === 0) return inAgency(user);
-      return owned;
-    }
+    case 'RECRUITER':
+      return {
+        OR: [
+          { AND: [FROM_STAFF, candidateTotalsScope(user)] },
+          {
+            AND: [
+              FROM_VENDOR,
+              {
+                OR: [
+                  { ownerId: user.id },
+                  {
+                    submissions: {
+                      some: {
+                        AND: [LIVE_SUBMISSION, partnerSubmissionScope(user)],
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
     case 'ACCOUNTS':
       return NOTHING;
     default:
@@ -436,6 +507,8 @@ function managerCandidateTerms(user: Caller): Prisma.CandidateWhereInput[] {
  * configured. Use them for edits, notes, new submissions, stage and interview changes; use the plain builder
  * for reads. Other roles have no record scope, so for them a write scope equals the read scope, except a Manager's
  * candidates: the vendor term (T-2338a, D-22338a) is read only, so the mapped recruiter keeps working the candidate.
+ * A vendor's row or candidate is written only by its own recruiter (`ownerId`), never by that recruiter's TL (T-2486a,
+ * D-22486a).
  */
 function atDefaultReach(user: Caller): Caller {
   return { ...user, recordScope: null };
@@ -444,12 +517,30 @@ function atDefaultReach(user: Caller): Caller {
 export function submissionWriteScope(
   user: Caller,
 ): Prisma.SubmissionWhereInput {
-  return submissionScope(atDefaultReach(user));
+  if (!hasRecordScope(user.role)) return submissionScope(user);
+  return staffOrVendorRows(submissionTotalsScope(atDefaultReach(user)), {
+    ownerId: user.id,
+  });
 }
 
 export function candidateWriteScope(user: Caller): Prisma.CandidateWhereInput {
   if (isManager(user.role)) return { OR: managerCandidateTerms(user) };
-  return candidateScope(atDefaultReach(user));
+  if (!hasRecordScope(user.role)) return candidateScope(user);
+  return {
+    OR: [
+      { AND: [FROM_STAFF, candidateTotalsScope(atDefaultReach(user))] },
+      { AND: [FROM_VENDOR, { ownerId: user.id }] },
+    ],
+  };
+}
+
+/**
+ * The vendor's candidates a mapped recruiter or TL is credited for when the vendor puts them forward (T-2338, D-22338):
+ * their own or, for a TL, one of their team's. It decides who owns the new submission, so who is paid; it opens nothing to
+ * anyone. Kept apart from `candidateWriteScope` so hiding a vendor's candidate never moves the credit (T-2486a, D-22486a).
+ */
+export function candidateCreditScope(user: Caller): Prisma.CandidateWhereInput {
+  return candidateTotalsScope(atDefaultReach(user));
 }
 
 /**
@@ -1246,6 +1337,16 @@ export function interviewScope(user: Caller): Prisma.InterviewWhereInput {
   return { submission: submissionScope(user) };
 }
 
+/** Interviews as the totals count them (T-2486a, D-22486a). */
+export function interviewTotalsScope(user: Caller): Prisma.InterviewWhereInput {
+  return { submission: submissionTotalsScope(user) };
+}
+
+/** Joinings as the totals count them (T-2486a, D-22486a). */
+export function joiningTotalsScope(user: Caller): Prisma.JoiningWhereInput {
+  return { submission: submissionTotalsScope(user) };
+}
+
 /** Joinings follow their submission. */
 export function joiningScope(user: Caller): Prisma.JoiningWhereInput {
   return { submission: submissionScope(user) };
@@ -1316,16 +1417,22 @@ export function offerLetterWriteScope(
 
 /**
  * Stage-change requests follow their submission (T-800, D-133), plus, for a Team Lead, the Joined and Not joined requests they
- * decide as the client's onboarding owner (T-2363, D-22363, T-2513). An agency-wide TL already reads every request, and a builder's
- * `{}` must never sit inside `OR`, so their own scope is returned alone.
+ * decide as the client's onboarding owner (T-2363, D-22363, T-2513), whatever their record scope: even an agency-wide TL
+ * does not reach a vendor's row through it (T-2486a, D-22486a). `submissionScope` is never `{}`, so it may sit in `OR`.
  */
 export function stageRequestScope(
   user: Caller,
 ): Prisma.StageChangeRequestWhereInput {
   const own = { submission: submissionScope(user) };
   const toConfirm = joiningRequestsToDecide(user);
-  if (!toConfirm || recordOwnerFilter(user) === null) return own;
-  return { OR: [own, toConfirm] };
+  return toConfirm ? { OR: [own, toConfirm] } : own;
+}
+
+/** Stage-change log rows as the totals count them (T-2486a, D-22486a). */
+export function stageChangeTotalsScope(
+  user: Caller,
+): Prisma.SubmissionStageChangeWhereInput {
+  return { submission: submissionTotalsScope(user) };
 }
 
 /** Stage-change log rows follow their submission. */

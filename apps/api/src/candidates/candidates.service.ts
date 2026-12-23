@@ -517,7 +517,7 @@ export class CandidatesService {
       if (query.clientId) {
         submission.push({ requirement: { clientId: query.clientId } });
       }
-      filters.push(hasSubmissionWhere(caller, submission));
+      filters.push(hasSubmissionWhere(submissionScope(caller), submission));
     }
     if (query.inPipeline !== undefined) {
       filters.push(inPipelineWhere(caller, query.inPipeline));

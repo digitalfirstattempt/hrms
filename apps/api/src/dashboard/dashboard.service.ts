@@ -22,15 +22,15 @@ import { contractsEnding } from '../clients/contract-worklist.js';
 import {
   attendancePeopleScope,
   attendanceScope,
-  candidateScope,
+  candidateTotalsScope,
   expenseScope,
-  interviewScope,
+  interviewTotalsScope,
   invoiceScope,
   leaveScope,
   paymentScope,
   payslipScope,
   requirementScope,
-  submissionScope,
+  submissionTotalsScope,
   taskScope,
 } from '../common/data-scope.js';
 import {
@@ -50,7 +50,10 @@ import {
   issuedBetween,
   standingWhere,
 } from '../invoices/invoice-totals.js';
-import { joiningsWhere } from '../joinings/joinings.service.js';
+import {
+  joiningsTotalsReach,
+  joiningsWhere,
+} from '../joinings/joinings.service.js';
 import { PermissionsService } from '../permissions/permissions.service.js';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -334,7 +337,7 @@ export class DashboardService {
     const submissions = await db.submission.count({
       where: {
         AND: [
-          submissionScope(user),
+          submissionTotalsScope(user),
           LIVE_SUBMISSION,
           { createdAt: { gte: from, lt: to } },
         ],
@@ -343,7 +346,7 @@ export class DashboardService {
     const interviews = await db.interview.count({
       where: {
         AND: [
-          interviewScope(user),
+          interviewTotalsScope(user),
           { submission: LIVE_SUBMISSION },
           { scheduledAt: { gte: from, lt: to } },
           { status: { not: 'CANCELLED' } },
@@ -567,7 +570,7 @@ export class DashboardService {
     const count = await db.submission.count({
       where: {
         AND: [
-          submissionScope(user),
+          submissionTotalsScope(user),
           LIVE_SUBMISSION,
           { createdAt: { gte: indiaDayStart(periods.weekStart) } },
         ],
@@ -583,7 +586,7 @@ export class DashboardService {
   ): Prisma.InterviewWhereInput {
     return {
       AND: [
-        interviewScope(user),
+        interviewTotalsScope(user),
         { submission: LIVE_SUBMISSION },
         { scheduledAt: indiaDayRange(periods.today) },
       ],
@@ -633,8 +636,8 @@ export class DashboardService {
 
   /**
    * Joinings whose joining date falls in this India calendar month, for a live submission at
-   * Joined now (T-432, D-095): the `where` of the Joined tab for the month, so the tile equals the list it opens for
-   * every role (T-2507). `link.href` is where the tile leads, if anywhere.
+   * Joined now (T-432, D-095): the `where` of the Joined tab for the month, so the tile equals the list it opens
+   * (T-2507), except that a TL's tile also counts the vendor rows the list hides from them (T-2486a, D-22486a). `link.href` is where the tile leads, if anywhere.
    */
   private async joiningsThisMonth(
     db: Db,
@@ -644,10 +647,11 @@ export class DashboardService {
     link: { href?: string } = {},
   ): Promise<DashboardTile> {
     const count = await db.joining.count({
-      where: joiningsWhere(user, {
-        joined: true,
-        month: periods.monthStart.slice(0, 7),
-      }),
+      where: joiningsWhere(
+        user,
+        { joined: true, month: periods.monthStart.slice(0, 7) },
+        joiningsTotalsReach(user),
+      ),
     });
     return tile('joiningsThisMonth', label, count, link);
   }
@@ -667,15 +671,15 @@ export class DashboardService {
         stage === 'SELECTED'
           ? await db.submission.count({
               where: {
-                AND: [submissionScope(user), LIVE_SUBMISSION, { stage }],
+                AND: [submissionTotalsScope(user), LIVE_SUBMISSION, { stage }],
               },
             })
           : await db.candidate.count({
               where: {
                 AND: [
-                  candidateScope(user),
+                  candidateTotalsScope(user),
                   { archivedAt: null },
-                  hasSubmissionWhere(user, [{ stage }]),
+                  hasSubmissionWhere(submissionTotalsScope(user), [{ stage }]),
                 ],
               },
             });

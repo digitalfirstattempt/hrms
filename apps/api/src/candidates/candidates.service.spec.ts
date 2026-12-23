@@ -1,3 +1,4 @@
+import { readCandidates, recruiterRows } from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
   ConflictException,
@@ -738,7 +739,7 @@ describe('CandidatesService.list', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           AND: expect.arrayContaining([
-            { ownerId: caller.id },
+            readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
             { archivedAt: null },
           ]),
         }),
@@ -816,7 +817,9 @@ describe('CandidatesService.list', () => {
       const args = prisma.candidate.findMany.mock.calls[0][0] as {
         where: { AND: unknown[] };
       };
-      expect(args.where.AND[0]).toEqual({ ownerId: caller.id });
+      expect(args.where.AND[0]).toEqual(
+        readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
+      );
       expect(args.where.AND).toEqual(
         expect.arrayContaining([
           { archivedAt: null },
@@ -901,7 +904,7 @@ describe('CandidatesService.list', () => {
         orderBy: { candidateId: 'asc' },
         _count: { _all: true },
       });
-      expect(where.AND[0]).toEqual({ ownerId: caller.id });
+      expect(where.AND[0]).toEqual(recruiterRows(caller.id, caller.agencyId));
     });
 
     it('uses the scope of a wider role (the Owner sees every submission in the agency)', async () => {
@@ -1073,7 +1076,12 @@ describe('CandidatesService.list', () => {
     it('scopes the filter to the role: a Recruiter own submissions, the Owner the agency', async () => {
       expect(inPipelineWhere(caller, true)).toEqual({
         submissions: {
-          some: { AND: [{ ownerId: caller.id }, IN_PIPELINE_SUBMISSION] },
+          some: {
+            AND: [
+              recruiterRows(caller.id, caller.agencyId),
+              IN_PIPELINE_SUBMISSION,
+            ],
+          },
         },
       });
       const owner = { ...caller, role: 'BOSS' as const };
@@ -1201,7 +1209,9 @@ describe('CandidatesService.list', () => {
       const args = prisma.candidate.findMany.mock.calls[0][0] as {
         where: { AND: unknown[] };
       };
-      expect(args.where.AND[0]).toEqual({ ownerId: caller.id });
+      expect(args.where.AND[0]).toEqual(
+        readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
+      );
       expect(args.where.AND).toEqual(
         expect.arrayContaining([{ archivedAt: null }, { id: { in: [OTHER] } }]),
       );
@@ -1325,7 +1335,9 @@ describe('CandidatesService.list', () => {
         where: { AND: unknown[] };
       };
       // The active-submission read stays in the caller's submission scope.
-      expect(active.where.AND[0]).toEqual({ ownerId: caller.id });
+      expect(active.where.AND[0]).toEqual(
+        recruiterRows(caller.id, caller.agencyId),
+      );
       const args = prisma.candidate.findMany.mock.calls[0][0] as {
         where: { AND: { AND?: unknown[] }[] };
       };
@@ -1377,7 +1389,7 @@ describe('CandidatesService.list', () => {
                 submissions: {
                   some: {
                     AND: [
-                      { ownerId: caller.id },
+                      recruiterRows(caller.id, caller.agencyId),
                       { archivedAt: null, requirement: { archivedAt: null } },
                       {
                         stage: 'DROPPED',
@@ -1394,7 +1406,9 @@ describe('CandidatesService.list', () => {
         ]),
       );
       // The candidate scope stays the first term, so the view never widens it.
-      expect(args.where.AND[0]).toEqual({ ownerId: caller.id });
+      expect(args.where.AND[0]).toEqual(
+        readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
+      );
       expect(prisma.candidate.count).toHaveBeenCalledWith({
         where: args.where,
       });

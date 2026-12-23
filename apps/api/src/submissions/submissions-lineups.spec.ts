@@ -1,3 +1,4 @@
+import { recruiterRows } from '../common/vendor-scope-spec.js';
 import { LATEST_ROUND } from '../common/interview-outcome.js';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import {
@@ -192,7 +193,11 @@ describe('lineupsWhere (T-2471)', () => {
     // LIVE_SUBMISSION hides archived submissions, candidates and jobs.
     expect(LIVE_SUBMISSION).toMatchObject({ archivedAt: null });
     expect(lineupsWhere(as('RECRUITER'), none)).toEqual({
-      AND: [{ ownerId: ME }, LIVE_SUBMISSION, LINEUP_ROW],
+      AND: [
+        recruiterRows(ME, as('RECRUITER').agencyId),
+        LIVE_SUBMISSION,
+        LINEUP_ROW,
+      ],
     });
   });
 

@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
-  interviewScope,
-  joiningScope,
-  submissionScope,
+  interviewTotalsScope,
+  joiningTotalsScope,
+  submissionTotalsScope,
 } from '../common/data-scope.js';
 import {
   addDays,
@@ -75,7 +75,7 @@ export function joiningsIn(
 ): Prisma.JoiningWhereInput {
   return {
     AND: [
-      joiningScope(user),
+      joiningTotalsScope(user),
       JOINED_JOINING,
       { submission: { AND: [LIVE_SUBMISSION, subWhere] } },
       { joiningDate: dates(range) },
@@ -108,13 +108,13 @@ export async function pipelineMetrics(
   const [submissions, interviews, selections, joinings] = await Promise.all([
     db.submission.count({
       where: {
-        AND: [submissionScope(user), slice, { createdAt: at }],
+        AND: [submissionTotalsScope(user), slice, { createdAt: at }],
       },
     }),
     db.interview.count({
       where: {
         AND: [
-          interviewScope(user),
+          interviewTotalsScope(user),
           { submission: slice },
           { status: { not: 'CANCELLED' } },
           { scheduledAt: at },
@@ -124,7 +124,7 @@ export async function pipelineMetrics(
     db.submission.count({
       where: {
         AND: [
-          submissionScope(user),
+          submissionTotalsScope(user),
           slice,
           { stageChanges: { some: { toStage: 'SELECTED', createdAt: at } } },
         ],

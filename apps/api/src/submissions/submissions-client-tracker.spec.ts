@@ -1,3 +1,4 @@
+import { recruiterRows } from '../common/vendor-scope-spec.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
   CLIENT_FIELDS_INVALID,
@@ -213,7 +214,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       });
       const where = {
         AND: [
-          { ownerId: ME },
+          recruiterRows(ME, AGENCY),
           LIVE_SUBMISSION,
           { requirement: { clientId: CLIENT } },
           { requirementId: REQUIREMENT },
@@ -254,7 +255,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       const all = { ...NEWEST, page: 2, pageSize: 5 };
 
       it.each<[Role, unknown]>([
-        ['RECRUITER', { ownerId: ME }],
+        ['RECRUITER', recruiterRows(ME, AGENCY)],
         ['MANAGER', { requirement: { client: { managerId: ME } } }],
         ['BOSS', { requirement: { client: { agencyId: AGENCY } } }],
         ['TL', submissionScope(as('TL'))],
@@ -326,7 +327,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
         expect(prisma.submission.count).toHaveBeenCalledWith({
           where: {
             AND: [
-              { ownerId: ME },
+              recruiterRows(ME, AGENCY),
               LIVE_SUBMISSION,
               { requirementId: REQUIREMENT },
               trackerSearch('deepa'),
@@ -354,7 +355,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     it.each<[Role, unknown]>([
       ['BOSS', { requirement: { client: { agencyId: AGENCY } } }],
       ['MANAGER', { requirement: { client: { managerId: ME } } }],
-      ['RECRUITER', { ownerId: ME }],
+      ['RECRUITER', recruiterRows(ME, AGENCY)],
       ['TL', submissionScope(as('TL'))],
     ])(
       'reads the client’s live submissions in the %s scope, newest first, paged',
@@ -488,7 +489,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       };
       // Every filter stands next to the caller's scope and the live filter.
       const filtered = (...terms: unknown[]) => ({
-        AND: [{ ownerId: ME }, LIVE_SUBMISSION, ...terms],
+        AND: [recruiterRows(ME, AGENCY), LIVE_SUBMISSION, ...terms],
       });
       const standing = { status: { not: 'CANCELLED' } };
 

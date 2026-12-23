@@ -1,3 +1,4 @@
+import { recruiterRows } from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
   ConflictException,
@@ -2395,10 +2396,10 @@ describe('RequirementsService more rules (r2-01)', () => {
         },
       );
 
-      it('a Recruiter counts only their own submissions, a Manager their clients’ and Accounts none', () => {
-        expect(submissionScope(caller('RECRUITER'))).toEqual({
-          ownerId: id(1),
-        });
+      it('a Recruiter counts their own submissions and the vendor rows of their jobs, a Manager their clients’ and Accounts none', () => {
+        expect(submissionScope(caller('RECRUITER'))).toEqual(
+          recruiterRows(id(1), caller('RECRUITER').agencyId),
+        );
         expect(submissionScope(caller('MANAGER'))).toEqual({
           requirement: { client: { managerId: id(1) } },
         });

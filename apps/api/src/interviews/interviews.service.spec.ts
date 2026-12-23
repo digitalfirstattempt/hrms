@@ -795,7 +795,7 @@ describe('InterviewsService.create', () => {
     ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
     expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: SUBMISSION },
-      submissionScope(caller('RECRUITER')),
+      submissionWriteScope(caller('RECRUITER')),
       LIVE_SUBMISSION,
     ]);
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -1063,7 +1063,7 @@ describe('InterviewsService.create', () => {
 });
 
 describe('InterviewsService.update: reading', () => {
-  it('is 404 outside the scope or for a dropped-off board, looked up under interviewScope', async () => {
+  it('is 404 outside the scope or for a dropped-off board, looked up under interviewWriteScope', async () => {
     const { prisma } = mock({ current: null });
     await expect(
       service(prisma).update(
@@ -1074,7 +1074,7 @@ describe('InterviewsService.update: reading', () => {
     ).rejects.toThrow(new NotFoundException('This interview was not found.'));
     expect(prisma.interview.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: INTERVIEW },
-      interviewScope(caller('RECRUITER')),
+      interviewWriteScope(caller('RECRUITER')),
       { submission: LIVE_SUBMISSION },
     ]);
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -1654,7 +1654,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
     ).rejects.toThrow(new NotFoundException('This interview was not found.'));
     expect(prisma.interview.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: INTERVIEW },
-      interviewScope(caller('RECRUITER')),
+      interviewWriteScope(caller('RECRUITER')),
       { submission: LIVE_SUBMISSION },
     ]);
     expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();

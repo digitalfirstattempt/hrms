@@ -484,6 +484,46 @@ describe('DashboardService', () => {
     expect(where.AND).toContainEqual({ ownerId: ME });
   });
 
+  it.each([
+    ['TL', { owner: { OR: [{ id: ME }, { reportsToId: ME }] } }],
+    ['RECRUITER', { ownerId: ME }],
+  ] as const)(
+    'counts every row of a %s in tiles and pipeline, a vendor’s included, as before they were hidden (T-2486a)',
+    async (role, scope) => {
+      const { service, db } = setup();
+      await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        NOW,
+      );
+      // A Recruiter's target progress counts by its own owner filter, not by a scope.
+      const counted = db.submission.count.mock.calls
+        .map(([call]) => call.where.AND[0] as object)
+        .filter((term) => JSON.stringify(term) !== `{"owner":{"id":"${ME}"}}`);
+      expect(counted.length).toBeGreaterThan(0);
+      for (const term of counted) expect(term).toEqual(scope);
+      const interviews = JSON.stringify(db.interview.count.mock.calls);
+      expect(interviews).toContain(JSON.stringify({ submission: scope }));
+      for (const [call] of db.candidate.count.mock.calls) {
+        expect(call.where.AND[0]).toEqual(scope);
+        expect(call.where.AND[2].submissions.some.AND[0]).toEqual(scope);
+      }
+      expect(db.candidate.count).toHaveBeenCalled();
+      const seen = JSON.stringify([
+        db.submission.count.mock.calls,
+        db.interview.count.mock.calls,
+        db.candidate.count.mock.calls,
+        db.joining.count.mock.calls,
+      ]);
+      expect(seen).not.toContain('vendorId');
+      expect(seen).not.toContain('assignments');
+    },
+  );
+
   it('adds the contract alert for the Owner and a Manager only, over their client scope (T-773)', async () => {
     for (const role of [
       'BOSS',

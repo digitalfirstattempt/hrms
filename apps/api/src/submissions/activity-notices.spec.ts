@@ -31,8 +31,9 @@ vi.mock('../common/activity-notice.js', () => ({
 
 const submission = (over: object = {}) => ({
   owner: { id: 'recruiter', reportsTo: { id: 'tl', role: 'TL' } },
-  candidate: { name: 'Deepa' },
+  candidate: { name: 'Deepa', vendorId: null as string | null },
   requirement: {
+    assignments: [] as { userId: string }[],
     client: { id: 'c1', name: 'Acme', managerId: 'manager', agencyId: 'a1' },
   },
   ...over,
@@ -148,6 +149,45 @@ describe('notifyStageMoved (T-2452)', () => {
       'manager',
     ]);
   });
+
+  it.each([
+    ['not on the job', [{ userId: 'other' }], null],
+    ['put on the job', [{ userId: 'other' }, { userId: 'tl' }], 'tl'],
+  ])(
+    'tells the Team Lead of a vendor’s candidate only when they are %s (T-2486a)',
+    async (_label, assignments, lead) => {
+      const { requirement } = submission();
+      const { tx, findUniqueOrThrow } = build(
+        submission({
+          candidate: { name: 'Deepa', vendorId: 'v1' },
+          requirement: { ...requirement, assignments },
+        }),
+      );
+      await notifyStageMoved(tx, {
+        submissionId: 's1',
+        from: 'SCREENING',
+        to: 'DROPPED',
+        changedById: 'mover',
+      });
+      await notifyInterviewScheduled(tx, 'mover', {
+        submissionId: 's1',
+        scheduledAt: new Date('2026-12-11T06:00:00Z'),
+      });
+      await notifyInterviewResult(tx, 'mover', {
+        submissionId: 's1',
+        label: 'Selected',
+      });
+      expect(sent.calls.map((c) => c.notice.userIds)).toEqual(
+        Array(3).fill(['recruiter', lead, 'manager']),
+      );
+      expect(findUniqueOrThrow.mock.calls[0]![0].select).toMatchObject({
+        candidate: { select: { vendorId: true } },
+        requirement: {
+          select: { assignments: { select: { userId: true } } },
+        },
+      });
+    },
+  );
 
   it('reads the placement by id once and lets a missing one propagate', async () => {
     const { tx, findUniqueOrThrow } = build();

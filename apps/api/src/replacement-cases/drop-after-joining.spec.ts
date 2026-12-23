@@ -86,30 +86,46 @@ function joining(over: Record<string, unknown> = {}) {
   };
 }
 
-type Person = { id: string; reportsToId: string | null };
+type Person = {
+  id: string;
+  reportsToId: string | null;
+  /** The role of the person above; a Team Lead unless said. */
+  aboveRole?: string;
+};
+
+/** A recruiter as the notice reads them, with who is above them. */
+const person = ({ id, reportsToId, aboveRole = 'TL' }: Person) => ({
+  id,
+  reportsToId,
+  reportsTo: reportsToId ? { id: reportsToId, role: aboveRole } : null,
+});
 
 function submission(
   over: {
     owner?: Person;
     mapped?: Person | null;
     onboardingOwner?: OnboardingPerson | null;
+    vendorId?: string | null;
+    team?: string[];
     droppedOn?: Date | null;
   } = {},
 ) {
   return {
-    owner: over.owner ?? { id: 'rec', reportsToId: 'tl' },
+    owner: person(over.owner ?? { id: 'rec', reportsToId: 'tl' }),
     joining: {
       droppedOn:
         over.droppedOn === undefined ? day('2026-11-20') : over.droppedOn,
     },
     candidate: {
       name: 'Deepa',
+      vendorId: over.vendorId ?? (over.mapped === undefined ? null : 'v1'),
       vendor:
         over.mapped === undefined
           ? null
-          : { recruiter: over.mapped === null ? null : over.mapped },
+          : { recruiter: over.mapped === null ? null : person(over.mapped) },
     },
     requirement: {
+      assignments: (over.team ?? []).map((userId) => ({ userId })),
       client: {
         name: 'Acme',
         agencyId: AGENCY,
@@ -500,18 +516,47 @@ describe('onDropAfterJoining: the notice (T-2365)', () => {
     });
   });
 
-  it("tells a vendor candidate's mapped recruiter and their manager too", async () => {
+  it.each([
+    ['nobody above is on the job', [], ['rec', 'vrec', 'mgr']],
+    ['both are on the job', ['tl', 'vtl'], ['rec', 'tl', 'vrec', 'vtl', 'mgr']],
+    ['only the mapped line is', ['vtl'], ['rec', 'vrec', 'vtl', 'mgr']],
+  ])(
+    "tells a vendor candidate's mapped recruiter too, and a Team Lead above only when put on the job: %s (T-2486a)",
+    async (_label, team, told) => {
+      const { tx, raw } = fakeTx({
+        submission: submission({
+          mapped: { id: 'vrec', reportsToId: 'vtl' },
+          team,
+        }),
+      });
+      await onDropAfterJoining(tx, move());
+      expect(recipientReads(raw)[0]?.[0].where.id).toEqual({ in: told });
+    },
+  );
+
+  it('still tells a Manager above the recruiter of a vendor candidate, and a Team Lead who owns the onboarding (T-2486a)', async () => {
     const { tx, raw } = fakeTx({
-      submission: submission({ mapped: { id: 'vrec', reportsToId: 'vtl' } }),
+      submission: submission({
+        owner: { id: 'rec', reportsToId: 'mgr2', aboveRole: 'MANAGER' },
+        mapped: { id: 'vrec', reportsToId: 'onb' },
+        onboardingOwner: {
+          id: 'onb',
+          role: 'TL',
+          reportsToId: 'mgr',
+          archivedAt: null,
+        },
+      }),
     });
     await onDropAfterJoining(tx, move());
     expect(recipientReads(raw)[0]?.[0].where.id).toEqual({
-      in: ['rec', 'tl', 'vrec', 'vtl', 'mgr'],
+      in: ['rec', 'mgr2', 'vrec', 'onb'],
     });
   });
 
   it('a vendor with no mapped recruiter adds nobody', async () => {
-    const { tx, raw } = fakeTx({ submission: submission({ mapped: null }) });
+    const { tx, raw } = fakeTx({
+      submission: submission({ mapped: null, team: ['tl'] }),
+    });
     await onDropAfterJoining(tx, move());
     expect(recipientReads(raw)[0]?.[0].where.id).toEqual({
       in: ['rec', 'tl', 'mgr'],

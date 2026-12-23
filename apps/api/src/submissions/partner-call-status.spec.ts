@@ -1,3 +1,4 @@
+import { matchesRow } from '../common/vendor-scope-spec.js';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { RecordScope, Role } from '@fa/shared';
 import {
@@ -785,40 +786,6 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
   });
 
   describe('the assigned recruiter reads the row (T-2483, D-22483)', () => {
-    /** A tiny Prisma `where` evaluator over one stored row: AND, OR, `some`, `not`, relations and plain equality. */
-    function matches(where: unknown, rec: unknown): boolean {
-      if (where === null || typeof where !== 'object') return where === rec;
-      if (rec === null || rec === undefined) return false;
-      const r = rec as Record<string, unknown>;
-      return Object.entries(where as Record<string, unknown>).every(
-        ([key, cond]) => {
-          if (key === 'AND')
-            return (cond as unknown[]).every((w) => matches(w, rec));
-          if (key === 'OR')
-            return (cond as unknown[]).some((w) => matches(w, rec));
-          if (key === 'not') return r !== cond;
-          const value = r[key];
-          if (cond !== null && typeof cond === 'object' && 'some' in cond) {
-            return (value as unknown[]).some((v) =>
-              matches((cond as { some: unknown }).some, v),
-            );
-          }
-          if (cond !== null && typeof cond === 'object' && 'not' in cond) {
-            return value !== (cond as { not: unknown }).not;
-          }
-          // A case-insensitive `equals` (the BRANCH record scope's branch match).
-          if (cond !== null && typeof cond === 'object' && 'equals' in cond) {
-            return (
-              typeof value === 'string' &&
-              value.toLowerCase() ===
-                String((cond as { equals: unknown }).equals).toLowerCase()
-            );
-          }
-          return matches(cond, value);
-        },
-      );
-    }
-
     type StoredOpts = {
       ownerId?: string;
       assigned?: string[];
@@ -870,7 +837,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
         .mockReset()
         .mockImplementation((args: { where: unknown }) =>
           Promise.resolve(
-            matches(args.where, db)
+            matchesRow(args.where, db)
               ? row({ ownerId: opts.ownerId, callStatus: null })
               : null,
           ),
@@ -1116,7 +1083,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
       };
 
       it.each<Role>(['TL', 'RECRUITER'])(
-        'a %s put only on the job opens the partner row: submission scope first, then partner scope',
+        'a %s put only on the job opens the partner row through submission scope (T-2486a)',
         async (role) => {
           const { prisma, service } = scoped({
             ownerId: OTHER,
@@ -1126,7 +1093,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
           expect(res.id).toBe(SUBMISSION);
           expect(res.canLogCall).toBe(true);
           const calls = prisma.submission.findFirst.mock.calls;
-          expect(calls).toHaveLength(2);
+          expect(calls).toHaveLength(1);
           expect(calls[0]?.[0].where).toEqual({
             AND: [
               { id: SUBMISSION },
@@ -1134,9 +1101,46 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
               LIVE_SUBMISSION,
             ],
           });
-          expect(calls[1]?.[0].where).toEqual(whereFor(role));
         },
       );
+
+      it('the vendor’s Manager opens it through the partner scope, after submission scope finds nothing', async () => {
+        const { prisma, service } = scoped({ vendorOwnerId: ME });
+        await expect(
+          service.findOne(as('MANAGER'), SUBMISSION),
+        ).resolves.toMatchObject({ id: SUBMISSION });
+        const calls = prisma.submission.findFirst.mock.calls;
+        expect(calls).toHaveLength(2);
+        expect(calls[1]?.[0].where).toEqual(whereFor('MANAGER'));
+      });
+
+      it.each<RecordScope>(['TEAM', 'BRANCH', 'AGENCY'])(
+        'a TL over the row’s recruiter gets 404 on the row by its id at record scope %s (T-2486a)',
+        async (recordScope) => {
+          const ctx = scoped({
+            ownerId: OTHER,
+            ownerReportsToId: ME,
+            ownerBranch: 'Pune',
+          });
+          await expect(
+            ctx.service.findOne(
+              { ...as('TL'), recordScope, branch: 'Pune' } as never,
+              SUBMISSION,
+            ),
+          ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        },
+      );
+
+      it('a TL still opens a staff row of their recruiter (T-2486a)', async () => {
+        const ctx = scoped({
+          ownerId: OTHER,
+          ownerReportsToId: ME,
+          vendorId: null,
+        });
+        await expect(
+          ctx.service.findOne(as('TL'), SUBMISSION),
+        ).resolves.toMatchObject({ id: SUBMISSION });
+      });
 
       it('the assigned recruiter reads the stage log of the partner row', async () => {
         const ctx = scoped({ ownerId: OTHER, assigned: [ME] });

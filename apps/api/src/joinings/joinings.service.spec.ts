@@ -10,7 +10,7 @@ import {
   joiningScope,
   joiningWriteScope,
   onboardingJoiningScope,
-  submissionScope,
+  submissionWriteScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import { BILLED_JOINING } from '../common/in-force-invoice-line.js';
@@ -57,6 +57,7 @@ import {
   joiningSelect,
   seesJoinerContact,
   joiningsReach,
+  joiningsTotalsReach,
   joiningRatio,
   joiningsWhere,
   payoutHoldOf,
@@ -380,7 +381,7 @@ describe('JoiningsService.create', () => {
     ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
     expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: SUBMISSION },
-      submissionScope(caller('TL')),
+      submissionWriteScope(caller('TL')),
       LIVE_SUBMISSION,
     ]);
     expect(prisma.joining.create).not.toHaveBeenCalled();
@@ -827,14 +828,66 @@ describe('JoiningsService.list: scope wiring', () => {
     },
   );
 
-  it('an agency-wide TL reads its own scope alone, never a {} inside OR (it would match no row)', () => {
+  it.each(['OWN', 'TEAM', 'BRANCH', 'AGENCY'] as const)(
+    'a TL at record scope %s keeps the joinings of the clients they own onboarding for, vendor rows included (T-2486a)',
+    (recordScope) => {
+      const wideTl = {
+        ...caller('TL'),
+        reportsToId: ME,
+        branch: 'Pune',
+        recordScope,
+      };
+      expect(joiningsReach(wideTl)).toEqual({
+        OR: [joiningScope(wideTl), onboardingJoiningScope(wideTl)],
+      });
+      expect(joiningsReach(wideTl, true)).toEqual({
+        OR: [joiningWriteScope(wideTl), onboardingJoiningScope(wideTl)],
+      });
+      expect(JSON.stringify(onboardingJoiningScope(wideTl))).not.toContain(
+        'vendorId',
+      );
+    },
+  );
+
+  it('the dashboard counts through the reach from before vendor rows were hidden (T-2486a)', () => {
+    const agency = caller('TL').agencyId;
     const wideTl = {
       ...caller('TL'),
       reportsToId: ME,
       recordScope: 'AGENCY' as const,
     };
-    expect(joiningsReach(wideTl)).toEqual(joiningScope(wideTl));
-    expect(joiningsReach(wideTl, true)).toHaveProperty('OR');
+    // An agency-wide TL counts every joining: their own scope alone.
+    expect(joiningsTotalsReach(wideTl)).toEqual({
+      submission: { requirement: { client: { agencyId: agency } } },
+    });
+    const tl = { ...caller('TL'), reportsToId: ME };
+    expect(joiningsTotalsReach(tl)).toEqual({
+      OR: [
+        {
+          submission: {
+            owner: { OR: [{ id: tl.id }, { reportsToId: tl.id }] },
+          },
+        },
+        onboardingJoiningScope(tl),
+      ],
+    });
+    expect(joiningsTotalsReach(caller('RECRUITER'))).toEqual({
+      submission: { ownerId: caller('RECRUITER').id },
+    });
+    for (const role of ['BOSS', 'MANAGER', 'ACCOUNTS'] as const) {
+      expect(joiningsTotalsReach(caller(role))).toEqual(
+        joiningsReach(caller(role)),
+      );
+    }
+  });
+
+  it('takes the given reach in place of the list one, next to the same filters (T-2486a)', () => {
+    const reach = joiningsTotalsReach(caller('TL'));
+    expect(joiningsWhere(caller('TL'), { joined: true }, reach).AND).toEqual([
+      reach,
+      { submission: LIVE_SUBMISSION },
+      JOINED_JOINING,
+    ]);
   });
 
   it('Accounts reads no joining through this list (the billable view is separate)', async () => {
@@ -2829,15 +2882,15 @@ describe('JoiningsService.assertVisible', () => {
     });
   });
 
-  it('a read for an agency-wide TL is the read scope alone, a write still uses OR', async () => {
+  it('a read for an agency-wide TL still adds the onboarding clients (T-2486a)', async () => {
     const wideTl = {
       ...caller('TL'),
       reportsToId: ME,
       recordScope: 'AGENCY' as const,
     };
-    expect((await run(wideTl, false)).where.AND[1]).toEqual(
-      joiningScope(wideTl),
-    );
+    expect((await run(wideTl, false)).where.AND[1]).toEqual({
+      OR: [joiningScope(wideTl), onboardingJoiningScope(wideTl)],
+    });
     expect((await run(wideTl, true)).where.AND[1]).toHaveProperty('OR');
   });
 

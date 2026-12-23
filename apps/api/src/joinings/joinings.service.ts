@@ -25,6 +25,7 @@ import {
   billableJoiningScope,
   incentiveScope,
   joiningScope,
+  joiningTotalsScope,
   joiningWriteScope,
   onboardingJoiningScope,
   recordOwnerFilter,
@@ -133,14 +134,19 @@ export function joiningsReach(
   forWrite = false,
 ): Prisma.JoiningWhereInput {
   const own = forWrite ? joiningWriteScope(caller) : joiningScope(caller);
-  // Only a TL can add onboarding joinings, and a builder's `{}` must never sit inside `OR` (it matches no row there):
-  // an agency-wide TL's read scope is already every joining, so it is returned alone.
-  if (
-    caller.role !== 'TL' ||
-    (!forWrite && recordOwnerFilter(caller) === null)
-  ) {
-    return own;
-  }
+  // Only a TL can add onboarding joinings, whatever their record scope: even an agency-wide one does not reach a vendor's
+  // joining without it (T-2486a, D-22486a).
+  if (caller.role !== 'TL') return own;
+  return { OR: [own, onboardingJoiningScope(caller)] };
+}
+
+/**
+ * `joiningsReach` as the dashboard counts it (T-2486a, D-22486a): the reach before vendor rows were hidden, so no tile
+ * changes. An agency-wide TL's `joiningTotalsScope` is already every joining. Counts only.
+ */
+export function joiningsTotalsReach(caller: Caller): Prisma.JoiningWhereInput {
+  const own = joiningTotalsScope(caller);
+  if (caller.role !== 'TL' || recordOwnerFilter(caller) === null) return own;
   return { OR: [own, onboardingJoiningScope(caller)] };
 }
 
@@ -1006,14 +1012,15 @@ export type JoiningsFilterQuery = Omit<ListJoiningsQuery, 'page' | 'pageSize'>;
 /**
  * The one `where` of the joinings list (T-305, T-2361, T-2362): the caller's reach and the live rule first, then each
  * filter of the query. `list` and `counts` both build it here, so a KPI card equals the list total for the same
- * filter and scope (T-2434, CH-39).
+ * filter and scope (T-2434, CH-39). The dashboard passes `joiningsTotalsReach` (T-2486a).
  */
 export function joiningsWhere(
   caller: Caller,
   query: JoiningsFilterQuery,
+  reach: Prisma.JoiningWhereInput = joiningsReach(caller),
 ): Prisma.JoiningWhereInput {
   const filters: Prisma.JoiningWhereInput[] = [
-    joiningsReach(caller),
+    reach,
     { submission: LIVE_SUBMISSION },
   ];
   const date = dateFilter(query);

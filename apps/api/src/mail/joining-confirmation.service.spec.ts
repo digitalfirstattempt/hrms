@@ -30,6 +30,8 @@ type Opts = {
   sendError?: Error;
   recordError?: Error;
   hideClient?: boolean;
+  vendorId?: string;
+  team?: string[];
 };
 
 function setup(
@@ -49,6 +51,7 @@ function setup(
           joining: null,
           candidate: {
             name: 'Deepa',
+            vendorId: opts.vendorId ?? null,
             vendor:
               opts.candidateVendor !== undefined
                 ? opts.candidateVendor
@@ -57,6 +60,7 @@ function setup(
                   : null,
           },
           requirement: {
+            assignments: (opts.team ?? []).map((userId) => ({ userId })),
             title: 'Dev',
             showClientName: !opts.hideClient,
             client: { name: 'Acme', manager: clientManager },
@@ -94,6 +98,22 @@ describe('JoiningConfirmationService CC', () => {
     await svc.send('s1');
     expect(sent[0]?.cc).toEqual(['boss@x.test']);
   });
+
+  it.each([
+    ['not on the job', [], 'clientmgr@x.test'],
+    ['put on the job', ['tl'], 'tl@x.test'],
+  ])(
+    'CCs the Team Lead above on a vendor’s candidate only when they are %s (T-2486a)',
+    async (_label, team, cc) => {
+      const tl = { id: 'tl', role: 'TL', email: 'tl@x.test', archivedAt: null };
+      const { svc, sent } = setup({ reportsTo: tl }, clientManager, {
+        vendorId: 'v1',
+        team,
+      });
+      await svc.send('s1');
+      expect(sent[0]?.cc).toEqual([cc]);
+    },
+  );
 
   it('falls back to the client Manager with no reporting manager', async () => {
     const { svc, sent } = setup({ reportsTo: null }, clientManager);

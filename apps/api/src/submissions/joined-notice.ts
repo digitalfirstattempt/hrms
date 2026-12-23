@@ -1,6 +1,7 @@
 import type { Stage } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
 import { audienceIds } from '../common/notification-audience.js';
+import { hiddenFromLead, JOB_TEAM_SELECT } from '../common/vendor-row-lead.js';
 import {
   ONBOARDING_PERSON,
   onboardingOwnerOf,
@@ -56,7 +57,8 @@ function chainIds(person: Above | null | undefined, role: string): string[] {
  * transaction. The onboarding owner (T-1715, D-2191: the client's named one, else the agency's default, else the
  * client's Manager, see `onboardingOwnerOf`) gets it with the rest of the line. It goes only to
  * people whose data scope already reaches the submission (`submissionScope`) and who sit on its
- * reporting line: the recruiter who owns it, that recruiter's Team Lead, the client's Manager and the
+ * reporting line: the recruiter who owns it, that recruiter's Team Lead (on a vendor's candidate only when put on the job,
+ * T-2486a, D-22486a), the client's Manager and the
  * Owner above them. On a move to Joined (not Selected) the active Accounts of the client's agency are told too
  * (T-2435, CH-07, D-22435: they raise the invoice and the payout); the text carries no amount. The caller is left
  * out and archived people and other agencies are skipped. Every other move does nothing.
@@ -87,9 +89,10 @@ export async function notifyJoined(
           },
         },
       },
-      candidate: { select: { name: true } },
+      candidate: { select: { name: true, vendorId: true } },
       requirement: {
         select: {
+          ...JOB_TEAM_SELECT,
           client: {
             select: {
               name: true,
@@ -106,7 +109,8 @@ export async function notifyJoined(
       },
     },
   });
-  const { client } = submission.requirement;
+  const { client, assignments } = submission.requirement;
+  const row = { vendorId: submission.candidate.vendorId, jobTeam: assignments };
   const onboarding = onboardingOwnerOf(
     client.managerId,
     client.onboardingOwner,
@@ -116,7 +120,9 @@ export async function notifyJoined(
     submission.owner.id,
     client.managerId,
     onboarding,
-    ...chainIds(submission.owner.reportsTo, 'TL').slice(0, 1),
+    ...chainIds(submission.owner.reportsTo, 'TL')
+      .slice(0, 1)
+      .filter((id) => !hiddenFromLead({ id, role: 'TL' }, row)),
     ...chainIds(submission.owner.reportsTo, 'BOSS'),
     ...chainIds(client.manager.reportsTo, 'BOSS'),
   ]);

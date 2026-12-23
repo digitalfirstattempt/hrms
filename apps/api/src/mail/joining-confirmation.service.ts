@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { fromDbDate } from '../common/date-only.js';
+import { JOB_TEAM_SELECT } from '../common/vendor-row-lead.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { joiningConfirmationMail } from './joining-confirmation-mail.js';
 import { mailClientName, mailRecipients } from './mail-recipients.js';
@@ -34,13 +35,16 @@ export class JoiningConfirmationService {
           owner: {
             select: {
               email: true,
-              reportsTo: { select: { email: true, archivedAt: true } },
+              reportsTo: {
+                select: { id: true, role: true, email: true, archivedAt: true },
+              },
             },
           },
           joining: { select: { joiningDate: true } },
           candidate: {
             select: {
               name: true,
+              vendorId: true,
               vendor: {
                 select: {
                   contactEmail: true,
@@ -51,6 +55,7 @@ export class JoiningConfirmationService {
           },
           requirement: {
             select: {
+              ...JOB_TEAM_SELECT,
               title: true,
               showClientName: true,
               client: {
@@ -73,6 +78,8 @@ export class JoiningConfirmationService {
       const { client } = s.requirement;
       const recipients = mailRecipients({
         owner: s.owner,
+        vendorId: s.candidate.vendorId,
+        jobTeam: s.requirement.assignments,
         vendor: s.candidate.vendor,
         clientManager: client.manager,
       });
