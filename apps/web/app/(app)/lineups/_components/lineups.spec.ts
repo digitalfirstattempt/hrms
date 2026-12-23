@@ -53,6 +53,10 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   dueInDays: null,
   replacement: false,
   inMonthlySlab: false,
+  expectedPaise: null,
+  expectedDueOn: null,
+  expectedDueInDays: null,
+  expectedState: null,
   ...over,
 });
 
@@ -121,6 +125,24 @@ describe("cells", () => {
     expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "EXPECTED" })).due).toBe("Once the client pays");
     expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "HELD" })).due).toBe("On hold");
     expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "RECEIVED" })).due).toBeNull();
+  });
+
+  it("shows an expected payout with its own due text until it is raised, then the raised one (T-2514)", () => {
+    const expected = { expectedPaise: 100_000, expectedDueOn: "2027-01-05", expectedDueInDays: 20, expectedState: "EXPECTED" as const };
+    expect(lineupCells(row(expected))).toMatchObject({ payout: "Expected ₹1,000", due: "Due in 20 days", morePayout: null });
+    expect(lineupCells(row({ payoutPaise: 100_000, dueInDays: 0 }))).toMatchObject({ payout: "₹1,000", due: "Due today", morePayout: null });
+    // A part already raised on the client's money, and the rest still to come: two figures, never one sum.
+    expect(lineupCells(row({ payoutPaise: 50_000, payoutBucket: "RECEIVED", expectedPaise: 70_000, expectedState: "WAITS_FOR_CLIENT" }))).toMatchObject({
+      payout: "₹500",
+      due: null,
+      morePayout: "Expected ₹700 · Once the client pays",
+    });
+  });
+
+  it("links to the slab only when nothing is raised or expected (T-2514)", () => {
+    expect(paidByMonthlySlab(row({ inMonthlySlab: true }))).toBe(true);
+    expect(paidByMonthlySlab(row({ inMonthlySlab: true, expectedPaise: 100_000, expectedDueInDays: 3, expectedState: "EXPECTED" }))).toBe(false);
+    expect(paidByMonthlySlab(row({ inMonthlySlab: true, expectedState: "NO_FEE" }))).toBe(true);
   });
 
   it("shows nothing under the payout with no due day (T-2496)", () => {

@@ -1,10 +1,3 @@
-import {
-  INCENTIVE_LOOKBACK_MONTHS,
-  isManager,
-  isOwner,
-  isRecruiter,
-  isTeamLead,
-} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   fromDbDate,
@@ -16,7 +9,14 @@ import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { creatorCovers, recipientOf } from './incentive-raise.service.js';
+import {
+  creatorCovers,
+  lookbackStart,
+  PERSON_CHAIN,
+  readsPayoutOf,
+  recipientOf,
+} from './incentive-price.js';
+import { ORIGINAL_STANDS_SELECT, originalStands } from './incentive-sync.js';
 import { loadRecruiterTerms, termKey } from './incentive-term.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -27,26 +27,12 @@ const ROLE_SCOPES = ['RECRUITER', 'TL'] as const;
 const MEMBER_SELECT = {
   id: true,
   joiningDate: true,
+  replacementFor: ORIGINAL_STANDS_SELECT,
   submission: {
     select: {
       requirementId: true,
       requirement: { select: { clientId: true } },
-      owner: {
-        select: {
-          id: true,
-          role: true,
-          archivedAt: true,
-          reportsToId: true,
-          reportsTo: {
-            select: {
-              id: true,
-              role: true,
-              archivedAt: true,
-              reportsToId: true,
-            },
-          },
-        },
-      },
+      owner: { select: PERSON_CHAIN },
     },
   },
 } satisfies Prisma.JoiningSelect;
@@ -59,33 +45,11 @@ const COVER_SELECT = {
 } satisfies Prisma.IncentiveRuleSelect;
 
 /**
- * Whether the caller reads this person's payouts, as `payoutIncentiveScope` does: the Owner and the client's Manager
- * everyone's on a joining they see, a TL their own and their team's, a Recruiter only their own (so a Recruiter is never
- * told of their TL's slab).
- */
-function readsPayoutOf(
-  caller: Caller,
-  person: { id: string; reportsToId: string | null },
-): boolean {
-  if (isRecruiter(caller.role)) return person.id === caller.id;
-  if (isTeamLead(caller.role)) {
-    return person.id === caller.id || person.reportsToId === caller.id;
-  }
-  return isOwner(caller.role) || isManager(caller.role);
-}
-
-/** The first day a slab month can still be raised for (`raiseSlab`: `INCENTIVE_LOOKBACK_MONTHS` before this month). */
-function earliestSlabDay(now: Date): string {
-  const date = toDbDate(monthStartOf(indiaDay(now)));
-  date.setUTCMonth(date.getUTCMonth() - INCENTIVE_LOOKBACK_MONTHS);
-  return fromDbDate(date);
-}
-
-/**
  * The joinings that count in a monthly slab of someone whose payout the caller reads (T-2505, D-22505). A slab incentive
  * is one row per person and month with no `joiningId`, so Lineups names it instead of showing no payout; it never
- * splits the slab into a per-candidate amount. A joining counts when it is Joined, no job term prices it for that person
- * (`raiseSlab` leaves it to the term, T-2317), and either
+ * splits the slab into a per-candidate amount. A joining counts when it is Joined and the job holds a closure-slab term for
+ * that person (T-2514: its rate depends on the month's count, so it waits for the month to end), or no job term prices it
+ * for them (`raiseSlab` leaves it to the term, T-2317) and either
  * - a live SLAB rule covers its client, day and person (`recipientOf`, `creatorCovers`: the raise's own rules), or
  * - a live slab incentive is already raised for that person and month by a rule covering its client, so a rule switched
  *   off or archived later still explains the row.
@@ -102,21 +66,24 @@ export async function slabJoiningIds(
     where: { AND: [{ id: { in: [...joiningIds] } }, JOINED_JOINING] },
     select: MEMBER_SELECT,
   });
-  const members = joinings.flatMap(({ id, joiningDate, submission }) =>
-    ROLE_SCOPES.flatMap((roleScope) => {
-      const person = recipientOf(roleScope, submission.owner);
-      if (!person || !readsPayoutOf(caller, person)) return [];
-      return [
-        {
-          id,
-          roleScope,
-          person,
-          day: fromDbDate(joiningDate),
-          requirementId: submission.requirementId,
-          clientId: submission.requirement.clientId,
-        },
-      ];
-    }),
+  const members = joinings.flatMap(
+    ({ id, joiningDate, replacementFor, submission }) =>
+      ROLE_SCOPES.flatMap((roleScope) => {
+        const person = recipientOf(roleScope, submission.owner);
+        if (!person || !readsPayoutOf(caller, person)) return [];
+        return [
+          {
+            id,
+            roleScope,
+            person,
+            day: fromDbDate(joiningDate),
+            // A replacement whose original's incentive stands earns no term row (`coveredByOriginalTerm`).
+            covered: originalStands(replacementFor),
+            requirementId: submission.requirementId,
+            clientId: submission.requirement.clientId,
+          },
+        ];
+      }),
   );
   if (members.length === 0) return new Set();
   const clientIds = [...new Set(members.map((m) => m.clientId))];
@@ -157,7 +124,7 @@ export async function slabJoiningIds(
       })),
     ),
   ]);
-  const earliest = earliestSlabDay(now);
+  const earliest = lookbackStart(monthStartOf(indiaDay(now)));
   const covers = (
     rule: Pick<(typeof rules)[number], 'roleScope' | 'clientId' | 'activeFrom'>,
     m: (typeof members)[number],
@@ -168,7 +135,13 @@ export async function slabJoiningIds(
   return new Set(
     members
       .filter((m) => {
-        if (terms.has(termKey(m.requirementId, m.person.id))) return false;
+        const term = terms.get(termKey(m.requirementId, m.person.id));
+        // The job's term pays the joining, not a slab rule; a closure-slab term is itself a monthly slab (T-2514).
+        if (term) {
+          return (
+            term.kind === 'CLOSURE_SLAB' && m.day >= earliest && !m.covered
+          );
+        }
         return (
           (m.day >= earliest &&
             rules.some(

@@ -42333,6 +42333,59 @@
         ]
       }
     },
+    "/incentives/expected": {
+      "get": {
+        "operationId": "IncentivesController_expected",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectedIncentivePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
     "/incentives/refresh": {
       "post": {
         "operationId": "IncentivesController_refresh",
@@ -71438,6 +71491,28 @@
       "LineupRow": {
         "type": "object",
         "properties": {
+          "expectedPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedDueOn": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "expectedDueInDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedState": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "WAITS_FOR_CLIENT",
+              "NO_FEE"
+            ],
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -71597,6 +71672,10 @@
           }
         },
         "required": [
+          "expectedPaise",
+          "expectedDueOn",
+          "expectedDueInDays",
+          "expectedState",
           "id",
           "interviewAt",
           "interviewTimeSet",
@@ -79991,6 +80070,28 @@
       "JoiningAmounts": {
         "type": "object",
         "properties": {
+          "expectedPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedDueOn": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "expectedDueInDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedState": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "WAITS_FOR_CLIENT",
+              "NO_FEE"
+            ],
+            "nullable": true
+          },
           "clientFeePaise": {
             "type": "integer",
             "nullable": true
@@ -80000,16 +80101,25 @@
             "nullable": true
           },
           "incentivePaise": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
+          },
+          "inMonthlySlab": {
+            "type": "boolean"
           },
           "paymentTermsDays": {
             "type": "integer"
           }
         },
         "required": [
+          "expectedPaise",
+          "expectedDueOn",
+          "expectedDueInDays",
+          "expectedState",
           "clientFeePaise",
           "vendorPayoutPaise",
           "incentivePaise",
+          "inMonthlySlab",
           "paymentTermsDays"
         ]
       },
@@ -99501,6 +99611,100 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "ExpectedIncentiveLine": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "WAITS_FOR_CLIENT",
+              "NO_FEE"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "dueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
+          "dueInDays": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "recipient",
+          "ruleName",
+          "state",
+          "amountPaise",
+          "dueOn",
+          "dueInDays"
+        ]
+      },
+      "ExpectedIncentiveRow": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/IncentiveCandidate"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedIncentiveLine"
+            }
+          }
+        },
+        "required": [
+          "joiningId",
+          "candidate",
+          "joiningDate",
+          "lines"
+        ]
+      },
+      "ExpectedIncentivePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedIncentiveRow"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "IncentiveRefreshResponse": {

@@ -13,7 +13,8 @@ export type MoneyTotalItem = { label: string; value: string };
  * The Joinings totals strip (T-2484, D-22484, Book1 JOINING "total payout amount for manager"): the client fee, vendor
  * payout and recruiter payout of every billable joining of the filter, for the roles the API sends them to (Owner,
  * Managers, Accounts). The capped sentence when the API had too many joinings to total; null when it sent neither
- * (every other role). A total of 0 is shown as ₹0, a real amount.
+ * (every other role). The recruiter payout counts raised incentives
+ * only: a row that says Expected is not in it (T-2514). A total of 0 is shown as ₹0, a real amount.
  */
 export function joiningTotalsText(
   page: Pick<JoiningPage, "clientFeeTotalPaise" | "vendorPayoutTotalPaise" | "recruiterPayoutTotalPaise" | "moneyTotalCapped">,
@@ -24,7 +25,7 @@ export function joiningTotalsText(
     items: [
       { label: "Client fee (billable only)", value: formatPaise(page.clientFeeTotalPaise) },
       { label: "Vendor payout", value: formatPaise(page.vendorPayoutTotalPaise ?? 0) },
-      { label: "Recruiter payout", value: formatPaise(page.recruiterPayoutTotalPaise ?? 0) },
+      { label: "Recruiter payout (raised only)", value: formatPaise(page.recruiterPayoutTotalPaise ?? 0) },
     ],
   };
 }

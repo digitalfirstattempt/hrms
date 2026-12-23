@@ -10,6 +10,7 @@ import {
   type VendorEarningsBucket,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ExpectedIncentiveFields } from '../../incentives/dto/expected-incentive.response.js';
 
 /** The candidate on a Lineups row (T-2471). `code` is shown as CAND-0001. */
 export class LineupCandidate {
@@ -65,12 +66,13 @@ export class LineupRef {
 /**
  * One row of Lineups (T-2471, Book1 LINEUPS): the candidate after the interview. The reference is the vendor the
  * candidate came from, else the owning recruiter. Dates are `YYYY-MM-DD`; money is paise. `payoutPaise` is the live
- * incentives of the joining the caller may read (a Recruiter their own), null before a joining; `dueOn` and
+ * incentives of the joining the caller may read (a Recruiter their own), null before a joining or while nothing is raised (then the
+ * `expected...` fields say what to expect, T-2514); `dueOn` and
  * `dueInDays` are that payout's unpaid due day (T-2496). `replacement` is a label every role gets, with no money (D-22496).
  * `clientFeePaise`, `vendorPayoutPaise`, `billed` and `billable` are sent to the Owner and Managers only: the keys are
  * absent for every other role (D-22475 lines 6 and 11).
  */
-export class LineupRow {
+export class LineupRow extends ExpectedIncentiveFields {
   /** The submission id. */
   @ApiProperty({ format: 'uuid' })
   id: string;

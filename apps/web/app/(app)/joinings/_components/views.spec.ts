@@ -464,14 +464,35 @@ describe("invoice action and amounts (T-2464)", () => {
     expect(invoiceAction(joining({ billing: BILLING }), role)).toBeNull();
   });
 
+  const amounts = (over: Partial<NonNullable<Joining["amounts"]>> = {}): NonNullable<Joining["amounts"]> => ({
+    clientFeePaise: null,
+    vendorPayoutPaise: null,
+    incentivePaise: null,
+    expectedPaise: null, expectedDueOn: null, expectedDueInDays: null, expectedState: null,
+    inMonthlySlab: false,
+    paymentTermsDays: 30,
+    ...over,
+  });
+
+  it("never says ₹0 for a recruiter payout not raised: expected, in a slab, or a dash (T-2514)", () => {
+    const recruiter = (over: Parameters<typeof amounts>[0]) => {
+      const cells = joinedAmounts(joining({ amounts: amounts(over) }));
+      return [cells?.recruiter, cells?.recruiterHint];
+    };
+    expect(recruiter({})).toEqual(["—", null]);
+    expect(recruiter({ inMonthlySlab: true })).toEqual(["In monthly slab", null]);
+    expect(recruiter({ expectedPaise: 100_000, expectedDueInDays: 20, expectedState: "EXPECTED" })).toEqual(["Expected ₹1,000", "Due in 20 days"]);
+    expect(recruiter({ incentivePaise: 50_000, expectedPaise: 100_000, expectedState: "WAITS_FOR_CLIENT" })).toEqual(["₹500", "Expected ₹1,000 · Once the client pays"]);
+  });
+
   it("formats the money in rupees, keeps 0 as ₹0 and a missing amount as a dash", () => {
     expect(
-      joinedAmounts(joining({ amounts: { clientFeePaise: 12_000_000, vendorPayoutPaise: 1_000_000, incentivePaise: 0, paymentTermsDays: 30 } })),
-    ).toEqual({ clientFee: "₹1,20,000", clientFeeHint: null, vendor: "₹10,000", recruiter: "₹0", paymentDays: "30 days" });
+      joinedAmounts(joining({ amounts: amounts({ clientFeePaise: 12_000_000, vendorPayoutPaise: 1_000_000, incentivePaise: 0, paymentTermsDays: 30 }) })),
+    ).toEqual({ clientFee: "₹1,20,000", clientFeeHint: null, vendor: "₹10,000", recruiter: "₹0", recruiterHint: null, paymentDays: "30 days" });
     expect(
-      joinedAmounts(joining({ amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 50, paymentTermsDays: 0 } })),
-    ).toEqual({ clientFee: "—", clientFeeHint: null, vendor: "—", recruiter: "₹0.50", paymentDays: "0 days" });
-    expect(joinedAmounts(joining({ amounts: { clientFeePaise: 0, vendorPayoutPaise: 0, incentivePaise: 0, paymentTermsDays: 1 } }))?.paymentDays).toBe("1 day");
+      joinedAmounts(joining({ amounts: amounts({ clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 50, paymentTermsDays: 0 }) })),
+    ).toEqual({ clientFee: "—", clientFeeHint: null, vendor: "—", recruiter: "₹0.50", recruiterHint: null, paymentDays: "0 days" });
+    expect(joinedAmounts(joining({ amounts: amounts({ clientFeePaise: 0, vendorPayoutPaise: 0, incentivePaise: 0, paymentTermsDays: 1 }) }))?.paymentDays).toBe("1 day");
   });
 
   it("gives no amounts when the API left the key out for the role", () => {
@@ -479,12 +500,12 @@ describe("invoice action and amounts (T-2464)", () => {
   });
 
   it("words the sheet's terms line from what the role is sent", () => {
-    expect(joiningTermsLine(joining({ amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 0, paymentTermsDays: 45 } }))).toBe(
+    expect(joiningTermsLine(joining({ amounts: amounts({ clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 0, paymentTermsDays: 45 }) }))).toBe(
       "Replacement period 90 days · Payment due 45 days after the invoice",
     );
     expect(joiningTermsLine(joining())).toBe("Replacement period 90 days");
     expect(joiningTermsLine(joining({ replacementDays: null }))).toBeNull();
-    expect(joiningTermsLine(joining({ replacementDays: 1, amounts: { clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 0, paymentTermsDays: 1 } }))).toBe(
+    expect(joiningTermsLine(joining({ replacementDays: 1, amounts: amounts({ clientFeePaise: null, vendorPayoutPaise: null, incentivePaise: 0, paymentTermsDays: 1 }) }))).toBe(
       "Replacement period 1 day · Payment due 1 day after the invoice",
     );
   });

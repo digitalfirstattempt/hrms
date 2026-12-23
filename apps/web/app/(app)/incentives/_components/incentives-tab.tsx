@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, PAYMENT_METHOD_LABEL, canApproveIncentives, canPayIncentives, canSeeRequirementFee, isRecruiter, isTeamLead, type Role } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, PAYMENT_METHOD_LABEL, canApproveIncentives, canPayIncentives, canSeeRequirementFee, isAccounts, isRecruiter, isTeamLead, type Role } from "@fa/shared";
 import { Ban, Check, Coins, HandCoins, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
+import { ExpectedIncentives } from "./expected-incentives";
 import { describeIncentive } from "./format";
 import { IncentiveStatusBadge } from "@/components/patterns/incentive-status-badge";
 import { PaySheet } from "./pay-sheet";
@@ -81,7 +82,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
         <StatCard label={totals ? `Paid (${totals.paidCount})` : "Paid"} value={totals && formatPaise(totals.paidPaise)} error={Boolean(error)} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search person, rule or candidate" label="Search incentives" />
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null, epage: null })} placeholder="Search person, rule or candidate" label="Search incentives" />
         <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
           <SelectTrigger className="w-full sm:w-48" aria-label="Filter by status">
             <SelectValue />
@@ -97,6 +98,9 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
         </Select>
       </div>
 
+      {/* Accounts reads raised incentives only (`incentiveScope`), so the API gives it no expected ones. */}
+      {!isAccounts(role) && <ExpectedIncentives setParams={setParams} />}
+
       {error ? (
         <LoadError error={error} />
       ) : isPending ? (
@@ -109,7 +113,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
         <EmptyState
           icon={Coins}
           title={filtered ? "No incentives match these filters" : "No incentives yet"}
-          hint={filtered ? "Try another status or search." : "An incentive appears once a joining under an incentive rule has matured."}
+          hint={filtered ? "Try another status or search." : "An incentive is raised on its due day. Until then it shows under Expected."}
         />
       ) : (
         <div className="rounded-xl border bg-card">

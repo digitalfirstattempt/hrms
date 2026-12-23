@@ -151,6 +151,11 @@ import {
   type IncentiveForEarnings,
   type IncentivesStanding,
 } from '../incentives/incentive-earnings.js';
+import {
+  expectedIncentivesOf,
+  expectedMoneyOf,
+  type ExpectedMoney,
+} from '../incentives/incentive-expected.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import {
   lineupFeeTotal,
@@ -506,6 +511,7 @@ export function toLineupRow(
   | 'payoutBucket'
   | 'replacement'
   | 'inMonthlySlab'
+  | keyof ExpectedMoney
   | 'lineupDate'
 > {
   const { vendor, ...candidate } = row.candidate;
@@ -787,7 +793,8 @@ export class SubmissionsService {
    * (`lineupFeeTotal`, capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480, T-2484). A row
    * of a client billed per selection takes its fee and Billable from the selection (`selectionFeesOf`, T-2505, D-22505),
    * with or without a joining. The payout is null when the joining has no live incentive (T-2484); `inMonthlySlab`
-   * (`slabJoiningIds`, T-2505) says when a monthly slab counts it instead. Every per-row money read is bounded by the
+   * (`slabJoiningIds`, T-2505) says when a monthly slab counts it instead, and the `expected...` fields
+   * (`expectedIncentivesOf`, T-2514) what the raise will write later, apart from the raised payout. Every per-row money read is bounded by the
    * page's ids.
    */
   async lineups(
@@ -824,6 +831,7 @@ export class SubmissionsService {
       billable,
       selectionFees,
       slabs,
+      expected,
       feeTotal,
     ] = await Promise.all([
       latestPostInterviewChanges(this.prisma, rows),
@@ -854,6 +862,14 @@ export class SubmissionsService {
         : Promise.resolve(new Map<string, SelectionFee>()),
       // A label for every role, no amount (T-2505).
       slabJoiningIds(this.prisma, caller, joiningIds, now),
+      // What is not raised yet, for every role in its own payout scope (T-2514).
+      expectedIncentivesOf(
+        this.prisma,
+        this.revisions,
+        caller,
+        joiningIds,
+        now,
+      ),
       // The fee total runs over the whole filter, not only this page (T-2471), billable placements only (T-2484).
       money
         ? lineupFeeTotal(this.prisma, this.revisions, caller, where)
@@ -890,6 +906,7 @@ export class SubmissionsService {
           billed: billed.has(row.id),
           replacement: jid !== null && replaced.has(jid),
           inMonthlySlab: jid !== null && slabs.has(jid),
+          expected: expectedMoneyOf(jid ? expected.get(jid) : undefined),
           billable: selection
             ? selection.billable
             : jid !== null && billable.has(jid),

@@ -639,6 +639,40 @@ export function coveredByOriginalTerm(): Prisma.JoiningWhereInput {
   };
 }
 
+/** What `originalStands` reads of a joining: the live incentives of the dropped joining it replaces. */
+export const ORIGINAL_STANDS_SELECT = {
+  select: {
+    status: true,
+    originalJoining: {
+      select: {
+        incentives: {
+          where: { status: { in: ['PENDING', 'APPROVED', 'PAID'] } },
+          select: { ruleId: true },
+        },
+      },
+    },
+  },
+} satisfies Prisma.Joining$replacementForArgs;
+
+/**
+ * The in-memory twin of `coveredByOriginal(ruleId)` and, with no `ruleId`, of `coveredByOriginalTerm()` for a page of
+ * joinings already read (T-2514): true when the joining replaces a dropped one whose incentive stands, so it earns none.
+ * Change each pair together.
+ */
+export function originalStands(
+  replacementFor:
+    | Prisma.ReplacementCaseGetPayload<typeof ORIGINAL_STANDS_SELECT>
+    | null
+    | undefined,
+  ruleId?: string,
+): boolean {
+  if (replacementFor?.status !== 'FULFILLED') return false;
+  const { incentives } = replacementFor.originalJoining;
+  return ruleId === undefined
+    ? incentives.length > 0
+    : incentives.some((i) => i.ruleId === ruleId);
+}
+
 /**
  * A joining dropped after joining inside the replacement period whose client's drop payout rule still pays an incentive
  * (T-2367a, D-22367a): the submission is live and Dropped, the joining has its drop day, the drop opened a replacement

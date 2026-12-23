@@ -7,6 +7,7 @@ import type { components, operations } from "@/lib/api/schema";
 export type Incentive = components["schemas"]["IncentiveResponse"];
 export type IncentiveRule = components["schemas"]["IncentiveRuleResponse"];
 export type IncentiveParams = NonNullable<operations["IncentivesController_list"]["parameters"]["query"]>;
+export type ExpectedIncentiveParams = NonNullable<operations["IncentivesController_expected"]["parameters"]["query"]>;
 export type CreateRuleBody = components["schemas"]["CreateIncentiveRuleDto"];
 export type UpdateRuleBody = components["schemas"]["UpdateIncentiveRuleDto"];
 export type PayBody = components["schemas"]["PayIncentiveDto"];
@@ -18,6 +19,15 @@ export function useIncentives(params: IncentiveParams) {
   return useQuery({
     queryKey: [INCENTIVES, "list", params],
     queryFn: () => unwrap(api.GET("/incentives", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the joined candidates whose incentive is not raised yet, with the amount and due day (`GET /incentives/expected`, T-2514). */
+export function useExpectedIncentives(params: ExpectedIncentiveParams) {
+  return useQuery({
+    queryKey: [INCENTIVES, "expected", params],
+    queryFn: () => unwrap(api.GET("/incentives/expected", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

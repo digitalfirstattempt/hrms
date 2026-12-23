@@ -224,6 +224,12 @@ describe('shapeJoiningAmounts (T-2464, D-22464a)', () => {
     expect(res.incentivePaise).toBe(0);
   });
 
+  it('no incentive raised is null, not zero (T-2514)', () => {
+    expect(
+      shapeJoiningAmounts(pieces({ incentivePaise: null })).incentivePaise,
+    ).toBeNull();
+  });
+
   it('a fee that cannot be priced and no vendor payout stay null', () => {
     const res = shapeJoiningAmounts(
       pieces({ clientFeePaise: null, vendorPayout: null }),

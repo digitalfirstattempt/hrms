@@ -6,11 +6,21 @@ import {
 } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import { IncentivesService, incentiveSelect } from './incentives.service.js';
+import {
+  expectedIncentivesOf,
+  loadExpectedJoiningsWhere,
+} from './incentive-expected.js';
+import { readsIncentiveOf } from './incentive-price.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { COUNTED_JOINING } from './incentive-sync.js';
 
 vi.mock('../common/create-notifications.js', () => ({
   createNotifications: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock('./incentive-expected.js', () => ({
+  expectedIncentivesOf: vi.fn(),
+  loadExpectedJoiningsWhere: vi.fn(),
 }));
 
 const found = {
@@ -29,6 +39,7 @@ const found = {
 describe('IncentivesService', () => {
   const service = new IncentivesService(
     { incentive: { findFirst: () => Promise.resolve(found) } } as never,
+    {} as never,
     {} as never,
   );
   const caller = {
@@ -92,6 +103,7 @@ describe('IncentivesService, held by a drop (T-1748)', () => {
   const service = new IncentivesService(
     { incentive: { findFirst: () => Promise.resolve(held) } } as never,
     {} as never,
+    {} as never,
   );
   const caller = {
     agencyId: '00000000-0000-4000-8000-000000000001',
@@ -116,6 +128,7 @@ describe('IncentivesService, held by a drop (T-1748)', () => {
           findFirst: () => Promise.resolve({ ...found, heldAt: held.heldAt }),
         },
       } as never,
+      {} as never,
       {} as never,
     );
     await expect(pending.approve(caller, 'id')).rejects.toThrow(/on hold/);
@@ -231,7 +244,7 @@ describe('IncentivesService, a dropped joining whose replacement case was cancel
     };
     return {
       tx,
-      service: new IncentivesService(prisma as never, {} as never),
+      service: new IncentivesService(prisma as never, {} as never, {} as never),
     };
   }
   const payDto = { paidOn: '2026-11-20', method: 'UPI' } as never;
@@ -410,7 +423,7 @@ describe('IncentivesService, decisions and payment', () => {
     return {
       tx,
       findFirst,
-      service: new IncentivesService(prisma as never, {} as never),
+      service: new IncentivesService(prisma as never, {} as never, {} as never),
     };
   }
   const pending = { ...found, recipientId: 'rec' };
@@ -678,6 +691,7 @@ describe('IncentivesService, list raises for the caller agency only', () => {
     const service = new IncentivesService(
       prisma as never,
       { raise, forecastOnReceipts } as never,
+      {} as never,
     );
     const error = vi.fn();
     (service as unknown as { logger: { error: () => void } }).logger.error =
@@ -942,5 +956,125 @@ describe('IncentivesService, list raises for the caller agency only', () => {
     const raise = vi.fn().mockResolvedValue(result);
     expect(await setup(raise).refresh({ agencyId }, now)).toBe(result);
     expect(raise).toHaveBeenCalledWith(agencyId, now);
+  });
+});
+
+describe('IncentivesService.expected (T-2514, D-22514)', () => {
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'rec',
+    name: 'Deepa',
+    role: 'RECRUITER',
+  } as const;
+  const now = new Date('2026-12-16T06:00:00.000Z');
+  const SCOPE = { id: { in: ['scope'] } };
+  const LINE = { ruleName: 'Flat rule', amountPaise: 100_000 };
+
+  function setup(ids: string[], total = ids.length) {
+    const order: string[] = [];
+    const findMany = vi.fn(() => {
+      order.push('read');
+      return Promise.resolve(
+        ids.map((id) => ({
+          id,
+          joiningDate: new Date('2026-12-05T00:00:00.000Z'),
+          submission: { candidate: { id: `c-${id}`, code: 7, name: 'Deepa' } },
+        })),
+      );
+    });
+    const count = vi.fn(() => Promise.resolve(total));
+    const raise = vi.fn(() => {
+      order.push('raise');
+      return Promise.resolve(0);
+    });
+    const prisma = {
+      joining: { findMany, count },
+      $transaction: (reads: Promise<unknown>[]) => Promise.all(reads),
+    };
+    const revisions = {};
+    vi.mocked(loadExpectedJoiningsWhere)
+      .mockReset()
+      .mockResolvedValue(SCOPE as never);
+    vi.mocked(expectedIncentivesOf)
+      .mockReset()
+      .mockResolvedValue(new Map([['j-1', [LINE as never]]]));
+    const service = new IncentivesService(
+      prisma as never,
+      { raise } as never,
+      revisions as never,
+    );
+    return { service, prisma, revisions, findMany, count, order };
+  }
+
+  it('raises what fell due first, then pages the joinings and prices only that page', async () => {
+    const m = setup(['j-1', 'j-2'], 45);
+    const res = await m.service.expected(
+      caller,
+      { page: 2, pageSize: 20 },
+      now,
+    );
+    expect(m.order).toEqual(['raise', 'read']);
+    expect(loadExpectedJoiningsWhere).toHaveBeenCalledWith(
+      m.prisma,
+      caller,
+      now,
+    );
+    expect(m.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { AND: [SCOPE] },
+        orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+        skip: 20,
+        take: 20,
+      }),
+    );
+    expect(m.count).toHaveBeenCalledWith({ where: { AND: [SCOPE] } });
+    expect(expectedIncentivesOf).toHaveBeenCalledTimes(1);
+    expect(expectedIncentivesOf).toHaveBeenCalledWith(
+      m.prisma,
+      m.revisions,
+      caller,
+      ['j-1', 'j-2'],
+      now,
+      readsIncentiveOf,
+    );
+    expect(res).toEqual({
+      items: [
+        {
+          joiningId: 'j-1',
+          candidate: { id: 'c-j-1', code: 7, name: 'Deepa' },
+          joiningDate: '2026-12-05',
+          lines: [LINE],
+        },
+        expect.objectContaining({ joiningId: 'j-2', lines: [] }),
+      ],
+      total: 45,
+      page: 2,
+      pageSize: 20,
+    });
+  });
+
+  it('searches the candidate, the Recruiter and the Team Lead, inside the scope', async () => {
+    const m = setup([]);
+    const res = await m.service.expected(
+      caller,
+      { page: 1, pageSize: 20, q: 'deep' },
+      now,
+    );
+    const name = { contains: 'deep', mode: 'insensitive' };
+    const where = {
+      AND: [
+        SCOPE,
+        {
+          OR: [
+            { submission: { candidate: { name } } },
+            { submission: { owner: { name } } },
+            { submission: { owner: { reportsTo: { name } } } },
+          ],
+        },
+      ],
+    };
+    expect(m.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+    expect(m.count).toHaveBeenCalledWith({ where });
+    expect(res).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
   });
 });

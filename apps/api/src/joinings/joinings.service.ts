@@ -57,7 +57,12 @@ import {
   EVER_JOINED_SUBMISSION,
   JOINED_JOINING,
 } from '../common/joined-joining.js';
+import {
+  expectedIncentivesOf,
+  expectedMoneyOf,
+} from '../incentives/incentive-expected.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
+import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -266,6 +271,9 @@ async function payoutReads(
   };
 }
 
+/** A joining's money without what is only expected (T-2514): `JoiningsService.amounts` adds that. */
+export type RaisedAmounts = ReturnType<typeof shapeJoiningAmounts>;
+
 /**
  * The money of a page of joinings (T-2464, D-22464a; also the Lineups page, T-2471), for `canSeeAllJoiningPayouts`
  * only (null otherwise, so the key is left out). Three reads bounded by the page ids, never one per row: the fee
@@ -279,7 +287,7 @@ export async function joiningAmountsOf(
   caller: Caller,
   ids: readonly string[],
   defaultDueDays: number,
-): Promise<Map<string, JoiningAmounts> | null> {
+): Promise<Map<string, RaisedAmounts> | null> {
   if (!canSeeAllJoiningPayouts(caller.role)) return null;
   if (ids.length === 0) return new Map();
   const [feeRows, { vendorPayouts, incentives }] = await Promise.all([
@@ -306,7 +314,8 @@ export async function joiningAmountsOf(
           clientCreditDays: client.creditDays,
           defaultDueDays,
           vendorPayout: vendorPayouts.get(row.id) ?? null,
-          incentivePaise: incentives.get(row.id) ?? 0,
+          // No live row is null, never a payout of 0 (T-2514).
+          incentivePaise: incentives.get(row.id) ?? null,
         }),
       ];
     }),
@@ -1278,7 +1287,8 @@ export class JoiningsService {
 
   /**
    * The money of a page of joinings (T-2464, D-22464a), the numbers `GET /joinings/:id/payouts` gives, for
-   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). See `joiningAmountsOf`.
+   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). See `joiningAmountsOf`. The incentives not
+   * raised yet (`expectedIncentivesOf`) and the slab label (`slabJoiningIds`) are the Lineups ones (T-2514, D-22514).
    */
   private async amounts(
     caller: Caller,
@@ -1286,12 +1296,27 @@ export class JoiningsService {
   ): Promise<Map<string, JoiningAmounts> | null> {
     // Nothing is read for a role that gets no amounts.
     if (!canSeeAllJoiningPayouts(caller.role)) return null;
-    return joiningAmountsOf(
-      this.prisma,
-      this.revisions,
-      caller,
-      rows.map((row) => row.id),
-      await this.settings.get('invoices.defaultDueDays', caller.agencyId),
+    const ids = rows.map((row) => row.id);
+    const [amounts, expected, slabs] = await Promise.all([
+      joiningAmountsOf(
+        this.prisma,
+        this.revisions,
+        caller,
+        ids,
+        await this.settings.get('invoices.defaultDueDays', caller.agencyId),
+      ),
+      expectedIncentivesOf(this.prisma, this.revisions, caller, ids),
+      slabJoiningIds(this.prisma, caller, ids),
+    ]);
+    return new Map(
+      [...(amounts ?? [])].map(([id, raised]) => [
+        id,
+        {
+          ...raised,
+          ...expectedMoneyOf(expected.get(id)),
+          inMonthlySlab: slabs.has(id),
+        },
+      ]),
     );
   }
 
