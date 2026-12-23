@@ -41,14 +41,16 @@ const PLACEHOLDER_HINT = OFFER_LETTER_PLACEHOLDERS.map((p) => `{{${p.key}}}`).jo
 /**
  * The offer letter of one candidate (T-785, D-120): prepare it once the candidate is Selected, edit it
  * (each save is a new version and the earlier ones stay), preview a version and download it as a PDF.
- * A saved version can be emailed to the candidate by hand (T-790, D-123). The API checks the role, the scope and the stage; this only hides.
+ * A saved version can be emailed to the candidate by hand (T-790, D-123).
+ * `canEdit` false (a row the caller may only read, T-2513) leaves the versions, the preview, the PDF and the sent list.
+ * The API checks the role, the scope and the stage; this only hides.
  */
-export function OfferLetterSection({ submission }: { submission: Submission }) {
+export function OfferLetterSection({ submission, canEdit }: { submission: Submission; canEdit: boolean }) {
   const stageLabel = useStageName();
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(false);
   const { data, error, isPending } = useOfferLetters(submission.id, page);
-  const canPrepare = submission.stage === OFFER_LETTER_STAGE;
+  const atOfferStage = submission.stage === OFFER_LETTER_STAGE;
   // The first row of the first page is the current letter.
   const current = page === 1 ? data?.items[0] : undefined;
 
@@ -58,13 +60,13 @@ export function OfferLetterSection({ submission }: { submission: Submission }) {
         <h3 id="offer-letter-heading" className="text-sm font-semibold">
           Offer letter
         </h3>
-        {canPrepare && !editing && data && (
+        {canEdit && atOfferStage && !editing && data && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
             {data.total > 0 ? <Pencil /> : <FilePlus />} {data.total > 0 ? "Edit letter" : "Prepare offer letter"}
           </Button>
         )}
       </div>
-      {editing && (
+      {canEdit && editing && (
         <OfferLetterForm
           submission={submission}
           from={current}
@@ -80,13 +82,13 @@ export function OfferLetterSection({ submission }: { submission: Submission }) {
         <Skeleton className="h-16" />
       ) : data.total === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {canPrepare ? "No offer letter yet." : `An offer letter can be prepared when the candidate is at ${stageLabel(OFFER_LETTER_STAGE)}.`}
+          {atOfferStage || !canEdit ? "No offer letter yet." : `An offer letter can be prepared when the candidate is at ${stageLabel(OFFER_LETTER_STAGE)}.`}
         </p>
       ) : (
         <>
           <ul className="grid gap-3">
             {data.items.map((letter) => (
-              <OfferLetterVersion key={letter.id} letter={letter} isCurrent={page === 1 && letter.id === data.items[0]?.id} />
+              <OfferLetterVersion key={letter.id} letter={letter} isCurrent={page === 1 && letter.id === data.items[0]?.id} canEdit={canEdit} />
             ))}
           </ul>
           {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
@@ -97,7 +99,7 @@ export function OfferLetterSection({ submission }: { submission: Submission }) {
 }
 
 /** One saved version: its values, who prepared it and when, a preview of the text, the PDF and mailing it to the candidate. */
-function OfferLetterVersion({ letter, isCurrent }: { letter: OfferLetter; isCurrent: boolean }) {
+function OfferLetterVersion({ letter, isCurrent, canEdit }: { letter: OfferLetter; isCurrent: boolean; canEdit: boolean }) {
   const [previewing, setPreviewing] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [showingEmails, setShowingEmails] = useState(false);
@@ -130,15 +132,17 @@ function OfferLetterVersion({ letter, isCurrent }: { letter: OfferLetter; isCurr
         >
           <Download /> {download.isPending ? "Preparing…" : "Download PDF"}
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => setEmailing(true)}>
-          <Mail /> Email to candidate
-        </Button>
+        {canEdit && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setEmailing(true)}>
+            <Mail /> Email to candidate
+          </Button>
+        )}
         <Button type="button" variant="outline" size="sm" aria-expanded={showingEmails} aria-controls={emailsId} onClick={() => setShowingEmails(!showingEmails)}>
           <History /> {showingEmails ? "Hide emails" : "Emails sent"}
         </Button>
       </div>
       {showingEmails && <OfferLetterEmailList id={emailsId} letterId={letter.id} />}
-      <OfferLetterEmailDialog letter={emailing ? letter : null} onOpenChange={(open) => !open && setEmailing(false)} />
+      <OfferLetterEmailDialog letter={canEdit && emailing ? letter : null} onOpenChange={(open) => !open && setEmailing(false)} />
       {previewing && (
         <div id={previewId} className="rounded-md bg-muted px-3 py-2 text-sm break-words whitespace-pre-line">
           {letter.renderedBody}

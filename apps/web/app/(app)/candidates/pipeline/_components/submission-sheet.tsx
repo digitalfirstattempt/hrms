@@ -142,7 +142,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         )}
         <DetailList items={fields} />
         <ClientAnswers answers={sub.clientFieldAnswers} />
-        {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
+        {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} canEdit={sub.canMove} />}
         <StageHistory submissionId={sub.id} canEdit={sub.canMove} />
         <EarlierAttempts submissionId={sub.id} />
       </SheetBody>
