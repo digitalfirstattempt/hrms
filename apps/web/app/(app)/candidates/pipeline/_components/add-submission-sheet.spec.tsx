@@ -664,8 +664,8 @@ describe("AddSubmissionSheet client form summary (T-2467)", () => {
     await user.click(screen.getByRole("button", { name: "Pick client" }));
     await user.click(screen.getByRole("button", { name: "Pick requirement" }));
     expect(summary().textContent).toContain("Fresher");
-    // Email, qualification and date of birth are unknown.
-    expect(screen.getAllByText("Not given")).toHaveLength(3);
+    // Email, qualification, birth date, location, company, industry, both CTCs and notice are unknown.
+    expect(screen.getAllByText("Not given")).toHaveLength(9);
   });
 
   it("names the vendor and its seat as the reference for a vendor's candidate", async () => {

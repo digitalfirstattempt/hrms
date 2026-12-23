@@ -12,6 +12,7 @@ import {
   candidateWriteScope,
   requirementScope,
 } from '../common/data-scope.js';
+import { NOT_CONNECTED_WITHOUT_NOTE } from '../candidates/call-outcome-contact.js';
 import { blockReason } from '../candidates/reengagement.service.js';
 import { CANDIDATE_DUPLICATE } from '../candidates/candidates.service.js';
 import {
@@ -838,7 +839,17 @@ describe('T-1712: views, notices, resume and conversion', () => {
         update: appUpdate,
       },
       candidate: { updateMany: candidateUpdate },
-      candidateContact: { create: contactCreate },
+      candidateContact: {
+        create: contactCreate,
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      // The candidate lock of a copied call (T-2510) and the logs a call status writes.
+      $queryRaw: vi.fn().mockResolvedValue([{ id: 'c-1' }]),
+      jobApplicationCallChange: {
+        create: vi.fn().mockResolvedValue({}),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
+      jobApplicationPick: { create: vi.fn().mockResolvedValue({}) },
       requirement: {
         findFirst: vi
           .fn()
@@ -874,6 +885,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
           requirement: { id: 'r-1', code: 1, title: 'Telecaller' },
         }),
       },
+      submission: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     };
     const service = build(prisma, {
@@ -910,6 +922,10 @@ describe('T-1712: views, notices, resume and conversion', () => {
     currentCompany: null,
     currentCtcPaise: null,
     candidateId: null,
+    callStatus: null,
+    callStatusAt: null,
+    callStatusById: null,
+    pickedById: null,
     resumeKey: 'k.pdf',
     resumeFileName: 'cv.pdf',
     resumeMimeType: 'application/pdf',
@@ -1116,7 +1132,9 @@ describe('T-1712: views, notices, resume and conversion', () => {
       requirementId: 'r-1',
     });
     expect(tx.requirement.findFirst).not.toHaveBeenCalled();
-    expect(appUpdate).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(appUpdate.mock.calls)).not.toContain(
+      'alignedRequirementId',
+    );
     expect(createScreened.mock.calls[0]?.[1]).toMatchObject({
       requirementId: 'r-1',
     });
@@ -1153,6 +1171,162 @@ describe('T-1712: views, notices, resume and conversion', () => {
     await expect(service.convert(caller, 'x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('T-2510 the call status goes with the application to the candidate', () => {
+    const called = {
+      ...app,
+      callStatus: 'INTERESTED',
+      callStatusAt: new Date('2026-11-18T05:00:00Z'),
+      callStatusById: 'u-caller',
+      pickedById: 'u-caller',
+    };
+    const step = {
+      interestedConfirmed: true as const,
+      channel: 'WHATSAPP' as const,
+    };
+
+    it('a plain conversion logs it as a contact by the caller of that call, at its time, with its note', async () => {
+      const { service, tx, contactCreate, createScreened, caller } =
+        convertSetup(called);
+      tx.jobApplicationCallChange.findFirst.mockResolvedValue({
+        note: 'Wants Pune',
+      });
+      await service.convert(caller, 'x');
+      expect(tx.jobApplicationCallChange.findFirst).toHaveBeenCalledWith({
+        where: { applicationId: 'x', toStatus: 'INTERESTED' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { note: true },
+      });
+      expect(tx.$queryRaw.mock.calls[0]?.slice(1)).toEqual(['c-1', 'a-1']);
+      expect(contactCreate.mock.calls).toEqual([
+        [
+          {
+            data: {
+              candidateId: 'c-1',
+              contactedById: 'u-caller',
+              channel: 'CALL',
+              outcome: 'INTERESTED',
+              note: 'Wants Pune',
+              createdAt: called.callStatusAt,
+            },
+          },
+        ],
+      ]);
+      // A new candidate has nothing to check, and the application's own call is not written again.
+      expect(blockReasonMock).not.toHaveBeenCalled();
+      expect(tx.jobApplicationCallChange.create).not.toHaveBeenCalled();
+      expect(createScreened).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['NOT_CONNECTED', NOT_CONNECTED_WITHOUT_NOTE],
+      ['CONTACTED', null],
+      ['NOT_INTERESTED', null],
+    ])('carries %s without a note as %j', async (callStatus, note) => {
+      const { service, contactCreate, caller } = convertSetup({
+        ...called,
+        callStatus,
+      });
+      await service.convert(caller, 'x');
+      expect(contactCreate.mock.calls[0]?.[0].data).toMatchObject({
+        outcome: callStatus,
+        note,
+      });
+    });
+
+    it('a linked candidate who may be contacted gets it too, checked under their row lock', async () => {
+      const { service, candidates, tx, contactCreate, caller } =
+        convertSetup(called);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await service.convert(caller, 'x');
+      expect(tx.$executeRaw.mock.calls[1]?.[1]).toBe('c-old');
+      expect(blockReasonMock).toHaveBeenCalledWith(
+        tx,
+        'c-old',
+        expect.any(Date),
+      );
+      expect(contactCreate.mock.calls[0]?.[0].data.candidateId).toBe('c-old');
+    });
+
+    it('a linked candidate marked do not contact is linked without a contact', async () => {
+      const { service, candidates, tx, appUpdate, contactCreate, caller } =
+        convertSetup(called);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      blockReasonMock.mockResolvedValue(
+        'This candidate was marked do not contact by Deepa on 1 Dec 2026. Only the Owner can reverse it.',
+      );
+      await service.convert(caller, 'x');
+      expect(appUpdate.mock.calls[0]?.[0].data.candidateId).toBe('c-old');
+      expect(contactCreate).not.toHaveBeenCalled();
+      expect(tx.jobApplicationCallChange.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('convert-and-submit marks the application Interested, picks it, and logs both', async () => {
+      const { service, tx, appUpdate, contactCreate, caller } =
+        convertSetup(app);
+      await service.convert(caller, 'x', step);
+      const note = interestedNote('Telecaller', 'APP-0001');
+      const written = appUpdate.mock.calls.find(
+        (c) => c[0].data.callStatus,
+      )?.[0];
+      expect(written).toEqual({
+        where: { id: 'x' },
+        data: {
+          callStatus: 'INTERESTED',
+          callStatusAt: expect.any(Date),
+          callStatusById: 'u-1',
+          pickedById: 'u-1',
+          pickedAt: expect.any(Date),
+        },
+      });
+      expect(tx.jobApplicationCallChange.create.mock.calls).toEqual([
+        [
+          {
+            data: {
+              applicationId: 'x',
+              fromStatus: null,
+              toStatus: 'INTERESTED',
+              note,
+              changedById: 'u-1',
+            },
+          },
+        ],
+      ]);
+      expect(tx.jobApplicationPick.create.mock.calls).toEqual([
+        [{ data: { applicationId: 'x', pickedById: 'u-1' } }],
+      ]);
+      expect(contactCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('convert-and-submit keeps who picked it and logs the change from the earlier status', async () => {
+      const { service, tx, appUpdate, contactCreate, caller } = convertSetup({
+        ...called,
+        callStatus: 'CONTACTED',
+      });
+      await service.convert(caller, 'x', step);
+      const written = appUpdate.mock.calls.find(
+        (c) => c[0].data.callStatus,
+      )?.[0];
+      expect(written?.data).not.toHaveProperty('pickedById');
+      expect(
+        tx.jobApplicationCallChange.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({ fromStatus: 'CONTACTED', toStatus: 'INTERESTED' });
+      expect(tx.jobApplicationPick.create).not.toHaveBeenCalled();
+      expect(contactCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('convert-and-submit on one already Interested logs one contact and no second call', async () => {
+      const { service, tx, appUpdate, contactCreate, caller } =
+        convertSetup(called);
+      await service.convert(caller, 'x', step);
+      expect(contactCreate).toHaveBeenCalledTimes(1);
+      expect(contactCreate.mock.calls[0]?.[0].data.channel).toBe('WHATSAPP');
+      expect(tx.jobApplicationCallChange.create).not.toHaveBeenCalled();
+      expect(appUpdate.mock.calls.some((c) => c[0].data.callStatus)).toBe(
+        false,
+      );
+    });
   });
 
   describe('T-2478 duplicate on conversion (D-22475 line 10)', () => {
@@ -1405,7 +1579,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
         expect(contactCreate).toHaveBeenCalledTimes(1);
       });
 
-      it('a plain link (no put forward) logs no contact, so it is not checked', async () => {
+      it('a plain link of an application nobody called logs no contact, so it is not checked', async () => {
         const { service, candidates, caller } = convertSetup(app);
         candidates.linkableDuplicate.mockResolvedValue('c-old');
         await service.convert(caller, 'x');
@@ -2373,13 +2547,15 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       });
 
       it.each(['NOT_CONNECTED', 'CONTACTED', 'NOT_INTERESTED'] as const)(
-        'maps %s onto the same contact outcome, a missing note as null',
+        'maps %s onto the same contact outcome, a missing note as null or the stated default',
         async (status) => {
           const { service, contactCreate } = callSetup({ candidateId: 'c-1' });
           await service.setCallStatus(staff, 'x', { status });
           expect(contactCreate.mock.calls[0]?.[0].data).toMatchObject({
             outcome: status,
-            note: null,
+            // A Not connected contact must say why (a CHECK), so it says none was noted.
+            note:
+              status === 'NOT_CONNECTED' ? NOT_CONNECTED_WITHOUT_NOTE : null,
           });
         },
       );
@@ -2595,8 +2771,11 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
   });
 
   describe('the row', () => {
-    it('Aligned for is the job applied for and its client, and the job carries no client object', async () => {
-      const { service } = callSetup({ pickedBy: { id: 'u-1', name: 'D' } });
+    it('Aligned for is the job applied for and its client while Interested, and the job carries no client object', async () => {
+      const { service } = callSetup(
+        { pickedBy: { id: 'u-1', name: 'D' } },
+        { row: { ...baseRow, callStatus: 'INTERESTED' } },
+      );
       const res = await service.pick(staff, 'x');
       expect(res.alignedFor).toEqual({
         requirement: { id: 'r-1', code: 4, title: 'Telecaller' },
@@ -2608,6 +2787,94 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
         title: 'Telecaller',
       });
       expect(res.pickedAt).toBe('2026-11-15T00:00:00.000Z');
+    });
+
+    it.each([null, 'NOT_CONNECTED', 'CONTACTED', 'NOT_INTERESTED'])(
+      'T-2510: nothing is aligned before a submission while the call status is %s',
+      async (callStatus) => {
+        const { service } = callSetup(
+          { pickedBy: { id: 'u-1', name: 'D' } },
+          { row: { ...baseRow, callStatus } },
+        );
+        expect((await service.pick(staff, 'x')).alignedFor).toBeNull();
+      },
+    );
+
+    describe('T-2510 the job the candidate was last put on', () => {
+      const later = {
+        candidateId: 'c-1',
+        createdAt: new Date('2026-11-20T00:00:00Z'),
+        requirement: {
+          id: 'r-3',
+          code: 12,
+          title: 'Teller',
+          client: { id: 'c-3', name: 'Deepa Bank' },
+        },
+      };
+      const stored = {
+        id: 'r-2',
+        code: 9,
+        title: 'Accountant',
+        client: { id: 'c-2', name: 'Globex' },
+      };
+      const linked = (over: object = {}) => ({
+        ...baseRow,
+        candidate: { id: 'c-1', code: 7 },
+        ...over,
+      });
+      const listed = async (rows: object[], found: object[]) => {
+        const findMany = vi.fn().mockResolvedValue(found);
+        const service = build({
+          jobApplication: { findMany: vi.fn(), count: vi.fn() },
+          submission: { findMany },
+          $transaction: vi.fn().mockResolvedValue([rows, rows.length]),
+        });
+        const page = await service.list(staff, {
+          page: 1,
+          pageSize: 20,
+        } as never);
+        return { items: page.items, findMany };
+      };
+
+      it('shows it over the stored job, whatever the call status', async () => {
+        const { items } = await listed(
+          [linked({ callStatus: null, alignedRequirement: stored })],
+          [later],
+        );
+        expect(items[0]?.alignedFor).toEqual({
+          requirement: { id: 'r-3', code: 12, title: 'Teller' },
+          client: { id: 'c-3', name: 'Deepa Bank' },
+        });
+      });
+
+      it('falls back to the stored job when no live submission is left', async () => {
+        const { items } = await listed(
+          [linked({ alignedRequirement: stored })],
+          [],
+        );
+        expect(items[0]?.alignedFor?.client.name).toBe('Globex');
+      });
+
+      it('a submission older than the application is not its alignment', async () => {
+        const { items } = await listed(
+          [linked()],
+          [{ ...later, createdAt: new Date('2026-11-01T00:00:00Z') }],
+        );
+        expect(items[0]?.alignedFor).toBeNull();
+      });
+
+      it('reads once for the whole page', async () => {
+        const { items, findMany } = await listed(
+          [linked(), linked({ id: 'y' }), baseRow],
+          [later],
+        );
+        expect(findMany).toHaveBeenCalledTimes(1);
+        expect(items.map((i) => i.alignedFor?.client.name)).toEqual([
+          'Deepa Bank',
+          'Deepa Bank',
+          undefined,
+        ]);
+      });
     });
 
     it('Aligned for is the job put forward to when it is another one', async () => {

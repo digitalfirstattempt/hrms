@@ -28,7 +28,10 @@ function withStatus(stage: string, status: SubmissionStatus | null) {
   return status ? `${stage} (${SUBMISSION_STATUS_LABEL[status]})` : stage;
 }
 
-/** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
+/**
+ * One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). Without `onMove`
+ * (the Candidates list, T-2510) it has no Move stage: the board keeps the move dialog.
+ */
 export function SubmissionSheet({
   submissionId,
   onOpenChange,
@@ -36,7 +39,7 @@ export function SubmissionSheet({
 }: {
   submissionId: string | null;
   onOpenChange: (open: boolean) => void;
-  onMove: (submission: Submission) => void;
+  onMove?: (submission: Submission) => void;
 }) {
   return (
     <Sheet open={submissionId !== null} onOpenChange={onOpenChange}>
@@ -47,7 +50,7 @@ export function SubmissionSheet({
   );
 }
 
-function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMove: (submission: Submission) => void }) {
+function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMove?: (submission: Submission) => void }) {
   const stageLabel = useStageName();
   const me = useCurrentUser();
   const { data: sub, error } = useSubmission(submissionId);
@@ -114,9 +117,11 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
           {sub.requirement.title} · {sub.requirement.client.name}
         </SheetDescription>
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
-            <MoveRight /> Move stage
-          </Button>
+          {onMove && (
+            <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
+              <MoveRight /> Move stage
+            </Button>
+          )}
           {mayFillClientForm(sub) && (
             <Button type="button" variant="outline" size="sm" onClick={() => setFilling(true)}>
               <ClipboardList /> Fill client form

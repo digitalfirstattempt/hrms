@@ -68133,6 +68133,10 @@
       "CandidateLatestSubmission": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "requirementTitle": {
             "type": "string"
           },
@@ -68172,6 +68176,7 @@
           }
         },
         "required": [
+          "id",
           "requirementTitle",
           "clientName",
           "stage",
@@ -78450,7 +78455,13 @@
             "nullable": true
           },
           "alignedFor": {
-            "$ref": "#/components/schemas/JobApplicationAlignedFor"
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationAlignedFor"
+              }
+            ]
           }
         },
         "required": [

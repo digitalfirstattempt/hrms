@@ -1,5 +1,8 @@
 import { APPLICATION_CALL_STATUSES, CONTACT_OUTCOMES } from '@fa/shared';
-import { recordCallOutcome } from './call-outcome-contact.js';
+import {
+  NOT_CONNECTED_WITHOUT_NOTE,
+  recordCallOutcome,
+} from './call-outcome-contact.js';
 
 const CANDIDATE = '8d9e0f1a-2b3c-4d5e-8f6a-7b8c9d0e1f2a';
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -65,17 +68,41 @@ describe('recordCallOutcome (T-2494, D-22494)', () => {
   });
 
   it.each(APPLICATION_CALL_STATUSES)(
-    'writes %s for a candidate never contacted, with a null note',
+    'writes %s for a candidate never contacted, a missing note as null or, for Not connected, the reason the log needs',
     async (status) => {
       const tx = txMock();
       await recordCallOutcome(tx as never, call({ status, note: null }));
       expect(tx.candidateContact.create.mock.calls[0]?.[0].data).toMatchObject({
         outcome: status,
-        note: null,
+        note: status === 'NOT_CONNECTED' ? NOT_CONNECTED_WITHOUT_NOTE : null,
         channel: 'CALL',
       });
     },
   );
+
+  it('dates an earlier call at its own time (T-2510), and leaves the time out for one made now', async () => {
+    const tx = txMock();
+    const at = new Date('2026-12-01T05:00:00Z');
+    await recordCallOutcome(tx as never, call({ at }));
+    expect(tx.candidateContact.create.mock.calls[0]?.[0].data.createdAt).toBe(
+      at,
+    );
+    await recordCallOutcome(tx as never, call());
+    expect(
+      tx.candidateContact.create.mock.calls[1]?.[0].data,
+    ).not.toHaveProperty('createdAt');
+  });
+
+  it('keeps the note of a Not connected call that has one', async () => {
+    const tx = txMock();
+    await recordCallOutcome(
+      tx as never,
+      call({ status: 'NOT_CONNECTED', note: 'Switched off' }),
+    );
+    expect(tx.candidateContact.create.mock.calls[0]?.[0].data.note).toBe(
+      'Switched off',
+    );
+  });
 
   it.each(APPLICATION_CALL_STATUSES)(
     'writes nothing when the newest outcome is already %s',

@@ -9,6 +9,8 @@ import {
 import {
   APPLICATION_CALL_STATUS_NONE,
   JOB_APPLICATION_READ_ROLES,
+  type ApplicationCallStatus,
+  type ContactOutcome,
   applicationSourceLabel,
   isApplicationCallStatus,
   applyLinkPath,
@@ -38,6 +40,11 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
+import {
+  type AlignedJob,
+  alignedJobOf,
+  newestAlignments,
+} from './aligned-for.js';
 import { newApplyToken } from './apply-token.js';
 import type {
   ApplicationSourceCountsQuery,
@@ -211,7 +218,7 @@ const SELECT = {
 
 type Row = Prisma.JobApplicationGetPayload<{ select: typeof SELECT }>;
 
-function respond(row: Row): JobApplicationResponse {
+function respond(row: Row, latest: AlignedJob | null): JobApplicationResponse {
   const {
     resumeFileName,
     resumeSizeBytes,
@@ -225,8 +232,12 @@ function respond(row: Row): JobApplicationResponse {
     code: r.code,
     title: r.title,
   });
-  // Aligned for (T-2473): the job they were put forward to when it is another one, else the job they applied for.
-  const aligned = alignedRequirement ?? requirement;
+  // Aligned for (T-2510, D-22510): the job they were last put on, else the one a one-step conversion stored (its
+  // submission may be archived since), else the job applied for while they are Interested in it. Otherwise nothing yet.
+  const aligned =
+    latest ??
+    alignedRequirement ??
+    (callStatus === 'INTERESTED' ? requirement : null);
   return {
     ...rest,
     requirement: job(requirement),
@@ -237,7 +248,7 @@ function respond(row: Row): JobApplicationResponse {
         : null,
     callStatusAt: row.callStatusAt?.toISOString() ?? null,
     pickedAt: row.pickedAt?.toISOString() ?? null,
-    alignedFor: {
+    alignedFor: aligned && {
       requirement: job(aligned),
       client: aligned.client,
     },
@@ -655,11 +666,7 @@ export class JobApplicationsService {
         },
       });
     });
-    const row = await this.prisma.jobApplication.findUniqueOrThrow({
-      where: { id },
-      select: SELECT,
-    });
-    return respond(row);
+    return this.one(caller, id);
   }
 
   /**
@@ -683,35 +690,11 @@ export class JobApplicationsService {
         where: { id },
         select: { callStatus: true, pickedById: true, candidateId: true },
       });
-      if (before.callStatus === dto.status) return;
-      const now = new Date();
-      await tx.jobApplication.update({
-        where: { id },
-        data: {
-          callStatus: dto.status,
-          callStatusAt: now,
-          callStatusById: caller.id,
-          ...(before.pickedById === null && {
-            pickedById: caller.id,
-            pickedAt: now,
-          }),
-        },
+      const changed = await this.writeCallStatus(tx, caller, id, before, {
+        status: dto.status,
+        note: dto.note ?? null,
       });
-      await tx.jobApplicationCallChange.create({
-        data: {
-          applicationId: id,
-          fromStatus: before.callStatus,
-          toStatus: dto.status,
-          note: dto.note ?? null,
-          changedById: caller.id,
-        },
-      });
-      // The first call picked it: the pick log (T-2481) shows it in the Audit Center like a Pick.
-      if (before.pickedById === null) {
-        await tx.jobApplicationPick.create({
-          data: { applicationId: id, pickedById: caller.id },
-        });
-      }
+      if (!changed) return;
       if (before.candidateId !== null) {
         await recordCallOutcome(tx, {
           candidateId: before.candidateId,
@@ -722,7 +705,51 @@ export class JobApplicationsService {
         });
       }
     });
-    return this.one(id);
+    return this.one(caller, id);
+  }
+
+  /**
+   * The one writer of an application's call status (T-2472, T-2510), under the caller's row lock: the status with who
+   * and when, its call log row and, while nobody has picked the application, the pick with its log row (T-2481). The
+   * status it already has writes nothing; returns whether it changed.
+   */
+  private async writeCallStatus(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    before: { callStatus: ContactOutcome | null; pickedById: string | null },
+    call: { status: ApplicationCallStatus; note: string | null },
+  ): Promise<boolean> {
+    if (before.callStatus === call.status) return false;
+    const now = new Date();
+    await tx.jobApplication.update({
+      where: { id },
+      data: {
+        callStatus: call.status,
+        callStatusAt: now,
+        callStatusById: caller.id,
+        ...(before.pickedById === null && {
+          pickedById: caller.id,
+          pickedAt: now,
+        }),
+      },
+    });
+    await tx.jobApplicationCallChange.create({
+      data: {
+        applicationId: id,
+        fromStatus: before.callStatus,
+        toStatus: call.status,
+        note: call.note,
+        changedById: caller.id,
+      },
+    });
+    // The first call picked it: the pick log (T-2481) shows it in the Audit Center like a Pick.
+    if (before.pickedById === null) {
+      await tx.jobApplicationPick.create({
+        data: { applicationId: id, pickedById: caller.id },
+      });
+    }
+    return true;
   }
 
   /**
@@ -750,7 +777,7 @@ export class JobApplicationsService {
         data: { applicationId: id, pickedById: caller.id },
       });
     });
-    return this.one(id);
+    return this.one(caller, id);
   }
 
   /** The calls logged on an application in scope (T-2472), newest first. */
@@ -802,12 +829,25 @@ export class JobApplicationsService {
     };
   }
 
-  private async one(id: string): Promise<JobApplicationResponse> {
+  private async one(
+    caller: Caller,
+    id: string,
+  ): Promise<JobApplicationResponse> {
     const row = await this.prisma.jobApplication.findUniqueOrThrow({
       where: { id },
       select: SELECT,
     });
-    return respond(row);
+    const [response] = await this.respondAll(caller, [row]);
+    return response;
+  }
+
+  /** The rows as answered, with the job each was last aligned for: one extra read for the page (T-2510). */
+  private async respondAll(
+    caller: Caller,
+    rows: Row[],
+  ): Promise<JobApplicationResponse[]> {
+    const newest = await newestAlignments(this.prisma, caller, rows);
+    return rows.map((row) => respond(row, alignedJobOf(row, newest)));
   }
 
   async list(
@@ -831,7 +871,7 @@ export class JobApplicationsService {
       READ_TRANSACTION,
     );
     return {
-      items: rows.map(respond),
+      items: await this.respondAll(caller, rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -855,11 +895,7 @@ export class JobApplicationsService {
       where: { id, viewedAt: null },
       data: { viewedAt: new Date(), viewedById: caller.id },
     });
-    const row = await this.prisma.jobApplication.findUniqueOrThrow({
-      where: { id },
-      select: SELECT,
-    });
-    return respond(row);
+    return this.one(caller, id);
   }
 
   /** An application in the caller's scope, or 404. Only the roles that read applications get one. */
@@ -897,6 +933,10 @@ export class JobApplicationsService {
    * resume moves onto a linked candidate only inside `candidateWriteScope` (always true since T-2483, kept as a guard);
    * the optional profile the applicant typed
    * goes only to a new candidate.
+   *
+   * T-2510 (D-22510): without `putForward` the application's call status is copied to the candidate as a contact
+   * (`copyCallStatus`), left out when `blockReason` refuses the linked candidate. With `putForward` the application
+   * itself becomes Interested (`writeCallStatus`, with its call and pick log rows).
    */
   async convert(
     caller: Caller,
@@ -923,6 +963,10 @@ export class JobApplicationsService {
           currentCompany: true,
           currentCtcPaise: true,
           candidateId: true,
+          callStatus: true,
+          callStatusAt: true,
+          callStatusById: true,
+          pickedById: true,
           resumeKey: true,
           resumeFileName: true,
           resumeMimeType: true,
@@ -946,10 +990,14 @@ export class JobApplicationsService {
       // A linked candidate is approached under the re-engagement rules (T-2481, D-184, D-185): the same refusal as
       // logging a contact on them (do not contact, cool-down, retries, a partner agency's candidate, a live pipeline),
       // checked under the same candidate row lock before anything is written. A new candidate has nothing to check.
-      if (existingId && putForward) {
+      // A plain link whose application already has a call status asks the same question before copying it (T-2510): a
+      // refusal there only leaves the contact out, so a do not contact is never written over and the link still works.
+      let contactBlocked = false;
+      if (existingId && (putForward || app.callStatus)) {
         await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
         const reason = await blockReason(tx, existingId, new Date());
-        if (reason) throw new ConflictException(reason);
+        if (reason && putForward) throw new ConflictException(reason);
+        contactBlocked = reason !== null;
       }
       const candidate = existingId
         ? { id: existingId }
@@ -1011,14 +1059,20 @@ export class JobApplicationsService {
             data: { alignedRequirementId: target.id },
           });
         }
+        const note = interestedNote(target.title, reference);
         await tx.candidateContact.create({
           data: {
             candidateId: candidate.id,
             contactedById: caller.id,
             channel: putForward.channel,
             outcome: 'INTERESTED',
-            note: interestedNote(target.title, reference),
+            note,
           },
+        });
+        // The confirmed interest is the application's call status too (T-2510): the contact above is its one contact.
+        await this.writeCallStatus(tx, caller, id, app, {
+          status: 'INTERESTED',
+          note,
         });
         await this.submissions.createScreened(
           caller,
@@ -1033,6 +1087,8 @@ export class JobApplicationsService {
             note: `Put forward from application ${reference}.`,
           },
         );
+      } else if (!contactBlocked) {
+        await this.copyCallStatus(tx, caller, id, candidate.id, app);
       }
       return { candidateId: candidate.id, created: !existingId };
     });
@@ -1044,11 +1100,42 @@ export class JobApplicationsService {
         caller.agencyId,
       );
     }
-    const row = await this.prisma.jobApplication.findUniqueOrThrow({
-      where: { id },
-      select: SELECT,
+    return this.one(caller, id);
+  }
+
+  /**
+   * Copies the call status an application had before it became a candidate into the candidate's contact log (T-2510,
+   * D-22510), so Candidates and the Interested gate know it: credited to whoever logged the call, at the time of the
+   * call, with that call's note. Nothing for an application nobody called.
+   */
+  private async copyCallStatus(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    candidateId: string,
+    app: {
+      callStatus: ContactOutcome | null;
+      callStatusAt: Date | null;
+      callStatusById: string | null;
+    },
+  ): Promise<void> {
+    const { callStatus: status, callStatusAt, callStatusById } = app;
+    // The CHECK keeps the three together and the status to the four; the guard narrows the types.
+    if (!status || !isApplicationCallStatus(status)) return;
+    if (!callStatusAt || !callStatusById) return;
+    const call = await tx.jobApplicationCallChange.findFirst({
+      where: { applicationId: id, toStatus: status },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { note: true },
     });
-    return respond(row);
+    await recordCallOutcome(tx, {
+      candidateId,
+      agencyId: caller.agencyId,
+      status,
+      contactedById: callStatusById,
+      note: call?.note ?? null,
+      at: callStatusAt,
+    });
   }
 
   /**

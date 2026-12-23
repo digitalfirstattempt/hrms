@@ -34,6 +34,13 @@ vi.mock("@/components/patterns/filters-popover", async (original) => ({
   FiltersPopover: () => null,
 }));
 vi.mock("./candidate-detail-sheet", () => ({ CandidateDetailSheet: () => null }));
+vi.mock("../pipeline/_components/submission-sheet", () => ({
+  SubmissionSheet: (props: { submissionId: string | null; onOpenChange: (open: boolean) => void; onMove?: unknown }) => (
+    <button type="button" data-testid="submission-card" data-move={String(Boolean(props.onMove))} onClick={() => props.onOpenChange(false)}>
+      {props.submissionId ?? "closed"}
+    </button>
+  ),
+}));
 vi.mock("./candidate-form-sheet", () => ({ CandidateFormSheet: () => null }));
 vi.mock("./candidate-import-sheet", () => ({ CandidateImportSheet: () => null }));
 vi.mock("./custom-field-filter", () => ({ CustomFieldFilter: () => null, customFieldQuery: () => ({}) }));
@@ -234,6 +241,29 @@ describe("Sheet columns on the candidates list (T-2467)", () => {
     expect(screen.getByText("Deepa Foods")).toBeTruthy();
     expect(screen.getByText(/Sales executive · Our DROPPED · Rejected · \+2/)).toBeTruthy();
     expect(screen.getByText("Teller · Our INTERESTED").textContent).not.toContain("+");
+  });
+
+  it("opens the submission's card from the client cell, and closes it (T-2510)", async () => {
+    show([{ ...ROWS[0], latestSubmission: { id: "s1", clientName: "Deepa Foods", requirementTitle: "Cook", stage: "INTERESTED", status: null, count: 1 } }, ROWS[1]]);
+    const card = screen.getByTestId("submission-card");
+    expect(card.textContent).toBe("closed");
+    // One cell opens a card: a candidate on no job has a plain dash.
+    expect(screen.getAllByRole("button", { name: /^Open client details/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Open client details of Deepa One for Deepa Foods" }));
+    expect(card.textContent).toBe("s1");
+    expect(card.dataset.move).toBe("false");
+    await userEvent.click(card);
+    expect(card.textContent).toBe("closed");
+  });
+
+  it("names the vendor as the reference with the recruiter under it, and only the recruiter for a staff candidate (T-2510)", () => {
+    show([
+      { ...ROWS[0], vendor: { id: "v1", code: 1, name: "Deepa Staffing" } },
+      { ...ROWS[1], owner: { id: "me", name: "Deepa Me" } },
+    ]);
+    const cell = (name: string) => screen.getByText(name).closest("tr")?.querySelector("td:nth-last-child(2)")?.textContent;
+    expect(cell("Deepa One")).toBe("Deepa StaffingRecruiter: Deepa Recruiter");
+    expect(cell("Deepa Two")).toBe("Deepa Me (you)");
   });
 
   it("names the source under the owner in the Reference column", () => {
