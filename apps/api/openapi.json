@@ -21899,7 +21899,7 @@
             }
           },
           "400": {
-            "description": "Not an approval stage, the same stage, no joining date, or (Team Lead, Manager) not Joined or Joined they confirm themselves."
+            "description": "Not an approval stage, the same stage, no joining date, or a move the caller makes themselves."
           },
           "404": {
             "description": "Not found or not your candidate."
@@ -21948,7 +21948,7 @@
             }
           },
           "403": {
-            "description": "You may not decide this request (Joined: only the onboarding owner or the Owner)."
+            "description": "You may not decide this request (only the client’s Manager or the Owner; Joined: only the onboarding owner or the Owner), or you sent it."
           },
           "404": {
             "description": "Not found or outside your scope."
@@ -25405,6 +25405,15 @@
             "required": false,
             "in": "query",
             "description": "Only applications nobody has opened yet.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "everyone",
+            "required": false,
+            "in": "query",
+            "description": "Everyone's applications in the agency (T-2517): the ones outside the caller's scope come as limited rows. Text search matches only their name and job, and a source, skill, experience, date or `unviewed` filter leaves them out.",
             "schema": {
               "type": "boolean"
             }
@@ -71311,6 +71320,18 @@
           "confirmsJoined": {
             "type": "boolean"
           },
+          "stageApprover": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "decidesStage": {
+            "type": "boolean"
+          },
           "canMove": {
             "type": "boolean"
           },
@@ -71399,6 +71420,8 @@
           "pendingRequest",
           "joiningConfirmer",
           "confirmsJoined",
+          "stageApprover",
+          "decidesStage",
           "canMove",
           "joiningDate",
           "clientFieldAnswers",
@@ -78582,6 +78605,12 @@
       "JobApplicationResponse": {
         "type": "object",
         "properties": {
+          "limited": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -78785,6 +78814,7 @@
           }
         },
         "required": [
+          "limited",
           "id",
           "code",
           "name",
@@ -78821,13 +78851,78 @@
           "alignedFor"
         ]
       },
+      "LimitedJobApplicationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limited": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/JobApplicationRequirement"
+          },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "pickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
+          "alignedFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationAlignedFor"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "limited",
+          "name",
+          "requirement",
+          "callStatus",
+          "pickedBy",
+          "alignedFor"
+        ]
+      },
       "JobApplicationPage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/JobApplicationResponse"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                },
+                {
+                  "$ref": "#/components/schemas/LimitedJobApplicationResponse"
+                }
+              ]
             }
           },
           "total": {
@@ -79883,6 +79978,29 @@
           "postInterviewNote": {
             "type": "string",
             "nullable": true
+          },
+          "joiningConfirmer": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "confirmsJoined": {
+            "type": "boolean"
+          },
+          "stageApprover": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "decidesStage": {
+            "type": "boolean"
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
@@ -79892,7 +80010,12 @@
           "requirement",
           "owner",
           "postInterviewStatus",
-          "postInterviewNote"
+          "postInterviewNote",
+          "joiningConfirmer",
+          "confirmsJoined",
+          "stageApprover",
+          "decidesStage",
+          "joiningDate"
         ]
       },
       "InterviewResponse": {
@@ -80802,6 +80925,9 @@
           "confirmsJoined": {
             "type": "boolean"
           },
+          "decidesStage": {
+            "type": "boolean"
+          },
           "candidatePhone": {
             "type": "string"
           },
@@ -80954,6 +81080,7 @@
           "vendor",
           "decidesOutcome",
           "confirmsJoined",
+          "decidesStage",
           "referenceRemark",
           "managerRemark",
           "vendorRemark",

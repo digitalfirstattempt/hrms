@@ -43,7 +43,7 @@ const NOTIFICATION_KIND_DEFS = {
   EXPENSE_DECIDED: { label: "Expense decided", href: "/expenses", required: "It tells you the decision on your expense." },
   POLICY_PUBLISHED: { label: "Policy to read", href: "/policies", required: "It asks you to read and confirm a policy." },
   ANNOUNCEMENT_POSTED: { label: "Announcement", href: "/announcements" },
-  STAGE_CHANGE_ASKED: { label: "Stage change asked", href: "/candidates/requests", required: "A Recruiter is waiting for your approval of a stage change." },
+  STAGE_CHANGE_ASKED: { label: "Stage change asked", href: "/candidates/requests", required: "Someone is waiting for your approval of a stage change." },
   STAGE_CHANGE_DECIDED: { label: "Stage change decided", href: "/candidates/requests", required: "It tells you the decision on your request." },
   REWARD_CLAIMED: { label: "Reward claimed", href: "/performance?tab=rewards" },
   CANDIDATE_JOINED: { label: "Candidate joined", href: "/candidates" },

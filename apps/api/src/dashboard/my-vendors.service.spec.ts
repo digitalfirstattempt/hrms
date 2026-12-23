@@ -83,8 +83,8 @@ describe('MyVendorsService (T-1795, T-2046)', () => {
     const where = db.submission.count.mock.calls[0][0].where;
     expect(where.AND).toContainEqual(LIVE_SUBMISSION);
     expect(where.AND).toContainEqual({ candidate: { vendorId: 'v1' } });
-    // The recruiter's own scope is part of every count.
-    expect(JSON.stringify(where)).toContain(ME);
+    // The recruiter's own rows only: one seen because they are put on its job is not theirs (T-2486a).
+    expect(where.AND[0]).toEqual({ ownerId: ME });
     const interview = db.interview.count.mock.calls[0][0].where;
     expect(interview.status).toEqual({ not: 'CANCELLED' });
     expect(JSON.stringify(interview.submission)).toContain(ME);

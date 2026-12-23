@@ -16,7 +16,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { noShowEffect, noShowHint } from "./no-show-hint";
-import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, resultHint, buildQuickEditBody, isOutcomeChange, quickEditPlan } from "./interview-update";
+import { moveAskedToast, resultApprovalHint, resultHint, buildQuickEditBody, isOutcomeChange, quickEditPlan } from "./interview-update";
 import { useUpdateInterview, type Interview } from "./queries";
 
 /**
@@ -75,8 +75,9 @@ function QuickEditForm({ interview, onDone }: { interview: Interview; onDone: ()
   const edit = { status, result, notes, note };
   const plan = quickEditPlan(me.role, interview, edit);
   const outcome = isOutcomeChange(interview, status);
-  // A No show drops the candidate at an interview stage, or asks for it for a Recruiter (T-2357a, D-22357).
-  const noShow = status === "NO_SHOW" && interview.status !== "NO_SHOW" ? noShowEffect(me.role, interview.submission.stage) : null;
+  // A No show drops the candidate at an interview stage, or asks for it (T-2357a, D-22357, T-2516).
+  const noShow = status === "NO_SHOW" && interview.status !== "NO_SHOW" ? noShowEffect(me.role, interview.submission) : null;
+  const asks = plan.asks ?? (noShow === "drops" ? null : noShow);
   const id = (field: string) => `quick-${interview.id}-${field}`;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -85,7 +86,7 @@ function QuickEditForm({ interview, onDone }: { interview: Interview; onDone: ()
       { id: interview.id, body: buildQuickEditBody(me.role, interview, edit) },
       {
         onSuccess: () => {
-          toast.success(plan.asksApproval || noShow === "asks" ? MOVE_ASKED_TOAST : "Interview updated.");
+          toast.success(asks ? moveAskedToast(asks, interview.submission) : "Interview updated.");
           onDone();
         },
       },
@@ -94,7 +95,7 @@ function QuickEditForm({ interview, onDone }: { interview: Interview; onDone: ()
 
   return (
     <Form error={update.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={update.isError ? id("error") : undefined}>
-      <Field id={id("status")} name="status" label="Status" hint={noShow ? noShowHint(noShow, stageLabel) : undefined}>
+      <Field id={id("status")} name="status" label="Status" hint={noShow ? noShowHint(noShow, interview.submission, stageLabel) : undefined}>
         <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? interview.status)}>
           <SelectTrigger id={id("status")} className="w-full">
             <SelectValue />
@@ -109,7 +110,7 @@ function QuickEditForm({ interview, onDone }: { interview: Interview; onDone: ()
         </Select>
       </Field>
       {status === "COMPLETED" && (
-        <Field id={id("result")} name="result" label="Result" hint={plan.asksApproval ? RESULT_APPROVAL_HINT : resultHint(stageLabel)}>
+        <Field id={id("result")} name="result" label="Result" hint={plan.asks ? resultApprovalHint(plan.asks, interview.submission) : resultHint(stageLabel)}>
           <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
             <SelectTrigger id={id("result")} className="w-full">
               <SelectValue />

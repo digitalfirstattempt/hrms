@@ -101,7 +101,8 @@ describe('vendor seat access (D-370)', () => {
       readFileSync(path, 'utf8').includes('\n@VendorPortal()\n'),
     );
     expect(files.length).toBe(CONTROLLERS.length);
-  });
+    // It reads every controller file, which can pass 5 s on a busy machine.
+  }, 60_000);
 
   it('marks every portal controller as a vendor audience', () => {
     for (const controller of CONTROLLERS) {

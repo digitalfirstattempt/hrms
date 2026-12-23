@@ -1,7 +1,11 @@
 import { clientDisplayName } from '@fa/shared';
 import { clientNameOf } from '../common/client-name.js';
+import { hiddenFromLead } from '../common/vendor-row-lead.js';
 
 type Mailbox = { email: string; archivedAt: Date | null };
+
+/** The recruiter's reporting manager as a confirmation mail reads them. */
+type Reporting = Mailbox & { id: string; role: string };
 
 export type MailRecipients = {
   recruiterEmail: string;
@@ -25,18 +29,23 @@ export function mailClientName(
 
 /**
  * Who a stage-move confirmation goes to (FLOW-040, T-2045, D-2113), shared by the Selected and Joining mails.
- * CC: the recruiter's reporting manager, else (none or archived) the client's Manager, and nobody when that one is
+ * CC: the recruiter's reporting manager, else (none, archived, or a Team Lead the vendor's candidate is hidden from,
+ * T-2486a, D-22486a) the client's Manager, and nobody when that one is
  * archived too. The vendor's mapped recruiter is the one mapped now, not the one credited at submission; archived is
  * left out.
  */
 export function mailRecipients(s: {
-  owner: { email: string; reportsTo: Mailbox | null };
+  owner: { email: string; reportsTo: Reporting | null };
+  vendorId: string | null;
+  jobTeam: readonly { userId: string }[];
   vendor: { contactEmail: string | null; recruiter: Mailbox | null } | null;
   clientManager: Mailbox;
 }): MailRecipients {
   const reporting = s.owner.reportsTo;
   const manager =
-    reporting && !reporting.archivedAt ? reporting : s.clientManager;
+    reporting && !reporting.archivedAt && !hiddenFromLead(reporting, s)
+      ? reporting
+      : s.clientManager;
   const mapped = s.vendor?.recruiter ?? null;
   return {
     recruiterEmail: s.owner.email,

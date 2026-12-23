@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role } from '@fa/shared';
-import { candidateScope } from '../common/data-scope.js';
+import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   assignedMessage,
@@ -526,7 +526,7 @@ describe('TasksService', () => {
           AND: [
             { id: CAND },
             { archivedAt: null },
-            candidateScope(as('RECRUITER')),
+            candidateWriteScope(as('RECRUITER')),
           ],
         },
       });
@@ -644,7 +644,11 @@ describe('TasksService', () => {
       await service.update(as('TL'), TASK, { candidateId: CAND });
       expect(prisma.candidate.count).toHaveBeenCalledWith({
         where: {
-          AND: [{ id: CAND }, { archivedAt: null }, candidateScope(as('TL'))],
+          AND: [
+            { id: CAND },
+            { archivedAt: null },
+            candidateWriteScope(as('TL')),
+          ],
         },
       });
       expect(tx.task.updateMany).toHaveBeenLastCalledWith(

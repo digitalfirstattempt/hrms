@@ -347,15 +347,17 @@ describe("monthly slab payout (T-2505, D-22505)", () => {
 });
 
 describe("outcomeChoices (T-2479, D-22479)", () => {
-  it("leaves Selected and Rejected out of a Recruiter's choices", () => {
-    const { choices } = outcomeChoices("RECRUITER", null);
-    expect(choices).not.toContain("SELECTED");
-    expect(choices).not.toContain("REJECTED");
-    expect(choices).toHaveLength(6);
+  it("leaves Selected and Rejected out of a Recruiter's and a Team Lead's choices (T-2516, D-22516a)", () => {
+    for (const role of ["RECRUITER", "TL"] as const) {
+      const { choices } = outcomeChoices(role, null);
+      expect(choices).not.toContain("SELECTED");
+      expect(choices).not.toContain("REJECTED");
+      expect(choices).toHaveLength(6);
+    }
   });
 
-  it("offers all eight to the Owner, a Manager and a TL", () => {
-    for (const role of ["BOSS", "MANAGER", "TL"] as const) {
+  it("offers all eight to the Owner and a Manager", () => {
+    for (const role of ["BOSS", "MANAGER"] as const) {
       expect(outcomeChoices(role, null).choices).toHaveLength(8);
       expect(outcomeChoices(role, null).choices).toContain("SELECTED");
     }

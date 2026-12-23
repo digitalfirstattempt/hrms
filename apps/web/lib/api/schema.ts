@@ -18983,6 +18983,8 @@ export interface components {
             pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
             joiningConfirmer: components["schemas"]["SubmissionPerson"];
             confirmsJoined: boolean;
+            stageApprover: components["schemas"]["SubmissionPerson"] | null;
+            decidesStage: boolean;
             canMove: boolean;
             /** Format: date */
             joiningDate: string | null;
@@ -20889,6 +20891,8 @@ export interface components {
             client: components["schemas"]["JobApplicationClient"];
         };
         JobApplicationResponse: {
+            /** @enum {boolean} */
+            limited: false;
             /** Format: uuid */
             id: string;
             code: number;
@@ -20935,8 +20939,20 @@ export interface components {
             pickedAt: string | null;
             alignedFor: components["schemas"]["JobApplicationAlignedFor"] | null;
         };
+        LimitedJobApplicationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {boolean} */
+            limited: true;
+            name: string;
+            requirement: components["schemas"]["JobApplicationRequirement"];
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            pickedBy: components["schemas"]["JobApplicationViewer"] | null;
+            alignedFor: components["schemas"]["JobApplicationAlignedFor"] | null;
+        };
         JobApplicationPage: {
-            items: components["schemas"]["JobApplicationResponse"][];
+            items: (components["schemas"]["JobApplicationResponse"] | components["schemas"]["LimitedJobApplicationResponse"])[];
             total: number;
             page: number;
             pageSize: number;
@@ -21196,6 +21212,12 @@ export interface components {
             /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
             postInterviewNote: string | null;
+            joiningConfirmer: components["schemas"]["SubmissionPerson"];
+            confirmsJoined: boolean;
+            stageApprover: components["schemas"]["SubmissionPerson"] | null;
+            decidesStage: boolean;
+            /** Format: date */
+            joiningDate: string | null;
         };
         InterviewResponse: {
             /** Format: uuid */
@@ -21432,6 +21454,7 @@ export interface components {
             vendor: components["schemas"]["JoiningVendorSummary"] | null;
             decidesOutcome: boolean;
             confirmsJoined: boolean;
+            decidesStage: boolean;
             candidatePhone?: string;
             candidateLocation?: string | null;
             referenceRemark: string | null;
@@ -44037,7 +44060,7 @@ export interface operations {
                     "application/json": components["schemas"]["StageRequestResponse"];
                 };
             };
-            /** @description Not an approval stage, the same stage, no joining date, or (Team Lead, Manager) not Joined or Joined they confirm themselves. */
+            /** @description Not an approval stage, the same stage, no joining date, or a move the caller makes themselves. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -44083,7 +44106,7 @@ export interface operations {
                     "application/json": components["schemas"]["StageRequestResponse"];
                 };
             };
-            /** @description You may not decide this request (Joined: only the onboarding owner or the Owner). */
+            /** @description You may not decide this request (only the client’s Manager or the Owner; Joined: only the onboarding owner or the Owner), or you sent it. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -46464,6 +46487,8 @@ export interface operations {
                 experienceMax?: number;
                 /** @description Only applications nobody has opened yet. */
                 unviewed?: boolean;
+                /** @description Everyone's applications in the agency (T-2517): the ones outside the caller's scope come as limited rows. Text search matches only their name and job, and a source, skill, experience, date or `unviewed` filter leaves them out. */
+                everyone?: boolean;
                 /** @description Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472). */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };

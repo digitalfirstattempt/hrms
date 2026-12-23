@@ -6,7 +6,7 @@ const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const NOW = new Date('2026-10-14T10:00:00Z');
 
-function caller(role: 'RECRUITER' | 'MANAGER' | 'ACCOUNTS') {
+function caller(role: 'TL' | 'RECRUITER' | 'MANAGER' | 'ACCOUNTS') {
   return { agencyId: AGENCY, id: ME, reportsToId: null, role };
 }
 
@@ -103,6 +103,21 @@ describe('TrendsService', () => {
     expect(first).toHaveLength(2);
     expect(JSON.stringify(first[1])).toContain('2026-09-30T18:30:00.000Z');
   });
+
+  it.each([
+    ['TL', { owner: { OR: [{ id: ME }, { reportsToId: ME }] } }],
+    ['RECRUITER', { ownerId: ME }],
+  ] as const)(
+    'counts every row of a %s, a vendor’s included, in all twelve counts (T-2486a)',
+    async (role, scope) => {
+      const { service, prisma } = setup();
+      await service.get(caller(role), NOW);
+      const scopes = prisma.submission.count.mock.calls.map(
+        (c) => (c[0] as { where: { AND: unknown[] } }).where.AND[0],
+      );
+      expect(scopes).toEqual(Array(12).fill(scope));
+    },
+  );
 
   it('crosses the year end', async () => {
     const { service } = setup();

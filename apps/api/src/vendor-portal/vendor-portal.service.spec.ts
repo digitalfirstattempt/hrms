@@ -1,3 +1,4 @@
+import { matchesRow } from '../common/vendor-scope-spec.js';
 import { LATEST_ROUND } from '../common/interview-outcome.js';
 import {
   BadRequestException,
@@ -58,7 +59,7 @@ import {
   VENDOR_VERIFICATION_STEPS,
 } from '@fa/shared';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
-import { candidateWriteScope, peopleScope } from '../common/data-scope.js';
+import { candidateCreditScope, peopleScope } from '../common/data-scope.js';
 import { vendorOnboardingState } from '../vendor-onboarding/vendor-onboarding.sql.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import { vendorCaps } from '../vendors/vendor-caps.js';
@@ -2503,10 +2504,59 @@ describe('VendorPortalService', () => {
       } as SubmitToRequirementDto);
       expect(candidate.findFirst.mock.calls[2][0]).toEqual({
         where: {
-          AND: [{ id: 'cand-1' }, candidateWriteScope(RECRUITER as never)],
+          AND: [{ id: 'cand-1' }, candidateCreditScope(RECRUITER as never)],
         },
         select: { id: true },
       });
+    });
+
+    it('still credits a mapped Team Lead for a candidate their recruiter owns, though it is hidden from them (T-2486a)', async () => {
+      const LEAD = { ...RECRUITER, role: 'TL' };
+      const credit = candidateCreditScope(LEAD as never);
+      // The team's candidates, a vendor's included: no origin term.
+      expect(credit).toEqual({
+        owner: { OR: [{ id: LEAD.id }, { reportsToId: LEAD.id }] },
+      });
+      requirement.findFirst.mockResolvedValue({
+        id: 'req-1',
+        publishedToVendors: false,
+        client: { managerId: vendor.ownerId },
+      });
+      mapped(LEAD.id);
+      createScreened.mockResolvedValue({ id: 'sub-1' });
+      user.findFirst
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(MANAGER)
+        .mockResolvedValueOnce(LEAD);
+      candidate.findFirst
+        .mockReset()
+        .mockResolvedValueOnce(row)
+        .mockResolvedValueOnce({
+          resumeKey: 'r.pdf',
+          currentLocation: 'Pune',
+          experienceMonths: 30,
+          currentCtcPaise: 24_000_000,
+          expectedCtcPaise: 30_000_000,
+          noticePeriodDays: 15,
+        })
+        .mockImplementationOnce(
+          (args: { where: { AND: Record<string, unknown>[] } }) =>
+            Promise.resolve(
+              matchesRow(args.where, {
+                id: 'cand-1',
+                vendorId: vendor.id,
+                ownerId: 'their-recruiter',
+                owner: { id: 'their-recruiter', reportsToId: LEAD.id },
+              })
+                ? { id: 'cand-1' }
+                : null,
+            ),
+        )
+        .mockResolvedValueOnce(row);
+      await service.submitToRequirement(vendor, 'cand-1', {
+        requirementId: 'req-1',
+      } as SubmitToRequirementDto);
+      expect(createScreened.mock.calls[0][0]).toMatchObject({ id: LEAD.id });
     });
 
     it('runs inside the transaction: nothing is created when the agreement is not current', async () => {

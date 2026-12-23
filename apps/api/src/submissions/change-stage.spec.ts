@@ -1,9 +1,13 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
   INTERVIEW_STATUS_TRIGGER,
+  NOT_OUTCOME_DECIDER,
+  NOT_OUTCOME_DECIDER_MESSAGE,
+  NOT_STAGE_DECIDER,
   STAGE_LABEL,
   STAGES,
   SUBMISSION_STATUS_LABEL,
+  type Role,
   type Stage,
 } from '@fa/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +26,6 @@ import {
   assertRoundBehindMove,
   assertStatusFits,
   changeStage,
-  confirmsJoiningOutcome,
 } from './change-stage.js';
 import { notifyJoined } from './joined-notice.js';
 import { moveStage } from './stage-move.js';
@@ -34,8 +37,8 @@ import {
   INTERVIEW_TIME_REQUIRED,
   NO_JOINING_DATE,
   NO_REJECTION_REASON,
-  NOT_OUTCOME_DECIDER,
   notJoiningConfirmer,
+  notStageDecider,
   statusNotInStage,
 } from './submission-messages.js';
 import { notifyStageMoved } from './activity-notices.js';
@@ -292,22 +295,6 @@ describe('assertJoiningSet', () => {
   });
 });
 
-describe('confirmsJoiningOutcome', () => {
-  it.each<[Stage, Stage, boolean]>([
-    ['INTERVIEW_SCHEDULED', 'JOINED', true],
-    ['JOINED', 'JOINED', false],
-    ['DROPPED', 'JOINED', true],
-    ['JOINED', 'DROPPED', false],
-    ['DROPPED', 'DROPPED', false],
-    ['SELECTED', 'DROPPED', true],
-    ['INTERESTED', 'DROPPED', true],
-    ['INTERVIEW_SCHEDULED', 'INTERVIEW_SCHEDULED', false],
-    ['SELECTED', 'INTERVIEW_COMPLETED', false],
-  ])('%s to %s is %s', (from, to, expected) => {
-    expect(confirmsJoiningOutcome(from, to)).toBe(expected);
-  });
-});
-
 describe('assertOutcomeDecider', () => {
   const OWNER_ID = 'onboarding-owner';
   const MANAGER_ID = 'client-manager';
@@ -323,36 +310,111 @@ describe('assertOutcomeDecider', () => {
     agency: { onboardingOwner: null },
   });
   const submissionFindUnique = vi.fn();
-  const joiningFindUnique = vi.fn();
+  const stageRules = vi.fn();
   const db = {
     submission: { findUnique: submissionFindUnique },
-    joining: { findUnique: joiningFindUnique },
-  } as unknown as Pick<Prisma.TransactionClient, 'joining' | 'submission'>;
-  const run = (caller: { id: string; role: string }, from: Stage, to: Stage) =>
-    assertOutcomeDecider(db, caller, { submissionId: 's1', from, to });
+    pipelineStageRule: { findMany: stageRules },
+  } as unknown as Parameters<typeof assertOutcomeDecider>[0];
+  const run = (caller: { id: string; role: Role }, from: Stage, to: Stage) =>
+    assertOutcomeDecider(
+      db,
+      { ...caller, agencyId: 'agency-1' },
+      { submissionId: 's1', from, to },
+    );
   const joinedRead = (joinedLogs: number, named = person(OWNER_ID, 'TL')) =>
     submissionFindUnique.mockResolvedValue({
+      joining: { id: 'j1' },
       requirement: { client: client(named) },
       _count: { stageChanges: joinedLogs },
+    });
+  /** The candidate of a client run by MANAGER_ID with a TL as onboarding owner, with or without a joining date. */
+  const read = (joining: { id: string } | null) =>
+    submissionFindUnique.mockResolvedValue({
+      joining,
+      requirement: { client: client(person(OWNER_ID, 'TL')) },
+      _count: { stageChanges: 0 },
     });
 
   beforeEach(() => {
     submissionFindUnique.mockReset();
-    joiningFindUnique.mockReset();
+    stageRules.mockReset().mockResolvedValue([]);
   });
 
   it('lets the Owner through any outcome move without a read', async () => {
-    await run({ id: 'o', role: 'BOSS' }, 'SELECTED', 'JOINED');
-    await run({ id: 'o', role: 'BOSS' }, 'SELECTED', 'DROPPED');
+    for (const to of ['JOINED', 'DROPPED', 'SELECTED'] as const) {
+      await run({ id: 'o', role: 'BOSS' }, 'SCREENING', to);
+    }
     expect(submissionFindUnique).not.toHaveBeenCalled();
-    expect(joiningFindUnique).not.toHaveBeenCalled();
   });
 
-  it('reads nothing for a move that confirms no outcome', async () => {
-    await run({ id: 'x', role: 'RECRUITER' }, 'SCREENING', 'SELECTED');
-    await run({ id: 'x', role: 'RECRUITER' }, 'JOINED', 'DROPPED');
+  it('reads nothing for the same stage or a move to a stage that is no outcome', async () => {
+    const recruiter = { id: 'x', role: 'RECRUITER' } as const;
+    await run(recruiter, 'DROPPED', 'DROPPED');
+    for (const to of STAGES) {
+      if (to === 'SELECTED' || to === 'JOINED' || to === 'DROPPED') continue;
+      await run(recruiter, 'DROPPED', to);
+    }
     expect(submissionFindUnique).not.toHaveBeenCalled();
-    expect(joiningFindUnique).not.toHaveBeenCalled();
+  });
+
+  describe('Selected and Dropped are the client’s Manager’s (T-2516, D-22516)', () => {
+    const moves: [Stage, Stage, { id: string } | null][] = [
+      ['INTERVIEW_COMPLETED', 'SELECTED', null],
+      ['INTERVIEW_COMPLETED', 'SELECTED', { id: 'j1' }],
+      ['JOINED', 'SELECTED', { id: 'j1' }],
+      ['DROPPED', 'SELECTED', null],
+      ['SCREENING', 'DROPPED', null],
+      ['JOINED', 'DROPPED', { id: 'j1' }],
+    ];
+
+    it.each<[string, string, Role]>([
+      ['a Recruiter', 'rec', 'RECRUITER'],
+      ['a Team Lead', 'tl', 'TL'],
+      ['the Team Lead who owns the onboarding', OWNER_ID, 'TL'],
+      ['a Manager of another client', 'm2', 'MANAGER'],
+    ])('refuses %s with the code NOT_STAGE_DECIDER', async (_, id, role) => {
+      for (const [from, to, joining] of moves) {
+        read(joining);
+        const refusal = await run({ id, role }, from, to).catch(
+          (e: unknown) => e,
+        );
+        expect(refusal, `${from} to ${to}`).toBeInstanceOf(ForbiddenException);
+        expect((refusal as ForbiddenException).getStatus()).toBe(403);
+        expect((refusal as ForbiddenException).getResponse()).toEqual(
+          notStageDecider(STAGE_LABEL[to]).getResponse(),
+        );
+        expect((refusal as ForbiddenException).getResponse()).toMatchObject({
+          code: NOT_STAGE_DECIDER,
+        });
+      }
+    });
+
+    it('lets the client’s Manager make each of them', async () => {
+      for (const [from, to, joining] of moves) {
+        read(joining);
+        await expect(
+          run({ id: MANAGER_ID, role: 'MANAGER' }, from, to),
+        ).resolves.toBeUndefined();
+      }
+      expect(stageRules).not.toHaveBeenCalled();
+    });
+
+    it('names the stage as the agency renamed it', async () => {
+      read(null);
+      stageRules.mockResolvedValue([
+        { stage: 'DROPPED', label: 'Closed', allowedFrom: [] },
+      ]);
+      await expect(
+        run({ id: 'tl', role: 'TL' }, 'SCREENING', 'DROPPED'),
+      ).rejects.toThrow(notStageDecider('Closed'));
+    });
+
+    it('refuses when the submission is gone, like a stranger', async () => {
+      submissionFindUnique.mockResolvedValue(null);
+      await expect(
+        run({ id: MANAGER_ID, role: 'MANAGER' }, 'SCREENING', 'DROPPED'),
+      ).rejects.toThrow(notStageDecider('Dropped'));
+    });
   });
 
   it('refuses a stranger confirming Joined with the NOT_JOINING_CONFIRMER code', async () => {
@@ -367,7 +429,6 @@ describe('assertOutcomeDecider', () => {
       (notJoiningConfirmer() as ForbiddenException).getResponse(),
     );
     expect(submissionFindUnique).toHaveBeenCalledTimes(1);
-    expect(joiningFindUnique).not.toHaveBeenCalled();
   });
 
   it('lets the named onboarding owner confirm Joined', async () => {
@@ -384,7 +445,7 @@ describe('assertOutcomeDecider', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it.each(['ACCOUNTS', 'TL', 'MANAGER'])(
+  it.each<Role>(['ACCOUNTS', 'TL', 'MANAGER'])(
     'lets a %s correct a drop after joining back to Joined',
     async (role) => {
       joinedRead(1);
@@ -411,41 +472,35 @@ describe('assertOutcomeDecider', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('passes a drop with no joining for every role', async () => {
-    joiningFindUnique.mockResolvedValue(null);
-    await expect(
-      run({ id: 'rec', role: 'RECRUITER' }, 'INTERVIEW_SCHEDULED', 'DROPPED'),
-    ).resolves.toBeUndefined();
-    expect(joiningFindUnique).toHaveBeenCalledWith({
-      where: { submissionId: 's1' },
-      select: {
-        submission: {
-          select: {
-            requirement: {
-              select: { client: { select: expect.any(Object) } },
-            },
-          },
-        },
-      },
-    });
-  });
+  it.each<[string, Role]>([
+    ['tl', 'TL'],
+    ['rec', 'RECRUITER'],
+    ['m2', 'MANAGER'],
+  ])(
+    'refuses Not joined to %s (%s) who does not decide the joining (403, NOT_OUTCOME_DECIDER)',
+    async (id, role) => {
+      read({ id: 'j1' });
+      const refusal = await run(
+        { id, role },
+        'INTERVIEW_SCHEDULED',
+        'DROPPED',
+      ).catch((e: unknown) => e);
+      expect(refusal).toBeInstanceOf(ForbiddenException);
+      expect((refusal as ForbiddenException).getStatus()).toBe(403);
+      expect((refusal as ForbiddenException).getResponse()).toEqual({
+        statusCode: 403,
+        error: 'Forbidden',
+        code: NOT_OUTCOME_DECIDER,
+        message: NOT_OUTCOME_DECIDER_MESSAGE,
+      });
+    },
+  );
 
-  it('refuses Not joined to a TL who does not decide the joining (403, NOT_OUTCOME_DECIDER)', async () => {
-    joiningFindUnique.mockResolvedValue({
-      submission: { requirement: { client: client() } },
-    });
-    await expect(
-      run({ id: 'tl', role: 'TL' }, 'INTERVIEW_SCHEDULED', 'DROPPED'),
-    ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
-  });
-
-  it.each([
+  it.each<[string, string, Role]>([
     ['the client’s Manager', MANAGER_ID, 'MANAGER'],
     ['the onboarding owner', OWNER_ID, 'TL'],
   ])('lets %s confirm Not joined', async (_label, id, role) => {
-    joiningFindUnique.mockResolvedValue({
-      submission: { requirement: { client: client(person(OWNER_ID, 'TL')) } },
-    });
+    read({ id: 'j1' });
     await expect(
       run({ id, role }, 'INTERVIEW_SCHEDULED', 'DROPPED'),
     ).resolves.toBeUndefined();

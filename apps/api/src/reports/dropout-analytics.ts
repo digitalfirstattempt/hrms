@@ -2,7 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import { DROPOUT_MAX_DAYS, STAGES, type Stage } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { daysBetween } from '../common/date-only.js';
-import { interviewScope, stageChangeScope } from '../common/data-scope.js';
+import {
+  interviewTotalsScope,
+  stageChangeTotalsScope,
+} from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type {
   DropoutReason,
@@ -49,7 +52,7 @@ async function noShowSummary(
 ): Promise<NoShowSummary> {
   const inWindow = {
     AND: [
-      interviewScope(user),
+      interviewTotalsScope(user),
       { submission: LIVE_SUBMISSION },
       { scheduledAt: instants(range) },
     ],
@@ -167,7 +170,7 @@ async function dropouts(
   };
   const where: Prisma.SubmissionStageChangeWhereInput = {
     AND: [
-      stageChangeScope(user),
+      stageChangeTotalsScope(user),
       drop,
       {
         submission: {
@@ -257,7 +260,7 @@ async function dropouts(
 /**
  * No-show and dropout analytics (T-842, F-109, D-171): interview no-shows with the rescheduling
  * pattern, why candidates dropped and the stages they dropped from. Read-only, from rows that
- * exist; every read is inside the caller's scope (`interviewScope`, `stageChangeScope`).
+ * exist; every read is inside the caller's scope (`interviewTotalsScope`, `stageChangeTotalsScope`).
  */
 export async function dropoutAnalytics(
   db: Db,

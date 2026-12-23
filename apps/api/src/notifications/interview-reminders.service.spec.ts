@@ -1,3 +1,4 @@
+import { matchesRow } from '../common/vendor-scope-spec.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -101,6 +102,69 @@ describe('dueInterviews', () => {
       30,
     );
     expect(JSON.stringify(manager.submission)).not.toContain('reportsToId');
+  });
+});
+
+describe('a Team Lead is reminded of a vendor’s candidate only when put on the job (T-2486a)', () => {
+  const tl = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(2),
+    role: 'TL' as const,
+  };
+  const OWNERS = {
+    dueInterviews: dueInterviews(tl, NOW, 30).submission,
+    followUpInterviews: followUpInterviews(tl, NOW).submission,
+    pendingOutcomeInterviews: (
+      pendingOutcomeInterviews(tl, NOW).AND as { submission?: unknown }[]
+    )[2]?.submission,
+  };
+  const row = (over: {
+    vendorId?: string;
+    team?: string[];
+    covering?: string[];
+    ownerId?: string;
+  }) => ({
+    archivedAt: null,
+    stage: 'SCREENING',
+    ownerId: over.ownerId ?? id(1),
+    owner: { reportsToId: id(2), archivedAt: null },
+    candidate: { archivedAt: null, vendorId: over.vendorId ?? null },
+    requirement: {
+      archivedAt: null,
+      assignments: (over.team ?? []).map((userId) => ({ userId })),
+      covers: (over.covering ?? []).map((toUserId) => ({
+        status: 'ACTIVE',
+        toUserId,
+      })),
+    },
+  });
+
+  it.each(Object.entries(OWNERS))('%s', (_name, where) => {
+    expect(matchesRow(where, row({}))).toBe(true);
+    expect(matchesRow(where, row({ vendorId: 'v1' }))).toBe(false);
+    expect(matchesRow(where, row({ vendorId: 'v1', team: [id(9)] }))).toBe(
+      false,
+    );
+    expect(matchesRow(where, row({ vendorId: 'v1', team: [id(2)] }))).toBe(
+      true,
+    );
+    // On the job only as a temporary cover.
+    expect(
+      matchesRow(
+        where,
+        row({ vendorId: 'v1', team: [id(2)], covering: [id(2)] }),
+      ),
+    ).toBe(false);
+    expect(
+      matchesRow(
+        where,
+        row({ vendorId: 'v1', team: [id(2)], covering: [id(9)] }),
+      ),
+    ).toBe(true);
+    // Their own row, a vendor's included.
+    expect(matchesRow(where, row({ vendorId: 'v1', ownerId: id(2) }))).toBe(
+      true,
+    );
   });
 });
 

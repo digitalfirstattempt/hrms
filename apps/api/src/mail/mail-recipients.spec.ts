@@ -4,8 +4,18 @@ import { mailRecipients } from './mail-recipients.js';
 const live = (email: string) => ({ email, archivedAt: null });
 const gone = (email: string) => ({ email, archivedAt: new Date('2026-01-01') });
 
+/** The recruiter's Team Lead, who is put on the job in `base`. */
+const lead = (over: { role?: string; archivedAt?: Date } = {}) => ({
+  id: 'tl',
+  role: 'TL',
+  ...live('tl@x.in'),
+  ...over,
+});
+
 const base = {
-  owner: { email: 'rec@x.in', reportsTo: live('tl@x.in') },
+  owner: { email: 'rec@x.in', reportsTo: lead() },
+  vendorId: 'v1' as string | null,
+  jobTeam: [{ userId: 'tl' }],
   vendor: { contactEmail: 'v@x.in', recruiter: live('map@x.in') },
   clientManager: live('cm@x.in'),
 };
@@ -31,9 +41,31 @@ describe('mailRecipients', () => {
   it('falls back to the client manager when the reporting manager is archived', () => {
     const r = mailRecipients({
       ...base,
-      owner: { email: 'rec@x.in', reportsTo: gone('tl@x.in') },
+      owner: {
+        email: 'rec@x.in',
+        reportsTo: lead({ archivedAt: new Date('2026-01-01') }),
+      },
     });
     expect(r.managerEmail).toBe('cm@x.in');
+  });
+
+  it('copies the client manager in place of a Team Lead who is not on the job of a vendor’s candidate (T-2486a)', () => {
+    const other = [{ userId: 'someone' }];
+    expect(mailRecipients({ ...base, jobTeam: other }).managerEmail).toBe(
+      'cm@x.in',
+    );
+    // A staff candidate's Team Lead, and a Manager above the recruiter, are copied as before.
+    expect(
+      mailRecipients({ ...base, jobTeam: other, vendorId: null, vendor: null })
+        .managerEmail,
+    ).toBe('tl@x.in');
+    expect(
+      mailRecipients({
+        ...base,
+        jobTeam: other,
+        owner: { email: 'rec@x.in', reportsTo: lead({ role: 'MANAGER' }) },
+      }).managerEmail,
+    ).toBe('tl@x.in');
   });
 
   it('copies nobody when the fallback client manager is archived', () => {

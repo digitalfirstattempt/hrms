@@ -10,7 +10,7 @@ import {
   clientEscalationScope,
   clientScope,
   dailyFeedbackScope,
-  interviewScope,
+  interviewTotalsScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import { countContractsToRenew } from '../clients/contract-worklist.js';
@@ -21,6 +21,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pendingInterviewWhere } from '../common/interview-outcome.js';
 import { fundingShortages } from '../payroll-funding/funding-alert.js';
 import { LIABILITY_TO_RECORD_WHERE } from '../vendor-payouts/payout-liability.js';
+import { joiningsTotalsReach } from '../joinings/joinings-reach.js';
 import { joiningsWhere } from '../joinings/joinings.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
@@ -69,7 +70,11 @@ const COUNTS: Record<
   JOININGS_TOMORROW: (db, user, ctx) => {
     const tomorrow = addDays(ctx.today, 1);
     return db.joining.count({
-      where: joiningsWhere(user, { from: tomorrow, to: tomorrow }),
+      where: joiningsWhere(
+        user,
+        { from: tomorrow, to: tomorrow },
+        joiningsTotalsReach(user),
+      ),
     });
   },
 
@@ -78,7 +83,7 @@ const COUNTS: Record<
     db.interview.count({
       where: {
         AND: [
-          interviewScope(user),
+          interviewTotalsScope(user),
           { submission: LIVE_SUBMISSION },
           pendingInterviewWhere(ctx.now),
         ],

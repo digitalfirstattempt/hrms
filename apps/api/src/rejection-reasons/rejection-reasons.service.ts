@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { REJECTION_REASONS_MAX } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { submissionScope } from '../common/data-scope.js';
+import { submissionTotalsScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -36,7 +36,7 @@ export const DUPLICATE = 'A rejection reason with this name already exists.';
 /**
  * The catalog of reasons a submission is dropped for (T-882, F-149). Anyone who moves candidates
  * reads it; the Owner changes it (the controller's roles). One list per agency (T-1500, D-780):
- * the catalog is the caller's own, and the analytics are row-scoped through `submissionScope`.
+ * the catalog is the caller's own, and the analytics are row-scoped through `submissionTotalsScope`.
  */
 @Injectable()
 export class RejectionReasonsService {
@@ -131,13 +131,13 @@ export class RejectionReasonsService {
     });
   }
 
-  /** Dropped live submissions in the caller's scope grouped by reason (archived reasons included), most common first. */
+  /** Dropped live submissions in the caller's totals scope (counts only, T-2486a) grouped by reason (archived reasons included), most common first. */
   async analytics(
     caller: Caller,
     query: RejectionReasonAnalyticsQuery,
   ): Promise<RejectionReasonAnalytics> {
     const filters: Prisma.SubmissionWhereInput[] = [
-      submissionScope(caller),
+      submissionTotalsScope(caller),
       LIVE_SUBMISSION,
       { stage: 'DROPPED' },
     ];

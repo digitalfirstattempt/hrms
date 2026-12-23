@@ -35,8 +35,10 @@ function fakeTx(reportsTo: object | null) {
           role: 'RECRUITER',
           reportsTo,
         },
-        candidate: { name: 'Deepa' },
+        candidate: { name: 'Deepa', vendorId: null },
         requirement: {
+          assignments: [],
+          covers: [],
           client: {
             name: 'Acme',
             agencyId: '00000000-0000-4000-8000-000000000001',
@@ -120,6 +122,47 @@ describe('notifyJoined', () => {
     ]);
   });
 
+  it.each([
+    ['is not told, not being on the job', [], [], null, false],
+    ['is told when put on the job', [{ userId: 'tl1' }], [], null, true],
+    [
+      'is not told as a temporary cover',
+      [{ userId: 'tl1' }],
+      [{ toUserId: 'tl1' }],
+      null,
+      false,
+    ],
+    [
+      'is told as the onboarding owner',
+      [],
+      [],
+      { id: 'tl1', role: 'TL', reportsToId: 'mgr', archivedAt: null },
+      true,
+    ],
+  ])(
+    'a vendor’s candidate: the recruiter’s Team Lead %s (T-2486a)',
+    async (_label, assignments, covers, onboardingOwner, told) => {
+      const { tx, raw, findMany } = fakeTx(line);
+      const reply = await raw.submission.findUniqueOrThrow();
+      raw.submission.findUniqueOrThrow.mockResolvedValue({
+        ...reply,
+        candidate: { name: 'Deepa', vendorId: 'v1' },
+        requirement: {
+          assignments,
+          covers,
+          client: { ...reply.requirement.client, onboardingOwner },
+        },
+      });
+      await notifyJoined(tx, move);
+      const ids = recipientWheres(findMany)[0]?.id.in;
+      expect(ids?.includes('tl1')).toBe(told);
+      // Everyone else on the line is told as before.
+      expect(ids).toEqual(
+        expect.arrayContaining(['rec', 'mgr', 'boss', 'boss2']),
+      );
+    },
+  );
+
   it('adds the named onboarding owner, else the agency default when they may see the client (T-1715)', async () => {
     const { tx, raw, findMany } = fakeTx(line);
     const reply = await raw.submission.findUniqueOrThrow();
@@ -127,6 +170,8 @@ describe('notifyJoined', () => {
     raw.submission.findUniqueOrThrow.mockResolvedValue({
       ...reply,
       requirement: {
+        assignments: [],
+        covers: [],
         client: { ...reply.requirement.client, onboardingOwner: ops },
       },
     });
@@ -146,6 +191,8 @@ describe('notifyJoined', () => {
     raw.submission.findUniqueOrThrow.mockResolvedValue({
       ...reply,
       requirement: {
+        assignments: [],
+        covers: [],
         client: {
           ...reply.requirement.client,
           agency: { onboardingOwner: other },

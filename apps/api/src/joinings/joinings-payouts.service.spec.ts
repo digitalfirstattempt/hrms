@@ -17,7 +17,6 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { JOINING_INCENTIVES_MAX } from './joining-payouts.js';
 import {
   JoiningsService,
-  joiningsReach,
   payoutIncentiveScope,
   payoutJoiningReach,
   payoutVendorScope,
@@ -25,6 +24,7 @@ import {
   PAYOUT_INCENTIVE_SELECT,
   PAYOUT_VENDOR_SELECT,
 } from './joinings.service.js';
+import { joiningsReach } from './joinings-reach.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const AGENCY = '00000000-0000-4000-8000-000000000001';

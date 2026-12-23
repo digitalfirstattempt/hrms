@@ -1,3 +1,4 @@
+import { matchesRow } from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
   ConflictException,
@@ -35,6 +36,7 @@ import {
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
+import { JOINING_CONFIRMER_CLIENT } from '../clients/onboarding-owner.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
   ALREADY_BACK,
@@ -530,9 +532,11 @@ describe('interviewStart and interviewStartWhere (T-2157)', () => {
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const INTERVIEW = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
+/** A Team Lead or Recruiter is someone else than ME, who manages the client of `mock` (T-2516). */
+const STAFF = '4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d';
 const caller = (role: Role = 'MANAGER') => ({
   agencyId: '00000000-0000-4000-8000-000000000001',
-  id: ME,
+  id: role === 'TL' || role === 'RECRUITER' ? STAFF : ME,
   role,
   name: 'Deepa',
   reportsToId: null,
@@ -541,6 +545,22 @@ const T0 = new Date('2026-10-20T05:00:00.000Z');
 const T1 = new Date('2026-10-22T09:30:00.000Z');
 
 type Status = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW';
+
+/** The client of the interview's job as `JOINING_CONFIRMER_CLIENT` reads it: run by ME, or by `managerId`. */
+const jobClient = (managerId = ME, onboardingOwner: object | null = null) => ({
+  id: 'client-1',
+  name: 'Deepa Foods',
+  managerId,
+  manager: { id: managerId, name: 'Deepa Manager', archivedAt: null },
+  onboardingOwner,
+  agency: { onboardingOwner: null },
+});
+const jobOf = (client = jobClient()) => ({
+  id: 'req-1',
+  code: 2,
+  title: 'Cook',
+  client,
+});
 
 /** An interview row as `INTERVIEW_SELECT` returns it. */
 const interviewRow = (
@@ -563,7 +583,7 @@ const interviewRow = (
   interviewerName: null,
   notes: over.notes ?? null,
   changes: [],
-  submission: { id: SUBMISSION },
+  submission: { id: SUBMISSION, requirement: jobOf(), joining: null },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-01T05:00:00.000Z'),
 });
@@ -594,7 +614,14 @@ function mock(
     current?: ReturnType<typeof interviewRow> | null;
     updated?: number;
     /** The submission a No show or result move reads before the transaction (T-2357). */
-    pipeline?: { stage: string; status?: string | null; pending?: number };
+    pipeline?: {
+      stage: string;
+      status?: string | null;
+      pending?: number;
+      /** Who runs the client and owns its onboarding, and whether a joining date is set (T-2516). */
+      client?: ReturnType<typeof jobClient>;
+      joining?: { id: string } | null;
+    };
     /** The submission's post-interview outcome the write reads (T-2469). */
     outcome?: string | null;
     /** The client's live required fields and the submission's stored answers `scheduleRound` reads (T-2479). */
@@ -713,6 +740,8 @@ function mock(
         stage: over.pipeline?.stage ?? 'SCREENING',
         status: over.pipeline?.status ?? null,
         candidate: { name: 'Deepa' },
+        joining: over.pipeline?.joining ?? null,
+        requirement: { client: over.pipeline?.client ?? jobClient() },
         stageRequests: Array.from(
           { length: over.pipeline?.pending ?? 0 },
           (_, i) => ({ id: `request-${i}` }),
@@ -795,11 +824,54 @@ describe('InterviewsService.create', () => {
     ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
     expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: SUBMISSION },
-      submissionScope(caller('RECRUITER')),
+      submissionWriteScope(caller('RECRUITER')),
       LIVE_SUBMISSION,
     ]);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['TL', [STAFF], true],
+    ['RECRUITER', [STAFF], true],
+    ['TL', [], false],
+    ['RECRUITER', ['someone'], false],
+  ] as const)(
+    'books a round on a vendor’s candidate for a %s with %j on the job: %s (T-2518, D-22518)',
+    async (role, team, books) => {
+      const { prisma, tx } = mock({});
+      const found = await prisma.submission.findFirst();
+      prisma.submission.findFirst
+        .mockReset()
+        .mockImplementation((args: { where: unknown }) =>
+          Promise.resolve(
+            matchesRow(args.where, {
+              id: SUBMISSION,
+              archivedAt: null,
+              ownerId: 'other',
+              // Their recruiter reports to the caller: a TL's team alone does not open it.
+              owner: { id: 'other', reportsToId: STAFF },
+              candidate: { archivedAt: null, vendorId: 'v1' },
+              requirement: {
+                archivedAt: null,
+                assignments: team.map((userId) => ({ userId })),
+                covers: [],
+                client: { agencyId: caller(role).agencyId, managerId: 'mgr' },
+              },
+            })
+              ? found
+              : null,
+          ),
+        );
+      const run = service(prisma).create(caller(role), createDto());
+      if (books) {
+        await run;
+        expect(tx.interview.create).toHaveBeenCalledTimes(1);
+      } else {
+        await expect(run).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it('refuses a dropped candidate before opening a transaction', async () => {
     const { prisma } = mock({
@@ -1063,7 +1135,7 @@ describe('InterviewsService.create', () => {
 });
 
 describe('InterviewsService.update: reading', () => {
-  it('is 404 outside the scope or for a dropped-off board, looked up under interviewScope', async () => {
+  it('is 404 outside the scope or for a dropped-off board, looked up under interviewWriteScope', async () => {
     const { prisma } = mock({ current: null });
     await expect(
       service(prisma).update(
@@ -1074,7 +1146,7 @@ describe('InterviewsService.update: reading', () => {
     ).rejects.toThrow(new NotFoundException('This interview was not found.'));
     expect(prisma.interview.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: INTERVIEW },
-      interviewScope(caller('RECRUITER')),
+      interviewWriteScope(caller('RECRUITER')),
       { submission: LIVE_SUBMISSION },
     ]);
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -1492,7 +1564,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
   const noShow = (note: string | null | undefined = 'Phone switched off') =>
     ({ status: 'NO_SHOW', note }) as UpdateDto;
 
-  it.each(['BOSS', 'MANAGER', 'TL'] as const)(
+  it.each(['BOSS', 'MANAGER'] as const)(
     'a %s records No show: Dropped / No show with the reason in the stage log, after the change row',
     async (role) => {
       const { prisma, tx, order } = mock({
@@ -1589,28 +1661,40 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
     },
   );
 
-  it('a Recruiter raises a stage-change request instead of moving, and the round is still marked (D-2371)', async () => {
-    const { prisma, tx } = mock({ pipeline: { stage: 'INTERVIEW_SCHEDULED' } });
-    await service(prisma).update(caller('RECRUITER'), INTERVIEW, noShow());
-    expect(tx.interview.updateMany.mock.calls[0]?.[0].data.status).toBe(
-      'NO_SHOW',
-    );
-    expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
-    expect(raiseStageRequest).toHaveBeenCalledWith(tx, {
-      submissionId: SUBMISSION,
-      candidateName: 'Deepa',
-      requester: caller('RECRUITER'),
-      from: 'INTERVIEW_SCHEDULED',
-      to: 'DROPPED',
-      toStatus: 'NO_SHOW',
-      note: 'Round 2: Not attended. Phone switched off',
-      postInterviewStatus: null,
-    });
-    expect(changeStage).not.toHaveBeenCalled();
-    // The approver is checked when the request is approved, not now.
-    expect(assertOutcomeDecider).not.toHaveBeenCalled();
-    expect(assertMoveAllowed).toHaveBeenCalledTimes(1);
-  });
+  it.each<[string, Role, string]>([
+    ['a Recruiter', 'RECRUITER', ME],
+    ['a Team Lead', 'TL', ME],
+    ['a Manager of another client', 'MANAGER', STAFF],
+  ])(
+    '%s raises a stage-change request instead of moving, and the round is still marked (D-2371, T-2516)',
+    async (_, role, managerId) => {
+      const { prisma, tx } = mock({
+        pipeline: {
+          stage: 'INTERVIEW_SCHEDULED',
+          client: jobClient(managerId),
+        },
+      });
+      await service(prisma).update(caller(role), INTERVIEW, noShow());
+      expect(tx.interview.updateMany.mock.calls[0]?.[0].data.status).toBe(
+        'NO_SHOW',
+      );
+      expect(tx.interviewChange.create).toHaveBeenCalledTimes(1);
+      expect(raiseStageRequest).toHaveBeenCalledWith(tx, {
+        submissionId: SUBMISSION,
+        candidateName: 'Deepa',
+        requester: caller(role),
+        from: 'INTERVIEW_SCHEDULED',
+        to: 'DROPPED',
+        toStatus: 'NO_SHOW',
+        note: 'Round 2: Not attended. Phone switched off',
+        postInterviewStatus: null,
+      });
+      expect(changeStage).not.toHaveBeenCalled();
+      // The approver is checked when the request is approved, not now.
+      expect(assertOutcomeDecider).not.toHaveBeenCalled();
+      expect(assertMoveAllowed).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("is 409 for a Recruiter's No show while another request for the candidate waits, and writes nothing", async () => {
     const { prisma } = mock({
@@ -1629,9 +1713,37 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
     );
     vi.mocked(assertOutcomeDecider).mockRejectedValue(refused);
     await expect(
-      service(prisma).update(caller('TL'), INTERVIEW, noShow()),
+      service(prisma).update(caller(), INTERVIEW, noShow()),
     ).rejects.toThrow(refused);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('a candidate with a joining date is Not joined: its onboarding owner drops them, any other Team Lead asks (D-22513, T-2516)', async () => {
+    const lead = (id: string) => ({
+      id,
+      name: 'Deepa Lead',
+      role: 'TL',
+      reportsToId: ME,
+      archivedAt: null,
+    });
+    const at = (ownerId: string) =>
+      mock({
+        pipeline: {
+          stage: 'INTERVIEW_COMPLETED',
+          joining: { id: 'joining-1' },
+          client: jobClient(ME, lead(ownerId)),
+        },
+      });
+    await service(at(STAFF).prisma).update(caller('TL'), INTERVIEW, noShow());
+    expect(changeStage).toHaveBeenCalledTimes(1);
+    expect(raiseStageRequest).not.toHaveBeenCalled();
+    await service(at('someone').prisma).update(
+      caller('TL'),
+      INTERVIEW,
+      noShow(),
+    );
+    expect(changeStage).toHaveBeenCalledTimes(1);
+    expect(raiseStageRequest).toHaveBeenCalledTimes(1);
   });
 
   it("is refused by the agency's pipeline rules like any move, and writes nothing", async () => {
@@ -1654,7 +1766,7 @@ describe('InterviewsService.update: No show moves the candidate (T-2357, D-22357
     ).rejects.toThrow(new NotFoundException('This interview was not found.'));
     expect(prisma.interview.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: INTERVIEW },
-      interviewScope(caller('RECRUITER')),
+      interviewWriteScope(caller('RECRUITER')),
       { submission: LIVE_SUBMISSION },
     ]);
     expect(prisma.submission.findUniqueOrThrow).not.toHaveBeenCalled();
@@ -2316,7 +2428,7 @@ describe('InterviewsService.update: a result (T-2059, D-2282)', () => {
       to: 'INTERVIEW_COMPLETED',
       status: 'SELECTED_HOLD',
       note: 'Round 2: Hold. Client wants to compare',
-      changedById: ME,
+      changedById: STAFF,
     });
   });
 
@@ -2334,34 +2446,37 @@ describe('InterviewsService.update: a result (T-2059, D-2282)', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("a Recruiter's Selected or dropping result asks for the move and the round is still marked", async () => {
-    const { prisma, tx } = mock({
-      current: interviewRow({ round: 2 }),
-      pipeline: { stage: 'INTERVIEW_COMPLETED' },
-    });
-    const { svc, send } = mailed(prisma);
-    await svc.update(
-      caller('RECRUITER'),
-      INTERVIEW,
-      result('REJECTED', 'Not a fit'),
-    );
-    expect(tx.interview.updateMany.mock.calls[0]?.[0].data.result).toBe(
-      'REJECTED',
-    );
-    expect(raiseStageRequest).toHaveBeenCalledWith(tx, {
-      submissionId: SUBMISSION,
-      candidateName: 'Deepa',
-      requester: caller('RECRUITER'),
-      from: 'INTERVIEW_COMPLETED',
-      to: 'DROPPED',
-      toStatus: 'REJECTED',
-      note: 'Round 2: Rejected. Not a fit',
-      postInterviewStatus: 'REJECTED',
-    });
-    expect(changeStage).not.toHaveBeenCalled();
-    expect(assertOutcomeDecider).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-  });
+  it.each(['RECRUITER', 'TL'] as const)(
+    "a %s's Selected or dropping result asks for the move and the round is still marked",
+    async (role) => {
+      const { prisma, tx } = mock({
+        current: interviewRow({ round: 2 }),
+        pipeline: { stage: 'INTERVIEW_COMPLETED' },
+      });
+      const { svc, send } = mailed(prisma);
+      await svc.update(
+        caller(role),
+        INTERVIEW,
+        result('REJECTED', 'Not a fit'),
+      );
+      expect(tx.interview.updateMany.mock.calls[0]?.[0].data.result).toBe(
+        'REJECTED',
+      );
+      expect(raiseStageRequest).toHaveBeenCalledWith(tx, {
+        submissionId: SUBMISSION,
+        candidateName: 'Deepa',
+        requester: caller(role),
+        from: 'INTERVIEW_COMPLETED',
+        to: 'DROPPED',
+        toStatus: 'REJECTED',
+        note: 'Round 2: Rejected. Not a fit',
+        postInterviewStatus: 'REJECTED',
+      });
+      expect(changeStage).not.toHaveBeenCalled();
+      expect(assertOutcomeDecider).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
 
   it('is 409 for a Recruiter while a request for the candidate already waits, before any write', async () => {
     const { prisma, tx } = mock({
@@ -2730,12 +2845,8 @@ describe('InterviewsService: reads', () => {
           currentLocation: 'Pune',
           vendor,
         },
-        requirement: {
-          id: 'req-1',
-          code: 2,
-          title: 'Cook',
-          client: { id: 'client-1', name: 'Deepa Foods' },
-        },
+        requirement: jobOf(),
+        joining: null as { joiningDate: Date } | null,
         owner: { id: ME, name: 'Deepa Recruiter' },
       },
     });
@@ -2763,6 +2874,17 @@ describe('InterviewsService: reads', () => {
             vendor: { select: { id: true, code: true, name: true } },
           },
         },
+        requirement: {
+          select: {
+            id: true,
+            code: true,
+            title: true,
+            client: {
+              select: { id: true, name: true, ...JOINING_CONFIRMER_CLIENT },
+            },
+          },
+        },
+        joining: { select: { joiningDate: true } },
         owner: { select: { id: true, name: true } },
         postInterviewStatus: true,
       });
@@ -2774,6 +2896,36 @@ describe('InterviewsService: reads', () => {
         'currentCompany',
       ]);
       expect(SUBMISSION_BRIEF_SELECT).not.toHaveProperty('owner');
+    });
+
+    it('says who decides Selected and Dropped and whether it is the caller, and leaks no client columns (T-2516)', async () => {
+      const row = fullRow('iv-1', null);
+      row.submission.joining = { joiningDate: new Date('2026-12-01') };
+      const prisma = listPrisma({
+        interview: { findFirst: vi.fn().mockResolvedValue(row) },
+      });
+      const read = async (role: Role) =>
+        (await service(prisma).findOne(caller(role), 'iv-1')).submission;
+      const manager = { id: ME, name: 'Deepa Manager' };
+      expect(await read('TL')).toMatchObject({
+        stageApprover: manager,
+        decidesStage: false,
+        joiningConfirmer: manager,
+        confirmsJoined: false,
+        joiningDate: '2026-12-01',
+      });
+      for (const role of ['MANAGER', 'BOSS'] as const) {
+        expect(await read(role)).toMatchObject({
+          decidesStage: true,
+          confirmsJoined: true,
+        });
+      }
+      const out = await read('TL');
+      expect(out.requirement.client).toEqual({
+        id: 'client-1',
+        name: 'Deepa Foods',
+      });
+      expect(out).not.toHaveProperty('joining');
     });
 
     it('reads no notes for an empty page', async () => {
@@ -3392,14 +3544,21 @@ describe('InterviewsService.update: the post-interview outcome (T-2469, D-22469)
     },
   );
 
-  it.each(['SELECTED', 'REJECTED', 'NOT_INTERESTED'] as const)(
-    "a Recruiter's %s result on a completed round raises the request with the outcome and does not set it yet (T-2479)",
-    async (result) => {
+  it.each([
+    ['RECRUITER', 'SELECTED'],
+    ['RECRUITER', 'REJECTED'],
+    ['RECRUITER', 'NOT_INTERESTED'],
+    ['TL', 'SELECTED'],
+    ['TL', 'REJECTED'],
+    ['TL', 'NOT_INTERESTED'],
+  ] as const)(
+    "a %s's %s result on a completed round raises the request with the outcome and does not set it yet (T-2479, T-2516)",
+    async (role, result) => {
       const { prisma, tx } = mock({
         pipeline: { stage: 'INTERVIEW_COMPLETED' },
         current: interviewRow({ status: 'COMPLETED' }),
       });
-      await service(prisma).update(caller('RECRUITER'), INTERVIEW, {
+      await service(prisma).update(caller(role), INTERVIEW, {
         result,
         note: 'Reason',
       } as UpdateDto);
@@ -3433,7 +3592,7 @@ describe('InterviewsService.update: the post-interview outcome (T-2469, D-22469)
         submissionId: SUBMISSION,
         fromStatus: null,
         toStatus: 'FIRST_ROUND_DONE',
-        changedById: ME,
+        changedById: STAFF,
         note: 'Round 1: 1st round done.',
       },
     });
@@ -3752,7 +3911,7 @@ describe('InterviewsService.update: rebooking a No show (T-2509, D-22509)', () =
         to: 'INTERVIEW_SCHEDULED',
         status: null,
         note: 'Round 2 rescheduled. Now free',
-        changedById: ME,
+        changedById: caller(role).id,
       });
       expect(raiseStageRequest).not.toHaveBeenCalled();
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -3864,7 +4023,7 @@ describe('InterviewsService.update: rebooking a No show (T-2509, D-22509)', () =
           requestId: 'REQ-1',
           fromStatus: 'PENDING',
           toStatus: 'CANCELLED',
-          changedById: ME,
+          changedById: STAFF,
           note: 'Round 2 is no longer Not attended. Now free',
         },
       });

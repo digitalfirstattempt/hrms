@@ -6,6 +6,7 @@ import {
 import { recordCallOutcome } from '../candidates/call-outcome-contact.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
+import { notCovering } from '../common/vendor-row-lead.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SubmissionCallChangePage } from './dto/submission.response.js';
 
@@ -69,7 +70,11 @@ export async function partnerCallRights(
       ...new Set(partner.map((row) => row.requirement.id)),
     ];
     const found = await db.requirementAssignment.findMany({
-      where: { userId: caller.id, requirementId: { in: requirementIds } },
+      where: {
+        userId: caller.id,
+        requirementId: { in: requirementIds },
+        requirement: notCovering(caller.id),
+      },
       select: { requirementId: true },
     });
     assigned = new Set(found.map((a) => a.requirementId));

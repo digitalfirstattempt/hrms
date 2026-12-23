@@ -202,6 +202,13 @@ export class JoiningResponse {
   confirmsJoined: boolean;
 
   /**
+   * True when the caller drops someone who joined directly (T-2516, D-22516): the Owner or the client's Manager. Anyone else
+   * asks the Manager with a stage-change request.
+   */
+  @ApiProperty()
+  decidesStage: boolean;
+
+  /**
    * The joiner's phone number, 10 digits (T-2482, D-22482). Left out (never null) for a role that does not open Lineups
    * (`seesJoinerContact`: Accounts).
    */
@@ -294,7 +301,7 @@ export class JoiningResponse {
   @ApiProperty({ type: JoiningBilling, nullable: true })
   billing: JoiningBilling | null;
 
-  /** The placement this joining replaces, through a replacement case (T-2464); null when it replaces none. */
+  /** The placement this joining replaces, through a replacement case (T-2464); null when it replaces none, or a vendor's candidate the caller may not see (T-2486a). */
   @ApiProperty({ type: JoiningReplacementFor, nullable: true })
   replacementFor: JoiningReplacementFor | null;
 

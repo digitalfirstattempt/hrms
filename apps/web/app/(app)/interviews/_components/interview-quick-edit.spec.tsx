@@ -8,7 +8,7 @@ import { InterviewQuickEdit } from "./interview-quick-edit";
 import type { Interview } from "./queries";
 
 const mocks = vi.hoisted(() => ({
-  role: "TL",
+  role: "MANAGER",
   mobile: false,
   mutate: vi.fn(),
   update: { isPending: false, isError: false, error: null as unknown },
@@ -25,7 +25,7 @@ vi.mock("./queries", () => ({ useUpdateInterview: () => ({ mutate: mocks.mutate,
 
 beforeEach(() => {
   installDomPolyfills();
-  mocks.role = "TL";
+  mocks.role = "MANAGER";
   mocks.mobile = false;
   mocks.update = { isPending: false, isError: false, error: null };
   mocks.mutate.mockReset();
@@ -41,7 +41,16 @@ const interview = (over: Partial<Interview> = {}): Interview =>
     status: "SCHEDULED",
     result: null,
     notes: null,
-    submission: { id: "s1", stage: "INTERVIEW_SCHEDULED", candidate: { id: "c1", code: 7, name: "Deepa Rao" } },
+    submission: {
+      id: "s1",
+      stage: "INTERVIEW_SCHEDULED",
+      candidate: { id: "c1", code: 7, name: "Deepa Rao" },
+      confirmsJoined: false,
+      decidesStage: mocks.role === "MANAGER",
+      joiningDate: null,
+      joiningConfirmer: { id: "u8", name: "Deepa Manager" },
+      stageApprover: { id: "u8", name: "Deepa Manager" },
+    },
     ...over,
   }) as unknown as Interview;
 
@@ -125,12 +134,12 @@ describe("InterviewQuickEdit: the result field", () => {
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Selected", "Rejected", "Not interested", "Hold"]);
   });
 
-  it("says a Recruiter's Selected result waits for approval", async () => {
-    mocks.role = "RECRUITER";
+  it.each(["RECRUITER", "TL"])("says a %s's Selected result waits for the client's Manager (T-2516)", async (role) => {
+    mocks.role = role;
     const user = await open();
     await choose(user, status(), "Completed");
     await choose(user, screen.getByRole("combobox", { name: "Result" }), "Selected");
-    expect(screen.getByText("Your Team Lead or Manager approves this move before the candidate moves.")).toBeTruthy();
+    expect(screen.getByText("The candidate moves after approval from Deepa Manager, the client's Manager.")).toBeTruthy();
   });
 });
 
@@ -230,7 +239,7 @@ describe("InterviewQuickEdit: saving", () => {
     await choose(user, status(), "Completed");
     await choose(user, screen.getByRole("combobox", { name: "Result" }), "Selected");
     await user.click(save());
-    expect(mocks.toast.success).toHaveBeenCalledWith("Interview updated. The move waits for your Team Lead or Manager to approve it.");
+    expect(mocks.toast.success).toHaveBeenCalledWith("Interview updated. The move waits for approval from Deepa Manager, the client's Manager.");
   });
 
   it("shows the No show effect, and a Recruiter's asks", async () => {
@@ -241,10 +250,10 @@ describe("InterviewQuickEdit: saving", () => {
     mocks.role = "RECRUITER";
     const again = await open();
     await choose(again, status(), "Not attended");
-    expect(screen.getByText(/^Your Team Lead or Manager approves this move \(Dropped/)).toBeTruthy();
+    expect(screen.getByText(/^The candidate moves to Dropped \/ Not attended after approval from Deepa Manager/)).toBeTruthy();
     await again.type(reason(), "No call");
     await again.click(save());
-    expect(mocks.toast.success).toHaveBeenCalledWith(expect.stringContaining("waits for your Team Lead or Manager"));
+    expect(mocks.toast.success).toHaveBeenCalledWith(expect.stringContaining("waits for approval from Deepa Manager"));
   });
 
   it("disables Save and reads Saving… while the request runs", async () => {

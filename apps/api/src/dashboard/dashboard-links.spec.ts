@@ -15,6 +15,12 @@ import { RequirementsService } from '../requirements/requirements.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
 import { PermissionsService } from '../permissions/permissions.service.js';
+import {
+  candidateScope,
+  candidateTotalsScope,
+  submissionScope,
+  submissionTotalsScope,
+} from '../common/data-scope.js';
 import { DashboardService } from './dashboard.service.js';
 
 /** The settings service of the lists; only `invoices.defaultDueDays` is read. */
@@ -23,6 +29,8 @@ const dueDays = { get: () => Promise.resolve(30) } as never;
 /**
  * A dashboard number equals the total of the list its link opens (D-22395, T-2507). Each case runs the real list
  * service with the query of the linked page and compares its `where` with the dashboard's, so the two cannot drift.
+ * One difference is meant (T-2486a, D-22486a): a TL or Recruiter tile counts through the totals scope, the list hides
+ * vendor rows, so each side's scope term is read as the totals one (`asTotals`) and only the filters are compared.
  */
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const NOW = new Date('2026-10-14T10:00:00Z');
@@ -36,6 +44,28 @@ const caller = (role: Role) => ({
   role,
 });
 
+const SCOPES = (['TL', 'RECRUITER'] as const).flatMap((role) => {
+  const user = caller(role);
+  return [
+    [submissionScope(user), submissionTotalsScope(user)],
+    [candidateScope(user), candidateTotalsScope(user)],
+  ].map(([list, totals]) => ({ list: JSON.stringify(list), totals }));
+});
+
+/** The `where` with a list scope swapped for the totals scope the tiles use; every other term stays. */
+function asTotals(where: unknown): unknown {
+  if (where === null || typeof where !== 'object' || where instanceof Date) {
+    return where;
+  }
+  const text = JSON.stringify(where);
+  const scope = SCOPES.find((s) => s.list === text);
+  if (scope) return scope.totals;
+  if (Array.isArray(where)) return where.map(asTotals);
+  return Object.fromEntries(
+    Object.entries(where).map(([key, value]) => [key, asTotals(value)]),
+  );
+}
+
 const settings = {
   get: (key: AppSettingKey) => Promise.resolve(APP_SETTINGS[key].default),
 };
@@ -46,7 +76,7 @@ function recorder() {
   const model = (name: string) => {
     seen[name] = [];
     const keep = (args?: { where?: unknown }) =>
-      seen[name].push(normal(args?.where));
+      seen[name].push(normal(asTotals(args?.where)));
     return {
       fields: { totalPaise: 'totalPaise', settledPaise: 'settledPaise' },
       count: vi.fn((args?: { where?: unknown }) => {

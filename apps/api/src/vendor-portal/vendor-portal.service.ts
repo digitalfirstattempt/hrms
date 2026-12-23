@@ -50,7 +50,7 @@ import {
   type UploadedResume,
 } from '../candidates/resume-file.js';
 import {
-  candidateWriteScope,
+  candidateCreditScope,
   peopleScope,
   requirementScope,
   vendorCandidateScope,
@@ -1036,7 +1036,7 @@ export class VendorPortalService {
    * Who owns a new vendor candidate or submission (T-2338, D-22338), read inside the caller's transaction. The
    * recruiter the vendor is mapped to right now (`vendors.recruiterId`; a running cover already points it at the
    * covering recruiter, T-2315). That person is taken only while unarchived, in the vendor's agency, a TL or Recruiter and inside the reporting tree of `treeManagerId`
-   * (`peopleScope`), and, with a candidate, able to work it (`candidateWriteScope`). Otherwise `manager`, the
+   * (`peopleScope`), and, with a candidate, able to work it (`candidateCreditScope`). Otherwise `manager`, the
    * vendor's Manager, exactly as before. Rows already created are never re-owned. `recruiterId` is the mapping to
    * stamp on a new candidate (D-1735), whoever ends up owning it.
    */
@@ -1084,7 +1084,7 @@ export class VendorPortalService {
     if (!person) return { owner: manager, recruiterId };
     if (candidate) {
       const workable = await tx.candidate.findFirst({
-        where: { AND: [{ id: candidate.id }, candidateWriteScope(person)] },
+        where: { AND: [{ id: candidate.id }, candidateCreditScope(person)] },
         select: { id: true },
       });
       if (!workable) return { owner: manager, recruiterId };

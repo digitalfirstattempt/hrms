@@ -77,7 +77,7 @@ export class StageRequestResponse {
   /**
    * Who is asked to decide it: the client's onboarding owner for Joined (T-2363, D-22363) and for a drop of a candidate
    * who has a joining date but has not joined (T-2513, D-22513; the client's Manager may decide that one too), else the
-   * requester's direct line; null when the requester reports to nobody (the Owner decides).
+   * client's Manager (T-2516, D-22516). Null when that person asked or is archived: the Owner decides.
    */
   @ApiProperty({ type: SubmissionPerson, nullable: true })
   approver: SubmissionPerson | null;
@@ -85,7 +85,7 @@ export class StageRequestResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   requestedAt: string;
 
-  /** The Recruiter's reason, when given. */
+  /** The requester's reason, when given. */
   @ApiProperty({ type: String, nullable: true })
   note: string | null;
 

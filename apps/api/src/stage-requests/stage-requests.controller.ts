@@ -36,9 +36,9 @@ import { StageRequestsService } from './stage-requests.service.js';
 
 /**
  * Stage-change requests (T-800, D-133). Open to the `candidates` roles; rows follow
- * `stageRequestScope`. A Recruiter asks for Selected, Joined or Dropped; a Team Lead or Manager asks only for Joined
- * when someone else confirms it (T-2363, D-22363). Whoever asked cancels; the Owner, Managers and Team Leads decide,
- * limited by `canDecideStageRequest` (Joined: the client's onboarding owner). Every status change writes an audit row.
+ * `stageRequestScope`. A Recruiter, Team Lead or Manager asks for Selected, Joined or Dropped
+ * when the move is not theirs to make (T-2363, T-2516). Whoever asked cancels; `canDecideStageRequest` says who decides:
+ * the client's Manager or the Owner, for Joined the client's onboarding owner or the Owner. Every status change writes an audit row.
  */
 @Controller('stage-change-requests')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
@@ -64,7 +64,7 @@ export class StageRequestsController {
   @ApiCreatedResponse({ type: StageRequestResponse })
   @ApiBadRequestResponse({
     description:
-      'Not an approval stage, the same stage, no joining date, or (Team Lead, Manager) not Joined or Joined they confirm themselves.',
+      'Not an approval stage, the same stage, no joining date, or a move the caller makes themselves.',
   })
   @ApiNotFoundResponse({ description: 'Not found or not your candidate.' })
   @ApiConflictResponse({ description: 'A request is already pending.' })
@@ -81,7 +81,7 @@ export class StageRequestsController {
   @ApiOkResponse({ type: StageRequestResponse })
   @ApiForbiddenResponse({
     description:
-      'You may not decide this request (Joined: only the onboarding owner or the Owner).',
+      'You may not decide this request (only the client’s Manager or the Owner; Joined: only the onboarding owner or the Owner), or you sent it.',
   })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({

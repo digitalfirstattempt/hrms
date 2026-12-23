@@ -30,11 +30,26 @@ const T0 = new Date('2026-10-20T05:00:00.000Z');
 
 const caller = (role: Role) => ({
   agencyId: '00000000-0000-4000-8000-000000000001',
-  id: ME,
+  id: role === 'MANAGER' ? ME : 'staff',
   role,
   name: 'Deepa',
   reportsToId: null,
 });
+
+/** The job's client, run by ME: a Manager decides Selected there (T-2516). */
+const requirement = {
+  id: 'r',
+  code: 1,
+  title: 'Cook',
+  client: {
+    id: 'c',
+    name: 'Deepa Foods',
+    managerId: ME,
+    manager: { id: ME, name: 'Deepa', archivedAt: null },
+    onboardingOwner: null,
+    agency: { onboardingOwner: null },
+  },
+};
 
 function setup(
   submission: { stage: string; status: string | null },
@@ -52,7 +67,7 @@ function setup(
     notes: null,
     result: null,
     changes: [],
-    submission: { id: SUBMISSION },
+    submission: { id: SUBMISSION, requirement, joining: null },
     createdBy: { id: ME, name: 'Deepa' },
     createdAt: T0,
   };
@@ -80,6 +95,8 @@ function setup(
         ...submission,
         candidate: { name: 'Deepa' },
         stageRequests: [],
+        joining: null,
+        requirement,
       }),
     },
     $transaction: vi
@@ -112,11 +129,17 @@ describe('InterviewsService.update: Selected email (T-2364)', () => {
     expect(send).toHaveBeenCalledWith(SUBMISSION);
   });
 
-  it("does not email on a Recruiter's Selected result: it raises a request, mailed on approval", async () => {
-    const { svc, send } = setup({ stage: 'INTERVIEW_COMPLETED', status: null });
-    await svc.update(caller('RECRUITER'), INTERVIEW, dto('SELECTED'));
-    expect(send).not.toHaveBeenCalled();
-  });
+  it.each<Role>(['RECRUITER', 'TL'])(
+    "does not email on a %s's Selected result: it raises a request, mailed on approval",
+    async (role) => {
+      const { svc, send } = setup({
+        stage: 'INTERVIEW_COMPLETED',
+        status: null,
+      });
+      await svc.update(caller(role), INTERVIEW, dto('SELECTED'));
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not email when the candidate is already at Selected (no move)', async () => {
     const { svc, send } = setup({ stage: 'SELECTED', status: null });

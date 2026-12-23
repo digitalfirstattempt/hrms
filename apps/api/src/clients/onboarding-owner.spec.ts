@@ -1,14 +1,24 @@
-import { STAGES, isNotJoinedMove, type Role } from '@fa/shared';
 import {
+  APPROVAL_STAGES,
+  STAGES,
+  isNotJoinedMove,
+  type Role,
+  type Stage,
+} from '@fa/shared';
+import {
+  MANAGER_DECIDED_REQUEST,
   NOT_JOINED_REQUEST,
+  approvalFor,
   confirmsJoined,
   decidesOnboarding,
+  decidesStage,
   joiningConfirmerOf,
   mayOwnOnboarding,
   onboardingDecidedClients,
   onboardingDeciderIds,
   onboardingOwnedClients,
   onboardingOwnerOf,
+  stageApproverOf,
 } from './onboarding-owner.js';
 
 const person = (
@@ -57,12 +67,12 @@ const client = (
   agencyDefault: ReturnType<typeof named> | null = null,
 ) => ({
   managerId: 'm',
-  manager: { id: 'm', name: 'Deepa m' },
+  manager: { id: 'm', name: 'Deepa m', archivedAt: null as Date | null },
   onboardingOwner,
   agency: { onboardingOwner: agencyDefault },
 });
 
-const caller = (id: string, role: string) => ({ id, role });
+const caller = (id: string, role: Role) => ({ id, role });
 
 describe('who confirms Joined (T-2363, D-22363)', () => {
   it('is the named owner only, not the client’s Manager, when the named owner is valid', () => {
@@ -256,5 +266,84 @@ describe('who decides Not joined, one rule in three forms (T-2513, D-22513)', ()
         );
       }
     }
+  });
+});
+
+describe('who decides Selected and Dropped (T-2516, D-22516)', () => {
+  const ofM = client(named('t', 'TL', 'm'));
+
+  it('is the client’s Manager or the Owner, never another Manager, a Team Lead or a Recruiter', () => {
+    expect(decidesStage(caller('m', 'MANAGER'), ofM)).toBe(true);
+    expect(decidesStage(caller('o', 'BOSS'), ofM)).toBe(true);
+    expect(decidesStage(caller('m2', 'MANAGER'), ofM)).toBe(false);
+    expect(decidesStage(caller('t', 'TL'), ofM)).toBe(false);
+    expect(decidesStage(caller('r', 'RECRUITER'), ofM)).toBe(false);
+  });
+
+  it('follows a change of the client’s Manager at once', () => {
+    const moved = { ...ofM, managerId: 'm2' };
+    expect(decidesStage(caller('m', 'MANAGER'), moved)).toBe(false);
+    expect(decidesStage(caller('m2', 'MANAGER'), moved)).toBe(true);
+  });
+
+  it('names the Manager, and nobody (the Owner) when the Manager is archived', () => {
+    expect(stageApproverOf(ofM)).toEqual({ id: 'm', name: 'Deepa m' });
+    expect(
+      stageApproverOf({ manager: { ...ofM.manager, archivedAt: new Date() } }),
+    ).toBeNull();
+  });
+
+  it('sends each person’s move to the right one', () => {
+    const plain = {
+      from: 'SCREENING',
+      to: 'DROPPED',
+      hasJoining: false,
+    } as const;
+    const notJoined = {
+      from: 'SELECTED',
+      to: 'DROPPED',
+      hasJoining: true,
+    } as const;
+    const joined = {
+      from: 'SELECTED',
+      to: 'JOINED',
+      hasJoining: true,
+    } as const;
+    expect(approvalFor(caller('m', 'MANAGER'), ofM, plain)).toBeNull();
+    expect(approvalFor(caller('m', 'MANAGER'), ofM, notJoined)).toBeNull();
+    expect(approvalFor(caller('m', 'MANAGER'), ofM, joined)).toBe(
+      'ONBOARDING_OWNER',
+    );
+    expect(approvalFor(caller('m2', 'MANAGER'), ofM, plain)).toBe(
+      'CLIENT_MANAGER',
+    );
+    expect(approvalFor(caller('t', 'TL'), ofM, plain)).toBe('CLIENT_MANAGER');
+    expect(approvalFor(caller('t', 'TL'), ofM, notJoined)).toBeNull();
+    expect(approvalFor(caller('t', 'TL'), ofM, joined)).toBeNull();
+    expect(approvalFor(caller('r', 'RECRUITER'), ofM, notJoined)).toBe(
+      'JOINING_DECIDERS',
+    );
+  });
+
+  it('writes the `where` of the same requests the predicate sends to the Manager', () => {
+    for (const from of STAGES) {
+      for (const to of APPROVAL_STAGES as readonly Stage[]) {
+        if (from === to) continue;
+        for (const hasJoining of [true, false]) {
+          const inWhere =
+            (MANAGER_DECIDED_REQUEST.toStage.in as string[]).includes(to) &&
+            !isNotJoinedMove(from, to, hasJoining);
+          expect(
+            approvalFor(caller('r', 'RECRUITER'), ofM, {
+              from,
+              to,
+              hasJoining,
+            }) === 'CLIENT_MANAGER',
+            `${from} to ${to}, joining ${hasJoining}`,
+          ).toBe(inWhere);
+        }
+      }
+    }
+    expect(MANAGER_DECIDED_REQUEST.NOT).toBe(NOT_JOINED_REQUEST);
   });
 });

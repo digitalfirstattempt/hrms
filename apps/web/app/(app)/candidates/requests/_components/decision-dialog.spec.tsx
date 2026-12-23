@@ -67,8 +67,8 @@ describe("DecisionDialog closed", () => {
 
 describe("DecisionDialog copy per action", () => {
   it.each([
-    ["approve", "Approve Deepa", "Approve and move", "Optional. The Recruiter sees it.", "Note"],
-    ["reject", "Reject Deepa", "Reject", "Needed. The Recruiter sees why.", "Reason"],
+    ["approve", "Approve Deepa", "Approve and move", "Optional. The person who asked sees it.", "Note"],
+    ["reject", "Reject Deepa", "Reject", "Needed. The person who asked sees why.", "Reason"],
     ["cancel", "Cancel Deepa", "Cancel request", "Optional.", "Note"],
   ] as const)("%s shows its title, button, hint and note label", (action, title, button, hint, label) => {
     open(action);

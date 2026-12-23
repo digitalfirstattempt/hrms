@@ -7,6 +7,11 @@ import { createNotifications } from '../common/create-notifications.js';
 import { fromDbDate, sentenceDay } from '../common/date-only.js';
 import { audienceIds } from '../common/notification-audience.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import {
+  hiddenFromLead,
+  JOB_TEAM_SELECT,
+  jobTeamOf,
+} from '../common/vendor-row-lead.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   applyDropIncentiveRule,
@@ -71,7 +76,8 @@ export function caseOpenedMessage(
  * The people told of a drop after joining (T-2365, D-22365): the recruiter who owns the submission and their manager
  * (`reportsToId`), the candidate's vendor's mapped recruiter (`vendors.recruiterId`, T-2045) and their manager, and the
  * client's onboarding owner (`onboardingOwnerOf`), then the agency's Accounts (`accountsIds`, T-2435, CH-07, D-22435:
- * they raise the credit note and the payout liability). Each once, never the mover; a missing person is skipped.
+ * they raise the credit note and the payout liability). Each once, never the mover; a missing person is skipped. The caller
+ * leaves out a manager who is a Team Lead a vendor's candidate is hidden from (`toldOf`, T-2486a).
  */
 export function dropRecipientIds(input: {
   owner: { id: string; reportsToId: string | null };
@@ -92,6 +98,23 @@ export function dropRecipientIds(input: {
   for (const id of input.accountsIds) add(id);
   ids.delete(input.moverId);
   return [...ids];
+}
+
+/** The columns `toldOf` reads of a recruiter: the person and who they report to. */
+const RECRUITER_LINE = {
+  id: true,
+  reportsToId: true,
+  reportsTo: { select: { id: true, role: true } },
+} satisfies Prisma.UserSelect;
+
+/** A recruiter and the manager to tell with them: not a Team Lead a vendor's candidate is hidden from (T-2486a, D-22486a). */
+function toldOf(
+  recruiter: Prisma.UserGetPayload<{ select: typeof RECRUITER_LINE }>,
+  row: Parameters<typeof hiddenFromLead>[1],
+): { id: string; reportsToId: string | null } {
+  const { id, reportsToId, reportsTo } = recruiter;
+  const hidden = reportsTo !== null && hiddenFromLead(reportsTo, row);
+  return { id, reportsToId: hidden ? null : reportsToId };
 }
 
 /** One savepoint of the drop's transaction; the names are fixed, so the SQL is tagged and holds no input. */
@@ -316,18 +339,18 @@ async function notifyDrop(
   const submission = await tx.submission.findUniqueOrThrow({
     where: { id: drop.submissionId },
     select: {
-      owner: { select: { id: true, reportsToId: true } },
+      owner: { select: RECRUITER_LINE },
       joining: { select: { droppedOn: true } },
       candidate: {
         select: {
           name: true,
-          vendor: {
-            select: { recruiter: { select: { id: true, reportsToId: true } } },
-          },
+          vendorId: true,
+          vendor: { select: { recruiter: { select: RECRUITER_LINE } } },
         },
       },
       requirement: {
         select: {
+          ...JOB_TEAM_SELECT,
           client: {
             select: {
               name: true,
@@ -344,14 +367,19 @@ async function notifyDrop(
     },
   });
   const { client } = submission.requirement;
+  const row = {
+    vendorId: submission.candidate.vendorId,
+    jobTeam: jobTeamOf(submission.requirement),
+  };
+  const mapped = submission.candidate.vendor?.recruiter;
   const accountsIds = await audienceIds(
     tx,
     { id: drop.changedById, agencyId: client.agencyId },
     { role: 'ACCOUNTS' },
   );
   const line = {
-    owner: submission.owner,
-    mappedRecruiter: submission.candidate.vendor?.recruiter ?? null,
+    owner: toldOf(submission.owner, row),
+    mappedRecruiter: mapped ? toldOf(mapped, row) : null,
     onboardingOwnerId: onboardingOwnerOf(
       client.managerId,
       client.onboardingOwner,

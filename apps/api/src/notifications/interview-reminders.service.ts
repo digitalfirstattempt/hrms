@@ -10,6 +10,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay, indiaDayRange } from '../common/date-only.js';
 import { pendingInterviewWhere } from '../common/interview-outcome.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { putOnJob } from '../common/vendor-row-lead.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createNotifications } from '../common/create-notifications.js';
@@ -63,6 +64,28 @@ export function followUpMessage(
 }
 
 /**
+ * The submissions a person is reminded about: their own and, for a Team Lead, their direct reports', a vendor's candidate
+ * only when the Team Lead is put on the job (T-2486a, D-22486a).
+ */
+function remindedRows(caller: Caller): Prisma.SubmissionWhereInput[] {
+  const rows: Prisma.SubmissionWhereInput[] = [{ ownerId: caller.id }];
+  if (isTeamLead(caller.role)) {
+    rows.push({
+      AND: [
+        { owner: { reportsToId: caller.id, archivedAt: null } },
+        {
+          OR: [
+            { candidate: { vendorId: null } },
+            { requirement: putOnJob(caller.id) },
+          ],
+        },
+      ],
+    });
+  }
+  return rows;
+}
+
+/**
  * The rescheduled interviews to follow up the next day (T-1751, Excel FLOW-033): still scheduled
  * for a future time, moved before today (India) and no more than `FOLLOW_UP_LOOKBACK_DAYS`
  * days ago, on a submission the caller owns or whose owner reports to the caller (Team Lead).
@@ -75,10 +98,7 @@ export function followUpInterviews(
   const since = new Date(
     today.getTime() - FOLLOW_UP_LOOKBACK_DAYS * 24 * 3600 * 1000,
   );
-  const owners: Prisma.SubmissionWhereInput[] = [{ ownerId: caller.id }];
-  if (isTeamLead(caller.role)) {
-    owners.push({ owner: { reportsToId: caller.id, archivedAt: null } });
-  }
+  const owners = remindedRows(caller);
   return {
     status: 'SCHEDULED',
     scheduledAt: { gt: now },
@@ -118,10 +138,7 @@ export function pendingOutcomeInterviews(
   const since = new Date(
     today.getTime() - FOLLOW_UP_LOOKBACK_DAYS * 24 * 3600 * 1000,
   );
-  const owners: Prisma.SubmissionWhereInput[] = [{ ownerId: caller.id }];
-  if (isTeamLead(caller.role)) {
-    owners.push({ owner: { reportsToId: caller.id, archivedAt: null } });
-  }
+  const owners = remindedRows(caller);
   return {
     AND: [
       pendingInterviewWhere(now),
@@ -141,10 +158,7 @@ export function dueInterviews(
   now: Date,
   leadMinutes: number,
 ): Prisma.InterviewWhereInput {
-  const owners: Prisma.SubmissionWhereInput[] = [{ ownerId: caller.id }];
-  if (isTeamLead(caller.role)) {
-    owners.push({ owner: { reportsToId: caller.id, archivedAt: null } });
-  }
+  const owners = remindedRows(caller);
   return {
     status: 'SCHEDULED',
     // A day-only interview has no start time to remind before (T-2157, D-22157a).

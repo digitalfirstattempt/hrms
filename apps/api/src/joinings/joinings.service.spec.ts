@@ -8,9 +8,10 @@ import { JOINING_DOCUMENT_TYPES, type Role } from '@fa/shared';
 import {
   incentiveScope,
   joiningScope,
+  joiningWorkScope,
+  submissionWriteScope,
   joiningWriteScope,
   onboardingJoiningScope,
-  submissionScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import { BILLED_JOINING } from '../common/in-force-invoice-line.js';
@@ -56,7 +57,6 @@ import {
   JoiningsService,
   joiningSelect,
   seesJoinerContact,
-  joiningsReach,
   joiningRatio,
   joiningsWhere,
   payoutHoldOf,
@@ -69,6 +69,8 @@ import {
   SAME_DATE,
   statusFilter,
 } from './joinings.service.js';
+import { onboardingOwnedClients } from '../clients/onboarding-owner.js';
+import { joiningsReach, joiningsTotalsReach } from './joinings-reach.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 // The drop hook (T-2365) is tested on its own; here only that `update` calls it.
@@ -373,6 +375,21 @@ const updateDto = (over: Partial<UpdateDto> = {}) =>
   ({ joiningDate: '2026-11-09', ...over }) as UpdateDto;
 
 describe('JoiningsService.create', () => {
+  it('lets the Team Lead who owns the client’s onboarding add the date (T-2486a)', async () => {
+    const { prisma } = mock();
+    const lead = { ...caller('TL'), reportsToId: 'mgr' };
+    await service(prisma).create(lead, createDto());
+    expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND[1]).toEqual(
+      {
+        OR: [
+          submissionWriteScope(lead),
+          { requirement: { client: onboardingOwnedClients(lead) } },
+        ],
+      },
+    );
+    expect(prisma.joining.create).toHaveBeenCalledTimes(1);
+  });
+
   it('is 404 for a candidate outside the scope, looked up under the caller scope and the live rule', async () => {
     const { prisma } = mock({ submission: null });
     await expect(
@@ -380,7 +397,7 @@ describe('JoiningsService.create', () => {
     ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
     expect(prisma.submission.findFirst.mock.calls[0]?.[0].where.AND).toEqual([
       { id: SUBMISSION },
-      submissionScope(caller('TL')),
+      joiningWorkScope(caller('TL')),
       LIVE_SUBMISSION,
     ]);
     expect(prisma.joining.create).not.toHaveBeenCalled();
@@ -827,14 +844,66 @@ describe('JoiningsService.list: scope wiring', () => {
     },
   );
 
-  it('an agency-wide TL reads its own scope alone, never a {} inside OR (it would match no row)', () => {
+  it.each(['OWN', 'TEAM', 'BRANCH', 'AGENCY'] as const)(
+    'a TL at record scope %s keeps the joinings of the clients they own onboarding for, vendor rows included (T-2486a)',
+    (recordScope) => {
+      const wideTl = {
+        ...caller('TL'),
+        reportsToId: ME,
+        branch: 'Pune',
+        recordScope,
+      };
+      expect(joiningsReach(wideTl)).toEqual({
+        OR: [joiningScope(wideTl), onboardingJoiningScope(wideTl)],
+      });
+      expect(joiningsReach(wideTl, true)).toEqual({
+        OR: [joiningWriteScope(wideTl), onboardingJoiningScope(wideTl)],
+      });
+      expect(JSON.stringify(onboardingJoiningScope(wideTl))).not.toContain(
+        'vendorId',
+      );
+    },
+  );
+
+  it('the dashboard counts through the reach from before vendor rows were hidden (T-2486a)', () => {
+    const agency = caller('TL').agencyId;
     const wideTl = {
       ...caller('TL'),
       reportsToId: ME,
       recordScope: 'AGENCY' as const,
     };
-    expect(joiningsReach(wideTl)).toEqual(joiningScope(wideTl));
-    expect(joiningsReach(wideTl, true)).toHaveProperty('OR');
+    // An agency-wide TL counts every joining: their own scope alone.
+    expect(joiningsTotalsReach(wideTl)).toEqual({
+      submission: { requirement: { client: { agencyId: agency } } },
+    });
+    const tl = { ...caller('TL'), reportsToId: ME };
+    expect(joiningsTotalsReach(tl)).toEqual({
+      OR: [
+        {
+          submission: {
+            owner: { OR: [{ id: tl.id }, { reportsToId: tl.id }] },
+          },
+        },
+        onboardingJoiningScope(tl),
+      ],
+    });
+    expect(joiningsTotalsReach(caller('RECRUITER'))).toEqual({
+      submission: { ownerId: caller('RECRUITER').id },
+    });
+    for (const role of ['BOSS', 'MANAGER', 'ACCOUNTS'] as const) {
+      expect(joiningsTotalsReach(caller(role))).toEqual(
+        joiningsReach(caller(role)),
+      );
+    }
+  });
+
+  it('takes the given reach in place of the list one, next to the same filters (T-2486a)', () => {
+    const reach = joiningsTotalsReach(caller('TL'));
+    expect(joiningsWhere(caller('TL'), { joined: true }, reach).AND).toEqual([
+      reach,
+      { submission: LIVE_SUBMISSION },
+      JOINED_JOINING,
+    ]);
   });
 
   it('Accounts reads no joining through this list (the billable view is separate)', async () => {
@@ -922,6 +991,37 @@ describe('JoiningsService.list: scope wiring', () => {
       decidesOutcome: true,
       confirmsJoined: false,
     });
+  });
+
+  it('says only the client’s Manager and the Owner drop someone who joined, not the Team Lead who owns the onboarding (T-2516)', async () => {
+    const { prisma } = mock();
+    const named = joiningRow();
+    named.submission.requirement.client = {
+      ...named.submission.requirement.client,
+      managerId: 'm',
+      onboardingOwner: {
+        id: ME,
+        role: 'TL',
+        reportsToId: 'm',
+        archivedAt: null,
+      },
+    } as never;
+    prisma.joining.findMany.mockResolvedValue([joiningRow(), named]);
+    prisma.joining.count.mockResolvedValue(2);
+    const flags = async (role: Role) =>
+      (await service(prisma).list(caller(role), query())).items.map((i) => [
+        i.decidesStage,
+        i.confirmsJoined,
+      ]);
+    // The same person: the Manager of the first client only, the onboarding owner of the second.
+    expect(await flags('MANAGER')).toEqual([
+      [true, true],
+      [false, true],
+    ]);
+    expect(await flags('BOSS')).toEqual([
+      [true, true],
+      [true, true],
+    ]);
   });
 });
 
@@ -2829,15 +2929,15 @@ describe('JoiningsService.assertVisible', () => {
     });
   });
 
-  it('a read for an agency-wide TL is the read scope alone, a write still uses OR', async () => {
+  it('a read for an agency-wide TL still adds the onboarding clients (T-2486a)', async () => {
     const wideTl = {
       ...caller('TL'),
       reportsToId: ME,
       recordScope: 'AGENCY' as const,
     };
-    expect((await run(wideTl, false)).where.AND[1]).toEqual(
-      joiningScope(wideTl),
-    );
+    expect((await run(wideTl, false)).where.AND[1]).toEqual({
+      OR: [joiningScope(wideTl), onboardingJoiningScope(wideTl)],
+    });
     expect((await run(wideTl, true)).where.AND[1]).toHaveProperty('OR');
   });
 
@@ -3140,6 +3240,78 @@ describe('JoiningsService.list: billing and replacementFor (T-2464)', () => {
       joiningId: 'orig-1',
       candidateName: 'Deepa Original',
     });
+  });
+});
+
+describe('replacementFor of a vendor’s candidate the caller may not see (T-2486a)', () => {
+  const query = { page: 1, pageSize: 20 } as ListJoiningsQuery;
+  const setup = (shown: { id: string }[]) => {
+    const { prisma } = mock();
+    const row = joiningRow();
+    row.replacementFor = {
+      originalJoining: {
+        id: 'orig-1',
+        submission: { candidate: { name: 'Deepa Original' } },
+      },
+    };
+    prisma.joining.findMany
+      .mockResolvedValueOnce([row])
+      .mockResolvedValue(shown);
+    return prisma;
+  };
+
+  it.each(['TL', 'RECRUITER'] as const)(
+    'a %s is told only of a staff candidate or one in their reach, in one read bounded by the page',
+    async (role) => {
+      const hidden = setup([]);
+      const page = await service(hidden).list(caller(role), query);
+      expect(page.items[0].replacementFor).toBeNull();
+      expect(JSON.stringify(page)).not.toContain('Deepa Original');
+      expect(hidden.joining.findMany).toHaveBeenCalledTimes(2);
+      expect(hidden.joining.findMany.mock.calls[1]?.[0]).toEqual({
+        where: {
+          AND: [
+            { id: { in: ['orig-1'] } },
+            {
+              OR: [
+                { submission: { candidate: { vendorId: null } } },
+                joiningsReach(caller(role)),
+              ],
+            },
+          ],
+        },
+        select: { id: true },
+        take: 1,
+      });
+      const shown = await service(setup([{ id: 'orig-1' }])).list(
+        caller(role),
+        query,
+      );
+      expect(shown.items[0].replacementFor).toEqual({
+        joiningId: 'orig-1',
+        candidateName: 'Deepa Original',
+      });
+    },
+  );
+
+  it.each(['BOSS', 'MANAGER'] as const)(
+    'a %s is told as before, with no read',
+    async (role) => {
+      const prisma = setup([]);
+      const page = await service(prisma).list(caller(role), query);
+      expect(page.items[0].replacementFor?.joiningId).toBe('orig-1');
+      // The money roles read their billable joinings here; none is the read of linked ones.
+      expect(JSON.stringify(prisma.joining.findMany.mock.calls)).not.toContain(
+        'orig-1',
+      );
+    },
+  );
+
+  it('reads nothing for a page that replaces nobody', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+    await service(prisma).list(caller('TL'), query);
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
   });
 });
 
