@@ -831,8 +831,8 @@ describe('InterviewsService.create', () => {
   });
 
   it.each([
-    ['TL', [ME], true],
-    ['RECRUITER', [ME], true],
+    ['TL', [STAFF], true],
+    ['RECRUITER', [STAFF], true],
     ['TL', [], false],
     ['RECRUITER', ['someone'], false],
   ] as const)(
@@ -849,7 +849,7 @@ describe('InterviewsService.create', () => {
               archivedAt: null,
               ownerId: 'other',
               // Their recruiter reports to the caller: a TL's team alone does not open it.
-              owner: { id: 'other', reportsToId: ME },
+              owner: { id: 'other', reportsToId: STAFF },
               candidate: { archivedAt: null, vendorId: 'v1' },
               requirement: {
                 archivedAt: null,

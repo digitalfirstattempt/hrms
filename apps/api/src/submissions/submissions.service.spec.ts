@@ -2379,7 +2379,6 @@ describe('SubmissionsService', () => {
       ['Joined', 'SELECTED', 'JOINED'],
       ['Joined over Not joined', 'DROPPED', 'JOINED'],
       ['Not joined', 'SELECTED', 'DROPPED'],
-      ['a drop after joining', 'JOINED', 'DROPPED'],
     ])('confirms %s and gets the row back', async (_label, from, to) => {
       stored(from, to);
       const res = await service.move(lead, SUBMISSION, {
@@ -2388,6 +2387,20 @@ describe('SubmissionsService', () => {
       });
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(res).toMatchObject({ stage: to, canMove: false });
+    });
+
+    it('asks the client’s Manager for a drop after joining: 403 (T-2516, D-22516a)', async () => {
+      stored('JOINED', 'DROPPED');
+      await expect(
+        service.move(lead, SUBMISSION, {
+          stage: 'DROPPED',
+          rejectionReasonId: 'r1',
+        }),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'NOT_STAGE_DECIDER' },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it.each<[string, Stage, Stage, Parameters<typeof stored>[2]]>([

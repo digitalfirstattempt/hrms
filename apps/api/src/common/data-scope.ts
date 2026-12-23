@@ -1385,8 +1385,9 @@ export function joiningWorkScope(user: Caller): Prisma.SubmissionWhereInput {
 
 /**
  * Submissions a caller may move to `to`: `submissionWriteScope` plus, for the Team Lead who owns the client's onboarding,
- * the moves that decide a joining (D-22363, D-22486a line 4): to Joined, and to Dropped once there is a joining (Not joined,
- * or a drop after joining). A move within one stage is not one of them. Who may confirm it stays `assertOutcomeDecider`.
+ * the moves that decide a joining (D-22363, D-22486a line 4): to Joined, and to Dropped once there is a joining (Not joined).
+ * A move within one stage is not one of them. Who may confirm it stays `assertOutcomeDecider`, which refuses them a drop
+ * after joining: the client's Manager decides that (D-22516a line 6).
  */
 export function submissionMoveScope(
   user: Caller,
