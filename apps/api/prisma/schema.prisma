@@ -3,7 +3,8 @@ generator client {
   output          = "../src/generated/prisma"
   moduleFormat    = "esm"
   /// Partial unique indexes (T-507, D-030): one non-archived payslip per person per month.
-  previewFeatures = ["partialIndexes"]
+  /// Views (T-2512, D-22512): `SubmissionLatestInterview`, so a list can order by a submission's latest interview.
+  previewFeatures = ["partialIndexes", "views"]
 }
 
 datasource db {
@@ -1600,6 +1601,7 @@ enum SensitiveReadKind {
   OFFER_LETTER
   CLIENT_DOCUMENT
   CLIENT_TRACKER
+  CLIENT_TRACKER_EXPORT
 }
 
 /// One read of personal or pay data (T-2154, NEW-058, D-22154b): who opened whose candidate profile, resume, salary,
@@ -3277,6 +3279,8 @@ model Submission {
   /// Recruiter requests to move this submission to an approval stage (T-800, D-133).
   stageRequests        StageChangeRequest[]
   interviews           Interview[]
+  /// The date of the latest round, for ordering a list only (T-2512); a row prints `LATEST_ROUND`.
+  latestInterview      SubmissionLatestInterview?
   joining              Joining?
   /// Offer letter versions prepared for this candidate, oldest first (T-785).
   offerLetters         OfferLetter[]
@@ -3504,6 +3508,18 @@ model Interview {
   @@index([status])
   @@index([createdById])
   @@map("interviews")
+}
+
+/// One row per submission with the date of its latest round that was not cancelled, null without one (T-2512, D-22512):
+/// the same rule as `LATEST_ROUND` (`src/common/interview-outcome.ts`; change both). A database view, computed on read,
+/// so it is never stale. It carries no agency: read it only through the submission, never on its own.
+view SubmissionLatestInterview {
+  submissionId String    @unique
+  scheduledAt  DateTime?
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+
+  @@map("submission_latest_interviews")
 }
 
 /// Audit log: one row per change of an interview's time, status or tracking details (place, interviewer, notes, T-1710), so a re-done round keeps its history (T-305, D-037).

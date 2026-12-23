@@ -3,6 +3,7 @@ import {
   daysBetween,
   fromDbDate,
   indiaDay,
+  indiaDayTime,
   indiaDayRange,
   indiaDayStart,
   isRealDay,
@@ -134,4 +135,14 @@ describe('isRealDay', () => {
     '2026-1-1', // not `YYYY-MM-DD`
     '20261001',
   ])('refuses %s', (day) => expect(isRealDay(day)).toBe(false));
+});
+
+describe('indiaDayTime (T-2512)', () => {
+  it.each([
+    ['2026-12-20T04:30:00Z', '2026-12-20 10:00'],
+    ['2026-12-31T18:29:59Z', '2026-12-31 23:59'],
+    ['2026-12-31T18:30:00Z', '2027-01-01 00:00'],
+  ])('reads %s as %s', (at, text) => {
+    expect(indiaDayTime(new Date(at))).toBe(text);
+  });
 });

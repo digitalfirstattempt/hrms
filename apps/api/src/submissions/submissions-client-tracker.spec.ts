@@ -565,6 +565,53 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             },
           },
         ],
+        [
+          'form filled range, in India days (T-2512)',
+          { filledFrom: '2026-12-01', filledTo: '2026-12-01' },
+          {
+            clientFormFilledAt: {
+              gte: new Date('2026-11-30T18:30:00Z'),
+              lt: new Date('2026-12-01T18:30:00Z'),
+            },
+          },
+        ],
+        [
+          'form filled from only',
+          { filledFrom: '2026-12-01' },
+          { clientFormFilledAt: { gte: new Date('2026-11-30T18:30:00Z') } },
+        ],
+        [
+          'form filled to only',
+          { filledTo: '2026-12-01' },
+          { clientFormFilledAt: { lt: new Date('2026-12-01T18:30:00Z') } },
+        ],
+        [
+          'birth date range, both days included (T-2512)',
+          { dobFrom: '2000-01-01', dobTo: '2000-12-31' },
+          {
+            candidate: {
+              dateOfBirth: {
+                gte: new Date('2000-01-01T00:00:00Z'),
+                lte: new Date('2000-12-31T00:00:00Z'),
+              },
+            },
+          },
+        ],
+        [
+          'birth date from only',
+          { dobFrom: '2000-01-01' },
+          { candidate: { dateOfBirth: { gte: new Date('2000-01-01') } } },
+        ],
+        [
+          'birth date to only',
+          { dobTo: '2000-12-31' },
+          { candidate: { dateOfBirth: { lte: new Date('2000-12-31') } } },
+        ],
+        [
+          'vendor, inside the scope (T-2512)',
+          { vendorId: CLIENT_B },
+          { candidate: { vendorId: CLIENT_B } },
+        ],
       ])('%s', async (_label, over, term) => {
         const { where } = await run(over);
         expect(where).toEqual(filtered(term));
@@ -609,9 +656,16 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             email: { contains: '+91 98765-43210', mode: 'insensitive' },
           },
         });
-        expect(trackerSearch('deepa@example.com').OR).toHaveLength(2);
-        expect(trackerSearch('98').OR).toHaveLength(2);
-        expect(trackerSearch('987').OR).toHaveLength(3);
+        expect(trackerSearch('deepa@example.com').OR).toHaveLength(4);
+        expect(trackerSearch('98').OR).toHaveLength(4);
+        expect(trackerSearch('987').OR).toHaveLength(5);
+      });
+
+      it('searches the vendor and the person who aligned them (T-2512)', () => {
+        const name = { contains: 'deepa', mode: 'insensitive' };
+        const { OR } = trackerSearch('deepa');
+        expect(OR).toContainEqual({ candidate: { vendor: { name } } });
+        expect(OR).toContainEqual({ owner: { name } });
       });
 
       const last = (sort: 'asc' | 'desc') => ({ sort, nulls: 'last' });
@@ -630,6 +684,8 @@ describe('SubmissionsService client tracker (T-2465)', () => {
         vendor: { candidate: { vendor: { name: sort } } },
         stage: { stage: sort },
         outcome: { postInterviewStatus: last(sort) },
+        // Through the view, so a row with no interview is null and sorts last both ways (T-2512).
+        interview: { latestInterview: { scheduledAt: last(sort) } },
       });
 
       it.each(CLIENT_TRACKER_SORT_KEYS)(

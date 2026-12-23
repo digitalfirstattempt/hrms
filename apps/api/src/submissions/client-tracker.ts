@@ -1,5 +1,7 @@
+import { CLIENT_CUSTOM_FIELDS_MAX } from '@fa/shared';
+import { inAgency } from '../common/agency.js';
 import { submissionScope } from '../common/data-scope.js';
-import { indiaDayRange } from '../common/date-only.js';
+import { indiaDayRange, toDbDate } from '../common/date-only.js';
 import { STANDING_ROUND } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
@@ -7,12 +9,16 @@ import {
 } from '../common/live-submission.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { phoneSearchDigits } from '../candidates/phone.js';
+import {
+  CLIENT_CUSTOM_FIELD_ORDER,
+  CLIENT_CUSTOM_FIELD_SELECT,
+} from '../clients/client-custom-field-select.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type {
   ClientTrackerExperience,
-  ClientTrackerQuery,
   ClientTrackerSort,
   ClientTrackerSortKey,
+  ExportClientTrackerQuery,
 } from './dto/client-tracker.query.js';
 
 /**
@@ -26,13 +32,19 @@ export const CLIENT_FORM_NOT_FILLED: Prisma.SubmissionWhereInput = {
   clientFieldAnswers: { equals: Prisma.DbNull },
 };
 
-/** The tracker's `q` (T-2503): the shared submission search, or the candidate's email or phone. The tracker only. */
+/**
+ * The tracker's `q` (T-2503, T-2512): the shared submission search, the candidate's email or phone, the vendor's name or
+ * the name of the person who aligned them. The tracker only.
+ */
 export function trackerSearch(q: string): Prisma.SubmissionWhereInput {
   const digits = phoneSearchDigits(q);
+  const contains = { contains: q, mode: 'insensitive' } as const;
   return {
     OR: [
       submissionSearch(q),
-      { candidate: { email: { contains: q, mode: 'insensitive' } } },
+      { candidate: { email: contains } },
+      { candidate: { vendor: { name: contains } } },
+      { owner: { name: contains } },
       ...(digits ? [{ candidate: { phone: { contains: digits } } }] : []),
     ],
   };
@@ -69,11 +81,11 @@ function latestInterviewIn(
 
 /**
  * The `where` of `GET /submissions/client-tracker` (T-2465, T-2492, T-2503): the caller's `submissionScope`, live
- * (`LIVE_SUBMISSION`), plus the filters. The list and its count use the same `where`.
+ * (`LIVE_SUBMISSION`), plus the filters. The list, its count and the export (T-2512) use the same `where`.
  */
 export function clientTrackerWhere(
   caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
-  query: ClientTrackerQuery,
+  query: ExportClientTrackerQuery,
 ): Prisma.SubmissionWhereInput {
   const filters: Prisma.SubmissionWhereInput[] = [
     submissionScope(caller),
@@ -98,6 +110,25 @@ export function clientTrackerWhere(
       query.form === 'FILLED' ? CLIENT_FORM_FILLED : CLIENT_FORM_NOT_FILLED,
     );
   }
+  if (query.filledFrom || query.filledTo) {
+    filters.push({
+      clientFormFilledAt: {
+        gte: query.filledFrom ? indiaDayRange(query.filledFrom).gte : undefined,
+        lt: query.filledTo ? indiaDayRange(query.filledTo).lt : undefined,
+      },
+    });
+  }
+  if (query.dobFrom || query.dobTo) {
+    filters.push({
+      candidate: {
+        dateOfBirth: {
+          gte: query.dobFrom ? toDbDate(query.dobFrom) : undefined,
+          lte: query.dobTo ? toDbDate(query.dobTo) : undefined,
+        },
+      },
+    });
+  }
+  if (query.vendorId) filters.push({ candidate: { vendorId: query.vendorId } });
   if (query.q) filters.push(trackerSearch(query.q));
   return { AND: filters };
 }
@@ -106,8 +137,8 @@ type OrderBy = Prisma.SubmissionOrderByWithRelationInput;
 
 /**
  * The database order of each sortable column. An empty value sorts last both ways, except the vendor: Prisma has no
- * nulls order for a missing relation, so `-vendor` starts with the rows without one. The latest interview is not
- * sortable: Prisma cannot order by one row of a to-many relation.
+ * nulls order for a missing relation, so `-vendor` starts with the rows without one. The latest interview is the
+ * `submission_latest_interviews` view (T-2512): Prisma cannot order by one row of a to-many relation.
  */
 const ORDER_BY: Record<
   ClientTrackerSortKey,
@@ -135,6 +166,9 @@ const ORDER_BY: Record<
   vendor: (sort) => ({ candidate: { vendor: { name: sort } } }),
   stage: (sort) => ({ stage: sort }),
   outcome: (sort) => ({ postInterviewStatus: { sort, nulls: 'last' } }),
+  interview: (sort) => ({
+    latestInterview: { scheduledAt: { sort, nulls: 'last' } },
+  }),
 };
 
 /** The `orderBy` of a tracker sort: the column, then the id the same way, so equal values keep one order across pages. */
@@ -142,4 +176,21 @@ export function clientTrackerOrderBy(sort: ClientTrackerSort): OrderBy[] {
   const direction = sort.startsWith('-') ? 'desc' : 'asc';
   const key = sort.replace(/^-/, '') as ClientTrackerSortKey;
   return [ORDER_BY[key](direction), { id: direction }];
+}
+
+/**
+ * The client's live form fields in form order: they name the tracker's answer columns. Ask only for a caller with rows
+ * of the client in scope.
+ */
+export function trackerFields(
+  db: Pick<Prisma.TransactionClient, 'clientCustomField'>,
+  caller: Pick<SessionUser, 'agencyId'>,
+  clientId: string,
+) {
+  return db.clientCustomField.findMany({
+    where: { clientId, client: inAgency(caller), archivedAt: null },
+    select: CLIENT_CUSTOM_FIELD_SELECT,
+    orderBy: CLIENT_CUSTOM_FIELD_ORDER,
+    take: CLIENT_CUSTOM_FIELDS_MAX,
+  });
 }

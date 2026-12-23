@@ -28,6 +28,7 @@ function setup() {
     client: model(),
     requirement: model(),
     user: model(),
+    vendor: model(),
     $transaction: vi.fn().mockResolvedValue([[], 0]),
   };
   const service = new ClientTrackerOptionsService(
@@ -40,6 +41,7 @@ const PICKERS = [
   ['clients', 'client'],
   ['requirements', 'requirement'],
   ['owners', 'user'],
+  ['vendors', 'vendor'],
 ] as const;
 
 describe('ClientTrackerOptionsService (T-2503)', () => {
@@ -112,6 +114,28 @@ describe('ClientTrackerOptionsService (T-2503)', () => {
     },
   );
 
+  it.each(ROLES)(
+    'vendors: those with a candidate in a live submission in the %s scope, any vendor status (T-2512)',
+    async (role) => {
+      const { service, prisma } = setup();
+      await service.vendors(caller(role), query());
+      expect(prisma.vendor.findMany).toHaveBeenCalledExactlyOnceWith({
+        where: {
+          AND: [
+            { agencyId },
+            { candidates: { some: { submissions: { some: rows(role) } } } },
+            {},
+            {},
+          ],
+        },
+        select: { id: true, name: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: 0,
+        take: 8,
+      });
+    },
+  );
+
   it('Accounts reach no submission, so no choice', () => {
     expect(rows('ACCOUNTS').AND[0]).toEqual({ id: { in: [] } });
   });
@@ -158,11 +182,15 @@ describe('ClientTrackerOptionsService (T-2503)', () => {
     });
   });
 
-  it.each(['clients', 'owners'] as const)(
+  it.each([
+    ['clients', 'client'],
+    ['owners', 'user'],
+    ['vendors', 'vendor'],
+  ] as const)(
     '%s: q matches the name, any case; an empty q adds nothing',
-    async (method) => {
+    async (method, key) => {
       const { service, prisma } = setup();
-      const model = method === 'clients' ? prisma.client : prisma.user;
+      const model = prisma[key];
       await service[method](caller(), query({ q: 'deepa' }));
       await service[method](caller(), query({ q: '' }));
       const wheres = model.findMany.mock.calls.map(

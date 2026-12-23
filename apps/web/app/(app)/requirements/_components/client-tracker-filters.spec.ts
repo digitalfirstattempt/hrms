@@ -17,7 +17,7 @@ describe("parseTrackerSort (T-2503)", () => {
     expect(parseTrackerSort("-dateOfBirth")).toBe("-dateOfBirth");
   });
 
-  it.each([null, "", "-", "interview", "--name", "toString"])("falls back to newest put forward for %j", (value) => {
+  it.each([null, "", "-", "latestInterview", "--name", "toString"])("falls back to newest put forward for %j", (value) => {
     expect(parseTrackerSort(value)).toBe(DEFAULT_TRACKER_SORT);
   });
 });
@@ -32,6 +32,7 @@ describe("nextTrackerSort (T-2503)", () => {
     expect(nextTrackerSort("-createdAt", "email")).toBe("email");
     expect(nextTrackerSort("name", "clientFormFilledAt")).toBe("-clientFormFilledAt");
     expect(nextTrackerSort("name", "createdAt")).toBe("-createdAt");
+    expect(nextTrackerSort("name", "interview")).toBe("-interview");
   });
 });
 
@@ -45,7 +46,7 @@ describe("trackerFilters (T-2503)", () => {
 
   it("reads every filter, a position without a client included", () => {
     const f = read(
-      "requirement=r1&q=deepa&qualification=B.Com&experience=FRESHER&owner=u1&interviewFrom=2026-12-01&interviewTo=2026-12-31&form=NOT_FILLED",
+      "requirement=r1&q=deepa&qualification=B.Com&experience=FRESHER&owner=u1&interviewFrom=2026-12-01&interviewTo=2026-12-31&form=NOT_FILLED&vendor=v1&filledFrom=2026-12-02&filledTo=2026-12-03&dobFrom=1999-01-01&dobTo=2004-12-31",
     );
     expect(f).toEqual({
       clientId: undefined,
@@ -57,13 +58,22 @@ describe("trackerFilters (T-2503)", () => {
       interviewFrom: "2026-12-01",
       interviewTo: "2026-12-31",
       form: "NOT_FILLED",
+      vendorId: "v1",
+      filledFrom: "2026-12-02",
+      filledTo: "2026-12-03",
+      dobFrom: "1999-01-01",
+      dobTo: "2004-12-31",
     });
-    expect(trackerPanelCount(f)).toBe(5);
+    expect(trackerPanelCount(f)).toBe(8);
   });
 
   it("drops unknown choices and impossible days instead of sending them", () => {
-    const f = read("experience=SENIOR&form=yes&interviewFrom=2026-02-31&interviewTo=31-12-2026");
+    const f = read("experience=SENIOR&form=yes&interviewFrom=2026-02-31&interviewTo=31-12-2026&filledFrom=2026-13-01&filledTo=x&dobFrom=2001-02-29&dobTo=1");
     expect(trackerFiltered(f)).toBe(false);
+  });
+
+  it.each(["filledFrom", "filledTo", "dobFrom", "dobTo"])("counts a range once from %s alone (T-2512)", (key) => {
+    expect(trackerPanelCount(read(`${key}=2001-12-01`))).toBe(1);
   });
 
   it("counts the interview range once, whichever end is set", () => {
@@ -80,6 +90,6 @@ describe("trackerFilters (T-2503)", () => {
 
 describe("TRACKER_PANEL_KEYS", () => {
   it("clears the panel's filters, never client, position, search or sort", () => {
-    expect([...TRACKER_PANEL_KEYS]).toEqual(["qualification", "experience", "owner", "interviewFrom", "interviewTo", "form"]);
+    expect([...TRACKER_PANEL_KEYS]).toEqual(["qualification", "experience", "owner", "vendor", "interviewFrom", "interviewTo", "form", "filledFrom", "filledTo", "dobFrom", "dobTo"]);
   });
 });

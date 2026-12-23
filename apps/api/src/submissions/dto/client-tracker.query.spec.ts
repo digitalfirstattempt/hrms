@@ -5,6 +5,7 @@ import {
   ClientTrackerOptionsQuery,
   ClientTrackerQuery,
   ClientTrackerRequirementOptionsQuery,
+  ExportClientTrackerQuery,
 } from './client-tracker.query.js';
 
 const ID = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
@@ -87,7 +88,7 @@ describe('ClientTrackerQuery filters and sort (T-2503)', () => {
     expect((await check({ sort })).fields).toEqual({});
   });
 
-  it.each(['interview', '--name', 'candidate.name', ''])(
+  it.each(['latestInterview', '--name', 'candidate.name', ''])(
     'refuses the sort %j',
     async (sort) => {
       expect((await check({ sort })).fields).toEqual({
@@ -133,6 +134,74 @@ describe('ClientTrackerQuery filters and sort (T-2503)', () => {
     expect(fields.interviewTo).toContain(
       'Enter the last interview day as YYYY-MM-DD.',
     );
+  });
+});
+
+describe('ClientTrackerQuery ranges and vendor (T-2512)', () => {
+  const RANGES = [
+    ['interviewFrom', 'interviewTo', 'interview day'],
+    ['filledFrom', 'filledTo', 'form day'],
+    ['dobFrom', 'dobTo', 'birth date'],
+  ] as const;
+
+  it.each(RANGES)('%s to %s: one day, either end alone', async (from, to) => {
+    for (const query of [
+      { [from]: '2026-12-01', [to]: '2026-12-01' },
+      { [from]: '2026-12-01', [to]: '2026-12-31' },
+      { [from]: '2026-12-01' },
+      { [to]: '2026-12-01' },
+    ]) {
+      expect((await check(query)).fields).toEqual({});
+    }
+  });
+
+  it.each(RANGES)('refuses %s after %s', async (from, to, noun) => {
+    const { fields } = await check({
+      [from]: '2026-12-02',
+      [to]: '2026-12-01',
+    });
+    expect(fields).toEqual({
+      [from]: [`The first ${noun} must be on or before the last one.`],
+    });
+  });
+
+  it.each(RANGES)('refuses an impossible %s and %s', async (from, to, noun) => {
+    const { fields } = await check({
+      [from]: '2026-02-31',
+      [to]: '2026-02-30',
+    });
+    expect(fields).toEqual({
+      [from]: [`Enter a real first ${noun}.`],
+      [to]: [`Enter a real last ${noun}.`],
+    });
+    const other = await check({ [from]: '1-2-2026', [to]: 'x' });
+    expect(other.fields[from]).toContain(
+      `Enter the first ${noun} as YYYY-MM-DD.`,
+    );
+    expect(other.fields[to]).toContain(`Enter the last ${noun} as YYYY-MM-DD.`);
+  });
+
+  it('takes a vendor by id only', async () => {
+    expect((await check({ vendorId: ID })).fields).toEqual({});
+    expect((await check({ vendorId: 'x' })).fields).toEqual({
+      vendorId: ['Choose a valid vendor.'],
+    });
+  });
+
+  it('the export takes the same filters and order, and no page', async () => {
+    const { dto, fields } = await check<ExportClientTrackerQuery>(
+      { clientId: ID, dobFrom: '2000-01-01', q: ' deepa ' },
+      ExportClientTrackerQuery,
+    );
+    expect(fields).toEqual({});
+    expect(dto).toMatchObject({ q: 'deepa', sort: '-createdAt' });
+    const paged = await check({ page: '2' }, ExportClientTrackerQuery);
+    expect(Object.keys(paged.fields)).toEqual(['page']);
+    const back = await check(
+      { filledFrom: '2026-12-02', filledTo: '2026-12-01' },
+      ExportClientTrackerQuery,
+    );
+    expect(Object.keys(back.fields)).toEqual(['filledFrom']);
   });
 });
 

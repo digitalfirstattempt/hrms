@@ -99,7 +99,7 @@ export const NAV: NavSection[] = [
         children: [
           { slug: "requirements", title: "All requirements", icon: "ClipboardList", purpose: "Open job requirements from clients, assigned to team leads and recruiters.", roles: RECRUITING, labels: { RECRUITER: "My requirements" } },
           // Every aligned candidate of one client with the client form answers (T-2465, Book1 REQUIREMENTS).
-          { slug: "requirements/client-tracker", title: "Client tracker", icon: "ClipboardList", purpose: "Every candidate aligned to a client's jobs, with the client form filled for them.", roles: RECRUITING },
+          { slug: "requirements/client-tracker", title: "Client tracker", icon: "ClipboardList", purpose: "Every candidate aligned to a client's jobs, with the client form filled for them.", roles: RECRUITING, permission: ["requirements", "view"] },
         ],
       },
     ],

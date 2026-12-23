@@ -680,6 +680,26 @@ export function useTrackerOwnerOptions(q: string) {
   });
 }
 
+/** The tracker's vendor choices (T-2512): the vendors with a candidate in the caller's tracker. */
+export function useTrackerVendorOptions(q: string) {
+  return useInfiniteQuery({
+    queryKey: [REQUIREMENTS, "tracker-vendors", q],
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/submissions/client-tracker/vendors", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The CSV of every row the tracker's filters match, in its order (`GET /submissions/client-tracker/export`, T-2512). */
+export function useExportClientTracker() {
+  return useMutation({
+    mutationFn: (params: Omit<ClientTrackerParams, "page" | "pageSize">) =>
+      unwrap(api.GET("/submissions/client-tracker/export", { params: { query: params }, parseAs: "blob" })),
+  });
+}
+
 /**
  * One tracker choice by id (T-2503), to name the value a link carries when the loaded pages lack it: null when it has no
  * row in the caller's tracker. Off while `id` is undefined.
@@ -704,6 +724,14 @@ export function useTrackerOwnerChoice(id: string | undefined) {
   return useQuery({
     queryKey: [REQUIREMENTS, "tracker-owner", id],
     queryFn: async () => (await unwrap(api.GET("/submissions/client-tracker/owners", { params: { query: { id, pageSize: 1 } } }))).items[0] ?? null,
+    enabled: id !== undefined,
+  });
+}
+
+export function useTrackerVendorChoice(id: string | undefined) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "tracker-vendor", id],
+    queryFn: async () => (await unwrap(api.GET("/submissions/client-tracker/vendors", { params: { query: { id, pageSize: 1 } } }))).items[0] ?? null,
     enabled: id !== undefined,
   });
 }

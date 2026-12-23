@@ -1,9 +1,20 @@
-import { ROLES, type Role } from '@fa/shared';
+import { type ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import {
+  ROLES,
+  defaultPermission,
+  type PermissionAction,
+  type PermissionModule,
+  type Role,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
 import type { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { JoiningConfirmationService } from '../mail/joining-confirmation.service.js';
 import type { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
+import { PermissionGuard } from '../permissions/permission.guard.js';
+import type { PermissionsService } from '../permissions/permissions.service.js';
+import type { ClientTrackerExportService } from './client-tracker-export.service.js';
 import type { ClientTrackerOptionsService } from './client-tracker-options.service.js';
 import { SubmissionsController } from './submissions.controller.js';
 import type { SubmissionsService } from './submissions.service.js';
@@ -22,10 +33,102 @@ function rolesOf(name: string): Role[] {
     Reflect.getMetadata(ROLES_KEY, SubmissionsController)) as Role[];
 }
 
+/** Runs the real `PermissionGuard` on a route: the role's default permissions, less the ones the Owner took away. */
+async function mayCall(
+  name: string,
+  role: Role,
+  denied: `${PermissionModule}:${PermissionAction}`[] = [],
+): Promise<boolean> {
+  const guard = new PermissionGuard(new Reflector(), {
+    can: (
+      who: SessionUser,
+      module: PermissionModule,
+      action: PermissionAction,
+    ) =>
+      Promise.resolve(
+        !denied.includes(`${module}:${action}`) &&
+          defaultPermission(who.role, module, action),
+      ),
+  } as unknown as PermissionsService);
+  try {
+    return await guard.canActivate({
+      getHandler: () => handler(name),
+      getClass: () => SubmissionsController,
+      switchToHttp: () => ({ getRequest: () => ({ user: { role } }) }),
+    } as unknown as ExecutionContext);
+  } catch (error) {
+    expect(error).toBeInstanceOf(ForbiddenException);
+    return false;
+  }
+}
+
+describe('SubmissionsController tracker permissions (T-2512)', () => {
+  const READS = [
+    'clientTracker',
+    'trackerClients',
+    'trackerRequirements',
+    'trackerOwners',
+    'trackerVendors',
+  ];
+
+  it.each(READS)(
+    '%s is open to the recruiting roles, and 403 once Requirements is taken away',
+    async (name) => {
+      for (const role of ROLES) {
+        expect(await mayCall(name, role)).toBe(role !== 'ACCOUNTS');
+        expect(await mayCall(name, role, ['requirements:view'])).toBe(false);
+      }
+    },
+  );
+
+  it('exports only for who may export the report builder and open Requirements', async () => {
+    for (const role of ROLES) {
+      expect(await mayCall('exportClientTracker', role)).toBe(
+        role === 'BOSS' || role === 'MANAGER',
+      );
+    }
+    for (const taken of [
+      'report_builder:export',
+      'report_builder:view',
+      'requirements:view',
+    ] as const) {
+      expect(await mayCall('exportClientTracker', 'MANAGER', [taken])).toBe(
+        false,
+      );
+    }
+  });
+
+  it('answers the export as a CSV attachment', async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValue({ fileName: 'client-tracker-x.csv', csv: 'Name₹' });
+    const ctrl = new SubmissionsController(
+      {} as SubmissionsService,
+      {} as WebhookDeliveryService,
+      {} as JoiningConfirmationService,
+      {} as SelectedConfirmationService,
+      {} as ClientTrackerOptionsService,
+      { export: run } as unknown as ClientTrackerExportService,
+    );
+    const query = { sort: 'name' as const };
+    const file = await ctrl.exportClientTracker(user, query);
+    expect(run).toHaveBeenCalledExactlyOnceWith(user, query);
+    // The length is bytes, not characters.
+    expect(file.getHeaders()).toMatchObject({
+      type: 'text/csv; charset=utf-8',
+      length: 7,
+    });
+    expect(file.getHeaders().disposition).toContain('client-tracker-x.csv');
+    expect(Reflect.getMetadata('path', handler('exportClientTracker'))).toBe(
+      'client-tracker/export',
+    );
+  });
+});
+
 describe('SubmissionsController client tracker and client answers (T-2465)', () => {
   const ALLOWED: Role[] = ['BOSS', 'MANAGER', 'TL', 'RECRUITER'];
 
-  it.each(['clientTracker', 'updateClientAnswers'])(
+  it.each(['updateClientAnswers'])(
     '%s is open to the recruiting roles only',
     (name) => {
       expect(rolesOf(name)).toEqual(ALLOWED);
@@ -61,6 +164,7 @@ describe('SubmissionsController client tracker and client answers (T-2465)', () 
       {} as JoiningConfirmationService,
       {} as SelectedConfirmationService,
       {} as ClientTrackerOptionsService,
+      {} as ClientTrackerExportService,
     );
     const query = {
       clientId: CLIENT,
@@ -83,13 +187,12 @@ describe('SubmissionsController client tracker pickers (T-2503)', () => {
     ['trackerClients', 'clients'],
     ['trackerRequirements', 'requirements'],
     ['trackerOwners', 'owners'],
+    ['trackerVendors', 'vendors'],
   ] as const;
 
   it.each(PICKERS)(
-    '%s has the tracker’s roles, its own path before GET :id, and delegates',
+    '%s has its own path before GET :id, and delegates',
     async (name, part) => {
-      expect(rolesOf(name)).toEqual(rolesOf('clientTracker'));
-      expect(rolesOf(name)).not.toContain('ACCOUNTS');
       expect(Reflect.getMetadata('path', handler(name))).toBe(
         `client-tracker/${part}`,
       );
@@ -103,6 +206,7 @@ describe('SubmissionsController client tracker pickers (T-2503)', () => {
         {} as JoiningConfirmationService,
         {} as SelectedConfirmationService,
         options as unknown as ClientTrackerOptionsService,
+        {} as ClientTrackerExportService,
       );
       const query = { page: 1, pageSize: 8, q: 'deepa' };
       await expect(ctrl[name](user, query)).resolves.toBe(answer);
@@ -145,6 +249,7 @@ describe('SubmissionsController partner call status (T-2474)', () => {
       {} as JoiningConfirmationService,
       {} as SelectedConfirmationService,
       {} as ClientTrackerOptionsService,
+      {} as ClientTrackerExportService,
     );
     await ctrl.setCallStatus(user, ID, { status: 'CONTACTED', note: 'ok' });
     expect(service.setCallStatus).toHaveBeenCalledWith(user, ID, {

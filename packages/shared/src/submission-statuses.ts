@@ -257,6 +257,23 @@ export function lineupStageLabel(row: Pick<LineupOutcomeRow, "stage" | "status">
   return isLineupNotInterested(row) ? SUBMISSION_STATUS_LABEL.NOT_INTERESTED : stageLabel;
 }
 
+/** The stage name, with the status inside it when there is one: "Screening · Telephonic done". */
+export function stageAndStatus(stageName: string, status: SubmissionStatus | null): string {
+  return status ? `${stageName} · ${SUBMISSION_STATUS_LABEL[status]}` : stageName;
+}
+
+/**
+ * The stage of a row that also shows its after-interview outcome, on the Lineups and the client tracker (T-2508):
+ * "Not interested" (`lineupStageLabel`), else the stage with its status, as the board shows them ("Dropped · Not attended").
+ * A Rejected outcome beside it already says why, so that status is not said twice. Replacement is a label of its own:
+ * someone replaced this person, whatever the reason of the drop.
+ */
+export function lineupStageText(row: { stage: Stage; status: SubmissionStatus | null; postInterviewStatus: PostInterviewStatus | null }, stageName: string): string {
+  if (isLineupNotInterested(row)) return lineupStageLabel(row, stageName);
+  const said = row.status === "REJECTED" && row.postInterviewStatus === "REJECTED";
+  return stageAndStatus(stageName, said ? null : row.status);
+}
+
 /**
  * The one outcome text of a Lineups row (T-2484; staff and vendor Lineups): "Not interested" for a Dropped row whose
  * status is Not interested (its post-interview outcome is Rejected, D-22469, which would hide why), else the
