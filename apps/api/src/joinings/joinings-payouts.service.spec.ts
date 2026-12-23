@@ -13,6 +13,8 @@ import {
   joiningFeeInput,
   type JoiningFeeRow,
 } from '../invoices/expected-invoice.js';
+import { expectedIncentivesOf } from '../incentives/incentive-expected.js';
+import { slabJoiningIds } from '../incentives/slab-membership.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { JOINING_INCENTIVES_MAX } from './joining-payouts.js';
 import {
@@ -25,6 +27,20 @@ import {
   PAYOUT_VENDOR_SELECT,
 } from './joinings.service.js';
 import { joiningsReach } from './joinings-reach.js';
+
+vi.mock('../incentives/incentive-expected.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../incentives/incentive-expected.js')
+  >()),
+  expectedIncentivesOf: vi.fn(),
+}));
+vi.mock('../incentives/slab-membership.js', () => ({
+  slabJoiningIds: vi.fn(),
+}));
+beforeEach(() => {
+  vi.mocked(expectedIncentivesOf).mockReset().mockResolvedValue(new Map());
+  vi.mocked(slabJoiningIds).mockReset().mockResolvedValue(new Set());
+});
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -342,6 +358,46 @@ describe('JoiningsService.payouts (T-2366)', () => {
     expect(result.incentives).toEqual([]);
   });
 
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'gives a %s the expected incentives and slab label of this joining, read as that caller (T-2514a)',
+    async (role) => {
+      const line = {
+        recipient: { id: ME, name: 'Deepa', role: 'RECRUITER' as const },
+        ruleName: 'Per joining',
+        state: 'EXPECTED' as const,
+        amountPaise: 100_000,
+        dueOn: '2027-01-05',
+        dueInDays: 20,
+      };
+      vi.mocked(expectedIncentivesOf).mockResolvedValue(
+        new Map([[JOINING, [line]]]),
+      );
+      vi.mocked(slabJoiningIds).mockResolvedValue(new Set([JOINING]));
+      const { prisma, revisions, service } = mock({ incentives: [] });
+      const result = await service.payouts(caller(role), JOINING);
+      expect(result).toMatchObject({
+        incentiveState: 'NOT_RAISED',
+        incentives: [],
+        expected: [line],
+        inMonthlySlab: true,
+      });
+      expect(expectedIncentivesOf).toHaveBeenCalledWith(
+        prisma,
+        revisions,
+        caller(role),
+        [JOINING],
+      );
+      expect(slabJoiningIds).toHaveBeenCalledWith(prisma, caller(role), [
+        JOINING,
+      ]);
+    },
+  );
+
+  it('expects nothing when the joining has no line and is in no slab', async () => {
+    const result = await mock().service.payouts(caller('BOSS'), JOINING);
+    expect(result).toMatchObject({ expected: [], inMonthlySlab: false });
+  });
+
   it('a fee waiting for the offered CTC has no amount and names it', async () => {
     const row = feeRow();
     row.annualCtcPaise = null;
@@ -389,6 +445,7 @@ describe('JoiningsService.payouts (T-2366)', () => {
         select: { id: true },
       });
       expect(prisma.incentive.findMany).not.toHaveBeenCalled();
+      expect(expectedIncentivesOf).not.toHaveBeenCalled();
       expect(prisma.vendorPayout.findFirst).not.toHaveBeenCalled();
       expect(prisma.joining.findUniqueOrThrow).not.toHaveBeenCalled();
       expect(revisions.applyInForce).not.toHaveBeenCalled();

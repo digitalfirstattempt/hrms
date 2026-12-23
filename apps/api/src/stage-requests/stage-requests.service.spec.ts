@@ -355,6 +355,32 @@ describe('requestApproverIds (T-2363, T-2513, T-2516)', () => {
     ).resolves.toEqual([MANAGER]);
   });
 
+  it('a vendor row’s Selected goes to the client’s Manager, never to its recruiter’s Team Lead (T-2486ab)', async () => {
+    const lead = { ...as('TL'), reportsToId: MANAGER };
+    const findUniqueOrThrow = vi.fn().mockResolvedValue({
+      owner: { id: RECRUITER, reportsToId: lead.id },
+      candidate: { vendorId: 'v1' },
+      requirement: { client: clientOf() },
+      joining: null,
+    });
+    await expect(
+      requestApproverIds({ submission: { findUniqueOrThrow } } as never, {
+        submissionId: SUBMISSION,
+        requester: { ...as('RECRUITER'), id: RECRUITER },
+        from: 'INTERVIEW_COMPLETED',
+        to: 'SELECTED',
+      }),
+    ).resolves.toEqual([MANAGER]);
+    const request = {
+      fromStage: 'INTERVIEW_COMPLETED' as const,
+      toStage: 'SELECTED' as const,
+      requestedBy: { id: RECRUITER },
+      submission: { joining: null, requirement: { client: clientOf() } },
+    };
+    expect(canDecideStageRequest(lead, request)).toBe(false);
+    expect(canDecideStageRequest(DECIDER, request)).toBe(true);
+  });
+
   it('never asks the requester', async () => {
     await expect(
       ask(ONBOARDED, 'SCREENING', 'SELECTED', null, MANAGER),

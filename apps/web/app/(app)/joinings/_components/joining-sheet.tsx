@@ -125,7 +125,7 @@ function JoiningForm({ joining, onDone, before }: { joining?: Joining; onDone: (
                 <SubmissionPicker
                   id="candidate-search"
                   error={pickError}
-                  stage="SELECTED"
+                  needsJoining
                   value={submissionId}
                   onChange={(id) => {
                     setSubmissionId(id);

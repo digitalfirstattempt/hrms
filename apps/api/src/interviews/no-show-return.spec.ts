@@ -1,7 +1,8 @@
 import {
-  cancelNoShowRequest,
+  cancelRoundRequest,
   droppedByNoShow,
   isNoShowNote,
+  isResultNote,
 } from './no-show-return.js';
 
 describe('isNoShowNote (T-2509)', () => {
@@ -70,8 +71,12 @@ describe('droppedByNoShow (T-2509)', () => {
   });
 });
 
-describe('cancelNoShowRequest (T-2509)', () => {
-  const run = async (request: object | null, count = 1) => {
+describe('cancelRoundRequest (T-2509, T-2509a)', () => {
+  const run = async (
+    request: object | null,
+    count = 1,
+    raisedBy: 'NO_SHOW' | 'RESULT' = 'NO_SHOW',
+  ) => {
     const tx = {
       stageChangeRequest: {
         findFirst: vi.fn().mockResolvedValue(request),
@@ -79,9 +84,10 @@ describe('cancelNoShowRequest (T-2509)', () => {
       },
       stageRequestStatusChange: { create: vi.fn() },
     };
-    await cancelNoShowRequest(tx as never, {
+    await cancelRoundRequest(tx as never, {
       submissionId: 's1',
       round: 2,
+      raisedBy,
       changedById: 'me',
       note: 'Rebooked',
     });
@@ -126,5 +132,50 @@ describe('cancelNoShowRequest (T-2509)', () => {
   it('logs nothing when it was decided meanwhile', async () => {
     const tx = await run(asked('Round 2: Not attended'), 0);
     expect(tx.stageRequestStatusChange.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['Selected', 'Rejected. Weak English', 'Not interested. Pay'])(
+    'cancels the request of a result: %s',
+    async (text) => {
+      const tx = await run(asked(`Round 2: ${text}`), 1, 'RESULT');
+      expect(tx.stageChangeRequest.findFirst.mock.calls[0]?.[0].where).toEqual({
+        submissionId: 's1',
+        status: 'PENDING',
+        OR: [
+          { toStage: 'SELECTED', toStatus: null },
+          { toStage: 'DROPPED', toStatus: 'REJECTED' },
+          { toStage: 'DROPPED', toStatus: 'NOT_INTERESTED' },
+          { toStage: 'INTERVIEW_COMPLETED', toStatus: 'SELECTED_HOLD' },
+        ],
+      });
+      expect(tx.stageRequestStatusChange.create).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('leaves a hand-made request, another round and a No show alone when a result is undone', async () => {
+    for (const note of [
+      'Please select',
+      'Round 1: Selected',
+      'Round 2: Not attended. Ill',
+      null,
+    ]) {
+      const tx = await run(asked(note), 1, 'RESULT');
+      expect(tx.stageChangeRequest.updateMany).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('isResultNote (T-2509a)', () => {
+  it.each([
+    [2, 'Round 2: Selected', true],
+    [2, 'Round 2: Rejected. Weak English', true],
+    [2, 'Round 2: Hold. Budget', true],
+    [2, 'Round 12: Selected', false],
+    [2, 'Round 2: Selected by the client', false],
+    [2, 'Round 2: 2nd round done.', false],
+    [2, '', false],
+    [2, null, false],
+  ])('round %i, note %j: %s', (round, note, expected) => {
+    expect(isResultNote(round, note)).toBe(expected);
   });
 });

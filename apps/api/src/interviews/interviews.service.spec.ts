@@ -4011,8 +4011,7 @@ describe('InterviewsService.update: rebooking a No show (T-2509, D-22509)', () =
       expect(tx.stageChangeRequest.findFirst.mock.calls[0]?.[0].where).toEqual({
         submissionId: SUBMISSION,
         status: 'PENDING',
-        toStage: 'DROPPED',
-        toStatus: 'NO_SHOW',
+        OR: [{ toStage: 'DROPPED', toStatus: 'NO_SHOW' }],
       });
       expect(tx.stageChangeRequest.updateMany).toHaveBeenCalledWith({
         where: { id: 'REQ-1', status: 'PENDING' },
@@ -4101,6 +4100,67 @@ describe('InterviewsService.update: undoing a completed round (T-2509, D-22509)'
       });
     },
   );
+
+  it.each(['SCHEDULED', 'CANCELLED'] as const)(
+    'set to %s cancels the pending request of its result, with an audit row (T-2509a)',
+    async (status) => {
+      const { prisma, tx } = done({
+        current: interviewRow({ status: 'COMPLETED' }),
+        noShowRequest: 'Round 2: Selected. Good fit',
+      });
+      await service(prisma).update(
+        caller('RECRUITER'),
+        INTERVIEW,
+        updateDto({ status, note: 'Wrong row' }),
+      );
+      expect(tx.stageChangeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: 'REQ-1', status: 'PENDING' },
+        data: { status: 'CANCELLED' },
+      });
+      expect(tx.stageRequestStatusChange.create).toHaveBeenCalledWith({
+        data: {
+          requestId: 'REQ-1',
+          fromStatus: 'PENDING',
+          toStatus: 'CANCELLED',
+          changedById: STAFF,
+          note: 'Round 2 is no longer Completed. Wrong row',
+        },
+      });
+      expect(changeStage).not.toHaveBeenCalled();
+    },
+  );
+
+  it('cancels the pending Selected request when the result is changed to Hold (T-2509a)', async () => {
+    const { prisma, tx } = done({
+      current: {
+        ...interviewRow({ status: 'COMPLETED' }),
+        result: 'SELECTED',
+      } as unknown as ReturnType<typeof interviewRow>,
+      pipeline: { stage: 'INTERVIEW_COMPLETED', pending: 1 },
+      noShowRequest: 'Round 2: Selected',
+    });
+    await service(prisma).update(caller('RECRUITER'), INTERVIEW, {
+      result: 'HOLD',
+      note: 'Budget',
+    } as UpdateDto);
+    expect(
+      tx.stageRequestStatusChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({
+      requestId: 'REQ-1',
+      toStatus: 'CANCELLED',
+      note: 'The result of round 2 was changed. Budget',
+    });
+  });
+
+  it('keeps a pending request while the round stays Completed (T-2509a)', async () => {
+    const { prisma, tx } = done({ noShowRequest: 'Round 2: Selected' });
+    await service(prisma).update(
+      caller('RECRUITER'),
+      INTERVIEW,
+      updateDto({ notes: 'Bring papers' }),
+    );
+    expect(tx.stageChangeRequest.updateMany).not.toHaveBeenCalled();
+  });
 
   it('goes back to the outcome of the round still completed', async () => {
     const { prisma, tx } = done({ leftRound: { round: 1, result: null } });

@@ -18193,6 +18193,14 @@
             }
           },
           {
+            "name": "needsJoining",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "callStatus",
             "required": false,
             "in": "query",
@@ -81354,6 +81362,46 @@
           "held"
         ]
       },
+      "ExpectedIncentiveLine": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "WAITS_FOR_CLIENT",
+              "NO_FEE"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "dueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
+          "dueInDays": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "recipient",
+          "ruleName",
+          "state",
+          "amountPaise",
+          "dueOn",
+          "dueInDays"
+        ]
+      },
       "JoiningPayoutVendor": {
         "type": "object",
         "properties": {
@@ -81431,6 +81479,15 @@
               "$ref": "#/components/schemas/JoiningIncentive"
             }
           },
+          "expected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedIncentiveLine"
+            }
+          },
+          "inMonthlySlab": {
+            "type": "boolean"
+          },
           "vendorPayout": {
             "nullable": true,
             "type": "object",
@@ -81444,7 +81501,9 @@
         "required": [
           "joiningId",
           "incentiveState",
-          "incentives"
+          "incentives",
+          "expected",
+          "inMonthlySlab"
         ]
       },
       "CreateJoiningDto": {
@@ -100363,46 +100422,6 @@
           "page",
           "pageSize",
           "totals"
-        ]
-      },
-      "ExpectedIncentiveLine": {
-        "type": "object",
-        "properties": {
-          "recipient": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "ruleName": {
-            "type": "string"
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "EXPECTED",
-              "WAITS_FOR_CLIENT",
-              "NO_FEE"
-            ]
-          },
-          "amountPaise": {
-            "type": "integer",
-            "nullable": true
-          },
-          "dueOn": {
-            "type": "string",
-            "nullable": true,
-            "example": "2026-12-03"
-          },
-          "dueInDays": {
-            "type": "integer",
-            "nullable": true
-          }
-        },
-        "required": [
-          "recipient",
-          "ruleName",
-          "state",
-          "amountPaise",
-          "dueOn",
-          "dueInDays"
         ]
       },
       "ExpectedIncentiveRow": {

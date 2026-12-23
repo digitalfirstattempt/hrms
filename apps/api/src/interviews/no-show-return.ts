@@ -1,3 +1,9 @@
+import {
+  INTERVIEW_RESULTS,
+  INTERVIEW_RESULT_LABEL,
+  INTERVIEW_RESULT_MOVE,
+  NO_SHOW_MOVE,
+} from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /**
@@ -47,26 +53,50 @@ export async function droppedByNoShow(
 }
 
 /**
- * Cancels the drop request a Recruiter's No show on round `round` raised (T-2509, D-22509) while it is pending: the round
- * no longer stands as a No show, so approving it later would drop a candidate with a live interview. The same write as a
- * cancel (`StageRequestsService.settle`): Cancelled with an audit row naming who and why. A request for anything else,
- * or for another round, is left alone.
+ * Whether a request's first note is the one a result of round `round` wrote (T-2509a): `Round N: <result label>`, then
+ * the reason (`InterviewsService.resultMove`).
  */
-export async function cancelNoShowRequest(
+export function isResultNote(round: number, note: string | null): boolean {
+  return INTERVIEW_RESULTS.some((result) => {
+    const start = `Round ${round}: ${INTERVIEW_RESULT_LABEL[result]}`;
+    return note === start || note?.startsWith(`${start}. `) === true;
+  });
+}
+
+/** What a request asked for, and how its first note names the round that raised it. */
+const ROUND_REQUESTS = {
+  NO_SHOW: { moves: [NO_SHOW_MOVE], isNote: isNoShowNote },
+  RESULT: {
+    moves: INTERVIEW_RESULTS.map((result) => INTERVIEW_RESULT_MOVE[result]),
+    isNote: isResultNote,
+  },
+};
+
+/**
+ * Cancels the request a No show (T-2509, D-22509) or a result (T-2509a) on round `round` raised while it is pending: the
+ * round no longer says so, so approving it later would move a candidate on an outcome that was taken back. The same
+ * write as a cancel (`StageRequestsService.settle`): Cancelled with an audit row naming who and why. A request a person
+ * made, or one of another round, is left alone.
+ */
+export async function cancelRoundRequest(
   tx: Prisma.TransactionClient,
   input: {
     submissionId: string;
     round: number;
+    raisedBy: keyof typeof ROUND_REQUESTS;
     changedById: string;
     note: string;
   },
 ): Promise<void> {
+  const { moves, isNote } = ROUND_REQUESTS[input.raisedBy];
   const request = await tx.stageChangeRequest.findFirst({
     where: {
       submissionId: input.submissionId,
       status: 'PENDING',
-      toStage: 'DROPPED',
-      toStatus: 'NO_SHOW',
+      OR: moves.map(({ stage, status }) => ({
+        toStage: stage,
+        toStatus: status,
+      })),
     },
     select: {
       id: true,
@@ -79,7 +109,7 @@ export async function cancelNoShowRequest(
   });
   if (
     !request ||
-    !isNoShowNote(input.round, request.statusChanges[0]?.note ?? null)
+    !isNote(input.round, request.statusChanges[0]?.note ?? null)
   ) {
     return;
   }

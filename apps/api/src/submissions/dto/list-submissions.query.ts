@@ -37,6 +37,7 @@ const toBoolean = ({ value }: { value: unknown }) =>
  * applies only with `origin=VENDOR`.
  * `outcome` keeps one position-count bucket (`aligned`, `selected`, `rejected`, `joined`) by the same rule as the
  * requirement's counts (T-2493, D-22493); with `requirementId` the total equals that count.
+ * `needsJoining=true` gives the selected candidates with no joining date the caller may schedule one for (T-2486ab).
  * Most recently changed first.
  */
 export class ListSubmissionsQuery extends PaginationQuery {
@@ -102,6 +103,16 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @Transform(toBoolean)
   @IsBoolean({ message: 'pipeline must be true or false.' })
   pipeline?: boolean;
+
+  /**
+   * `true` gives only candidates at Selected with no joining date yet, in the scope that may add one (`joiningWorkScope`):
+   * a Team Lead who owns the client's onboarding gets a vendor's candidate here too (T-2486ab, D-22486a line 4).
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean({ message: 'needsJoining must be true or false.' })
+  needsJoining?: boolean;
 
   /** The latest call status of a partner application (T-2474, D-22474); only read with `origin=VENDOR`. */
   @ApiPropertyOptional({

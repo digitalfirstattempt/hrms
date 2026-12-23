@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
-import { clientFeeView, incentiveStateLabel, incentiveStatusLabel, payoutLines, vendorPayoutView, type JoiningPayouts } from "./joining-payouts-view";
+import { clientFeeView, incentiveLines, incentiveStatusLabel, payoutLines, vendorPayoutView, type JoiningPayouts } from "./joining-payouts-view";
 
 const PAYOUT = {
   id: "vp",
@@ -54,11 +55,6 @@ describe("vendorPayoutView (T-2366)", () => {
 });
 
 describe("incentive labels (T-2366)", () => {
-  it("says Not raised yet until an incentive is raised", () => {
-    expect(incentiveStateLabel({ incentiveState: "NOT_RAISED" })).toBe("Not raised yet");
-    expect(incentiveStateLabel({ incentiveState: "RAISED" })).toBeNull();
-  });
-
   it("labels each status and marks a held one", () => {
     expect(incentiveStatusLabel({ status: "PENDING", held: false })).toBe("Pending approval");
     expect(incentiveStatusLabel({ status: "APPROVED", held: false })).toBe("Approved");
@@ -67,8 +63,42 @@ describe("incentive labels (T-2366)", () => {
   });
 });
 
+describe("incentiveLines (T-2514a)", () => {
+  const recipient = { id: "u", name: "Deepa", role: "RECRUITER" as const };
+  const raised = { id: "i", status: "PENDING" as const, amountPaise: 50_000, dueOn: "2026-12-26", ruleName: "Per joining", recipient, held: false };
+  const expected = { recipient, ruleName: "Per joining", state: "EXPECTED" as const, amountPaise: 100_000, dueOn: "2027-01-05", dueInDays: 20 };
+  const noFee = { ...expected, state: "NO_FEE" as const, amountPaise: null, dueOn: null, dueInDays: null };
+  const text = (over: Partial<Parameters<typeof incentiveLines>[0]>) =>
+    incentiveLines({ incentives: [], expected: [], inMonthlySlab: false, ...over }).map((l) => [l.amount, l.detail]);
+
+  it("shows the expected amount with its due day before anything is raised", () => {
+    expect(text({ expected: [expected] })).toEqual([[`Expected ${formatPaise(100_000)}`, `Deepa · Due in 20 days (${formatBusinessDate("2027-01-05")})`]]);
+  });
+
+  it("keeps raised and expected apart, raised first", () => {
+    expect(text({ incentives: [raised], expected: [expected] }).map(([amount]) => amount)).toEqual([formatPaise(50_000), `Expected ${formatPaise(100_000)}`]);
+    expect(text({ incentives: [raised] })).toEqual([[formatPaise(50_000), `Deepa · Pending approval · due ${formatBusinessDate("2026-12-26")}`]]);
+  });
+
+  it("gives no day to one that waits for the client or for a fee", () => {
+    expect(text({ expected: [{ ...expected, state: "WAITS_FOR_CLIENT", dueOn: null, dueInDays: null }] })[0]?.[1]).toBe("Deepa · Once the client pays");
+    expect(text({ expected: [noFee] })).toEqual([["Expected", "Deepa · Once the client fee is set"]]);
+  });
+
+  it("says In monthly slab only when nothing has an amount", () => {
+    expect(text({ inMonthlySlab: true })[0]?.[0]).toBe("In monthly slab");
+    expect(text({ inMonthlySlab: true, expected: [noFee] })).toHaveLength(1);
+    expect(text({ inMonthlySlab: true, expected: [expected] })[0]?.[0]).toBe(`Expected ${formatPaise(100_000)}`);
+    expect(text({ inMonthlySlab: true, incentives: [raised] })).toHaveLength(1);
+  });
+
+  it("says Not raised yet with nothing raised or expected", () => {
+    expect(text({})).toEqual([["Not raised yet", null]]);
+  });
+});
+
 describe("payoutLines (T-2366)", () => {
-  const base: JoiningPayouts = { joiningId: "j", incentiveState: "RAISED", incentives: [] };
+  const base: JoiningPayouts = { joiningId: "j", incentiveState: "RAISED", incentives: [], expected: [], inMonthlySlab: false };
 
   it("shows no fee or vendor line when the API left the keys out (a Recruiter or TL)", () => {
     expect(payoutLines(base)).toEqual({ clientFee: false, vendorPayout: false });

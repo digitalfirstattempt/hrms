@@ -23,6 +23,7 @@ import {
 import {
   candidateWriteScope,
   partnerSubmissionScope,
+  joiningWorkScope,
   submissionScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
@@ -409,6 +410,45 @@ describe('SubmissionsService', () => {
         page: 2,
         pageSize: 10,
       });
+    });
+
+    it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+      'gives a %s the selected candidates they may schedule a joining for, never more (T-2486ab)',
+      async (role) => {
+        const caller = { ...as(role), reportsToId: OTHER };
+        for (const over of [{}, { origin: 'VENDOR' as const }]) {
+          prisma.submission.findMany.mockClear();
+          await service.list(caller, {
+            needsJoining: true,
+            page: 1,
+            pageSize: 6,
+            ...over,
+          });
+          const { where } = prisma.submission.findMany.mock.calls[0]![0];
+          expect(where.AND.slice(0, 3)).toEqual([
+            joiningWorkScope(caller),
+            ACTIVE,
+            { stage: 'SELECTED', joining: { is: null } },
+          ]);
+          expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+        }
+      },
+    );
+
+    it('keeps the read scope without needsJoining', async () => {
+      await service.list(as('TL'), {
+        needsJoining: false,
+        stage: 'SELECTED',
+        page: 1,
+        pageSize: 6,
+      });
+      expect(prisma.submission.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [submissionScope(as('TL')), ACTIVE, { stage: 'SELECTED' }],
+          },
+        }),
+      );
     });
 
     it('tells each caller who confirms Joined and whether it is them (T-2363)', async () => {

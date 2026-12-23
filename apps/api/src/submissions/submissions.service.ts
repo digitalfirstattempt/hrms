@@ -629,11 +629,17 @@ export class SubmissionsService {
   ): Promise<SubmissionPage> {
     // Partner tab: the Owner, row and job recruiters, the vendor's or client's Manager (T-2359, D-22486). The board's source
     // filter (`pipeline`) keeps the board's own scope, so it can only take rows away (T-2508, D-22508d).
-    const partnerTab = query.origin === 'VENDOR' && !query.pipeline;
+    const partnerTab =
+      query.origin === 'VENDOR' && !query.pipeline && !query.needsJoining;
     const filters: Prisma.SubmissionWhereInput[] = [
       partnerTab ? partnerSubmissionScope(caller) : submissionScope(caller),
       LIVE_SUBMISSION,
     ];
+    if (query.needsJoining) {
+      // The rows `JoiningsService.create` accepts, no wider: the extra reach of an onboarding owner is for these only.
+      filters[0] = joiningWorkScope(caller);
+      filters.push({ stage: 'SELECTED', joining: { is: null } });
+    }
     if (query.stage) filters.push({ stage: query.stage });
     if (query.status) filters.push({ status: query.status });
     if (query.postInterviewStatus) {
