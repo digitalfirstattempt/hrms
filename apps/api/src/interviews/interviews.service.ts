@@ -97,7 +97,7 @@ import {
   raiseStageRequest,
 } from '../stage-requests/raise-stage-request.js';
 
-import { cancelNoShowRequest, droppedByNoShow } from './no-show-return.js';
+import { cancelRoundRequest, droppedByNoShow } from './no-show-return.js';
 
 export { DROPPED, nextRound, roundTaken } from './schedule-round.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
@@ -1434,10 +1434,23 @@ export class InterviewsService {
           changedById: caller.id,
         });
       }
-      if (current.status === 'NO_SHOW' && status !== 'NO_SHOW' && revives) {
-        await cancelNoShowRequest(tx, {
+      // The result was taken back or changed (T-2509a): a request it raised must not move the candidate later.
+      const resultGone =
+        current.status === 'COMPLETED' && status !== 'COMPLETED';
+      if (resultGone || (resultChanged && current.result !== null)) {
+        await cancelRoundRequest(tx, {
           submissionId: current.submission.id,
           round: current.round,
+          raisedBy: 'RESULT',
+          changedById: caller.id,
+          note: `${resultGone ? `Round ${current.round} is no longer Completed.` : `The result of round ${current.round} was changed.`}${reason ? ` ${reason}` : ''}`,
+        });
+      }
+      if (current.status === 'NO_SHOW' && status !== 'NO_SHOW' && revives) {
+        await cancelRoundRequest(tx, {
+          submissionId: current.submission.id,
+          round: current.round,
+          raisedBy: 'NO_SHOW',
           changedById: caller.id,
           note: `Round ${current.round} is no longer Not attended.${reason ? ` ${reason}` : ''}`,
         });
