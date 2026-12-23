@@ -6,7 +6,10 @@ import type { Role } from "./roles.js";
  * (`/apply/<token>`, no sign-in); each form sent through it is a job application, kept apart from candidates until staff act.
  */
 export const JOB_APPLICATION_MANAGE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
-/** Who reads applications: the managers and the people assigned to the requirement (data scope in the API). */
+/**
+ * Who reads applications: the managers and the people assigned to the requirement (data scope in the API). The same roles find
+ * every other application of the agency as a limited row: name, job, call status, picker and aligned client (T-2517).
+ */
 export const JOB_APPLICATION_READ_ROLES = [...JOB_APPLICATION_MANAGE_ROLES, "TL", "RECRUITER"] as const satisfies readonly Role[];
 
 export function canManageJobApplications(role: Role): boolean {

@@ -13,6 +13,7 @@ import {
   requirementScope,
 } from '../common/data-scope.js';
 import { NOT_CONNECTED_WITHOUT_NOTE } from '../candidates/call-outcome-contact.js';
+import type { JobApplicationPage } from './dto/job-applications.response.js';
 import { blockReason } from '../candidates/reengagement.service.js';
 import { CANDIDATE_DUPLICATE } from '../candidates/candidates.service.js';
 import {
@@ -231,6 +232,12 @@ const staff = {
   recordScope: null,
   branch: null,
 } as never;
+
+/** The row as a full one; fails the case when the API limited it (T-2517). */
+function fullRow(row: JobApplicationPage['items'][number] | undefined) {
+  if (!row || row.limited) throw new Error('Expected a full row.');
+  return row;
+}
 
 function listSetup() {
   const findMany = vi.fn().mockReturnValue('rows');
@@ -3179,7 +3186,7 @@ describe('custom values on the staff list (T-2511, D-22511)', () => {
       [{ id: 'c-1', customFields: { product: 'Cards', city: 'Pune' } }],
     );
     const { items } = await service.list(staff, page);
-    expect(items.map((i) => i.customFields)).toEqual([
+    expect(items.map((i) => fullRow(i).customFields)).toEqual([
       own,
       { product: 'Cards', city: 'Pune' },
       own,
@@ -3203,9 +3210,8 @@ describe('custom values on the staff list (T-2511, D-22511)', () => {
       ],
       [{ id: 'c-1', customFields: {} }],
     );
-    expect((await service.list(staff, page)).items[0]?.customFields).toEqual(
-      {},
-    );
+    const { items } = await service.list(staff, page);
+    expect(fullRow(items[0]).customFields).toEqual({});
   });
 
   it('leaves out the fields hidden from the role', async () => {
@@ -3215,7 +3221,7 @@ describe('custom values on the staff list (T-2511, D-22511)', () => {
       ['pay'],
     );
     const { items } = await service.list(staff, page);
-    expect(items[0]?.customFields).toEqual({ product: 'Cards' });
+    expect(fullRow(items[0]).customFields).toEqual({ product: 'Cards' });
     expect(customField.findMany.mock.calls[0]?.[0].where).toEqual({
       agencyId: 'a-1',
       entity: 'CANDIDATE',
@@ -3228,5 +3234,355 @@ describe('custom values on the staff list (T-2511, D-22511)', () => {
     await service.list(staff, page);
     expect(candidate.findMany).not.toHaveBeenCalled();
     expect(customField.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("T-2517 everyone's applications (D-22517)", () => {
+  const as = (role: string) => ({ ...(staff as object), role }) as never;
+  const telecaller = {
+    id: 'r-1',
+    code: 4,
+    title: 'Telecaller',
+    client: { id: 'cl-1', name: 'Deepa Traders' },
+  };
+  /** A stored row with everything filled in, as a careless select would return it. */
+  const stored = (id: string, over: object = {}) => ({
+    id,
+    code: 1,
+    name: 'Deepa',
+    phone: '9876543210',
+    email: 'deepa@example.test',
+    skills: 'tally',
+    note: 'call after six',
+    source: 'whatsapp',
+    utmMedium: null,
+    utmCampaign: null,
+    viewedAt: null,
+    viewedBy: null,
+    experienceYears: 2,
+    location: 'Pune',
+    customFields: { p: 'Cards' },
+    remark: 'good',
+    remarkedAt: null,
+    remarkedBy: null,
+    resumeFileName: 'cv.pdf',
+    resumeSizeBytes: 10,
+    convertedAt: null,
+    convertedBy: null,
+    candidate: null,
+    createdAt: new Date('2026-11-14T00:00:00Z'),
+    callStatus: 'CONTACTED',
+    callStatusAt: new Date('2026-11-15T00:00:00Z'),
+    callStatusBy: { id: 'u-9', name: 'Deepa Caller' },
+    pickedAt: new Date('2026-11-15T00:00:00Z'),
+    pickedBy: { id: 'u-9', name: 'Deepa Caller' },
+    requirement: telecaller,
+    alignedRequirement: null,
+    ...over,
+  });
+
+  /** `page` is what the first read finds; `inScope` the ids the scoped second read returns, in no useful order. */
+  function everyoneSetup(
+    page: object[] = [],
+    inScope: string[] = [],
+    alignments: object[] = [],
+    total = page.length,
+  ) {
+    const findMany = vi.fn((args: { take?: number; skip?: number }) =>
+      Promise.resolve(
+        args.skip === undefined
+          ? page
+              .filter((r) => inScope.includes((r as { id: string }).id))
+              .toReversed()
+          : page,
+      ),
+    );
+    const count = vi.fn().mockResolvedValue(total);
+    const submissions = vi.fn().mockResolvedValue(alignments);
+    const $transaction = vi.fn((ops: Promise<unknown>[]) => Promise.all(ops));
+    const service = build({
+      jobApplication: { findMany, count },
+      submission: { findMany: submissions },
+      $transaction,
+    });
+    const list = (extra: object = {}, caller = staff) =>
+      service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        everyone: true,
+        ...extra,
+      } as never);
+    const call = (i: number) =>
+      findMany.mock.calls[i]?.[0] as unknown as {
+        where: { AND?: object[]; OR?: { AND: object[] }[] };
+        select: Record<string, unknown>;
+        take: number;
+        skip?: number;
+        orderBy: object[];
+      };
+    return { list, findMany, count, submissions, call, $transaction };
+  }
+  const READERS = ['BOSS', 'MANAGER', 'TL', 'RECRUITER'];
+
+  it.each(READERS)(
+    '%s without the switch reads the own scope only, as before',
+    async (role) => {
+      for (const everyone of [undefined, false]) {
+        const { list, call, findMany } = everyoneSetup([stored('a')]);
+        const res = await list({ everyone }, as(role));
+        expect(call(0).where).toEqual({
+          AND: [{ requirement: requirementScope(as(role)) }],
+        });
+        expect(findMany).toHaveBeenCalledTimes(1);
+        expect(res.items[0]).toMatchObject({
+          limited: false,
+          phone: '9876543210',
+        });
+      }
+    },
+  );
+
+  it.each(READERS)(
+    '%s with the switch gets own rows in full and the rest of the agency limited, in the list order',
+    async (role) => {
+      const { list, call, count } = everyoneSetup(
+        [stored('a'), stored('b'), stored('c')],
+        ['a', 'c'],
+        [],
+        41,
+      );
+      const res = await list({ page: 2, pageSize: 3 }, as(role));
+      expect(call(0)).toMatchObject({
+        skip: 3,
+        take: 3,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      });
+      expect(call(0).where).toEqual({
+        OR: [
+          { AND: [{ requirement: requirementScope(as(role)) }] },
+          {
+            AND: [
+              { requirement: { client: { agencyId: 'a-1' } } },
+              { NOT: { phone: { startsWith: 'erased-' } } },
+            ],
+          },
+        ],
+      });
+      expect(count).toHaveBeenCalledWith({ where: call(0).where });
+      expect(call(1).where).toEqual({
+        AND: [
+          { id: { in: ['a', 'b', 'c'] } },
+          { requirement: requirementScope(as(role)) },
+        ],
+      });
+      expect(call(1).take).toBe(3);
+      expect(res.items.map((i) => [i.id, i.limited])).toEqual([
+        ['a', false],
+        ['b', true],
+        ['c', false],
+      ]);
+      expect(res).toMatchObject({ total: 41, page: 2, pageSize: 3 });
+      expect(res.items[0]).toMatchObject({ phone: '9876543210' });
+    },
+  );
+
+  it('ACCOUNTS with the switch gets nothing, without a read', async () => {
+    const { list, findMany, $transaction } = everyoneSetup([stored('a')]);
+    await expect(list({}, as('ACCOUNTS'))).resolves.toEqual({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+    });
+    expect(findMany).not.toHaveBeenCalled();
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it('an empty page needs no second read and keeps the real total', async () => {
+    const { list, findMany } = everyoneSetup([], [], [], 7);
+    expect(await list({ page: 9 })).toEqual({
+      items: [],
+      total: 7,
+      page: 9,
+      pageSize: 20,
+    });
+    expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('a limited row has exactly the allowed keys', async () => {
+    const { list } = everyoneSetup([stored('a')]);
+    expect((await list()).items).toEqual([
+      {
+        id: 'a',
+        limited: true,
+        name: 'Deepa',
+        requirement: { id: 'r-1', code: 4, title: 'Telecaller' },
+        callStatus: 'CONTACTED',
+        pickedBy: { id: 'u-9', name: 'Deepa Caller' },
+        alignedFor: null,
+      },
+    ]);
+  });
+
+  it('the read that covers rows outside the scope selects no hidden column', async () => {
+    const { list, call } = everyoneSetup([stored('a')]);
+    await list();
+    expect(Object.keys(call(0).select).sort()).toEqual([
+      'alignedRequirement',
+      'callStatus',
+      'candidate',
+      'createdAt',
+      'id',
+      'name',
+      'pickedBy',
+      'requirement',
+    ]);
+    expect(call(0).select.candidate).toEqual({ select: { id: true } });
+  });
+
+  describe('the search and the filters', () => {
+    const branches = async (extra: object) => {
+      const { list, call } = everyoneSetup();
+      await list(extra);
+      const { where } = call(0);
+      return { own: where.OR?.[0], others: where.OR?.[1], where };
+    };
+
+    it('text matches the phone in the own scope only; name and job title match both', async () => {
+      const { own, others } = await branches({ q: '98765' });
+      expect(own?.AND).toContainEqual({
+        OR: [
+          { name: { contains: '98765', mode: 'insensitive' } },
+          { phone: { contains: '98765' } },
+          {
+            requirement: { title: { contains: '98765', mode: 'insensitive' } },
+          },
+        ],
+      });
+      expect(others?.AND.at(-1)).toEqual({
+        OR: [
+          { name: { contains: '98765', mode: 'insensitive' } },
+          {
+            requirement: { title: { contains: '98765', mode: 'insensitive' } },
+          },
+        ],
+      });
+      const text = JSON.stringify(others?.AND.slice(2));
+      expect(text).not.toMatch(/phone|email/);
+    });
+
+    it.each([
+      ['source', { source: 'whatsapp' }],
+      ['skill', { skill: 'tally' }],
+      ['experience from 0', { experienceMin: 0 }],
+      ['experience to', { experienceMax: 3 }],
+      ['from day', { createdFrom: '2026-11-01' }],
+      ['to day', { createdTo: '2026-11-30' }],
+      ['not opened yet', { unviewed: true }],
+      ['a filter added later', { somethingNew: 'x' }],
+    ])('%s leaves the limited rows out', async (_name, extra) => {
+      const { where } = await branches(extra);
+      expect(where.OR).toBeUndefined();
+      expect(where.AND?.[0]).toEqual({ requirement: requirementScope(staff) });
+    });
+
+    it('empty and switched-off filters keep them', async () => {
+      const { others } = await branches({
+        source: '',
+        skill: '',
+        q: '',
+        unviewed: false,
+        createdFrom: undefined,
+      });
+      expect(others?.AND).toHaveLength(2);
+    });
+
+    it.each([
+      ['INTERESTED', 'INTERESTED'],
+      ['none', null],
+    ])(
+      'the job and call status %s narrow both parts',
+      async (callStatus, value) => {
+        const { own, others } = await branches({
+          requirementId: 'r-9',
+          callStatus,
+        });
+        for (const part of [own, others]) {
+          expect(part?.AND).toContainEqual({ requirementId: 'r-9' });
+          expect(part?.AND).toContainEqual({ callStatus: value });
+        }
+      },
+    );
+  });
+
+  describe('Aligned for and call status on a limited row', () => {
+    const bank = {
+      id: 'r-3',
+      code: 12,
+      title: 'Teller',
+      client: { id: 'cl-3', name: 'Deepa Bank' },
+    };
+    const onlyRow = async (over: object, alignments: object[] = []) => {
+      const { list, submissions } = everyoneSetup(
+        [stored('a', over)],
+        [],
+        alignments,
+      );
+      const [row] = (await list()).items;
+      return { row, submissions };
+    };
+
+    it("follows the candidate's newest live submission in the agency, without sending the candidate", async () => {
+      const { row, submissions } = await onlyRow({ candidate: { id: 'c-1' } }, [
+        {
+          candidateId: 'c-1',
+          createdAt: new Date('2026-11-20T00:00:00Z'),
+          requirement: bank,
+        },
+      ]);
+      expect(row?.alignedFor).toEqual({
+        requirement: { id: 'r-3', code: 12, title: 'Teller' },
+        client: { id: 'cl-3', name: 'Deepa Bank' },
+      });
+      expect(row).not.toHaveProperty('candidate');
+      expect(JSON.stringify(submissions.mock.calls[0]?.[0])).toContain(
+        '"agencyId":"a-1"',
+      );
+    });
+
+    it('falls back to the stored job, then to the job applied for while Interested', async () => {
+      const kept = await onlyRow({ alignedRequirement: bank });
+      expect(kept.row?.alignedFor?.client.name).toBe('Deepa Bank');
+      const interested = await onlyRow({ callStatus: 'INTERESTED' });
+      expect(interested.row?.alignedFor?.client.name).toBe('Deepa Traders');
+      expect(interested.submissions).not.toHaveBeenCalled();
+    });
+
+    it('a never-called, unpicked one reads null for all three', async () => {
+      const { row } = await onlyRow({ callStatus: null, pickedBy: null });
+      expect(row).toMatchObject({
+        callStatus: null,
+        pickedBy: null,
+        alignedFor: null,
+      });
+    });
+
+    it('a stored outcome outside the four reads as not called', async () => {
+      const { row } = await onlyRow({ callStatus: 'DO_NOT_CONTACT' });
+      expect(row?.callStatus).toBeNull();
+    });
+  });
+
+  it('source counts stay in the own scope even when the switch is passed', async () => {
+    const groupBy = vi.fn();
+    const count = vi.fn();
+    const service = build({
+      jobApplication: { groupBy, count },
+      $transaction: vi.fn().mockResolvedValue([[], 0]),
+    });
+    await service.sourceCounts(staff, { everyone: true } as never);
+    const where = { AND: [{ requirement: requirementScope(staff) }] };
+    expect(groupBy.mock.calls[0]?.[0].where).toEqual(where);
+    expect(count).toHaveBeenCalledWith({ where });
   });
 });

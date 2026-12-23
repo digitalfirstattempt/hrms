@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import type { ApplicationCallChange, JobApplication } from "../../_components/queries";
+import type { ApplicationCallChange, JobApplication, LimitedJobApplication, ListedJobApplication } from "../../_components/queries";
 
 const mocks = vi.hoisted(() => ({
+  role: "RECRUITER",
   fields: [] as unknown[],
+  sources: undefined as unknown,
   params: {} as Record<string, string>,
   setParams: vi.fn(),
   useJobApplications: vi.fn(),
@@ -26,7 +28,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/candidate-fields", () => ({ useCandidateFields: () => ({ data: { items: mocks.fields } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
-vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "RECRUITER" }) }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: () => false }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ get: (key: string) => mocks.params[key] ?? "", page: 1, setParams: mocks.setParams }) }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: vi.fn() }));
@@ -38,7 +40,7 @@ vi.mock("../../_components/queries", () => ({
   },
   useApplicationSourceCounts: (filters: unknown) => {
     mocks.sourceFilters = filters;
-    return { data: undefined };
+    return { data: mocks.sources };
   },
   useApplicationJobOptions: () => ({ data: { items: [] } }),
   useViewJobApplication: () => ({ mutate: mocks.view }),
@@ -56,6 +58,7 @@ import { ApplicationsView, CallHistory, CallStatusForm, callFilterFromParam, wit
 function application(over: Partial<JobApplication> = {}): JobApplication {
   return {
     id: "a1",
+    limited: false,
     code: 1,
     name: "Deepa",
     phone: "9876543210",
@@ -93,13 +96,28 @@ function application(over: Partial<JobApplication> = {}): JobApplication {
   };
 }
 
-function loaded(items: JobApplication[]) {
+function limited(over: Partial<LimitedJobApplication> = {}): LimitedJobApplication {
+  return {
+    id: "b1",
+    limited: true,
+    name: "Deepa Other",
+    requirement: { id: "r2", code: 8, title: "Accountant" },
+    callStatus: "CONTACTED",
+    pickedBy: { id: "u2", name: "Deepa Recruiter" },
+    alignedFor: { requirement: { id: "r2", code: 8, title: "Accountant" }, client: { id: "c2", name: "Deepa Foods" } },
+    ...over,
+  };
+}
+
+function loaded(items: ListedJobApplication[]) {
   mocks.list = { data: { items, total: items.length, page: 1, pageSize: 25 }, isPending: false, error: null, isFetching: false };
 }
 
 beforeEach(() => {
   installDomPolyfills();
   mocks.params = {};
+  mocks.role = "RECRUITER";
+  mocks.sources = undefined;
   mocks.fields = [];
   mocks.setParams.mockReset();
   mocks.useJobApplications.mockReset();
@@ -434,5 +452,96 @@ describe("custom columns (T-2511)", () => {
     render(<ApplicationsView />);
     expect(screen.queryByRole("columnheader", { name: "Product" })).toBeNull();
     expect(screen.queryByText(/Home loans/)).toBeNull();
+  });
+});
+
+describe("Everyone's applications (T-2517)", () => {
+  const listed = () => mocks.useJobApplications.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+
+  it("opens on the caller's own applications", () => {
+    render(<ApplicationsView />);
+    expect(listed().everyone).toBeUndefined();
+    expect(screen.getByRole("button", { name: "My applications" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Everyone's applications" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByText(/Search colleagues' applications/)).toBeNull();
+  });
+
+  it("the switch sets the URL and clears the page, and back again", async () => {
+    const user = userEvent.setup();
+    render(<ApplicationsView />);
+    await user.click(screen.getByRole("button", { name: "Everyone's applications" }));
+    expect(mocks.setParams).toHaveBeenLastCalledWith({ everyone: "1", page: null });
+    await user.click(screen.getByRole("button", { name: "My applications" }));
+    expect(mocks.setParams).toHaveBeenLastCalledWith({ everyone: null, page: null });
+  });
+
+  it("sends everyone to the list, never to the source counts, and says whose the counts are", () => {
+    mocks.params = { everyone: "1", q: "deepa" };
+    mocks.sources = { items: [{ source: "direct", count: 2 }], total: 2 };
+    render(<ApplicationsView />);
+    expect(listed()).toMatchObject({ everyone: true, q: "deepa" });
+    expect(mocks.sourceFilters).toMatchObject({ q: "deepa" });
+    expect(mocks.sourceFilters).not.toHaveProperty("everyone");
+    expect(screen.getByText("2 in your applications")).toBeTruthy();
+    expect(screen.getByText(/Search colleagues' applications/)).toBeTruthy();
+  });
+
+  it("the counts of the own list read as before", () => {
+    mocks.sources = { items: [{ source: "direct", count: 2 }], total: 2 };
+    render(<ApplicationsView />);
+    expect(screen.getByText("2 in all")).toBeTruthy();
+  });
+
+  it("any other value in the URL is the own list", () => {
+    mocks.params = { everyone: "true" };
+    render(<ApplicationsView />);
+    expect(listed().everyone).toBeUndefined();
+  });
+
+  it.each(["MANAGER", "TL"])("a %s has the switch", (role) => {
+    mocks.role = role;
+    render(<ApplicationsView />);
+    expect(screen.getByRole("group", { name: "Whose applications" })).toBeTruthy();
+  });
+
+  it("the Owner, who sees all, has no switch and sends nothing", () => {
+    mocks.role = "BOSS";
+    mocks.params = { everyone: "1" };
+    render(<ApplicationsView />);
+    expect(screen.queryByRole("group", { name: "Whose applications" })).toBeNull();
+    expect(listed().everyone).toBeUndefined();
+  });
+
+  it("a limited row shows name, job, call status, picker and aligned client, and cannot be opened", () => {
+    mocks.params = { everyone: "1" };
+    mocks.fields = [customField("p", "Product", 0)];
+    loaded([limited(), application()]);
+    render(<ApplicationsView />);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    const inRow = within(row);
+    expect(inRow.getByText("Deepa Other")).toBeTruthy();
+    expect(inRow.getByText("Limited")).toBeTruthy();
+    for (const text of ["REQ-0008 · Accountant", "Connected", "Picked by Deepa Recruiter", "Deepa Foods"]) expect(inRow.getAllByText(text).length).toBeGreaterThan(0);
+    expect(inRow.queryByRole("button")).toBeNull();
+    expect(inRow.queryByText("New")).toBeNull();
+    expect(inRow.queryByText("Viewed")).toBeNull();
+    expect(inRow.getAllByRole("cell")).toHaveLength(screen.getAllByRole("columnheader").length);
+    expect(screen.getByRole("button", { name: "Open application of Deepa" })).toBeTruthy();
+  });
+
+  it("a limited row nobody called, picked or aligned says so", () => {
+    mocks.params = { everyone: "1" };
+    loaded([limited({ callStatus: null, pickedBy: null, alignedFor: null })]);
+    render(<ApplicationsView />);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(within(row).getAllByText("Not called").length).toBeGreaterThan(0);
+    expect(within(row).getAllByText("Not picked").length).toBeGreaterThan(0);
+    expect(row.textContent).toContain("Aligned for —");
+  });
+
+  it("no match says what colleagues' applications match on", () => {
+    mocks.params = { everyone: "1", q: "98765" };
+    render(<ApplicationsView />);
+    expect(screen.getByText(/match on name, job and call status only/)).toBeTruthy();
   });
 });

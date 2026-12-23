@@ -550,9 +550,13 @@ export function useImportVendorOptions(enabled: boolean, q: string) {
 }
 
 export type JobApplication = components["schemas"]["JobApplicationResponse"];
+/** A colleague's application outside the caller's scope: name, job, call status, picker and aligned client only (T-2517). */
+export type LimitedJobApplication = components["schemas"]["LimitedJobApplicationResponse"];
+/** A row of the list; `limited` tells which. Every write answers a full `JobApplication`. */
+export type ListedJobApplication = JobApplication | LimitedJobApplication;
 export type JobApplicationParams = NonNullable<operations["JobApplicationsController_list"]["parameters"]["query"]>;
 
-/** One page of applications sent through public job links, in the caller's scope (`GET /job-applications`, T-1645). */
+/** One page of applications sent through public job links, in the caller's scope or, with `everyone`, the agency's (`GET /job-applications`, T-1645, T-2517). */
 export function useJobApplications(params: JobApplicationParams) {
   return useQuery({
     queryKey: ["job-applications", params],
