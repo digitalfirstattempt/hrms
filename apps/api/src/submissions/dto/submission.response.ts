@@ -217,6 +217,14 @@ export class SubmissionResponse {
   @ApiProperty()
   confirmsJoined: boolean;
 
+  /** The caller may move and edit it (`submissionWriteScope`, T-2513); false on a row they may only read (D-22494). */
+  @ApiProperty()
+  canMove: boolean;
+
+  /** The joining date when one is set, else null (T-2513): a drop before Joined is then Not joined (D-22240). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  joiningDate: string | null;
+
   /** Answers to the client's own fields given when it was put forward, in form order; empty when none (T-2457). */
   @ApiProperty({ type: [SubmissionClientFieldAnswer] })
   clientFieldAnswers: SubmissionClientFieldAnswer[];

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import { formatBusinessDate } from "@/lib/datetime";
 import { moveTargetText } from "../../_components/submission-format";
 import { useChangeStageRequest, type StageRequest, type StageRequestAction } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
@@ -69,6 +70,7 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
         <DialogDescription>
           {stageLabel(request.fromStage)} → {moveTargetText(request, stageLabel)} · asked by {request.requestedBy.name}
           {request.note ? `: “${request.note}”` : "."}
+          {request.droppedOn && ` Drop day: ${formatBusinessDate(request.droppedOn)}.`}
         </DialogDescription>
       </DialogHeader>
       <Field id="decision-note" label={action === "reject" ? "Reason" : "Note"} required={action === "reject"} hint={copy.hint} error={noteError ?? undefined}>

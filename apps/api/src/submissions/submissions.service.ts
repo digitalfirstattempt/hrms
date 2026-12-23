@@ -301,6 +301,8 @@ const SUBMISSION_SELECT = {
   pickedAt: true,
   rejectionReason: { select: { id: true, label: true } },
   clientFieldAnswers: true,
+  // Whether a drop is Not joined (T-2513): the move dialog asks the day and names who decides.
+  joining: { select: { joiningDate: true } },
   stageChanges: {
     select: { createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -326,10 +328,35 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
+/**
+ * The ids of the rows (one page, already read in scope) the caller may move or edit (T-2513): those in
+ * `submissionWriteScope`, the scope every write looks a row up in. A row read through the partner tab's scope or a wider
+ * record scope is not among them (D-22494, D-591).
+ */
+async function movableIds(
+  db: Pick<Prisma.TransactionClient, 'submission'>,
+  caller: Caller,
+  rows: Pick<SubmissionRow, 'id'>[],
+): Promise<Set<string>> {
+  if (rows.length === 0) return new Set();
+  const found = await db.submission.findMany({
+    where: {
+      AND: [
+        { id: { in: rows.map((row) => row.id) } },
+        submissionWriteScope(caller),
+        LIVE_SUBMISSION,
+      ],
+    },
+    select: { id: true },
+  });
+  return new Set(found.map((row) => row.id));
+}
+
 function toResponse(
   caller: Caller,
   row: SubmissionRow,
   postInterviewNote: string | null,
+  canMove: boolean,
   call: PartnerCallExtras = NO_CALL_EXTRAS,
 ): SubmissionResponse {
   const {
@@ -342,6 +369,7 @@ function toResponse(
     callStatus,
     callStatusAt,
     pickedAt,
+    joining,
     ...fields
   } = row;
   const { client } = requirement;
@@ -359,6 +387,8 @@ function toResponse(
     },
     joiningConfirmer: joiningConfirmerOf(client),
     confirmsJoined: confirmsJoined(caller, client),
+    canMove,
+    joiningDate: fromDbDate(joining?.joiningDate ?? null),
     clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
     clientFields: client.submissionCustomFields,
     stageSince: since.toISOString(),
@@ -655,21 +685,28 @@ export class SubmissionsService {
     return response;
   }
 
-  /** Rows read in scope as responses: the latest post-interview note and whether the caller may log a call (T-2474). */
+  /** Rows read in scope as responses: the latest post-interview note, whether the caller may log a call (T-2474) and move it (T-2513). */
   private async respond(
     caller: Caller,
     rows: SubmissionRow[],
   ): Promise<SubmissionResponse[]> {
-    const [postNotes, callRights, callPeople] = await Promise.all([
+    const [postNotes, callRights, callPeople, movable] = await Promise.all([
       latestPostInterviewNotes(this.prisma, rows),
       partnerCallRights(this.prisma, caller, rows),
       partnerCallPeople(this.prisma, rows),
+      movableIds(this.prisma, caller, rows),
     ]);
     return rows.map((row) =>
-      toResponse(caller, row, postNotes.get(row.id) ?? null, {
-        canLogCall: callRights.has(row.id),
-        people: callPeople.get(row.id),
-      }),
+      toResponse(
+        caller,
+        row,
+        postNotes.get(row.id) ?? null,
+        movable.has(row.id),
+        {
+          canLogCall: callRights.has(row.id),
+          people: callPeople.get(row.id),
+        },
+      ),
     );
   }
 
@@ -1518,7 +1555,8 @@ export class SubmissionsService {
         }
       }
       // A new submission has no post-interview outcome yet, so no note.
-      return toResponse(caller, row, null);
+      const movable = await movableIds(db, caller, [row]);
+      return toResponse(caller, row, null, movable.has(row.id));
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SUBMITTED);

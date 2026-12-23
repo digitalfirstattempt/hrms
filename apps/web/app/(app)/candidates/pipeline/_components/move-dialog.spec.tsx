@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api/errors";
+import { todayInIndia } from "@/lib/datetime";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ vi.mock("./queries", () => ({
 
 import { MoveDialog, moveAsks, type MoveRequest } from "./move-dialog";
 
-const at = (stage: Stage, confirmsJoined = false) => ({ stage, confirmsJoined });
+const at = (stage: Stage, confirmsJoined = false, joiningDate: string | null = null) => ({ stage, confirmsJoined, joiningDate });
 
 describe("moveAsks (T-800, T-2363)", () => {
   it("sends Joined to the onboarding owner for everyone but the Owner and the onboarding owner", () => {
@@ -51,6 +52,14 @@ describe("moveAsks (T-800, T-2363)", () => {
     expect(moveAsks("MANAGER", at("SCREENING"), "DROPPED")).toBeNull();
   });
 
+  it("sends a Recruiter's drop of a candidate with a joining date to the people who decide the joining (T-2513)", () => {
+    expect(moveAsks("RECRUITER", at("SELECTED", false, "2026-12-20"), "DROPPED")).toBe("JOINING_DECIDERS");
+    // After joining, and Selected with a joining date, stay with the line.
+    expect(moveAsks("RECRUITER", at("JOINED", false, "2026-12-20"), "DROPPED")).toBe("LINE");
+    expect(moveAsks("RECRUITER", at("SCREENING", false, "2026-12-20"), "SELECTED")).toBe("LINE");
+    expect(moveAsks("TL", at("SELECTED", false, "2026-12-20"), "DROPPED")).toBeNull();
+  });
+
   it("asks nothing for a status change within the same stage", () => {
     for (const stage of STAGES) expect(moveAsks("RECRUITER", at(stage), stage)).toBeNull();
   });
@@ -66,6 +75,7 @@ const sub = (stage: Stage, extra: Record<string, unknown> = {}) =>
     customStage: null,
     confirmsJoined: false,
     hasInterviewRound: true,
+    joiningDate: null,
     pendingRequest: null,
     joiningConfirmer: { id: "u9", name: "Deepa" },
     candidate: { id: "c", name: "Deepa Rao" },
@@ -165,6 +175,55 @@ describe("MoveDialog with custom stages (T-2456a)", () => {
     expect(mocks.ask.mutate.mock.calls[0][0]).toMatchObject({ submissionId: "s1", stage: "SELECTED", status: null });
     expect("customStageId" in mocks.ask.mutate.mock.calls[0][0]).toBe(false);
     expect(mocks.move.mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("MoveDialog drop day of a request (T-2513)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "RECRUITER";
+    mocks.rules = undefined;
+    mocks.custom = [];
+  });
+  afterEach(cleanup);
+  const asked = () => mocks.ask.mutate.mock.calls[0][0] as Record<string, unknown>;
+
+  it("asks the day a joined candidate left, today by default and never later, and sends the day picked", () => {
+    open({ submission: sub("JOINED", { joiningDate: "2026-11-01" }), to: "DROPPED" });
+    const day = screen.getByLabelText(/Day they left/) as HTMLInputElement;
+    expect(day.value).toBe(todayInIndia());
+    expect(day.max).toBe(todayInIndia());
+    expect(day.required).toBe(true);
+    expect(screen.getByText(/Your Team Lead or Manager approves/)).toBeTruthy();
+    fireEvent.change(day, { target: { value: "2026-11-29" } });
+    submit("Ask for approval");
+    expect(asked()).toMatchObject({ stage: "DROPPED", droppedOn: "2026-11-29" });
+  });
+
+  it("asks the day a candidate with a joining date did not join, and names who decides", () => {
+    open({ submission: sub("SELECTED", { joiningDate: "2026-12-01" }), to: "DROPPED" });
+    expect(screen.getByLabelText(/Day they did not join/)).toBeTruthy();
+    expect(screen.getByText(/Deepa, the onboarding owner, or the client's Manager approves this/)).toBeTruthy();
+    expect(screen.queryByText(/Your Team Lead or Manager/)).toBeNull();
+    submit("Ask for approval");
+    expect(asked()).toMatchObject({ stage: "DROPPED", droppedOn: todayInIndia() });
+  });
+
+  it("asks no day for a candidate with no joining date, or for Selected", () => {
+    open({ submission: sub("SCREENING"), to: "DROPPED" });
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+    submit("Ask for approval");
+    expect("droppedOn" in asked()).toBe(false);
+    cleanup();
+    open({ submission: sub("SCREENING", { joiningDate: "2026-12-01" }), to: "SELECTED" });
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+  });
+
+  it("asks no day on a direct move", () => {
+    mocks.role = "MANAGER";
+    open({ submission: sub("JOINED", { joiningDate: "2026-11-01" }), to: "DROPPED" });
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
   });
 });
 

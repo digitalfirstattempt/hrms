@@ -61,6 +61,13 @@ export class StageRequestResponse {
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   postInterviewStatus: PostInterviewStatus | null;
 
+  /**
+   * The day the person left or did not join, which the approval records (T-2513, D-22513): the day given, else the India
+   * day of the request. Null unless `toStage` is DROPPED.
+   */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  droppedOn: string | null;
+
   @ApiProperty({ enum: STAGE_REQUEST_STATUSES })
   status: StageRequestStatus;
 
@@ -68,8 +75,9 @@ export class StageRequestResponse {
   requestedBy: PersonSummary;
 
   /**
-   * Who is asked to decide it (T-2363, D-22363): for Joined the client's onboarding owner, else the requester's direct
-   * line; null when the requester reports to nobody (the Owner decides).
+   * Who is asked to decide it: the client's onboarding owner for Joined (T-2363, D-22363) and for a drop of a candidate
+   * who has a joining date but has not joined (T-2513, D-22513; the client's Manager may decide that one too), else the
+   * requester's direct line; null when the requester reports to nobody (the Owner decides).
    */
   @ApiProperty({ type: SubmissionPerson, nullable: true })
   approver: SubmissionPerson | null;

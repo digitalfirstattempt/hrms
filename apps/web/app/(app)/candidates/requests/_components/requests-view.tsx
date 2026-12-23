@@ -24,7 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode, requirementCode } from "@/lib/codes";
-import { formatDateTime } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -121,7 +121,7 @@ function RequestsBody() {
             title={view === "decide" ? "Nothing to approve" : "No requests yet"}
             hint={
               view === "decide"
-                ? "Requests from the Recruiters who report to you, and Joined requests for clients whose onboarding you own, show up here."
+                ? "Requests from the Recruiters who report to you, and Joined or Not joined requests for clients whose joinings you decide, show up here."
                 : decides
                   ? "Nothing matches. Requests from your team show up here."
                   : "Open a candidate and use Move stage to ask for Selected, Joined or Dropped."
@@ -207,6 +207,7 @@ function RequestMove({ request }: { request: StageRequest }) {
       <span className="block sm:whitespace-nowrap">
         {stageLabel(request.fromStage)} → {moveTargetText(request, stageLabel)}
       </span>
+      {request.droppedOn && <span className="block text-xs text-muted-foreground">Drop day {formatBusinessDate(request.droppedOn)}</span>}
       {request.note && (
         <span className="block max-w-48 truncate text-xs text-muted-foreground" title={request.note}>
           “{request.note}”

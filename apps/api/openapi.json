@@ -71161,6 +71161,14 @@
           "confirmsJoined": {
             "type": "boolean"
           },
+          "canMove": {
+            "type": "boolean"
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "clientFieldAnswers": {
             "type": "array",
             "items": {
@@ -71241,6 +71249,8 @@
           "pendingRequest",
           "joiningConfirmer",
           "confirmsJoined",
+          "canMove",
+          "joiningDate",
           "clientFieldAnswers",
           "clientFields",
           "callStatus",
@@ -74972,6 +74982,11 @@
             ],
             "nullable": true
           },
+          "droppedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -75035,6 +75050,7 @@
           "toStage",
           "toStatus",
           "postInterviewStatus",
+          "droppedOn",
           "status",
           "requestedBy",
           "approver",
@@ -75111,6 +75127,10 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "droppedOn": {
+            "type": "string",
+            "example": "2026-11-20"
           }
         },
         "required": [

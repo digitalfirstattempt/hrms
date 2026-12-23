@@ -3434,6 +3434,10 @@ model StageChangeRequest {
   /// The post-interview outcome an interview result asked for (T-2479, D-22479): set on the submission by
   /// `setPostInterviewStatus` only when the request is approved; a rejected or cancelled request leaves the outcome alone.
   postInterviewStatus PostInterviewStatus?
+  /// The day the person left or did not join, asked with a move to Dropped (T-2513, D-22513): approval passes it to
+  /// `changeStage`, so a late approval keeps the day. Null on any other move (DB CHECK) and on rows older than T-2513,
+  /// which use the India day of `createdAt`.
+  droppedOn           DateTime?            @db.Date
   /// Every change writes a `stage_request_status_changes` row in the same transaction. At most one request per submission is PENDING (partial unique index).
   status              StageRequestStatus   @default(PENDING)
   createdAt           DateTime             @default(now())
