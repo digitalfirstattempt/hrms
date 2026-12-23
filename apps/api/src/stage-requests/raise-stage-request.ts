@@ -129,17 +129,24 @@ export async function raiseStageRequest(
     select: { id: true },
   });
   const approverIds = await requestApproverIds(tx, input);
-  // An archived approver can't read the bell; the Owner can still decide it from the list.
-  const approvers = approverIds.length
+  const active = {
+    agencyId: input.requester.agencyId,
+    archivedAt: null,
+  } satisfies Prisma.UserWhereInput;
+  const named = approverIds.length
     ? await tx.user.findMany({
-        where: {
-          id: { in: approverIds },
-          agencyId: input.requester.agencyId,
-          archivedAt: null,
-        },
+        where: { ...active, id: { in: approverIds } },
         select: { id: true },
       })
     : [];
+  // No active approver (an archived Manager): only the Owner can decide it, so the Owner is told (D-22516a line 4).
+  const approvers =
+    named.length > 0
+      ? named
+      : await tx.user.findMany({
+          where: { ...active, role: 'BOSS', id: { not: input.requester.id } },
+          select: { id: true },
+        });
   if (approvers.length > 0) {
     const message = stageRequestAskedMessage(
       input.requester.name,
