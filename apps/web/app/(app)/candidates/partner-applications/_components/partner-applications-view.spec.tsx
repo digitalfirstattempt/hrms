@@ -49,6 +49,7 @@ function partner(over: Partial<PartnerApplication> = {}): PartnerApplication {
     requirement: { id: "r1", code: 3, title: "Telecaller", client: { id: "k1", name: "Deepa Textiles" } },
     owner: { id: "u1", name: "Deepa" },
     createdAt: "2026-12-10T10:00:00.000Z",
+    hasInterviewRound: false,
     pendingRequest: null,
     joiningConfirmer: { id: "u2", name: "Deepa Manager" },
     confirmsJoined: false,

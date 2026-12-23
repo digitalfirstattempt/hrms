@@ -133,3 +133,12 @@ describe("Candidate history", () => {
     expect(screen.getByText("No history yet.")).toBeTruthy();
   });
 });
+
+describe("Candidate history: an outcome taken back (T-2509)", () => {
+  it("shows the row with No outcome and why", () => {
+    setup([outcome({ toOutcome: null, note: "Round 1 was changed from Completed to Scheduled." })]);
+    expect(screen.getByText("HR select")).toBeTruthy();
+    expect(screen.getByText("No outcome")).toBeTruthy();
+    expect(screen.getByText("Round 1 was changed from Completed to Scheduled.")).toBeTruthy();
+  });
+});

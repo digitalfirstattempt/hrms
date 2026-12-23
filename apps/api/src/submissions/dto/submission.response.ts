@@ -201,6 +201,10 @@ export class SubmissionResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 
+  /** It has an interview round that is not cancelled (T-2509): without one a move to Interview scheduled must book it. */
+  @ApiProperty()
+  hasInterviewRound: boolean;
+
   /** The request waiting for approval, or null (T-800, D-133). */
   @ApiProperty({ type: SubmissionPendingRequest, nullable: true })
   pendingRequest: SubmissionPendingRequest | null;

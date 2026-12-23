@@ -49,7 +49,7 @@ import {
   submissionScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
-import { LATEST_ROUND } from '../common/interview-outcome.js';
+import { LATEST_ROUND, STANDING_ROUND } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
   SUBMISSION_BRIEF_SELECT,
@@ -74,6 +74,7 @@ import {
   assertJoiningSet,
   assertOutcomeDecider,
   assertRejectionReason,
+  assertRoundBehindMove,
   assertStatusFits,
   changeStage,
 } from './change-stage.js';
@@ -305,6 +306,8 @@ const SUBMISSION_SELECT = {
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
+  // Any round that stands (T-2509): a move to Interview scheduled must book one when there is none.
+  interviews: { where: STANDING_ROUND, select: { id: true }, take: 1 },
   // At most one request is PENDING per submission (partial unique index, T-800, D-133).
   stageRequests: {
     where: { status: 'PENDING' },
@@ -332,6 +335,7 @@ function toResponse(
   const {
     stageChanges,
     stageRequests,
+    interviews,
     createdAt,
     requirement,
     clientFieldAnswers,
@@ -359,6 +363,7 @@ function toResponse(
     clientFields: client.submissionCustomFields,
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
+    hasInterviewRound: interviews.length > 0,
     pendingRequest: pending
       ? { ...pending, createdAt: pending.createdAt.toISOString() }
       : null,
@@ -1531,6 +1536,8 @@ export class SubmissionsService {
    * move to Selected or Dropped is 403: it goes through a stage-change request (T-800, D-133). A move to Joined is 403
    * `NOT_JOINING_CONFIRMER` for anyone but the Owner and the client's onboarding owner, who are asked by request instead
    * (T-2363, D-22363); confirming Not joined from Pending is 403 for anyone who does not decide the joining (T-2240).
+   * A move into Interview scheduled from another stage (a custom stage under it included) books the round, or the
+   * candidate has one that stands: else 400 `INTERVIEW_ROUND_REQUIRED` (T-2509, D-22509).
    */
   async move(
     caller: Caller,
@@ -1604,6 +1611,12 @@ export class SubmissionsService {
       dto.rejectionReasonId,
     );
     assertDroppedOn(dto.stage, dto.droppedOn);
+    assertRoundBehindMove({
+      from: current.stage,
+      to: dto.stage,
+      books: Boolean(dto.interviewAt),
+      hasInterviewRound: current.interviews.length > 0,
+    });
     const interviewAt = dto.interviewAt;
     await this.prisma.$transaction(async (tx) => {
       await changeStage(tx, {

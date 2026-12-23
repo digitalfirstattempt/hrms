@@ -50,6 +50,22 @@ export function statusesForStage(stage: Stage): SubmissionStatus[] {
 /** The status that books an interview: a move to it needs the interview time (T-2058, D-2281). */
 export const INTERVIEW_STATUS_TRIGGER: SubmissionStatus = "PROCEED_FOR_INTERVIEW";
 
+/** The 400 `code` of a move into Interview scheduled that has no interview round behind it (T-2509, D-22509). */
+export const INTERVIEW_ROUND_REQUIRED = "INTERVIEW_ROUND_REQUIRED";
+
+/** The 400 sentence that goes with `INTERVIEW_ROUND_REQUIRED`. */
+export const INTERVIEW_ROUND_REQUIRED_MESSAGE =
+  "This candidate has no interview booked. Choose Proceed for interview and give the interview date.";
+
+/**
+ * Whether a move into Interview scheduled from another stage must book a round (T-2509, D-22509): the candidate has none
+ * that is not cancelled. A correction, or a No show brought back, keeps the round it has. The API's move and the web's
+ * move dialog both read it.
+ */
+export function moveMustBookRound(from: Stage, to: Stage, hasInterviewRound: boolean): boolean {
+  return to === "INTERVIEW_SCHEDULED" && from !== to && !hasInterviewRound;
+}
+
 /**
  * The result of an interview round (T-2059, Excel FLOW-034, D-2282). Recording one completes the interview and moves
  * the candidate (`INTERVIEW_RESULT_MOVE`); every result but Selected needs a reason.

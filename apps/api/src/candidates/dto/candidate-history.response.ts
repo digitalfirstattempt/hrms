@@ -112,7 +112,7 @@ export class CandidateHistoryResponse {
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   fromOutcome: PostInterviewStatus | null;
 
-  /** The post-interview outcome after the change; null on any other row. */
+  /** The post-interview outcome after the change; null when a round set back to Scheduled cleared it (T-2509), and on any other row. */
   @ApiProperty({ enum: POST_INTERVIEW_STATUSES, nullable: true })
   toOutcome: PostInterviewStatus | null;
 }

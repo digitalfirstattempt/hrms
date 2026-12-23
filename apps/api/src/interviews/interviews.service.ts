@@ -12,10 +12,10 @@ import {
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   INTERVIEW_RESULT_POST_STATUS,
+  INTERVIEW_STATUS_LABEL,
   LINEUP_STATUS_SETS,
   NO_SHOW_DROPS_FROM,
   NO_SHOW_MOVE,
-  POST_INTERVIEW_STATUS_LABEL,
   SUBMISSION_STATUS_LABEL,
   completedRoundPostStatus,
   interviewResultNeedsReason,
@@ -70,7 +70,9 @@ import { advanceStage } from '../submissions/stage-move.js';
 import {
   latestPostInterviewNotes,
   postInterviewStatusWhere,
+  roundOutcomeNote,
   setPostInterviewStatus,
+  undoRoundOutcome,
 } from '../submissions/post-interview-status.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
@@ -85,6 +87,8 @@ import {
   ALREADY_PENDING,
   raiseStageRequest,
 } from '../stage-requests/raise-stage-request.js';
+
+import { cancelNoShowRequest, droppedByNoShow } from './no-show-return.js';
 
 export { DROPPED, nextRound, roundTaken } from './schedule-round.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
@@ -125,6 +129,9 @@ type Actor = Caller & Pick<SessionUser, 'name' | 'reportsToId'>;
 const NOT_FOUND = 'This interview was not found.';
 export const DROPPED_UPDATE =
   'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show. To rebook a missed round, first move the candidate back to Interview scheduled.';
+/** A rebooked No show whose candidate is already back on the same job through a newer submission (T-2509). */
+export const ALREADY_BACK =
+  'This candidate is already in the pipeline for this requirement again. Schedule the interview there.';
 export const COMPLETED_FIRST =
   'A completed interview cannot be moved to another time. Set it back to scheduled first.';
 export const CHANGED_MEANWHILE =
@@ -253,11 +260,13 @@ function toResponse(
   row: InterviewRow,
   lastNote: string | null,
   postInterviewNote: string | null,
+  canFillClientForm: boolean,
 ): InterviewResponse {
   const { changes: _first, ...rest } = row;
   return {
     ...rest,
     submission: { ...row.submission, postInterviewNote },
+    canFillClientForm,
     lastNote,
     scheduledAt: row.scheduledAt.toISOString(),
     originalScheduledAt: (
@@ -766,11 +775,15 @@ export class InterviewsService {
       }),
       this.prisma.interview.count({ where }),
     ]);
-    const [notes, postNotes] = await Promise.all([
+    const [notes, postNotes, forms] = await Promise.all([
       this.lastNotes(rows.map((row) => row.id)),
       latestPostInterviewNotes(
         this.prisma,
         rows.map((row) => row.submission),
+      ),
+      this.fillableForms(
+        caller,
+        rows.map((row) => row.submission.id),
       ),
     ]);
     return {
@@ -779,6 +792,7 @@ export class InterviewsService {
           row,
           notes.get(row.id) ?? null,
           postNotes.get(row.submission.id) ?? null,
+          forms.has(row.submission.id),
         ),
       ),
       total,
@@ -1027,15 +1041,48 @@ export class InterviewsService {
 
   async findOne(caller: Caller, id: string): Promise<InterviewResponse> {
     const row = await this.visible(caller, id);
-    const [notes, postNotes] = await Promise.all([
+    const [notes, postNotes, forms] = await Promise.all([
       this.lastNotes([row.id]),
       latestPostInterviewNotes(this.prisma, [row.submission]),
+      this.fillableForms(caller, [row.submission.id]),
     ]);
     return toResponse(
       row,
       notes.get(row.id) ?? null,
       postNotes.get(row.submission.id) ?? null,
+      forms.has(row.submission.id),
     );
+  }
+
+  /**
+   * The submissions of these whose client form the caller may fill (T-2509): what
+   * `PATCH /submissions/:id/client-answers` accepts (`submissionWriteScope`, not dropped, a client with live questions).
+   * One read, bounded by the page's ids.
+   */
+  private async fillableForms(
+    caller: Caller,
+    submissionIds: string[],
+  ): Promise<Set<string>> {
+    if (submissionIds.length === 0) return new Set();
+    const rows = await this.prisma.submission.findMany({
+      where: {
+        AND: [
+          { id: { in: submissionIds } },
+          submissionWriteScope(caller),
+          LIVE_SUBMISSION,
+          {
+            stage: { not: 'DROPPED' },
+            requirement: {
+              client: {
+                submissionCustomFields: { some: { archivedAt: null } },
+              },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    return new Set(rows.map((row) => row.id));
   }
 
   /**
@@ -1103,14 +1150,15 @@ export class InterviewsService {
    * Reschedules, changes the status or edits the details. Every change of time, status or a tracking
    * detail (place, interviewer, notes) writes one log row with before, after, who and the reason, and
    * each needs a reason (T-1714, T-1710). Moving a cancelled or no-show
-   * interview to a new time re-opens it as scheduled (a re-done round), but only while the
-   * candidate is not Dropped: a No show recorded by an Owner, Manager or TL drops the candidate
-   * (D-22357), so rebooking that round is refused with `DROPPED_UPDATE` until someone moves the
-   * candidate back to Interview scheduled (a stage move, with its own role rules). A completed interview
+   * interview to a new time re-opens it as scheduled (a re-done round). When the candidate is Dropped by that round's
+   * own No show (D-22357), the same transaction brings them back to Interview scheduled through `changeStage`; dropped
+   * for any other reason it is refused with `DROPPED_UPDATE` (T-2509, D-22509). A Recruiter's drop request still waiting
+   * from that No show is cancelled. A completed interview
    * must be set back to scheduled (in the same request or an earlier one) before it can move to
    * another time; naming Completed again in the move does not count. A change of time or
    * status writes a log row; Scheduled and Completed advance the stage, forward only;
-   * Cancelled and No show leave it.
+   * Cancelled and No show leave it. A round that leaves Completed takes its post-interview outcome back
+   * (`undoRoundOutcome`, T-2509).
    */
   async update(
     caller: Actor,
@@ -1247,16 +1295,34 @@ export class InterviewsService {
       nextResult,
       resultMove,
     } = plan;
+    const reason = dto.note?.trim() || null;
+    const revives = revivesInterview(moved, statusChanged, status);
     await this.prisma.$transaction(async (tx) => {
-      if (revivesInterview(moved, statusChanged, status)) {
+      let comesBack = false;
+      if (revives) {
         // Row lock, as in create: a drop landing between the read and the write is seen here.
         await tx.$queryRaw`
           SELECT "id" FROM "submissions" WHERE "id" = ${current.submission.id} FOR UPDATE`;
-        const { stage } = await tx.submission.findUniqueOrThrow({
+        const locked = await tx.submission.findUniqueOrThrow({
           where: { id: current.submission.id },
-          select: { stage: true },
+          select: { stage: true, status: true },
         });
-        if (stage === 'DROPPED') throw new BadRequestException(DROPPED_UPDATE);
+        if (locked.stage === 'DROPPED') {
+          // A new date for the No show that dropped the candidate brings them back (T-2509); any other drop stands.
+          comesBack =
+            moved &&
+            current.status === 'NO_SHOW' &&
+            status === 'SCHEDULED' &&
+            locked.status === NO_SHOW_MOVE.status &&
+            (await droppedByNoShow(tx, current.submission.id, current.round));
+          if (!comesBack) throw new BadRequestException(DROPPED_UPDATE);
+          await assertMoveAllowed(tx, {
+            submissionId: current.submission.id,
+            from: 'DROPPED',
+            to: 'INTERVIEW_SCHEDULED',
+            note: reason,
+          });
+        }
       }
       const { count } = await tx.interview.updateMany({
         where: {
@@ -1317,6 +1383,43 @@ export class InterviewsService {
           label: INTERVIEW_RESULT_LABEL[result],
         });
       }
+      if (current.status === 'COMPLETED' && status !== 'COMPLETED') {
+        const label = INTERVIEW_STATUS_LABEL[status];
+        await undoRoundOutcome(tx, {
+          submissionId: current.submission.id,
+          interviewId: id,
+          round: current.round,
+          why: `Round ${current.round} was changed from Completed to ${label}.${reason ? ` ${reason}` : ''}`,
+          changedById: caller.id,
+        });
+      }
+      if (current.status === 'NO_SHOW' && status !== 'NO_SHOW' && revives) {
+        await cancelNoShowRequest(tx, {
+          submissionId: current.submission.id,
+          round: current.round,
+          changedById: caller.id,
+          note: `Round ${current.round} is no longer Not attended.${reason ? ` ${reason}` : ''}`,
+        });
+      }
+      if (comesBack) {
+        try {
+          await changeStage(tx, {
+            submissionId: current.submission.id,
+            from: 'DROPPED',
+            to: 'INTERVIEW_SCHEDULED',
+            status: null,
+            note: `Round ${current.round} rescheduled${reason ? `. ${reason}` : ''}`,
+            changedById: caller.id,
+          });
+        } catch (error) {
+          // One live submission per candidate and job (partial unique index): they were put forward again since.
+          if (isUniqueViolation(error)) {
+            throw new ConflictException(ALREADY_BACK);
+          }
+          throw error;
+        }
+        return;
+      }
       // The post-interview outcome (T-2469, D-22469): from the result, or the round done when completed with none.
       const outcome = postInterviewOutcome({
         round: current.round,
@@ -1341,7 +1444,9 @@ export class InterviewsService {
           submissionId: current.submission.id,
           to: now,
           changedById: caller.id,
-          note: `Round ${current.round}: ${POST_INTERVIEW_STATUS_LABEL[now]}.`,
+          // The typed reason is the reason of the status on Lineups (T-2509). While a result waits for approval the
+          // reason is the request's, and comes with the outcome when it is approved (`approvedOutcomeNote`).
+          note: roundOutcomeNote(current.round, now, asks ? null : reason),
         });
       }
       if (resultMove?.kind === 'ASK') {

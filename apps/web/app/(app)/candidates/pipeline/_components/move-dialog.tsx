@@ -7,6 +7,7 @@ import {
   INTERVIEW_STATUS_TRIGGER,
   MAX_PAGE_SIZE,
   joinedNeedsConfirmation,
+  moveMustBookRound,
   needsStageApproval,
   PIPELINE_CHECK_LABEL,
   sentForConfirmationMessage,
@@ -69,7 +70,7 @@ export type MoveRequest = { submission: Submission; to: Stage; customStageId?: s
  * they approve. A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
  * onboarding owner, who confirms it (T-2363, D-22363). A stage with statuses (T-1904) offers them; picking the current stage changes only the
  * status, and Proceed for interview asks for the interview time, place and interviewer and books the round with the
- * move (T-2058, T-2128). A request carries the status the candidate lands on when approved (T-2128). The stage list also
+ * move (T-2058, T-2128); it is preset for a candidate with no round booked (T-2509). A request carries the status the candidate lands on when approved (T-2128). The stage list also
  * offers each stage's custom stages (T-2456a, D-22456); picking another column of the candidate's own stage is a column
  * change that keeps the status unless one is picked. A request carries no custom stage, so it offers base columns only.
  */
@@ -122,8 +123,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const asking = asks !== null;
   // A request carries the status it lands on (T-2128); a status-only change needs one other than the current; a column
   // change within the stage keeps the status unless one is picked (undefined = not sent, T-2456a).
-  const statusChoices = statusesForStage(to).filter((s) => !sameColumn || s !== submission.status);
-  const status = statusChoices.find((s) => s === statusPick) ?? (sameColumn ? (statusChoices[0] ?? null) : columnChange ? undefined : null);
+  // Into Interview scheduled with no round booked, the move books it (T-2509, D-22509): Proceed for interview is the only
+  // choice, so the date and the client form are asked for; the API refuses any other.
+  const mustBook = moveMustBookRound(submission.stage, to, submission.hasInterviewRound);
+  const statusChoices = mustBook ? [INTERVIEW_STATUS_TRIGGER] : statusesForStage(to).filter((s) => !sameColumn || s !== submission.status);
+  const status = mustBook ? INTERVIEW_STATUS_TRIGGER : statusChoices.find((s) => s === statusPick) ?? (sameColumn ? (statusChoices[0] ?? null) : columnChange ? undefined : null);
   const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
   const pending = move.isPending || ask.isPending;
@@ -208,13 +212,13 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         </Select>
       </Field>
       {statusChoices.length > 0 && (
-        <Field id="move-status" label="Status" required={sameColumn} hint={sameColumn ? "Only the status changes; the stage stays." : undefined}>
+        <Field id="move-status" label="Status" required={sameColumn || mustBook} hint={mustBook ? "No interview is booked yet, so this move books one." : sameColumn ? "Only the status changes; the stage stays." : undefined}>
           <Select value={status ?? NO_STATUS} onValueChange={setStatusPick}>
             <SelectTrigger id="move-status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {!sameColumn && <SelectItem value={NO_STATUS}>{columnChange ? "Keep the current status" : "No status"}</SelectItem>}
+              {!sameColumn && !mustBook && <SelectItem value={NO_STATUS}>{columnChange ? "Keep the current status" : "No status"}</SelectItem>}
               {statusChoices.map((s) => (
                 <SelectItem key={s} value={s}>
                   {SUBMISSION_STATUS_LABEL[s]}

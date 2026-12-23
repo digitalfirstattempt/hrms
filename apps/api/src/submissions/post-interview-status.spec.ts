@@ -20,6 +20,9 @@ import {
   latestPostInterviewNotes,
   latestStageMoves,
   lineupDateOf,
+  outcomeSetByRound,
+  roundOutcomeNote,
+  undoRoundOutcome,
   POST_INTERVIEW_CHANGED,
   setPostInterviewStatus,
 } from './post-interview-status.js';
@@ -319,6 +322,7 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     clientFieldAnswers: null,
     stageChanges: [],
     stageRequests: [],
+    interviews: [] as { id: string }[],
   });
 
   function setup(
@@ -579,5 +583,150 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
       'HR round cleared',
       null,
     ]);
+  });
+});
+
+describe('roundOutcomeNote and outcomeSetByRound (T-2509)', () => {
+  it('names the round and the outcome, then the trimmed reason', () => {
+    expect(roundOutcomeNote(1, 'REJECTED', ' Weak English ')).toBe(
+      'Round 1: Rejected. Weak English',
+    );
+    for (const blank of [undefined, null, '', '  ']) {
+      expect(roundOutcomeNote(3, 'INTERVIEW_DONE', blank)).toBe(
+        'Round 3: Interview done.',
+      );
+    }
+  });
+
+  it.each([
+    [1, 'REJECTED', 'Round 1: Rejected.', true],
+    [1, 'REJECTED', 'Round 1: Rejected. Weak', true],
+    [1, 'REJECTED', 'Approved: Round 1: Rejected. Weak', true],
+    // Not interested stands for Rejected.
+    [1, 'REJECTED', 'Approved: Round 1: Not interested. Pay', true],
+    [1, 'SELECTED', 'Approved: Round 1: Selected', true],
+    [1, 'SELECTED', 'Approved: Round 2: Selected', false],
+    [1, 'REJECTED', 'Round 2: Rejected.', false],
+    [1, 'REJECTED', 'Round 1: Selected.', false],
+    [1, 'REJECTED', 'Approved: Round 1: Selected', false],
+    [1, 'REJECTED', 'Round 1 went badly', false],
+    [1, 'REJECTED', null, false],
+    [1, null, 'Round 1: Rejected.', false],
+  ] as const)('round %i, %s, %j: %s', (round, toStatus, note, expected) => {
+    expect(outcomeSetByRound(round, { toStatus, note })).toBe(expected);
+  });
+});
+
+describe('undoRoundOutcome (T-2509, D-22509)', () => {
+  const run = async (state: {
+    outcome: string | null;
+    latest: { toStatus: string | null; note: string | null } | null;
+    left?: { round: number; result: string | null } | null;
+    request?: { status: string } | null;
+  }) => {
+    const base = txMock(state.outcome);
+    const tx = {
+      ...base,
+      submissionPostInterviewChange: {
+        ...base.submissionPostInterviewChange,
+        findFirst: vi.fn().mockResolvedValue(state.latest),
+      },
+      interview: { findFirst: vi.fn().mockResolvedValue(state.left ?? null) },
+      stageChangeRequest: {
+        findFirst: vi.fn().mockResolvedValue(state.request ?? null),
+      },
+    };
+    await undoRoundOutcome(tx as never, {
+      submissionId: SUBMISSION,
+      interviewId: 'iv2',
+      round: 2,
+      why: 'Undone.',
+      changedById: ME,
+    });
+    return tx;
+  };
+  const byRound2 = {
+    outcome: 'SELECTED',
+    latest: { toStatus: 'SELECTED', note: 'Round 2: Selected.' },
+  };
+
+  it('clears the outcome when no other round is completed', async () => {
+    const tx = await run(byRound2);
+    expect(tx.interview.findFirst).toHaveBeenCalledWith({
+      where: {
+        submissionId: SUBMISSION,
+        status: 'COMPLETED',
+        id: { not: 'iv2' },
+      },
+      orderBy: [{ round: 'desc' }, { id: 'desc' }],
+      select: { round: true, result: true },
+    });
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({
+      fromStatus: 'SELECTED',
+      toStatus: null,
+      note: 'Undone.',
+    });
+  });
+
+  it.each([
+    [null, null, 'FIRST_ROUND_DONE', 'Round 1: 1st round done. Undone.'],
+    ['HOLD', null, 'SHORTLISTED', 'Round 1: Shortlisted. Undone.'],
+    [
+      'REJECTED',
+      { status: 'APPROVED' },
+      'REJECTED',
+      'Round 1: Rejected. Undone.',
+    ],
+    // A result nobody approved never set its outcome (T-2479).
+    [
+      'REJECTED',
+      { status: 'PENDING' },
+      'FIRST_ROUND_DONE',
+      'Round 1: 1st round done. Undone.',
+    ],
+    [
+      'REJECTED',
+      { status: 'CANCELLED' },
+      'FIRST_ROUND_DONE',
+      'Round 1: 1st round done. Undone.',
+    ],
+  ])(
+    'restores round 1 with result %s and request %j as %s',
+    async (result, request, to, note) => {
+      const tx = await run({
+        ...byRound2,
+        left: { round: 1, result },
+        request,
+      });
+      const { data } = tx.submissionPostInterviewChange.create.mock
+        .calls[0]?.[0] as { data: { toStatus: never; note: string } };
+      expect(data).toMatchObject({ toStatus: to, note });
+      // Undoing round 1 next finds the outcome it now stands for.
+      expect(outcomeSetByRound(1, data)).toBe(true);
+    },
+  );
+
+  it('writes nothing when the round left stands for the same outcome', async () => {
+    const tx = await run({
+      ...byRound2,
+      left: { round: 1, result: 'SELECTED' },
+    });
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it('leaves an outcome set by hand, by another round, or none at all', async () => {
+    for (const latest of [
+      { toStatus: 'SELECTED', note: 'Client called' },
+      { toStatus: 'SELECTED', note: null },
+      { toStatus: 'SELECTED', note: 'Round 1: Selected.' },
+      null,
+    ]) {
+      const tx = await run({ outcome: 'SELECTED', latest });
+      expect(tx.interview.findFirst).not.toHaveBeenCalled();
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    }
   });
 });

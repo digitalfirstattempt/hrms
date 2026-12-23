@@ -163,6 +163,7 @@ describe('SubmissionsService', () => {
     owner: { id: ME, name: 'Deepa' },
     stageChanges: moved.map((createdAt) => ({ createdAt })),
     stageRequests: [] as unknown[],
+    interviews: [] as { id: string }[],
   });
 
   let prisma: {
@@ -342,6 +343,7 @@ describe('SubmissionsService', () => {
             stage: 'INTERESTED',
             postInterviewStatus: null,
             postInterviewNote: null,
+            hasInterviewRound: false,
             stageSince: MOVED.toISOString(),
             createdAt: CREATED.toISOString(),
             candidate: {
@@ -3579,6 +3581,66 @@ describe('SubmissionsService', () => {
         new BadRequestException(statusNotInStage('Rejected', 'Selected')),
       );
       expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    describe('into Interview scheduled with no round (T-2509, D-22509)', () => {
+      const refused = async (dto: Parameters<typeof service.move>[2]) => {
+        const error = await service
+          .move(as('TL'), SUBMISSION, dto)
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as BadRequestException).getResponse()).toMatchObject({
+          statusCode: 400,
+          code: 'INTERVIEW_ROUND_REQUIRED',
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      };
+
+      it('refuses no status, 1st round and 2nd round (400 with the code), and writes nothing', async () => {
+        prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
+        await refused({ stage: 'INTERVIEW_SCHEDULED' });
+        await refused({ stage: 'INTERVIEW_SCHEDULED', status: 'FIRST_ROUND' });
+        await refused({ stage: 'INTERVIEW_SCHEDULED', status: 'SECOND_ROUND' });
+      });
+
+      it('refuses a custom stage under it, and a candidate brought back from Dropped', async () => {
+        prisma.pipelineCustomStage.findFirst.mockResolvedValue({
+          id: 'c1',
+          kind: 'INTERVIEW_SCHEDULED',
+          archivedAt: null,
+        });
+        prisma.submission.findFirst.mockResolvedValue(at('DROPPED'));
+        await refused({ stage: 'INTERVIEW_SCHEDULED', customStageId: 'c1' });
+      });
+
+      it('lets a candidate with a round that is not cancelled move there', async () => {
+        prisma.submission.findFirst.mockResolvedValue(
+          at('DROPPED', { interviews: [{ id: 'iv1' }] }),
+        );
+        const out = await service.move(as('TL'), SUBMISSION, {
+          stage: 'INTERVIEW_SCHEDULED',
+        });
+        expect(out.hasInterviewRound).toBe(true);
+        expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+        expect(
+          prisma.submission.findFirst.mock.calls[0][0].select.interviews,
+        ).toEqual({
+          where: { status: { not: 'CANCELLED' } },
+          select: { id: true },
+          take: 1,
+        });
+      });
+
+      it('leaves a status change within the stage alone', async () => {
+        prisma.submission.findFirst.mockResolvedValue(
+          at('INTERVIEW_SCHEDULED'),
+        );
+        const out = await service.move(as('TL'), SUBMISSION, {
+          stage: 'INTERVIEW_SCHEDULED',
+          status: 'FIRST_ROUND',
+        });
+        expect(out.hasInterviewRound).toBe(false);
+      });
     });
 
     it('needs the interview time with Proceed for interview (400)', async () => {

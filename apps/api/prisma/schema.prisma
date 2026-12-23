@@ -3338,7 +3338,8 @@ model SubmissionPostInterviewChange {
   submissionId String
   /// Null when the submission had none before.
   fromStatus   PostInterviewStatus?
-  toStatus     PostInterviewStatus
+  /// Null when undoing the only attended round cleared the outcome (T-2509, D-22509).
+  toStatus     PostInterviewStatus?
   changedById  String
   note         String?
   createdAt    DateTime             @default(now())

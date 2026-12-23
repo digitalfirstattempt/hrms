@@ -71138,6 +71138,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "hasInterviewRound": {
+            "type": "boolean"
+          },
           "pendingRequest": {
             "nullable": true,
             "type": "object",
@@ -71229,6 +71232,7 @@
           "requirement",
           "owner",
           "createdAt",
+          "hasInterviewRound",
           "pendingRequest",
           "joiningConfirmer",
           "confirmsJoined",
@@ -79639,6 +79643,9 @@
           "notRecorded": {
             "type": "boolean"
           },
+          "canFillClientForm": {
+            "type": "boolean"
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -79671,6 +79678,7 @@
           "result",
           "pending",
           "notRecorded",
+          "canFillClientForm",
           "submission",
           "lastNote",
           "createdBy",

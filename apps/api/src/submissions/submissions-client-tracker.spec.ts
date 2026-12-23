@@ -158,6 +158,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     clientFieldAnswers: answers,
     stageChanges: [],
     stageRequests: [],
+    interviews: [] as { id: string }[],
   });
 
   beforeEach(() => {
