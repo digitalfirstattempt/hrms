@@ -291,11 +291,25 @@ export function lineupStageText(row: { stage: Stage; status: SubmissionStatus | 
 }
 
 /**
- * The one outcome text of a Lineups row (T-2484; staff and vendor Lineups): "Not interested" for a Dropped row whose
- * status is Not interested (its post-interview outcome is Rejected, D-22469, which would hide why), else the
- * post-interview outcome, else `stageLabel`.
+ * Which parts of a Lineups row's state show (T-2507, T-2515; staff and vendor Lineups): the post-interview outcome when
+ * set, and the stage when there is no outcome or the stage says more: Joined, Dropped, or Selected with an earlier
+ * round's outcome. A hand-set outcome never hides that the candidate was selected, joined or dropped, and a Rejected one
+ * is not shown once they were selected after all (`isRejectionOvertaken`). A Dropped row with status Not interested
+ * shows only its stage, named "Not interested" (`lineupStageLabel`): its Rejected outcome would hide why.
+ */
+export function lineupOutcomeParts(row: LineupOutcomeRow): { outcome: boolean; stage: boolean } {
+  if (isLineupNotInterested(row)) return { outcome: false, stage: true };
+  const outcome = row.postInterviewStatus !== null && !isRejectionOvertaken(row);
+  return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" || (row.stage === "SELECTED" && row.postInterviewStatus !== "SELECTED") };
+}
+
+/**
+ * The state of a Lineups row in one text, for a page with no room for both parts (vendor Lineups): the part of
+ * `lineupOutcomeParts` that says more. The stage wins over an outcome shown beside it (a joined candidate is Joined, not
+ * Selected, T-2515), except that a drop with a Rejected outcome or status reads "Rejected", as staff Lineups shows it.
  */
 export function lineupOutcomeLabel(row: LineupOutcomeRow, stageLabel: string): string {
   if (isLineupNotInterested(row)) return SUBMISSION_STATUS_LABEL.NOT_INTERESTED;
-  return row.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus] : stageLabel;
+  if (row.stage === "DROPPED" && (row.status === "REJECTED" || row.postInterviewStatus === "REJECTED")) return POST_INTERVIEW_STATUS_LABEL.REJECTED;
+  return lineupOutcomeParts(row).stage || row.postInterviewStatus === null ? stageLabel : POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus];
 }

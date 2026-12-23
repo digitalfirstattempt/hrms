@@ -1,6 +1,10 @@
 import { LATEST_ROUND } from '../common/interview-outcome.js';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import {
+  POST_INTERVIEW_STATUSES,
+  lineupOutcomeParts,
+  type Role,
+} from '@fa/shared';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -37,9 +41,12 @@ import {
   NOT_REFERENCE_WRITER,
   assertManagerRemarkWriter,
   assertReferenceRemarkWriter,
+  lineupOutcomeWhere,
+  lineupReplacements,
   lineupsWhere,
   shapeLineupMoney,
 } from './lineups.js';
+import { lineupStates, matches } from './lineup-states-spec.js';
 import { NO_SUBMISSION } from './submission-messages.js';
 import { SubmissionsService, toLineupRow } from './submissions.service.js';
 
@@ -213,7 +220,7 @@ describe('lineupsWhere (T-2471)', () => {
         LINEUP_ROW,
         { requirement: { clientId: CLIENT } },
         { requirementId: REQUIREMENT },
-        { postInterviewStatus: 'HR_SELECT' },
+        lineupOutcomeWhere('HR_SELECT'),
         { stage: 'SELECTED' },
         submissionSearch('Deepa'),
       ],
@@ -278,6 +285,104 @@ describe('lineupsWhere (T-2471)', () => {
     expect(
       (lineupsWhere(as('BOSS'), {}) as { AND: unknown[] }).AND,
     ).toHaveLength(3);
+  });
+});
+
+describe('lineupOutcomeWhere (T-2515): the filter returns the rows that show the outcome', () => {
+  it('matches the Outcome cell for every stage, status and outcome', () => {
+    for (const row of lineupStates()) {
+      const parts = lineupOutcomeParts(row);
+      for (const status of POST_INTERVIEW_STATUSES) {
+        const shown =
+          (parts.outcome && row.postInterviewStatus === status) ||
+          (status === 'REJECTED' &&
+            row.stage === 'DROPPED' &&
+            row.status === 'REJECTED');
+        expect(
+          matches(lineupOutcomeWhere(status), row),
+          `${status} on ${JSON.stringify(row)}`,
+        ).toBe(shown);
+      }
+    }
+  });
+
+  it('leaves Not interested out of Rejected and finds a drop by status alone', () => {
+    const drop = { stage: 'DROPPED' as const };
+    const where = lineupOutcomeWhere('REJECTED');
+    expect(
+      matches(where, {
+        ...drop,
+        status: 'NOT_INTERESTED',
+        postInterviewStatus: 'REJECTED',
+      }),
+    ).toBe(false);
+    expect(
+      matches(where, {
+        ...drop,
+        status: 'REJECTED',
+        postInterviewStatus: null,
+      }),
+    ).toBe(true);
+    // No status: SQL's null comparison must not lose it.
+    expect(
+      matches(where, {
+        ...drop,
+        status: null,
+        postInterviewStatus: 'REJECTED',
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('lineupReplacements (T-2515)', () => {
+  const db = (rows: object[]) => {
+    const findMany = vi.fn().mockResolvedValue(rows);
+    return {
+      findMany,
+      prisma: { submission: { findMany } } as unknown as PrismaService,
+    };
+  };
+
+  it('reads nothing for an empty page', async () => {
+    const { findMany, prisma } = db([]);
+    expect(await lineupReplacements(prisma, [])).toEqual(new Map());
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('gives the period of each row and names the candidate replaced, bounded by the page ids', async () => {
+    const requirement = { approvalStatus: 'APPROVED', replacementDays: 60 };
+    const { findMany, prisma } = db([
+      {
+        id: SUBMISSION,
+        requirement,
+        joining: {
+          rateSnapshotAt: UPDATED,
+          rateReplacementDays: 90,
+          replacementFor: {
+            originalJoining: {
+              id: 'j0',
+              submission: { candidate: { name: 'Deepa K' } },
+            },
+          },
+        },
+      },
+      { id: SUBMISSION_2, requirement, joining: null },
+    ]);
+    const terms = await lineupReplacements(prisma, [SUBMISSION, SUBMISSION_2]);
+    expect(terms.get(SUBMISSION)).toEqual({
+      replacementDays: 90,
+      replacementFor: { joiningId: 'j0', candidateName: 'Deepa K' },
+    });
+    expect(terms.get(SUBMISSION_2)).toEqual({
+      replacementDays: 60,
+      replacementFor: null,
+    });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: [SUBMISSION, SUBMISSION_2] } },
+        take: 2,
+      }),
+    );
   });
 });
 
@@ -438,8 +543,38 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
       inMonthlySlab: false,
       ...NOTHING_EXPECTED,
       billable: true,
+      // Null when no terms were read (T-2515), never left out for these roles.
+      replacementDays: null,
+      replacementFor: null,
     });
   });
+
+  it.each<Role>(['BOSS', 'MANAGER'])(
+    'gives a %s the replacement terms, also before a joining (T-2515)',
+    (role) => {
+      const terms = {
+        replacementDays: 90,
+        replacementFor: { joiningId: 'j0', candidateName: 'Deepa K' },
+      };
+      expect(shapeLineupMoney(role, pieces({ terms }))).toMatchObject(terms);
+      expect(
+        shapeLineupMoney(role, pieces({ terms, hasJoining: false }))
+          .replacementDays,
+      ).toBe(90);
+    },
+  );
+
+  it.each<Role>(['TL', 'RECRUITER'])(
+    'never sends a %s the replacement terms, even if read (T-2515)',
+    (role) => {
+      const shaped = shapeLineupMoney(
+        role,
+        pieces({ terms: { replacementDays: 90, replacementFor: null } }),
+      );
+      expect(shaped).not.toHaveProperty('replacementDays');
+      expect(shaped).not.toHaveProperty('replacementFor');
+    },
+  );
 
   it.each<Role>(['RECRUITER', 'TL', 'BOSS', 'MANAGER'])(
     'gives %s no payout before a joining or with no live incentive (T-2484), and a live ₹0 as 0',
@@ -1358,6 +1493,43 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
           'billable',
         ])
           expect(key in res.items[0]).toBe(false);
+      },
+    );
+
+    it.each<Role>(['BOSS', 'MANAGER'])(
+      'reads the replacement terms of the page for a %s (T-2515)',
+      async (role) => {
+        vi.mocked(joiningAmountsOf).mockResolvedValue(new Map());
+        vi.mocked(lineupFeeTotal).mockResolvedValue(total(0));
+        prisma.submission.findMany.mockImplementation(
+          async (args: { select: { joining: { select: object } } }) =>
+            'replacementFor' in args.select.joining.select
+              ? [
+                  {
+                    id: SUBMISSION,
+                    requirement: {
+                      approvalStatus: 'APPROVED',
+                      replacementDays: 60,
+                    },
+                    joining: null,
+                  },
+                ]
+              : [lineupRow()],
+        );
+        const res = await service.lineups(as(role), query, NOW);
+        expect(res.items[0]).toMatchObject({
+          replacementDays: 60,
+          replacementFor: null,
+        });
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'does not read them for a %s (T-2515)',
+      async (role) => {
+        const res = await service.lineups(as(role), query, NOW);
+        expect(prisma.submission.findMany).toHaveBeenCalledTimes(1);
+        expect(res.items[0]).not.toHaveProperty('replacementDays');
       },
     );
 

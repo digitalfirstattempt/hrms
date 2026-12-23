@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { EntityCell } from "@/components/patterns/entity-cell";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LineupRemarkDialog, type LineupRemarkTarget } from "@/components/patterns/lineup-remark-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { pageCrumbs } from "@/components/patterns/page-crumbs";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -62,7 +63,7 @@ import {
   type LineupPage,
   type LineupRow,
 } from "./lineups";
-import { useLineups, useSetManagerRemark, useSetPostInterviewStatus, useSetReferenceRemark } from "./queries";
+import { useLineups, useSetPostInterviewStatus } from "./queries";
 
 const ALL_OUTCOMES = "all";
 const ALL_STAGES = "all";
@@ -88,6 +89,11 @@ export function LineupsView() {
 }
 
 type Dialogs = { kind: "outcome"; row: LineupRow } | { kind: "reference"; row: LineupRow } | { kind: "manager"; row: LineupRow } | null;
+
+/** The remark a row's Edit action opens the shared dialog on. */
+function remarkTarget({ kind, row }: { kind: "reference" | "manager"; row: LineupRow }): LineupRemarkTarget {
+  return { kind, submissionId: row.id, candidateName: row.candidate.name, remark: kind === "reference" ? row.referenceRemark : row.managerRemark };
+}
 
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function LineupsBody() {
@@ -200,7 +206,7 @@ function LineupsBody() {
         )}
       </div>
       <OutcomeDialog row={open?.kind === "outcome" ? open.row : null} onClose={() => setOpen(null)} />
-      <RemarkDialog target={open?.kind === "reference" || open?.kind === "manager" ? open : null} onClose={() => setOpen(null)} />
+      <LineupRemarkDialog target={open?.kind === "reference" || open?.kind === "manager" ? remarkTarget(open) : null} onClose={() => setOpen(null)} />
     </>
   );
 }
@@ -225,6 +231,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
             <TableHead className="hidden text-overline uppercase md:table-cell">DOJ · Emp ID · LWD</TableHead>
             <TableHead className="hidden text-overline uppercase lg:table-cell">Remarks</TableHead>
             <TableHead className="hidden text-overline uppercase sm:table-cell">Payout</TableHead>
+            {columns.has("replacement") && <TableHead className="hidden text-overline uppercase md:table-cell">Replacement</TableHead>}
             {columns.has("clientFee") && <TableHead className="hidden text-overline uppercase md:table-cell">Client fee</TableHead>}
             {columns.has("vendorPayout") && <TableHead className="hidden text-overline uppercase md:table-cell">Vendor payout</TableHead>}
             <TableHead className={`text-right text-overline uppercase ${STICKY_ACTION}`}>Actions</TableHead>
@@ -250,6 +257,13 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                 {label}
               </StatusBadge>
             ));
+            if (cells.replacementFor) {
+              badges.push(
+                <StatusBadge key="replacementFor" tone="info">
+                  {cells.replacementFor}
+                </StatusBadge>,
+              );
+            }
             const outcome = (
               <span className="inline-flex flex-wrap gap-1">
                 {shown.stage && <StatusBadge>{lineupStageText(row, stageName(row.stage))}</StatusBadge>}
@@ -282,6 +296,25 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                       {cells.due && ` · ${cells.due}`}
                       {cells.morePayout && ` · ${cells.morePayout}`}
                     </span>
+                  </div>
+                  {/* Columns hidden on this width fold in under the name (T-2515), with the same role rules. */}
+                  <div className="mt-1 space-y-1 text-xs text-muted-foreground md:hidden">
+                    <span className="block tabular">
+                      Emp ID <span className="font-mono">{cells.employeeCode}</span> · LWD {cells.lastWorkingDay}
+                    </span>
+                    {columns.has("clientFee") && (
+                      <span className="block tabular">
+                        Client fee {cells.clientFee}
+                        {feeHint && ` (${feeHint})`} · Vendor payout {cells.vendorPayout}
+                      </span>
+                    )}
+                    {columns.has("replacement") && <span className="block tabular">Replacement period {cells.replacementPeriod}</span>}
+                  </div>
+                  <div className="mt-1 max-w-72 space-y-1 text-xs whitespace-normal text-muted-foreground lg:hidden">
+                    <span className="block">Reference {cells.reference}</span>
+                    <span className="block">Reference remark: {cells.referenceRemark}</span>
+                    {cells.vendorRemark !== null && <span className="block">Vendor remark: {cells.vendorRemark}</span>}
+                    <span className="block">Manager remark: {cells.managerRemark}</span>
                   </div>
                 </TableCell>
                 <TableCell className="hidden whitespace-normal md:table-cell">
@@ -323,6 +356,7 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                   {cells.morePayout && <span className="block max-w-56 whitespace-normal text-xs text-muted-foreground">{cells.morePayout}</span>}
                   <span className="block text-xs text-muted-foreground">Client terms {cells.paymentDays}</span>
                 </TableCell>
+                {columns.has("replacement") && <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.replacementPeriod}</TableCell>}
                 {columns.has("clientFee") && (
                   <TableCell className="hidden whitespace-nowrap tabular md:table-cell">
                     <span className="block">{cells.clientFee}</span>
@@ -429,58 +463,6 @@ function OutcomeForm({ row, onDone }: { row: LineupRow; onDone: () => void }) {
         </Button>
         <Button type="submit" disabled={set.isPending || status === row.postInterviewStatus}>
           {set.isPending ? "Saving…" : "Set outcome"}
-        </Button>
-      </DialogFooter>
-    </Form>
-  );
-}
-
-type RemarkTarget = { kind: "reference" | "manager"; row: LineupRow };
-
-/** Edits the remark by reference (the owner) or by manager (Owner, Manager). Empty clears it. */
-function RemarkDialog({ target, onClose }: { target: RemarkTarget | null; onClose: () => void }) {
-  return (
-    <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>{target && <RemarkForm key={`${target.kind}-${target.row.id}`} target={target} onDone={onClose} />}</DialogContent>
-    </Dialog>
-  );
-}
-
-function RemarkForm({ target, onDone }: { target: RemarkTarget; onDone: () => void }) {
-  const reference = useSetReferenceRemark();
-  const manager = useSetManagerRemark();
-  const save = target.kind === "reference" ? reference : manager;
-  const current = (target.kind === "reference" ? target.row.referenceRemark : target.row.managerRemark) ?? "";
-  const [text, setText] = useState(current);
-  const title = target.kind === "reference" ? "Remark by reference" : "Remark by manager";
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    save.mutate(
-      { id: target.row.id, body: { remark: text.trim() || null } },
-      {
-        onSuccess: () => {
-          toast.success(text.trim() ? "Remark saved." : "Remark cleared.");
-          onDone();
-        },
-      },
-    );
-  };
-  return (
-    <Form onSubmit={onSubmit} error={save.error} className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>For {target.row.candidate.name}. Leave it empty to clear it.</DialogDescription>
-      </DialogHeader>
-      <Field id="lineup-remark" name="remark" label="Remark">
-        <Textarea id="lineup-remark" value={text} onChange={(e) => setText(e.target.value)} maxLength={LINEUP_REMARK_MAX} rows={3} />
-      </Field>
-      <FormErrorNote />
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={save.isPending || text.trim() === current.trim()}>
-          {save.isPending ? "Saving…" : "Save remark"}
         </Button>
       </DialogFooter>
     </Form>

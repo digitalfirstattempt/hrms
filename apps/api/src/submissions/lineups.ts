@@ -3,6 +3,7 @@ import {
   canSeeLineupMoney,
   canWriteManagerRemark,
   type LineupLabelFilter,
+  type PostInterviewStatus,
   type Role,
   type VendorEarningsBucket,
 } from '@fa/shared';
@@ -20,6 +21,11 @@ import {
   NOTHING_EXPECTED,
 } from '../incentives/incentive-expected.js';
 import { shapeJoiningAmounts } from '../joinings/joining-payouts.js';
+import {
+  REPLACEMENT_FOR,
+  replacementDaysOf,
+  replacementForOf,
+} from '../joinings/replacement-terms.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { LineupsQuery } from './dto/lineups.query.js';
 import { postInterviewStatusWhere } from './post-interview-status.js';
@@ -75,6 +81,32 @@ export const LINEUP_LABEL_WHERE: Record<
 };
 
 /**
+ * The `postInterviewStatus` filter of Lineups (T-2515): the rows whose Outcome cell shows it (`lineupOutcomeParts` in
+ * `@fa/shared`), over `postInterviewStatusWhere`. A row shown as Not interested hides its outcome, so no outcome filter
+ * returns it, and Rejected also finds a drop with status Rejected and no such outcome ("Dropped · Rejected"). Positive
+ * clauses: `status` is nullable, and a SQL `NOT` would lose the rows with none. Holds no scope builder, so `OR` is safe.
+ */
+export function lineupOutcomeWhere(
+  status: PostInterviewStatus,
+): Prisma.SubmissionWhereInput {
+  const shown: Prisma.SubmissionWhereInput = {
+    AND: [
+      postInterviewStatusWhere(status),
+      {
+        OR: [
+          { stage: { not: 'DROPPED' } },
+          { status: null },
+          { status: { not: 'NOT_INTERESTED' } },
+        ],
+      },
+    ],
+  };
+  return status === 'REJECTED'
+    ? { OR: [shown, { stage: 'DROPPED', status: 'REJECTED' }] }
+    : shown;
+}
+
+/**
  * The `where` of `GET /submissions/lineups` (T-2471): the caller's `submissionScope` (a Recruiter their own, a TL
  * their team's, a Manager their clients'), live (`LIVE_SUBMISSION`), on Lineups (`LINEUP_ROW`), plus the filters.
  * `billed` (T-2480) applies only for `canSeeLineupMoney` roles, who see the label; any other role's value is ignored,
@@ -103,7 +135,7 @@ export function lineupsWhere(
     filters.push({ requirement: { clientId: query.clientId } });
   if (query.requirementId) filters.push({ requirementId: query.requirementId });
   if (query.postInterviewStatus)
-    filters.push(postInterviewStatusWhere(query.postInterviewStatus));
+    filters.push(lineupOutcomeWhere(query.postInterviewStatus));
   if (query.stage) filters.push({ stage: query.stage });
   if (query.label) filters.push(LINEUP_LABEL_WHERE[query.label]);
   if (query.q) filters.push(submissionSearch(query.q));
@@ -142,6 +174,8 @@ export type LineupMoney = ExpectedMoney & {
   vendorPayoutPaise?: number | null;
   billed?: boolean;
   billable?: boolean;
+  replacementDays?: number | null;
+  replacementFor?: LineupReplacement['replacementFor'];
 };
 
 /** Days from `today` to `dueOn` (both `YYYY-MM-DD`; negative = overdue), null with no due day (T-2496). */
@@ -156,7 +190,7 @@ export function dueInDaysFrom(
  * Shapes one Lineups row's money for the caller's role (T-2471, D-22475 lines 6 and 11, D-22496), over
  * `shapeJoiningAmounts` (T-2464). Every role gets its own payout (null with no live incentive, T-2484), its due day and
  * days left (T-2496), the payment days and the Replacement label (a label, no money, D-22496). The client fee, the
- * vendor payout, Billed and Billable (T-2484) are added for `canSeeLineupMoney` (Owner, Manager) only; for any other
+ * vendor payout, Billed, Billable (T-2484) and the replacement terms (T-2515) are added for `canSeeLineupMoney` (Owner, Manager) only; for any other
  * role the keys are left out, never sent as null, so a Recruiter's row has no trace of them.
  */
 export function shapeLineupMoney(
@@ -173,6 +207,8 @@ export function shapeLineupMoney(
     vendorPayout: { amountPaise: number; adjustmentPaise: number } | null;
     billed: boolean;
     replacement: boolean;
+    /** The replacement terms (`lineupReplacements`, T-2515); left out for a role that is not sent them. */
+    terms?: LineupReplacement;
     /** The joining counts in a monthly slab the caller may know of (T-2505). */
     inMonthlySlab: boolean;
     /** The joining (`BILLABLE_JOINING`, T-2484) or the selection (`SELECTION_BILLABLE`, T-2505) is billable. */
@@ -213,6 +249,8 @@ export function shapeLineupMoney(
     vendorPayoutPaise: amounts.vendorPayoutPaise,
     billed: pieces.billed,
     billable: pieces.billable,
+    replacementDays: pieces.terms?.replacementDays ?? null,
+    replacementFor: pieces.terms?.replacementFor ?? null,
   };
 }
 
@@ -235,6 +273,49 @@ export async function replacedJoiningIds(
     take: joiningIds.length,
   });
   return new Set(cases.map((c) => c.originalJoiningId));
+}
+
+/** The replacement terms of a Lineups row for the Owner and Managers (T-2515): what Joinings shows for the placement. */
+export type LineupReplacement = {
+  /** The period in days (`replacementDaysOf`): the snapshot taken at Joined, else the approved JD's; null for none. */
+  replacementDays: number | null;
+  /** The dropped placement this row's joining replaces; null when it replaces none. */
+  replacementFor: { joiningId: string; candidateName: string } | null;
+};
+
+/**
+ * The replacement terms of one page's rows (T-2515), read only for `canSeeLineupMoney`. `submissionIds` were already
+ * read in the caller's scope, so the read is bounded by them.
+ */
+export async function lineupReplacements(
+  db: PrismaService,
+  submissionIds: readonly string[],
+): Promise<Map<string, LineupReplacement>> {
+  if (submissionIds.length === 0) return new Map();
+  const rows = await db.submission.findMany({
+    where: { id: { in: [...submissionIds] } },
+    select: {
+      id: true,
+      requirement: { select: { approvalStatus: true, replacementDays: true } },
+      joining: {
+        select: {
+          rateSnapshotAt: true,
+          rateReplacementDays: true,
+          replacementFor: REPLACEMENT_FOR,
+        },
+      },
+    },
+    take: submissionIds.length,
+  });
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        replacementDays: replacementDaysOf(row.joining, row.requirement),
+        replacementFor: replacementForOf(row.joining?.replacementFor ?? null),
+      },
+    ]),
+  );
 }
 
 /** Throws 403 unless the caller owns the submission (the staff side of the remark by reference, T-2471). */

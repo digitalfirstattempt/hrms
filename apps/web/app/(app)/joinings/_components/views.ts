@@ -114,6 +114,8 @@ export function sourceLabel({ vendor, recruiter }: { vendor: { name: string } | 
 
 /** The sheet cells every Joinings tab shows (T-2361, T-2506; the last working day T-2464), as text; a missing value is a dash. */
 export type JoinedRow = {
+  /** The Date column, the same day as on Lineups (T-2515, D-22515). */
+  date: string;
   lastWorkingDay: string;
   candidate: string;
   client: string;
@@ -141,6 +143,7 @@ export type JoinedRow = {
 export function joinedRow(joining: Joining): JoinedRow {
   const { submission, replacementDays, joinedConfirmation } = joining;
   return {
+    date: formatBusinessDate(joining.lineupDate),
     candidate: submission.candidate.name,
     client: submission.requirement.client.name,
     jd: submission.requirement.title,
@@ -218,20 +221,24 @@ export function opensInvoices(role: Role): boolean {
   return item !== undefined && canAccess(role, item);
 }
 
-/** The invoice row action of a joining (T-2464): View invoice when billed, Raise invoice for a joined placement not billed. */
-export type InvoiceAction = { kind: "view" | "raise"; label: string; href: string };
+/**
+ * The invoice cell of a joining (T-2464, T-2515): View invoice when billed, Raise invoice once the placement is in the
+ * raise list, and before that the day it gets there (`later`, no link).
+ */
+export type InvoiceAction = { kind: "view" | "raise"; label: string; href: string } | { kind: "later"; label: string };
 
 /**
- * View invoice for a billed placement, to a role that opens invoices; Raise invoice for a placement at Joined (Active
- * included) on no invoice, to a role that raises invoices (`canWriteInvoices`), opening the raise sheet with it ticked.
- * Null otherwise. The API decides again.
+ * View invoice for a billed placement, to a role that opens invoices. For one on no invoice, to a role that raises
+ * invoices (`canWriteInvoices`): Raise invoice, opening the raise sheet with it ticked, from the day the API says it is
+ * in that list (`billableOn`: joined, or dropped after the replacement period, T-2515), else "Billable from <day>".
+ * Null when the API says it is not billable. The API decides again.
  */
-export function invoiceAction(joining: Joining, role: Role): InvoiceAction | null {
+export function invoiceAction(joining: Joining, role: Role, today: string = todayInIndia()): InvoiceAction | null {
   if (joining.billing) {
     return opensInvoices(role) ? { kind: "view", label: "View invoice", href: invoiceHref(joining.billing.invoiceId) } : null;
   }
-  const joined = joining.status === "JOINED" || joining.status === "ACTIVE";
-  if (!joined || !canWriteInvoices(role)) return null;
+  if (!joining.billableOn || !canWriteInvoices(role)) return null;
+  if (joining.billableOn > today) return { kind: "later", label: `Billable from ${formatBusinessDate(joining.billableOn)}` };
   return { kind: "raise", label: "Raise invoice", href: createInvoiceHref({ submissionId: joining.submission.id, candidate: joining.submission.candidate }) };
 }
 

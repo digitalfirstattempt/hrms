@@ -41,6 +41,7 @@ import {
   AMOUNTS_FEE_SELECT,
   FEE_TOTAL_CAP,
   IN_FORCE_INVOICE_LINE,
+  invoiceableFrom,
   joiningAmountsOf,
   joiningMoneyTotal,
   moneyTotalFields,
@@ -179,6 +180,7 @@ const joiningRow = (
   submission: {
     id: SUBMISSION,
     stage: 'SELECTED',
+    postInterviewStatus: null as string | null,
     requirement: {
       id: 'r',
       code: 1,
@@ -324,6 +326,8 @@ function mock(
     },
     // The Joined confirmation and the payout status of a page (T-2361): none unless a test sets them.
     submissionStageChange: { findMany: vi.fn().mockResolvedValue([]) },
+    // The outcome half of the row's Date (T-2515); its stage half is the stage log above.
+    submissionPostInterviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     vendorPayout: { findMany: vi.fn().mockResolvedValue([]) },
     // The Dropped tab (T-2362): no replacement case and no held incentive unless a test sets them.
     replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
@@ -1442,7 +1446,13 @@ describe('JoiningsService.list: the Joined tab (T-2361)', () => {
     const { prisma } = mock();
     prisma.joining.findMany.mockResolvedValue([joiningRow()]);
     const page = await service(prisma).list(caller('BOSS'), query());
-    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    // Only the row's Date reads the stage log (T-2515).
+    expect(prisma.submissionStageChange.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ toStage: 'JOINED' }),
+      }),
+    );
     expect(page.items[0].joinedConfirmation).toBeNull();
     expect(page.items[0].employeeCode).toBeNull();
   });
@@ -1819,7 +1829,12 @@ describe('JoiningsService.list: the Dropped tab (T-2362)', () => {
     const { prisma } = mock();
     prisma.joining.findMany.mockResolvedValue([joiningRow()]);
     const page = await service(prisma).list(caller('BOSS'), query());
-    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    expect(prisma.submissionStageChange.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ toStage: 'DROPPED' }),
+      }),
+    );
     expect(prisma.replacementCase.findMany).not.toHaveBeenCalled();
     expect(page.items[0]).toMatchObject({
       previousStage: null,
@@ -3128,6 +3143,91 @@ describe('JoiningsService.list: billing and replacementFor (T-2464)', () => {
   });
 });
 
+describe('invoiceableFrom (T-2515): the day of the raise list', () => {
+  const row = (
+    feeModel: 'PER_JOINING' | 'PER_SELECTION',
+    selectedAt: string[],
+    clientDays: number | null = 45,
+  ) => ({
+    joiningDate: new Date('2026-12-15T00:00:00Z'),
+    billingDays: 30,
+    submission: {
+      stageChanges: selectedAt.map((at) => ({ createdAt: new Date(at) })),
+      requirement: { client: { feeModel, billingDays: clientDays } },
+    },
+  });
+
+  it('is the maturity day for a client billed per joining, whatever the client days are now', () => {
+    expect(invoiceableFrom(row('PER_JOINING', []))).toBe('2027-01-14');
+  });
+
+  it('counts from the India day of the latest move to Selected for a client billed per selection', () => {
+    // 19:00 UTC on 1 Dec is 2 Dec in India.
+    const at = '2026-12-01T19:00:00Z';
+    expect(invoiceableFrom(row('PER_SELECTION', [at], 10))).toBe('2026-12-12');
+    expect(invoiceableFrom(row('PER_SELECTION', [at], 0))).toBe('2026-12-02');
+    expect(invoiceableFrom(row('PER_SELECTION', [at], null))).toBe(
+      '2026-12-02',
+    );
+  });
+
+  it('is null with no move to Selected in the log', () => {
+    expect(invoiceableFrom(row('PER_SELECTION', []))).toBeNull();
+  });
+});
+
+describe('JoiningsService.list: the Date column (T-2515, D-22515)', () => {
+  const query = { page: 1, pageSize: 20 } as ListJoiningsQuery;
+  const at = (submissionId: string, createdAt: string) => ({
+    submissionId,
+    note: null,
+    createdAt: new Date(createdAt),
+  });
+  const withOutcome = () => {
+    const row = joiningRow();
+    row.submission.postInterviewStatus = 'SELECTED';
+    return row;
+  };
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL'])(
+    'gives a %s the India day of the latest outcome change, over the stage move, as Lineups does',
+    async (role) => {
+      const { prisma } = mock();
+      prisma.joining.findMany.mockResolvedValue([withOutcome()]);
+      prisma.submissionPostInterviewChange.findMany.mockResolvedValue([
+        at(SUBMISSION, '2026-12-12T20:00:00Z'),
+      ]);
+      prisma.submissionStageChange.findMany.mockResolvedValue([
+        at(SUBMISSION, '2026-12-20T05:00:00Z'),
+      ]);
+      const page = await service(prisma).list(caller(role), query);
+      expect(page.items[0].lineupDate).toBe('2026-12-13');
+      // The outcome is read for the Date only, never returned.
+      expect(page.items[0].submission).not.toHaveProperty(
+        'postInterviewStatus',
+      );
+    },
+  );
+
+  it('falls back to the move into the current stage, and is null with neither', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([joiningRow()]);
+    prisma.submissionStageChange.findMany.mockResolvedValue([
+      at(SUBMISSION, '2026-12-09T05:00:00Z'),
+    ]);
+    expect(
+      (await service(prisma).list(caller('TL'), query)).items[0].lineupDate,
+    ).toBe('2026-12-09');
+    expect(
+      prisma.submissionPostInterviewChange.findMany,
+    ).not.toHaveBeenCalled();
+    prisma.submissionStageChange.findMany.mockResolvedValue([]);
+    expect(
+      (await service(prisma).list(caller('TL'), query)).items[0].lineupDate,
+    ).toBeNull();
+  });
+});
+
 describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
   const query = { page: 1, pageSize: 20 } as ListJoiningsQuery;
   const OTHER = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -3370,6 +3470,68 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     );
     const res = await service(m.prisma).list(caller('ACCOUNTS'), query);
     expect(res.items.map((i) => i.billable)).toEqual([true, false]);
+  });
+
+  describe('billableOn (T-2515)', () => {
+    const list = async (
+      role: Role,
+      billableIds: string[],
+      over: {
+        invoiceLines?: ReturnType<typeof joiningRow>['invoiceLines'];
+      } = {},
+    ) => {
+      const m = mock();
+      const row = {
+        ...rowOf(JOINING),
+        ...over,
+        submission: {
+          ...joiningRow().submission,
+          stage: 'DROPPED',
+          requirement: {
+            ...joiningRow().submission.requirement,
+            client: {
+              ...joiningRow().submission.requirement.client,
+              feeModel: 'PER_JOINING',
+              billingDays: 45,
+            },
+          },
+        },
+      };
+      m.prisma.joining.findMany.mockImplementation(
+        async (args: { select: unknown; take?: number }) => {
+          if (args.take === FEE_TOTAL_CAP + 1) return [];
+          if (args.select === AMOUNTS_FEE_SELECT) return [feeRow(JOINING)];
+          if (args.take === undefined) return billableIds.map((id) => ({ id }));
+          return [row];
+        },
+      );
+      return (await service(m.prisma).list(caller(role), query)).items[0];
+    };
+
+    it('is the maturity day of a billable placement, one dropped after its replacement period included', async () => {
+      // 2 Nov 2026 plus the 30 days on the joining, not the client's 45 now.
+      const item = await list('BOSS', [JOINING]);
+      expect(item.billableOn).toBe('2026-12-02');
+      expect(item.submission.requirement.client).toEqual({
+        id: 'cl',
+        name: 'Deepa Pvt Ltd',
+      });
+    });
+
+    it('is null when not billable, or already on an invoice', async () => {
+      expect((await list('BOSS', [])).billableOn).toBeNull();
+      const billed = await list('BOSS', [JOINING], {
+        invoiceLines: [
+          { invoice: { id: 'i', number: 'FA/1', status: 'ISSUED' } },
+        ],
+      });
+      expect(billed.billable).toBe(true);
+      expect(billed.billableOn).toBeNull();
+    });
+
+    it.each<Role>(['TL', 'RECRUITER'])('is not sent to a %s', async (role) => {
+      expect(await list(role, [JOINING])).not.toHaveProperty('billableOn');
+    });
   });
 
   it('gives null fee, vendor and incentive (never ₹0, T-2514) and the agency default days when none are known (T-2508)', async () => {

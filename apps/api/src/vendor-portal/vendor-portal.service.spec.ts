@@ -16,7 +16,16 @@ import {
   ALREADY_SUBMITTED,
   type SubmissionsService,
 } from '../submissions/submissions.service.js';
-import { LINEUP_ROW } from '../submissions/lineups.js';
+import { LINEUP_LABEL_WHERE, LINEUP_ROW } from '../submissions/lineups.js';
+import {
+  lineupStates,
+  matches,
+  type LineupState,
+} from '../submissions/lineup-states-spec.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ListVendorLineupsQuery } from './dto/list-vendor-lineups.query.js';
 import { vendorSubmitNote } from '../submissions/post-interview-status.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
@@ -36,6 +45,13 @@ import {
 } from './vendor-portal.service.js';
 import {
   CLIENT_FIELDS_MISSING,
+  POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUS_LABEL,
+  REJECTION_VENDOR_STATUSES,
+  STAGE_LABEL,
+  VENDOR_CANDIDATE_STATUS_LABEL,
+  lineupOutcomeLabel,
+  vendorCandidateStatus,
   VENDOR_AGREEMENT_DEFAULT_BODY,
   VENDOR_AGREEMENT_REQUIRED,
   VENDOR_NOT_APPROVED_MESSAGE,
@@ -3169,6 +3185,88 @@ describe('VendorPortalService', () => {
             lastWorkingDay: true,
           },
         },
+      });
+    });
+
+    describe('outcome and label filters (T-2515)', () => {
+      /** The one text the portal shows (`my-lineups.ts`): how a drop ended, else `lineupOutcomeLabel`. */
+      const text = (state: LineupState) => {
+        const dropped =
+          state.stage === 'DROPPED'
+            ? vendorCandidateStatus(
+                state.stage,
+                state.rejectionReason?.vendorStatus ?? null,
+                state.status,
+              )
+            : null;
+        return dropped
+          ? VENDOR_CANDIDATE_STATUS_LABEL[dropped]
+          : lineupOutcomeLabel(state, STAGE_LABEL[state.stage]);
+      };
+      const states: LineupState[] = lineupStates().flatMap((state) => [
+        { ...state, rejectionReasonId: null, rejectionReason: null },
+        ...REJECTION_VENDOR_STATUSES.map((vendorStatus) => ({
+          ...state,
+          rejectionReasonId: 'reason-1',
+          rejectionReason: { vendorStatus },
+        })),
+      ]);
+      const last = (filter: Parameters<typeof vendorLineupsWhere>[1]) =>
+        (
+          vendorLineupsWhere(vendor, filter) as {
+            AND: Prisma.SubmissionWhereInput[];
+          }
+        ).AND.at(-1)!;
+
+      it('each outcome returns exactly the rows that read so', () => {
+        for (const status of POST_INTERVIEW_STATUSES) {
+          const where = last({ postInterviewStatus: status });
+          for (const state of states) {
+            expect(
+              matches(where, state),
+              `${status} on ${JSON.stringify(state)}`,
+            ).toBe(text(state) === POST_INTERVIEW_STATUS_LABEL[status]);
+          }
+        }
+      });
+
+      it('Not interested returns exactly the rows that read so', () => {
+        const where = last({ label: 'NOT_INTERESTED' });
+        for (const state of states) {
+          expect(matches(where, state), JSON.stringify(state)).toBe(
+            text(state) === 'Not interested',
+          );
+        }
+      });
+
+      it('Replacement is the staff rule, and every filter stays inside the login’s own rows', () => {
+        for (const who of [vendor, seat1]) {
+          const all = vendorLineupsWhere(who, {}) as { AND: unknown[] };
+          const where = vendorLineupsWhere(who, {
+            stage: 'JOINED',
+            postInterviewStatus: 'SELECTED',
+            label: 'REPLACEMENT',
+          }) as { AND: unknown[] };
+          expect(where.AND.slice(0, 3)).toEqual(all.AND);
+          expect(where.AND).toHaveLength(6);
+          expect(where.AND.at(-1)).toEqual(LINEUP_LABEL_WHERE.REPLACEMENT);
+        }
+      });
+
+      it.each([
+        [{ postInterviewStatus: 'HIRED' }, 'Choose an outcome from the list.'],
+        [{ label: 'BILLED' }, 'Choose a label from the list.'],
+      ])('refuses %j (400)', async (input, message) => {
+        const errors = await validate(
+          plainToInstance(ListVendorLineupsQuery, input),
+        );
+        expect(
+          errors.flatMap((e) => Object.values(e.constraints ?? {})),
+        ).toEqual([message]);
+        const good = { postInterviewStatus: 'REJECTED', label: 'REPLACEMENT' };
+        expect(
+          await validate(plainToInstance(ListVendorLineupsQuery, good)),
+        ).toEqual([]);
       });
     });
 
