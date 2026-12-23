@@ -17,7 +17,7 @@ import { changeStage } from '../submissions/change-stage.js';
 import {
   DROP_DATE_IN_FUTURE,
   DROP_DATE_NOT_DROPPED,
-  NOT_OUTCOME_DECIDER,
+  notOutcomeDecider,
   notJoiningConfirmer,
   notStageDecider,
 } from '../submissions/submission-messages.js';
@@ -1322,7 +1322,10 @@ describe('StageRequestsService', () => {
         );
         await expect(
           service.decide(DECIDER, REQUEST, 'APPROVED', null),
-        ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+        ).rejects.toMatchObject({
+          status: 403,
+          response: notOutcomeDecider().getResponse(),
+        });
         expect(changeStage).not.toHaveBeenCalled();
       });
 

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import {
   APPROVAL_STAGES,
   INTERVIEW_ROUND_REQUIRED,
@@ -32,9 +32,9 @@ import {
   INTERVIEW_TIME_NOT_ALLOWED,
   INTERVIEW_TIME_REQUIRED,
   NO_JOINING_DATE,
-  NOT_OUTCOME_DECIDER,
   NO_REJECTION_REASON,
   notJoiningConfirmer,
+  notOutcomeDecider,
   notStageDecider,
   statusNotInStage,
 } from './submission-messages.js';
@@ -61,7 +61,7 @@ export async function assertJoiningSet(
  *   exception is Dropped back to Joined for a candidate who had joined (a correction of a drop after joining, D-22240),
  *   which any joining writer but a Recruiter makes.
  * - Not joined (Dropped with a joining, from any stage but Joined and Dropped): the Owner, the client's Manager and its
- *   onboarding owner (T-2240, D-22240).
+ *   onboarding owner (T-2240, D-22240: `NOT_OUTCOME_DECIDER`).
  * - Any other Selected or Dropped: the Owner and the client's Manager (D-22516: `NOT_STAGE_DECIDER`).
  * Any other move passes and reads nothing.
  */
@@ -112,7 +112,7 @@ export async function assertOutcomeDecider(
     case 'ONBOARDING_OWNER':
       throw notJoiningConfirmer();
     case 'JOINING_DECIDERS':
-      throw new ForbiddenException(NOT_OUTCOME_DECIDER);
+      throw notOutcomeDecider();
     case 'CLIENT_MANAGER': {
       const nameOf = await loadStageNames(db, caller.agencyId);
       throw notStageDecider(nameOf(move.to));

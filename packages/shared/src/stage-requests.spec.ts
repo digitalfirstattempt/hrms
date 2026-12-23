@@ -4,6 +4,8 @@ import {
   APPROVAL_STAGES,
   NOT_JOINING_CONFIRMER,
   NOT_JOINING_CONFIRMER_MESSAGE,
+  NOT_OUTCOME_DECIDER,
+  NOT_OUTCOME_DECIDER_MESSAGE,
   NOT_STAGE_DECIDER,
   STAGE_REQUEST_STATUSES,
   STAGE_REQUEST_STATUS_LABEL,
@@ -34,6 +36,13 @@ describe("stage-change approval (D-133)", () => {
   it("names the stage in the refusal that points to the request, and gives it a code", () => {
     expect(needsApprovalMessage("Dropped")).toBe("Only the client's Manager or the Owner moves a candidate to Dropped. Send a request instead.");
     expect(NOT_STAGE_DECIDER).toBe("NOT_STAGE_DECIDER");
+  });
+
+  it("names who confirms Not joined in its refusal, and gives it a code", () => {
+    expect(NOT_OUTCOME_DECIDER_MESSAGE).toBe(
+      "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined. Send a request instead.",
+    );
+    expect(NOT_OUTCOME_DECIDER).toBe("NOT_OUTCOME_DECIDER");
   });
 
   it("labels every status", () => {

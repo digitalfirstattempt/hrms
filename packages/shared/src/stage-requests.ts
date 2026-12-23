@@ -77,6 +77,13 @@ export const NOT_JOINING_CONFIRMER = "NOT_JOINING_CONFIRMER";
 export const NOT_JOINING_CONFIRMER_MESSAGE =
   "Only the client's onboarding owner or the Owner confirms Joined. Send a request to the onboarding owner instead.";
 
+/** The error code of a direct Not joined (`isNotJoinedMove`) by someone who does not decide the joining (T-2240, T-2516). */
+export const NOT_OUTCOME_DECIDER = "NOT_OUTCOME_DECIDER";
+
+/** The 403 sentence that goes with `NOT_OUTCOME_DECIDER`. */
+export const NOT_OUTCOME_DECIDER_MESSAGE =
+  "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined. Send a request instead.";
+
 /** The error code of a direct move to Selected or Dropped by someone who does not decide it (T-2516, D-22516). */
 export const NOT_STAGE_DECIDER = "NOT_STAGE_DECIDER";
 

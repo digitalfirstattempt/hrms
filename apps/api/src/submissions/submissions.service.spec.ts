@@ -50,7 +50,7 @@ import {
 } from './submissions.service.js';
 import {
   INTERVIEW_DETAILS_NEED_TIME,
-  NOT_OUTCOME_DECIDER,
+  notOutcomeDecider,
   notJoiningConfirmer,
   notStageDecider,
 } from './submission-messages.js';
@@ -2379,14 +2379,17 @@ describe('SubmissionsService', () => {
         expect(res.stage).toBe('JOINED');
       });
 
-      it('is 403 to Not joined for a Team Lead who does not decide the joining, and writes nothing', async () => {
+      it('is 403 NOT_OUTCOME_DECIDER to Not joined for a Team Lead who does not decide the joining, and writes nothing', async () => {
         prisma.submission.findFirst.mockResolvedValueOnce(row('SELECTED'));
         prisma.submission.findUnique.mockResolvedValue(
           submissionAt(clientOf('m', null)),
         );
         await expect(
           service.move(as('TL'), SUBMISSION, { stage: 'DROPPED' }),
-        ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+        ).rejects.toMatchObject({
+          status: 403,
+          response: notOutcomeDecider().getResponse(),
+        });
         expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 

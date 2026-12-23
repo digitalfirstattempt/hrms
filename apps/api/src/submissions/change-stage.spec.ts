@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
   INTERVIEW_STATUS_TRIGGER,
+  NOT_OUTCOME_DECIDER,
+  NOT_OUTCOME_DECIDER_MESSAGE,
   NOT_STAGE_DECIDER,
   STAGE_LABEL,
   STAGES,
@@ -35,7 +37,6 @@ import {
   INTERVIEW_TIME_REQUIRED,
   NO_JOINING_DATE,
   NO_REJECTION_REASON,
-  NOT_OUTCOME_DECIDER,
   notJoiningConfirmer,
   notStageDecider,
   statusNotInStage,
@@ -479,9 +480,19 @@ describe('assertOutcomeDecider', () => {
     'refuses Not joined to %s (%s) who does not decide the joining (403, NOT_OUTCOME_DECIDER)',
     async (id, role) => {
       read({ id: 'j1' });
-      await expect(
-        run({ id, role }, 'INTERVIEW_SCHEDULED', 'DROPPED'),
-      ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+      const refusal = await run(
+        { id, role },
+        'INTERVIEW_SCHEDULED',
+        'DROPPED',
+      ).catch((e: unknown) => e);
+      expect(refusal).toBeInstanceOf(ForbiddenException);
+      expect((refusal as ForbiddenException).getStatus()).toBe(403);
+      expect((refusal as ForbiddenException).getResponse()).toEqual({
+        statusCode: 403,
+        error: 'Forbidden',
+        code: NOT_OUTCOME_DECIDER,
+        message: NOT_OUTCOME_DECIDER_MESSAGE,
+      });
     },
   );
 

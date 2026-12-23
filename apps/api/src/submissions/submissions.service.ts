@@ -1604,7 +1604,7 @@ export class SubmissionsService {
    * Selected or Dropped is 403 `NOT_STAGE_DECIDER` for anyone but the client's Manager and the Owner: it goes through a
    * stage-change request (T-800, D-133, T-2516, D-22516). A move to Joined is 403
    * `NOT_JOINING_CONFIRMER` for anyone but the Owner and the client's onboarding owner, who are asked by request instead
-   * (T-2363, D-22363); confirming Not joined from Pending is 403 for anyone who does not decide the joining (T-2240).
+   * (T-2363, D-22363); confirming Not joined from Pending is 403 `NOT_OUTCOME_DECIDER` for anyone who does not decide the joining (T-2240).
    * A move into Interview scheduled from another stage (a custom stage under it included) books the round, or the
    * candidate has one that stands: else 400 `INTERVIEW_ROUND_REQUIRED` (T-2509, D-22509).
    */
