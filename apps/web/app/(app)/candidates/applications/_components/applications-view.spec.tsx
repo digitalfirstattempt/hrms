@@ -188,6 +188,14 @@ describe("Applications list call status (T-2472, T-2473)", () => {
     expect(second.getAllByText("REQ-0008 · Accountant").length).toBeGreaterThan(0);
   });
 
+  it("shows a dash, not the applied job's client, before any alignment (T-2510)", () => {
+    loaded([application({ alignedFor: null })]);
+    render(<ApplicationsView />);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(row.textContent).toContain("Aligned for —");
+    expect(row.textContent).not.toContain("Deepa Textiles");
+  });
+
   it("an open row offers Pick while nobody has picked it, and sends it", async () => {
     loaded([application()]);
     const user = userEvent.setup();

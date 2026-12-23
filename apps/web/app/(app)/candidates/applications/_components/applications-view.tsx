@@ -272,8 +272,9 @@ function SourceText({ row }: { row: JobApplication }) {
   );
 }
 
-/** Where the applicant is aligned (T-2473): the client, and the job when it is not the one applied for. */
+/** Where the applicant is aligned (T-2473): the client, and the job when it is not the one applied for. A dash before any alignment (T-2510). */
 function AlignedText({ row }: { row: JobApplication }) {
+  if (!row.alignedFor) return <span className="text-muted-foreground">—</span>;
   const other = row.alignedFor.requirement.id !== row.requirement.id;
   return (
     <span className="block">

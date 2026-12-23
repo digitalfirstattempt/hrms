@@ -107,8 +107,8 @@ export class JobApplicationClient {
 }
 
 /**
- * Where the applicant is aligned (T-2473): the job they were put forward to when it is another one, else the job they
- * applied for, and its client. Shown to every role that reads the application.
+ * Where the applicant is aligned (T-2473, T-2510): the job they were last put on after applying, else the job applied
+ * for while their call status is Interested, and its client. Shown to every role that reads the application.
  */
 export class JobApplicationAlignedFor {
   @ApiProperty({ type: JobApplicationRequirement })
@@ -240,8 +240,9 @@ export class JobApplicationResponse {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   pickedAt: string | null;
 
-  @ApiProperty({ type: JobApplicationAlignedFor })
-  alignedFor: JobApplicationAlignedFor;
+  /** Null before any alignment, unless the applicant is Interested in the job they applied for (T-2510). */
+  @ApiProperty({ type: JobApplicationAlignedFor, nullable: true })
+  alignedFor: JobApplicationAlignedFor | null;
 }
 
 /** One call status change (T-2472, D-22472): who, when, from, to and the note. */

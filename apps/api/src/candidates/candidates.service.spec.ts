@@ -857,6 +857,7 @@ describe('CandidatesService.list', () => {
     it('reads the newest live submission and the count once for the page ids, inside the submission scope', async () => {
       prisma.submission.findMany.mockResolvedValue([
         {
+          id: 's-1',
           candidateId: id,
           stage: 'INTERVIEW',
           status: 'FIRST_ROUND',
@@ -871,6 +872,7 @@ describe('CandidatesService.list', () => {
       ]);
       const res = await service.list(caller, { page: 1, pageSize: 20 });
       expect(res.items[0].latestSubmission).toEqual({
+        id: 's-1',
         requirementTitle: 'Sales executive',
         clientName: 'Deepa Foods',
         stage: 'INTERVIEW',
@@ -884,6 +886,7 @@ describe('CandidatesService.list', () => {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         distinct: ['candidateId'],
         select: {
+          id: true,
           candidateId: true,
           stage: true,
           status: true,

@@ -11144,7 +11144,7 @@ model JobApplication {
   /// The staff member who claimed the application (T-2473, D-22472): set once, by the first call status or the Pick action. Both set or both null (CHECK).
   pickedById           String?
   pickedAt             DateTime?
-  /// The job the applicant was put forward to when it is not the one they applied for (T-2473); "Aligned for" reads its client.
+  /// The job the applicant was put forward to when it is not the one they applied for by a one-step conversion (T-2473). "Aligned for" reads it only when the candidate has no live submission made after the application (T-2510).
   alignedRequirementId String?
   createdAt            DateTime        @default(now())
 

@@ -37,6 +37,7 @@ import { CandidateImportSheet } from "./candidate-import-sheet";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { customColumnText, listCustomColumns } from "./custom-columns";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
+import { referenceOf } from "@/app/(app)/lineups/_components/lineups";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { CANDIDATE_PANEL_KEYS, candidatePanelCount, searchFormChanges } from "./list-filters";
 import { ContactOutcomeBadge } from "./contact-outcome-badge";
@@ -48,6 +49,7 @@ import { useCandidates, type Candidate } from "./queries";
 import { VendorFilter } from "./vendor-filter";
 import { stageAndStatus } from "./submission-format";
 import { ViewSwitch } from "./view-switch";
+import { SubmissionSheet } from "../pipeline/_components/submission-sheet";
 
 const ALL = "all";
 
@@ -192,6 +194,8 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // `?candidate=<id>` (linked from a follow-up, T-410, or picked in ⌘K, T-769) opens that candidate's detail, also when the page is already open.
   const candidateParam = searchParams.get("candidate");
   const [openId, setOpenId] = useState<string | null>(candidateParam && isUuid(candidateParam) ? candidateParam : null);
+  // The submission opened from the Client / position cell (T-2510).
+  const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [seenParam, setSeenParam] = useState(candidateParam);
   if (seenParam !== candidateParam) {
     setSeenParam(candidateParam);
@@ -555,13 +559,18 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                     ))}
                     <TableCell>
                       {candidate.latestSubmission ? (
-                        <>
-                          <span className="block">{candidate.latestSubmission.clientName}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSubmissionId(candidate.latestSubmission?.id ?? null)}
+                          aria-label={`Open client details of ${candidate.name} for ${candidate.latestSubmission.clientName}`}
+                          className="rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                        >
+                          <span className="block hover:underline">{candidate.latestSubmission.clientName}</span>
                           <span className="block text-xs text-muted-foreground">
                             {candidate.latestSubmission.requirementTitle} · {stageAndStatus(stageName(candidate.latestSubmission.stage), candidate.latestSubmission.status)}
                             {candidate.latestSubmission.count > 1 && ` · +${candidate.latestSubmission.count - 1}`}
                           </span>
-                        </>
+                        </button>
                       ) : (
                         NONE
                       )}
@@ -582,7 +591,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                       )}
                     </TableCell>
                     <TableCell>
-                      {candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name}
+                      {candidate.vendor && <span className="block">{referenceOf(candidate)}</span>}
+                      <span className={candidate.vendor ? "block text-xs text-muted-foreground" : "block"}>
+                        {candidate.vendor && "Recruiter: "}
+                        {candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name}
+                      </span>
                       {candidate.source && <span className="block text-xs text-muted-foreground">{CANDIDATE_SOURCE_LABEL[candidate.source]}</span>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(candidate.createdAt)}</TableCell>
@@ -609,6 +622,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
           setEditing(null);
         }}
       />
+      <SubmissionSheet submissionId={submissionId} onOpenChange={(isOpen) => !isOpen && setSubmissionId(null)} />
       <CandidateDetailSheet
         candidateId={openId}
         onOpenChange={(isOpen) => {

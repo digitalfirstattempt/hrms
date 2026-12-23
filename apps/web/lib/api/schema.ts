@@ -18148,6 +18148,8 @@ export interface components {
             createdAt: string;
         };
         CandidateLatestSubmission: {
+            /** Format: uuid */
+            id: string;
             requirementTitle: string;
             clientName: string;
             /** @enum {string} */
@@ -20821,7 +20823,7 @@ export interface components {
             pickedBy: components["schemas"]["JobApplicationViewer"] | null;
             /** Format: date-time */
             pickedAt: string | null;
-            alignedFor: components["schemas"]["JobApplicationAlignedFor"];
+            alignedFor: components["schemas"]["JobApplicationAlignedFor"] | null;
         };
         JobApplicationPage: {
             items: components["schemas"]["JobApplicationResponse"][];

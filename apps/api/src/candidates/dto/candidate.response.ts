@@ -32,6 +32,10 @@ export class CandidateLastContact {
 
 /** A candidate's newest live submission the caller can see, in the list (T-2467, D-22467). */
 export class CandidateLatestSubmission {
+  /** The submission itself, so the row can open its card (T-2510). */
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
   @ApiProperty()
   requirementTitle: string;
 
