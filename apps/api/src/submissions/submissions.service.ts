@@ -670,7 +670,7 @@ export class SubmissionsService {
     const items = await this.respond(caller, rows);
     // Partner applications show the candidate's profile (T-2481): one more read bounded by the page, on that tab only.
     if (partnerTab) {
-      const details = await partnerCandidateDetails(this.prisma, rows);
+      const details = await partnerCandidateDetails(this.prisma, caller, rows);
       return {
         items: items.map((item) => ({
           ...item,

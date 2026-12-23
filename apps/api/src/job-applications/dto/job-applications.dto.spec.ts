@@ -278,3 +278,35 @@ describe('ConvertAndSubmitDto requirementId (T-2473)', () => {
     expect(Object.keys(bad.problems)).toEqual(['requirementId']);
   });
 });
+
+describe('ApplyDto customFields (T-2511)', () => {
+  const base = { name: 'Deepa', phone: '9876543210' };
+
+  it('takes an object, or the JSON text of a multipart form', async () => {
+    const answers = { f1: 'Home loans', f2: 3, f3: ['A', 'B'], f4: null };
+    for (const customFields of [answers, JSON.stringify(answers)]) {
+      const { dto, problems } = await check({ ...base, customFields });
+      expect(problems).toEqual({});
+      expect(dto.customFields).toEqual(answers);
+    }
+  });
+
+  it('is optional: missing, null and blank text pass', async () => {
+    expect((await check(base)).dto.customFields).toBeUndefined();
+    for (const customFields of [null, '', '  ']) {
+      const { dto, problems } = await check({ ...base, customFields });
+      expect(problems).toEqual({});
+      expect(dto.customFields).toBeNull();
+    }
+  });
+
+  it.each(['not json', '[1]', '5', 7, ['x']])(
+    'refuses %j with one sentence',
+    async (customFields) => {
+      const { problems } = await check({ ...base, customFields });
+      expect(problems).toEqual({
+        customFields: ['Custom fields must be an object.'],
+      });
+    },
+  );
+});

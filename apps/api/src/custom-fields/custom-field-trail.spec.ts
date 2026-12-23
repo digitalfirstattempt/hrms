@@ -9,6 +9,7 @@ const ROW = {
   required: true,
   hiddenFromRoles: ['RECRUITER'],
   requiredAtSubmission: false,
+  askOnApplicationForms: false,
 };
 
 describe('definitionSnapshot', () => {

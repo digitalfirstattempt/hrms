@@ -944,6 +944,7 @@ describe('SubmissionsService', () => {
               experienceMonths: true,
               currentCompany: true,
               currentCtcPaise: true,
+              customFields: true,
             },
           },
         };
@@ -979,6 +980,7 @@ describe('SubmissionsService', () => {
             experienceMonths: 0,
             currentCompany: 'Acme',
             currentCtcPaise: 0,
+            customFields: {},
           });
         });
 
@@ -1008,6 +1010,7 @@ describe('SubmissionsService', () => {
             experienceMonths: null,
             currentCompany: null,
             currentCtcPaise: null,
+            customFields: {},
           });
         });
 

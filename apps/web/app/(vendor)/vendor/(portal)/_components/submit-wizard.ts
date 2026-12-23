@@ -15,7 +15,7 @@ export const SUBMIT_WIZARD_STEPS = [
     key: "candidate",
     label: "Candidate details",
     subtitle: "Who you are sending",
-    fields: ["name", "phone", "email", "currentLocation", "experienceMonths", "noticePeriodDays", "currentCtcPaise", "expectedCtcPaise", "education", "sector", "currentCompany"],
+    fields: ["name", "phone", "email", "currentLocation", "experienceMonths", "noticePeriodDays", "currentCtcPaise", "expectedCtcPaise", "education", "sector", "currentCompany", "customFields"],
   },
   { key: "resume", label: "Upload resume", subtitle: "Their CV and consent", fields: ["consent"] },
   { key: "review", label: "Review & submit", subtitle: "Check everything, then submit", fields: [] },
@@ -61,11 +61,11 @@ export const BLANK_SUBMIT_INPUT: SubmitInput = {
 /**
  * What the checks read beside the typed text: the chosen file, the first mandatory question left blank, the first of
  * the client's own questions with a missing or wrong answer (T-2457a) and the first of the agency's required fields
- * that is blank or wrong (T-2507); sentences.
+ * that is blank or wrong (T-2507), and the first of the agency's own questions with a wrong answer (T-2511; a blank one is fine); sentences.
  */
-export type SubmitContext = { resume: File | null; questionProblem: string | null; clientProblem: string | null; customProblem: string | null };
+export type SubmitContext = { resume: File | null; questionProblem: string | null; clientProblem: string | null; customProblem: string | null; askedProblem: string | null };
 
-export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions" | "clientFields" | "customFields", string>>;
+export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions" | "clientFields" | "customFields" | "askedFields", string>>;
 
 /**
  * The wizard check that asks for each field of the API's put-forward gate (T-2396; `VENDOR_SUBMISSION_GATE_FIELDS` in
@@ -113,6 +113,7 @@ export function validateStep(index: number, input: SubmitInput, context: SubmitC
     if (expectedCtcPaise === null) errors.expectedCtc = "Enter the expected CTC in rupees a year.";
     else if (expectedCtcPaise === undefined) errors.expectedCtc = "Enter the amount in rupees, like 300000.";
     if (input.notice === "") errors.notice = "Choose the notice period.";
+    if (context.askedProblem) errors.askedFields = context.askedProblem;
   }
   if (index === 2) {
     const problem = context.resume ? resumeProblem(context.resume) : "Choose the resume.";
@@ -159,7 +160,7 @@ export function reviewMissing(input: SubmitInput, context: SubmitContext): strin
  * profile (T-2502, blank = null); the vendor, owner and stage are never in it. `null` while a candidate field does not pass its check.
  */
 export function submitBody(input: SubmitInput): SubmitCandidateBody | null {
-  if (Object.keys(validateStep(1, input, { resume: null, questionProblem: null, clientProblem: null, customProblem: null })).length > 0 || !input.consent) return null;
+  if (Object.keys(validateStep(1, input, { resume: null, questionProblem: null, clientProblem: null, customProblem: null, askedProblem: null })).length > 0 || !input.consent) return null;
   const experienceMonths = experienceToMonths(input.years, input.months);
   const currentCtcPaise = rupeeInputToPaise(input.currentCtc.trim());
   const expectedCtcPaise = rupeeInputToPaise(input.expectedCtc.trim());
@@ -218,9 +219,9 @@ function moneyText(typed: string): string | null {
 
 /**
  * The review step's cards (spec PT-8): one per step with what will be sent, in words. `answers` are the chosen job's
- * questions with what was typed. An empty value reads "Not stated" in `ReviewCards`.
+ * questions with what was typed and `details` the agency's own questions on the candidate step (T-2511). An empty value reads "Not stated" in `ReviewCards`.
  */
-export function reviewSections(input: SubmitInput, choices: SubmitChoices, answers: readonly { label: string; value: string }[] = []): ReviewSection[] {
+export function reviewSections(input: SubmitInput, choices: SubmitChoices, answers: readonly { label: string; value: string }[] = [], details: readonly { label: string; value: string }[] = []): ReviewSection[] {
   const months = experienceToMonths(input.years, input.months);
   return [
     {
@@ -245,6 +246,7 @@ export function reviewSections(input: SubmitInput, choices: SubmitChoices, answe
         { label: "Qualification", value: input.education.trim() || null },
         { label: "Industry", value: input.sector.trim() || null },
         { label: "Current company", value: input.currentCompany.trim() || null },
+        ...details.map((detail) => ({ label: detail.label, value: detail.value.trim() || null })),
       ],
     },
     {

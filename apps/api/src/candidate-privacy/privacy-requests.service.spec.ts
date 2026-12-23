@@ -696,10 +696,45 @@ describe('PrivacyRequestsService.exportData', () => {
         experienceYears: 2,
         source: 'WEB',
         resumeFileName: null,
+        customFields: [],
         createdAt: AT.toISOString(),
         reference: 'APP-0012',
         job: 'Accountant',
       },
+    ]);
+  });
+
+  it('exports the answers of each form by label, archived fields included and hidden ones not (T-2511)', async () => {
+    const { prisma, service } = exportSetup();
+    prisma.jobApplication.findMany.mockResolvedValue([
+      {
+        code: 12,
+        createdAt: AT,
+        requirement: { title: 'Accountant' },
+        customFields: { 'f-product': 'Home loans', 'f-car': true },
+      },
+      {
+        code: 13,
+        createdAt: AT,
+        requirement: { title: 'Cook' },
+        customFields: null,
+      },
+    ]);
+    prisma.customField.findMany.mockResolvedValue([
+      { id: 'f-product', label: 'Product' },
+      { id: 'f-car', label: 'Has a car' },
+    ]);
+    const out = await service.exportData(OWNER, REQUEST);
+    const where = prisma.customField.findMany.mock.calls.at(-1)?.[0].where;
+    expect(where).toMatchObject({ agencyId: AGENCY, entity: 'CANDIDATE' });
+    expect(where).not.toHaveProperty('archivedAt');
+    expect(where.id.in).toEqual(expect.arrayContaining(['f-product', 'f-car']));
+    expect(out.jobApplications.map((a) => a.customFields)).toEqual([
+      [
+        { label: 'Product', value: 'Home loans' },
+        { label: 'Has a car', value: 'Yes' },
+      ],
+      [],
     ]);
   });
 });

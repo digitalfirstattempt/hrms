@@ -75,6 +75,24 @@ export function customFieldsBody(
   return Object.keys(errors).length > 0 ? { errors } : { body };
 }
 
+/**
+ * The answers of an application form (T-2511, D-22511): `customFieldsBody` without the blank ones, since an applicant or
+ * vendor may leave any of them empty. No body when a text is not a number.
+ */
+export function customAnswersBody(
+  fields: readonly CustomFieldDef[],
+  texts: CustomTexts,
+): { body: CustomBody; errors?: undefined } | { body?: undefined; errors: Record<string, string> } {
+  const { body, errors } = customFieldsBody(fields, texts);
+  if (!body) return { errors };
+  return { body: Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null)) };
+}
+
+/** A field asked on an application form as an input definition: the API sends no hint there (T-2511). */
+export function askedFieldDef(field: components["schemas"]["ApplicationFieldResponse"]): CustomFieldDef {
+  return { ...field, hint: null };
+}
+
 /** One stored value as the candidate sheet prints it, or `null` for none. */
 export function customValueLabel(field: CustomFieldDef, value: CustomValues[string] | undefined): string | null {
   if (value === undefined) return null;

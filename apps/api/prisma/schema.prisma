@@ -9137,25 +9137,28 @@ enum CustomFieldEntity {
 /// differs only in case. `sortOrder` is the position in the entity's form (0 first), set by the Owner's up and down buttons.
 /// `required` is enforced when a record is next saved, never on read.
 model CustomField {
-  id                   String              @id @default(uuid())
+  id                    String              @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId             String
-  agency               Agency              @relation(fields: [agencyId], references: [id])
-  entity               CustomFieldEntity   @default(CANDIDATE)
-  label                String
-  type                 CustomFieldType
-  options              String[]
-  hint                 String?
-  sortOrder            Int                 @default(0)
-  required             Boolean             @default(false)
+  agencyId              String
+  agency                Agency              @relation(fields: [agencyId], references: [id])
+  entity                CustomFieldEntity   @default(CANDIDATE)
+  label                 String
+  type                  CustomFieldType
+  options               String[]
+  hint                  String?
+  sortOrder             Int                 @default(0)
+  required              Boolean             @default(false)
   /// Roles that neither see nor fill in this field (T-990, D-945). Never holds BOSS (the API refuses it).
-  hiddenFromRoles      Role[]              @default([])
+  hiddenFromRoles       Role[]              @default([])
   /// A submission is refused until the candidate has a value for this field (T-990, D-945). Candidate fields only.
-  requiredAtSubmission Boolean             @default(false)
-  archivedAt           DateTime?
-  createdAt            DateTime            @default(now())
-  updatedAt            DateTime            @updatedAt
-  changes              CustomFieldChange[]
+  requiredAtSubmission  Boolean             @default(false)
+  /// The public apply form and the vendor portal's submit form ask this field (T-2511, D-22511). Off by default, so an
+  /// internal field never shows on a public page by itself. Candidate fields only.
+  askOnApplicationForms Boolean             @default(false)
+  archivedAt            DateTime?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  changes               CustomFieldChange[]
 
   @@unique([agencyId, entity, label], where: raw("\"archivedAt\" IS NULL"))
   @@index([agencyId])
@@ -11145,6 +11148,9 @@ model JobApplication {
   currentCompany       String?
   /// Current CTC per year in paise, 0 or more (CHECK).
   currentCtcPaise      Int?
+  /// Answers to the agency's candidate custom fields asked on the form (T-2511, D-22511): field id to value, the shape of
+  /// `candidates.customFields`; null when none was answered (CHECK: a JSON object). Copied to the candidate on conversion.
+  customFields         Json?
   /// Staff remark on this application (T-1737, FLOW-021): the latest text, who wrote it and when. Each change is a row in `job_application_remark_changes`.
   remark               String?
   remarkedAt           DateTime?

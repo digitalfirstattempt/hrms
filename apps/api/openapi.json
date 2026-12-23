@@ -37949,6 +37949,30 @@
         ]
       }
     },
+    "/vendor-portal/submissions/form": {
+      "get": {
+        "operationId": "VendorPortalController_form",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSubmissionFormResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
     "/vendor-portal/submissions/{id}/status-history": {
       "get": {
         "operationId": "VendorPortalController_statusHistory",
@@ -68961,6 +68985,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -68973,7 +69000,8 @@
           "sortOrder",
           "required",
           "hiddenFromRoles",
-          "requiredAtSubmission"
+          "requiredAtSubmission",
+          "askOnApplicationForms"
         ]
       },
       "CandidateFieldPage": {
@@ -69039,6 +69067,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -69075,6 +69106,9 @@
             "type": "boolean"
           },
           "requiredAtSubmission": {
+            "type": "boolean"
+          },
+          "askOnApplicationForms": {
             "type": "boolean"
           }
         }
@@ -70568,6 +70602,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -70580,7 +70617,8 @@
           "sortOrder",
           "required",
           "hiddenFromRoles",
-          "requiredAtSubmission"
+          "requiredAtSubmission",
+          "askOnApplicationForms"
         ]
       },
       "CustomFieldPage": {
@@ -70653,6 +70691,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -70714,6 +70755,9 @@
             "type": "boolean"
           },
           "requiredAtSubmission": {
+            "type": "boolean"
+          },
+          "askOnApplicationForms": {
             "type": "boolean"
           }
         }
@@ -71097,6 +71141,28 @@
           "currentCtcPaise": {
             "type": "number",
             "nullable": true
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -71106,7 +71172,8 @@
           "industry",
           "experienceMonths",
           "currentCompany",
-          "currentCtcPaise"
+          "currentCtcPaise",
+          "customFields"
         ]
       },
       "SubmissionResponse": {
@@ -73438,6 +73505,12 @@
             "type": "string",
             "nullable": true
           },
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportCustomField"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -73454,6 +73527,7 @@
           "experienceYears",
           "source",
           "resumeFileName",
+          "customFields",
           "createdAt"
         ]
       },
@@ -78114,6 +78188,37 @@
           "reason"
         ]
       },
+      "ApplicationFieldResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options"
+        ]
+      },
       "PublicJobResponse": {
         "type": "object",
         "properties": {
@@ -78166,6 +78271,12 @@
               "ANNUAL_CTC",
               "MONTHLY_TAKE_HOME"
             ]
+          },
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationFieldResponse"
+            }
           }
         },
         "required": [
@@ -78180,7 +78291,8 @@
           "industry",
           "salaryMinPaise",
           "salaryMaxPaise",
-          "salaryBasis"
+          "salaryBasis",
+          "customFields"
         ]
       },
       "ApplyDto": {
@@ -78247,6 +78359,29 @@
             "minimum": 0,
             "maximum": 2147483647,
             "description": "Current CTC per year in paise (₹1 = 100) (T-2481)."
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           },
           "source": {
             "type": "string",
@@ -78463,6 +78598,28 @@
             "nullable": true,
             "description": "Current CTC per year in paise."
           },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          },
           "remark": {
             "type": "string",
             "nullable": true
@@ -78587,6 +78744,7 @@
           "industry",
           "currentCompany",
           "currentCtcPaise",
+          "customFields",
           "remark",
           "remarkedAt",
           "remarkedBy",
@@ -95074,6 +95232,20 @@
           "pageSize"
         ]
       },
+      "VendorSubmissionFormResponse": {
+        "type": "object",
+        "properties": {
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationFieldResponse"
+            }
+          }
+        },
+        "required": [
+          "customFields"
+        ]
+      },
       "VendorStatusStep": {
         "type": "object",
         "properties": {
@@ -95183,6 +95355,29 @@
             "type": "number",
             "minimum": 0,
             "maximum": 365
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           },
           "consent": {
             "type": "boolean",

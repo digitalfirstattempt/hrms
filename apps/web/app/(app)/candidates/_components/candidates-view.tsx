@@ -35,7 +35,8 @@ import { CandidateFormSheet } from "./candidate-form-sheet";
 import { candidateNewHref } from "./candidate-wizard";
 import { CandidateImportSheet } from "./candidate-import-sheet";
 import { useCandidateFields } from "@/lib/candidate-fields";
-import { customColumnText, listCustomColumns } from "./custom-columns";
+import { listCustomColumns } from "./custom-columns";
+import { CustomColumnCells, CustomColumnHeads } from "./custom-value-columns";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { referenceOf } from "@/app/(app)/lineups/_components/lineups";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
@@ -489,11 +490,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                   <TableHead className="text-overline uppercase">Location</TableHead>
                   <TableHead className="text-overline hidden uppercase lg:table-cell">Qualification</TableHead>
                   <TableHead className="text-overline hidden uppercase lg:table-cell">Industry</TableHead>
-                  {customColumns.map((f) => (
-                    <TableHead key={f.id} className="text-overline hidden uppercase xl:table-cell">
-                      {f.label}
-                    </TableHead>
-                  ))}
+                  <CustomColumnHeads columns={customColumns} />
                   <TableHead className="text-overline uppercase">Client / position</TableHead>
                   <TableHead className="text-overline uppercase">Last outcome</TableHead>
                   <TableHead className="text-overline uppercase">Reference</TableHead>
@@ -552,11 +549,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                     <TableCell>{candidate.currentLocation ?? NONE}</TableCell>
                     <TableCell className="hidden lg:table-cell">{candidate.education ?? NONE}</TableCell>
                     <TableCell className="hidden lg:table-cell">{candidate.sector ?? NONE}</TableCell>
-                    {customColumns.map((f) => (
-                      <TableCell key={f.id} className="hidden max-w-48 truncate xl:table-cell">
-                        {customColumnText(f, candidate.customFields) ?? NONE}
-                      </TableCell>
-                    ))}
+                    <CustomColumnCells columns={customColumns} values={candidate.customFields} />
                     <TableCell>
                       {candidate.latestSubmission ? (
                         <button

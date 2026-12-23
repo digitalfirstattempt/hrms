@@ -57,3 +57,18 @@ describe('SubmitCandidateDto profile fields (T-2502)', () => {
     expect(properties.sort()).toEqual(['ownerId', 'skills']);
   });
 });
+
+describe('SubmitCandidateDto customFields (T-2511)', () => {
+  it('is an optional object of answers', async () => {
+    const { dto, properties } = await check({ customFields: { f1: 'Cards' } });
+    expect(properties).toEqual([]);
+    expect(dto.customFields).toEqual({ f1: 'Cards' });
+    expect((await check({ customFields: null })).properties).toEqual([]);
+    expect((await check({ customFields: 'x' })).properties).toEqual([
+      'customFields',
+    ]);
+    expect((await check({ customFields: ['x'] })).properties).toEqual([
+      'customFields',
+    ]);
+  });
+});

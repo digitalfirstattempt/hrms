@@ -49,6 +49,10 @@ export class CustomFieldResponse {
   /** Candidate fields only: a submission is refused until the candidate has a value (T-990, D-945). */
   @ApiProperty()
   requiredAtSubmission: boolean;
+
+  /** Candidate fields only: asked on the public apply form and the vendor portal's submit form (T-2511, D-22511). */
+  @ApiProperty()
+  askOnApplicationForms: boolean;
 }
 
 export class CustomFieldPage implements Page<CustomFieldResponse> {

@@ -35,6 +35,7 @@ function FieldForm({ entity, field, onDone }: { entity: CustomFieldEntity; field
   const [hidden, setHidden] = useState<CustomFieldHideableRole[]>(field?.hiddenFromRoles ?? []);
   const [required, setRequired] = useState(field?.required ?? false);
   const [atSubmission, setAtSubmission] = useState(field?.requiredAtSubmission ?? false);
+  const [onForms, setOnForms] = useState(field?.askOnApplicationForms ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [previewTexts, setPreviewTexts] = useState<CustomTexts>({});
   const candidate = entity === "CANDIDATE";
@@ -53,7 +54,7 @@ function FieldForm({ entity, field, onDone }: { entity: CustomFieldEntity; field
       hint: hint.trim() || null,
       hiddenFromRoles: hidden,
       required,
-      ...(candidate ? { requiredAtSubmission: atSubmission } : {}),
+      ...(candidate ? { requiredAtSubmission: atSubmission, askOnApplicationForms: onForms } : {}),
       ...(isChoiceFieldType(type) ? { options: list } : {}),
     };
     const done = () => {
@@ -144,6 +145,17 @@ function FieldForm({ entity, field, onDone }: { entity: CustomFieldEntity; field
           <span>
             Required before a candidate is submitted
             <span className="block text-xs text-muted-foreground">Submitting to a job is refused until this field has a value.</span>
+          </span>
+        </label>
+      )}
+      {candidate && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="askOnApplicationForms" className="mt-0.5 size-4 accent-primary" checked={onForms} onChange={(e) => setOnForms(e.target.checked)} />
+          <span>
+            Ask on application forms
+            <span className="block text-xs text-muted-foreground">
+              Anyone with a public job link, and your vendors, see the name and options and can answer. They may leave it blank, even when it is required here. The hint stays with your team.
+            </span>
           </span>
         </label>
       )}

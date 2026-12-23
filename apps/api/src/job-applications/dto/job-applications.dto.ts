@@ -7,6 +7,7 @@ import {
   JOB_APPLICATION_CALL_NOTE_MAX,
   MAX_PRESCREEN_QUESTIONS,
   type ContactChannel,
+  type CustomFieldValue,
   JOB_APPLICATION_COMPANY_MAX,
   JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
   JOB_APPLICATION_INDUSTRY_MAX,
@@ -52,6 +53,17 @@ import { trim, trimOrNull } from '../../common/text.js';
 
 /** Largest Postgres `integer`: the CTC column is an `Int`. */
 const INT_MAX = 2_147_483_647;
+
+/** A multipart form (with a resume) sends the answers as JSON text; text that is not JSON stays and fails `IsObject`. */
+function parseAnswers({ value }: { value: unknown }): unknown {
+  if (typeof value !== 'string') return value;
+  if (value.trim() === '') return null;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
 
 /** The form on the public job page (T-1645, D-1190). */
 export class ApplyDto {
@@ -194,6 +206,27 @@ export class ApplyDto {
   @Min(0, { message: 'The current CTC cannot be negative.' })
   @Max(INT_MAX, { message: 'The current CTC is too large.' })
   currentCtcPaise?: number | null;
+
+  /**
+   * Answers to the fields the page asks (`PublicJobResponse.customFields`, T-2511), field id to value; blank or left out
+   * is no answer. Any other id, or a value that does not fit, is a 400 naming `customFields.<id>`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+      nullable: true,
+    },
+  })
+  @Transform(parseAnswers)
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, CustomFieldValue | null> | null;
 
   @ApiPropertyOptional({
     maxLength: JOB_APPLICATION_SOURCE_MAX,

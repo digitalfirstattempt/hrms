@@ -245,6 +245,10 @@ export class DataExportJobApplication {
   @ApiProperty({ type: String, nullable: true })
   resumeFileName: string | null;
 
+  /** The agency's own questions they answered (T-2511), archived fields included. */
+  @ApiProperty({ type: [DataExportCustomField] })
+  customFields: DataExportCustomField[];
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 }

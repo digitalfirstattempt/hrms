@@ -8,6 +8,7 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import type { PartnerApplication } from "./queries";
 
 const mocks = vi.hoisted(() => ({
+  fields: [] as unknown[],
   params: {} as Record<string, string>,
   setParams: vi.fn(),
   usePartnerApplications: vi.fn(),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("@/lib/candidate-fields", () => ({ useCandidateFields: () => ({ data: { items: mocks.fields } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "RECRUITER" }) }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
@@ -63,7 +65,7 @@ function partner(over: Partial<PartnerApplication> = {}): PartnerApplication {
     pickedBy: null,
     pickedAt: null,
     canLogCall: true,
-    partnerCandidate: { phone: "9876543210", location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null },
+    partnerCandidate: { phone: "9876543210", location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null, customFields: {} },
     ...over,
   };
 }
@@ -80,6 +82,7 @@ function showList(items: PartnerApplication[]) {
 beforeEach(() => {
   installDomPolyfills();
   mocks.params = {};
+  mocks.fields = [];
   mocks.setParams.mockReset();
   mocks.usePartnerApplications.mockReset();
   mocks.setCall.mockReset();
@@ -223,7 +226,7 @@ describe("PartnerApplicationsView number (T-2502)", () => {
 });
 
 describe("PartnerApplicationsView candidate profile (T-2481)", () => {
-  const profile = { phone: "9876543210", location: "Pune", qualification: "B.Com", industry: "Retail", experienceMonths: 30, currentCompany: "Acme", currentCtcPaise: 30000000 };
+  const profile = { phone: "9876543210", location: "Pune", qualification: "B.Com", industry: "Retail", experienceMonths: 30, currentCompany: "Acme", currentCtcPaise: 30000000, customFields: {} };
 
   it("shows location, qualification, industry, experience, company and CTC in the Profile column", () => {
     showList([partner({ partnerCandidate: profile })]);
@@ -257,5 +260,40 @@ describe("PartnerApplicationsView candidate profile (T-2481)", () => {
     expect(term("Experience")).toBe("2.5 yrs");
     expect(term("Current company")).toBe("—");
     expect(term("Current CTC")).toBe("₹3,00,000 a year");
+  });
+});
+
+const customField = (id: string, label: string, sortOrder: number) => ({ id, label, type: "TEXT", options: [], hint: null, entity: "CANDIDATE", sortOrder, required: false, hiddenFromRoles: [], requiredAtSubmission: false, askOnApplicationForms: false });
+const FOUR = [customField("p", "Product", 0), customField("k", "KYC", 1), customField("t", "Team size", 2), customField("n", "Notes", 3)];
+
+describe("custom columns (T-2511)", () => {
+  it("shows the Candidates list's columns, the first three fields, with the row's values", () => {
+    mocks.fields = FOUR;
+    showList([partner({ partnerCandidate: { phone: "9876543210", location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null, customFields: { p: "Home loans", n: "Speaks Marathi" } } })]);
+    for (const name of ["Product", "KYC", "Team size"]) expect(screen.getByRole("columnheader", { name })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Notes" })).toBeNull();
+    const cells = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(within(cells).getByRole("cell", { name: "Home loans" })).toBeTruthy();
+    // The same value as a line for narrow screens; none for a field with no value.
+    expect(within(cells).getByText("Product: Home loans")).toBeTruthy();
+    expect(within(cells).queryByText(/KYC:/)).toBeNull();
+  });
+
+  it("the opened row lists every live field, a dash for none, across the whole table", async () => {
+    mocks.fields = FOUR;
+    showList([partner({ partnerCandidate: { phone: "9876543210", location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null, customFields: { p: "Home loans", n: "Speaks Marathi" } } })]);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open calls of Deepa Rao" }));
+    const term = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+    expect(term("Product")).toBe("Home loans");
+    expect(term("Notes")).toBe("Speaks Marathi");
+    expect(term("KYC")).toBe("—");
+    const span = document.querySelector("td[colspan]")?.getAttribute("colspan");
+    expect(Number(span)).toBe(screen.getAllByRole("columnheader").length);
+  });
+
+  it("no custom field adds no column", () => {
+    showList([partner({ partnerCandidate: { phone: "9876543210", location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null, customFields: { p: "Home loans", n: "Speaks Marathi" } } })]);
+    expect(screen.queryByRole("columnheader", { name: "Product" })).toBeNull();
+    expect(screen.queryByText(/Home loans/)).toBeNull();
   });
 });

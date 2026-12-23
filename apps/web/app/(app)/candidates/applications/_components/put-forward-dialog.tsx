@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { candidateCode, requirementCode } from "@/lib/codes";
-import { customFieldsBody, type CustomTexts } from "@/lib/custom-fields";
+import { customFieldsBody, customTexts, type CustomTexts } from "@/lib/custom-fields";
 import { type JobApplication, useConvertAndSubmitApplication } from "../../_components/queries";
 
 /**
@@ -59,7 +59,9 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
   // The agency's fields required at submission are filled here too, so the new candidate can be put forward (T-2406).
   const fieldList = useCandidateFields();
   const required = (fieldList.data?.items ?? []).filter((f) => f.requiredAtSubmission);
-  const [texts, setTexts] = useState<CustomTexts>({});
+  const [typed, setTyped] = useState<CustomTexts>({});
+  // A field the applicant answered on the form starts with that answer (T-2511).
+  const texts = { ...customTexts(required, row.customFields), ...typed };
   const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -155,7 +157,7 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
         texts={texts}
         errors={customErrors}
         onChange={(id, text) => {
-          setTexts((prev) => ({ ...prev, [id]: text }));
+          setTyped((prev) => ({ ...prev, [id]: text }));
           setCustomErrors((e) => ({ ...e, [id]: "" }));
         }}
       />

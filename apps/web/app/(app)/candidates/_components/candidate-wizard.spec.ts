@@ -445,7 +445,7 @@ describe("experienceText", () => {
 });
 
 describe("customReviewRows", () => {
-  const field = (id: string, label: string, type: CandidateField["type"]) => ({ id, label, type, options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false }) as CandidateField;
+  const field = (id: string, label: string, type: CandidateField["type"]) => ({ id, label, type, options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false, askOnApplicationForms: false }) as CandidateField;
   const fields = [field("f1", "Height (cm)", "NUMBER"), field("f2", "Night shift", "BOOLEAN"), field("f3", "Languages", "TEXT")];
 
   it("prints each live field's value, empty and missing as null", () => {

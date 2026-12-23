@@ -29,11 +29,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCandidateFields, type CandidateField } from "@/lib/candidate-fields";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useListParams } from "@/lib/list-params";
 import { CallCell, CallHistoryList, LogCallForm, callFilterFromParam } from "../../_components/call-status";
+import { listCustomColumns } from "../../_components/custom-columns";
+import { CustomColumnCells, CustomColumnHeads, CustomColumnLines, CustomValueDetails } from "../../_components/custom-value-columns";
 import { useClampPage } from "@/lib/pagination";
 import { useCan } from "@/lib/permissions";
 import { saveBlob } from "@/lib/save-blob";
@@ -91,6 +94,7 @@ function ApplicationsBody() {
   const [opened, setOpened] = useState<OpenApplication | null>(null);
   const lastWritten = useLastWrittenApplication();
   const view = useViewJobApplication();
+  const fields = useCandidateFields().data?.items ?? [];
 
   const params = {
     q: q || undefined,
@@ -219,6 +223,7 @@ function ApplicationsBody() {
                   <TableHead className="text-overline uppercase">Applicant</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Job</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Profile</TableHead>
+                  <CustomColumnHeads columns={listCustomColumns(fields)} />
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Source</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Call status</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Aligned for</TableHead>
@@ -229,7 +234,7 @@ function ApplicationsBody() {
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <ApplicationRow key={row.id} row={row} open={openId === row.id} onToggle={() => toggle(row)} />
+                  <ApplicationRow key={row.id} row={row} fields={fields} open={openId === row.id} onToggle={() => toggle(row)} />
                 ))}
               </TableBody>
             </Table>
@@ -309,7 +314,9 @@ function ProfileText({ row }: { row: JobApplication }) {
   );
 }
 
-function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: boolean; onToggle: () => void }) {
+function ApplicationRow({ row, fields, open, onToggle }: { row: JobApplication; fields: readonly CandidateField[]; open: boolean; onToggle: () => void }) {
+  // The Candidates list's own rule for which custom fields are columns (T-2511).
+  const columns = listCustomColumns(fields);
   const jobText = `${requirementCode(row.requirement.code)} · ${row.requirement.title}`;
   return (
     <>
@@ -334,6 +341,7 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
               <ProfileText row={row} />
             </span>
           )}
+          <CustomColumnLines columns={columns} values={row.customFields} />
           {row.remark && <span className="mt-1 block text-xs break-words">Remark: {row.remark}</span>}
           {row.candidate && (
             <span className="mt-1 block text-xs">
@@ -355,6 +363,7 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
         <TableCell className="hidden whitespace-normal lg:table-cell">
           <ProfileText row={row} />
         </TableCell>
+        <CustomColumnCells columns={columns} values={row.customFields} />
         <TableCell className="hidden whitespace-normal sm:table-cell">
           <SourceText row={row} />
         </TableCell>
@@ -372,7 +381,7 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
       </TableRow>
       {open && (
         <TableRow>
-          <TableCell colSpan={7} className="whitespace-normal">
+          <TableCell colSpan={7 + columns.length} className="whitespace-normal">
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Skills</dt>
               <dd className="break-words">{row.skills ?? "—"}</dd>
@@ -390,6 +399,7 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
               <dd className="break-words">{row.currentCompany ?? "—"}</dd>
               <dt className="text-muted-foreground">Current CTC</dt>
               <dd className="tabular">{row.currentCtcPaise === null ? "—" : `${formatPaise(row.currentCtcPaise)} a year`}</dd>
+              <CustomValueDetails fields={fields} values={row.customFields} />
               <dt className="text-muted-foreground">First opened</dt>
               <dd>{row.viewedAt ? `${formatDateTimeWithYear(row.viewedAt)}${row.viewedBy ? ` by ${row.viewedBy.name}` : ""}` : "Just now"}</dd>
               <dt className="text-muted-foreground">Resume</dt>

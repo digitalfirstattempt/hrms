@@ -1,5 +1,5 @@
 import { ERASED_CANDIDATE_NAME } from '@fa/shared';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 
 /** Job forms read and blanked per round, so a person with any number of forms never needs an unbounded read. */
 export const ERASE_FORMS_PAGE_SIZE = 500;
@@ -96,6 +96,7 @@ export async function eraseCandidate(
         industry: null,
         currentCompany: null,
         currentCtcPaise: null,
+        customFields: Prisma.DbNull,
         remark: null,
       },
     });
@@ -191,6 +192,7 @@ export async function eraseMatchingApplications(
         industry: null,
         currentCompany: null,
         currentCtcPaise: null,
+        customFields: Prisma.DbNull,
         remark: null,
         resumeKey: null,
         resumeFileName: null,
