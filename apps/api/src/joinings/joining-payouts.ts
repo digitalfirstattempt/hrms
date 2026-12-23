@@ -11,6 +11,7 @@ import {
   type FeeBasis,
   type FeeInput,
 } from '../invoices/expected-invoice.js';
+import type { ExpectedIncentive } from '../incentives/incentive-expected.js';
 import type { JoiningPayoutsResponse } from './dto/joining-payouts.response.js';
 
 /** Whether the joining has an incentive the caller may read yet (T-2366): NOT_RAISED until the raise sweep writes one. */
@@ -53,7 +54,8 @@ export type VendorPayoutPiece = {
 /**
  * The payouts of one joining shaped for the caller's role (T-2366, D-22366). For `canSeeAllJoiningPayouts` the client
  * fee and the vendor payout (null when there is none) are added; for any other role the two keys are left out, never
- * sent as null, so a Recruiter's response has no trace of them. The incentives are what the caller's scope read.
+ * sent as null, so a Recruiter's response has no trace of them. The incentives are what the caller's scope read; what is
+ * expected and not raised yet, and the slab label, are the Lineups and Joinings ones (T-2514a, D-22514).
  */
 export function shapePayouts(
   role: Role,
@@ -61,6 +63,8 @@ export function shapePayouts(
   pieces: {
     fee: FeePiece | null;
     incentives: IncentivePiece[];
+    expected: ExpectedIncentive[];
+    inMonthlySlab: boolean;
     vendorPayout: VendorPayoutPiece | null;
   },
 ): JoiningPayoutsResponse {
@@ -75,7 +79,14 @@ export function shapePayouts(
   }));
   const incentiveState: IncentiveState =
     incentives.length > 0 ? 'RAISED' : 'NOT_RAISED';
-  const base = { joiningId, incentiveState, incentives };
+  const { expected, inMonthlySlab } = pieces;
+  const base = {
+    joiningId,
+    incentiveState,
+    incentives,
+    expected,
+    inMonthlySlab,
+  };
   if (!canSeeAllJoiningPayouts(role)) return base;
   const p = pieces.vendorPayout;
   return {

@@ -11,6 +11,7 @@ import {
   type FeeBasis,
   type FeeInput,
 } from '../../invoices/expected-invoice.js';
+import { ExpectedIncentiveLine } from '../../incentives/dto/expected-incentive.response.js';
 import { SubmissionPerson } from '../../submissions/dto/submission.response.js';
 import { INCENTIVE_STATES, type IncentiveState } from '../joining-payouts.js';
 
@@ -117,6 +118,17 @@ export class JoiningPayoutsResponse {
   /** Soonest due first. */
   @ApiProperty({ type: [JoiningIncentive] })
   incentives: JoiningIncentive[];
+
+  /**
+   * What the raise will write and has not yet (T-2514a, D-22514): the same lines Lineups, Joinings and My incentives show,
+   * for the people whose payout the caller reads. Never part of `incentives`; empty for Accounts.
+   */
+  @ApiProperty({ type: [ExpectedIncentiveLine] })
+  expected: ExpectedIncentiveLine[];
+
+  /** True when the joining counts in a monthly slab, which pays per month and has no amount per candidate. */
+  @ApiProperty()
+  inMonthlySlab: boolean;
 
   /** Null when the joining has no payout the caller may read. Left out for a role outside `JOINING_PAYOUT_ALL_ROLES`. */
   @ApiPropertyOptional({ type: JoiningVendorPayout, nullable: true })

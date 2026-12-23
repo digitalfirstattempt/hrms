@@ -2,9 +2,7 @@
 
 import { DetailList } from "@/components/patterns/detail-list";
 import { LoadError } from "@/components/patterns/load-error";
-import { formatBusinessDate } from "@/lib/datetime";
-import { formatPaise } from "@/lib/money";
-import { clientFeeView, incentiveStateLabel, incentiveStatusLabel, payoutLines, vendorPayoutView } from "./joining-payouts-view";
+import { clientFeeView, incentiveLines, payoutLines, vendorPayoutView } from "./joining-payouts-view";
 import { useJoiningPayouts } from "./queries";
 
 /**
@@ -33,7 +31,6 @@ function PayoutLines({ data, hasVendor }: { data: NonNullable<ReturnType<typeof 
   const lines = payoutLines(data);
   const fee = data.clientFee ? clientFeeView(data.clientFee) : null;
   const vendor = lines.vendorPayout ? vendorPayoutView(data.vendorPayout ?? null, hasVendor) : null;
-  const notRaised = incentiveStateLabel(data);
   return (
     <DetailList
       items={[
@@ -48,16 +45,12 @@ function PayoutLines({ data, hasVendor }: { data: NonNullable<ReturnType<typeof 
         },
         {
           label: "Incentive",
-          value: notRaised ? (
-            <span className="font-normal text-muted-foreground">{notRaised}</span>
-          ) : (
+          value: (
             <ul className="grid gap-1">
-              {data.incentives.map((incentive) => (
-                <li key={incentive.id}>
-                  <span className="tabular">{formatPaise(incentive.amountPaise)}</span>
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {incentive.recipient.name} · {incentiveStatusLabel(incentive)} · due {formatBusinessDate(incentive.dueOn)}
-                  </span>
+              {incentiveLines(data).map((line) => (
+                <li key={line.key} className={line.detail ? undefined : "font-normal text-muted-foreground"}>
+                  <span className="tabular">{line.amount}</span>
+                  {line.detail && <span className="block text-xs font-normal text-muted-foreground">{line.detail}</span>}
                 </li>
               ))}
             </ul>

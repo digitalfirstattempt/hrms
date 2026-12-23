@@ -1,5 +1,7 @@
 import { INCENTIVE_STATUS_LABEL, VENDOR_PAYOUT_STATUS_LABEL } from "@fa/shared";
 import type { components } from "@/lib/api/schema";
+import { formatBusinessDate } from "@/lib/datetime";
+import { IN_MONTHLY_SLAB, expectedText } from "@/lib/expected-incentive";
 import { formatPaise } from "@/lib/money";
 
 export type JoiningPayouts = components["schemas"]["JoiningPayoutsResponse"];
@@ -46,9 +48,29 @@ export function incentiveStatusLabel(incentive: { status: keyof typeof INCENTIVE
   return incentive.held ? `${INCENTIVE_STATUS_LABEL[incentive.status]}, held` : INCENTIVE_STATUS_LABEL[incentive.status];
 }
 
-/** The incentive heading note: "Not raised yet" until the raise sweep writes one the caller may read. */
-export function incentiveStateLabel(payouts: Pick<JoiningPayouts, "incentiveState">): string | null {
-  return payouts.incentiveState === "NOT_RAISED" ? "Not raised yet" : null;
+/** One line of the Incentive row: an amount (or a label in its place) and what it is. */
+export type IncentiveLine = { key: string; amount: string; detail: string | null };
+
+/**
+ * The incentives of a joining in words: the raised ones, then those expected and not raised yet (T-2514a, D-22514) with
+ * their due day, never added together. As on Lineups and Joinings, "In monthly slab" takes the place of a fee not set
+ * yet, and shows only when nothing has an amount; with nothing at all it is "Not raised yet".
+ */
+export function incentiveLines(payouts: Pick<JoiningPayouts, "incentives" | "expected" | "inMonthlySlab">): IncentiveLine[] {
+  const raised = payouts.incentives.map((i) => ({
+    key: i.id,
+    amount: formatPaise(i.amountPaise),
+    detail: `${i.recipient.name} · ${incentiveStatusLabel(i)} · due ${formatBusinessDate(i.dueOn)}`,
+  }));
+  if (payouts.inMonthlySlab && raised.length === 0 && payouts.expected.every((line) => line.amountPaise === null)) {
+    return [{ key: "slab", amount: IN_MONTHLY_SLAB, detail: "Paid per month, not per candidate" }];
+  }
+  const expected = payouts.expected.map((line, index) => {
+    const { amount, due } = expectedText(line);
+    return { key: `expected-${index}`, amount, detail: `${line.recipient.name} · ${due}${line.dueOn ? ` (${formatBusinessDate(line.dueOn)})` : ""}` };
+  });
+  const lines = [...raised, ...expected];
+  return lines.length > 0 ? lines : [{ key: "none", amount: "Not raised yet", detail: null }];
 }
 
 /** Which lines the caller's response carries: a key the API left out is never shown, not even as empty. */

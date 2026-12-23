@@ -21552,6 +21552,16 @@ export interface components {
             recipient: components["schemas"]["SubmissionPerson"];
             held: boolean;
         };
+        ExpectedIncentiveLine: {
+            recipient: components["schemas"]["PersonSummary"];
+            ruleName: string;
+            /** @enum {string} */
+            state: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE";
+            amountPaise: number | null;
+            /** @example 2026-12-03 */
+            dueOn: string | null;
+            dueInDays: number | null;
+        };
         JoiningPayoutVendor: {
             /** Format: uuid */
             id: string;
@@ -21575,6 +21585,8 @@ export interface components {
             /** @enum {string} */
             incentiveState: "NOT_RAISED" | "RAISED";
             incentives: components["schemas"]["JoiningIncentive"][];
+            expected: components["schemas"]["ExpectedIncentiveLine"][];
+            inMonthlySlab: boolean;
             vendorPayout?: components["schemas"]["JoiningVendorPayout"] | null;
         };
         CreateJoiningDto: {
@@ -26434,16 +26446,6 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["IncentiveTotals"];
-        };
-        ExpectedIncentiveLine: {
-            recipient: components["schemas"]["PersonSummary"];
-            ruleName: string;
-            /** @enum {string} */
-            state: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE";
-            amountPaise: number | null;
-            /** @example 2026-12-03 */
-            dueOn: string | null;
-            dueInDays: number | null;
         };
         ExpectedIncentiveRow: {
             /** Format: uuid */
@@ -41726,6 +41728,7 @@ export interface operations {
                 outcome?: "aligned" | "selected" | "rejected" | "joined";
                 origin?: "VENDOR" | "STAFF";
                 pipeline?: boolean;
+                needsJoining?: boolean;
                 /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };

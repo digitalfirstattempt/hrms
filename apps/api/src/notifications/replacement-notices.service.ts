@@ -9,7 +9,6 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { createVendorNotifications } from '../common/create-vendor-notifications.js';
-import { joiningScope } from '../common/data-scope.js';
 import {
   addDays,
   fromDbDate,
@@ -18,10 +17,13 @@ import {
 } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { vendorSharedJobs } from '../common/vendor-shared-jobs.js';
+import { joiningsReach } from '../joinings/joinings-reach.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { replacementDaysLeft } from '../replacement-cases/replacement-window.js';
 
-type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
+/** `reportsToId` decides the clients whose onboarding a Team Lead owns (`joiningsReach`). */
+type Caller = Pick<SessionUser, 'id' | 'agencyId'> &
+  Partial<Pick<SessionUser, 'reportsToId'>> & { role: Role };
 
 /** Cases one page of a person's check reads; the next page follows in the same run. */
 const PAGE = 50;
@@ -67,7 +69,7 @@ export function replacementOverdueMessage(
 
 /**
  * Raises replacement deadline reminders (T-1650, FLOW-043, D-1181) at 3 days, 1 day and the due day (and after it), to
- * the people who can see the dropped placement (its joining scope). Since T-1719 the hourly
+ * the people who can see the dropped placement (`joiningsReach`: the Team Lead who owns the client's onboarding included, T-2486ab). Since T-1719 the hourly
  * `ReplacementNoticeRunner` calls `raiseDue()`, so a notice is written with nobody signed in; the bell no longer
  * does it. The key `replacement:<case id>:<level>` is unique per person (`skipDuplicates`), so each level is told once,
  * however often, or on how many API instances, the job runs. Since T-2153 (D-22153) the vendor of the dropped
@@ -98,7 +100,7 @@ export class ReplacementNoticesService {
           archivedAt: null,
           role: { in: [...REPLACEMENT_CASE_READ_ROLES] },
         },
-        select: { id: true, role: true, agencyId: true },
+        select: { id: true, role: true, agencyId: true, reportsToId: true },
         orderBy: { id: 'asc' },
         take: USER_PAGE,
         ...(after ? { cursor: { id: after }, skip: 1 } : {}),
@@ -220,7 +222,7 @@ export class ReplacementNoticesService {
           status: 'OPEN',
           deadlineOn: { lte: toDbDate(addDays(today, lastLevel)) },
           originalJoining: {
-            AND: [joiningScope(caller), { submission: LIVE_SUBMISSION }],
+            AND: [joiningsReach(caller), { submission: LIVE_SUBMISSION }],
           },
         },
         select: {

@@ -44,6 +44,8 @@ describe('shapePayouts (T-2366)', () => {
         fee: FEE,
         incentives: [incentive()],
         vendorPayout: payout(),
+        expected: [],
+        inMonthlySlab: false,
       });
       expect(shaped).toEqual({
         joiningId: JOINING,
@@ -59,6 +61,8 @@ describe('shapePayouts (T-2366)', () => {
             held: false,
           },
         ],
+        expected: [],
+        inMonthlySlab: false,
         clientFee: FEE,
         vendorPayout: {
           id: 'vp-1',
@@ -80,6 +84,8 @@ describe('shapePayouts (T-2366)', () => {
         fee: FEE,
         incentives: [incentive()],
         vendorPayout: payout(),
+        expected: [],
+        inMonthlySlab: false,
       });
       expect(shaped).not.toHaveProperty('clientFee');
       expect(shaped).not.toHaveProperty('vendorPayout');
@@ -93,11 +99,15 @@ describe('shapePayouts (T-2366)', () => {
       fee: null,
       incentives: [],
       vendorPayout: null,
+      expected: [],
+      inMonthlySlab: false,
     });
     expect(shaped).toEqual({
       joiningId: JOINING,
       incentiveState: 'NOT_RAISED',
       incentives: [],
+      expected: [],
+      inMonthlySlab: false,
     });
   });
 
@@ -106,6 +116,8 @@ describe('shapePayouts (T-2366)', () => {
       fee: FEE,
       incentives: [],
       vendorPayout: null,
+      expected: [],
+      inMonthlySlab: false,
     });
     expect(shaped).toHaveProperty('vendorPayout', null);
     expect(shaped.incentiveState).toBe('NOT_RAISED');
@@ -122,6 +134,8 @@ describe('shapePayouts (T-2366)', () => {
       fee: missing,
       incentives: [],
       vendorPayout: null,
+      expected: [],
+      inMonthlySlab: false,
     });
     expect(shaped.clientFee).toEqual(missing);
   });
@@ -131,6 +145,8 @@ describe('shapePayouts (T-2366)', () => {
       fee: null,
       incentives: [],
       vendorPayout: null,
+      expected: [],
+      inMonthlySlab: false,
     });
     expect(shaped.clientFee).toEqual({
       amountPaise: null,
@@ -149,6 +165,8 @@ describe('shapePayouts (T-2366)', () => {
         incentive({ id: 'c', status: 'LAPSED' }),
       ],
       vendorPayout: null,
+      expected: [],
+      inMonthlySlab: false,
     });
     expect(shaped.incentives.map((i) => [i.status, i.held])).toEqual([
       ['APPROVED', true],
@@ -161,12 +179,16 @@ describe('shapePayouts (T-2366)', () => {
     const cancelled = shapePayouts('BOSS', JOINING, {
       fee: FEE,
       incentives: [],
+      expected: [],
+      inMonthlySlab: false,
       vendorPayout: payout({ status: 'CANCELLED' }),
     });
     expect(cancelled.vendorPayout?.outstandingPaise).toBe(0);
     const paid = shapePayouts('BOSS', JOINING, {
       fee: FEE,
       incentives: [],
+      expected: [],
+      inMonthlySlab: false,
       vendorPayout: payout({
         status: 'PAID',
         adjustmentPaise: 0,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addDays, indiaDay, toDbDate } from '../common/date-only.js';
-import { joiningScope } from '../common/data-scope.js';
+import { joiningsReach } from '../joinings/joinings-reach.js';
 import {
   ReplacementNoticesService,
   replacementMessage,
@@ -110,7 +110,7 @@ describe('ReplacementNoticesService (T-1719)', () => {
     expect(await keyAt(-4)).toBe('replacement:case-1:0');
   });
 
-  it('reads each person through their own joining scope, so a Recruiter and a TL get theirs and nobody else', async () => {
+  it('reads each person through their own joinings reach, so a Recruiter and a TL get theirs and nobody else', async () => {
     const { prisma, service } = make();
     prisma.replacementCase.findFirst.mockResolvedValue({ id: 'case-1' });
     const people = [
@@ -124,9 +124,25 @@ describe('ReplacementNoticesService (T-1719)', () => {
     const wheres = prisma.replacementCase.findMany.mock.calls
       .filter((c) => c[0].where.originalJoining.AND)
       .map((c) => c[0].where.originalJoining.AND[0]);
-    expect(wheres).toEqual(people.map((p) => joiningScope(p)));
+    expect(wheres).toEqual(people.map((p) => joiningsReach(p)));
     expect(JSON.stringify(wheres[0])).toContain('"ownerId":"rec"');
     expect(JSON.stringify(wheres[2])).toContain('"managerId":"mgr"');
+  });
+
+  it('reads the Team Lead who owns the client’s onboarding with their Manager, so their clients’ cases count (T-2486ab)', async () => {
+    const { prisma, service } = make();
+    prisma.replacementCase.findFirst.mockResolvedValue({ id: 'case-1' });
+    const tl = { id: 'tl', role: 'TL', agencyId: 'a', reportsToId: 'mgr' };
+    prisma.user.findMany.mockResolvedValue([tl]);
+    await service.raiseDue(NOW);
+    expect(prisma.user.findMany.mock.calls[0]![0].select).toMatchObject({
+      reportsToId: true,
+    });
+    const where =
+      prisma.replacementCase.findMany.mock.calls.at(-1)![0].where
+        .originalJoining.AND[0];
+    expect(where.OR).toHaveLength(2);
+    expect(JSON.stringify(where.OR[1])).toContain('"onboardingOwnerId":"tl"');
   });
 
   it('two overlapping runs both write with skipDuplicates, so the database keeps one row per person and level', async () => {
@@ -149,19 +165,24 @@ describe('ReplacementNoticesService (T-1719)', () => {
     }
   });
 
-  it('tells a Team Lead through the same joining scope the list uses', async () => {
+  it('tells a Team Lead through the same reach the list uses, onboarding clients included (T-2486ab)', async () => {
     const { prisma, service } = make();
-    const tl = { id: 'tl', agencyId: 'a', role: 'TL' as const };
+    const tl = {
+      id: 'tl',
+      agencyId: 'a',
+      role: 'TL' as const,
+      reportsToId: 'mgr',
+    };
     prisma.replacementCase.findMany.mockResolvedValue([caseRow(1)]);
     prisma.notification.createMany.mockResolvedValue({ count: 1 });
     await service.raiseFor(tl, NOW);
     const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
     expect(JSON.stringify(where.originalJoining.AND[0])).toBe(
-      JSON.stringify(joiningScope(tl)),
+      JSON.stringify(joiningsReach(tl)),
     );
     // A TL's scope is its team, never the whole agency.
-    expect(JSON.stringify(joiningScope(tl))).not.toBe(
-      JSON.stringify(joiningScope({ ...tl, role: 'BOSS' })),
+    expect(JSON.stringify(joiningsReach(tl))).not.toBe(
+      JSON.stringify(joiningsReach({ ...tl, role: 'BOSS' })),
     );
     expect(
       prisma.notification.createMany.mock.calls[0]![0].data[0],
@@ -604,7 +625,7 @@ describe('ReplacementNoticesService edge cases (T-1719, T-2153)', () => {
       const arg = prisma.replacementCase.findMany.mock.calls[0]![0];
       expect(arg.where.status).toBe('OPEN');
       expect(arg.where.deadlineOn).toEqual({ lte: day(3) });
-      expect(arg.where.originalJoining.AND[0]).toEqual(joiningScope(MANAGER));
+      expect(arg.where.originalJoining.AND[0]).toEqual(joiningsReach(MANAGER));
       expect(arg.where.originalJoining.AND[1]).toHaveProperty('submission');
       expect(arg.orderBy).toEqual([{ deadlineOn: 'asc' }, { id: 'asc' }]);
     });
@@ -844,7 +865,7 @@ describe('ReplacementNoticesService, gaps (r2-11)', () => {
       ]);
       await service.raiseFor(rec, NOW);
       const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
-      expect(where.originalJoining.AND[0]).toEqual(joiningScope(rec));
+      expect(where.originalJoining.AND[0]).toEqual(joiningsReach(rec));
       expect(JSON.stringify(where.originalJoining.AND[0])).toContain(
         '"ownerId":"rec"',
       );

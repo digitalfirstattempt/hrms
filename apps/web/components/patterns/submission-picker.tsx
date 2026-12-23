@@ -1,6 +1,5 @@
 "use client";
 
-import { type Stage } from "@fa/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { invalidProps } from "@/components/patterns/field";
@@ -16,18 +15,18 @@ const PICKER_SIZE = 6;
 
 /**
  * Picks one candidate in the pipeline (a submission) by searching candidate, job or client
- * (`GET /submissions?q=`, optionally one `stage`). Pass the `Field`'s `error` so the search box is marked invalid. Used by Interviews and Joinings.
+ * (`GET /submissions?q=`, optionally only those a joining date may be added for, `needsJoining`). Pass the `Field`'s `error` so the search box is marked invalid. Used by Interviews and Joinings.
  */
-export function SubmissionPicker({ id, value, onChange, stage, error: fieldError = null }: { id: string; value: string; onChange: (id: string) => void; stage?: Stage; error?: string | null }) {
+export function SubmissionPicker({ id, value, onChange, needsJoining, error: fieldError = null }: { id: string; value: string; onChange: (id: string) => void; needsJoining?: boolean; error?: string | null }) {
   const [text, setText] = useState("");
   const q = useDeferredValue(text.trim());
   const { data, isPending, error } = useQuery({
-    queryKey: ["submission-picker", { stage, q }],
-    queryFn: () => unwrap(api.GET("/submissions", { params: { query: { stage, q: q || undefined, page: 1, pageSize: PICKER_SIZE } } })),
+    queryKey: ["submission-picker", { needsJoining, q }],
+    queryFn: () => unwrap(api.GET("/submissions", { params: { query: { needsJoining, q: q || undefined, page: 1, pageSize: PICKER_SIZE } } })),
   });
 
   return (
-    <div className="grid min-w-0 gap-2">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <Input id={id} type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search candidate, job or client" autoComplete="off" {...invalidProps(id, fieldError)} />
       {error ? (
         <ErrorNote variant="plain" size="xs">
@@ -38,7 +37,7 @@ export function SubmissionPicker({ id, value, onChange, stage, error: fieldError
       ) : data.items.length === 0 ? (
         <p className="text-xs text-muted-foreground">No candidates found.</p>
       ) : (
-        <ul className="grid gap-1" aria-label="Candidates">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-1" aria-label="Candidates">
           {data.items.map((s) => (
             <li key={s.id}>
               <button

@@ -1688,7 +1688,7 @@ export class JoiningsService {
     });
     if (!visible) throw new NotFoundException(NOT_FOUND);
     const all = canSeeAllJoiningPayouts(caller.role);
-    const [fee, incentives, vendorPayout] = await Promise.all([
+    const [fee, incentives, vendorPayout, expected, slabs] = await Promise.all([
       all ? this.clientFee(id) : null,
       this.prisma.incentive.findMany({
         where: { AND: [{ joiningId: id }, payoutIncentiveScope(caller)] },
@@ -1703,8 +1703,16 @@ export class JoiningsService {
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           })
         : null,
+      expectedIncentivesOf(this.prisma, this.revisions, caller, [id]),
+      slabJoiningIds(this.prisma, caller, [id]),
     ]);
-    return shapePayouts(caller.role, id, { fee, incentives, vendorPayout });
+    return shapePayouts(caller.role, id, {
+      fee,
+      incentives,
+      vendorPayout,
+      expected: expected.get(id) ?? [],
+      inMonthlySlab: slabs.has(id),
+    });
   }
 
   /** The client fee of a joining the caller may see, priced as the raise and the billing-due list price it (T-2366). */
