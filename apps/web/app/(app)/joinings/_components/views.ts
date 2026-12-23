@@ -243,7 +243,7 @@ export type JoinedAmounts = {
   vendor: string;
   /** The raised amount, else "Expected ₹…", "In monthly slab" or a dash (`recruiterPayoutText`, T-2514). */
   recruiter: string;
-  /** When an expected amount falls due, or what is still expected beside a raised one; null for neither. */
+  /** When an expected amount falls due and what else is still expected, also beside a raised one; null for neither. */
   recruiterHint: string | null;
   paymentDays: string;
 };
@@ -259,7 +259,7 @@ export function joinedAmounts(joining: Joining): JoinedAmounts | null {
     clientFeeHint: clientFeeHint({ billable: joining.billable, clientFeePaise: amounts.clientFeePaise, stage: joining.submission.stage }),
     vendor: money(amounts.vendorPayoutPaise),
     recruiter: recruiter.text,
-    recruiterHint: recruiter.expectedDue ?? recruiter.more,
+    recruiterHint: [recruiter.expectedDue, recruiter.more].filter((part) => part !== null).join(" · ") || null,
     paymentDays: `${days} ${days === 1 ? "day" : "days"}`,
   };
 }

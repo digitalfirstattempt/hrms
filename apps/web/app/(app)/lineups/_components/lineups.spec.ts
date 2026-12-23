@@ -57,6 +57,7 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   expectedDueOn: null,
   expectedDueInDays: null,
   expectedState: null,
+  expectedWaitingPaise: null,
   ...over,
 });
 
@@ -130,6 +131,11 @@ describe("cells", () => {
   it("shows an expected payout with its own due text until it is raised, then the raised one (T-2514)", () => {
     const expected = { expectedPaise: 100_000, expectedDueOn: "2027-01-05", expectedDueInDays: 20, expectedState: "EXPECTED" as const };
     expect(lineupCells(row(expected))).toMatchObject({ payout: "Expected ₹1,000", due: "Due in 20 days", morePayout: null });
+    expect(lineupCells(row({ ...expected, expectedWaitingPaise: 50_000 }))).toMatchObject({
+      payout: "Expected ₹1,000",
+      due: "Due in 20 days",
+      morePayout: "plus expected ₹500 once the client pays",
+    });
     expect(lineupCells(row({ payoutPaise: 100_000, dueInDays: 0 }))).toMatchObject({ payout: "₹1,000", due: "Due today", morePayout: null });
     // A part already raised on the client's money, and the rest still to come: two figures, never one sum.
     expect(lineupCells(row({ payoutPaise: 50_000, payoutBucket: "RECEIVED", expectedPaise: 70_000, expectedState: "WAITS_FOR_CLIENT" }))).toMatchObject({

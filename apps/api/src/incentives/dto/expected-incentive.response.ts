@@ -9,7 +9,7 @@ import { IncentiveCandidate } from './incentive.response.js';
  * out on read by the raise's own pricing. Never part of a raised amount or a total. All null when nothing is expected.
  */
 export class ExpectedIncentiveFields {
-  /** Integer paise; null when nothing is expected or no fee is set yet. */
+  /** Integer paise, only the incentives in `expectedState`; null when nothing is expected or no fee is set yet. */
   @ApiProperty({ type: 'integer', nullable: true })
   expectedPaise: number | null;
 
@@ -24,6 +24,10 @@ export class ExpectedIncentiveFields {
   /** EXPECTED: an amount with a due day. WAITS_FOR_CLIENT: paid on the client's money. NO_FEE: a percent of a fee not set yet. */
   @ApiProperty({ enum: EXPECTED_STATES, nullable: true })
   expectedState: ExpectedState | null;
+
+  /** Integer paise that waits for the client's payment beside a dated `expectedPaise`, never part of it; null with none. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  expectedWaitingPaise: number | null;
 }
 
 /** One incentive that is not raised yet: who gets it, under which rule or job term, how much and when. */

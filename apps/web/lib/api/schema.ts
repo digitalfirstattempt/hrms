@@ -19067,6 +19067,7 @@ export interface components {
             expectedDueInDays: number | null;
             /** @enum {string|null} */
             expectedState: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE" | null;
+            expectedWaitingPaise: number | null;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -21302,6 +21303,7 @@ export interface components {
             expectedDueInDays: number | null;
             /** @enum {string|null} */
             expectedState: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE" | null;
+            expectedWaitingPaise: number | null;
             clientFeePaise: number | null;
             vendorPayoutPaise: number | null;
             incentivePaise: number | null;

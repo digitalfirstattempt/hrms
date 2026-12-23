@@ -3321,7 +3321,21 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       { joiningId: OTHER, _sum: { amountPaise: 0 } },
     ]);
     vi.mocked(expectedIncentivesOf).mockResolvedValue(
-      new Map([[JOINING, [EXPECTED]]]),
+      new Map([
+        [
+          JOINING,
+          [
+            EXPECTED,
+            {
+              ...EXPECTED,
+              state: 'WAITS_FOR_CLIENT',
+              amountPaise: 50_000,
+              dueOn: null,
+              dueInDays: null,
+            },
+          ],
+        ],
+      ]),
     );
     vi.mocked(slabJoiningIds).mockResolvedValue(new Set([OTHER]));
     const res = await service(prisma).list(caller('BOSS'), query);
@@ -3331,6 +3345,7 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       expectedDueOn: '2027-01-04',
       expectedDueInDays: 19,
       expectedState: 'EXPECTED',
+      expectedWaitingPaise: 50_000,
       inMonthlySlab: false,
     });
     // A real incentive of 0 stays 0.

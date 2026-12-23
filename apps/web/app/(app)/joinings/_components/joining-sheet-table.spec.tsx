@@ -36,7 +36,7 @@ const joining = (over: Partial<Joining> = {}): Joining =>
     referenceRemark: "Known to the manager",
     vendorRemark: "Asked twice",
     managerRemark: "Call back",
-    amounts: { clientFeePaise: 2_500_000, vendorPayoutPaise: 1_000_000, incentivePaise: 200_000, expectedPaise: null, expectedDueOn: null, expectedDueInDays: null, expectedState: null, inMonthlySlab: false, paymentTermsDays: 30 },
+    amounts: { clientFeePaise: 2_500_000, vendorPayoutPaise: 1_000_000, incentivePaise: 200_000, expectedPaise: null, expectedDueOn: null, expectedDueInDays: null, expectedState: null, expectedWaitingPaise: null, inMonthlySlab: false, paymentTermsDays: 30 },
     billing: null,
     replacementFor: null,
     droppedOn: "2026-11-20",

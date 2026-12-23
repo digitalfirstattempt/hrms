@@ -71,7 +71,7 @@ export function paidByMonthlySlab(row: PayoutRow): boolean {
   return payoutOf(row).text === IN_MONTHLY_SLAB;
 }
 
-type PayoutRow = Pick<LineupRow, "payoutPaise" | "inMonthlySlab" | "expectedPaise" | "expectedDueInDays" | "expectedState">;
+type PayoutRow = Pick<LineupRow, "payoutPaise" | "inMonthlySlab" | "expectedPaise" | "expectedDueInDays" | "expectedState" | "expectedWaitingPaise">;
 
 /** The caller's own payout in words, as on Joinings (T-2514). */
 function payoutOf(row: PayoutRow) {
@@ -99,7 +99,7 @@ export function lineupCells(row: LineupRow) {
     // The caller's own payout's due day (T-2496), else why it has none, as on My incentives (T-2508); null with no payout.
     // One that is only expected (T-2514) has its own: "Due in 20 days" or "Once the client pays".
     due: payout.expectedDue ?? dueText(row.dueInDays) ?? notDueText(row.payoutBucket),
-    // Still expected beside a raised payout, never added to it (T-2514).
+    // Still expected beside a raised payout, or waiting for the client beside a dated one: never added to it (T-2514).
     morePayout: payout.more,
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),

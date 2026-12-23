@@ -624,25 +624,41 @@ describe('expectedMoneyOf', () => {
     expect(expectedMoneyOf([])).toEqual(NOTHING_EXPECTED);
   });
 
-  it('adds the amounts and takes the earliest due day and the state that says most', () => {
+  it('adds the dated amounts under the earliest due day and keeps what waits for the client apart', () => {
     expect(
       expectedMoneyOf([
         waits,
         one(),
         noFee,
         one({ dueOn: '2026-12-10', dueInDays: -6 }),
+        waits,
       ]),
     ).toEqual({
-      expectedPaise: 250,
+      expectedPaise: 200,
       expectedDueOn: '2026-12-10',
       expectedDueInDays: -6,
       expectedState: 'EXPECTED',
+      expectedWaitingPaise: 100,
     });
+  });
+
+  it('has nothing waiting beside a dated amount when no source waits for the client', () => {
+    expect(expectedMoneyOf([one(), noFee])).toEqual({
+      expectedPaise: 100,
+      expectedDueOn: '2026-12-20',
+      expectedDueInDays: 4,
+      expectedState: 'EXPECTED',
+      expectedWaitingPaise: null,
+    });
+  });
+
+  it('gives an amount that only waits for the client once, with no due day', () => {
     expect(expectedMoneyOf([noFee, waits])).toEqual({
       expectedPaise: 50,
       expectedDueOn: null,
       expectedDueInDays: null,
       expectedState: 'WAITS_FOR_CLIENT',
+      expectedWaitingPaise: null,
     });
   });
 
@@ -650,6 +666,7 @@ describe('expectedMoneyOf', () => {
     expect(expectedMoneyOf([noFee])).toMatchObject({
       expectedPaise: null,
       expectedState: 'NO_FEE',
+      expectedWaitingPaise: null,
     });
   });
 });

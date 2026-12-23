@@ -22,19 +22,30 @@ export function expectedText(line: Pick<ExpectedLine, "state" | "amountPaise" | 
 /** The fields Lineups and Joinings send for the recruiter payout of a joining. */
 type PayoutFields = components["schemas"]["JoiningAmounts"];
 
-/** The recruiter payout cell: `text`, when an expected one falls due, and what more is expected beside a raised amount. */
+/** The recruiter payout cell: `text`, when an expected one falls due, and what more is expected beside either. */
 export type RecruiterPayoutText = { text: string; expectedDue: string | null; more: string | null };
 
 /**
  * The recruiter payout of one joining in words, the same on Lineups and Joinings (T-2514, D-22514): the raised amount
  * (a real ₹0 included) with anything still expected beside it, never added; else the expected amount and when; else "In
- * monthly slab"; else a dash. A fee not set yet says so unless a slab pays the joining.
+ * monthly slab"; else a dash. What waits for the client beside a dated amount is said apart, since it has no due day. A
+ * fee not set yet says so unless a slab pays the joining.
  */
 export function recruiterPayoutText(
-  row: { raisedPaise: number | null } & Pick<PayoutFields, "expectedPaise" | "expectedDueInDays" | "expectedState" | "inMonthlySlab">,
+  row: { raisedPaise: number | null } & Pick<
+    PayoutFields,
+    "expectedPaise" | "expectedDueInDays" | "expectedState" | "expectedWaitingPaise" | "inMonthlySlab"
+  >,
 ): RecruiterPayoutText {
   const expected = row.expectedState === null ? null : expectedText({ state: row.expectedState, amountPaise: row.expectedPaise, dueInDays: row.expectedDueInDays });
-  if (row.raisedPaise !== null) return { text: formatPaise(row.raisedPaise), expectedDue: null, more: expected && `${expected.amount} · ${expected.due}` };
-  if (expected && !(row.expectedPaise === null && row.inMonthlySlab)) return { text: expected.amount, expectedDue: expected.due, more: null };
+  const waiting = row.expectedWaitingPaise === null ? null : `plus expected ${formatPaise(row.expectedWaitingPaise)} once the client pays`;
+  if (row.raisedPaise !== null) {
+    return { text: formatPaise(row.raisedPaise), expectedDue: null, more: expected && joinParts(expected.amount, expected.due, waiting) };
+  }
+  if (expected && !(row.expectedPaise === null && row.inMonthlySlab)) return { text: expected.amount, expectedDue: expected.due, more: waiting };
   return { text: row.inMonthlySlab ? IN_MONTHLY_SLAB : "—", expectedDue: null, more: null };
+}
+
+function joinParts(...parts: (string | null)[]): string {
+  return parts.filter((part) => part !== null).join(" · ");
 }

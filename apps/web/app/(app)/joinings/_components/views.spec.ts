@@ -468,7 +468,7 @@ describe("invoice action and amounts (T-2464)", () => {
     clientFeePaise: null,
     vendorPayoutPaise: null,
     incentivePaise: null,
-    expectedPaise: null, expectedDueOn: null, expectedDueInDays: null, expectedState: null,
+    expectedPaise: null, expectedDueOn: null, expectedDueInDays: null, expectedState: null, expectedWaitingPaise: null,
     inMonthlySlab: false,
     paymentTermsDays: 30,
     ...over,
@@ -482,6 +482,10 @@ describe("invoice action and amounts (T-2464)", () => {
     expect(recruiter({})).toEqual(["—", null]);
     expect(recruiter({ inMonthlySlab: true })).toEqual(["In monthly slab", null]);
     expect(recruiter({ expectedPaise: 100_000, expectedDueInDays: 20, expectedState: "EXPECTED" })).toEqual(["Expected ₹1,000", "Due in 20 days"]);
+    expect(recruiter({ expectedPaise: 100_000, expectedDueInDays: 20, expectedState: "EXPECTED", expectedWaitingPaise: 50_000 })).toEqual([
+      "Expected ₹1,000",
+      "Due in 20 days · plus expected ₹500 once the client pays",
+    ]);
     expect(recruiter({ incentivePaise: 50_000, expectedPaise: 100_000, expectedState: "WAITS_FOR_CLIENT" })).toEqual(["₹500", "Expected ₹1,000 · Once the client pays"]);
   });
 

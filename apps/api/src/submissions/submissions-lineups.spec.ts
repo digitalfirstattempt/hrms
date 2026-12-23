@@ -386,6 +386,7 @@ describe('shapeLineupMoney (T-2471, D-22475 lines 6 and 11)', () => {
         'expectedDueOn',
         'expectedPaise',
         'expectedState',
+        'expectedWaitingPaise',
         'inMonthlySlab',
         'paymentTermsDays',
         'payoutBucket',
@@ -1107,6 +1108,14 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
                   dueOn: '2027-01-04',
                   dueInDays: 19,
                 },
+                {
+                  recipient: { id: 'rec', name: 'Deepa', role: 'RECRUITER' },
+                  ruleName: 'Receipts',
+                  state: 'WAITS_FOR_CLIENT',
+                  amountPaise: 50_000,
+                  dueOn: null,
+                  dueInDays: null,
+                },
               ],
             ],
           ]),
@@ -1127,6 +1136,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
           expectedDueOn: '2027-01-04',
           expectedDueInDays: 19,
           expectedState: 'EXPECTED',
+          expectedWaitingPaise: 50_000,
         });
         expect(res.items[1]).toMatchObject(NOTHING_EXPECTED);
       },

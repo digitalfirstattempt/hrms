@@ -24,6 +24,7 @@ describe("recruiterPayoutText (T-2514)", () => {
     expectedPaise: null,
     expectedDueInDays: null,
     expectedState: null,
+    expectedWaitingPaise: null,
     inMonthlySlab: false,
     ...over,
   });
@@ -45,5 +46,19 @@ describe("recruiterPayoutText (T-2514)", () => {
 
   it("keeps a raised amount apart from what is still expected", () => {
     expect(recruiterPayoutText(row({ ...expected, raisedPaise: 20_000 }))).toEqual({ text: "₹200", expectedDue: null, more: "Expected ₹1,000 · Due in 5 days" });
+  });
+
+  it("says what waits for the client apart from the dated amount, with or without a raised one", () => {
+    const both = { ...expected, expectedWaitingPaise: 50_000 };
+    expect(recruiterPayoutText(row(both))).toEqual({ text: "Expected ₹1,000", expectedDue: "Due in 5 days", more: "plus expected ₹500 once the client pays" });
+    expect(recruiterPayoutText(row({ ...both, raisedPaise: 20_000 }))).toEqual({
+      text: "₹200",
+      expectedDue: null,
+      more: "Expected ₹1,000 · Due in 5 days · plus expected ₹500 once the client pays",
+    });
+  });
+
+  it("says once that a payout which only waits for the client has no due day", () => {
+    expect(recruiterPayoutText(row({ expectedPaise: 50_000, expectedState: "WAITS_FOR_CLIENT" }))).toEqual({ text: "Expected ₹500", expectedDue: "Once the client pays", more: null });
   });
 });

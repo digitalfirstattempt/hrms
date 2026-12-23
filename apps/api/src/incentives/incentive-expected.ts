@@ -77,6 +77,7 @@ export type ExpectedMoney = {
   expectedDueOn: string | null;
   expectedDueInDays: number | null;
   expectedState: ExpectedState | null;
+  expectedWaitingPaise: number | null;
 };
 
 export const NOTHING_EXPECTED: ExpectedMoney = {
@@ -84,17 +85,20 @@ export const NOTHING_EXPECTED: ExpectedMoney = {
   expectedDueOn: null,
   expectedDueInDays: null,
   expectedState: null,
+  expectedWaitingPaise: null,
 };
 
 /**
- * One joining's expected incentives together (T-2514): the amounts added, the earliest due day, and the state that says
- * most (a dated amount, then one that waits for the client, then no fee). Never added to a raised amount.
+ * One joining's expected incentives together (T-2514): the state that says most (a dated amount, then one that waits for
+ * the client, then no fee), the amounts of that state added, and the earliest due day. What waits for the client beside a
+ * dated amount is `expectedWaitingPaise`, never in the dated sum: it does not come on that day. Never added to a raised
+ * amount.
  */
 export function expectedMoneyOf(
   lines: readonly ExpectedIncentive[] | undefined,
 ): ExpectedMoney {
   if (!lines?.length) return NOTHING_EXPECTED;
-  const priced = lines.filter((line) => line.amountPaise !== null);
+  const state = EXPECTED_STATES.find((s) => lines.some((l) => l.state === s));
   const dated = lines.filter((line) => line.dueOn !== null);
   const first = dated.reduce<ExpectedIncentive | null>(
     (min, line) =>
@@ -102,15 +106,24 @@ export function expectedMoneyOf(
     null,
   );
   return {
-    expectedPaise:
-      priced.length === 0
-        ? null
-        : priced.reduce((sum, line) => sum + (line.amountPaise ?? 0), 0),
+    expectedPaise: state ? sumOfState(lines, state) : null,
     expectedDueOn: first?.dueOn ?? null,
     expectedDueInDays: first?.dueInDays ?? null,
-    expectedState:
-      EXPECTED_STATES.find((s) => lines.some((l) => l.state === s)) ?? null,
+    expectedState: state ?? null,
+    expectedWaitingPaise:
+      state === 'EXPECTED' ? sumOfState(lines, 'WAITS_FOR_CLIENT') : null,
   };
+}
+
+/** The amounts of the lines in one state added; null with no amount in it. */
+function sumOfState(
+  lines: readonly ExpectedIncentive[],
+  state: ExpectedState,
+): number | null {
+  const amounts = lines.flatMap((line) =>
+    line.state === state && line.amountPaise !== null ? [line.amountPaise] : [],
+  );
+  return amounts.length === 0 ? null : amounts.reduce((sum, a) => sum + a, 0);
 }
 
 /** The placement's live invoice line with what its invoice still owes, for a receipts-basis amount. */

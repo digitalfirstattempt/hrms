@@ -71513,6 +71513,10 @@
             ],
             "nullable": true
           },
+          "expectedWaitingPaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -71676,6 +71680,7 @@
           "expectedDueOn",
           "expectedDueInDays",
           "expectedState",
+          "expectedWaitingPaise",
           "id",
           "interviewAt",
           "interviewTimeSet",
@@ -80092,6 +80097,10 @@
             ],
             "nullable": true
           },
+          "expectedWaitingPaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "clientFeePaise": {
             "type": "integer",
             "nullable": true
@@ -80116,6 +80125,7 @@
           "expectedDueOn",
           "expectedDueInDays",
           "expectedState",
+          "expectedWaitingPaise",
           "clientFeePaise",
           "vendorPayoutPaise",
           "incentivePaise",
