@@ -1,3 +1,4 @@
+import { matchesRow } from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
   ConflictException,
@@ -800,6 +801,48 @@ describe('InterviewsService.create', () => {
     ]);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['TL', [ME], true],
+    ['RECRUITER', [ME], true],
+    ['TL', [], false],
+    ['RECRUITER', ['someone'], false],
+  ] as const)(
+    'books a round on a vendor’s candidate for a %s with %j on the job: %s (T-2518, D-22518)',
+    async (role, team, books) => {
+      const { prisma, tx } = mock({});
+      const found = await prisma.submission.findFirst();
+      prisma.submission.findFirst
+        .mockReset()
+        .mockImplementation((args: { where: unknown }) =>
+          Promise.resolve(
+            matchesRow(args.where, {
+              id: SUBMISSION,
+              archivedAt: null,
+              ownerId: 'other',
+              // Their recruiter reports to the caller: a TL's team alone does not open it.
+              owner: { id: 'other', reportsToId: ME },
+              candidate: { archivedAt: null, vendorId: 'v1' },
+              requirement: {
+                archivedAt: null,
+                assignments: team.map((userId) => ({ userId })),
+                client: { agencyId: caller(role).agencyId, managerId: 'mgr' },
+              },
+            })
+              ? found
+              : null,
+          ),
+        );
+      const run = service(prisma).create(caller(role), createDto());
+      if (books) {
+        await run;
+        expect(tx.interview.create).toHaveBeenCalledTimes(1);
+      } else {
+        await expect(run).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it('refuses a dropped candidate before opening a transaction', async () => {
     const { prisma } = mock({

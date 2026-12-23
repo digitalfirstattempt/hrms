@@ -107,13 +107,9 @@ const TEAM = { OR: [{ id: ME }, { reportsToId: ME }] };
 /** What a TL or Recruiter reads with `staff` as the reach over staff rows (T-2486a). */
 const reads = (staff: object) => readRows(ME, AGENCY, staff);
 const readsCandidates = (staff: object) => readCandidates(ME, AGENCY, staff);
-/** What they change: the same staff reach, a vendor's row only as its own recruiter (T-2486a). */
-const writes = (staff: object) => ({
-  OR: [
-    { AND: [{ candidate: { vendorId: null } }, staff] },
-    { AND: [{ candidate: { vendorId: { not: null } } }, { ownerId: ME }] },
-  ],
-});
+/** What they change: staff rows at the default reach, a vendor's row as they read it (T-2518). */
+const writes = reads;
+/** The candidate itself: a vendor's only as its owner (T-2486a). */
 const writesCandidates = (staff: object) => ({
   OR: [
     { AND: [{ vendorId: null }, staff] },
@@ -702,7 +698,11 @@ describe('data scope', () => {
           const { submission, candidate } = row(over);
           expect(matchesRow(submissionScope(user), submission)).toBe(true);
           expect(matchesRow(candidateScope(user), candidate)).toBe(true);
-          // Only the candidate's owner edits the candidate itself.
+          // They move the row and book its interviews (T-2518); only the candidate's owner edits the candidate itself.
+          expect(matchesRow(submissionWriteScope(user), submission)).toBe(true);
+          expect(matchesRow(interviewWriteScope(user), { submission })).toBe(
+            true,
+          );
           expect(matchesRow(candidateWriteScope(user), candidate)).toBe(false);
         }
         const own = row({ ownerId: ME, candidateOwnerId: ME });
@@ -720,11 +720,22 @@ describe('data scope', () => {
         expect(matchesRow(submissionScope(user), foreign.submission)).toBe(
           false,
         );
+        expect(matchesRow(submissionWriteScope(user), foreign.submission)).toBe(
+          false,
+        );
         expect(matchesRow(candidateScope(user), foreign.candidate)).toBe(false);
         const gone = row({ team: [ME], archivedAt: new Date() });
         expect(matchesRow(candidateScope(user), gone.candidate)).toBe(false);
       },
     );
+
+    it('gives no write on a staff row through the job (T-2518)', () => {
+      const { submission } = row({ vendorId: null, team: [ME] });
+      for (const recordScope of LEVELS) {
+        const user = { ...as('RECRUITER', ME), recordScope, branch: 'Pune' };
+        expect(matchesRow(submissionWriteScope(user), submission)).toBe(false);
+      }
+    });
 
     it('leaves a staff candidate exactly as it was: by the owner, never through the job', () => {
       const staff = row({ vendorId: null });

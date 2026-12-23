@@ -1201,36 +1201,36 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
         expect(prisma.submission.findFirst).toHaveBeenCalledTimes(1);
       });
 
-      it('writes stay on the write scope: move and the reference remark 404 for the assigned-only recruiter', async () => {
-        const ctx = scoped({ ownerId: OTHER, assigned: [ME] });
+      it.each<Role>(['TL', 'RECRUITER'])(
+        'a %s on the job edits the row but not the reference remark, which is its recruiter’s (T-2518, D-22518)',
+        async (role) => {
+          const ctx = scoped({ ownerId: OTHER, assigned: [ME] });
+          await expect(
+            ctx.service.setReferenceRemark(as(role), SUBMISSION, {
+              remark: 'Deepa called',
+            }),
+          ).rejects.toMatchObject({ status: 403 });
+          // Looked up once, in `submissionWriteScope`.
+          expect(
+            ctx.prisma.submission.findFirst.mock.calls.map((c) => c[0].where),
+          ).toEqual([
+            {
+              AND: [
+                { id: SUBMISSION },
+                submissionWriteScope(as(role)),
+                LIVE_SUBMISSION,
+              ],
+            },
+          ]);
+          expect(ctx.tx.submission.update).not.toHaveBeenCalled();
+        },
+      );
+
+      it('the vendor’s Manager reads the row and may not move it: 404 (T-2518)', async () => {
+        const ctx = scoped({ vendorOwnerId: ME });
         await expect(
-          ctx.service.move(as('RECRUITER'), SUBMISSION, { stage: 'SCREENING' }),
+          ctx.service.move(as('MANAGER'), SUBMISSION, { stage: 'SCREENING' }),
         ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
-        await expect(
-          ctx.service.setReferenceRemark(as('RECRUITER'), SUBMISSION, {
-            remark: 'Deepa called',
-          }),
-        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
-        // Each write looked the row up once, in `submissionWriteScope`, never in partner scope.
-        const wheres = ctx.prisma.submission.findFirst.mock.calls.map(
-          (c) => c[0].where,
-        );
-        expect(wheres).toEqual([
-          {
-            AND: [
-              { id: SUBMISSION },
-              submissionWriteScope(as('RECRUITER')),
-              LIVE_SUBMISSION,
-            ],
-          },
-          {
-            AND: [
-              { id: SUBMISSION },
-              submissionWriteScope(as('RECRUITER')),
-              LIVE_SUBMISSION,
-            ],
-          },
-        ]);
         expect(ctx.tx.submission.update).not.toHaveBeenCalled();
       });
 

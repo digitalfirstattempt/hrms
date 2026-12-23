@@ -1,3 +1,4 @@
+import { matchesRow } from '../common/vendor-scope-spec.js';
 import { recruiterRows } from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
@@ -2142,6 +2143,114 @@ describe('SubmissionsService', () => {
       const none = await service.findOne(as('RECRUITER'), SUBMISSION);
       expect(none.pendingRequest).toBeNull();
     });
+  });
+
+  describe('move of a vendor’s candidate by the people on its job (T-2518, D-22518)', () => {
+    const AGENCY = as('TL').agencyId;
+    /** The row lookup answers only when the real `where` matches the stored row: OTHER's, `team` on the job. */
+    const store = (
+      over: {
+        vendorId?: string | null;
+        team?: string[];
+        agencyId?: string;
+        ownerReportsToId?: string;
+      } = {},
+      stage: Stage = 'SCREENING',
+    ) => {
+      const db = {
+        id: SUBMISSION,
+        archivedAt: null,
+        ownerId: OTHER,
+        owner: { id: OTHER, reportsToId: over.ownerReportsToId ?? null },
+        candidate: {
+          archivedAt: null,
+          vendorId: over.vendorId === undefined ? 'v1' : over.vendorId,
+        },
+        requirement: {
+          archivedAt: null,
+          assignments: (over.team ?? [ME]).map((userId) => ({ userId })),
+          client: { agencyId: over.agencyId ?? AGENCY, managerId: 'mgr' },
+        },
+      };
+      prisma.submission.findFirst.mockImplementation(
+        (args: { where: unknown }) =>
+          Promise.resolve(
+            matchesRow(args.where, db)
+              ? { ...row(stage), owner: { id: OTHER, name: 'Deepa' } }
+              : null,
+          ),
+      );
+    };
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on the job moves it forward; the credited recruiter stays',
+      async (role) => {
+        store();
+        const res = await service.move(as(role), SUBMISSION, {
+          stage: 'CV_SUBMITTED',
+        });
+        const { data } = tx.submission.updateMany.mock.calls[0][0] as {
+          data: Record<string, unknown>;
+        };
+        expect(data.stage).toBe('CV_SUBMITTED');
+        expect(data).not.toHaveProperty('ownerId');
+        expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            fromStage: 'SCREENING',
+            toStage: 'CV_SUBMITTED',
+            changedById: ME,
+          }),
+        });
+        expect(res.owner.id).toBe(OTHER);
+      },
+    );
+
+    it.each<[string, Role, Parameters<typeof store>[0]]>([
+      ['a recruiter not on the job', 'RECRUITER', { team: [] }],
+      ['a Team Lead not on the job', 'TL', { team: ['someone'] }],
+      [
+        'the Team Lead of its recruiter, not on the job',
+        'TL',
+        { team: [], ownerReportsToId: ME },
+      ],
+      ['a staff candidate on their job', 'RECRUITER', { vendorId: null }],
+      [
+        'a job of another agency',
+        'RECRUITER',
+        { agencyId: '00000000-0000-4000-8000-000000000002' },
+      ],
+    ])('is 404 for %s, and writes nothing', async (_label, role, over) => {
+      store(over);
+      await expect(
+        service.move(as(role), SUBMISSION, { stage: 'CV_SUBMITTED' }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each<Stage>(['SELECTED', 'DROPPED'])(
+      'a Recruiter on the job still asks for %s: 403',
+      async (stage) => {
+        store({}, 'INTERVIEW_COMPLETED');
+        await expect(
+          service.move(as('RECRUITER'), SUBMISSION, { stage, note: 'Hi' }),
+        ).rejects.toMatchObject({ status: 403 });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on the job never confirms Joined: 403',
+      async (role) => {
+        store({}, 'SELECTED');
+        await expect(
+          service.move(as(role), SUBMISSION, { stage: 'JOINED' }),
+        ).rejects.toMatchObject({
+          status: 403,
+          response: { code: 'NOT_JOINING_CONFIRMER' },
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('move', () => {

@@ -507,8 +507,10 @@ function managerCandidateTerms(user: Caller): Prisma.CandidateWhereInput[] {
  * configured. Use them for edits, notes, new submissions, stage and interview changes; use the plain builder
  * for reads. Other roles have no record scope, so for them a write scope equals the read scope, except a Manager's
  * candidates: the vendor term (T-2338a, D-22338a) is read only, so the mapped recruiter keeps working the candidate.
- * A vendor's row or candidate is written only by its own recruiter (`ownerId`), never by that recruiter's TL (T-2486a,
- * D-22486a).
+ *
+ * A vendor's submission is written by the people who read it: its own recruiter and those put on its job, who move it
+ * forward and book its interviews (T-2518, D-22518); never by that recruiter's TL as such (T-2486a, D-22486a). The
+ * candidate itself is still written only by its owner. Neither changes who is credited (`ownerId`).
  */
 function atDefaultReach(user: Caller): Caller {
   return { ...user, recordScope: null };
@@ -517,10 +519,7 @@ function atDefaultReach(user: Caller): Caller {
 export function submissionWriteScope(
   user: Caller,
 ): Prisma.SubmissionWhereInput {
-  if (!hasRecordScope(user.role)) return submissionScope(user);
-  return staffOrVendorRows(submissionTotalsScope(atDefaultReach(user)), {
-    ownerId: user.id,
-  });
+  return submissionScope(atDefaultReach(user));
 }
 
 export function candidateWriteScope(user: Caller): Prisma.CandidateWhereInput {
