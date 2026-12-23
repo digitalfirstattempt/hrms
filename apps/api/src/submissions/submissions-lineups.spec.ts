@@ -651,6 +651,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     clientFieldAnswers: null,
     stageChanges: [],
     stageRequests: [],
+    interviews: [] as { id: string }[],
   });
 
   beforeEach(() => {

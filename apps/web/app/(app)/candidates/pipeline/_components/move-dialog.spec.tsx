@@ -65,6 +65,7 @@ const sub = (stage: Stage, extra: Record<string, unknown> = {}) =>
     status: null,
     customStage: null,
     confirmsJoined: false,
+    hasInterviewRound: true,
     pendingRequest: null,
     joiningConfirmer: { id: "u9", name: "Deepa" },
     candidate: { id: "c", name: "Deepa Rao" },
@@ -240,5 +241,50 @@ describe("MoveDialog client form prompt (T-2465)", () => {
   it("does not prompt on a move that books no interview", () => {
     open({ submission: sub("INTERESTED", { clientFields: fields, clientFieldAnswers: [] }), to: "SCREENING" });
     expect(screen.queryByText(/The client form is missing/)).toBeNull();
+  });
+});
+
+describe("MoveDialog into Interview scheduled with no round booked (T-2509)", () => {
+  const unbooked = (stage: Stage, extra: Record<string, unknown> = {}) => sub(stage, { hasInterviewRound: false, clientFields: [], clientFieldAnswers: [], ...extra });
+  const statusBox = () => screen.getByRole("combobox", { name: /Status/ });
+
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "RECRUITER";
+    mocks.rules = undefined;
+    mocks.custom = [custom("c1", "INTERVIEW_SCHEDULED", "Client round 2")];
+  });
+  afterEach(cleanup);
+
+  it.each([null, "c1"])("presets Proceed for interview, asks for the date and the client form, and books (custom stage %s)", (customStageId) => {
+    const clientFields = [{ id: "f1", label: "Qualification", type: "TEXT", options: [], required: true, position: 0 }];
+    open({ submission: unbooked("SCREENING", { clientFields }), to: "INTERVIEW_SCHEDULED", customStageId });
+    expect(statusBox().textContent).toBe("Proceed for interview");
+    expect(screen.getByText("No interview is booked yet, so this move books one.")).toBeTruthy();
+    expect(screen.getByText(/The client form is missing Qualification\./)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Interview date/), { target: { value: "2026-12-30" } });
+    submit("Move");
+    expect(sentBody()).toMatchObject({ stage: "INTERVIEW_SCHEDULED", customStageId, status: "PROCEED_FOR_INTERVIEW" });
+    // 10:00 in India.
+    expect(sentBody().interviewAt).toBe("2026-12-30T04:30:00.000Z");
+  });
+
+  it("offers no other status", () => {
+    open({ submission: unbooked("DROPPED"), to: "INTERVIEW_SCHEDULED" });
+    fireEvent.click(statusBox());
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Proceed for interview"]);
+  });
+
+  it("presets nothing when a round stands, or for another stage", () => {
+    open({ submission: sub("DROPPED"), to: "INTERVIEW_SCHEDULED" });
+    expect(statusBox().textContent).toBe("No status");
+    expect(screen.queryByLabelText(/Interview date/)).toBeNull();
+    submit("Move");
+    expect(sentBody()).toMatchObject({ status: null });
+    expect("interviewAt" in sentBody()).toBe(false);
+    cleanup();
+    open({ submission: unbooked("INTERESTED"), to: "SCREENING" });
+    expect(statusBox().textContent).toBe("No status");
   });
 });

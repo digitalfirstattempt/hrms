@@ -1,8 +1,11 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
+  INTERVIEW_ROUND_REQUIRED,
+  INTERVIEW_ROUND_REQUIRED_MESSAGE,
   INTERVIEW_STATUS_TRIGGER,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
+  moveMustBookRound,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
@@ -149,6 +152,31 @@ export async function assertStatusFits(
   if (!books && interviewDetails) {
     throw new BadRequestException(INTERVIEW_DETAILS_NOT_ALLOWED);
   }
+}
+
+/**
+ * 400 `INTERVIEW_ROUND_REQUIRED` for a move into Interview scheduled from another stage that books no round while the
+ * candidate has none that stands (T-2509, D-22509): the stage would otherwise show an interview nobody booked, and skip
+ * the client form the booking asks for. `books` = the move itself books the round (Proceed for interview).
+ */
+export function assertRoundBehindMove(move: {
+  from: Stage;
+  to: Stage;
+  books: boolean;
+  hasInterviewRound: boolean;
+}): void {
+  if (
+    move.books ||
+    !moveMustBookRound(move.from, move.to, move.hasInterviewRound)
+  ) {
+    return;
+  }
+  throw new BadRequestException({
+    statusCode: 400,
+    message: INTERVIEW_ROUND_REQUIRED_MESSAGE,
+    error: 'Bad Request',
+    code: INTERVIEW_ROUND_REQUIRED,
+  });
 }
 
 /** A drop date goes only with a move to Dropped and is never in the future (T-2061, D-2190). */

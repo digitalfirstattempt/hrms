@@ -18904,6 +18904,7 @@ export interface components {
             owner: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
+            hasInterviewRound: boolean;
             pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
             joiningConfirmer: components["schemas"]["SubmissionPerson"];
             confirmsJoined: boolean;
@@ -21108,6 +21109,7 @@ export interface components {
             result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             pending: boolean;
             notRecorded: boolean;
+            canFillClientForm: boolean;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             lastNote: string | null;
             createdBy: components["schemas"]["SubmissionPerson"];

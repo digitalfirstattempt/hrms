@@ -73,11 +73,11 @@ function ReassignRow({ item }: { item: CandidateHistoryItem }) {
   );
 }
 
-/** A change of a submission's post-interview outcome (T-2504): the job, from and to, the reason, who and when. */
+/** A change of a submission's post-interview outcome (T-2504): the job, from and to (none when undoing the round cleared it, T-2509), the reason, who and when. */
 function OutcomeRow({ item }: { item: CandidateHistoryItem }) {
   const me = useCurrentUser();
   const { requirement, changedBy } = item;
-  if (!requirement || !item.toOutcome) return null;
+  if (!requirement) return null;
   return (
     <li className="grid gap-1 rounded-md border px-3 py-2">
       <p className="min-w-0 text-xs text-muted-foreground">
@@ -91,7 +91,7 @@ function OutcomeRow({ item }: { item: CandidateHistoryItem }) {
             <ArrowRight className="size-3.5 text-muted-foreground" aria-label="to" />
           </>
         )}
-        <PostInterviewStatusBadge status={item.toOutcome} />
+        {item.toOutcome ? <PostInterviewStatusBadge status={item.toOutcome} /> : <span className="text-xs text-muted-foreground">No outcome</span>}
       </div>
       {item.note && <p className="break-words whitespace-pre-line">{item.note}</p>}
       <p className="text-xs text-muted-foreground">

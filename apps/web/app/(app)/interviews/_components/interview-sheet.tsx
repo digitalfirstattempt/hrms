@@ -31,7 +31,7 @@ import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndia } from "@/lib/datetime";
 import { noShowEffect, noShowHint } from "./no-show-hint";
-import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, resultHint, isOutcomeChange, newResultOf, reasonRequired as needsReason, resultAsksApproval, textDiffers } from "./interview-update";
+import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, resultHint, isOutcomeChange, newResultOf, reasonRequired as needsReason, rescheduledStatus, resultAsksApproval, textDiffers } from "./interview-update";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 import { ClientAnswersDialog } from "@/app/(app)/candidates/pipeline/_components/client-answers-dialog";
 import { isClientFormRequired } from "@/app/(app)/candidates/pipeline/_components/interested-flow";
@@ -62,7 +62,8 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const schedule = useScheduleInterview();
   const update = useUpdateInterview();
   const [submissionId, setSubmissionId] = useState("");
-  const [status, setStatus] = useState<InterviewStatus>(interview?.status ?? "SCHEDULED");
+  // Null until someone picks one: a missed round given a new date is Scheduled again unless they do (T-2509).
+  const [pickedStatus, setPickedStatus] = useState<InterviewStatus | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
   // A new booking prompts to fill missing required client form answers (T-2465); the API refuses it until they are
   // stored (409, T-2479), and the Form shows that sentence above the prompt.
@@ -81,6 +82,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   // Giving a day-only interview its time on the same day is not a move either (the API agrees, D-22157a).
   const timeAdded = interview !== undefined && !interview.timeSet && day === initialDay && time !== "";
   const moved = interview !== undefined && day !== "" && (day !== initialDay || time !== initialTime) && !timeAdded;
+  const status = pickedStatus ?? (interview ? rescheduledStatus(interview.status, moved) : "SCHEDULED");
   const timeChanged = day !== initialDay || time !== initialTime;
   // An outcome (Completed, No show, Cancelled) needs a free-text reason too (T-1714, Excel FLOW-034).
   const outcome = interview !== undefined && isOutcomeChange(interview, status);
@@ -185,7 +187,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </div>
           {interview ? (
             <Field id="status" label="Status" hint={noShow ? noShowHint(noShow, stageLabel) : undefined}>
-              <Select value={status} onValueChange={(v) => setStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
+              <Select value={status} onValueChange={(v) => setPickedStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
                 <SelectTrigger id="status" className="w-full">
                   <SelectValue />
                 </SelectTrigger>

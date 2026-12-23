@@ -1,6 +1,12 @@
 import { ConflictException } from '@nestjs/common';
 import {
+  INTERVIEW_RESULTS,
+  INTERVIEW_RESULT_LABEL,
+  INTERVIEW_RESULT_POST_STATUS,
+  POST_INTERVIEW_STATUS_LABEL,
   REJECTION_OVERTAKEN_STAGES,
+  completedRoundPostStatus,
+  type InterviewResult,
   type PostInterviewStatus,
   type Stage,
 } from '@fa/shared';
@@ -37,7 +43,8 @@ export async function setPostInterviewStatus(
   tx: Prisma.TransactionClient,
   change: {
     submissionId: string;
-    to: PostInterviewStatus;
+    /** Null clears it: only undoing the one attended round does (T-2509). */
+    to: PostInterviewStatus | null;
     changedById: string;
     note: string | null;
   },
@@ -62,6 +69,113 @@ export async function setPostInterviewStatus(
     },
   });
   return true;
+}
+
+/**
+ * The outcome-log note of an outcome a round set: the round, the outcome, then the reason typed with the result
+ * (T-2509), which Lineups shows as the reason of the status.
+ */
+export function roundOutcomeNote(
+  round: number,
+  to: PostInterviewStatus,
+  reason?: string | null,
+): string {
+  const text = reason?.trim();
+  const base = `Round ${round}: ${POST_INTERVIEW_STATUS_LABEL[to]}.`;
+  return text ? `${base} ${text}` : base;
+}
+
+/**
+ * Whether round `round` set the outcome of this log row (T-2509): the note is the machine's own, from
+ * `roundOutcomeNote` or an approved result (`approvedOutcomeNote` over `resultMove`'s note). Anything else was set by a
+ * person, or by another round. The log has no link to the round, so its note is read, as `vendorLineupMarks` does.
+ */
+export function outcomeSetByRound(
+  round: number,
+  change: { toStatus: PostInterviewStatus | null; note: string | null },
+): boolean {
+  const { toStatus, note } = change;
+  if (toStatus === null || note === null) return false;
+  return (
+    note.startsWith(roundOutcomeNote(round, toStatus)) ||
+    INTERVIEW_RESULTS.some((result) => {
+      const approved = `Approved: Round ${round}: ${INTERVIEW_RESULT_LABEL[result]}`;
+      return (
+        INTERVIEW_RESULT_POST_STATUS[result] === toStatus &&
+        (note === approved || note.startsWith(`${approved}. `))
+      );
+    })
+  );
+}
+
+/**
+ * The outcome a completed round stands for (T-2509): its result's, else the round done. A result whose stage-change
+ * request was not approved never set its outcome (T-2479, D-22479), so it counts as the round done.
+ */
+async function outcomeOfRound(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  round: { round: number; result: InterviewResult | null },
+): Promise<PostInterviewStatus> {
+  const done = completedRoundPostStatus(round.round);
+  if (!round.result) return done;
+  const outcome = INTERVIEW_RESULT_POST_STATUS[round.result];
+  const request = await tx.stageChangeRequest.findFirst({
+    where: {
+      submissionId,
+      postInterviewStatus: outcome,
+      statusChanges: {
+        some: {
+          fromStatus: null,
+          note: { startsWith: `Round ${round.round}: ` },
+        },
+      },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { status: true },
+  });
+  return request && request.status !== 'APPROVED' ? done : outcome;
+}
+
+/**
+ * Takes back the outcome of a round that is no longer Completed (T-2509, D-22509), in the caller's transaction and after
+ * the round's own update: the outcome of the latest round still completed, or none, with its log row. Only when the
+ * outcome now shown is the one this round set: one a person set by hand since, or another round's, stays.
+ */
+export async function undoRoundOutcome(
+  tx: Prisma.TransactionClient,
+  undo: {
+    submissionId: string;
+    interviewId: string;
+    round: number;
+    /** What happened to the round, a sentence for the log ("Round 2 was set back to Scheduled."). */
+    why: string;
+    changedById: string;
+  },
+): Promise<void> {
+  const latest = await tx.submissionPostInterviewChange.findFirst({
+    where: { submissionId: undo.submissionId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { toStatus: true, note: true },
+  });
+  if (!latest || !outcomeSetByRound(undo.round, latest)) return;
+  const left = await tx.interview.findFirst({
+    where: {
+      submissionId: undo.submissionId,
+      status: 'COMPLETED',
+      id: { not: undo.interviewId },
+    },
+    orderBy: [{ round: 'desc' }, { id: 'desc' }],
+    select: { round: true, result: true },
+  });
+  const to = left ? await outcomeOfRound(tx, undo.submissionId, left) : null;
+  await setPostInterviewStatus(tx, {
+    submissionId: undo.submissionId,
+    to,
+    changedById: undo.changedById,
+    // The restored round is named first, so undoing that round later finds its own outcome.
+    note: left && to ? roundOutcomeNote(left.round, to, undo.why) : undo.why,
+  });
 }
 
 /** The latest post-interview change of one submission: its note and when it was made (T-2496). */

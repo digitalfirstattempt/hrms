@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  rescheduledStatus,
   buildQuickEditBody,
   isOutcomeChange,
   newResultOf,
@@ -182,5 +183,16 @@ describe("buildQuickEditBody", () => {
 
   it("drops a result picked before the status left Completed", () => {
     expect(buildQuickEditBody("TL", interview(), edit({ status: "CANCELLED", result: "REJECTED", note: "Client cancelled" }))).toEqual({ status: "CANCELLED", note: "Client cancelled" });
+  });
+});
+
+describe("rescheduledStatus (T-2509)", () => {
+  it("re-opens a missed or cancelled round only when it moves; Completed and Scheduled stay", () => {
+    expect(rescheduledStatus("NO_SHOW", true)).toBe("SCHEDULED");
+    expect(rescheduledStatus("CANCELLED", true)).toBe("SCHEDULED");
+    expect(rescheduledStatus("COMPLETED", true)).toBe("COMPLETED");
+    expect(rescheduledStatus("SCHEDULED", true)).toBe("SCHEDULED");
+    expect(rescheduledStatus("NO_SHOW", false)).toBe("NO_SHOW");
+    expect(rescheduledStatus("CANCELLED", false)).toBe("CANCELLED");
   });
 });

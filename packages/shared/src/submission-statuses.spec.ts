@@ -4,6 +4,7 @@ import { STAGES } from "./stages.js";
 import { INTERVIEW_STATUS_LABEL } from "./interviews.js";
 import {
   INTERVIEW_RESULTS,
+  moveMustBookRound,
   isLineupNotInterested,
   isRejectionOvertaken,
   lineupOutcomeLabel,
@@ -269,6 +270,17 @@ describe("isRejectionOvertaken (T-2507)", () => {
         expect(isRejectionOvertaken({ stage, postInterviewStatus })).toBe(false);
       }
       expect(isRejectionOvertaken({ stage, postInterviewStatus: null })).toBe(false);
+    }
+  });
+});
+
+describe("moveMustBookRound (T-2509)", () => {
+  it("is true only into Interview scheduled from another stage with no round standing", () => {
+    for (const from of STAGES) {
+      for (const to of STAGES) {
+        expect(moveMustBookRound(from, to, false), `${from} to ${to}`).toBe(to === "INTERVIEW_SCHEDULED" && from !== to);
+        expect(moveMustBookRound(from, to, true)).toBe(false);
+      }
     }
   });
 });

@@ -35,6 +35,7 @@ vi.mock("@/app/(app)/candidates/pipeline/_components/queries", () => ({
 }));
 
 import { InterviewSheet } from "./interview-sheet";
+import type { Interview } from "./queries";
 
 const field = (id: string, label: string, required: boolean) => ({ id, label, type: "TEXT", options: [], required, position: 0 });
 const answer = (fieldId: string, label: string, value: string) => ({ fieldId, label, type: "TEXT", value });
@@ -185,5 +186,63 @@ describe("InterviewSheet client form prompt (T-2465)", () => {
     render(<InterviewSheet open onOpenChange={vi.fn()} interview={interview as never} />);
     expect(mocks.useSubmission).not.toHaveBeenCalled();
     expect(prompt()).toBeNull();
+  });
+});
+
+describe("InterviewSheet rescheduling a missed round (T-2509)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+  });
+  afterEach(cleanup);
+
+  const round = (status: Interview["status"]) =>
+    ({
+      id: "i1",
+      round: 1,
+      scheduledAt: "2026-12-20T05:30:00Z",
+      timeSet: true,
+      status,
+      result: null,
+      location: null,
+      mode: null,
+      interviewerName: null,
+      notes: null,
+      submission: { id: "s1", stage: "DROPPED", candidate: { id: "c1", name: "Deepa Rao" } },
+    }) as unknown as Interview;
+  const edit = (status: Interview["status"]) => render(<InterviewSheet open onOpenChange={vi.fn()} interview={round(status)} />);
+  const statusBox = () => screen.getByRole("combobox", { name: /Status/ });
+  const choose = (box: HTMLElement, option: string | RegExp) => {
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("option", { name: option }));
+  };
+  const setDay = (day: string) => fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: day } });
+  const save = () => {
+    choose(screen.getByRole("combobox", { name: /Who asked/ }), /^Candidate/);
+    fireEvent.change(screen.getByLabelText(/Reason for the new time/), { target: { value: "Free now" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    return mocks.update.mutate.mock.calls[0][0].body as Record<string, unknown>;
+  };
+
+  it.each(["NO_SHOW", "CANCELLED"] as const)("a new date makes a %s round Scheduled", (status) => {
+    edit(status);
+    expect(statusBox().textContent).not.toBe("Scheduled");
+    setDay("2026-12-28");
+    expect(statusBox().textContent).toBe("Scheduled");
+    expect(save()).toMatchObject({ status: "SCHEDULED", note: "Free now" });
+  });
+
+  it("shows the stored status again when the date is put back", () => {
+    edit("NO_SHOW");
+    setDay("2026-12-28");
+    setDay("2026-12-20");
+    expect(statusBox().textContent).toBe("Not attended");
+  });
+
+  it("keeps a status the person picked", () => {
+    edit("NO_SHOW");
+    setDay("2026-12-28");
+    choose(statusBox(), "Not attended");
+    expect(save()).toMatchObject({ status: "NO_SHOW" });
   });
 });

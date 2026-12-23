@@ -23,6 +23,14 @@ export function isOutcomeChange(interview: Pick<UpdatableInterview, "status">, s
   return status !== interview.status && status !== "SCHEDULED";
 }
 
+/**
+ * The status an edited round has while nobody picked one (T-2509): a No show or Cancelled round moved to another time is
+ * Scheduled again, as the API re-opens it. A Completed one stays: it must be set back to Scheduled by hand first.
+ */
+export function rescheduledStatus(stored: InterviewStatus, moved: boolean): InterviewStatus {
+  return moved && (stored === "NO_SHOW" || stored === "CANCELLED") ? "SCHEDULED" : stored;
+}
+
 /** The result this save sets: only while the status is Completed, a chosen one, and not the one already stored (T-2059). */
 export function newResultOf(interview: Pick<UpdatableInterview, "result">, status: InterviewStatus, result: InterviewResult | ""): InterviewResult | undefined {
   return status === "COMPLETED" && result !== "" && result !== interview.result ? result : undefined;
