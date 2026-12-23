@@ -2417,6 +2417,8 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
       /** The converted candidate's newest contact outcome (T-2494) and whether the lock finds them. */
       lastOutcome?: string | null;
       candidateLive?: boolean;
+      /** A do-not-contact in force on the converted candidate (T-2510a). */
+      doNotContact?: boolean;
     } = {},
   ) {
     const update = vi.fn().mockResolvedValue({});
@@ -2426,11 +2428,16 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
     const queryRaw = vi
       .fn()
       .mockResolvedValue(opts.candidateLive === false ? [] : [{ id: 'c-1' }]);
-    const contactFindFirst = vi
-      .fn()
-      .mockResolvedValue(
-        opts.lastOutcome ? { outcome: opts.lastOutcome } : null,
-      );
+    const contactFindFirst = vi.fn(
+      ({ where }: { where: { candidateId?: string; outcome?: string } }) => {
+        if (where.outcome) {
+          return Promise.resolve(opts.doNotContact ? { id: 'dnc' } : null);
+        }
+        return Promise.resolve(
+          opts.lastOutcome ? { outcome: opts.lastOutcome } : null,
+        );
+      },
+    );
     const contactCreate = vi.fn().mockResolvedValue({});
     const tx = {
       $executeRaw: executeRaw,
@@ -2695,6 +2702,33 @@ describe('call status, Picked by and Aligned for (T-2472, T-2473, D-22472)', () 
         );
         await service.setCallStatus(staff, 'x', { status: 'INTERESTED' });
         expect(changeCreate).toHaveBeenCalledTimes(1);
+        expect(contactCreate).not.toHaveBeenCalled();
+      });
+
+      it('a candidate marked do not contact gets no contact; the status and the call log are still written (T-2510a, D-22516)', async () => {
+        const { service, update, changeCreate, contactCreate } = callSetup(
+          { callStatus: 'NOT_CONNECTED', candidateId: 'c-1' },
+          { lastOutcome: 'DO_NOT_CONTACT', doNotContact: true },
+        );
+        await expect(
+          service.setCallStatus(staff, 'x', {
+            status: 'INTERESTED',
+            note: 'Called back',
+          }),
+        ).resolves.toBeDefined();
+        expect(update.mock.calls[0]?.[0].data).toMatchObject({
+          callStatus: 'INTERESTED',
+          callStatusById: 'u-1',
+        });
+        expect(changeCreate).toHaveBeenCalledWith({
+          data: {
+            applicationId: 'x',
+            fromStatus: 'NOT_CONNECTED',
+            toStatus: 'INTERESTED',
+            note: 'Called back',
+            changedById: 'u-1',
+          },
+        });
         expect(contactCreate).not.toHaveBeenCalled();
       });
 

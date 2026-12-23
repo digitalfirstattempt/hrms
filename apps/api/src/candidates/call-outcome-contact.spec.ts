@@ -3,19 +3,30 @@ import {
   NOT_CONNECTED_WITHOUT_NOTE,
   recordCallOutcome,
 } from './call-outcome-contact.js';
+import { ACTIVE_DO_NOT_CONTACT } from './reengagement.js';
 
 const CANDIDATE = '8d9e0f1a-2b3c-4d5e-8f6a-7b8c9d0e1f2a';
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 
-/** A transaction client whose candidate is live in the agency (`locked`) with this newest contact outcome. */
-function txMock(lastOutcome: string | null = null, locked = true) {
+/**
+ * A transaction client whose candidate is live in the agency (`locked`) with this newest contact outcome, and with or
+ * without a do-not-contact in force (`doNotContact`, T-2510a).
+ */
+function txMock(
+  lastOutcome: string | null = null,
+  locked = true,
+  doNotContact = false,
+) {
   return {
     $queryRaw: vi.fn().mockResolvedValue(locked ? [{ id: CANDIDATE }] : []),
     candidateContact: {
-      findFirst: vi
-        .fn()
-        .mockResolvedValue(lastOutcome ? { outcome: lastOutcome } : null),
+      findFirst: vi.fn(({ where }: { where: { outcome?: string } }) => {
+        if (where.outcome) {
+          return Promise.resolve(doNotContact ? { id: 'dnc' } : null);
+        }
+        return Promise.resolve(lastOutcome ? { outcome: lastOutcome } : null);
+      }),
       create: vi.fn().mockResolvedValue({}),
     },
   };
@@ -120,6 +131,7 @@ describe('recordCallOutcome (T-2494, D-22494)', () => {
     ['INTERESTED', 'NOT_CONNECTED'],
     // A manual re-engagement outcome the call statuses never set.
     ['CALL_BACK_LATER', 'CONTACTED'],
+    // The Owner reversed the do not contact: the row stays, but it is no longer in force (T-2510a).
     ['DO_NOT_CONTACT', 'INTERESTED'],
   ] as const)(
     'writes when the newest outcome %s differs from %s',
@@ -141,14 +153,35 @@ describe('recordCallOutcome (T-2494, D-22494)', () => {
     expect(tx.candidateContact.create).not.toHaveBeenCalled();
   });
 
-  it('skips the re-engagement rules: it reads no submission, vendor or cool-down, so a partner candidate in a live pipeline still gets the row', async () => {
+  it.each(APPLICATION_CALL_STATUSES)(
+    'writes no %s contact on a candidate marked do not contact, and checks it as blockReason does (T-2510a, D-22516)',
+    async (status) => {
+      const tx = txMock('DO_NOT_CONTACT', true, true);
+      await expect(
+        recordCallOutcome(tx as never, call({ status })),
+      ).resolves.toBe(false);
+      expect(tx.candidateContact.findFirst).toHaveBeenCalledWith({
+        where: { candidateId: CANDIDATE, ...ACTIVE_DO_NOT_CONTACT },
+        select: { id: true },
+      });
+      expect(tx.candidateContact.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('holds a do not contact that is no longer the newest contact (T-2510a)', async () => {
+    const tx = txMock('NOT_CONNECTED', true, true);
+    await expect(recordCallOutcome(tx as never, call())).resolves.toBe(false);
+    expect(tx.candidateContact.create).not.toHaveBeenCalled();
+  });
+
+  it('skips the other re-engagement rules: it reads no submission, vendor or cool-down, so a partner candidate in a live pipeline still gets the row', async () => {
     const tx = txMock('NOT_CONNECTED');
-    // Only the lock, the newest contact and the create are touched; `blockReason` would read submissions too.
+    // Only the lock, the newest contact, the do-not-contact and the create are touched; `blockReason` would read submissions too.
     await expect(
       recordCallOutcome(tx as never, call({ status: 'INTERESTED' })),
     ).resolves.toBe(true);
     expect(Object.keys(tx)).toEqual(['$queryRaw', 'candidateContact']);
-    expect(tx.candidateContact.findFirst).toHaveBeenCalledTimes(1);
+    expect(tx.candidateContact.findFirst).toHaveBeenCalledTimes(2);
     expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
   });
 });

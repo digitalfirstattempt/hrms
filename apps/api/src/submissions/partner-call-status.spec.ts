@@ -219,12 +219,13 @@ describe('partnerCallPeople (T-2474)', () => {
 
 /**
  * A transaction client holding one submission with `status` and `pickedById`, whose live candidate's newest contact
- * has `lastOutcome` (none by default; T-2494).
+ * has `lastOutcome` (none by default; T-2494), marked do not contact or not (T-2510a).
  */
 function txMock(
   status: string | null,
   pickedById: string | null = null,
   lastOutcome: string | null = null,
+  doNotContact = false,
 ) {
   return {
     $executeRaw: vi.fn().mockResolvedValue(1),
@@ -238,9 +239,12 @@ function txMock(
     },
     submissionCallChange: { create: vi.fn().mockResolvedValue({}) },
     candidateContact: {
-      findFirst: vi
-        .fn()
-        .mockResolvedValue(lastOutcome ? { outcome: lastOutcome } : null),
+      findFirst: vi.fn(({ where }: { where: { outcome?: string } }) => {
+        if (where.outcome) {
+          return Promise.resolve(doNotContact ? { id: 'dnc' } : null);
+        }
+        return Promise.resolve(lastOutcome ? { outcome: lastOutcome } : null);
+      }),
       create: vi.fn().mockResolvedValue({}),
     },
   };
@@ -403,6 +407,36 @@ describe('setPartnerCallStatus (T-2474, D-22472 pattern)', () => {
       outcome: 'NOT_INTERESTED',
       note: null,
     });
+  });
+
+  it('logs the call and the status but no contact on a candidate marked do not contact (T-2510a, D-22516)', async () => {
+    const tx = txMock('NOT_CONNECTED', null, 'DO_NOT_CONTACT', true);
+    const changed = await setPartnerCallStatus(dbWith(tx), {
+      submissionId: SUBMISSION,
+      candidateId: CANDIDATE,
+      agencyId: AGENCY,
+      to: 'INTERESTED',
+      changedById: ME,
+      note: 'Called back',
+    });
+    expect(changed).toBe(true);
+    expect(tx.submission.update.mock.calls[0]?.[0].data).toEqual({
+      callStatus: 'INTERESTED',
+      callStatusAt: AT,
+      callStatusById: ME,
+      pickedById: ME,
+      pickedAt: AT,
+    });
+    expect(tx.submissionCallChange.create).toHaveBeenCalledWith({
+      data: {
+        submissionId: SUBMISSION,
+        fromStatus: 'NOT_CONNECTED',
+        toStatus: 'INTERESTED',
+        note: 'Called back',
+        changedById: ME,
+      },
+    });
+    expect(tx.candidateContact.create).not.toHaveBeenCalled();
   });
 
   it('writes no contact when the candidate is archived or of another agency (T-2494)', async () => {
