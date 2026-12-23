@@ -21899,7 +21899,7 @@
             }
           },
           "400": {
-            "description": "Not an approval stage, the same stage, no joining date, or (Team Lead, Manager) not Joined or Joined they confirm themselves."
+            "description": "Not an approval stage, the same stage, no joining date, or a move the caller makes themselves."
           },
           "404": {
             "description": "Not found or not your candidate."
@@ -21948,7 +21948,7 @@
             }
           },
           "403": {
-            "description": "You may not decide this request (Joined: only the onboarding owner or the Owner)."
+            "description": "You may not decide this request (only the client’s Manager or the Owner; Joined: only the onboarding owner or the Owner), or you sent it."
           },
           "404": {
             "description": "Not found or outside your scope."
@@ -71311,6 +71311,18 @@
           "confirmsJoined": {
             "type": "boolean"
           },
+          "stageApprover": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "decidesStage": {
+            "type": "boolean"
+          },
           "canMove": {
             "type": "boolean"
           },
@@ -71399,6 +71411,8 @@
           "pendingRequest",
           "joiningConfirmer",
           "confirmsJoined",
+          "stageApprover",
+          "decidesStage",
           "canMove",
           "joiningDate",
           "clientFieldAnswers",
@@ -79883,6 +79897,29 @@
           "postInterviewNote": {
             "type": "string",
             "nullable": true
+          },
+          "joiningConfirmer": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "confirmsJoined": {
+            "type": "boolean"
+          },
+          "stageApprover": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "decidesStage": {
+            "type": "boolean"
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
@@ -79892,7 +79929,12 @@
           "requirement",
           "owner",
           "postInterviewStatus",
-          "postInterviewNote"
+          "postInterviewNote",
+          "joiningConfirmer",
+          "confirmsJoined",
+          "stageApprover",
+          "decidesStage",
+          "joiningDate"
         ]
       },
       "InterviewResponse": {
@@ -80802,6 +80844,9 @@
           "confirmsJoined": {
             "type": "boolean"
           },
+          "decidesStage": {
+            "type": "boolean"
+          },
           "candidatePhone": {
             "type": "string"
           },
@@ -80954,6 +80999,7 @@
           "vendor",
           "decidesOutcome",
           "confirmsJoined",
+          "decidesStage",
           "referenceRemark",
           "managerRemark",
           "vendorRemark",

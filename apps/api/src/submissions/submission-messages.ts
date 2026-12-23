@@ -2,6 +2,8 @@ import { ForbiddenException } from '@nestjs/common';
 import {
   NOT_JOINING_CONFIRMER,
   NOT_JOINING_CONFIRMER_MESSAGE,
+  NOT_STAGE_DECIDER,
+  needsApprovalMessage,
 } from '@fa/shared';
 
 /** The 404 sentence for a candidate in the pipeline (a submission) that does not exist or is outside the caller's scope. One copy for Submissions, Interviews and Joinings. */
@@ -12,7 +14,7 @@ export const NO_JOINING_DATE = 'Set the joining date first.';
 
 /** The 403 sentence for confirming Not joined by someone who does not decide the joining (T-2240, D-22240). */
 export const NOT_OUTCOME_DECIDER =
-  "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined.";
+  "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined. Send a request instead.";
 
 /** The 403 of a move to Joined by anyone but the Owner and the client's onboarding owner (T-2363, D-22363), with its code. */
 export function notJoiningConfirmer(): ForbiddenException {
@@ -21,6 +23,16 @@ export function notJoiningConfirmer(): ForbiddenException {
     error: 'Forbidden',
     code: NOT_JOINING_CONFIRMER,
     message: NOT_JOINING_CONFIRMER_MESSAGE,
+  });
+}
+
+/** The 403 of a move to Selected or Dropped by anyone but the client's Manager and the Owner (T-2516, D-22516), with its code. */
+export function notStageDecider(stageLabel: string): ForbiddenException {
+  return new ForbiddenException({
+    statusCode: 403,
+    error: 'Forbidden',
+    code: NOT_STAGE_DECIDER,
+    message: needsApprovalMessage(stageLabel),
   });
 }
 

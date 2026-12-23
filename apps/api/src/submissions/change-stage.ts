@@ -1,12 +1,15 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
+  APPROVAL_STAGES,
   INTERVIEW_ROUND_REQUIRED,
   INTERVIEW_ROUND_REQUIRED_MESSAGE,
   INTERVIEW_STATUS_TRIGGER,
-  isNotJoinedMove,
+  isOwner,
+  isRecruiter,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
   moveMustBookRound,
+  type Role,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
@@ -20,11 +23,7 @@ import { notifyJoined } from './joined-notice.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { moveStage } from './stage-move.js';
-import {
-  ONBOARDING_CLIENT,
-  confirmsJoined,
-  decidesOnboarding,
-} from '../clients/onboarding-owner.js';
+import { ONBOARDING_CLIENT, approvalFor } from '../clients/onboarding-owner.js';
 import { indiaDay } from '../common/date-only.js';
 import {
   DROP_DATE_IN_FUTURE,
@@ -36,6 +35,7 @@ import {
   NOT_OUTCOME_DECIDER,
   NO_REJECTION_REASON,
   notJoiningConfirmer,
+  notStageDecider,
   statusNotInStage,
 } from './submission-messages.js';
 
@@ -56,71 +56,67 @@ export async function assertJoiningSet(
 }
 
 /**
- * True for a move that may confirm a joining's outcome (T-2240, D-22240, FLOW-037): to Joined from any other stage
- * (Joined confirmed, including overturning Not joined), or to Dropped from any stage but Joined and Dropped (Not
- * joined). Whether a joining exists, and whether a move from Dropped is a drop-after-joining correction, is the
- * caller's read.
- */
-export function confirmsJoiningOutcome(from: Stage, to: Stage): boolean {
-  if (to === 'JOINED') return from !== 'JOINED';
-  return isNotJoinedMove(from, to, true);
-}
-
-/**
- * 403 unless the caller may confirm this outcome. A move to Joined is confirmed only by the Owner and the client's
- * effective onboarding owner (`confirmsJoined`, T-2363, D-22363: `NOT_JOINING_CONFIRMER`); everyone else sends a
- * stage-change request to the onboarding owner. The one exception is Dropped back to Joined for a candidate who had
- * joined (a correction of a drop after joining, D-22240), which any joining writer but a Recruiter makes. Not joined (Dropped from any stage but Joined and Dropped) is confirmed
- * by the Owner, the client's Manager and its onboarding owner (`decidesOnboarding`, T-2240, D-22240); a submission with
- * no joining (a drop before any joining date) passes. Any other move passes.
+ * 403 unless the caller may make this move themselves (`approvalFor`, T-2516); everyone else sends a stage-change request.
+ * - Joined: the Owner and the client's effective onboarding owner (T-2363, D-22363: `NOT_JOINING_CONFIRMER`). The one
+ *   exception is Dropped back to Joined for a candidate who had joined (a correction of a drop after joining, D-22240),
+ *   which any joining writer but a Recruiter makes.
+ * - Not joined (Dropped with a joining, from any stage but Joined and Dropped): the Owner, the client's Manager and its
+ *   onboarding owner (T-2240, D-22240).
+ * - Any other Selected or Dropped: the Owner and the client's Manager (D-22516: `NOT_STAGE_DECIDER`).
+ * Any other move passes and reads nothing.
  */
 export async function assertOutcomeDecider(
-  db: Pick<Prisma.TransactionClient, 'joining' | 'submission'>,
-  caller: { id: string; role: string },
+  db: Pick<Prisma.TransactionClient, 'submission' | 'pipelineStageRule'>,
+  caller: { id: string; role: Role; agencyId: string },
   move: { submissionId: string; from: Stage; to: Stage },
 ): Promise<void> {
-  if (caller.role === 'BOSS' || !confirmsJoiningOutcome(move.from, move.to)) {
+  if (
+    isOwner(caller.role) ||
+    move.from === move.to ||
+    !(APPROVAL_STAGES as readonly Stage[]).includes(move.to)
+  ) {
     return;
   }
-  if (move.to === 'JOINED') {
-    const submission = await db.submission.findUnique({
-      where: { id: move.submissionId },
-      select: {
-        requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
-        _count: {
-          select: { stageChanges: { where: { toStage: 'JOINED' } } },
-        },
-      },
-    });
-    // The caller read the submission in scope already; a missing one is refused like a stranger's.
-    if (!submission) throw notJoiningConfirmer();
-    // Dropped back to Joined after the candidate had joined corrects a drop (D-22240); from Not joined it confirms Joined.
-    // A Recruiter never moves to Joined directly, a correction included: it asks the onboarding owner (T-2363).
-    if (
-      move.from === 'DROPPED' &&
-      caller.role !== 'RECRUITER' &&
-      submission._count.stageChanges > 0
-    ) {
-      return;
-    }
-    if (!confirmsJoined(caller, submission.requirement.client)) {
-      throw notJoiningConfirmer();
-    }
-    return;
-  }
-  const joining = await db.joining.findUnique({
-    where: { submissionId: move.submissionId },
+  const submission = await db.submission.findUnique({
+    where: { id: move.submissionId },
     select: {
-      submission: {
-        select: {
-          requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
-        },
-      },
+      joining: { select: { id: true } },
+      requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
+      _count: { select: { stageChanges: { where: { toStage: 'JOINED' } } } },
     },
   });
-  if (!joining) return;
-  if (!decidesOnboarding(caller, joining.submission.requirement.client)) {
-    throw new ForbiddenException(NOT_OUTCOME_DECIDER);
+  // Dropped back to Joined after the candidate had joined corrects a drop (D-22240); from Not joined it confirms Joined.
+  // A Recruiter never moves to Joined directly, a correction included: it asks the onboarding owner (T-2363).
+  if (
+    submission &&
+    move.to === 'JOINED' &&
+    move.from === 'DROPPED' &&
+    !isRecruiter(caller.role) &&
+    submission._count.stageChanges > 0
+  ) {
+    return;
+  }
+  // The caller read the submission in scope already; a missing one is refused like a stranger's.
+  const asks = submission
+    ? approvalFor(caller, submission.requirement.client, {
+        from: move.from,
+        to: move.to,
+        hasJoining: submission.joining !== null,
+      })
+    : move.to === 'JOINED'
+      ? 'ONBOARDING_OWNER'
+      : 'CLIENT_MANAGER';
+  switch (asks) {
+    case null:
+      return;
+    case 'ONBOARDING_OWNER':
+      throw notJoiningConfirmer();
+    case 'JOINING_DECIDERS':
+      throw new ForbiddenException(NOT_OUTCOME_DECIDER);
+    case 'CLIENT_MANAGER': {
+      const nameOf = await loadStageNames(db, caller.agencyId);
+      throw notStageDecider(nameOf(move.to));
+    }
   }
 }
 

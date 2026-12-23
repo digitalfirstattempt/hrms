@@ -923,6 +923,37 @@ describe('JoiningsService.list: scope wiring', () => {
       confirmsJoined: false,
     });
   });
+
+  it('says only the client’s Manager and the Owner drop someone who joined, not the Team Lead who owns the onboarding (T-2516)', async () => {
+    const { prisma } = mock();
+    const named = joiningRow();
+    named.submission.requirement.client = {
+      ...named.submission.requirement.client,
+      managerId: 'm',
+      onboardingOwner: {
+        id: ME,
+        role: 'TL',
+        reportsToId: 'm',
+        archivedAt: null,
+      },
+    } as never;
+    prisma.joining.findMany.mockResolvedValue([joiningRow(), named]);
+    prisma.joining.count.mockResolvedValue(2);
+    const flags = async (role: Role) =>
+      (await service(prisma).list(caller(role), query())).items.map((i) => [
+        i.decidesStage,
+        i.confirmsJoined,
+      ]);
+    // The same person: the Manager of the first client only, the onboarding owner of the second.
+    expect(await flags('MANAGER')).toEqual([
+      [true, true],
+      [false, true],
+    ]);
+    expect(await flags('BOSS')).toEqual([
+      [true, true],
+      [true, true],
+    ]);
+  });
 });
 
 describe('JoiningsService.counts (T-2434, CH-39)', () => {

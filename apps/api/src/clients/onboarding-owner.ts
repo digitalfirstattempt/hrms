@@ -1,5 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
-import { NOT_JOINED_NEVER_FROM } from '@fa/shared';
+import {
+  NOT_JOINED_NEVER_FROM,
+  stageApprovalFrom,
+  type Role,
+  type Stage,
+  type StageApproval,
+} from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** A person as the onboarding-owner rule reads them (T-1715, D-2191). */
@@ -125,6 +131,32 @@ export function confirmsJoined(
 }
 
 /**
+ * Whether `caller` decides Selected and Dropped at this client (T-2516, D-22516): the Owner and the client's Manager, read
+ * live from the client. Joined keeps `confirmsJoined` and a drop that records Not joined `decidesOnboarding`.
+ */
+export function decidesStage(
+  caller: { id: string; role: string },
+  client: { managerId: string },
+): boolean {
+  return caller.role === 'BOSS' || caller.id === client.managerId;
+}
+
+/**
+ * Whom `caller` has to ask for this move at this client, null when it is theirs to make or decide (`stageApprovalFrom` in
+ * `@fa/shared`, T-2516, D-22516). `hasJoining` = the submission has a joining row now.
+ */
+export function approvalFor(
+  caller: { id: string; role: Role },
+  client: OnboardingClient,
+  move: { from: Stage; to: Stage; hasJoining: boolean },
+): StageApproval | null {
+  return stageApprovalFrom(caller.role, move, {
+    confirmsJoined: confirmsJoined(caller, client),
+    decidesStage: decidesStage(caller, client),
+  });
+}
+
+/**
  * The people `decidesOnboarding` lets decide besides the Owner, to tell them of a request (T-2513, D-22513): the client's
  * effective onboarding owner and its Manager, once when they are the same person.
  */
@@ -147,15 +179,24 @@ export const NOT_JOINED_REQUEST = {
   submission: { joining: { isNot: null } },
 } satisfies Prisma.StageChangeRequestWhereInput;
 
+/**
+ * The requests the client's Manager decides (`CLIENT_MANAGER` of `stageApprovalFrom`), as a `where` (T-2516, D-22516): to
+ * Selected or Dropped, except one that records Not joined.
+ */
+export const MANAGER_DECIDED_REQUEST = {
+  toStage: { in: ['SELECTED', 'DROPPED'] },
+  NOT: NOT_JOINED_REQUEST,
+} satisfies Prisma.StageChangeRequestWhereInput;
+
 const NAMED_ONBOARDING_PERSON = {
   ...ONBOARDING_PERSON,
   name: true,
 } satisfies Prisma.UserSelect;
 
-/** `ONBOARDING_CLIENT` with names, so `joiningConfirmerOf` can say who confirms Joined (T-2363). */
+/** `ONBOARDING_CLIENT` with names, so `joiningConfirmerOf` and `stageApproverOf` can say who decides (T-2363, T-2516). */
 export const JOINING_CONFIRMER_CLIENT = {
   managerId: true,
-  manager: { select: { id: true, name: true } },
+  manager: { select: { id: true, name: true, archivedAt: true } },
   onboardingOwner: { select: NAMED_ONBOARDING_PERSON },
   agency: { select: { onboardingOwner: { select: NAMED_ONBOARDING_PERSON } } },
 } satisfies Prisma.ClientSelect;
@@ -179,6 +220,14 @@ export function joiningConfirmerOf(client: JoiningConfirmerClient): {
       (p) => p?.id === id,
     ) ?? client.manager;
   return { id: person.id, name: person.name };
+}
+
+/** The person asked for Selected and Dropped at this client: its Manager, or null (the Owner) when archived (T-2516, D-22516). */
+export function stageApproverOf(
+  client: Pick<JoiningConfirmerClient, 'manager'>,
+): { id: string; name: string } | null {
+  const { id, name, archivedAt } = client.manager;
+  return archivedAt ? null : { id, name };
 }
 
 /**

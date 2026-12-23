@@ -208,7 +208,7 @@ describe("RequestsView states", () => {
   it("empty decide view says Nothing to approve", () => {
     render(<RequestsView />);
     expect(screen.getByText("Nothing to approve")).toBeTruthy();
-    expect(screen.getByText(/Requests from the Recruiters who report to you/)).toBeTruthy();
+    expect(screen.getByText(/Selected and Dropped requests for the clients you manage/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
@@ -268,11 +268,11 @@ describe("RequestsView rows", () => {
     expect(screen.getAllByText("With Deepa Lead").length).toBeGreaterThan(0);
   });
 
-  it("a pending request with no approver shows no 'With' line", () => {
+  it("a pending request with no approver is with the Owner (T-2516)", () => {
     loaded([request({ approver: null })]);
     render(<RequestsView />);
     expect(screen.getAllByText("Pending").length).toBeGreaterThan(0);
-    expect(screen.queryByText(/^With /)).toBeNull();
+    expect(screen.getAllByText("With the Owner").length).toBeGreaterThan(0);
   });
 
   it.each([

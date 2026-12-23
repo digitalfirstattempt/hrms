@@ -1,3 +1,4 @@
+import type { Stage } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import {
   rescheduledStatus,
@@ -6,18 +7,31 @@ import {
   newResultOf,
   quickEditPlan,
   reasonRequired,
-  resultAsksApproval,
+  moveAskedToast,
+  resultApprovalHint,
+  resultAsks,
   resultHint,
   textDiffers,
   type QuickEdit,
   type UpdatableInterview,
 } from "./interview-update";
 
+/** The candidate's side of the approval rule: a client run by Deepa Manager, the caller deciding nothing. */
+const at = (stage: Stage, over: Partial<UpdatableInterview["submission"]> = {}): UpdatableInterview["submission"] => ({
+  stage,
+  confirmsJoined: false,
+  decidesStage: false,
+  joiningDate: null,
+  joiningConfirmer: { id: "u9", name: "Deepa Onboarder" },
+  stageApprover: { id: "u8", name: "Deepa Manager" },
+  ...over,
+});
+
 const interview = (over: Partial<UpdatableInterview> = {}): UpdatableInterview => ({
   status: "SCHEDULED",
   result: null,
   notes: null,
-  submission: { stage: "INTERVIEW_SCHEDULED" },
+  submission: at("INTERVIEW_SCHEDULED"),
   ...over,
 });
 
@@ -69,25 +83,42 @@ describe("newResultOf", () => {
   });
 });
 
-describe("resultAsksApproval", () => {
-  it("is true for a Recruiter's result that selects or drops", () => {
-    expect(resultAsksApproval("RECRUITER", interview(), "SELECTED")).toBe(true);
-    expect(resultAsksApproval("RECRUITER", interview(), "REJECTED")).toBe(true);
-    expect(resultAsksApproval("RECRUITER", interview(), "NOT_INTERESTED")).toBe(true);
-  });
-
-  it("is false for a Team Lead, Manager and Owner, who move directly", () => {
-    for (const role of ["TL", "MANAGER", "BOSS"] as const) {
-      expect(resultAsksApproval(role, interview(), "SELECTED")).toBe(false);
-      expect(resultAsksApproval(role, interview(), "REJECTED")).toBe(false);
+describe("resultAsks (T-2516, D-22516)", () => {
+  it("asks the client's Manager for a Recruiter's or Team Lead's result that selects or drops", () => {
+    for (const role of ["RECRUITER", "TL", "MANAGER"] as const) {
+      for (const result of ["SELECTED", "REJECTED", "NOT_INTERESTED"] as const) {
+        expect(resultAsks(role, interview(), result), `${role} ${result}`).toBe("CLIENT_MANAGER");
+      }
     }
   });
 
-  it("is false for Hold (the candidate stays at Interview completed), a candidate already at the target and no result", () => {
-    expect(resultAsksApproval("RECRUITER", interview({ submission: { stage: "INTERVIEW_COMPLETED" } }), "HOLD")).toBe(false);
-    expect(resultAsksApproval("RECRUITER", interview({ submission: { stage: "SELECTED" } }), "SELECTED")).toBe(false);
-    expect(resultAsksApproval("RECRUITER", interview({ submission: { stage: "DROPPED" } }), "REJECTED")).toBe(false);
-    expect(resultAsksApproval("RECRUITER", interview(), undefined)).toBe(false);
+  it("is null for the client's Manager and the Owner, who move directly", () => {
+    const mine = interview({ submission: at("INTERVIEW_SCHEDULED", { decidesStage: true }) });
+    for (const role of ["MANAGER", "BOSS"] as const) {
+      expect(resultAsks(role, mine, "SELECTED")).toBeNull();
+      expect(resultAsks(role, mine, "REJECTED")).toBeNull();
+    }
+  });
+
+  it("sends a rejection of someone with a joining date to the people who decide the joining, and lets the onboarding owner make it (D-22513)", () => {
+    const dated = (confirmsJoined: boolean) => interview({ submission: at("INTERVIEW_COMPLETED", { joiningDate: "2026-12-20", confirmsJoined }) });
+    expect(resultAsks("TL", dated(false), "REJECTED")).toBe("JOINING_DECIDERS");
+    expect(resultAsks("TL", dated(true), "REJECTED")).toBeNull();
+    expect(resultAsks("TL", dated(true), "SELECTED")).toBe("CLIENT_MANAGER");
+  });
+
+  it("is null for Hold (the candidate stays at Interview completed), a candidate already at the target and no result", () => {
+    expect(resultAsks("RECRUITER", interview({ submission: at("INTERVIEW_COMPLETED") }), "HOLD")).toBeNull();
+    expect(resultAsks("RECRUITER", interview({ submission: at("SELECTED") }), "SELECTED")).toBeNull();
+    expect(resultAsks("RECRUITER", interview({ submission: at("DROPPED") }), "REJECTED")).toBeNull();
+    expect(resultAsks("RECRUITER", interview(), undefined)).toBeNull();
+  });
+});
+
+describe("the approval texts (T-2516)", () => {
+  it("name the approver, or the Owner when the client has no active Manager", () => {
+    expect(resultApprovalHint("CLIENT_MANAGER", at("SCREENING"))).toBe("The candidate moves after approval from Deepa Manager, the client's Manager.");
+    expect(moveAskedToast("CLIENT_MANAGER", at("SCREENING", { stageApprover: null }))).toBe("Interview updated. The move waits for approval from the Owner.");
   });
 });
 
@@ -126,7 +157,7 @@ describe("reasonRequired", () => {
 describe("quickEditPlan", () => {
   it("is unchanged when nothing differs", () => {
     const plan = quickEditPlan("RECRUITER", interview({ notes: "Good" }), edit({ notes: " Good " }));
-    expect(plan).toEqual({ newResult: undefined, notesEdited: false, statusChanged: false, changed: false, asksApproval: false, reasonRequired: false });
+    expect(plan).toEqual({ newResult: undefined, notesEdited: false, statusChanged: false, changed: false, asks: null, reasonRequired: false });
   });
 
   it("needs a reason for a remark edit", () => {
@@ -143,10 +174,10 @@ describe("quickEditPlan", () => {
     expect(back.reasonRequired).toBe(false);
   });
 
-  it("needs none for Completed with Selected, and asks approval for a Recruiter only", () => {
+  it("needs none for Completed with Selected, and asks approval unless the caller decides", () => {
     const recruiter = quickEditPlan("RECRUITER", interview(), edit({ status: "COMPLETED", result: "SELECTED" }));
-    expect(recruiter).toMatchObject({ newResult: "SELECTED", reasonRequired: false, asksApproval: true, changed: true });
-    expect(quickEditPlan("MANAGER", interview(), edit({ status: "COMPLETED", result: "SELECTED" })).asksApproval).toBe(false);
+    expect(recruiter).toMatchObject({ newResult: "SELECTED", reasonRequired: false, asks: "CLIENT_MANAGER", changed: true });
+    expect(quickEditPlan("MANAGER", interview({ submission: at("INTERVIEW_SCHEDULED", { decidesStage: true }) }), edit({ status: "COMPLETED", result: "SELECTED" })).asks).toBeNull();
   });
 
   it("needs a reason for a Rejected result", () => {

@@ -1,4 +1,4 @@
-import { isOwner, isRecruiter, type Role } from "./roles.js";
+import { isOwner, type Role } from "./roles.js";
 import type { Stage } from "./stages.js";
 
 /** Where a stage-change request is (T-800, D-133). The API's Prisma enum `StageRequestStatus` uses this list. */
@@ -13,18 +13,19 @@ export const STAGE_REQUEST_STATUS_LABEL: Record<StageRequestStatus, string> = {
   OUT_OF_DATE: "Out of date",
 };
 
-/** The stages a Recruiter cannot move a candidate to alone: the big outcomes need an approver's yes (T-800, D-133). */
+/** The big outcomes: only the people who decide them move a candidate there, everyone else asks (T-800, D-133, D-22516). */
 export const APPROVAL_STAGES = ["SELECTED", "JOINED", "DROPPED"] as const satisfies readonly Stage[];
 
 /** The longest note a request or a decision may carry. */
 export const STAGE_REQUEST_NOTE_MAX = 500;
 
 /**
- * Whether a move to `to` by someone in `role` has to be asked for first from their line: a Recruiter's move to Selected or
- * Dropped. Everyone above moves directly. Joined follows `joinedNeedsConfirmation` instead (T-2363, D-22363).
+ * Whether a move to `to` by someone in `role` has to be asked for first from the client's Manager (T-2516, D-22516): a move
+ * to Selected or Dropped by anyone but the Owner and that Manager (`decidesStage`, from the API). Joined follows
+ * `joinedNeedsConfirmation` (T-2363, D-22363) and a drop that records Not joined `stageApprovalFrom`.
  */
-export function needsStageApproval(role: Role, to: Stage): boolean {
-  return isRecruiter(role) && to !== "JOINED" && (APPROVAL_STAGES as readonly Stage[]).includes(to);
+export function needsStageApproval(role: Role, to: Stage, decidesStage: boolean): boolean {
+  return !isOwner(role) && !decidesStage && to !== "JOINED" && (APPROVAL_STAGES as readonly Stage[]).includes(to);
 }
 
 /**
@@ -46,6 +47,29 @@ export function isNotJoinedMove(from: Stage, to: Stage, hasJoining: boolean): bo
   return hasJoining && to === "DROPPED" && !(NOT_JOINED_NEVER_FROM as readonly Stage[]).includes(from);
 }
 
+/**
+ * Who has to be asked for a move: the client's onboarding owner (Joined, D-22363), that owner or the client's Manager (Not
+ * joined, D-22513), or the client's Manager (any other Selected or Dropped, D-22516). The Owner may always decide too.
+ */
+export type StageApproval = "ONBOARDING_OWNER" | "JOINING_DECIDERS" | "CLIENT_MANAGER";
+
+/**
+ * The one rule of who asks and whom (T-2516): null when the person moves the candidate directly. `confirmsJoined` = they are
+ * the client's onboarding owner, `decidesStage` = they are its Manager (both true for the Owner). The API's move, interview
+ * results and stage requests and the web's dialogs all read it.
+ */
+export function stageApprovalFrom(
+  role: Role,
+  move: { from: Stage; to: Stage; hasJoining: boolean },
+  person: { confirmsJoined: boolean; decidesStage: boolean },
+): StageApproval | null {
+  if (move.from === move.to) return null;
+  if (move.to === "JOINED") return joinedNeedsConfirmation(role, person.confirmsJoined) ? "ONBOARDING_OWNER" : null;
+  if (!needsStageApproval(role, move.to, person.decidesStage)) return null;
+  if (!isNotJoinedMove(move.from, move.to, move.hasJoining)) return "CLIENT_MANAGER";
+  return person.confirmsJoined ? null : "JOINING_DECIDERS";
+}
+
 /** The error code of a direct move to Joined by someone who does not confirm it (T-2363, D-22363). */
 export const NOT_JOINING_CONFIRMER = "NOT_JOINING_CONFIRMER";
 
@@ -53,12 +77,15 @@ export const NOT_JOINING_CONFIRMER = "NOT_JOINING_CONFIRMER";
 export const NOT_JOINING_CONFIRMER_MESSAGE =
   "Only the client's onboarding owner or the Owner confirms Joined. Send a request to the onboarding owner instead.";
 
+/** The error code of a direct move to Selected or Dropped by someone who does not decide it (T-2516, D-22516). */
+export const NOT_STAGE_DECIDER = "NOT_STAGE_DECIDER";
+
 /** What a person who asked for Joined is told: who confirms it (T-2363). */
 export function sentForConfirmationMessage(confirmer: string): string {
   return `Sent to ${confirmer} for confirmation.`;
 }
 
-/** The sentence that sends a Recruiter to the request instead of the move; `stageLabel` is the agency's name of the stage (T-2508). */
+/** The 403 sentence that goes with `NOT_STAGE_DECIDER`; `stageLabel` is the agency's name of the stage (T-2508). */
 export function needsApprovalMessage(stageLabel: string): string {
-  return `Moving a candidate to ${stageLabel} needs approval. Send a request instead.`;
+  return `Only the client's Manager or the Owner moves a candidate to ${stageLabel}. Send a request instead.`;
 }

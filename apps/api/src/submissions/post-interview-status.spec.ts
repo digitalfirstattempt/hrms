@@ -312,7 +312,7 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
         id: OTHER,
         name: 'Deepa Textiles',
         managerId: OTHER,
-        manager: { id: OTHER, name: 'Deepa Manager' },
+        manager: { id: OTHER, name: 'Deepa Manager', archivedAt: null },
         onboardingOwner: null,
         agency: { onboardingOwner: null },
         submissionCustomFields: [],
@@ -409,13 +409,21 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     },
   );
 
-  describe('Selected and Rejected need a role that moves without approval (T-2479, D-22479)', () => {
-    it.each(['SELECTED', 'REJECTED'] as const)(
-      'is a 403 with its code for a Recruiter setting %s, and writes nothing',
-      async (status) => {
+  describe('Selected and Rejected are set only by the client’s Manager and the Owner (T-2479, T-2516, D-22516a)', () => {
+    it.each([
+      ['RECRUITER', 'SELECTED'],
+      ['RECRUITER', 'REJECTED'],
+      ['TL', 'SELECTED'],
+      ['TL', 'REJECTED'],
+      // A Manager who is not this client's.
+      ['MANAGER', 'SELECTED'],
+      ['MANAGER', 'REJECTED'],
+    ] as const)(
+      'is a 403 with its code for a %s setting %s, and writes nothing',
+      async (role, status) => {
         const { prisma, tx, service } = setup('INTERVIEW_DONE');
         const error = await service
-          .setPostInterview(as('RECRUITER'), SUBMISSION, { status })
+          .setPostInterview(as(role), SUBMISSION, { status })
           .catch((e: unknown) => e);
         expect(error).toBeInstanceOf(ForbiddenException);
         expect((error as ForbiddenException).getResponse()).toEqual({
@@ -439,28 +447,28 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     });
 
     it.each(['HR_SELECT', 'SHORTLISTED', 'SHARED_WITH_CLIENT'] as const)(
-      'lets a Recruiter set %s',
+      'lets a Recruiter and a Team Lead set %s',
       async (status) => {
-        const { tx, service } = setup('INTERVIEW_DONE');
-        await service.setPostInterview(as('RECRUITER'), SUBMISSION, {
-          status,
-        });
-        expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
-      },
-    );
-
-    it.each<Role>(['TL', 'MANAGER', 'BOSS'])(
-      'lets %s set Selected and Rejected',
-      async (role) => {
-        for (const status of ['SELECTED', 'REJECTED'] as const) {
+        for (const role of ['RECRUITER', 'TL'] as const) {
           const { tx, service } = setup('INTERVIEW_DONE');
           await service.setPostInterview(as(role), SUBMISSION, { status });
-          expect(tx.submission.updateMany.mock.calls[0]?.[0].data).toEqual({
-            postInterviewStatus: status,
-          });
+          expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
         }
       },
     );
+
+    it.each([
+      ['the client’s Manager', { ...as('MANAGER'), id: OTHER }],
+      ['the Owner', as('BOSS')],
+    ])('lets %s set Selected and Rejected', async (_, caller) => {
+      for (const status of ['SELECTED', 'REJECTED'] as const) {
+        const { tx, service } = setup('INTERVIEW_DONE');
+        await service.setPostInterview(caller, SUBMISSION, { status });
+        expect(tx.submission.updateMany.mock.calls[0]?.[0].data).toEqual({
+          postInterviewStatus: status,
+        });
+      }
+    });
 
     it('answers 404 before the role gate for a submission out of scope', async () => {
       const { service } = setup(null, false);
