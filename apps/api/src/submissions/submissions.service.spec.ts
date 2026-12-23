@@ -211,8 +211,26 @@ describe('SubmissionsService', () => {
     };
   };
   let service: SubmissionsService;
+  /** The read behind `canMove` (T-2513), apart from the list's own reads; every row is movable unless a test says so. */
+  type MovableRead = {
+    where: { AND: [{ id: { in: string[] } }, ...object[]] };
+  };
+  let movable: ReturnType<
+    typeof vi.fn<(args: MovableRead) => Promise<{ id: string }[]>>
+  >;
+  /** What the service gets: `prisma` with the `canMove` read sent to `movable`. */
+  let reads: typeof prisma;
+  const isMovableRead = (args: {
+    select?: Record<string, unknown>;
+    where?: { AND?: { id?: { in?: string[] } }[] };
+  }) =>
+    JSON.stringify(args.select) === '{"id":true}' &&
+    Array.isArray(args.where?.AND?.[0]?.id?.in);
 
   beforeEach(() => {
+    movable = vi.fn((args: MovableRead) =>
+      Promise.resolve(args.where.AND[0].id.in.map((id) => ({ id }))),
+    );
     tx = {
       pipelineStageRule: { findMany: stageRules },
       // The filled rule (T-887) finds no live requirement row here, so it does nothing.
@@ -302,8 +320,18 @@ describe('SubmissionsService', () => {
           : (arg as (client: typeof tx) => Promise<unknown>)(tx),
       ),
     };
+    reads = Object.create(prisma) as typeof prisma;
+    Object.defineProperty(reads, 'submission', {
+      get: () =>
+        Object.assign(Object.create(prisma.submission) as object, {
+          findMany: (args: Parameters<typeof isMovableRead>[0]) =>
+            isMovableRead(args)
+              ? movable(args as unknown as MovableRead)
+              : (prisma.submission.findMany as (a: unknown) => unknown)(args),
+        }),
+    });
     service = new SubmissionsService(
-      prisma as unknown as PrismaService,
+      reads as unknown as PrismaService,
       { assertNoRequiredQuestions: vi.fn() } as unknown as PrescreeningService,
       {} as FeeRevisionsService,
       { get: vi.fn().mockResolvedValue(30) } as never,
@@ -361,6 +389,8 @@ describe('SubmissionsService', () => {
             pendingRequest: null,
             joiningConfirmer: { id: OTHER, name: 'Deepa Manager' },
             confirmsJoined: false,
+            canMove: true,
+            joiningDate: null,
             clientFieldAnswers: [],
             // A staff submission has no call status and nobody may log one (T-2474).
             callStatus: null,
@@ -416,6 +446,58 @@ describe('SubmissionsService', () => {
         requirement: { client: { id: OTHER, name: 'Deepa Textiles' } },
       });
       expect(Object.keys(asTl.requirement.client)).toEqual(['id', 'name']);
+    });
+
+    describe('canMove and joiningDate (T-2513)', () => {
+      it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+        'asks the write scope once for the page’s rows of a %s',
+        async (role) => {
+          const [item] = (
+            await service.list(as(role), { page: 1, pageSize: 20 })
+          ).items;
+          expect(item?.canMove).toBe(true);
+          expect(movable).toHaveBeenCalledTimes(1);
+          expect(movable).toHaveBeenCalledWith({
+            where: {
+              AND: [
+                { id: { in: [SUBMISSION] } },
+                submissionWriteScope(as(role)),
+                LIVE_SUBMISSION,
+              ],
+            },
+            select: { id: true },
+          });
+        },
+      );
+
+      it('is false on a row the caller may only read', async () => {
+        movable.mockResolvedValueOnce([]);
+        const [item] = (
+          await service.list(as('RECRUITER'), { page: 1, pageSize: 20 })
+        ).items;
+        expect(item?.canMove).toBe(false);
+        movable.mockResolvedValueOnce([]);
+        expect(
+          (await service.findOne(as('RECRUITER'), SUBMISSION)).canMove,
+        ).toBe(false);
+      });
+
+      it('reads nothing more for an empty page', async () => {
+        prisma.submission.findMany.mockResolvedValueOnce([]);
+        await service.list(as('TL'), { page: 9, pageSize: 20 });
+        expect(movable).not.toHaveBeenCalled();
+      });
+
+      it('sends the joining date as a business day, and not the joining itself', async () => {
+        prisma.submission.findMany.mockResolvedValueOnce([
+          { ...row(), joining: { joiningDate: new Date('2026-11-30') } },
+        ]);
+        const [item] = (
+          await service.list(as('BOSS'), { page: 1, pageSize: 20 })
+        ).items;
+        expect(item?.joiningDate).toBe('2026-11-30');
+        expect(item).not.toHaveProperty('joining');
+      });
     });
 
     it('falls back to the creation time when a row has no stage log', async () => {
@@ -2112,7 +2194,7 @@ describe('SubmissionsService', () => {
           note: 'Hi',
         }),
       ).rejects.toThrow(BadRequestException);
-      expect(assertMoveAllowed).toHaveBeenLastCalledWith(prisma, {
+      expect(assertMoveAllowed).toHaveBeenLastCalledWith(reads, {
         submissionId: SUBMISSION,
         from: 'INTERESTED',
         to: 'SCREENING',

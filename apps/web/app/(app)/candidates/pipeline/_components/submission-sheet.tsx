@@ -113,16 +113,19 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         <SheetDescription>
           {sub.requirement.title} · {sub.requirement.client.name}
         </SheetDescription>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
-            <MoveRight /> Move stage
-          </Button>
-          {mayFillClientForm(sub) && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setFilling(true)}>
-              <ClipboardList /> Fill client form
+        {/* A row the caller may only read has no write actions (T-2513, D-22494). */}
+        {sub.canMove && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
+              <MoveRight /> Move stage
             </Button>
-          )}
-        </div>
+            {mayFillClientForm(sub) && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setFilling(true)}>
+                <ClipboardList /> Fill client form
+              </Button>
+            )}
+          </div>
+        )}
       </SheetHeader>
       <SheetBody>
         {sub.pendingRequest && (
@@ -140,7 +143,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         <DetailList items={fields} />
         <ClientAnswers answers={sub.clientFieldAnswers} />
         {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
-        <StageHistory submissionId={sub.id} />
+        <StageHistory submissionId={sub.id} canEdit={sub.canMove} />
         <EarlierAttempts submissionId={sub.id} />
       </SheetBody>
       <ClientAnswersDialog submission={filling ? sub : null} onOpenChange={setFilling} />
@@ -148,8 +151,8 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
   );
 }
 
-/** The stage log, newest first, a server page at a time. */
-function StageHistory({ submissionId }: { submissionId: string }) {
+/** The stage log, newest first, a server page at a time. `canEdit` offers Edit remark (T-2513). */
+function StageHistory({ submissionId, canEdit }: { submissionId: string; canEdit: boolean }) {
   const stageLabel = useStageName();
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<RemarkTarget | null>(null);
@@ -187,14 +190,16 @@ function StageHistory({ submissionId }: { submissionId: string }) {
                 </p>
                 {change.note && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">{change.note}</p>}
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setEditing({ submissionId, changeId: change.id, note: change.note })}
-                  >
-                    <Pencil aria-hidden /> {change.note ? "Edit remark" : "Add remark"}
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditing({ submissionId, changeId: change.id, note: change.note })}
+                    >
+                      <Pencil aria-hidden /> {change.note ? "Edit remark" : "Add remark"}
+                    </Button>
+                  )}
                   {change.editCount > 0 && <RemarkEdits submissionId={submissionId} changeId={change.id} count={change.editCount} />}
                 </div>
               </li>

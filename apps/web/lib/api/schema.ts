@@ -18907,6 +18907,9 @@ export interface components {
             pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
             joiningConfirmer: components["schemas"]["SubmissionPerson"];
             confirmsJoined: boolean;
+            canMove: boolean;
+            /** Format: date */
+            joiningDate: string | null;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
             clientFields: components["schemas"]["ClientCustomFieldResponse"][];
             /** @enum {string|null} */
@@ -19864,6 +19867,8 @@ export interface components {
             toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** Format: date */
+            droppedOn: string | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
             requestedBy: components["schemas"]["PersonSummary"];
@@ -19894,6 +19899,8 @@ export interface components {
             note?: string | null;
             /** Format: uuid */
             rejectionReasonId?: string | null;
+            /** @example 2026-11-20 */
+            droppedOn?: string;
         };
         StageRequestNoteDto: {
             note?: string | null;

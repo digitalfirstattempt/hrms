@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
   INTERVIEW_STATUS_TRIGGER,
+  isNotJoinedMove,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
   type Stage,
@@ -59,7 +60,7 @@ export async function assertJoiningSet(
  */
 export function confirmsJoiningOutcome(from: Stage, to: Stage): boolean {
   if (to === 'JOINED') return from !== 'JOINED';
-  return to === 'DROPPED' && from !== 'JOINED' && from !== 'DROPPED';
+  return isNotJoinedMove(from, to, true);
 }
 
 /**

@@ -80,7 +80,10 @@ import {
   vendorScope,
   vendorScopeSql,
 } from './data-scope.js';
-import { onboardingOwnedClients } from '../clients/onboarding-owner.js';
+import {
+  NOT_JOINED_REQUEST,
+  onboardingOwnedClients,
+} from '../clients/onboarding-owner.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const MY_MANAGER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -294,13 +297,18 @@ describe('data scope', () => {
 
   describe('stage requests and the onboarding owner (T-2363, D-22363)', () => {
     const tlToConfirm = {
-      toStage: 'JOINED',
       submission: {
         requirement: { client: onboardingOwnedClients(as('TL')) },
       },
+      // Not joined goes to them as well (T-2513, D-22513).
+      OR: [{ toStage: 'JOINED' }, NOT_JOINED_REQUEST],
     };
 
-    it('adds, for a TL, the Joined requests of clients they own onboarding for', () => {
+    it('leaves the write scope of the submission itself at the team (T-2513)', () => {
+      expect(submissionWriteScope(as('TL'))).toEqual({ owner: TEAM });
+    });
+
+    it('adds, for a TL, the Joined and Not joined requests of clients they own onboarding for', () => {
       expect(stageRequestScope(as('TL'))).toEqual({
         OR: [{ submission: submissionScope(as('TL')) }, tlToConfirm],
       });

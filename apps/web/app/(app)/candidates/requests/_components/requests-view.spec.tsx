@@ -47,6 +47,7 @@ function request(over: Partial<StageRequest> = {}): StageRequest {
     fromStage: "INTERVIEW_COMPLETED",
     toStage: "SELECTED",
     toStatus: null,
+    droppedOn: null,
     status: "PENDING",
     requestedBy: { id: "u9", name: "Deepa Recruiter", role: "RECRUITER" },
     approver: { id: "u2", name: "Deepa Lead" },
@@ -430,5 +431,17 @@ describe("RequestsView table", () => {
     render(<RequestsView />);
     const header = within(screen.getByRole("table")).getAllByRole("columnheader");
     expect(header.map((h) => h.textContent)).toEqual(["Candidate", "Move and reason", "Asked by", "Status", "Actions"]);
+  });
+});
+
+describe("RequestsView drop day (T-2513)", () => {
+  it("shows the day on a drop request and none on another move", () => {
+    loaded([request({ toStage: "DROPPED", fromStage: "JOINED", droppedOn: "2026-11-29" })]);
+    render(<RequestsView />);
+    expect(screen.getAllByText("Drop day 29 Nov 2026").length).toBeGreaterThan(0);
+    cleanup();
+    loaded([request()]);
+    render(<RequestsView />);
+    expect(screen.queryByText(/Drop day/)).toBeNull();
   });
 });

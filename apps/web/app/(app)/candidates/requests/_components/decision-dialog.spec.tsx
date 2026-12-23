@@ -26,6 +26,7 @@ function request(over: Partial<StageRequest> = {}): StageRequest {
     fromStage: "INTERVIEW_COMPLETED",
     toStage: "SELECTED",
     toStatus: null,
+    droppedOn: null,
     status: "PENDING",
     requestedBy: { id: "u1", name: "Deepa Recruiter", role: "RECRUITER" },
     approver: { id: "u2", name: "Deepa Lead" },
@@ -97,6 +98,14 @@ describe("DecisionDialog copy per action", () => {
     const text = screen.getByText(/asked by Deepa Recruiter/).textContent ?? "";
     expect(text.endsWith("asked by Deepa Recruiter.")).toBe(true);
     expect(text).not.toContain("“");
+  });
+
+  it("shows the approver the drop day of a drop, and none for another move (T-2513)", () => {
+    open("approve", request({ fromStage: "JOINED", toStage: "DROPPED", droppedOn: "2026-11-29" }));
+    expect(screen.getByText(/asked by/).textContent).toContain("Drop day: 29 Nov 2026.");
+    cleanup();
+    open("approve");
+    expect(screen.getByText(/asked by/).textContent).not.toContain("Drop day");
   });
 
   it("shows the target status label when the request has one", () => {

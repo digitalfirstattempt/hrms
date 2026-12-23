@@ -1,9 +1,12 @@
-import type { Role } from '@fa/shared';
+import { STAGES, isNotJoinedMove, type Role } from '@fa/shared';
 import {
+  NOT_JOINED_REQUEST,
   confirmsJoined,
   decidesOnboarding,
   joiningConfirmerOf,
   mayOwnOnboarding,
+  onboardingDecidedClients,
+  onboardingDeciderIds,
   onboardingOwnedClients,
   onboardingOwnerOf,
 } from './onboarding-owner.js';
@@ -195,5 +198,63 @@ describe('onboardingOwnedClients (T-2363)', () => {
         },
       ],
     });
+  });
+});
+
+describe('who decides Not joined, one rule in three forms (T-2513, D-22513)', () => {
+  const archived = new Date();
+  const people = [
+    caller('t', 'TL'),
+    caller('t3', 'TL'),
+    caller('m', 'MANAGER'),
+    caller('m2', 'MANAGER'),
+    caller('r', 'RECRUITER'),
+  ];
+
+  it.each([
+    ['a named owner', client(named('t', 'TL', 'm')), ['t', 'm']],
+    ['the agency default', client(null, named('t3', 'TL', 'm')), ['t3', 'm']],
+    [
+      'the default when the named owner is archived',
+      client(named('t', 'TL', 'm', archived), named('t3', 'TL', 'm')),
+      ['t3', 'm'],
+    ],
+    ['the Manager alone when nobody is valid', client(null), ['m']],
+    ['the Manager once when named', client(named('m', 'MANAGER')), ['m']],
+  ])('tells exactly the people who decide: %s', (_, c, ids) => {
+    expect(onboardingDeciderIds(c)).toEqual(ids);
+    expect(
+      people.filter((p) => decidesOnboarding(p, c)).map((p) => p.id),
+    ).toEqual(people.map((p) => p.id).filter((id) => ids.includes(id)));
+  });
+
+  it('gives a Manager every client they manage, and a TL only those they own onboarding for', () => {
+    const agencyId = 'a';
+    expect(
+      onboardingDecidedClients({ id: 'm', role: 'MANAGER', agencyId }),
+    ).toEqual({ agencyId, managerId: 'm' });
+    const tl = { id: 't', role: 'TL', agencyId, reportsToId: 'm' };
+    expect(onboardingDecidedClients(tl)).toEqual(onboardingOwnedClients(tl));
+    for (const role of ['BOSS', 'RECRUITER', 'ACCOUNTS']) {
+      expect(
+        onboardingDecidedClients({ id: 'x', role, agencyId, reportsToId: 'm' }),
+      ).toBeNull();
+    }
+  });
+
+  it('writes the `where` of the same moves as `isNotJoinedMove`', () => {
+    expect(NOT_JOINED_REQUEST.submission).toEqual({
+      joining: { isNot: null },
+    });
+    for (const from of STAGES) {
+      for (const to of STAGES) {
+        const inWhere =
+          to === NOT_JOINED_REQUEST.toStage &&
+          !(NOT_JOINED_REQUEST.fromStage.notIn as string[]).includes(from);
+        expect(isNotJoinedMove(from, to, true), `${from} to ${to}`).toBe(
+          inWhere,
+        );
+      }
+    }
   });
 });
