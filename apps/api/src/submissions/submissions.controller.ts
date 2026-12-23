@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -17,11 +18,14 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
 import { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
@@ -31,6 +35,7 @@ import {
   ClientTrackerOptionsQuery,
   ClientTrackerQuery,
   ClientTrackerRequirementOptionsQuery,
+  ExportClientTrackerQuery,
 } from './dto/client-tracker.query.js';
 import {
   ClientTrackerPage,
@@ -58,6 +63,7 @@ import {
 import { JoiningConfirmationService } from '../mail/joining-confirmation.service.js';
 import { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
+import { ClientTrackerExportService } from './client-tracker-export.service.js';
 import { ClientTrackerOptionsService } from './client-tracker-options.service.js';
 import { SubmissionsService } from './submissions.service.js';
 
@@ -75,6 +81,7 @@ export class SubmissionsController {
     private readonly joiningMail: JoiningConfirmationService,
     private readonly selectedMail: SelectedConfirmationService,
     private readonly trackerOptions: ClientTrackerOptionsService,
+    private readonly trackerExport: ClientTrackerExportService,
   ) {}
 
   @Get()
@@ -99,8 +106,9 @@ export class SubmissionsController {
     return this.submissions.duplicateCheck(user, query);
   }
 
-  /** Aligned candidates with their client form answers, of one client or of every client in scope (T-2465, T-2492). Same scope as the list. */
+  /** Aligned candidates with their client form answers, of one client or of every client in scope (T-2465, T-2492). Same scope as the list; under the Requirements permission, as its page is (T-2512). */
   @Get('client-tracker')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: ClientTrackerPage })
   @ApiBadRequestResponse({ description: 'An invalid filter.' })
   clientTracker(
@@ -112,6 +120,7 @@ export class SubmissionsController {
 
   /** The clients with a row in the caller's tracker, any job status (T-2503). */
   @Get('client-tracker/clients')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: ClientTrackerPersonPage })
   trackerClients(
     @CurrentUser() user: SessionUser,
@@ -122,6 +131,7 @@ export class SubmissionsController {
 
   /** The jobs with a row in the caller's tracker, any status, of one client when asked (T-2503). */
   @Get('client-tracker/requirements')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: ClientTrackerRequirementOptionPage })
   trackerRequirements(
     @CurrentUser() user: SessionUser,
@@ -132,12 +142,55 @@ export class SubmissionsController {
 
   /** The people who aligned a candidate in the caller's tracker (T-2503). */
   @Get('client-tracker/owners')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: ClientTrackerPersonPage })
   trackerOwners(
     @CurrentUser() user: SessionUser,
     @Query() query: ClientTrackerOptionsQuery,
   ): Promise<ClientTrackerPersonPage> {
     return this.trackerOptions.owners(user, query);
+  }
+
+  /** The vendors with a candidate in the caller's tracker (T-2512). */
+  @Get('client-tracker/vendors')
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: ClientTrackerPersonPage })
+  trackerVendors(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ClientTrackerOptionsQuery,
+  ): Promise<ClientTrackerPersonPage> {
+    return this.trackerOptions.vendors(user, query);
+  }
+
+  /** The tracker's matches as one CSV (T-2512, D-22512), for who may export record lists elsewhere. Recorded as a read. */
+  @Get('client-tracker/export')
+  @RequirePermission(
+    'report_builder',
+    'export',
+    { module: 'report_builder', action: 'view' },
+    { module: 'requirements', action: 'view' },
+  )
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description:
+      'Every row the same filters list, in the same order and columns, as a CSV attachment. The export is recorded.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({
+    description: 'An invalid filter, or too many rows to export.',
+  })
+  @ApiForbiddenResponse({ description: 'You cannot export the tracker.' })
+  async exportClientTracker(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ExportClientTrackerQuery,
+  ): Promise<StreamableFile> {
+    const file = await this.trackerExport.export(user, query);
+    const bytes = Buffer.from(file.csv, 'utf8');
+    return new StreamableFile(bytes, {
+      type: 'text/csv; charset=utf-8',
+      length: bytes.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
   }
 
   /** The rows after the interview, with DOJ, emp ID, LWD, both remarks and payout (T-2471). Same scope as the list. */

@@ -8,7 +8,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 /** Most earlier pipelines named in one notice and one log note, so a much-reused candidate keeps both short. */
 export const REUSE_REFERENCES_MAX = 5;
 
-const reqCode = (code: number) => `REQ-${String(code).padStart(4, '0')}`;
+export const reqCode = (code: number) => `REQ-${String(code).padStart(4, '0')}`;
 const candCode = (code: number) => `CAND-${String(code).padStart(4, '0')}`;
 
 /** One earlier pipeline of the candidate: its job code and the recruiter who owns it. */

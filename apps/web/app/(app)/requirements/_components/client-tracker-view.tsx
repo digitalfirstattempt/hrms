@@ -1,8 +1,9 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
-import { ClipboardList, Lock } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, clientTrackerExportFileName, findNavItem } from "@fa/shared";
+import { ClipboardList, Download, Lock } from "lucide-react";
 import { useRef } from "react";
+import { toast } from "sonner";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FilterSelect, type FilterChoice } from "@/components/patterns/filter-select";
@@ -14,14 +15,19 @@ import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { SortHead } from "@/components/patterns/sort-head";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { errorMessage } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
+import { todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { useStageName } from "@/lib/pipeline-config";
+import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { trackerColumns } from "./client-tracker-columns";
 import {
@@ -38,12 +44,15 @@ import {
 } from "./client-tracker-filters";
 import {
   useClientTracker,
+  useExportClientTracker,
   useTrackerClientChoice,
   useTrackerClientOptions,
   useTrackerOwnerChoice,
   useTrackerOwnerOptions,
   useTrackerRequirementChoice,
   useTrackerRequirementOptions,
+  useTrackerVendorChoice,
+  useTrackerVendorOptions,
 } from "./queries";
 
 const TRACKER_SLUG = "requirements/client-tracker";
@@ -88,11 +97,37 @@ function Tracker({ title, purpose }: { title: string; purpose: string }) {
   };
   const columns = data ? trackerColumns(data.fields, data.items, { clientChosen: filters.clientId !== undefined, stageName }) : [];
   const filtered = trackerFiltered(filters);
+  // The API asks for both, as the report builder's export does (T-2512, D-22512).
+  const canView = useCan("report_builder", "view");
+  const canExport = useCan("report_builder", "export") && canView;
+  const exportCsv = useExportClientTracker();
+  /** The file is the API's: this page's filters and order, every matching row, recorded as an export. */
+  const onExport = () =>
+    exportCsv.mutate(
+      { ...filters, sort },
+      {
+        onSuccess: (blob) => {
+          saveBlob(blob, clientTrackerExportFileName(todayInIndia()));
+          toast.success("The CSV was downloaded and the export recorded.");
+        },
+        onError: (err) => toast.error(errorMessage(err)),
+      },
+    );
   const qualificationForm = useRef<HTMLFormElement>(null);
 
   return (
     <>
-      <PageHeader title={title} description={purpose} />
+      <PageHeader
+        title={title}
+        description={purpose}
+        actions={
+          canExport && (
+            <Button variant="outline" onClick={onExport} disabled={exportCsv.isPending || !data?.total}>
+              <Download /> {exportCsv.isPending ? "Preparing…" : "Export CSV"}
+            </Button>
+          )
+        }
+      />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
           <div className="w-full sm:w-56">
@@ -104,7 +139,7 @@ function Tracker({ title, purpose }: { title: string; purpose: string }) {
           <SearchBox
             value={filters.q ?? ""}
             onSearch={(value) => setParams({ q: value, page: null })}
-            placeholder="Search name, phone, email or job"
+            placeholder="Search name, phone, job, vendor or recruiter"
             label="Search the client tracker"
           />
           <FiltersPopover
@@ -116,6 +151,7 @@ function Tracker({ title, purpose }: { title: string; purpose: string }) {
             <QualificationFilter ref={qualificationForm} value={filters.qualification ?? ""} onChange={set("qualification")} />
             <ChoiceFilter label="Filter by experience" allLabel="Fresher and experienced" choices={TRACKER_EXPERIENCE_LABEL} value={filters.experience} onChange={set("experience")} />
             <OwnerFilter value={filters.ownerId} onChange={set("owner")} />
+            <VendorFilter value={filters.vendorId} onChange={set("vendor")} />
             <ChoiceFilter label="Filter by client form" allLabel="Form filled or not" choices={TRACKER_FORM_LABEL} value={filters.form} onChange={set("form")} />
             <div className="sm:col-span-2">
               <DateRangeFilter
@@ -126,6 +162,28 @@ function Tracker({ title, purpose }: { title: string; purpose: string }) {
                 to={filters.interviewTo ?? ""}
                 onFrom={set("interviewFrom")}
                 onTo={set("interviewTo")}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <DateRangeFilter
+                label="Form filled"
+                fromLabel="Form filled from"
+                toLabel="Form filled to"
+                from={filters.filledFrom ?? ""}
+                to={filters.filledTo ?? ""}
+                onFrom={set("filledFrom")}
+                onTo={set("filledTo")}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <DateRangeFilter
+                label="DOB"
+                fromLabel="Date of birth from"
+                toLabel="Date of birth to"
+                from={filters.dobFrom ?? ""}
+                to={filters.dobTo ?? ""}
+                onFrom={set("dobFrom")}
+                onTo={set("dobTo")}
               />
             </div>
           </FiltersPopover>
@@ -270,6 +328,32 @@ function OwnerFilter({ value, onChange }: FilterProps) {
       allLabel="Aligned by anyone"
       label="Filter by aligned by"
       noun="person"
+      className="w-full"
+      options={options}
+      hasMore={paging.hasMore}
+      onLoadMore={paging.onLoadMore}
+      isLoadingMore={paging.isLoadingMore}
+      typed={search.typed}
+      onType={search.setTyped}
+      selected={chosenChoice(value, chosen.data && { id: chosen.data.id, label: chosen.data.name })}
+      unavailable={chosen.isError}
+    />
+  );
+}
+
+/** Who sent the candidate: every vendor with a row in the caller's tracker (T-2512). */
+function VendorFilter({ value, onChange }: FilterProps) {
+  const search = useSettledSearch();
+  const { items, props: paging } = pagedPicker(useTrackerVendorOptions(search.q));
+  const options = items?.map((v) => ({ id: v.id, label: v.name }));
+  const chosen = useTrackerVendorChoice(missingFrom(options, value));
+  return (
+    <FilterSelect
+      value={value}
+      onChange={onChange}
+      allLabel="Any vendor"
+      label="Filter by vendor"
+      noun="vendor"
       className="w-full"
       options={options}
       hasMore={paging.hasMore}

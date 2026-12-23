@@ -133,7 +133,11 @@ import {
   replacedJoiningIds,
   shapeLineupMoney,
 } from './lineups.js';
-import { clientTrackerOrderBy, clientTrackerWhere } from './client-tracker.js';
+import {
+  clientTrackerOrderBy,
+  clientTrackerWhere,
+  trackerFields,
+} from './client-tracker.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { NO_SNAPSHOT } from '../invoices/expected-invoice.js';
 import { overrideFor } from '../invoices/rate-snapshot.js';
@@ -375,7 +379,7 @@ function toResponse(
  * A client tracker row (T-2465): the candidate as the client form asks for them, the job and its client, who aligned,
  * the vendor, the stage with its statuses and the latest round (T-2492).
  */
-const TRACKER_SELECT = {
+export const TRACKER_SELECT = {
   id: true,
   stage: true,
   status: true,
@@ -747,16 +751,7 @@ export class SubmissionsService {
     // it (rows in scope).
     const fields =
       query.clientId && total > 0
-        ? await this.prisma.clientCustomField.findMany({
-            where: {
-              clientId: query.clientId,
-              client: inAgency(caller),
-              archivedAt: null,
-            },
-            select: CLIENT_CUSTOM_FIELD_SELECT,
-            orderBy: CLIENT_CUSTOM_FIELD_ORDER,
-            take: CLIENT_CUSTOM_FIELDS_MAX,
-          })
+        ? await trackerFields(this.prisma, caller, query.clientId)
         : [];
     if (rows.length > 0) {
       await recordSensitiveListRead(

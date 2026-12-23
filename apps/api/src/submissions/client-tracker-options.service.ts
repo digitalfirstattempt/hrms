@@ -46,7 +46,7 @@ function requirementHas(q: string | undefined): Prisma.RequirementWhereInput {
 }
 
 /**
- * The choices of the client tracker's pickers (T-2503, D-22503): every client, job and aligning person that has at
+ * The choices of the client tracker's pickers (T-2503, D-22503): every client, job, aligning person and vendor (T-2512) that has at
  * least one row in the caller's tracker, whatever the job's status, so a closed job's data can still be picked. Apart
  * from `GET /requirements/client-options` (open jobs only, Add to pipeline) and `GET /clients`, which stay as they are.
  */
@@ -128,6 +128,33 @@ export class ClientTrackerOptionsService {
         ...pageArgs(query),
       }),
       this.prisma.user.count({ where }),
+    ]);
+    return page(query, items, total);
+  }
+
+  /** The vendors whose candidates are in the caller's rows (T-2512), any vendor status. */
+  async vendors(
+    caller: Caller,
+    query: ClientTrackerOptionsQuery,
+  ): Promise<ClientTrackerPersonPage> {
+    const where: Prisma.VendorWhereInput = {
+      AND: [
+        inAgency(caller),
+        {
+          candidates: { some: { submissions: { some: trackerRows(caller) } } },
+        },
+        query.id ? { id: query.id } : {},
+        nameHas(query.q),
+      ],
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.vendor.findMany({
+        where,
+        select: PERSON,
+        orderBy: BY_NAME,
+        ...pageArgs(query),
+      }),
+      this.prisma.vendor.count({ where }),
     ]);
     return page(query, items, total);
   }

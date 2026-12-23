@@ -123,3 +123,5 @@ export * from "./vendor-agreement.js";
 export * from "./vendor-candidate-status.js";
 export * from "./notification-events.js";
 export * from "./client-custom-fields.js";
+export * from "./experience.js";
+export * from "./client-tracker.js";

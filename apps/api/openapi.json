@@ -18418,6 +18418,51 @@
             }
           },
           {
+            "name": "filledFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "filledTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "1995-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2004-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "required": false,
             "in": "query",
@@ -18452,7 +18497,9 @@
                 "stage",
                 "-stage",
                 "outcome",
-                "-outcome"
+                "-outcome",
+                "interview",
+                "-interview"
               ]
             }
           }
@@ -18665,6 +18712,270 @@
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker/vendors": {
+      "get": {
+        "operationId": "SubmissionsController_trackerVendors",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientTrackerPersonPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker/export": {
+      "get": {
+        "operationId": "SubmissionsController_exportClientTracker",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "qualification",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "experience",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FRESHER",
+                "EXPERIENCED"
+              ]
+            }
+          },
+          {
+            "name": "interviewFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "interviewTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "form",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FILLED",
+                "NOT_FILLED"
+              ]
+            }
+          },
+          {
+            "name": "filledFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "filledTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "1995-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2004-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "-createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "-createdAt",
+                "clientFormFilledAt",
+                "-clientFormFilledAt",
+                "name",
+                "-name",
+                "phone",
+                "-phone",
+                "email",
+                "-email",
+                "qualification",
+                "-qualification",
+                "experience",
+                "-experience",
+                "dateOfBirth",
+                "-dateOfBirth",
+                "position",
+                "-position",
+                "client",
+                "-client",
+                "owner",
+                "-owner",
+                "vendor",
+                "-vendor",
+                "stage",
+                "-stage",
+                "outcome",
+                "-outcome",
+                "interview",
+                "-interview"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every row the same filters list, in the same order and columns, as a CSV attachment. The export is recorded.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid filter, or too many rows to export."
+          },
+          "403": {
+            "description": "You cannot export the tracker."
           }
         },
         "tags": [

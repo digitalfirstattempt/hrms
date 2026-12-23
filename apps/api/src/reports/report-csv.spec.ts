@@ -1,4 +1,4 @@
-import { csvField, reportCsv, rupeesText } from './report-csv.js';
+import { csvField, csvLines, reportCsv, rupeesText } from './report-csv.js';
 
 describe('csvField', () => {
   it('writes numbers as they are and null as empty', () => {
@@ -69,5 +69,17 @@ describe('reportCsv', () => {
     expect(csv).toBe(
       '﻿Recruiter,Joinings,Success %\r\nDeepa,2,50\r\nDeepa Two,0,\r\nTotal,2,40\r\n',
     );
+  });
+});
+
+describe('csvLines (T-2512)', () => {
+  it('writes every row through csvField, CRLF ended, with a byte-order mark', () => {
+    expect(
+      csvLines([
+        ['Name', 'Age'],
+        ['=Deepa, R', null],
+        [null, 5],
+      ]),
+    ).toBe('\uFEFFName,Age\r\n"\'=Deepa, R",\r\n,5\r\n');
   });
 });

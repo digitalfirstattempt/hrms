@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { DEFAULT_PAGE_SIZE, STAGE_LABEL, type Stage } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, STAGE_LABEL, clientTrackerExportFileName, defaultPermission, type PermissionAction, type PermissionModule, type Role, type Stage } from "@fa/shared";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todayInIndia } from "@/lib/datetime";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
 const mocks = vi.hoisted(() => ({
@@ -12,11 +13,20 @@ const mocks = vi.hoisted(() => ({
   trackerClients: vi.fn(),
   trackerRequirements: vi.fn(),
   choice: vi.fn(),
+  denied: [] as string[],
+  exportCsv: vi.fn(),
+  saveBlob: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn() },
   query: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
 }));
 const paged = { data: { pages: [{ items: [] }] }, error: null, isPending: false, hasNextPage: false, fetchNextPage: vi.fn(), isFetchingNextPage: false };
 
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
+vi.mock("@/lib/permissions", () => ({
+  useCan: (module: PermissionModule, action: PermissionAction) => !mocks.denied.includes(`${module}:${action}`) && defaultPermission(mocks.role as Role, module, action),
+}));
+vi.mock("@/lib/save-blob", () => ({ saveBlob: mocks.saveBlob }));
+vi.mock("sonner", () => ({ toast: mocks.toast }));
 vi.mock("@/lib/list-params", () => ({
   useListParams: () => ({ searchParams: { get: (key: string) => mocks.params[key] ?? null }, page: 1, setParams: mocks.setParams }),
 }));
@@ -37,6 +47,9 @@ vi.mock("./queries", () => ({
     return paged;
   },
   useTrackerOwnerOptions: () => paged,
+  useTrackerVendorOptions: () => paged,
+  useTrackerVendorChoice: (id: string | undefined) => mocks.choice("vendor", id),
+  useExportClientTracker: () => ({ mutate: mocks.exportCsv, isPending: false }),
   useTrackerClientChoice: (id: string | undefined) => mocks.choice("client", id),
   useTrackerRequirementChoice: (id: string | undefined) => mocks.choice("requirement", id),
   useTrackerOwnerChoice: (id: string | undefined) => mocks.choice("owner", id),
@@ -71,6 +84,7 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
     vi.clearAllMocks();
     mocks.role = "MANAGER";
     mocks.params = {};
+    mocks.denied = [];
     mocks.choice.mockReturnValue({ data: undefined, isError: false });
     mocks.query = { data: undefined, isPending: true, error: null, isFetching: true };
   });
@@ -144,9 +158,31 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
       expect(mocks.setParams).toHaveBeenLastCalledWith({ sort: null, page: null });
     });
 
-    it("has no sort on the latest interview", () => {
+    it("sorts by the latest interview, newest first (T-2512)", () => {
       show();
-      expect(screen.queryByRole("button", { name: "Latest interview" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Latest interview" }));
+      expect(mocks.setParams).toHaveBeenLastCalledWith({ sort: "-interview", page: null });
+    });
+
+    it.each([
+      ["Form filled from", "filledFrom"],
+      ["Form filled to", "filledTo"],
+      ["Date of birth from", "dobFrom"],
+      ["Date of birth to", "dobTo"],
+    ])("sets %s and resets the page (T-2512)", (label, key) => {
+      show();
+      openPanel();
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "2001-12-01" } });
+      expect(mocks.setParams).toHaveBeenLastCalledWith({ [key]: "2001-12-01", page: null });
+    });
+
+    it("names a linked vendor in the panel (T-2512)", () => {
+      mocks.params = { vendor: "v9" };
+      mocks.choice.mockImplementation((kind: string, id: string | undefined) => ({ isError: false, data: kind === "vendor" && id ? { id, name: "Deepa Staffing" } : undefined }));
+      show();
+      expect(mocks.useClientTracker).toHaveBeenCalledWith(expect.objectContaining({ vendorId: "v9" }));
+      openPanel();
+      expect(screen.getByRole("combobox", { name: "Filter by vendor" }).textContent).toBe("Deepa Staffing");
     });
 
     it("marks each row filled or not, with the form's own time", () => {
@@ -186,9 +222,14 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
         qualification: null,
         experience: null,
         owner: null,
+        vendor: null,
         interviewFrom: null,
         interviewTo: null,
         form: null,
+        filledFrom: null,
+        filledTo: null,
+        dobFrom: null,
+        dobTo: null,
         page: null,
       });
     });
@@ -211,6 +252,54 @@ describe("ClientTrackerView (T-2465, T-2492)", () => {
       show([]);
       expect(screen.getByRole("combobox", { name: "Filter by client" }).textContent).toBe("Unavailable");
       expect(screen.getByRole("combobox", { name: "Filter by position" }).textContent).toBe("No aligned candidates");
+    });
+  });
+
+  describe("Export CSV (T-2512)", () => {
+    const button = () => screen.queryByRole("button", { name: "Export CSV" });
+    const one = { fields: [], items: [row], total: 1, page: 1, pageSize: DEFAULT_PAGE_SIZE };
+
+    it("exports the page's filters and order, without a page, and saves the file", () => {
+      mocks.params = { client: "cl1", vendor: "v1", dobFrom: "2000-01-01", sort: "-interview" };
+      mocks.query = loaded(one);
+      render(<ClientTrackerView />);
+      fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+      const [params, handlers] = mocks.exportCsv.mock.calls[0];
+      expect(params).toEqual({ clientId: "cl1", vendorId: "v1", dobFrom: "2000-01-01", sort: "-interview" });
+      const blob = new Blob(["x"]);
+      handlers.onSuccess(blob);
+      expect(mocks.saveBlob).toHaveBeenCalledWith(blob, clientTrackerExportFileName(todayInIndia()));
+      expect(mocks.toast.success).toHaveBeenCalled();
+      handlers.onError(new Error("x"));
+      expect(mocks.toast.error).toHaveBeenCalledTimes(1);
+    });
+
+    it("is off while loading and with no row", () => {
+      render(<ClientTrackerView />);
+      expect(button()).toHaveProperty("disabled", true);
+      cleanup();
+      mocks.query = loaded({ ...one, items: [], total: 0 });
+      render(<ClientTrackerView />);
+      expect(button()).toHaveProperty("disabled", true);
+    });
+
+    it.each([
+      ["BOSS", true],
+      ["MANAGER", true],
+      ["TL", false],
+      ["RECRUITER", false],
+    ])("shows for a %s: %s", (role, shown) => {
+      mocks.role = role;
+      mocks.query = loaded(one);
+      render(<ClientTrackerView />);
+      expect(button() !== null).toBe(shown);
+    });
+
+    it.each(["report_builder:export", "report_builder:view"])("hides once the Owner takes %s away", (pair) => {
+      mocks.denied = [pair];
+      mocks.query = loaded(one);
+      render(<ClientTrackerView />);
+      expect(button()).toBeNull();
     });
   });
 

@@ -4884,6 +4884,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/client-tracker/vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerVendors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/client-tracker/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_exportClientTracker"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/lineups": {
         parameters: {
             query?: never;
@@ -41648,7 +41680,12 @@ export interface operations {
                 interviewFrom?: string;
                 interviewTo?: string;
                 form?: "FILLED" | "NOT_FILLED";
-                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome";
+                filledFrom?: string;
+                filledTo?: string;
+                dobFrom?: string;
+                dobTo?: string;
+                vendorId?: string;
+                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome" | "interview" | "-interview";
             };
             header?: never;
             path?: never;
@@ -41746,6 +41783,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientTrackerPersonPage"];
                 };
+            };
+        };
+    };
+    SubmissionsController_trackerVendors: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPersonPage"];
+                };
+            };
+        };
+    };
+    SubmissionsController_exportClientTracker: {
+        parameters: {
+            query?: {
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                requirementId?: string;
+                ownerId?: string;
+                qualification?: string;
+                experience?: "FRESHER" | "EXPERIENCED";
+                interviewFrom?: string;
+                interviewTo?: string;
+                form?: "FILLED" | "NOT_FILLED";
+                filledFrom?: string;
+                filledTo?: string;
+                dobFrom?: string;
+                dobTo?: string;
+                vendorId?: string;
+                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome" | "interview" | "-interview";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every row the same filters list, in the same order and columns, as a CSV attachment. The export is recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description An invalid filter, or too many rows to export. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You cannot export the tracker. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
