@@ -4,6 +4,9 @@ import {
   APPROVAL_STAGES,
   NOT_JOINING_CONFIRMER,
   NOT_JOINING_CONFIRMER_MESSAGE,
+  NOT_OUTCOME_DECIDER,
+  NOT_OUTCOME_DECIDER_MESSAGE,
+  NOT_STAGE_DECIDER,
   STAGE_REQUEST_STATUSES,
   STAGE_REQUEST_STATUS_LABEL,
   isNotJoinedMove,
@@ -11,25 +14,35 @@ import {
   needsApprovalMessage,
   needsStageApproval,
   sentForConfirmationMessage,
+  stageApprovalFrom,
 } from "./stage-requests.js";
-import { STAGES } from "./stages.js";
+import { STAGES, type Stage } from "./stages.js";
 
 describe("stage-change approval (D-133)", () => {
   it("guards Selected, Joined and Dropped only", () => {
     expect([...APPROVAL_STAGES]).toEqual(["SELECTED", "JOINED", "DROPPED"]);
   });
 
-  it("makes only a Recruiter ask their line, and only for Selected or Dropped (Joined goes to the onboarding owner, T-2363)", () => {
+  it("makes everyone but the Owner and the client's Manager ask for Selected and Dropped, never for another stage (T-2516)", () => {
     for (const role of ROLES) {
       for (const stage of STAGES) {
-        const expected = role === "RECRUITER" && (stage === "SELECTED" || stage === "DROPPED");
-        expect(needsStageApproval(role, stage), `${role} to ${stage}`).toBe(expected);
+        const outcome = stage === "SELECTED" || stage === "DROPPED";
+        expect(needsStageApproval(role, stage, false), `${role} to ${stage}`).toBe(outcome && role !== "BOSS");
+        expect(needsStageApproval(role, stage, true), `${role} to ${stage}, the client's Manager`).toBe(false);
       }
     }
   });
 
-  it("names the stage in the sentence that sends a Recruiter to the request", () => {
-    expect(needsApprovalMessage("Dropped")).toBe("Moving a candidate to Dropped needs approval. Send a request instead.");
+  it("names the stage in the refusal that points to the request, and gives it a code", () => {
+    expect(needsApprovalMessage("Dropped")).toBe("Only the client's Manager or the Owner moves a candidate to Dropped. Send a request instead.");
+    expect(NOT_STAGE_DECIDER).toBe("NOT_STAGE_DECIDER");
+  });
+
+  it("names who confirms Not joined in its refusal, and gives it a code", () => {
+    expect(NOT_OUTCOME_DECIDER_MESSAGE).toBe(
+      "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined. Send a request instead.",
+    );
+    expect(NOT_OUTCOME_DECIDER).toBe("NOT_OUTCOME_DECIDER");
   });
 
   it("labels every status", () => {
@@ -63,6 +76,54 @@ describe("Not joined (T-2513, D-22240)", () => {
         expect(isNotJoinedMove(from, to, true), `${from} to ${to}`).toBe(expected);
         expect(isNotJoinedMove(from, to, false), `${from} to ${to} with no joining`).toBe(false);
       }
+    }
+  });
+});
+
+describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
+  const nobody = { confirmsJoined: false, decidesStage: false };
+  const onboarder = { confirmsJoined: true, decidesStage: false };
+  const manager = { confirmsJoined: false, decidesStage: true };
+  const move = (from: Stage, to: Stage, hasJoining = false) => ({ from, to, hasJoining });
+
+  it("asks nobody for the Owner, for the same stage or for a stage that is no outcome", () => {
+    for (const from of STAGES) {
+      for (const to of STAGES) {
+        for (const hasJoining of [true, false]) {
+          expect(stageApprovalFrom("BOSS", move(from, to, hasJoining), nobody)).toBeNull();
+          if (from === to || !(APPROVAL_STAGES as readonly Stage[]).includes(to)) {
+            for (const role of ROLES) expect(stageApprovalFrom(role, move(from, to, hasJoining), nobody)).toBeNull();
+          }
+        }
+      }
+    }
+  });
+
+  it.each(["RECRUITER", "TL", "MANAGER"] as const)("sends a %s to the client's Manager for Selected, a plain drop and a drop after joining", (role) => {
+    expect(stageApprovalFrom(role, move("SCREENING", "SELECTED"), nobody)).toBe("CLIENT_MANAGER");
+    expect(stageApprovalFrom(role, move("SCREENING", "SELECTED", true), nobody)).toBe("CLIENT_MANAGER");
+    expect(stageApprovalFrom(role, move("SCREENING", "DROPPED"), nobody)).toBe("CLIENT_MANAGER");
+    expect(stageApprovalFrom(role, move("JOINED", "DROPPED", true), nobody)).toBe("CLIENT_MANAGER");
+  });
+
+  it("lets the client's Manager move to Selected and Dropped, Not joined included, but not to Joined", () => {
+    expect(stageApprovalFrom("MANAGER", move("SCREENING", "SELECTED"), manager)).toBeNull();
+    expect(stageApprovalFrom("MANAGER", move("SELECTED", "DROPPED", true), manager)).toBeNull();
+    expect(stageApprovalFrom("MANAGER", move("JOINED", "DROPPED", true), manager)).toBeNull();
+    expect(stageApprovalFrom("MANAGER", move("SELECTED", "JOINED", true), manager)).toBe("ONBOARDING_OWNER");
+  });
+
+  it("lets a Team Lead who owns the onboarding decide Joined and Not joined, and ask for a drop after joining", () => {
+    expect(stageApprovalFrom("TL", move("SELECTED", "JOINED", true), onboarder)).toBeNull();
+    expect(stageApprovalFrom("TL", move("SELECTED", "DROPPED", true), onboarder)).toBeNull();
+    expect(stageApprovalFrom("TL", move("SELECTED", "DROPPED"), onboarder)).toBe("CLIENT_MANAGER");
+    expect(stageApprovalFrom("TL", move("JOINED", "DROPPED", true), onboarder)).toBe("CLIENT_MANAGER");
+    expect(stageApprovalFrom("TL", move("SCREENING", "SELECTED", true), onboarder)).toBe("CLIENT_MANAGER");
+  });
+
+  it("sends anyone else's Not joined to the people who decide the joining", () => {
+    for (const role of ["RECRUITER", "TL", "MANAGER"] as const) {
+      expect(stageApprovalFrom(role, move("SELECTED", "DROPPED", true), nobody)).toBe("JOINING_DECIDERS");
     }
   });
 });

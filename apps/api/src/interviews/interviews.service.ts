@@ -21,7 +21,6 @@ import {
   interviewResultNeedsReason,
   isInterviewNotRecorded,
   isInterviewPending,
-  needsStageApproval,
   type InterviewDetail,
   type InterviewMode,
   type InterviewPhase,
@@ -42,10 +41,20 @@ import {
 import {
   addDays,
   daysBetween,
+  fromDbDate,
   indiaDay,
   indiaDayRange,
   indiaDayStart,
 } from '../common/date-only.js';
+import {
+  JOINING_CONFIRMER_CLIENT,
+  ONBOARDING_CLIENT,
+  approvalFor,
+  confirmsJoined,
+  decidesStage,
+  joiningConfirmerOf,
+  stageApproverOf,
+} from '../clients/onboarding-owner.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { weekStartOf } from '../dashboard/periods.js';
 import {
@@ -176,6 +185,19 @@ export const INTERVIEW_SUBMISSION_SELECT = {
       vendor: { select: { id: true, code: true, name: true } },
     },
   },
+  // Who decides Selected and Dropped at the client (T-2516, D-22516), and whether a drop is Not joined (T-2513).
+  requirement: {
+    select: {
+      ...SUBMISSION_BRIEF_SELECT.requirement.select,
+      client: {
+        select: {
+          ...SUBMISSION_BRIEF_SELECT.requirement.select.client.select,
+          ...JOINING_CONFIRMER_CLIENT,
+        },
+      },
+    },
+  },
+  joining: { select: { joiningDate: true } },
   owner: PERSON,
   // The post-interview outcome (T-2469): the Lineups badge and filter.
   postInterviewStatus: true,
@@ -257,15 +279,32 @@ export function originalTimeSetOf(row: {
 }
 
 function toResponse(
+  caller: Caller,
   row: InterviewRow,
   lastNote: string | null,
   postInterviewNote: string | null,
   canFillClientForm: boolean,
 ): InterviewResponse {
   const { changes: _first, ...rest } = row;
+  const { requirement, joining, ...submission } = row.submission;
+  const { client } = requirement;
   return {
     ...rest,
-    submission: { ...row.submission, postInterviewNote },
+    submission: {
+      ...submission,
+      requirement: {
+        id: requirement.id,
+        code: requirement.code,
+        title: requirement.title,
+        client: { id: client.id, name: client.name },
+      },
+      postInterviewNote,
+      joiningConfirmer: joiningConfirmerOf(client),
+      confirmsJoined: confirmsJoined(caller, client),
+      stageApprover: stageApproverOf(client),
+      decidesStage: decidesStage(caller, client),
+      joiningDate: fromDbDate(joining?.joiningDate ?? null),
+    },
     canFillClientForm,
     lastNote,
     scheduledAt: row.scheduledAt.toISOString(),
@@ -789,6 +828,7 @@ export class InterviewsService {
     return {
       items: rows.map((row) =>
         toResponse(
+          caller,
           row,
           notes.get(row.id) ?? null,
           postNotes.get(row.submission.id) ?? null,
@@ -1047,6 +1087,7 @@ export class InterviewsService {
       this.fillableForms(caller, [row.submission.id]),
     ]);
     return toResponse(
+      caller,
       row,
       notes.get(row.id) ?? null,
       postNotes.get(row.submission.id) ?? null,
@@ -1152,7 +1193,7 @@ export class InterviewsService {
    * each needs a reason (T-1714, T-1710). Moving a cancelled or no-show
    * interview to a new time re-opens it as scheduled (a re-done round). When the candidate is Dropped by that round's
    * own No show (D-22357), the same transaction brings them back to Interview scheduled through `changeStage`; dropped
-   * for any other reason it is refused with `DROPPED_UPDATE` (T-2509, D-22509). A Recruiter's drop request still waiting
+   * for any other reason it is refused with `DROPPED_UPDATE` (T-2509, D-22509). A drop request still waiting
    * from that No show is cancelled. A completed interview
    * must be set back to scheduled (in the same request or an earlier one) before it can move to
    * another time; naming Completed again in the move does not count. A change of time or
@@ -1253,7 +1294,7 @@ export class InterviewsService {
         throw new ConflictException(ALREADY_PENDING);
       throw error;
     }
-    // A Selected result that moved the candidate emails the line once (T-2364, D-22364); a Recruiter's ask mails on
+    // A Selected result that moved the candidate emails the line once (T-2364, D-22364); an ask mails on
     // approval instead. Best effort: the service logs and never throws.
     if (resultMove?.kind === 'MOVE' && resultMove.to === 'SELECTED') {
       await this.selectedMail.send(resultMove.submissionId);
@@ -1450,7 +1491,7 @@ export class InterviewsService {
         });
       }
       if (resultMove?.kind === 'ASK') {
-        // A Recruiter's dropping or selecting result, or No show (T-2357), asks for the move (T-2128, D-2371); the
+        // A dropping or selecting result, or No show (T-2357), of someone who does not decide the move asks for it (T-2128); the
         // round is still marked.
         await raiseStageRequest(tx, {
           postInterviewStatus: outcome,
@@ -1492,8 +1533,9 @@ export class InterviewsService {
 
   /**
    * Where a result (T-2059, D-2282) or a No show (T-2357, D-22357) puts the candidate, checked like a person's move
-   * before the transaction: a Recruiter's move to Selected or Dropped raises a stage-change request instead (`ASK`,
-   * T-2128, D-2371; 409 while one is already waiting), and the agency's pipeline rules apply (D-662). Null when the
+   * before the transaction: a move to Selected or Dropped by someone who does not decide it (`approvalFor`: anyone but the
+   * client's Manager and the Owner, T-2516, D-22516) raises a stage-change request instead (`ASK`, T-2128, D-2371; 409
+   * while one is already waiting), and the agency's pipeline rules apply (D-662). Null when the
    * candidate is already at that stage and status, or (with `onlyFrom`) at a stage it does not move from.
    */
   private async resultMove(
@@ -1514,6 +1556,8 @@ export class InterviewsService {
         status: true,
         candidate: { select: { name: true } },
         stageRequests: { where: { status: 'PENDING' }, select: { id: true } },
+        joining: { select: { id: true } },
+        requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
       },
     });
     if (
@@ -1524,8 +1568,11 @@ export class InterviewsService {
       return null;
     }
     const asks =
-      submission.stage !== target.stage &&
-      needsStageApproval(caller.role, target.stage);
+      approvalFor(caller, submission.requirement.client, {
+        from: submission.stage,
+        to: target.stage,
+        hasJoining: submission.joining !== null,
+      }) !== null;
     if (asks && submission.stageRequests.length > 0) {
       throw new ConflictException(ALREADY_PENDING);
     }

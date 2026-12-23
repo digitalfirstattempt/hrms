@@ -232,6 +232,17 @@ export class SubmissionResponse {
   @ApiProperty()
   confirmsJoined: boolean;
 
+  /**
+   * Who is asked for Selected and Dropped: the client's Manager (T-2516, D-22516); null = the Owner. A drop that records
+   * Not joined also goes to `joiningConfirmer` (D-22513).
+   */
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  stageApprover: SubmissionPerson | null;
+
+  /** The caller moves to Selected and Dropped directly (the Owner or the client's Manager); anyone else sends a request. */
+  @ApiProperty()
+  decidesStage: boolean;
+
   /** The caller may move and edit it (`submissionWriteScope`, T-2513); false on a row they may only read (D-22494). */
   @ApiProperty()
   canMove: boolean;

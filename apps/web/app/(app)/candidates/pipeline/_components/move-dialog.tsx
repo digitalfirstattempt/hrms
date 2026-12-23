@@ -6,17 +6,13 @@ import {
   INTERVIEW_MODE_LABEL,
   INTERVIEW_STATUS_TRIGGER,
   MAX_PAGE_SIZE,
-  isNotJoinedMove,
-  joinedNeedsConfirmation,
   moveMustBookRound,
-  needsStageApproval,
   PIPELINE_CHECK_LABEL,
   sentForConfirmationMessage,
   SUBMISSION_STATUS_LABEL,
   stageName,
   statusesForStage,
   type InterviewMode,
-  type Role,
   type Stage,
 } from "@fa/shared";
 import { useState } from "react";
@@ -29,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { interviewTimeValue, todayInIndia } from "@/lib/datetime";
+import { approverText, moveAsks } from "@/lib/stage-approval";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { useCustomStages, usePipelineConfig, useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
@@ -48,23 +45,6 @@ const NO_REASON = "none";
 const NO_STATUS = "none";
 
 /**
- * Whether a move is a request and to whom: `ONBOARDING_OWNER` for Joined by anyone but the Owner and the client's
- * onboarding owner (`confirmsJoined`, T-2363, D-22363), `JOINING_DECIDERS` (the onboarding owner or the client's Manager)
- * for a Recruiter's drop of a candidate who has a joining date but has not joined (T-2513, D-22513), `LINE` for any other
- * Selected or Dropped of a Recruiter (T-800), null for a direct move (the same stage included).
- */
-export function moveAsks(
-  role: Role,
-  submission: Pick<Submission, "stage" | "confirmsJoined" | "joiningDate">,
-  to: Stage,
-): "ONBOARDING_OWNER" | "JOINING_DECIDERS" | "LINE" | null {
-  if (to === submission.stage) return null;
-  if (to === "JOINED") return joinedNeedsConfirmation(role, submission.confirmsJoined) ? "ONBOARDING_OWNER" : null;
-  if (!needsStageApproval(role, to)) return null;
-  return isNotJoinedMove(submission.stage, to, submission.joiningDate !== null) ? "JOINING_DECIDERS" : "LINE";
-}
-
-/**
  * What to move and where to: from a card's menu, a drop on a column, or the detail sheet. `customStageId` names the
  * column inside `to` (null = its base column, T-2456a); left out = the candidate's own column when `to` is its stage,
  * else the base column.
@@ -72,9 +52,9 @@ export function moveAsks(
 export type MoveRequest = { submission: Submission; to: Stage; customStageId?: string | null };
 
 /**
- * Confirms a stage move with an optional note. The API writes the move to the stage log. A Recruiter's move to
- * Selected or Dropped is a request instead (T-800, D-133): it asks the Team Lead or Manager and the stage stays until
- * they approve. A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
+ * Confirms a stage move with an optional note. The API writes the move to the stage log. A move to
+ * Selected or Dropped by anyone but the client's Manager and the Owner is a request to that Manager instead, and the
+ * stage stays until they approve (T-2516, D-22516). A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
  * onboarding owner, who confirms it (T-2363, D-22363). A request to drop someone who joined or has a joining date asks the
  * day they left or did not join (T-2513, D-22513). A stage with statuses (T-1904) offers them; picking the current stage changes only the
  * status, and Proceed for interview asks for the interview time, place and interviewer and books the round with the
@@ -163,7 +143,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
             toast.success(
               joinedAsk
                 ? `${saved.submission.candidate.name}: ${sentForConfirmationMessage(saved.approver?.name ?? submission.joiningConfirmer.name)}`
-                : `Asked to move ${saved.submission.candidate.name} to ${stageLabel(saved.toStage)}. Waiting for approval.`,
+                : `Asked ${saved.approver?.name ?? "the Owner"} to move ${saved.submission.candidate.name} to ${stageLabel(saved.toStage)}. Waiting for approval.`,
             );
             onDone();
           },
@@ -205,9 +185,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           {submission.status && ` (${SUBMISSION_STATUS_LABEL[submission.status]})`}.
           {joinedAsk
             ? ` ${submission.joiningConfirmer.name}, the onboarding owner, confirms Joined before the candidate moves.`
-            : notJoined
-              ? ` ${submission.joiningConfirmer.name}, the onboarding owner, or the client's Manager approves this before the candidate moves.`
-              : asking && ` Your Team Lead or Manager approves a move to ${stageName(config, to)} before the candidate moves.`}
+            : asks && ` The move to ${stageName(config, to)} needs approval from ${approverText(asks, submission)}.`}
         </DialogDescription>
       </DialogHeader>
       <Field id="move-stage" label="New stage" required>

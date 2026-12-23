@@ -1,17 +1,24 @@
-import { INTERVIEW_RESULT_MOVE, interviewResultNeedsReason, needsStageApproval, type InterviewResult, type InterviewStatus, type Role, type Stage } from "@fa/shared";
+import { INTERVIEW_RESULT_MOVE, interviewResultNeedsReason, type InterviewResult, type InterviewStatus, type Role, type Stage, type StageApproval } from "@fa/shared";
+import { approverText, moveAsks, type ApprovalRow } from "@/lib/stage-approval";
 import type { UpdateInterviewBody } from "./queries";
 
 /** The part of an interview round the update rules read. */
-export type UpdatableInterview = { status: InterviewStatus; result: InterviewResult | null; notes: string | null; submission: { stage: Stage } };
+export type UpdatableInterview = { status: InterviewStatus; result: InterviewResult | null; notes: string | null; submission: ApprovalRow };
 
-/** The hint under Result: what it does to the candidate, or who approves the move for a Recruiter (T-2059, T-2128, D-2371). */
+/** The hint under Result: what it does to the candidate (T-2059). */
 export function resultHint(stageLabel: (stage: Stage) => string): string {
   return `Moves the candidate: Selected, Rejected or Not interested (${stageLabel("DROPPED")}), Hold (${stageLabel("SELECTED")} hold).`;
 }
-export const RESULT_APPROVAL_HINT = "Your Team Lead or Manager approves this move before the candidate moves.";
+
+/** The hint instead, for someone whose result only asks for the move: who approves it (T-2128, T-2516, D-22516). */
+export function resultApprovalHint(asks: StageApproval, submission: ApprovalRow): string {
+  return `The candidate moves after approval from ${approverText(asks, submission)}.`;
+}
 
 /** The toast after a save that asks for a move instead of making it. */
-export const MOVE_ASKED_TOAST = "Interview updated. The move waits for your Team Lead or Manager to approve it.";
+export function moveAskedToast(asks: StageApproval, submission: ApprovalRow): string {
+  return `Interview updated. The move waits for approval from ${approverText(asks, submission)}.`;
+}
 
 /** Typed text against the stored value as the API compares them: trimmed, blank is none. */
 export function textDiffers(typed: string, stored: string | null | undefined): boolean {
@@ -36,11 +43,12 @@ export function newResultOf(interview: Pick<UpdatableInterview, "result">, statu
   return status === "COMPLETED" && result !== "" && result !== interview.result ? result : undefined;
 }
 
-/** A Recruiter's result that selects or drops asks the Team Lead or Manager for the move (T-2128, D-2371). */
-export function resultAsksApproval(role: Role, interview: Pick<UpdatableInterview, "submission">, newResult: InterviewResult | undefined): boolean {
-  if (!newResult) return false;
-  const target = INTERVIEW_RESULT_MOVE[newResult].stage;
-  return target !== interview.submission.stage && needsStageApproval(role, target);
+/**
+ * Who a result that selects or drops asks for the move, null when it moves the candidate (or moves nobody): only the
+ * client's Manager and the Owner select or drop directly (T-2128, T-2516, D-22516).
+ */
+export function resultAsks(role: Role, interview: Pick<UpdatableInterview, "submission">, newResult: InterviewResult | undefined): StageApproval | null {
+  return newResult ? moveAsks(role, interview.submission, INTERVIEW_RESULT_MOVE[newResult].stage) : null;
 }
 
 /**
@@ -64,7 +72,7 @@ export function quickEditPlan(role: Role, interview: UpdatableInterview, edit: Q
     notesEdited,
     statusChanged,
     changed: statusChanged || newResult !== undefined || notesEdited,
-    asksApproval: resultAsksApproval(role, interview, newResult),
+    asks: resultAsks(role, interview, newResult),
     reasonRequired: reasonRequired({ moved: false, outcome: isOutcomeChange(interview, edit.status), newResult, detailsEdited: notesEdited }),
   };
 }

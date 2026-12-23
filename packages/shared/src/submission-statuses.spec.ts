@@ -195,34 +195,35 @@ describe("Selected and Rejected outcomes need approval (T-2479, D-22479)", () =>
     for (const s of APPROVAL_POST_INTERVIEW_STATUSES) expect(POST_INTERVIEW_STATUSES).toContain(s);
   });
 
-  it("refuses Selected and Rejected to a Recruiter only", () => {
-    expect(canSetPostInterviewStatus("RECRUITER", "SELECTED")).toBe(false);
-    expect(canSetPostInterviewStatus("RECRUITER", "REJECTED")).toBe(false);
-    for (const role of ["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const) {
-      expect(canSetPostInterviewStatus(role, "SELECTED")).toBe(true);
-      expect(canSetPostInterviewStatus(role, "REJECTED")).toBe(true);
+  it("lets only the Owner and the client's Manager set Selected and Rejected (T-2516)", () => {
+    for (const status of APPROVAL_POST_INTERVIEW_STATUSES) {
+      for (const role of ROLES) {
+        expect(canSetPostInterviewStatus(role, status, false), `${role} ${status}`).toBe(role === "BOSS");
+        expect(canSetPostInterviewStatus(role, status, true), `${role} ${status}, the client's Manager`).toBe(true);
+      }
     }
   });
 
   it("leaves every other outcome open to every role", () => {
     const open = POST_INTERVIEW_STATUSES.filter((s) => s !== "SELECTED" && s !== "REJECTED");
     for (const role of ROLES) {
-      for (const s of open) expect(canSetPostInterviewStatus(role, s)).toBe(true);
+      for (const s of open) expect(canSetPostInterviewStatus(role, s, false)).toBe(true);
     }
   });
 
-  it("offers a Recruiter six outcomes and the line all eight, in list order", () => {
-    expect(postInterviewStatusesFor("RECRUITER")).toEqual([
-      "INTERVIEW_DONE",
-      "FIRST_ROUND_DONE",
-      "SECOND_ROUND_DONE",
-      "HR_SELECT",
-      "SHORTLISTED",
-      "SHARED_WITH_CLIENT",
-    ]);
-    expect(postInterviewStatusesFor("MANAGER")).toEqual([...POST_INTERVIEW_STATUSES]);
-    expect(postInterviewStatusesFor("TL")).toEqual([...POST_INTERVIEW_STATUSES]);
-    expect(postInterviewStatusesFor("BOSS")).toEqual([...POST_INTERVIEW_STATUSES]);
+  it("offers a Recruiter and a Team Lead six outcomes, the client's Manager and the Owner all eight, in list order", () => {
+    for (const role of ["RECRUITER", "TL"] as const) {
+      expect(postInterviewStatusesFor(role, false)).toEqual([
+        "INTERVIEW_DONE",
+        "FIRST_ROUND_DONE",
+        "SECOND_ROUND_DONE",
+        "HR_SELECT",
+        "SHORTLISTED",
+        "SHARED_WITH_CLIENT",
+      ]);
+    }
+    expect(postInterviewStatusesFor("MANAGER", true)).toEqual([...POST_INTERVIEW_STATUSES]);
+    expect(postInterviewStatusesFor("BOSS", false)).toEqual([...POST_INTERVIEW_STATUSES]);
   });
 
   it("has a code and a sentence for the 403", () => {

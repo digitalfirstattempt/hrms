@@ -14,8 +14,6 @@ import {
   isApplicationCallStatus,
   missingSubmissionFields,
   missingSubmissionFieldSentence,
-  needsApprovalMessage,
-  needsStageApproval,
   POST_INTERVIEW_NEEDS_APPROVAL,
   POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
   POST_INTERVIEW_STATUS_LABEL,
@@ -93,7 +91,9 @@ import { CUSTOM_STAGE_NOT_FOUND } from '../pipeline-config/custom-stages.service
 import {
   JOINING_CONFIRMER_CLIENT,
   confirmsJoined,
+  decidesStage,
   joiningConfirmerOf,
+  stageApproverOf,
 } from '../clients/onboarding-owner.js';
 import { earlierPipelines, notifyReuse, reuseLogNote } from './reuse-notice.js';
 import {
@@ -394,6 +394,8 @@ function toResponse(
     },
     joiningConfirmer: joiningConfirmerOf(client),
     confirmsJoined: confirmsJoined(caller, client),
+    stageApprover: stageApproverOf(client),
+    decidesStage: decidesStage(caller, client),
     canMove,
     joiningDate: fromDbDate(joining?.joiningDate ?? null),
     clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
@@ -1598,10 +1600,11 @@ export class SubmissionsService {
    * Any stage may follow any other (corrections included); the same stage is a 400, and so is a
    * move to Joined before the submission has a joining row (T-432, D-095: a joining counts on its
    * date, so Joined needs one). 404 outside the caller's scope. A move racing another one gets
-   * 409: the update only applies while the stage is still the one this request read. A Recruiter's
-   * move to Selected or Dropped is 403: it goes through a stage-change request (T-800, D-133). A move to Joined is 403
+   * 409: the update only applies while the stage is still the one this request read. A move to
+   * Selected or Dropped is 403 `NOT_STAGE_DECIDER` for anyone but the client's Manager and the Owner: it goes through a
+   * stage-change request (T-800, D-133, T-2516, D-22516). A move to Joined is 403
    * `NOT_JOINING_CONFIRMER` for anyone but the Owner and the client's onboarding owner, who are asked by request instead
-   * (T-2363, D-22363); confirming Not joined from Pending is 403 for anyone who does not decide the joining (T-2240).
+   * (T-2363, D-22363); confirming Not joined from Pending is 403 `NOT_OUTCOME_DECIDER` for anyone who does not decide the joining (T-2240).
    * A move into Interview scheduled from another stage (a custom stage under it included) books the round, or the
    * candidate has one that stands: else 400 `INTERVIEW_ROUND_REQUIRED` (T-2509, D-22509).
    */
@@ -1651,12 +1654,8 @@ export class SubmissionsService {
         dto.interviewLocation || dto.interviewerName || dto.interviewMode,
       ),
     );
-    if (!sameStage && needsStageApproval(caller.role, dto.stage)) {
-      const nameOf = await loadStageNames(this.prisma, caller.agencyId);
-      throw new ForbiddenException(needsApprovalMessage(nameOf(dto.stage)));
-    }
     if (!sameStage) {
-      // Who may confirm first, so a Recruiter is sent to the request even before the joining date is set (T-2363).
+      // Who may decide first, so anyone else is sent to the request even before the joining date is set (T-2363).
       await assertOutcomeDecider(this.prisma, caller, {
         submissionId: id,
         from: current.stage,
@@ -1717,17 +1716,23 @@ export class SubmissionsService {
    * Sets the post-interview outcome by hand (T-2469, D-22469): HR select, Shortlisted, Shared with client, or any
    * other outcome as a correction. Held to `submissionWriteScope` (404 outside it); the same outcome again is a 400, read under a row lock (T-2484).
    * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note. Selected and
-   * Rejected need a role that moves to Selected without approval: a Recruiter gets 403 `POST_INTERVIEW_NEEDS_APPROVAL`
-   * (T-2479, D-22479).
+   * Rejected are set only by the client's Manager and the Owner, who move to Selected without approval: anyone else gets
+   * 403 `POST_INTERVIEW_NEEDS_APPROVAL` (T-2479, D-22479, T-2516, D-22516a).
    */
   async setPostInterview(
     caller: Caller,
     id: string,
     dto: SetPostInterviewStatusDto,
   ): Promise<SubmissionResponse> {
-    await this.visible(caller, id, true);
-    // Selected and Rejected stand for the stage move, which a Recruiter asks for (T-2479, D-22479).
-    if (!canSetPostInterviewStatus(caller.role, dto.status)) {
+    const current = await this.visible(caller, id, true);
+    // Selected and Rejected stand for the stage move, which only the client's Manager and the Owner make (T-2516).
+    if (
+      !canSetPostInterviewStatus(
+        caller.role,
+        dto.status,
+        decidesStage(caller, current.requirement.client),
+      )
+    ) {
       throw new ForbiddenException({
         statusCode: 403,
         message: POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,

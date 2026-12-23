@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ROLES, STAGES, STAGE_LABEL, defaultStageRule, type PipelineStageRule, type Stage } from "@fa/shared";
+import { STAGES, STAGE_LABEL, defaultStageRule, type PipelineStageRule, type Stage } from "@fa/shared";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -32,38 +32,7 @@ vi.mock("./queries", () => ({
   useUpdateClientAnswers: () => mocks.update,
 }));
 
-import { MoveDialog, moveAsks, type MoveRequest } from "./move-dialog";
-
-const at = (stage: Stage, confirmsJoined = false, joiningDate: string | null = null) => ({ stage, confirmsJoined, joiningDate });
-
-describe("moveAsks (T-800, T-2363)", () => {
-  it("sends Joined to the onboarding owner for everyone but the Owner and the onboarding owner", () => {
-    for (const role of ROLES) {
-      expect(moveAsks(role, at("SELECTED"), "JOINED"), role).toBe(role === "BOSS" ? null : "ONBOARDING_OWNER");
-      expect(moveAsks(role, at("SELECTED", true), "JOINED"), `${role} as onboarding owner`).toBeNull();
-    }
-  });
-
-  it("sends only a Recruiter's Selected or Dropped to their line", () => {
-    expect(moveAsks("RECRUITER", at("SCREENING"), "SELECTED")).toBe("LINE");
-    expect(moveAsks("RECRUITER", at("SCREENING"), "DROPPED")).toBe("LINE");
-    expect(moveAsks("RECRUITER", at("SCREENING"), "INTERESTED")).toBeNull();
-    expect(moveAsks("TL", at("SCREENING"), "SELECTED")).toBeNull();
-    expect(moveAsks("MANAGER", at("SCREENING"), "DROPPED")).toBeNull();
-  });
-
-  it("sends a Recruiter's drop of a candidate with a joining date to the people who decide the joining (T-2513)", () => {
-    expect(moveAsks("RECRUITER", at("SELECTED", false, "2026-12-20"), "DROPPED")).toBe("JOINING_DECIDERS");
-    // After joining, and Selected with a joining date, stay with the line.
-    expect(moveAsks("RECRUITER", at("JOINED", false, "2026-12-20"), "DROPPED")).toBe("LINE");
-    expect(moveAsks("RECRUITER", at("SCREENING", false, "2026-12-20"), "SELECTED")).toBe("LINE");
-    expect(moveAsks("TL", at("SELECTED", false, "2026-12-20"), "DROPPED")).toBeNull();
-  });
-
-  it("asks nothing for a status change within the same stage", () => {
-    for (const stage of STAGES) expect(moveAsks("RECRUITER", at(stage), stage)).toBeNull();
-  });
-});
+import { MoveDialog, type MoveRequest } from "./move-dialog";
 
 const custom = (id: string, kind: Stage, label: string, position = 0) => ({ id, kind, label, position });
 
@@ -74,6 +43,8 @@ const sub = (stage: Stage, extra: Record<string, unknown> = {}) =>
     status: null,
     customStage: null,
     confirmsJoined: false,
+    decidesStage: mocks.role === "MANAGER",
+    stageApprover: { id: "u8", name: "Deepa Manager" },
     hasInterviewRound: true,
     joiningDate: null,
     pendingRequest: null,
@@ -195,7 +166,7 @@ describe("MoveDialog drop day of a request (T-2513)", () => {
     expect(day.value).toBe(todayInIndia());
     expect(day.max).toBe(todayInIndia());
     expect(day.required).toBe(true);
-    expect(screen.getByText(/Your Team Lead or Manager approves/)).toBeTruthy();
+    expect(screen.getByText(/The move to Dropped needs approval from Deepa Manager, the client's Manager\./)).toBeTruthy();
     fireEvent.change(day, { target: { value: "2026-11-29" } });
     submit("Ask for approval");
     expect(asked()).toMatchObject({ stage: "DROPPED", droppedOn: "2026-11-29" });
@@ -204,8 +175,7 @@ describe("MoveDialog drop day of a request (T-2513)", () => {
   it("asks the day a candidate with a joining date did not join, and names who decides", () => {
     open({ submission: sub("SELECTED", { joiningDate: "2026-12-01" }), to: "DROPPED" });
     expect(screen.getByLabelText(/Day they did not join/)).toBeTruthy();
-    expect(screen.getByText(/Deepa, the onboarding owner, or the client's Manager approves this/)).toBeTruthy();
-    expect(screen.queryByText(/Your Team Lead or Manager/)).toBeNull();
+    expect(screen.getByText(/Deepa, the onboarding owner, or the client's Manager\./)).toBeTruthy();
     submit("Ask for approval");
     expect(asked()).toMatchObject({ stage: "DROPPED", droppedOn: todayInIndia() });
   });
@@ -218,6 +188,24 @@ describe("MoveDialog drop day of a request (T-2513)", () => {
     cleanup();
     open({ submission: sub("SCREENING", { joiningDate: "2026-12-01" }), to: "SELECTED" });
     expect(screen.queryByLabelText(/Day they/)).toBeNull();
+  });
+
+  it("a Team Lead's move to Selected is a request that names the client's Manager, or the Owner when there is none (T-2516)", () => {
+    mocks.role = "TL";
+    open({ submission: sub("INTERVIEW_COMPLETED"), to: "SELECTED" });
+    expect(screen.getByRole("heading", { name: /^Ask to move/ })).toBeTruthy();
+    submit("Ask for approval");
+    expect(asked()).toMatchObject({ stage: "SELECTED" });
+    expect(mocks.move.mutate).not.toHaveBeenCalled();
+    const { onSuccess } = mocks.ask.mutate.mock.calls[0][1] as { onSuccess: (saved: unknown) => void };
+    const saved = { toStage: "SELECTED", submission: { candidate: { name: "Deepa Rao" } } };
+    act(() => onSuccess({ ...saved, approver: { id: "u8", name: "Deepa Manager" } }));
+    expect(toast.success).toHaveBeenLastCalledWith("Asked Deepa Manager to move Deepa Rao to Selected. Waiting for approval.");
+    act(() => onSuccess({ ...saved, approver: null }));
+    expect(toast.success).toHaveBeenLastCalledWith("Asked the Owner to move Deepa Rao to Selected. Waiting for approval.");
+    cleanup();
+    open({ submission: sub("INTERVIEW_COMPLETED", { stageApprover: null }), to: "SELECTED" });
+    expect(screen.getByText(/needs approval from the Owner\./)).toBeTruthy();
   });
 
   it("asks no day on a direct move", () => {

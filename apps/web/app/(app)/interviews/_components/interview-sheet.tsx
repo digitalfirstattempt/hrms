@@ -31,7 +31,7 @@ import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { formatInterviewWhen, interviewTimeValue, isoToKolkataLocal, todayInIndia } from "@/lib/datetime";
 import { noShowEffect, noShowHint } from "./no-show-hint";
-import { MOVE_ASKED_TOAST, RESULT_APPROVAL_HINT, resultHint, isOutcomeChange, newResultOf, reasonRequired as needsReason, rescheduledStatus, resultAsksApproval, textDiffers } from "./interview-update";
+import { moveAskedToast, resultApprovalHint, resultHint, isOutcomeChange, newResultOf, reasonRequired as needsReason, rescheduledStatus, resultAsks, textDiffers } from "./interview-update";
 import { useInterviewChanges, useScheduleInterview, useUpdateInterview, type Interview } from "./queries";
 import { ClientAnswersDialog } from "@/app/(app)/candidates/pipeline/_components/client-answers-dialog";
 import { isClientFormRequired } from "@/app/(app)/candidates/pipeline/_components/interested-flow";
@@ -96,11 +96,12 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   // A result (T-2059, D-2282) completes the round and moves the candidate; all but Selected need the reason.
   const [result, setResult] = useState<InterviewResult | "">(interview?.result ?? "");
   const newResult = interview ? newResultOf(interview, status, result) : undefined;
-  // A Recruiter's result that selects or drops asks the Team Lead or Manager for the move (T-2128, D-2371).
-  const asksApproval = interview !== undefined && resultAsksApproval(me.role, interview, newResult);
-  // A No show without a new time drops a candidate at an interview stage, or asks for it for a Recruiter (T-2357a, D-22357).
+  // A result that selects or drops asks for the move, unless the caller is the client's Manager or the Owner (T-2516, D-22516).
+  const resultAsk = interview ? resultAsks(me.role, interview, newResult) : null;
+  // A No show without a new time drops a candidate at an interview stage, or asks for it (T-2357a, D-22357, T-2516).
   const noShow =
-    interview !== undefined && status === "NO_SHOW" && interview.status !== "NO_SHOW" && !moved ? noShowEffect(me.role, interview.submission.stage) : null;
+    interview !== undefined && status === "NO_SHOW" && interview.status !== "NO_SHOW" && !moved ? noShowEffect(me.role, interview.submission) : null;
+  const asks = resultAsk ?? (noShow === "drops" ? null : noShow);
   const reasonRequired = needsReason({ moved, outcome, newResult, detailsEdited });
   const mutation = interview ? update : schedule;
 
@@ -129,7 +130,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         },
         {
           onSuccess: () => {
-            toast.success(asksApproval || noShow === "asks" ? MOVE_ASKED_TOAST : "Interview updated.");
+            toast.success(asks ? moveAskedToast(asks, interview.submission) : "Interview updated.");
             onDone();
           },
         },
@@ -186,7 +187,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             </Field>
           </div>
           {interview ? (
-            <Field id="status" label="Status" hint={noShow ? noShowHint(noShow, stageLabel) : undefined}>
+            <Field id="status" label="Status" hint={noShow ? noShowHint(noShow, interview.submission, stageLabel) : undefined}>
               <Select value={status} onValueChange={(v) => setPickedStatus(INTERVIEW_STATUSES.find((s) => s === v) ?? "SCHEDULED")}>
                 <SelectTrigger id="status" className="w-full">
                   <SelectValue />
@@ -209,7 +210,7 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             <Field
               id="result"
               label="Result"
-              hint={asksApproval ? RESULT_APPROVAL_HINT : resultHint(stageLabel)}
+              hint={resultAsk ? resultApprovalHint(resultAsk, interview.submission) : resultHint(stageLabel)}
             >
               <Select value={result || "none"} onValueChange={(v) => setResult(INTERVIEW_RESULTS.find((r) => r === v) ?? "")}>
                 <SelectTrigger id="result" className="w-full">

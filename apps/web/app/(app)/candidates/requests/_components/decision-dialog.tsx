@@ -19,8 +19,8 @@ const MAX_NOTE = 500;
 export type Decision = { request: StageRequest; action: StageRequestAction };
 
 const COPY: Record<StageRequestAction, { title: string; button: string; pending: string; done: string; hint: string }> = {
-  approve: { title: "Approve", button: "Approve and move", pending: "Approving…", done: "approved", hint: "Optional. The Recruiter sees it." },
-  reject: { title: "Reject", button: "Reject", pending: "Rejecting…", done: "rejected", hint: "Needed. The Recruiter sees why." },
+  approve: { title: "Approve", button: "Approve and move", pending: "Approving…", done: "approved", hint: "Optional. The person who asked sees it." },
+  reject: { title: "Reject", button: "Reject", pending: "Rejecting…", done: "rejected", hint: "Needed. The person who asked sees why." },
   cancel: { title: "Cancel", button: "Cancel request", pending: "Cancelling…", done: "cancelled", hint: "Optional." },
 };
 

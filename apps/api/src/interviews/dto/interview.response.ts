@@ -66,6 +66,26 @@ export class InterviewSubmissionSummary {
   /** The reason given with the latest post-interview change (T-2469, Book1 "Reason of status"); null without one. */
   @ApiProperty({ type: String, nullable: true })
   postInterviewNote: string | null;
+
+  /** Who confirms Joined at the client: its onboarding owner, asked for a Not joined drop too (T-2516; as on a submission). */
+  @ApiProperty({ type: SubmissionPerson })
+  joiningConfirmer: SubmissionPerson;
+
+  /** The caller is that person or the Owner. */
+  @ApiProperty()
+  confirmsJoined: boolean;
+
+  /** Who is asked when a result selects or drops the candidate: the client's Manager (T-2516, D-22516); null = the Owner. */
+  @ApiProperty({ type: SubmissionPerson, nullable: true })
+  stageApprover: SubmissionPerson | null;
+
+  /** The caller's selecting or dropping result moves the candidate (the Owner or the client's Manager); else it asks. */
+  @ApiProperty()
+  decidesStage: boolean;
+
+  /** The joining date when one is set, else null: a drop is then Not joined (D-22240). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  joiningDate: string | null;
 }
 
 /** One interview round, and the body of create and update. */

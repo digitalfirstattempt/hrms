@@ -35,6 +35,7 @@ import {
   ONBOARDING_CLIENT,
   confirmsJoined,
   decidesOnboarding,
+  decidesStage,
 } from '../clients/onboarding-owner.js';
 import {
   addDays,
@@ -924,6 +925,7 @@ function toResponse(
     },
     decidesOutcome: decidesOnboarding(caller, client),
     confirmsJoined: confirmsJoined(caller, client),
+    decidesStage: decidesStage(caller, client),
     recruiter: owner,
     vendor,
     droppedAfterJoining: brief.stage === 'DROPPED' && everJoined,

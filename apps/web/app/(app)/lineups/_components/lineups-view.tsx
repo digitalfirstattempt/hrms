@@ -414,7 +414,7 @@ function OutcomeDialog({ row, onClose }: { row: LineupRow | null; onClose: () =>
 function OutcomeForm({ row, onDone }: { row: LineupRow; onDone: () => void }) {
   const set = useSetPostInterviewStatus();
   const me = useCurrentUser();
-  // A Recruiter does not get Selected or Rejected: they need the line's approval through a stage move (T-2479).
+  // A Recruiter or Team Lead does not get Selected or Rejected: they need the client's Manager through a stage move (T-2479, T-2516).
   const { choices, initial } = outcomeChoices(me.role, row.postInterviewStatus);
   const [status, setStatus] = useState<PostInterviewStatus>(initial);
   const [note, setNote] = useState("");
@@ -436,7 +436,7 @@ function OutcomeForm({ row, onDone }: { row: LineupRow; onDone: () => void }) {
         <DialogTitle>Set outcome</DialogTitle>
         <DialogDescription>
           Where {row.candidate.name} stands after the interview. The stage does not change.
-          {choices.length < POST_INTERVIEW_STATUSES.length && " Selected and Rejected need your manager's approval: move the candidate's stage instead."}
+          {choices.length < POST_INTERVIEW_STATUSES.length && " Selected and Rejected need the approval of the client's Manager: move the candidate's stage instead."}
         </DialogDescription>
       </DialogHeader>
       <Field id="lineup-outcome" name="status" label="Outcome" required>

@@ -34,19 +34,15 @@ export function stageRequestAskedMessage(
 }
 
 /**
- * Who is asked to decide a request (T-2363, D-22363): for Joined the client's effective onboarding owner
- * (`onboardingOwnerOf`: named owner, else the agency's default, else the client's Manager), whoever asked; for
- * Not joined (`isNotJoinedMove`: a drop with a joining date before Joined) that onboarding owner and the client's Manager
- * (`onboardingDeciderIds`, T-2513, D-22513); for any other Selected or Dropped the requester's direct line (T-800, D-133).
- * Empty when there is nobody to tell.
+ * Who is asked to decide a request, read live from the client, whoever asked: for Joined the client's effective onboarding
+ * owner (`onboardingOwnerOf`, T-2363, D-22363); for Not joined (`isNotJoinedMove`: a drop with a joining date before
+ * Joined) that onboarding owner and the client's Manager (`onboardingDeciderIds`, T-2513, D-22513); for any other
+ * Selected or Dropped the client's Manager (T-2516, D-22516). Never the requester, who cannot decide their own request.
  */
 export async function requestApproverIds(
   tx: Pick<Prisma.TransactionClient, 'submission'>,
   input: Pick<RaiseStageRequest, 'submissionId' | 'requester' | 'from' | 'to'>,
 ): Promise<string[]> {
-  const line = input.requester.reportsToId ? [input.requester.reportsToId] : [];
-  const mayBeNotJoined = isNotJoinedMove(input.from, input.to, true);
-  if (input.to !== 'JOINED' && !mayBeNotJoined) return line;
   const { requirement, joining } = await tx.submission.findUniqueOrThrow({
     where: { id: input.submissionId },
     select: {
@@ -55,18 +51,19 @@ export async function requestApproverIds(
     },
   });
   const { client } = requirement;
-  if (mayBeNotJoined) {
-    return isNotJoinedMove(input.from, input.to, joining !== null)
-      ? onboardingDeciderIds(client)
-      : line;
-  }
-  return [
-    onboardingOwnerOf(
-      client.managerId,
-      client.onboardingOwner,
-      client.agency.onboardingOwner,
-    ),
-  ];
+  const deciders =
+    input.to === 'JOINED'
+      ? [
+          onboardingOwnerOf(
+            client.managerId,
+            client.onboardingOwner,
+            client.agency.onboardingOwner,
+          ),
+        ]
+      : isNotJoinedMove(input.from, input.to, joining !== null)
+        ? onboardingDeciderIds(client)
+        : [client.managerId];
+  return deciders.filter((id) => id !== input.requester.id);
 }
 
 export type RaiseStageRequest = {
@@ -75,7 +72,6 @@ export type RaiseStageRequest = {
   requester: {
     id: string;
     name: string;
-    reportsToId: string | null;
     agencyId: string;
   };
   from: Stage;
@@ -95,8 +91,8 @@ export type RaiseStageRequest = {
 
 /**
  * Writes a PENDING stage-change request with its first audit row and tells who decides it (`requestApproverIds`), in the caller's
- * transaction (T-800, D-133). `POST /stage-change-requests` and a Recruiter's dropping or selecting interview result (T-2128,
- * D-2371) both call it. The caller has checked scope and the move's rules. 409 while another request for the
+ * transaction (T-800, D-133). `POST /stage-change-requests` and a dropping or selecting interview result of someone who does not decide the move (T-2128,
+ * D-2371, T-2516) both call it. The caller has checked scope and the move's rules. 409 while another request for the
  * submission is pending; two at once trip the partial unique index, which the caller turns into the same 409.
  */
 export async function raiseStageRequest(

@@ -181,7 +181,7 @@ describe("InterviewSheet client form prompt (T-2465)", () => {
       interviewerName: null,
       notes: null,
       result: null,
-      submission: { id: "s1", stage: "INTERVIEW_SCHEDULED", candidate: { name: "Deepa Rao" } },
+      submission: { id: "s1", stage: "INTERVIEW_SCHEDULED", confirmsJoined: false, decidesStage: false, joiningDate: null, joiningConfirmer: { id: "u8", name: "Deepa Manager" }, stageApprover: { id: "u8", name: "Deepa Manager" }, candidate: { name: "Deepa Rao" } },
     };
     render(<InterviewSheet open onOpenChange={vi.fn()} interview={interview as never} />);
     expect(mocks.useSubmission).not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ describe("InterviewSheet rescheduling a missed round (T-2509)", () => {
       mode: null,
       interviewerName: null,
       notes: null,
-      submission: { id: "s1", stage: "DROPPED", candidate: { id: "c1", name: "Deepa Rao" } },
+      submission: { id: "s1", stage: "DROPPED", confirmsJoined: false, decidesStage: false, joiningDate: null, joiningConfirmer: { id: "u8", name: "Deepa Manager" }, stageApprover: { id: "u8", name: "Deepa Manager" }, candidate: { id: "c1", name: "Deepa Rao" } },
     }) as unknown as Interview;
   const edit = (status: Interview["status"]) => render(<InterviewSheet open onOpenChange={vi.fn()} interview={round(status)} />);
   const statusBox = () => screen.getByRole("combobox", { name: /Status/ });

@@ -5,6 +5,7 @@ import {
   POST_INTERVIEW_STATUSES,
   canSeeLineupMoney,
   canWriteManagerRemark,
+  isManager,
   postInterviewStatusesFor,
   type PostInterviewStatus,
   type Role,
@@ -175,12 +176,13 @@ export function feeTotalText(page: Pick<LineupPage, "clientFeeTotalPaise" | "cli
 }
 
 /**
- * The outcomes the Set outcome dialog offers (T-2479, D-22479) and the one it starts on: a Recruiter does not get
- * Selected or Rejected (the API answers 403; they ask for the stage move instead). The row's own outcome is the start
+ * The outcomes the Set outcome dialog offers (T-2479, D-22479) and the one it starts on: only the client's
+ * Manager and the Owner get Selected and Rejected (T-2516, D-22516a; the API answers 403, anyone else asks for the stage
+ * move instead). A Manager's Lineups hold only their own clients (`submissionScope`), so the role is enough here. The row's own outcome is the start
  * when the role may pick it, else the first choice it may.
  */
 export function outcomeChoices(role: Role, current: PostInterviewStatus | null): { choices: PostInterviewStatus[]; initial: PostInterviewStatus } {
-  const choices = postInterviewStatusesFor(role);
+  const choices = postInterviewStatusesFor(role, isManager(role));
   const initial = current && choices.includes(current) ? current : choices.includes("HR_SELECT") ? "HR_SELECT" : choices[0]!;
   return { choices, initial };
 }
