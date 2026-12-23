@@ -25410,6 +25410,15 @@
             }
           },
           {
+            "name": "everyone",
+            "required": false,
+            "in": "query",
+            "description": "Everyone's applications in the agency (T-2517): the ones outside the caller's scope come as limited rows. Text search matches only their name and job, and a source, skill, experience, date or `unviewed` filter leaves them out.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "callStatus",
             "required": false,
             "in": "query",
@@ -78582,6 +78591,12 @@
       "JobApplicationResponse": {
         "type": "object",
         "properties": {
+          "limited": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -78785,6 +78800,7 @@
           }
         },
         "required": [
+          "limited",
           "id",
           "code",
           "name",
@@ -78821,13 +78837,78 @@
           "alignedFor"
         ]
       },
+      "LimitedJobApplicationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "limited": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/JobApplicationRequirement"
+          },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "pickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
+          "alignedFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationAlignedFor"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "limited",
+          "name",
+          "requirement",
+          "callStatus",
+          "pickedBy",
+          "alignedFor"
+        ]
+      },
       "JobApplicationPage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/JobApplicationResponse"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                },
+                {
+                  "$ref": "#/components/schemas/LimitedJobApplicationResponse"
+                }
+              ]
             }
           },
           "total": {

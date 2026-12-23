@@ -12,6 +12,7 @@ import {
   applicationSourceLabel,
   canAccess,
   findNavItem,
+  isOwner,
 } from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
 import Link from "next/link";
@@ -55,6 +56,8 @@ import {
   useSetApplicationRemark,
   useViewJobApplication,
   type JobApplication,
+  type LimitedJobApplication,
+  type ListedJobApplication,
 } from "../../_components/queries";
 import { PutForwardDialog } from "./put-forward-dialog";
 
@@ -65,7 +68,8 @@ export { callFilterFromParam };
 /**
  * Applications inside Candidates (T-1645, FLOW-021, FLOW-022, D-1190): the forms sent through public job links, in the
  * caller's scope, with where each came from, when staff first opened it, and a skill search. "Make candidate" turns one into a
- * candidate owned by the person who clicks (T-1712); the API runs the duplicate check.
+ * candidate owned by the person who clicks (T-1712); the API runs the duplicate check. `?everyone=1` also lists the rest of the
+ * agency's applications as limited rows, so two people do not call the same person (T-2517).
  */
 export function ApplicationsView() {
   const me = useCurrentUser();
@@ -79,6 +83,9 @@ export function ApplicationsView() {
 
 function ApplicationsBody() {
   const { get, page, setParams } = useListParams();
+  // The Owner's own list already is everyone's, so there is no switch (T-2517).
+  const canSwitch = !isOwner(useCurrentUser().role);
+  const everyone = canSwitch && get("everyone") === "1";
   const q = get("q");
   const skill = get("skill");
   const source = get("source");
@@ -107,11 +114,12 @@ function ApplicationsBody() {
     experienceMax: expTo ? Number(expTo) : undefined,
     callStatus,
   };
-  const { data, isPending, error, isFetching } = useJobApplications({ ...params, source: source || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
-  const list = JSON.stringify({ ...params, source, page });
+  const { data, isPending, error, isFetching } = useJobApplications({ ...params, source: source || undefined, everyone: everyone || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const list = JSON.stringify({ ...params, source, everyone, page });
   const openId = opened?.list === list ? opened.id : null;
   const rows = withOpenApplication(data?.items ?? [], openId === null ? null : opened, lastWritten);
   // Where people came from, under every other filter on screen (FLOW-019, T-2508); the chips set the Source filter.
+  // Always the caller's own applications, also with everyone's on screen: a source filter leaves the limited rows out (T-2517).
   const sources = useApplicationSourceCounts(params);
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
@@ -138,6 +146,19 @@ function ApplicationsBody() {
         description="Forms sent through public job links. Search by skill, see where each person came from, and open one to mark it seen."
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {canSwitch && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex w-fit rounded-lg border" role="group" aria-label="Whose applications">
+              <Button variant={everyone ? "ghost" : "secondary"} aria-pressed={!everyone} onClick={() => setParams({ everyone: null, page: null })}>
+                My applications
+              </Button>
+              <Button variant={everyone ? "secondary" : "ghost"} aria-pressed={everyone} onClick={() => setParams({ everyone: "1", page: null })}>
+                Everyone&apos;s applications
+              </Button>
+            </div>
+            {everyone && <p className="text-sm text-muted-foreground">Search colleagues&apos; applications by name or job, or filter by job and call status. Any other filter shows only yours.</p>}
+          </div>
+        )}
         <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
           <SearchInput value={q} placeholder="Search name, phone or job" label="Search applications" />
           <Input key={`skill-${skill}`} name="skill" defaultValue={skill} placeholder="Skills, e.g. excel tally" aria-label="Search by skill" className="sm:w-52" maxLength={100} />
@@ -193,7 +214,7 @@ function ApplicationsBody() {
         </form>
         {sources.data && sources.data.items.length > 0 && (
           <div role="group" aria-label="Applications by source" className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted-foreground">{sources.data.total} in all</span>
+            <span className="text-muted-foreground">{everyone ? `${sources.data.total} in your applications` : `${sources.data.total} in all`}</span>
             {sources.data.items.map((s) => (
               <Button key={s.source} type="button" size="sm" variant={source === s.source ? "default" : "outline"} aria-pressed={source === s.source} onClick={() => setParams({ source: source === s.source ? null : s.source, page: null })}>
                 {applicationSourceLabel(s.source)} · <span className="tabular">{s.count}</span>
@@ -213,7 +234,7 @@ function ApplicationsBody() {
           <EmptyState
             icon={Inbox}
             title={filtered ? "No applications match" : "No applications yet"}
-            hint={filtered ? "Try another search, or clear the filters." : "Turn on a public link from a requirement's page. What people send shows up here."}
+            hint={filtered ? (everyone ? "Colleagues' applications match on name, job and call status only. Try another search, or clear the filters." : "Try another search, or clear the filters.") : "Turn on a public link from a requirement's page. What people send shows up here."}
           />
         ) : (
           <div className="rounded-xl border bg-card">
@@ -233,9 +254,13 @@ function ApplicationsBody() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((row) => (
-                  <ApplicationRow key={row.id} row={row} fields={fields} open={openId === row.id} onToggle={() => toggle(row)} />
-                ))}
+                {rows.map((row) =>
+                  row.limited ? (
+                    <LimitedRow key={row.id} row={row} fields={fields} />
+                  ) : (
+                    <ApplicationRow key={row.id} row={row} fields={fields} open={openId === row.id} onToggle={() => toggle(row)} />
+                  ),
+                )}
               </TableBody>
             </Table>
             {data.total > 0 && (
@@ -257,7 +282,7 @@ type OpenApplication = { id: string; index: number; list: string };
  * The page's rows with the open application kept in its place (T-2507): opening one marks it viewed and a call sets its
  * call status, so with "Not opened yet" or a call filter on, the next read no longer has it.
  */
-export function withOpenApplication(items: readonly JobApplication[], opened: OpenApplication | null, lastWritten: JobApplication | undefined): JobApplication[] {
+export function withOpenApplication(items: readonly ListedJobApplication[], opened: OpenApplication | null, lastWritten: JobApplication | undefined): ListedJobApplication[] {
   if (opened === null || lastWritten?.id !== opened.id || items.some((row) => row.id === opened.id)) return [...items];
   return items.toSpliced(opened.index, 0, lastWritten);
 }
@@ -278,7 +303,7 @@ function SourceText({ row }: { row: JobApplication }) {
 }
 
 /** Where the applicant is aligned (T-2473): the client, and the job when it is not the one applied for. A dash before any alignment (T-2510). */
-function AlignedText({ row }: { row: JobApplication }) {
+function AlignedText({ row }: { row: ListedJobApplication }) {
   if (!row.alignedFor) return <span className="text-muted-foreground">—</span>;
   const other = row.alignedFor.requirement.id !== row.requirement.id;
   return (
@@ -311,6 +336,40 @@ function ProfileText({ row }: { row: JobApplication }) {
         </span>
       ))}
     </span>
+  );
+}
+
+/** A colleague's application (T-2517): who is working the applicant and where. The API sends nothing else, and it cannot be opened. */
+function LimitedRow({ row, fields }: { row: LimitedJobApplication; fields: readonly CandidateField[] }) {
+  const jobText = `${requirementCode(row.requirement.code)} · ${row.requirement.title}`;
+  const call = <CallCell row={{ ...row, callStatusAt: null, callStatusBy: null }} />;
+  const dash = <span className="text-muted-foreground">—</span>;
+  return (
+    <TableRow>
+      <TableCell className="whitespace-normal sm:whitespace-nowrap">
+        <span className="block font-medium">
+          {row.name}
+          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">Limited</span>
+        </span>
+        <span className="block text-xs text-muted-foreground">Outside your jobs</span>
+        <span className="mt-2 block text-xs sm:hidden">{jobText}</span>
+        <div className="mt-2 space-y-1 text-xs md:hidden">
+          {call}
+          <span className="block">
+            Aligned for <AlignedText row={row} />
+          </span>
+        </div>
+      </TableCell>
+      <TableCell className="hidden whitespace-normal sm:table-cell">{jobText}</TableCell>
+      <TableCell className="hidden lg:table-cell">{dash}</TableCell>
+      <CustomColumnCells columns={listCustomColumns(fields)} values={{}} />
+      <TableCell className="hidden sm:table-cell">{dash}</TableCell>
+      <TableCell className="hidden whitespace-normal md:table-cell">{call}</TableCell>
+      <TableCell className="hidden whitespace-normal md:table-cell">
+        <AlignedText row={row} />
+      </TableCell>
+      <TableCell />
+    </TableRow>
   );
 }
 

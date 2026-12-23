@@ -10,6 +10,7 @@ import {
   APPLICATION_CALL_STATUS_NONE,
   JOB_APPLICATION_READ_ROLES,
   type ApplicationCallStatus,
+  type ApplicationCallStatusFilter,
   type ContactOutcome,
   applicationSourceLabel,
   isApplicationCallStatus,
@@ -43,6 +44,7 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { LimitsService, PlanLimitException } from '../limits/limits.service.js';
+import { inAgency } from '../common/agency.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
 import {
   candidateScope,
@@ -76,6 +78,7 @@ import type {
   JobApplicationCallChangePage,
   JobApplicationPage,
   JobApplicationResponse,
+  LimitedJobApplicationResponse,
   PublicJobResponse,
 } from './dto/job-applications.response.js';
 
@@ -234,6 +237,68 @@ const SELECT = {
 
 type Row = Prisma.JobApplicationGetPayload<{ select: typeof SELECT }>;
 
+/**
+ * What is read of an application outside the caller's scope (T-2517, D-22517). `createdAt` and the candidate id only decide
+ * Aligned for and are not answered. Never add contact details, answers, notes or a call's who and when.
+ */
+const LIMITED_SELECT = {
+  id: true,
+  name: true,
+  createdAt: true,
+  callStatus: true,
+  candidate: { select: { id: true } },
+  pickedBy: SELECT.pickedBy,
+  requirement: SELECT.requirement,
+  alignedRequirement: SELECT.alignedRequirement,
+} as const;
+
+type LimitedRow = Prisma.JobApplicationGetPayload<{
+  select: typeof LIMITED_SELECT;
+}>;
+
+function jobOf(r: AlignedJob) {
+  return { id: r.id, code: r.code, title: r.title };
+}
+
+/** The CHECK keeps the column to the four call statuses; anything else reads as not called. */
+function callStatusOf(
+  row: Pick<LimitedRow, 'callStatus'>,
+): ApplicationCallStatus | null {
+  return row.callStatus !== null && isApplicationCallStatus(row.callStatus)
+    ? row.callStatus
+    : null;
+}
+
+/**
+ * Aligned for (T-2510, D-22510): the job they were last put on, else the one a one-step conversion stored (its
+ * submission may be archived since), else the job applied for while they are Interested in it. Otherwise nothing yet.
+ */
+function alignedForOf(
+  row: Pick<LimitedRow, 'callStatus' | 'requirement' | 'alignedRequirement'>,
+  latest: AlignedJob | null,
+): JobApplicationResponse['alignedFor'] {
+  const aligned =
+    latest ??
+    row.alignedRequirement ??
+    (row.callStatus === 'INTERESTED' ? row.requirement : null);
+  return aligned && { requirement: jobOf(aligned), client: aligned.client };
+}
+
+function respondLimited(
+  row: LimitedRow,
+  latest: AlignedJob | null,
+): LimitedJobApplicationResponse {
+  return {
+    id: row.id,
+    limited: true,
+    name: row.name,
+    requirement: jobOf(row.requirement),
+    callStatus: callStatusOf(row),
+    pickedBy: row.pickedBy,
+    alignedFor: alignedForOf(row, latest),
+  };
+}
+
 function respond(
   row: Row,
   latest: AlignedJob | null,
@@ -243,36 +308,18 @@ function respond(
     resumeFileName,
     resumeSizeBytes,
     requirement,
-    alignedRequirement,
-    callStatus,
+    alignedRequirement: _aligned,
     ...rest
   } = row;
-  const job = (r: typeof requirement) => ({
-    id: r.id,
-    code: r.code,
-    title: r.title,
-  });
-  // Aligned for (T-2510, D-22510): the job they were last put on, else the one a one-step conversion stored (its
-  // submission may be archived since), else the job applied for while they are Interested in it. Otherwise nothing yet.
-  const aligned =
-    latest ??
-    alignedRequirement ??
-    (callStatus === 'INTERESTED' ? requirement : null);
   return {
     ...rest,
+    limited: false,
     customFields,
-    requirement: job(requirement),
-    // The CHECK keeps the column to the four call statuses; anything else reads as not called.
-    callStatus:
-      callStatus !== null && isApplicationCallStatus(callStatus)
-        ? callStatus
-        : null,
+    requirement: jobOf(requirement),
+    callStatus: callStatusOf(row),
     callStatusAt: row.callStatusAt?.toISOString() ?? null,
     pickedAt: row.pickedAt?.toISOString() ?? null,
-    alignedFor: aligned && {
-      requirement: job(aligned),
-      client: aligned.client,
-    },
+    alignedFor: alignedForOf(row, latest),
     resume:
       resumeFileName !== null && resumeSizeBytes !== null
         ? { fileName: resumeFileName, sizeBytes: resumeSizeBytes }
@@ -287,6 +334,58 @@ function respond(
 /** Escapes nothing: Prisma binds the text, `contains` is a plain substring match. */
 function words(text: string): string[] {
   return text.split(/\s+/).filter((w) => w.length > 0);
+}
+
+function callStatusFilter(
+  status: ApplicationCallStatusFilter,
+): Prisma.JobApplicationWhereInput {
+  return {
+    callStatus: status === APPLICATION_CALL_STATUS_NONE ? null : status,
+  };
+}
+
+/** Erasure turns the phone into `erased-<candidate id>` (`erase-candidate.ts`); a phone someone typed is digits. */
+const NOT_ERASED = {
+  NOT: { phone: { startsWith: 'erased-' } },
+} satisfies Prisma.JobApplicationWhereInput;
+
+/** The query keys that read only what a limited row shows; any other one, also a filter added later, leaves limited rows out. */
+const LIMITED_QUERY_KEYS: ReadonlySet<string> = new Set<
+  keyof ListJobApplicationsQuery
+>(['page', 'pageSize', 'everyone', 'q', 'requirementId', 'callStatus']);
+
+/**
+ * The agency's applications a caller may find as limited rows (T-2517, D-22517), or null when a filter on something such a
+ * row does not show is set: a match would confirm what is hidden. For the same reason the text search is only on the name
+ * and the job title, never the phone. It also matches rows in the caller's scope; `list` answers those in full.
+ */
+function limitedFilters(
+  caller: Caller,
+  query: ListJobApplicationsQuery,
+): Prisma.JobApplicationWhereInput | null {
+  const onHidden = Object.entries(query).some(
+    ([key, value]) =>
+      !LIMITED_QUERY_KEYS.has(key) &&
+      value !== undefined &&
+      value !== '' &&
+      value !== false,
+  );
+  if (onHidden) return null;
+  const filters: Prisma.JobApplicationWhereInput[] = [
+    { requirement: { client: inAgency(caller) } },
+    NOT_ERASED,
+  ];
+  if (query.requirementId) filters.push({ requirementId: query.requirementId });
+  if (query.callStatus) filters.push(callStatusFilter(query.callStatus));
+  if (query.q) {
+    filters.push({
+      OR: [
+        { name: { contains: query.q, mode: 'insensitive' } },
+        { requirement: { title: { contains: query.q, mode: 'insensitive' } } },
+      ],
+    });
+  }
+  return { AND: filters };
 }
 
 /**
@@ -608,14 +707,7 @@ export class JobApplicationsService {
     if (query.experienceMax !== undefined)
       filters.push({ experienceYears: { lte: query.experienceMax } });
     if (query.unviewed) filters.push({ viewedAt: null });
-    if (query.callStatus) {
-      filters.push({
-        callStatus:
-          query.callStatus === APPLICATION_CALL_STATUS_NONE
-            ? null
-            : query.callStatus,
-      });
-    }
+    if (query.callStatus) filters.push(callStatusFilter(query.callStatus));
     for (const word of words(query.skill ?? '')) {
       filters.push({
         OR: [
@@ -940,6 +1032,7 @@ export class JobApplicationsService {
     if (query.source)
       filters.push({ source: cleanApplicationSource(query.source) });
     const where: Prisma.JobApplicationWhereInput = { AND: filters };
+    if (query.everyone) return this.listEveryone(caller, query, where);
     const [rows, total] = await this.prisma.$transaction(
       [
         this.prisma.jobApplication.findMany({
@@ -957,6 +1050,68 @@ export class JobApplicationsService {
       total,
       page: query.page,
       pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * The caller's own list (`own`) plus every other application of the agency as a limited row (T-2517, D-22517). The page is
+   * read with the limited columns; only its rows in the caller's scope are then read in full, so nothing hidden is ever
+   * loaded for the others. The agency-wide part does not go through `requirementScope`, so the role is checked here.
+   */
+  private async listEveryone(
+    caller: Caller,
+    query: ListJobApplicationsQuery,
+    own: Prisma.JobApplicationWhereInput,
+  ): Promise<JobApplicationPage> {
+    const { page, pageSize } = query;
+    if (!JOB_APPLICATION_READ_ROLES.some((r) => r === caller.role)) {
+      return { items: [], total: 0, page, pageSize };
+    }
+    const others = limitedFilters(caller, query);
+    const where: Prisma.JobApplicationWhereInput = others
+      ? { OR: [own, others] }
+      : own;
+    const [found, total] = await this.prisma.$transaction(
+      [
+        this.prisma.jobApplication.findMany({
+          where,
+          select: LIMITED_SELECT,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...pageArgs(query),
+        }),
+        this.prisma.jobApplication.count({ where }),
+      ],
+      READ_TRANSACTION,
+    );
+    if (found.length === 0) return { items: [], total, page, pageSize };
+    const rows = await this.prisma.jobApplication.findMany({
+      where: {
+        AND: [
+          { id: { in: found.map((row) => row.id) } },
+          { requirement: requirementScope(caller) },
+        ],
+      },
+      select: SELECT,
+      take: found.length,
+    });
+    const inScope = new Set(rows.map((row) => row.id));
+    const outside = found.filter((row) => !inScope.has(row.id));
+    const [full, newest] = await Promise.all([
+      this.respondAll(caller, rows),
+      newestAlignments(this.prisma, caller, outside),
+    ]);
+    const answered = new Map<string, JobApplicationPage['items'][number]>([
+      ...full.map((row) => [row.id, row] as const),
+      ...outside.map(
+        (row) =>
+          [row.id, respondLimited(row, alignedJobOf(row, newest))] as const,
+      ),
+    ]);
+    return {
+      items: found.flatMap((row) => answered.get(row.id) ?? []),
+      total,
+      page,
+      pageSize,
     };
   }
 

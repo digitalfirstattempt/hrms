@@ -10,6 +10,7 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
+  ApplicationSourceCountsQuery,
   ApplyDto,
   ConvertAndSubmitDto,
   ListJobApplicationsQuery,
@@ -309,4 +310,41 @@ describe('ApplyDto customFields (T-2511)', () => {
       });
     },
   );
+});
+
+describe('ListJobApplicationsQuery everyone (T-2517)', () => {
+  it.each([
+    ['true', true],
+    ['false', false],
+  ])('reads %s', async (everyone, value) => {
+    const { dto, problems } = await problemsOf(ListJobApplicationsQuery, {
+      everyone,
+    });
+    expect(problems).toEqual({});
+    expect(dto.everyone).toBe(value);
+  });
+
+  it('is left out by default', async () => {
+    const { dto, problems } = await problemsOf(ListJobApplicationsQuery, {});
+    expect(problems).toEqual({});
+    expect(dto.everyone).toBeUndefined();
+  });
+
+  it.each(['1', 'yes', ''])('refuses %j', async (everyone) => {
+    const { problems } = await problemsOf(ListJobApplicationsQuery, {
+      everyone,
+    });
+    expect(Object.keys(problems)).toEqual(['everyone']);
+  });
+
+  it('the source counts do not take it, so their numbers stay in the own scope', async () => {
+    const query = plainToInstance(ApplicationSourceCountsQuery, {
+      everyone: 'true',
+    });
+    const errors = await validate(query, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    expect(errors.map((e) => e.property)).toEqual(['everyone']);
+  });
 });

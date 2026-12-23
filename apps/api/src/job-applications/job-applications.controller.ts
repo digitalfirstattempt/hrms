@@ -110,6 +110,10 @@ export class PublicJobsController {
 export class JobApplicationsController {
   constructor(private readonly applications: JobApplicationsService) {}
 
+  /**
+   * The caller's scope; `everyone=true` adds the agency's other applications as limited rows (T-2517, D-22517). Every other
+   * route answers 404 for those.
+   */
   @Get('job-applications')
   @Roles(...JOB_APPLICATION_READ_ROLES)
   @ApiOkResponse({ type: JobApplicationPage })

@@ -6,7 +6,7 @@ import {
   type Page,
   type RequirementSalaryBasis,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, getSchemaPath } from '@nestjs/swagger';
 import { ApplicationFieldResponse } from '../../custom-fields/dto/application-field.response.js';
 
 /** What the public job page shows: the job, never staff, and the client only when the job shows it (D-2151). */
@@ -143,6 +143,10 @@ export class JobApplicationCandidate {
 }
 
 export class JobApplicationResponse {
+  /** False: the caller may open the row. A `LimitedJobApplicationResponse` says true (T-2517). */
+  @ApiProperty({ type: Boolean, enum: [false] })
+  limited: false;
+
   @ApiProperty({ format: 'uuid' })
   id: string;
 
@@ -268,6 +272,33 @@ export class JobApplicationResponse {
   alignedFor: JobApplicationAlignedFor | null;
 }
 
+/**
+ * An application outside the caller's scope (T-2517, D-22517): who is working the applicant and where, so two people do
+ * not call the same person. Never add contact details, answers, notes or dates here.
+ */
+export class LimitedJobApplicationResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: Boolean, enum: [true] })
+  limited: true;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ type: JobApplicationRequirement })
+  requirement: JobApplicationRequirement;
+
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  callStatus: ApplicationCallStatus | null;
+
+  @ApiProperty({ type: JobApplicationViewer, nullable: true })
+  pickedBy: JobApplicationViewer | null;
+
+  @ApiProperty({ type: JobApplicationAlignedFor, nullable: true })
+  alignedFor: JobApplicationAlignedFor | null;
+}
+
 /** One call status change (T-2472, D-22472): who, when, from, to and the note. */
 export class JobApplicationCallChangeResponse {
   @ApiProperty({ format: 'uuid' })
@@ -303,9 +334,21 @@ export class JobApplicationCallChangePage implements Page<JobApplicationCallChan
   pageSize: number;
 }
 
-export class JobApplicationPage implements Page<JobApplicationResponse> {
-  @ApiProperty({ type: [JobApplicationResponse] })
-  items: JobApplicationResponse[];
+/** Full rows; with `everyone` also limited ones (T-2517). */
+@ApiExtraModels(JobApplicationResponse, LimitedJobApplicationResponse)
+export class JobApplicationPage implements Page<
+  JobApplicationResponse | LimitedJobApplicationResponse
+> {
+  @ApiProperty({
+    type: 'array',
+    items: {
+      oneOf: [
+        { $ref: getSchemaPath(JobApplicationResponse) },
+        { $ref: getSchemaPath(LimitedJobApplicationResponse) },
+      ],
+    },
+  })
+  items: (JobApplicationResponse | LimitedJobApplicationResponse)[];
 
   @ApiProperty()
   total: number;

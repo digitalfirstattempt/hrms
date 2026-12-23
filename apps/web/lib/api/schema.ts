@@ -20889,6 +20889,8 @@ export interface components {
             client: components["schemas"]["JobApplicationClient"];
         };
         JobApplicationResponse: {
+            /** @enum {boolean} */
+            limited: false;
             /** Format: uuid */
             id: string;
             code: number;
@@ -20935,8 +20937,20 @@ export interface components {
             pickedAt: string | null;
             alignedFor: components["schemas"]["JobApplicationAlignedFor"] | null;
         };
+        LimitedJobApplicationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {boolean} */
+            limited: true;
+            name: string;
+            requirement: components["schemas"]["JobApplicationRequirement"];
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            pickedBy: components["schemas"]["JobApplicationViewer"] | null;
+            alignedFor: components["schemas"]["JobApplicationAlignedFor"] | null;
+        };
         JobApplicationPage: {
-            items: components["schemas"]["JobApplicationResponse"][];
+            items: (components["schemas"]["JobApplicationResponse"] | components["schemas"]["LimitedJobApplicationResponse"])[];
             total: number;
             page: number;
             pageSize: number;
@@ -46464,6 +46478,8 @@ export interface operations {
                 experienceMax?: number;
                 /** @description Only applications nobody has opened yet. */
                 unviewed?: boolean;
+                /** @description Everyone's applications in the agency (T-2517): the ones outside the caller's scope come as limited rows. Text search matches only their name and job, and a source, skill, experience, date or `unviewed` filter leaves them out. */
+                everyone?: boolean;
                 /** @description Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472). */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };

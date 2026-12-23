@@ -345,6 +345,17 @@ export class ListJobApplicationsQuery extends PaginationQuery {
   unviewed?: boolean;
 
   @ApiPropertyOptional({
+    description:
+      "Everyone's applications in the agency (T-2517): the ones outside the caller's scope come as limited rows. Text search matches only their name and job, and a source, skill, experience, date or `unviewed` filter leaves them out.",
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsOptional()
+  @IsBoolean()
+  everyone?: boolean;
+
+  @ApiPropertyOptional({
     enum: APPLICATION_CALL_STATUS_FILTERS,
     description:
       'Only applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2472).',
@@ -392,11 +403,12 @@ export class SetRemarkDto {
 
 /**
  * Applications by source (T-1738b, FLOW-019): every filter of the list but the source itself, so a chip's number is the
- * total of the list it opens (T-2508).
+ * total of the list it opens (T-2508). Always the caller's own scope: `everyone` is not taken (T-2517), and a source filter
+ * leaves the limited rows out of the list, so the numbers still agree.
  */
 export class ApplicationSourceCountsQuery extends OmitType(
   ListJobApplicationsQuery,
-  ['source', 'page', 'pageSize'] as const,
+  ['source', 'everyone', 'page', 'pageSize'] as const,
 ) {}
 
 /**
