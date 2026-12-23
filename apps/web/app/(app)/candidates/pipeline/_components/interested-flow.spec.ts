@@ -404,21 +404,48 @@ describe("clientFormSummary (T-2467)", () => {
     email: null,
     education: null,
     dateOfBirth: null,
+    currentLocation: null,
     experienceMonths: null,
+    currentCompany: null,
+    sector: null,
+    currentCtcPaise: null,
+    expectedCtcPaise: null,
+    noticePeriodDays: null,
     owner: { id: "u1", name: "Deepa Recruiter" },
     vendor: null,
     vendorSeat: null,
   };
 
   it("lists the basics in the client form's order with the requirement last", () => {
-    const rows = clientFormSummary({ ...base, email: "d@example.test", education: "MBA", dateOfBirth: "2000-12-31", experienceMonths: 14 }, "Teller");
+    const rows = clientFormSummary(
+      {
+        ...base,
+        email: "d@example.test",
+        education: "MBA",
+        dateOfBirth: "2000-12-31",
+        currentLocation: "Pune",
+        experienceMonths: 14,
+        currentCompany: "Deepa Foods",
+        sector: "Banking",
+        currentCtcPaise: 45000000,
+        expectedCtcPaise: 60000050,
+        noticePeriodDays: 30,
+      },
+      "Teller",
+    );
     expect(rows).toEqual([
       { label: "Name", value: "Deepa" },
       { label: "Phone", value: "9876543210" },
       { label: "Email", value: "d@example.test" },
       { label: "Qualification", value: "MBA" },
       { label: "Date of birth", value: "31 Dec 2000" },
+      { label: "Location", value: "Pune" },
       { label: "Experience", value: "1.2 yrs" },
+      { label: "Current company", value: "Deepa Foods" },
+      { label: "Industry", value: "Banking" },
+      { label: "Current CTC", value: "₹4,50,000 a year" },
+      { label: "Expected CTC", value: "₹6,00,000.50 a year" },
+      { label: "Notice period", value: "30 days" },
       { label: "Reference", value: "Recruiter: Deepa Recruiter" },
       { label: "Requirement", value: "Teller" },
     ]);
@@ -426,8 +453,26 @@ describe("clientFormSummary (T-2467)", () => {
 
   it("keeps unknown values null and shows Fresher for zero months", () => {
     const rows = clientFormSummary(base, "Teller");
-    expect(rows.filter((r) => r.value === null).map((r) => r.label)).toEqual(["Email", "Qualification", "Date of birth", "Experience"]);
+    expect(rows.filter((r) => r.value === null).map((r) => r.label)).toEqual([
+      "Email",
+      "Qualification",
+      "Date of birth",
+      "Location",
+      "Experience",
+      "Current company",
+      "Industry",
+      "Current CTC",
+      "Expected CTC",
+      "Notice period",
+    ]);
     expect(clientFormSummary({ ...base, experienceMonths: 0 }, "Teller").find((r) => r.label === "Experience")?.value).toBe("Fresher");
+  });
+
+  it("tells zero from unknown for pay and notice (T-2510)", () => {
+    const value = (over: object, label: string) => clientFormSummary({ ...base, ...over }, "Teller").find((r) => r.label === label)?.value;
+    expect(value({ currentCtcPaise: 0 }, "Current CTC")).toBe("₹0 a year");
+    expect(value({ noticePeriodDays: 0 }, "Notice period")).toBe("Immediate");
+    expect(value({ noticePeriodDays: 1 }, "Notice period")).toBe("1 day");
   });
 
   it("names the vendor, with the seat when there is one, instead of the recruiter", () => {

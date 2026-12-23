@@ -6,7 +6,9 @@ import {
   INTERVIEW_MODE_LABEL,
   INTERVIEW_STATUS_TRIGGER,
   MAX_PAGE_SIZE,
+  isNotJoinedMove,
   joinedNeedsConfirmation,
+  moveMustBookRound,
   needsStageApproval,
   PIPELINE_CHECK_LABEL,
   sentForConfirmationMessage,
@@ -47,13 +49,19 @@ const NO_STATUS = "none";
 
 /**
  * Whether a move is a request and to whom: `ONBOARDING_OWNER` for Joined by anyone but the Owner and the client's
- * onboarding owner (`confirmsJoined`, T-2363, D-22363), `LINE` for a Recruiter's Selected or Dropped (T-800), null for
- * a direct move (the same stage included).
+ * onboarding owner (`confirmsJoined`, T-2363, D-22363), `JOINING_DECIDERS` (the onboarding owner or the client's Manager)
+ * for a Recruiter's drop of a candidate who has a joining date but has not joined (T-2513, D-22513), `LINE` for any other
+ * Selected or Dropped of a Recruiter (T-800), null for a direct move (the same stage included).
  */
-export function moveAsks(role: Role, submission: Pick<Submission, "stage" | "confirmsJoined">, to: Stage): "ONBOARDING_OWNER" | "LINE" | null {
+export function moveAsks(
+  role: Role,
+  submission: Pick<Submission, "stage" | "confirmsJoined" | "joiningDate">,
+  to: Stage,
+): "ONBOARDING_OWNER" | "JOINING_DECIDERS" | "LINE" | null {
   if (to === submission.stage) return null;
   if (to === "JOINED") return joinedNeedsConfirmation(role, submission.confirmsJoined) ? "ONBOARDING_OWNER" : null;
-  return needsStageApproval(role, to) ? "LINE" : null;
+  if (!needsStageApproval(role, to)) return null;
+  return isNotJoinedMove(submission.stage, to, submission.joiningDate !== null) ? "JOINING_DECIDERS" : "LINE";
 }
 
 /**
@@ -67,9 +75,10 @@ export type MoveRequest = { submission: Submission; to: Stage; customStageId?: s
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A Recruiter's move to
  * Selected or Dropped is a request instead (T-800, D-133): it asks the Team Lead or Manager and the stage stays until
  * they approve. A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
- * onboarding owner, who confirms it (T-2363, D-22363). A stage with statuses (T-1904) offers them; picking the current stage changes only the
+ * onboarding owner, who confirms it (T-2363, D-22363). A request to drop someone who joined or has a joining date asks the
+ * day they left or did not join (T-2513, D-22513). A stage with statuses (T-1904) offers them; picking the current stage changes only the
  * status, and Proceed for interview asks for the interview time, place and interviewer and books the round with the
- * move (T-2058, T-2128). A request carries the status the candidate lands on when approved (T-2128). The stage list also
+ * move (T-2058, T-2128); it is preset for a candidate with no round booked (T-2509). A request carries the status the candidate lands on when approved (T-2128). The stage list also
  * offers each stage's custom stages (T-2456a, D-22456); picking another column of the candidate's own stage is a column
  * change that keeps the status unless one is picked. A request carries no custom stage, so it offers base columns only.
  */
@@ -120,10 +129,16 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const asks = moveAsks(me.role, submission, to);
   const joinedAsk = asks === "ONBOARDING_OWNER";
   const asking = asks !== null;
+  // The approval records this day, so a late one does not move the drop past the replacement period (T-2513, D-22513).
+  const notJoined = asks === "JOINING_DECIDERS";
+  const asksDropDay = asking && dropping && (notJoined || submission.stage === "JOINED");
   // A request carries the status it lands on (T-2128); a status-only change needs one other than the current; a column
   // change within the stage keeps the status unless one is picked (undefined = not sent, T-2456a).
-  const statusChoices = statusesForStage(to).filter((s) => !sameColumn || s !== submission.status);
-  const status = statusChoices.find((s) => s === statusPick) ?? (sameColumn ? (statusChoices[0] ?? null) : columnChange ? undefined : null);
+  // Into Interview scheduled with no round booked, the move books it (T-2509, D-22509): Proceed for interview is the only
+  // choice, so the date and the client form are asked for; the API refuses any other.
+  const mustBook = moveMustBookRound(submission.stage, to, submission.hasInterviewRound);
+  const statusChoices = mustBook ? [INTERVIEW_STATUS_TRIGGER] : statusesForStage(to).filter((s) => !sameColumn || s !== submission.status);
+  const status = mustBook ? INTERVIEW_STATUS_TRIGGER : statusChoices.find((s) => s === statusPick) ?? (sameColumn ? (statusChoices[0] ?? null) : columnChange ? undefined : null);
   const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
   const pending = move.isPending || ask.isPending;
@@ -142,7 +157,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     const approvalStage = APPROVAL_STAGES.find((s) => s === to);
     if (asking && approvalStage) {
       ask.mutate(
-        { submissionId: submission.id, stage: approvalStage, status: status ?? null, note: note || null, rejectionReasonId },
+        { submissionId: submission.id, stage: approvalStage, status: status ?? null, note: note || null, rejectionReasonId, ...(asksDropDay ? { droppedOn: String(form.get("droppedOn") ?? "") } : {}) },
         {
           onSuccess: (saved) => {
             toast.success(
@@ -190,7 +205,9 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           {submission.status && ` (${SUBMISSION_STATUS_LABEL[submission.status]})`}.
           {joinedAsk
             ? ` ${submission.joiningConfirmer.name}, the onboarding owner, confirms Joined before the candidate moves.`
-            : asking && ` Your Team Lead or Manager approves a move to ${stageName(config, to)} before the candidate moves.`}
+            : notJoined
+              ? ` ${submission.joiningConfirmer.name}, the onboarding owner, or the client's Manager approves this before the candidate moves.`
+              : asking && ` Your Team Lead or Manager approves a move to ${stageName(config, to)} before the candidate moves.`}
         </DialogDescription>
       </DialogHeader>
       <Field id="move-stage" label="New stage" required>
@@ -208,13 +225,13 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         </Select>
       </Field>
       {statusChoices.length > 0 && (
-        <Field id="move-status" label="Status" required={sameColumn} hint={sameColumn ? "Only the status changes; the stage stays." : undefined}>
+        <Field id="move-status" label="Status" required={sameColumn || mustBook} hint={mustBook ? "No interview is booked yet, so this move books one." : sameColumn ? "Only the status changes; the stage stays." : undefined}>
           <Select value={status ?? NO_STATUS} onValueChange={setStatusPick}>
             <SelectTrigger id="move-status" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {!sameColumn && <SelectItem value={NO_STATUS}>{columnChange ? "Keep the current status" : "No status"}</SelectItem>}
+              {!sameColumn && !mustBook && <SelectItem value={NO_STATUS}>{columnChange ? "Keep the current status" : "No status"}</SelectItem>}
               {statusChoices.map((s) => (
                 <SelectItem key={s} value={s}>
                   {SUBMISSION_STATUS_LABEL[s]}
@@ -268,6 +285,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
             Fill client form
           </Button>
         </ErrorNote>
+      )}
+      {asksDropDay && (
+        <Field id="move-dropped-on" name="droppedOn" label={notJoined ? "Day they did not join" : "Day they left"} required hint="The replacement period is checked against this day, not the day of the approval.">
+          <Input id="move-dropped-on" name="droppedOn" type="date" required max={todayInIndia()} defaultValue={todayInIndia()} />
+        </Field>
       )}
       {dropping && (
         <Field id="move-reason" label="Rejection reason" hint="Optional. The vendor who supplied the candidate is told the vendor feedback of this reason.">

@@ -1,10 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PickType } from '@nestjs/swagger';
+import { type CustomFieldValue } from '@fa/shared';
 import { Transform } from 'class-transformer';
 import {
   Equals,
   IsInt,
   IsNotEmpty,
+  IsObject,
+  IsOptional,
   IsString,
   Max,
   MaxLength,
@@ -68,6 +71,26 @@ export class SubmitCandidateDto extends PickType(CreateCandidateDto, [
     message: `The notice period can be at most ${MAX_NOTICE_PERIOD_DAYS} days.`,
   })
   noticePeriodDays: number;
+
+  /**
+   * Answers to the agency's own questions (`GET /vendor-portal/submissions/form`, T-2511), field id to value; blank or left
+   * out is no answer. Any other id, or a value that does not fit, is a 400 naming `customFields.<id>`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+      nullable: true,
+    },
+  })
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, CustomFieldValue | null> | null;
 
   /** Must be `true`: the candidate agreed to be represented by the agency. The time is recorded. */
   @ApiProperty({ type: Boolean, example: true })

@@ -4884,6 +4884,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/client-tracker/vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_trackerVendors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/client-tracker/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_exportClientTracker"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/lineups": {
         parameters: {
             query?: never;
@@ -9876,6 +9908,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/submissions/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalController_form"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/submissions/{id}/status-history": {
         parameters: {
             query?: never;
@@ -11229,6 +11277,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["IncentivesController_earnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incentives/expected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IncentivesController_expected"];
         put?: never;
         post?: never;
         delete?: never;
@@ -18148,6 +18212,8 @@ export interface components {
             createdAt: string;
         };
         CandidateLatestSubmission: {
+            /** Format: uuid */
+            id: string;
             requirementTitle: string;
             clientName: string;
             /** @enum {string} */
@@ -18338,6 +18404,7 @@ export interface components {
             required: boolean;
             hiddenFromRoles: components["schemas"]["CustomFieldHideableRole"][];
             requiredAtSubmission: boolean;
+            askOnApplicationForms: boolean;
         };
         CandidateFieldPage: {
             items: components["schemas"]["CandidateFieldResponse"][];
@@ -18353,6 +18420,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         UpdateCandidateFieldDto: {
             label?: string;
@@ -18361,6 +18429,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         CandidateNoteAuthor: {
             /** Format: uuid */
@@ -18743,6 +18812,7 @@ export interface components {
             required: boolean;
             hiddenFromRoles: components["schemas"]["CustomFieldHideableRole"][];
             requiredAtSubmission: boolean;
+            askOnApplicationForms: boolean;
         };
         CustomFieldPage: {
             items: components["schemas"]["CustomFieldResponse"][];
@@ -18759,6 +18829,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         ReorderCustomFieldsDto: {
             entity: components["schemas"]["CustomFieldEntity"];
@@ -18771,6 +18842,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         CandidateImportPreviewResponse: {
             /** @enum {string} */
@@ -18884,6 +18956,9 @@ export interface components {
             experienceMonths: number | null;
             currentCompany: string | null;
             currentCtcPaise: number | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
         };
         SubmissionResponse: {
             /** Format: uuid */
@@ -18904,9 +18979,13 @@ export interface components {
             owner: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
+            hasInterviewRound: boolean;
             pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
             joiningConfirmer: components["schemas"]["SubmissionPerson"];
             confirmsJoined: boolean;
+            canMove: boolean;
+            /** Format: date */
+            joiningDate: string | null;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
             clientFields: components["schemas"]["ClientCustomFieldResponse"][];
             /** @enum {string|null} */
@@ -19044,7 +19123,19 @@ export interface components {
             id: string;
             name: string;
         };
+        LineupReplacementFor: {
+            /** Format: uuid */
+            joiningId: string;
+            candidateName: string;
+        };
         LineupRow: {
+            expectedPaise: number | null;
+            /** @description YYYY-MM-DD */
+            expectedDueOn: string | null;
+            expectedDueInDays: number | null;
+            /** @enum {string|null} */
+            expectedState: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE" | null;
+            expectedWaitingPaise: number | null;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -19086,6 +19177,8 @@ export interface components {
             vendorPayoutPaise?: number | null;
             billed?: boolean;
             billable?: boolean;
+            replacementDays?: number | null;
+            replacementFor?: components["schemas"]["LineupReplacementFor"] | null;
         };
         LineupPage: {
             items: components["schemas"]["LineupRow"][];
@@ -19440,6 +19533,7 @@ export interface components {
             /** @description Where the link was shared. */
             source: string;
             resumeFileName: string | null;
+            customFields: components["schemas"]["DataExportCustomField"][];
             /** Format: date-time */
             createdAt: string;
         };
@@ -19864,6 +19958,8 @@ export interface components {
             toStatus: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             /** @enum {string|null} */
             postInterviewStatus: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED" | null;
+            /** Format: date */
+            droppedOn: string | null;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
             requestedBy: components["schemas"]["PersonSummary"];
@@ -19894,6 +19990,8 @@ export interface components {
             note?: string | null;
             /** Format: uuid */
             rejectionReasonId?: string | null;
+            /** @example 2026-11-20 */
+            droppedOn?: string;
         };
         StageRequestNoteDto: {
             note?: string | null;
@@ -20700,6 +20798,13 @@ export interface components {
             /** @example The client withdrew the opening. */
             reason: string;
         };
+        ApplicationFieldResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["CustomFieldType"];
+            options: string[];
+        };
         PublicJobResponse: {
             agencyName: string;
             title: string;
@@ -20714,6 +20819,7 @@ export interface components {
             salaryMaxPaise: number | null;
             /** @enum {string} */
             salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
+            customFields: components["schemas"]["ApplicationFieldResponse"][];
         };
         ApplyDto: {
             /** @example Deepa */
@@ -20736,6 +20842,9 @@ export interface components {
             currentCompany?: string | null;
             /** @description Current CTC per year in paise (₹1 = 100) (T-2481). */
             currentCtcPaise?: number | null;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
             /** @description The `source` or `utm_source` of the link. Cleaned by the API. */
             source?: string;
             /** @description The `utm_medium` of the link. */
@@ -20801,6 +20910,9 @@ export interface components {
             currentCompany: string | null;
             /** @description Current CTC per year in paise. */
             currentCtcPaise: number | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
             remark: string | null;
             /** Format: date-time */
             remarkedAt: string | null;
@@ -20821,7 +20933,7 @@ export interface components {
             pickedBy: components["schemas"]["JobApplicationViewer"] | null;
             /** Format: date-time */
             pickedAt: string | null;
-            alignedFor: components["schemas"]["JobApplicationAlignedFor"];
+            alignedFor: components["schemas"]["JobApplicationAlignedFor"] | null;
         };
         JobApplicationPage: {
             items: components["schemas"]["JobApplicationResponse"][];
@@ -21108,6 +21220,7 @@ export interface components {
             result: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | null;
             pending: boolean;
             notRecorded: boolean;
+            canFillClientForm: boolean;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             lastNote: string | null;
             createdBy: components["schemas"]["SubmissionPerson"];
@@ -21274,9 +21387,17 @@ export interface components {
             candidateName: string;
         };
         JoiningAmounts: {
+            expectedPaise: number | null;
+            /** @description YYYY-MM-DD */
+            expectedDueOn: string | null;
+            expectedDueInDays: number | null;
+            /** @enum {string|null} */
+            expectedState: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE" | null;
+            expectedWaitingPaise: number | null;
             clientFeePaise: number | null;
             vendorPayoutPaise: number | null;
-            incentivePaise: number;
+            incentivePaise: number | null;
+            inMonthlySlab: boolean;
             paymentTermsDays: number;
         };
         JoiningConfirmation: {
@@ -21287,6 +21408,8 @@ export interface components {
         JoiningResponse: {
             /** Format: uuid */
             id: string;
+            /** @example 2026-11-01 */
+            lineupDate: string | null;
             /** @example 2026-11-03 */
             joiningDate: string;
             annualCtcPaise: number | null;
@@ -21334,6 +21457,8 @@ export interface components {
             replacementFor: components["schemas"]["JoiningReplacementFor"] | null;
             amounts?: components["schemas"]["JoiningAmounts"];
             billable?: boolean;
+            /** @example 2026-12-03 */
+            billableOn?: string | null;
             joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -25063,6 +25188,9 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        VendorSubmissionFormResponse: {
+            customFields: components["schemas"]["ApplicationFieldResponse"][];
+        };
         VendorStatusStep: {
             /** @enum {string} */
             status: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED";
@@ -25094,6 +25222,9 @@ export interface components {
             experienceMonths: number;
             currentCtcPaise: number;
             noticePeriodDays: number;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
             /** @example true */
             consent: boolean;
         };
@@ -26280,6 +26411,30 @@ export interface components {
             page: number;
             pageSize: number;
             totals: components["schemas"]["IncentiveTotals"];
+        };
+        ExpectedIncentiveLine: {
+            recipient: components["schemas"]["PersonSummary"];
+            ruleName: string;
+            /** @enum {string} */
+            state: "EXPECTED" | "WAITS_FOR_CLIENT" | "NO_FEE";
+            amountPaise: number | null;
+            /** @example 2026-12-03 */
+            dueOn: string | null;
+            dueInDays: number | null;
+        };
+        ExpectedIncentiveRow: {
+            /** Format: uuid */
+            joiningId: string;
+            candidate: components["schemas"]["IncentiveCandidate"];
+            /** @example 2026-11-03 */
+            joiningDate: string;
+            lines: components["schemas"]["ExpectedIncentiveLine"][];
+        };
+        ExpectedIncentivePage: {
+            items: components["schemas"]["ExpectedIncentiveRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         IncentiveRefreshResponse: {
             raised: number;
@@ -41648,7 +41803,12 @@ export interface operations {
                 interviewFrom?: string;
                 interviewTo?: string;
                 form?: "FILLED" | "NOT_FILLED";
-                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome";
+                filledFrom?: string;
+                filledTo?: string;
+                dobFrom?: string;
+                dobTo?: string;
+                vendorId?: string;
+                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome" | "interview" | "-interview";
             };
             header?: never;
             path?: never;
@@ -41746,6 +41906,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientTrackerPersonPage"];
                 };
+            };
+        };
+    };
+    SubmissionsController_trackerVendors: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTrackerPersonPage"];
+                };
+            };
+        };
+    };
+    SubmissionsController_exportClientTracker: {
+        parameters: {
+            query?: {
+                /** @description Search text. */
+                q?: string;
+                clientId?: string;
+                requirementId?: string;
+                ownerId?: string;
+                qualification?: string;
+                experience?: "FRESHER" | "EXPERIENCED";
+                interviewFrom?: string;
+                interviewTo?: string;
+                form?: "FILLED" | "NOT_FILLED";
+                filledFrom?: string;
+                filledTo?: string;
+                dobFrom?: string;
+                dobTo?: string;
+                vendorId?: string;
+                sort?: "createdAt" | "-createdAt" | "clientFormFilledAt" | "-clientFormFilledAt" | "name" | "-name" | "phone" | "-phone" | "email" | "-email" | "qualification" | "-qualification" | "experience" | "-experience" | "dateOfBirth" | "-dateOfBirth" | "position" | "-position" | "client" | "-client" | "owner" | "-owner" | "vendor" | "-vendor" | "stage" | "-stage" | "outcome" | "-outcome" | "interview" | "-interview";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every row the same filters list, in the same order and columns, as a CSV attachment. The export is recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description An invalid filter, or too many rows to export. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You cannot export the tracker. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -55048,6 +55284,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 stage?: "SELECTED_OR_JOINED" | "JOINED";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
+                label?: "NOT_INTERESTED" | "REPLACEMENT";
             };
             header?: never;
             path?: never;
@@ -55131,6 +55369,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorCapsResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubmissionFormResponse"];
                 };
             };
             /** @description No valid vendor session. */
@@ -58609,6 +58873,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EarningsSummaryResponse"];
+                };
+            };
+        };
+    };
+    IncentivesController_expected: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectedIncentivePage"];
                 };
             };
         };

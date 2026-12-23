@@ -10,6 +10,7 @@ import {
   type VendorPayoutWait,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { ApplicationFieldResponse } from '../../custom-fields/dto/application-field.response.js';
 import { CandidateResumeResponse } from '../../candidates/dto/candidate-resume.response.js';
 
 /** Why a candidate was dropped, in the words the agency chose for vendors (T-882, F-149). Never the staff-facing reason name, no staff, client or job. */
@@ -221,4 +222,10 @@ export class VendorSubmissionPage implements Page<VendorSubmissionResponse> {
   /** Over all the login's candidates, whatever the search or page (T-2375). */
   @ApiProperty({ type: VendorSubmissionCounts })
   counts: VendorSubmissionCounts;
+}
+
+/** What the submit form asks beyond the fixed fields (T-2511, D-22511): the agency's own questions, in form order. */
+export class VendorSubmissionFormResponse {
+  @ApiProperty({ type: [ApplicationFieldResponse] })
+  customFields: ApplicationFieldResponse[];
 }

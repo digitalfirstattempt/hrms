@@ -32,6 +32,7 @@ const existing = (type: CustomField["type"], options: string[] = []): CustomFiel
   required: false,
   hiddenFromRoles: [],
   requiredAtSubmission: false,
+  askOnApplicationForms: false,
 });
 
 describe("CustomFieldDialog (T-2419)", () => {
@@ -149,5 +150,35 @@ describe("CustomFieldDialog (T-2419)", () => {
     expect(preview.textContent).toContain("Pick one");
     expect(preview.textContent).toContain("North");
     expect(preview.textContent).toContain("South");
+  });
+});
+
+describe("Ask on application forms (T-2511)", () => {
+  const box = () => screen.getByLabelText(/Ask on application forms/) as HTMLInputElement;
+
+  it("is off on a new candidate field, says who sees it, and is sent when ticked", () => {
+    render(<CustomFieldDialog open entity="CANDIDATE" field={null} onOpenChange={vi.fn()} />);
+    expect(box().checked).toBe(false);
+    expect(screen.getByText(/They may leave it blank, even when it is required here/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Product" } });
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.create.mutate.mock.calls[0][0]).toMatchObject({ label: "Product", askOnApplicationForms: true });
+  });
+
+  it("starts from the saved setting and can be turned off", () => {
+    render(<CustomFieldDialog open entity="CANDIDATE" field={{ ...existing("TEXT"), askOnApplicationForms: true }} onOpenChange={vi.fn()} />);
+    expect(box().checked).toBe(true);
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(JSON.stringify(mocks.update.mutate.mock.calls[0][0])).toContain('"askOnApplicationForms":false');
+  });
+
+  it("is not offered or sent for a client field", () => {
+    render(<CustomFieldDialog open entity="CLIENT" field={null} onOpenChange={vi.fn()} />);
+    expect(screen.queryByLabelText(/Ask on application forms/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Region" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.create.mutate.mock.calls[0][0]).not.toHaveProperty("askOnApplicationForms");
   });
 });

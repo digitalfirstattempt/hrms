@@ -6,11 +6,13 @@ import {
 } from '@nestjs/common';
 import {
   CANDIDATE_FIELDS_MAX,
+  LINEUP_STAGES,
   VENDOR_CANDIDATE_STATUS_LABEL,
   VENDOR_VERIFICATION_STEPS,
   stageName,
   vendorCandidateStatus,
   type PipelineStageRule,
+  type PostInterviewStatus,
   type Stage,
   type VendorLineupStage,
 } from '@fa/shared';
@@ -30,6 +32,11 @@ import {
   applyCustomChanges,
   normalizeCustomChanges,
 } from '../custom-fields/custom-fields.js';
+import {
+  applicationAnswers,
+  applicationFields,
+  fillEmptyCustomValues,
+} from '../custom-fields/application-fields.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
@@ -81,7 +88,9 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { agreementOn } from '../vendors/commercial-terms.js';
 import {
   dueInDaysFrom,
+  LINEUP_LABEL_WHERE,
   LINEUP_ROW,
+  lineupOutcomeWhere,
   replacedJoiningIds,
 } from '../submissions/lineups.js';
 import type { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
@@ -99,6 +108,7 @@ import type {
 import type {
   VendorStatusHistoryPage,
   VendorStatusStep,
+  VendorSubmissionFormResponse,
   VendorSubmissionPage,
   VendorSubmissionPayout,
   VendorSubmissionResponse,
@@ -324,14 +334,55 @@ const LINEUP_SELECT = {
 export const LINEUP_AGREEMENTS_MAX = 200;
 
 /**
+ * The Dropped rows that ended as `status` for the vendor: the `where` twin of `vendorCandidateStatus` (`droppedAs`): the
+ * reason the agency gave decides, else the status within Dropped. Change both together.
+ */
+function droppedAsWhere(
+  status: 'REJECTED' | 'NOT_INTERESTED',
+): Prisma.SubmissionWhereInput {
+  return {
+    stage: 'DROPPED',
+    OR: [
+      { rejectionReason: { vendorStatus: status } },
+      { rejectionReasonId: null, status },
+    ],
+  };
+}
+
+/**
+ * The outcome filter of the vendor's Lineups (T-2515). Its Outcome cell is one text (`lineupOutcomeLabel`, `droppedAs`
+ * for a drop), so a filter returns the rows that read so: the staff filter (`lineupOutcomeWhere`) while the stage does
+ * not say more, plus the ones at Selected for Selected and the drops shown as Rejected for Rejected. A joined candidate is
+ * under none of them; the stage filter finds it.
+ */
+export function vendorLineupOutcomeWhere(
+  status: PostInterviewStatus,
+): Prisma.SubmissionWhereInput {
+  const open: Prisma.SubmissionWhereInput = {
+    AND: [lineupOutcomeWhere(status), { stage: { notIn: [...LINEUP_STAGES] } }],
+  };
+  if (status === 'SELECTED') return { OR: [open, { stage: 'SELECTED' }] };
+  if (status === 'REJECTED') return { OR: [open, droppedAsWhere(status)] };
+  return open;
+}
+
+/**
  * The `where` of the vendor's Lineups (T-2471): live submissions of the signed-in login's own candidates
  * (`vendorCandidateScope`, a seat only what it added) that are on Lineups (`LINEUP_ROW`); `q` matches the name, `stage`
- * keeps the rows there now. The dashboard's Selected and Joined counts are this `where` too (T-2508), so a card and the
+ * keeps the rows there now, `postInterviewStatus` and `label` (T-2515) the rows that read so. The dashboard's Selected and Joined counts are this `where` too (T-2508), so a card and the
  * list it opens cannot differ.
  */
 export function vendorLineupsWhere(
   vendor: VendorSession,
-  { q, stage }: Pick<ListVendorLineupsQuery, 'q' | 'stage'>,
+  {
+    q,
+    stage,
+    postInterviewStatus,
+    label,
+  }: Pick<
+    ListVendorLineupsQuery,
+    'q' | 'stage' | 'postInterviewStatus' | 'label'
+  >,
 ): Prisma.SubmissionWhereInput {
   const filters: Prisma.SubmissionWhereInput[] = [
     { candidate: vendorCandidateScope(vendor) },
@@ -344,6 +395,16 @@ export function vendorLineupsWhere(
     });
   }
   if (stage) filters.push({ stage: { in: [...LINEUP_STAGE_IN[stage]] } });
+  if (postInterviewStatus) {
+    filters.push(vendorLineupOutcomeWhere(postInterviewStatus));
+  }
+  if (label) {
+    filters.push(
+      label === 'NOT_INTERESTED'
+        ? droppedAsWhere(label)
+        : LINEUP_LABEL_WHERE[label],
+    );
+  }
   return { AND: filters };
 }
 
@@ -609,12 +670,20 @@ export class VendorPortalService {
     return byCandidate;
   }
 
+  /** The agency's own questions the submit form asks (T-2511, D-22511): the session vendor's agency only. */
+  async form(vendor: VendorSession): Promise<VendorSubmissionFormResponse> {
+    return {
+      customFields: await applicationFields(this.prisma, vendor.agencyId),
+    };
+  }
+
   /**
    * Adds a candidate for the vendor. The candidate has no pipeline entry yet: `submitToRequirement` puts it forward
    * (T-881, D-180). A phone or email that already belongs to one of the caller's own active candidates
    * (`vendorCandidateScope`: the vendor's for the main login, the seat's own for a seat) returns that candidate instead
    * of a second row (T-2478, D-22475 line 10); vendor, seat, credited recruiter, owner and every filled field stay as
-   * they are, and only an empty qualification, industry or current company is filled (`fillEmptyProfile`, D-22502). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
+   * they are, and only an empty qualification, industry or current company is filled (`fillEmptyProfile`, D-22502), and
+   * so is an empty custom field the form asked (`fillEmptyCustomValues`, D-22511). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
    * an archived one) is a 409 with the vendor-safe sentence. A link writes one append-only `vendor_candidate_links` row
    * (candidate, vendor, the login that submitted) in the same transaction, listed in the Audit Center (T-2483, D-22483).
    */
@@ -622,13 +691,18 @@ export class VendorPortalService {
     vendor: VendorSession,
     dto: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
-    const { consent: _consent, ...fields } = dto;
+    const { consent: _consent, customFields, ...fields } = dto;
     const manager = await this.activeOwner(vendor);
     const candidate: CreateCandidateDto = fields;
     const created = await this.prisma.$transaction(async (tx) => {
       // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
       await assertVendorApproved(tx, vendor.id);
       await assertVendorAgreementCurrent(tx, vendor.id);
+      const answers = await applicationAnswers(
+        tx,
+        vendor.agencyId,
+        customFields,
+      );
       const existingId = await vendorSafe(() =>
         this.candidates.linkableDuplicate(
           vendor.agencyId,
@@ -640,6 +714,14 @@ export class VendorPortalService {
       );
       if (existingId) {
         await this.fillEmptyProfile(tx, vendor, existingId, candidate);
+        // No member of staff wrote them: the link row below is their trace, as for the profile (T-2511).
+        await fillEmptyCustomValues(
+          tx,
+          existingId,
+          vendorCandidateScope(vendor),
+          answers,
+          null,
+        );
         // The link is the trace of this submit, so it is logged (T-2483).
         await tx.vendorCandidateLink.create({
           data: {
@@ -658,7 +740,7 @@ export class VendorPortalService {
         manager,
         vendor.ownerId,
       );
-      return vendorSafe(() =>
+      const added = await vendorSafe(() =>
         this.candidates.create(candidateOwner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
@@ -666,6 +748,9 @@ export class VendorPortalService {
           vendorRecruiterId: recruiterId,
         }),
       );
+      // Logged under the owner, like any custom value a new candidate starts with (T-2420).
+      await fillEmptyCustomValues(tx, added.id, {}, answers, candidateOwner);
+      return { id: added.id };
     });
     return this.findOwn(vendor, created.id);
   }

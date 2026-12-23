@@ -8,6 +8,7 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import type { ApplicationCallChange, JobApplication } from "../../_components/queries";
 
 const mocks = vi.hoisted(() => ({
+  fields: [] as unknown[],
   params: {} as Record<string, string>,
   setParams: vi.fn(),
   useJobApplications: vi.fn(),
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("@/lib/candidate-fields", () => ({ useCandidateFields: () => ({ data: { items: mocks.fields } }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "RECRUITER" }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: () => false }));
@@ -71,6 +73,7 @@ function application(over: Partial<JobApplication> = {}): JobApplication {
     industry: null,
     currentCompany: null,
     currentCtcPaise: null,
+    customFields: {},
     remark: null,
     remarkedAt: null,
     remarkedBy: null,
@@ -97,6 +100,7 @@ function loaded(items: JobApplication[]) {
 beforeEach(() => {
   installDomPolyfills();
   mocks.params = {};
+  mocks.fields = [];
   mocks.setParams.mockReset();
   mocks.useJobApplications.mockReset();
   mocks.setCall.mockReset();
@@ -186,6 +190,14 @@ describe("Applications list call status (T-2472, T-2473)", () => {
     expect(rows[2]?.textContent).not.toContain(" · 2026");
     expect(second.getAllByText("Deepa Foods").length).toBeGreaterThan(0);
     expect(second.getAllByText("REQ-0008 · Accountant").length).toBeGreaterThan(0);
+  });
+
+  it("shows a dash, not the applied job's client, before any alignment (T-2510)", () => {
+    loaded([application({ alignedFor: null })]);
+    render(<ApplicationsView />);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(row.textContent).toContain("Aligned for —");
+    expect(row.textContent).not.toContain("Deepa Textiles");
   });
 
   it("an open row offers Pick while nobody has picked it, and sends it", async () => {
@@ -384,5 +396,43 @@ describe("An open application under a filter it leaves (T-2507)", () => {
     expect(withOpenApplication([b], null, a)).toEqual([b]);
     expect(withOpenApplication([b], opened, b)).toEqual([b]);
     expect(withOpenApplication([b], opened, undefined)).toEqual([b]);
+  });
+});
+
+const customField = (id: string, label: string, sortOrder: number) => ({ id, label, type: "TEXT", options: [], hint: null, entity: "CANDIDATE", sortOrder, required: false, hiddenFromRoles: [], requiredAtSubmission: false, askOnApplicationForms: false });
+const FOUR = [customField("p", "Product", 0), customField("k", "KYC", 1), customField("t", "Team size", 2), customField("n", "Notes", 3)];
+
+describe("custom columns (T-2511)", () => {
+  it("shows the Candidates list's columns, the first three fields, with the row's values", () => {
+    mocks.fields = FOUR;
+    loaded([application({ customFields: { p: "Home loans", n: "Speaks Marathi" } })]);
+    render(<ApplicationsView />);
+    for (const name of ["Product", "KYC", "Team size"]) expect(screen.getByRole("columnheader", { name })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Notes" })).toBeNull();
+    const cells = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(within(cells).getByRole("cell", { name: "Home loans" })).toBeTruthy();
+    // The same value as a line for narrow screens; none for a field with no value.
+    expect(within(cells).getByText("Product: Home loans")).toBeTruthy();
+    expect(within(cells).queryByText(/KYC:/)).toBeNull();
+  });
+
+  it("the opened row lists every live field, a dash for none, across the whole table", async () => {
+    mocks.fields = FOUR;
+    loaded([application({ customFields: { p: "Home loans", n: "Speaks Marathi" } })]);
+    render(<ApplicationsView />);
+    await userEvent.setup().click(screen.getAllByRole("button", { expanded: false }).filter((b) => !b.hasAttribute("aria-haspopup"))[0] as HTMLElement);
+    const term = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent;
+    expect(term("Product")).toBe("Home loans");
+    expect(term("Notes")).toBe("Speaks Marathi");
+    expect(term("KYC")).toBe("—");
+    const span = document.querySelector("td[colspan]")?.getAttribute("colspan");
+    expect(Number(span)).toBe(screen.getAllByRole("columnheader").length);
+  });
+
+  it("no custom field adds no column", () => {
+    loaded([application({ customFields: { p: "Home loans", n: "Speaks Marathi" } })]);
+    render(<ApplicationsView />);
+    expect(screen.queryByRole("columnheader", { name: "Product" })).toBeNull();
+    expect(screen.queryByText(/Home loans/)).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ describe("joiningTotalsText (T-2484)", () => {
       items: [
         { label: "Client fee (billable only)", value: "₹1,25,000" },
         { label: "Vendor payout", value: "₹30,000" },
-        { label: "Recruiter payout", value: "₹1,500" },
+        { label: "Recruiter payout (raised only)", value: "₹1,500" },
       ],
     });
   });
@@ -28,7 +28,7 @@ describe("joiningTotalsText (T-2484)", () => {
       items: [
         { label: "Client fee (billable only)", value: "₹0" },
         { label: "Vendor payout", value: "₹0" },
-        { label: "Recruiter payout", value: "₹0" },
+        { label: "Recruiter payout (raised only)", value: "₹0" },
       ],
     });
   });

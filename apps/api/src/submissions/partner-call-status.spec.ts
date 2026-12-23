@@ -542,6 +542,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
     clientFieldAnswers: null,
     stageChanges: [],
     stageRequests: [],
+    interviews: [] as { id: string }[],
   });
 
   function setup(

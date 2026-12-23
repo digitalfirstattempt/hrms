@@ -1,6 +1,15 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, LINEUP_REMARK_MAX, VENDOR_LINEUP_STAGES, VENDOR_LINEUP_STAGE_LABEL } from "@fa/shared";
+import {
+  DEFAULT_PAGE_SIZE,
+  LINEUP_LABEL_FILTERS,
+  LINEUP_LABEL_FILTER_LABEL,
+  LINEUP_REMARK_MAX,
+  POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUS_LABEL,
+  VENDOR_LINEUP_STAGES,
+  VENDOR_LINEUP_STAGE_LABEL,
+} from "@fa/shared";
 import { ClipboardList, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -28,7 +37,7 @@ const ALL = "all";
 
 /**
  * The vendor's Lineups (T-2471, D-22471): its own candidates after the interview, with the Date (D-22496), the outcome,
- * the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search, stage and
+ * the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search, stage, outcome, label (T-2515) and
  * page live in the URL; the dashboard's Selected and Joined cards open it with their `stage` (T-2508).
  */
 export function MyLineups() {
@@ -36,8 +45,11 @@ export function MyLineups() {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const stage = VENDOR_LINEUP_STAGES.find((s) => s === searchParams.get("stage"));
-  const filtered = Boolean(q || stage);
-  const { data, isPending, error, isFetching } = usePortalLineups({ q: q || undefined, stage, page, pageSize: DEFAULT_PAGE_SIZE });
+  // The outcomes and labels staff Lineups filter by (T-2515); an unknown value in the URL is dropped.
+  const outcome = POST_INTERVIEW_STATUSES.find((s) => s === searchParams.get("outcome"));
+  const label = LINEUP_LABEL_FILTERS.find((l) => l === searchParams.get("label"));
+  const filtered = Boolean(q || stage || outcome || label);
+  const { data, isPending, error, isFetching } = usePortalLineups({ q: q || undefined, stage, postInterviewStatus: outcome, label, page, pageSize: DEFAULT_PAGE_SIZE });
   const onPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
   useClampPage(data, onPage);
   const [editing, setEditing] = useState<VendorLineupRow | null>(null);
@@ -45,7 +57,7 @@ export function MyLineups() {
   return (
     <Card>
       <CardContent className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name" label="Search lineups" />
           <Select value={stage ?? ALL} onValueChange={(v) => setParams({ stage: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-56" aria-label="Filter by stage">
@@ -60,6 +72,32 @@ export function MyLineups() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={outcome ?? ALL} onValueChange={(v) => setParams({ outcome: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by outcome">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All outcomes</SelectItem>
+              {POST_INTERVIEW_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {POST_INTERVIEW_STATUS_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={label ?? ALL} onValueChange={(v) => setParams({ label: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by label">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any label</SelectItem>
+              {LINEUP_LABEL_FILTERS.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {LINEUP_LABEL_FILTER_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         {error ? (
           <LoadError error={error} compact />
@@ -70,7 +108,7 @@ export function MyLineups() {
             ))}
           </div>
         ) : data.items.length === 0 ? (
-          <EmptyState icon={ClipboardList} title={filtered ? "No matches" : "No lineups yet"} hint={filtered ? "Nothing matches. Clear the search or the stage." : "Your candidates show up here after their interview."} />
+          <EmptyState icon={ClipboardList} title={filtered ? "No matches" : "No lineups yet"} hint={filtered ? "Nothing matches. Clear the search or a filter." : "Your candidates show up here after their interview."} />
         ) : (
           <div className="rounded-xl border">
             <Table aria-busy={isFetching}>
@@ -117,6 +155,9 @@ export function MyLineups() {
                         <span className="mt-1 block text-xs text-muted-foreground md:hidden">
                           Date {cells.date} · Interview {cells.interview}
                         </span>
+                        <span className="mt-1 block text-xs text-muted-foreground md:hidden">{cells.job}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground lg:hidden">Your remark: {cells.vendorRemark}</span>
+                        <span className="block text-xs text-muted-foreground lg:hidden">Manager remark: {cells.managerRemark}</span>
                       </TableCell>
                       <TableCell className="hidden whitespace-normal md:table-cell">
                         {cells.job}

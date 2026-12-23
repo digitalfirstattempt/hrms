@@ -1,10 +1,12 @@
 import { ConflictException } from '@nestjs/common';
 import {
+  isNotJoinedMove,
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
+import { indiaDay, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   loadStageNames,
@@ -12,6 +14,7 @@ import {
 } from '../pipeline-config/pipeline-rules.js';
 import {
   ONBOARDING_CLIENT,
+  onboardingDeciderIds,
   onboardingOwnerOf,
 } from '../clients/onboarding-owner.js';
 
@@ -33,25 +36,37 @@ export function stageRequestAskedMessage(
 /**
  * Who is asked to decide a request (T-2363, D-22363): for Joined the client's effective onboarding owner
  * (`onboardingOwnerOf`: named owner, else the agency's default, else the client's Manager), whoever asked; for
- * Selected and Dropped the requester's direct line (T-800, D-133). Null when there is nobody to tell.
+ * Not joined (`isNotJoinedMove`: a drop with a joining date before Joined) that onboarding owner and the client's Manager
+ * (`onboardingDeciderIds`, T-2513, D-22513); for any other Selected or Dropped the requester's direct line (T-800, D-133).
+ * Empty when there is nobody to tell.
  */
-export async function requestApproverId(
+export async function requestApproverIds(
   tx: Pick<Prisma.TransactionClient, 'submission'>,
-  input: Pick<RaiseStageRequest, 'submissionId' | 'requester' | 'to'>,
-): Promise<string | null> {
-  if (input.to !== 'JOINED') return input.requester.reportsToId;
-  const { requirement } = await tx.submission.findUniqueOrThrow({
+  input: Pick<RaiseStageRequest, 'submissionId' | 'requester' | 'from' | 'to'>,
+): Promise<string[]> {
+  const line = input.requester.reportsToId ? [input.requester.reportsToId] : [];
+  const mayBeNotJoined = isNotJoinedMove(input.from, input.to, true);
+  if (input.to !== 'JOINED' && !mayBeNotJoined) return line;
+  const { requirement, joining } = await tx.submission.findUniqueOrThrow({
     where: { id: input.submissionId },
     select: {
       requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
+      joining: { select: { id: true } },
     },
   });
   const { client } = requirement;
-  return onboardingOwnerOf(
-    client.managerId,
-    client.onboardingOwner,
-    client.agency.onboardingOwner,
-  );
+  if (mayBeNotJoined) {
+    return isNotJoinedMove(input.from, input.to, joining !== null)
+      ? onboardingDeciderIds(client)
+      : line;
+  }
+  return [
+    onboardingOwnerOf(
+      client.managerId,
+      client.onboardingOwner,
+      client.agency.onboardingOwner,
+    ),
+  ];
 }
 
 export type RaiseStageRequest = {
@@ -71,11 +86,16 @@ export type RaiseStageRequest = {
   note?: string | null;
   /** The post-interview outcome an interview result asked for (T-2479, D-22479); set on the submission on approval. */
   postInterviewStatus?: PostInterviewStatus | null;
+  /**
+   * The day the person left or did not join, `YYYY-MM-DD`, checked by the caller (T-2513, D-22513). Kept only with `to`
+   * Dropped; left out = the India day of the request (an interview result, a No show).
+   */
+  droppedOn?: string;
 };
 
 /**
- * Writes a PENDING stage-change request with its first audit row and tells the approver (`requestApproverId`: the
- * client's onboarding owner for Joined, T-2363), in the caller's transaction (T-800, D-133). `POST /stage-change-requests` and a Recruiter's dropping or selecting interview result (T-2128,
+ * Writes a PENDING stage-change request with its first audit row and tells who decides it (`requestApproverIds`), in the caller's
+ * transaction (T-800, D-133). `POST /stage-change-requests` and a Recruiter's dropping or selecting interview result (T-2128,
  * D-2371) both call it. The caller has checked scope and the move's rules. 409 while another request for the
  * submission is pending; two at once trip the partial unique index, which the caller turns into the same 409.
  */
@@ -97,6 +117,10 @@ export async function raiseStageRequest(
       toStatus: input.toStatus ?? null,
       rejectionReasonId: input.rejectionReasonId ?? null,
       postInterviewStatus: input.postInterviewStatus ?? null,
+      droppedOn:
+        input.to === 'DROPPED'
+          ? toDbDate(input.droppedOn ?? indiaDay(new Date()))
+          : null,
       statusChanges: {
         create: {
           fromStatus: null,
@@ -108,27 +132,33 @@ export async function raiseStageRequest(
     },
     select: { id: true },
   });
-  const approverId = await requestApproverId(tx, input);
-  const approver = approverId
-    ? await tx.user.findUnique({
-        where: { id: approverId },
-        select: { id: true, archivedAt: true },
-      })
-    : null;
+  const approverIds = await requestApproverIds(tx, input);
   // An archived approver can't read the bell; the Owner can still decide it from the list.
-  if (approver && !approver.archivedAt) {
-    await createNotifications(tx, [
-      {
-        userId: approver.id,
-        kind: 'STAGE_CHANGE_ASKED',
-        message: stageRequestAskedMessage(
-          input.requester.name,
-          input.candidateName,
-          input.to,
-          await loadStageNames(tx, input.requester.agencyId),
-        ),
-      },
-    ]);
+  const approvers = approverIds.length
+    ? await tx.user.findMany({
+        where: {
+          id: { in: approverIds },
+          agencyId: input.requester.agencyId,
+          archivedAt: null,
+        },
+        select: { id: true },
+      })
+    : [];
+  if (approvers.length > 0) {
+    const message = stageRequestAskedMessage(
+      input.requester.name,
+      input.candidateName,
+      input.to,
+      await loadStageNames(tx, input.requester.agencyId),
+    );
+    await createNotifications(
+      tx,
+      approvers.map(({ id }) => ({
+        userId: id,
+        kind: 'STAGE_CHANGE_ASKED' as const,
+        message,
+      })),
+    );
   }
   return row.id;
 }

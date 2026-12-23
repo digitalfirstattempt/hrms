@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { NOT_JOINED_NEVER_FROM } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** A person as the onboarding-owner rule reads them (T-1715, D-2191). */
@@ -123,6 +124,29 @@ export function confirmsJoined(
   );
 }
 
+/**
+ * The people `decidesOnboarding` lets decide besides the Owner, to tell them of a request (T-2513, D-22513): the client's
+ * effective onboarding owner and its Manager, once when they are the same person.
+ */
+export function onboardingDeciderIds(client: OnboardingClient): string[] {
+  const ownerId = onboardingOwnerOf(
+    client.managerId,
+    client.onboardingOwner,
+    client.agency.onboardingOwner,
+  );
+  return [...new Set([ownerId, client.managerId])];
+}
+
+/**
+ * The stage-change requests `isNotJoinedMove` (`@fa/shared`) is true for, as a `where` (T-2513, D-22513): to Dropped for a
+ * candidate who has a joining date now but has not joined.
+ */
+export const NOT_JOINED_REQUEST = {
+  toStage: 'DROPPED',
+  fromStage: { notIn: [...NOT_JOINED_NEVER_FROM] },
+  submission: { joining: { isNot: null } },
+} satisfies Prisma.StageChangeRequestWhereInput;
+
 const NAMED_ONBOARDING_PERSON = {
   ...ONBOARDING_PERSON,
   name: true,
@@ -210,4 +234,18 @@ export function onboardingOwnedClients(user: {
     });
   }
   return { agencyId: user.agencyId, managerId, OR: owned };
+}
+
+/**
+ * The clients `user` decides joinings for (`decidesOnboarding`), as a Prisma `where` (T-2513, D-22513): a Manager every
+ * client they manage, a Team Lead those whose onboarding they own (`onboardingOwnedClients`). Null for any other role: the
+ * Owner decides everywhere, and nobody else may.
+ */
+export function onboardingDecidedClients(
+  user: Parameters<typeof onboardingOwnedClients>[0],
+): Prisma.ClientWhereInput | null {
+  if (user.role === 'MANAGER') {
+    return { agencyId: user.agencyId, managerId: user.id };
+  }
+  return onboardingOwnedClients(user);
 }

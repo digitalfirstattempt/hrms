@@ -41,6 +41,18 @@ export function indiaDay(now: Date): string {
   return INDIA_DAY.format(now);
 }
 
+const INDIA_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** An instant in India as `YYYY-MM-DD HH:mm`, for a file a spreadsheet sorts (T-2512). */
+export function indiaDayTime(at: Date): string {
+  return `${indiaDay(at)} ${INDIA_TIME.format(at)}`;
+}
+
 /** `YYYY-MM-DD` moved by `days` calendar days (negative goes back). */
 export function addDays(day: string, days: number): string {
   const date = toDbDate(day);

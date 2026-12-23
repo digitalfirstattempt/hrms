@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ApplyForm, ApplyPage } from "./apply-form";
 
-const mocks = vi.hoisted(() => ({ bodies: [] as Record<string, unknown>[] }));
+const mocks = vi.hoisted(() => ({ bodies: [] as Record<string, unknown>[], customFields: [] as unknown[] }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("./queries", () => ({
   usePublicJob: () => ({
@@ -23,6 +23,7 @@ vi.mock("./queries", () => ({
       qualification: null,
       industry: null,
       description: null,
+      customFields: mocks.customFields,
     },
   }),
   useApply: () => ({
@@ -38,6 +39,7 @@ vi.mock("./queries", () => ({
 beforeEach(() => {
   installDomPolyfills();
   mocks.bodies = [];
+  mocks.customFields = [];
 });
 afterEach(cleanup);
 
@@ -122,4 +124,52 @@ it("puts the agency of the link on the page, not a fixed name (T-2508)", () => {
   render(<ApplyPage token="t" />);
   expect(screen.getByText(/^Deepa Staffing · /)).toBeTruthy();
   expect(document.body.textContent).not.toContain("First Attempt");
+});
+
+describe("ApplyForm agency questions (T-2511)", () => {
+  const product = { id: "product", label: "Product", type: "TEXT", options: [] };
+  const deals = { id: "deals", label: "Deals a month", type: "NUMBER", options: [] };
+
+  async function send(typed: Record<string, string>) {
+    const user = userEvent.setup();
+    render(<ApplyForm token="t" />);
+    await user.type(screen.getByLabelText(/Your name/), "Deepa");
+    await user.type(screen.getByLabelText(/Mobile number/), "9876543210");
+    for (const [label, value] of Object.entries(typed)) await user.type(screen.getByLabelText(new RegExp(`^${label}`)), value);
+    await user.click(screen.getByRole("button", { name: "Send application" }));
+    return user;
+  }
+
+  it("asks them, says they may stay blank, and sends only the answered ones", async () => {
+    mocks.customFields = [product, deals];
+    await send({ Product: " Home loans " });
+    expect(mocks.bodies[0]?.customFields).toEqual({ product: "Home loans" });
+  });
+
+  it("all blank still sends the application, with no answers", async () => {
+    mocks.customFields = [product, deals];
+    render(<ApplyForm token="t" />);
+    expect(screen.getByText(/You can leave an additional detail blank/)).toBeTruthy();
+    cleanup();
+    await send({});
+    expect(mocks.bodies).toHaveLength(1);
+    expect(mocks.bodies[0]).not.toHaveProperty("customFields");
+  });
+
+  it("a number that is not one is said by the field and holds the send until it is fixed", async () => {
+    mocks.customFields = [deals];
+    const user = await send({ Deals: "ten" });
+    expect(screen.getByText("Enter a number for Deals a month.")).toBeTruthy();
+    expect(mocks.bodies).toEqual([]);
+    await user.clear(screen.getByLabelText(/^Deals/));
+    expect(screen.queryByText("Enter a number for Deals a month.")).toBeNull();
+    await user.type(screen.getByLabelText(/^Deals/), "10");
+    await user.click(screen.getByRole("button", { name: "Send application" }));
+    expect(mocks.bodies[0]?.customFields).toEqual({ deals: 10 });
+  });
+
+  it("an agency that asks nothing shows no extra part", () => {
+    render(<ApplyForm token="t" />);
+    expect(screen.queryByText(/additional detail/i)).toBeNull();
+  });
 });

@@ -16,6 +16,7 @@ import {
   type Role,
   type Stage,
   type VendorPayoutStatus,
+  type ClientFeeModel,
   type CommercialTerms,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -57,7 +58,12 @@ import {
   EVER_JOINED_SUBMISSION,
   JOINED_JOINING,
 } from '../common/joined-joining.js';
+import {
+  expectedIncentivesOf,
+  expectedMoneyOf,
+} from '../incentives/incentive-expected.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
+import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -107,6 +113,16 @@ import type {
 import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import type { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import type { UpdateJoiningDto } from './dto/update-joining.dto.js';
+import {
+  latestPostInterviewChanges,
+  latestStageMoves,
+  lineupDateOf,
+} from '../submissions/post-interview-status.js';
+import {
+  REPLACEMENT_FOR,
+  replacementDaysOf,
+  replacementForOf,
+} from './replacement-terms.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
@@ -266,6 +282,9 @@ async function payoutReads(
   };
 }
 
+/** A joining's money without what is only expected (T-2514): `JoiningsService.amounts` adds that. */
+export type RaisedAmounts = ReturnType<typeof shapeJoiningAmounts>;
+
 /**
  * The money of a page of joinings (T-2464, D-22464a; also the Lineups page, T-2471), for `canSeeAllJoiningPayouts`
  * only (null otherwise, so the key is left out). Three reads bounded by the page ids, never one per row: the fee
@@ -279,7 +298,7 @@ export async function joiningAmountsOf(
   caller: Caller,
   ids: readonly string[],
   defaultDueDays: number,
-): Promise<Map<string, JoiningAmounts> | null> {
+): Promise<Map<string, RaisedAmounts> | null> {
   if (!canSeeAllJoiningPayouts(caller.role)) return null;
   if (ids.length === 0) return new Map();
   const [feeRows, { vendorPayouts, incentives }] = await Promise.all([
@@ -306,7 +325,8 @@ export async function joiningAmountsOf(
           clientCreditDays: client.creditDays,
           defaultDueDays,
           vendorPayout: vendorPayouts.get(row.id) ?? null,
-          incentivePaise: incentives.get(row.id) ?? 0,
+          // No live row is null, never a payout of 0 (T-2514).
+          incentivePaise: incentives.get(row.id) ?? null,
         }),
       ];
     }),
@@ -599,19 +619,12 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
     /** The in-force invoice line, if any (T-2464): one row, its invoice only; the submission's below for a selection invoice. */
     invoiceLines: BILLED_LINE,
     /** The dropped placement this joining replaces (T-2464): its id and candidate's name. */
-    replacementFor: {
-      select: {
-        originalJoining: {
-          select: {
-            id: true,
-            submission: { select: { candidate: { select: { name: true } } } },
-          },
-        },
-      },
-    },
+    replacementFor: REPLACEMENT_FOR,
     submission: {
       select: {
         ...SUBMISSION_BRIEF_SELECT,
+        /** For the row's Date (`lineupDateOf`, T-2515): never returned. */
+        postInterviewStatus: true,
         /** The in-force line of an invoice billed per selection (T-2508): it names the submission, not the joining. */
         invoiceLines: BILLED_LINE,
         /** The brief's requirement, plus who decides the outcome at its client (T-2240, D-22240): never returned. */
@@ -625,6 +638,9 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
               select: {
                 ...SUBMISSION_BRIEF_SELECT.requirement.select.client.select,
                 ...ONBOARDING_CLIENT,
+                /** From when a selection may be invoiced (`invoiceableFrom`, T-2515): never returned. */
+                feeModel: true,
+                billingDays: true,
               },
             },
           },
@@ -653,7 +669,7 @@ export function joiningSelect(caller: Pick<Caller, 'role'>) {
         /** The latest move to Selected: its note is the recruiter's preliminary remark (T-2157, D-22157b). */
         stageChanges: {
           where: { toStage: 'SELECTED' },
-          select: { id: true, note: true },
+          select: { id: true, note: true, createdAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 1,
         },
@@ -702,6 +718,8 @@ type JoiningExtras = {
   amounts: Map<string, JoiningAmounts> | null;
   /** The joinings whose client fee is owed (`FEE_BILLABLE_JOINING`, T-2508); null with `amounts`. */
   billable: Set<string> | null;
+  /** The row's Date as on Lineups (`lineupDateOf`, D-22496), by submission id. */
+  dates: Map<string, string | null>;
 };
 
 /**
@@ -722,6 +740,31 @@ export function replacementRequired(
   if (!everJoined) return false;
   if (!seesDays) return null;
   return clauseRefusal(joiningDay, dropDay, replacementDays) === null;
+}
+
+/**
+ * The first day a billable placement is in the Raise invoice list (T-2515), as `billableItems` (`invoices/billable-page.ts`)
+ * counts it; change both together. A client billed per joining: `maturesOn`. One billed per selection: the India day of
+ * the latest move to Selected plus the client's billing days, null with no such move.
+ */
+export function invoiceableFrom(row: {
+  joiningDate: Date;
+  billingDays: number;
+  submission: {
+    stageChanges: { createdAt: Date }[];
+    requirement: {
+      client: { feeModel: ClientFeeModel; billingDays: number | null };
+    };
+  };
+}): string | null {
+  const { client } = row.submission.requirement;
+  if (client.feeModel === 'PER_JOINING') {
+    return maturesOn(row.joiningDate, row.billingDays);
+  }
+  const selected = row.submission.stageChanges.at(0);
+  return selected
+    ? addDays(indiaDay(selected.createdAt), client.billingDays ?? 0)
+    : null;
 }
 
 /** The payout holds of one joining (T-2362): the vendor payout's hold reason first, else the incentive's. */
@@ -783,6 +826,7 @@ function toResponse(
     managerRemark,
     vendorRemark,
     invoiceLines: selectionLines,
+    postInterviewStatus: _outcome,
     ...brief
   } = submission;
   const { vendor, phone, currentLocation, ...candidateBrief } = candidate;
@@ -790,12 +834,10 @@ function toResponse(
   const activeSince = fromDbDate(row.activeSince);
   const everJoined = moves.stageChanges > 0;
   const selected = stageChanges.at(0) ?? null;
-  // The rule of `commercialFor`: the snapshot taken at Joined, else the live value of an approved JD.
-  const replacementDays = rateSnapshotAt
-    ? rateReplacementDays
-    : approvalStatus === 'APPROVED'
-      ? liveReplacementDays
-      : null;
+  const replacementDays = replacementDaysOf(
+    { rateSnapshotAt, rateReplacementDays },
+    { approvalStatus, replacementDays: liveReplacementDays },
+  );
   const confirmation =
     brief.stage === 'JOINED'
       ? (extras.confirmations.get(brief.id) ?? null)
@@ -807,8 +849,10 @@ function toResponse(
   const payout = extras.payouts?.get(row.id);
   const invoice = (invoiceLines[0] ?? selectionLines[0])?.invoice ?? null;
   const amounts = extras.amounts?.get(row.id);
+  const billable = extras.billable?.has(row.id) ?? false;
   return {
     ...row,
+    lineupDate: extras.dates.get(brief.id) ?? null,
     replacementDays: seesDays ? replacementDays : null,
     ...(extras.payouts ? { payoutStatus: payout?.status ?? null } : {}),
     ...(extras.payouts && extras.heldIncentives
@@ -826,15 +870,16 @@ function toResponse(
           invoiceStatus: invoice.status,
         }
       : null,
-    replacementFor: replacementFor
-      ? {
-          joiningId: replacementFor.originalJoining.id,
-          candidateName:
-            replacementFor.originalJoining.submission.candidate.name,
-        }
-      : null,
+    replacementFor: replacementForOf(replacementFor),
     ...(amounts
-      ? { amounts, billable: extras.billable?.has(row.id) ?? false }
+      ? {
+          amounts,
+          billable,
+          billableOn:
+            billable && !invoice
+              ? invoiceableFrom({ ...row, submission })
+              : null,
+        }
       : {}),
     previousStage: dropped
       ? (extras.previousStages.get(brief.id) ?? null)
@@ -846,7 +891,7 @@ function toResponse(
           seesDays,
           joiningDay,
           droppedOn,
-          replacementDays ?? null,
+          replacementDays,
         )
       : null,
     joinedConfirmation: confirmation
@@ -1143,7 +1188,7 @@ export class JoiningsService {
 
   /**
    * The Joined confirmation and payout status of a page of joinings (T-2361), one query each and bounded by the page
-   * (plus, T-2362, the stage before the drop, live replacement cases and held incentives):
+   * (plus, T-2362, the stage before the drop, live replacement cases and held incentives; T-2515, the Lineups Date):
    * the latest move to Joined of each submission at Joined now, and the latest vendor payout of each joining in the
    * caller's `vendorPayoutScope`, read only for `VENDOR_PAYOUT_READ_ROLES` (D-22361).
    */
@@ -1250,7 +1295,10 @@ export class JoiningsService {
         ]),
       );
     }
-    const [amounts, billable] = await Promise.all([
+    const dated = rows.map(({ submission }) => submission);
+    const [outcomes, stageMoves, amounts, billable] = await Promise.all([
+      latestPostInterviewChanges(this.prisma, dated),
+      latestStageMoves(this.prisma, dated),
       this.amounts(caller, rows),
       canSeeAllJoiningPayouts(caller.role)
         ? billableJoiningIds(
@@ -1263,6 +1311,12 @@ export class JoiningsService {
     return {
       amounts,
       billable,
+      dates: new Map(
+        dated.map(({ id }) => [
+          id,
+          lineupDateOf(outcomes.get(id)?.at, stageMoves.get(id)),
+        ]),
+      ),
       confirmations: new Map(
         moves.map((m) => [
           m.submissionId,
@@ -1278,7 +1332,8 @@ export class JoiningsService {
 
   /**
    * The money of a page of joinings (T-2464, D-22464a), the numbers `GET /joinings/:id/payouts` gives, for
-   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). See `joiningAmountsOf`.
+   * `canSeeAllJoiningPayouts` only (null otherwise, so the key is left out). See `joiningAmountsOf`. The incentives not
+   * raised yet (`expectedIncentivesOf`) and the slab label (`slabJoiningIds`) are the Lineups ones (T-2514, D-22514).
    */
   private async amounts(
     caller: Caller,
@@ -1286,12 +1341,27 @@ export class JoiningsService {
   ): Promise<Map<string, JoiningAmounts> | null> {
     // Nothing is read for a role that gets no amounts.
     if (!canSeeAllJoiningPayouts(caller.role)) return null;
-    return joiningAmountsOf(
-      this.prisma,
-      this.revisions,
-      caller,
-      rows.map((row) => row.id),
-      await this.settings.get('invoices.defaultDueDays', caller.agencyId),
+    const ids = rows.map((row) => row.id);
+    const [amounts, expected, slabs] = await Promise.all([
+      joiningAmountsOf(
+        this.prisma,
+        this.revisions,
+        caller,
+        ids,
+        await this.settings.get('invoices.defaultDueDays', caller.agencyId),
+      ),
+      expectedIncentivesOf(this.prisma, this.revisions, caller, ids),
+      slabJoiningIds(this.prisma, caller, ids),
+    ]);
+    return new Map(
+      [...(amounts ?? [])].map(([id, raised]) => [
+        id,
+        {
+          ...raised,
+          ...expectedMoneyOf(expected.get(id)),
+          inMonthlySlab: slabs.has(id),
+        },
+      ]),
     );
   }
 

@@ -10,6 +10,12 @@ import type { Interview } from "./queries";
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "TL" }) }));
+const form = vi.hoisted(() => ({ useSubmission: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({ api: {} }));
+vi.mock("@/app/(app)/candidates/pipeline/_components/queries", () => ({
+  useSubmission: form.useSubmission,
+  useUpdateClientAnswers: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
+}));
 vi.mock("./queries", () => ({ useUpdateInterview: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }) }));
 
 beforeEach(installDomPolyfills);
@@ -259,5 +265,49 @@ describe("InterviewTable", () => {
       show([interview({ submission: { ...rejected, stage: "INTERVIEW_SCHEDULED" } })]);
       expect(within(statusCell()).getByText("Rejected")).toBeTruthy();
     });
+  });
+});
+
+describe("InterviewTable client form (T-2509)", () => {
+  const button = () => screen.queryByRole("button", { name: "Client form round 2 for Deepa Rao" });
+
+  it("offers it only where the API lets the caller fill it", () => {
+    show([interview({ canFillClientForm: false })]);
+    expect(button()).toBeNull();
+    cleanup();
+    show([interview({ canFillClientForm: true })]);
+    expect(button()).toBeTruthy();
+    expect(form.useSubmission).not.toHaveBeenCalled();
+  });
+
+  it("reads the submission, then opens the board's Fill client form; Cancel closes it", async () => {
+    form.useSubmission.mockReturnValue({ data: undefined, error: null });
+    show([interview({ canFillClientForm: true })]);
+    await userEvent.click(button()!);
+    expect(form.useSubmission).toHaveBeenCalledWith("s1");
+    expect(screen.getByText("Loading the client form.")).toBeTruthy();
+    cleanup();
+    form.useSubmission.mockReturnValue({
+      data: {
+        id: "s1",
+        candidate: { name: "Deepa Rao" },
+        requirement: { title: "Driver", client: { name: "Deepa Logistics" } },
+        clientFields: [{ id: "f1", label: "Qualification", type: "TEXT", options: [], required: true, position: 0 }],
+        clientFieldAnswers: [],
+      },
+      error: null,
+    });
+    show([interview({ canFillClientForm: true })]);
+    await userEvent.click(button()!);
+    expect(screen.getByLabelText(/Qualification/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "Fill client form" })).toBeNull();
+  });
+
+  it("says why when the submission cannot be read", async () => {
+    form.useSubmission.mockReturnValue({ data: undefined, error: new Error("down") });
+    show([interview({ canFillClientForm: true })]);
+    await userEvent.click(button()!);
+    expect(screen.getByText("The client form could not be opened.")).toBeTruthy();
   });
 });

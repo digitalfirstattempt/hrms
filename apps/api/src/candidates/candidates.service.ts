@@ -375,6 +375,7 @@ export async function latestSubmissionsFor(
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       distinct: ['candidateId'],
       select: {
+        id: true,
         candidateId: true,
         stage: true,
         status: true,
@@ -393,6 +394,7 @@ export async function latestSubmissionsFor(
   const totals = new Map(counts.map((c) => [c.candidateId, c._count._all]));
   for (const row of rows) {
     out.set(row.candidateId, {
+      id: row.id,
       requirementTitle: row.requirement.title,
       clientName: row.requirement.client.name,
       stage: row.stage,

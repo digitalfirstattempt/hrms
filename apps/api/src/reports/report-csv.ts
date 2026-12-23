@@ -66,3 +66,8 @@ export function reportCsv(
   ];
   return BOM + lines.map((line) => line.join(',')).join('\r\n') + '\r\n';
 }
+
+/** Plain cells as a whole CSV file (T-2512): each through `csvField`, CRLF line ends, UTF-8 with a byte-order mark. */
+export function csvLines(rows: ReportCell[][]): string {
+  return BOM + rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
+}

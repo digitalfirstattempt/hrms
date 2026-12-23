@@ -50,6 +50,22 @@ export function statusesForStage(stage: Stage): SubmissionStatus[] {
 /** The status that books an interview: a move to it needs the interview time (T-2058, D-2281). */
 export const INTERVIEW_STATUS_TRIGGER: SubmissionStatus = "PROCEED_FOR_INTERVIEW";
 
+/** The 400 `code` of a move into Interview scheduled that has no interview round behind it (T-2509, D-22509). */
+export const INTERVIEW_ROUND_REQUIRED = "INTERVIEW_ROUND_REQUIRED";
+
+/** The 400 sentence that goes with `INTERVIEW_ROUND_REQUIRED`. */
+export const INTERVIEW_ROUND_REQUIRED_MESSAGE =
+  "This candidate has no interview booked. Choose Proceed for interview and give the interview date.";
+
+/**
+ * Whether a move into Interview scheduled from another stage must book a round (T-2509, D-22509): the candidate has none
+ * that is not cancelled. A correction, or a No show brought back, keeps the round it has. The API's move and the web's
+ * move dialog both read it.
+ */
+export function moveMustBookRound(from: Stage, to: Stage, hasInterviewRound: boolean): boolean {
+  return to === "INTERVIEW_SCHEDULED" && from !== to && !hasInterviewRound;
+}
+
 /**
  * The result of an interview round (T-2059, Excel FLOW-034, D-2282). Recording one completes the interview and moves
  * the candidate (`INTERVIEW_RESULT_MOVE`); every result but Selected needs a reason.
@@ -257,12 +273,43 @@ export function lineupStageLabel(row: Pick<LineupOutcomeRow, "stage" | "status">
   return isLineupNotInterested(row) ? SUBMISSION_STATUS_LABEL.NOT_INTERESTED : stageLabel;
 }
 
+/** The stage name, with the status inside it when there is one: "Screening · Telephonic done". */
+export function stageAndStatus(stageName: string, status: SubmissionStatus | null): string {
+  return status ? `${stageName} · ${SUBMISSION_STATUS_LABEL[status]}` : stageName;
+}
+
 /**
- * The one outcome text of a Lineups row (T-2484; staff and vendor Lineups): "Not interested" for a Dropped row whose
- * status is Not interested (its post-interview outcome is Rejected, D-22469, which would hide why), else the
- * post-interview outcome, else `stageLabel`.
+ * The stage of a row that also shows its after-interview outcome, on the Lineups and the client tracker (T-2508):
+ * "Not interested" (`lineupStageLabel`), else the stage with its status, as the board shows them ("Dropped · Not attended").
+ * A Rejected outcome beside it already says why, so that status is not said twice. Replacement is a label of its own:
+ * someone replaced this person, whatever the reason of the drop.
+ */
+export function lineupStageText(row: { stage: Stage; status: SubmissionStatus | null; postInterviewStatus: PostInterviewStatus | null }, stageName: string): string {
+  if (isLineupNotInterested(row)) return lineupStageLabel(row, stageName);
+  const said = row.status === "REJECTED" && row.postInterviewStatus === "REJECTED";
+  return stageAndStatus(stageName, said ? null : row.status);
+}
+
+/**
+ * Which parts of a Lineups row's state show (T-2507, T-2515; staff and vendor Lineups): the post-interview outcome when
+ * set, and the stage when there is no outcome or the stage says more: Joined, Dropped, or Selected with an earlier
+ * round's outcome. A hand-set outcome never hides that the candidate was selected, joined or dropped, and a Rejected one
+ * is not shown once they were selected after all (`isRejectionOvertaken`). A Dropped row with status Not interested
+ * shows only its stage, named "Not interested" (`lineupStageLabel`): its Rejected outcome would hide why.
+ */
+export function lineupOutcomeParts(row: LineupOutcomeRow): { outcome: boolean; stage: boolean } {
+  if (isLineupNotInterested(row)) return { outcome: false, stage: true };
+  const outcome = row.postInterviewStatus !== null && !isRejectionOvertaken(row);
+  return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" || (row.stage === "SELECTED" && row.postInterviewStatus !== "SELECTED") };
+}
+
+/**
+ * The state of a Lineups row in one text, for a page with no room for both parts (vendor Lineups): the part of
+ * `lineupOutcomeParts` that says more. The stage wins over an outcome shown beside it (a joined candidate is Joined, not
+ * Selected, T-2515), except that a drop with a Rejected outcome or status reads "Rejected", as staff Lineups shows it.
  */
 export function lineupOutcomeLabel(row: LineupOutcomeRow, stageLabel: string): string {
   if (isLineupNotInterested(row)) return SUBMISSION_STATUS_LABEL.NOT_INTERESTED;
-  return row.postInterviewStatus ? POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus] : stageLabel;
+  if (row.stage === "DROPPED" && (row.status === "REJECTED" || row.postInterviewStatus === "REJECTED")) return POST_INTERVIEW_STATUS_LABEL.REJECTED;
+  return lineupOutcomeParts(row).stage || row.postInterviewStatus === null ? stageLabel : POST_INTERVIEW_STATUS_LABEL[row.postInterviewStatus];
 }

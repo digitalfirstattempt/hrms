@@ -42,6 +42,7 @@ import { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import {
   VendorStatusHistoryPage,
+  VendorSubmissionFormResponse,
   VendorSubmissionPage,
   VendorSubmissionResponse,
 } from './dto/vendor-submission.response.js';
@@ -104,6 +105,16 @@ export class VendorPortalController {
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   limits(@CurrentVendor() vendor: VendorSession): Promise<VendorCapsResponse> {
     return this.portal.limits(vendor);
+  }
+
+  /** The agency's own questions on the submit form (T-2511, D-22511). */
+  @Get('form')
+  @ApiOkResponse({ type: VendorSubmissionFormResponse })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  form(
+    @CurrentVendor() vendor: VendorSession,
+  ): Promise<VendorSubmissionFormResponse> {
+    return this.portal.form(vendor);
   }
 
   /** The status history of one of the vendor's candidates, newest first (T-1903, D-1736). Read-only. */

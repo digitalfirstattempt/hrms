@@ -13,6 +13,7 @@ import {
   REQUIRED_NOT_HIDDEN,
   SUBMISSION_ONLY_CANDIDATE,
   hiddenFieldIds,
+  APPLICATION_ONLY_CANDIDATE,
 } from './custom-fields.service.js';
 
 const CALLER = {
@@ -34,6 +35,7 @@ const FULL = {
   required: false,
   hiddenFromRoles: [] as string[],
   requiredAtSubmission: false,
+  askOnApplicationForms: false,
 };
 
 function setup() {
@@ -182,6 +184,7 @@ describe('CustomFieldsService', () => {
             required: false,
             hiddenFromRoles: [],
             requiredAtSubmission: false,
+            askOnApplicationForms: false,
           },
         }),
       );
@@ -707,6 +710,7 @@ describe('definition change trail (T-2420, D-22407)', () => {
     required: false,
     hiddenFromRoles: [],
     requiredAtSubmission: false,
+    askOnApplicationForms: false,
     archivedAt: null,
   };
 
@@ -885,5 +889,74 @@ describe('hiddenFieldIds', () => {
       },
       select: { id: true },
     });
+  });
+});
+
+describe('ask on application forms (T-2511, D-22511)', () => {
+  it('is stored and logged when the Owner turns it on for a candidate field', async () => {
+    const { field, change, service } = setup();
+    field.create.mockResolvedValue({ ...FULL, askOnApplicationForms: true });
+    const saved = await service.create(CALLER, {
+      entity: 'CANDIDATE',
+      label: 'Product',
+      type: 'TEXT',
+      askOnApplicationForms: true,
+    });
+    expect(field.create.mock.calls[0][0].data.askOnApplicationForms).toBe(true);
+    expect(saved.askOnApplicationForms).toBe(true);
+    expect(
+      change.create.mock.calls[0][0].data.toDefinition.askOnApplicationForms,
+    ).toBe(true);
+  });
+
+  it('an edit writes it with its from and to, and leaves it alone when not sent', async () => {
+    const { field, change, service } = setup();
+    field.findFirst.mockResolvedValue({ ...FULL, entity: 'CANDIDATE' });
+    field.update.mockResolvedValue({
+      ...FULL,
+      entity: 'CANDIDATE',
+      askOnApplicationForms: true,
+    });
+    await service.update(CALLER, 'f1', { askOnApplicationForms: true });
+    expect(field.update.mock.calls[0][0].data.askOnApplicationForms).toBe(true);
+    const row = change.create.mock.calls[0][0].data;
+    expect(row.fromDefinition.askOnApplicationForms).toBe(false);
+    expect(row.toDefinition.askOnApplicationForms).toBe(true);
+    await service.update(CALLER, 'f1', { required: true });
+    expect(
+      field.update.mock.calls[1][0].data.askOnApplicationForms,
+    ).toBeUndefined();
+  });
+
+  it.each(['CLIENT', 'REQUIREMENT', 'VENDOR'] as const)(
+    'is refused on a %s field, on create and on edit, with nothing written',
+    async (entity) => {
+      const { field, service } = setup();
+      await expect(
+        service.create(CALLER, {
+          entity,
+          label: 'Product',
+          type: 'TEXT',
+          askOnApplicationForms: true,
+        }),
+      ).rejects.toThrow(APPLICATION_ONLY_CANDIDATE);
+      field.findFirst.mockResolvedValue({ ...FULL, entity });
+      await expect(
+        service.update(CALLER, 'f1', { askOnApplicationForms: true }),
+      ).rejects.toThrow(APPLICATION_ONLY_CANDIDATE);
+      expect(field.create).not.toHaveBeenCalled();
+      expect(field.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('false is accepted on any kind of field', async () => {
+    const { field, service } = setup();
+    await service.create(CALLER, {
+      entity: 'CLIENT',
+      label: 'Product',
+      type: 'TEXT',
+      askOnApplicationForms: false,
+    });
+    expect(field.create).toHaveBeenCalledTimes(1);
   });
 });

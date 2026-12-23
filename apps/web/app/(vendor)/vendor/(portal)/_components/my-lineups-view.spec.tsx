@@ -50,3 +50,27 @@ describe("MyLineups stage filter (T-2508)", () => {
     expect(mocks.setParams).toHaveBeenCalledWith({ stage: "JOINED", page: null });
   });
 });
+
+describe("MyLineups outcome and label filters (T-2515)", () => {
+  it("asks for the outcome and label in the URL, and drops ones it does not know", () => {
+    mocks.params = "outcome=REJECTED&label=REPLACEMENT";
+    render(<MyLineups />);
+    expect(mocks.useLineups).toHaveBeenLastCalledWith(expect.objectContaining({ postInterviewStatus: "REJECTED", label: "REPLACEMENT" }));
+    expect(screen.getByText("No matches")).toBeTruthy();
+    cleanup();
+    mocks.params = "outcome=HIRED&label=BILLED";
+    render(<MyLineups />);
+    expect(mocks.useLineups).toHaveBeenLastCalledWith(expect.objectContaining({ postInterviewStatus: undefined, label: undefined }));
+    expect(screen.getByText("No lineups yet")).toBeTruthy();
+  });
+
+  it.each([
+    ["Filter by outcome", "HR select", { outcome: "HR_SELECT", page: null }],
+    ["Filter by label", "Not interested", { label: "NOT_INTERESTED", page: null }],
+  ])("puts %s in the URL and goes back to page 1", async (name, option, params) => {
+    render(<MyLineups />);
+    await userEvent.setup().click(screen.getByRole("combobox", { name }));
+    await userEvent.setup().click(screen.getByRole("option", { name: option }));
+    expect(mocks.setParams).toHaveBeenCalledWith(params);
+  });
+});

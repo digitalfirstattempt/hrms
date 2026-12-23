@@ -23,6 +23,8 @@ const row = {
   pendingRequest: null,
   joiningConfirmer: { id: "u1", name: "Deepa" },
   confirmsJoined: true,
+  canMove: true,
+  joiningDate: null,
 } as unknown as SubmissionRow;
 
 function show(rowActions?: boolean) {

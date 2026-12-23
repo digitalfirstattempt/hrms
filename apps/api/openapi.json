@@ -18418,6 +18418,51 @@
             }
           },
           {
+            "name": "filledFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "filledTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "1995-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2004-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "required": false,
             "in": "query",
@@ -18452,7 +18497,9 @@
                 "stage",
                 "-stage",
                 "outcome",
-                "-outcome"
+                "-outcome",
+                "interview",
+                "-interview"
               ]
             }
           }
@@ -18665,6 +18712,270 @@
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker/vendors": {
+      "get": {
+        "operationId": "SubmissionsController_trackerVendors",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientTrackerPersonPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/client-tracker/export": {
+      "get": {
+        "operationId": "SubmissionsController_exportClientTracker",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "qualification",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "experience",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FRESHER",
+                "EXPERIENCED"
+              ]
+            }
+          },
+          {
+            "name": "interviewFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "interviewTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "form",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FILLED",
+                "NOT_FILLED"
+              ]
+            }
+          },
+          {
+            "name": "filledFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "filledTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "1995-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dobTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2004-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "-createdAt",
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "-createdAt",
+                "clientFormFilledAt",
+                "-clientFormFilledAt",
+                "name",
+                "-name",
+                "phone",
+                "-phone",
+                "email",
+                "-email",
+                "qualification",
+                "-qualification",
+                "experience",
+                "-experience",
+                "dateOfBirth",
+                "-dateOfBirth",
+                "position",
+                "-position",
+                "client",
+                "-client",
+                "owner",
+                "-owner",
+                "vendor",
+                "-vendor",
+                "stage",
+                "-stage",
+                "outcome",
+                "-outcome",
+                "interview",
+                "-interview"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every row the same filters list, in the same order and columns, as a CSV attachment. The export is recorded.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An invalid filter, or too many rows to export."
+          },
+          "403": {
+            "description": "You cannot export the tracker."
           }
         },
         "tags": [
@@ -37550,6 +37861,36 @@
                 "JOINED"
               ]
             }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "label",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_INTERESTED",
+                "REPLACEMENT"
+              ]
+            }
           }
         ],
         "responses": {
@@ -37625,6 +37966,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VendorCapsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
+    "/vendor-portal/submissions/form": {
+      "get": {
+        "operationId": "VendorPortalController_form",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSubmissionFormResponse"
                 }
               }
             }
@@ -42323,6 +42688,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EarningsSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Incentives"
+        ]
+      }
+    },
+    "/incentives/expected": {
+      "get": {
+        "operationId": "IncentivesController_expected",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectedIncentivePage"
                 }
               }
             }
@@ -67822,6 +68240,10 @@
       "CandidateLatestSubmission": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "requirementTitle": {
             "type": "string"
           },
@@ -67861,6 +68283,7 @@
           }
         },
         "required": [
+          "id",
           "requirementTitle",
           "clientName",
           "stage",
@@ -68592,6 +69015,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -68604,7 +69030,8 @@
           "sortOrder",
           "required",
           "hiddenFromRoles",
-          "requiredAtSubmission"
+          "requiredAtSubmission",
+          "askOnApplicationForms"
         ]
       },
       "CandidateFieldPage": {
@@ -68670,6 +69097,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -68706,6 +69136,9 @@
             "type": "boolean"
           },
           "requiredAtSubmission": {
+            "type": "boolean"
+          },
+          "askOnApplicationForms": {
             "type": "boolean"
           }
         }
@@ -70199,6 +70632,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -70211,7 +70647,8 @@
           "sortOrder",
           "required",
           "hiddenFromRoles",
-          "requiredAtSubmission"
+          "requiredAtSubmission",
+          "askOnApplicationForms"
         ]
       },
       "CustomFieldPage": {
@@ -70284,6 +70721,9 @@
           },
           "requiredAtSubmission": {
             "type": "boolean"
+          },
+          "askOnApplicationForms": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -70345,6 +70785,9 @@
             "type": "boolean"
           },
           "requiredAtSubmission": {
+            "type": "boolean"
+          },
+          "askOnApplicationForms": {
             "type": "boolean"
           }
         }
@@ -70728,6 +71171,28 @@
           "currentCtcPaise": {
             "type": "number",
             "nullable": true
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
           }
         },
         "required": [
@@ -70737,7 +71202,8 @@
           "industry",
           "experienceMonths",
           "currentCompany",
-          "currentCtcPaise"
+          "currentCtcPaise",
+          "customFields"
         ]
       },
       "SubmissionResponse": {
@@ -70827,6 +71293,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "hasInterviewRound": {
+            "type": "boolean"
+          },
           "pendingRequest": {
             "nullable": true,
             "type": "object",
@@ -70841,6 +71310,14 @@
           },
           "confirmsJoined": {
             "type": "boolean"
+          },
+          "canMove": {
+            "type": "boolean"
+          },
+          "joiningDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           },
           "clientFieldAnswers": {
             "type": "array",
@@ -70918,9 +71395,12 @@
           "requirement",
           "owner",
           "createdAt",
+          "hasInterviewRound",
           "pendingRequest",
           "joiningConfirmer",
           "confirmsJoined",
+          "canMove",
+          "joiningDate",
           "clientFieldAnswers",
           "clientFields",
           "callStatus",
@@ -71435,9 +71915,51 @@
           "name"
         ]
       },
+      "LineupReplacementFor": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "joiningId",
+          "candidateName"
+        ]
+      },
       "LineupRow": {
         "type": "object",
         "properties": {
+          "expectedPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedDueOn": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "expectedDueInDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedState": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "WAITS_FOR_CLIENT",
+              "NO_FEE"
+            ],
+            "nullable": true
+          },
+          "expectedWaitingPaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -71594,9 +72116,27 @@
           },
           "billable": {
             "type": "boolean"
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "replacementFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LineupReplacementFor"
+              }
+            ]
           }
         },
         "required": [
+          "expectedPaise",
+          "expectedDueOn",
+          "expectedDueInDays",
+          "expectedState",
+          "expectedWaitingPaise",
           "id",
           "interviewAt",
           "interviewTimeSet",
@@ -73024,6 +73564,12 @@
             "type": "string",
             "nullable": true
           },
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportCustomField"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -73040,6 +73586,7 @@
           "experienceYears",
           "source",
           "resumeFileName",
+          "customFields",
           "createdAt"
         ]
       },
@@ -74652,6 +75199,11 @@
             ],
             "nullable": true
           },
+          "droppedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -74715,6 +75267,7 @@
           "toStage",
           "toStatus",
           "postInterviewStatus",
+          "droppedOn",
           "status",
           "requestedBy",
           "approver",
@@ -74791,6 +75344,10 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "droppedOn": {
+            "type": "string",
+            "example": "2026-11-20"
           }
         },
         "required": [
@@ -77690,6 +78247,37 @@
           "reason"
         ]
       },
+      "ApplicationFieldResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options"
+        ]
+      },
       "PublicJobResponse": {
         "type": "object",
         "properties": {
@@ -77742,6 +78330,12 @@
               "ANNUAL_CTC",
               "MONTHLY_TAKE_HOME"
             ]
+          },
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationFieldResponse"
+            }
           }
         },
         "required": [
@@ -77756,7 +78350,8 @@
           "industry",
           "salaryMinPaise",
           "salaryMaxPaise",
-          "salaryBasis"
+          "salaryBasis",
+          "customFields"
         ]
       },
       "ApplyDto": {
@@ -77823,6 +78418,29 @@
             "minimum": 0,
             "maximum": 2147483647,
             "description": "Current CTC per year in paise (₹1 = 100) (T-2481)."
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           },
           "source": {
             "type": "string",
@@ -78039,6 +78657,28 @@
             "nullable": true,
             "description": "Current CTC per year in paise."
           },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          },
           "remark": {
             "type": "string",
             "nullable": true
@@ -78135,7 +78775,13 @@
             "nullable": true
           },
           "alignedFor": {
-            "$ref": "#/components/schemas/JobApplicationAlignedFor"
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationAlignedFor"
+              }
+            ]
           }
         },
         "required": [
@@ -78157,6 +78803,7 @@
           "industry",
           "currentCompany",
           "currentCtcPaise",
+          "customFields",
           "remark",
           "remarkedAt",
           "remarkedBy",
@@ -79328,6 +79975,9 @@
           "notRecorded": {
             "type": "boolean"
           },
+          "canFillClientForm": {
+            "type": "boolean"
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -79360,6 +80010,7 @@
           "result",
           "pending",
           "notRecorded",
+          "canFillClientForm",
           "submission",
           "lastNote",
           "createdBy",
@@ -79991,6 +80642,32 @@
       "JoiningAmounts": {
         "type": "object",
         "properties": {
+          "expectedPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedDueOn": {
+            "type": "string",
+            "nullable": true,
+            "description": "YYYY-MM-DD"
+          },
+          "expectedDueInDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "expectedState": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "WAITS_FOR_CLIENT",
+              "NO_FEE"
+            ],
+            "nullable": true
+          },
+          "expectedWaitingPaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "clientFeePaise": {
             "type": "integer",
             "nullable": true
@@ -80000,16 +80677,26 @@
             "nullable": true
           },
           "incentivePaise": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true
+          },
+          "inMonthlySlab": {
+            "type": "boolean"
           },
           "paymentTermsDays": {
             "type": "integer"
           }
         },
         "required": [
+          "expectedPaise",
+          "expectedDueOn",
+          "expectedDueInDays",
+          "expectedState",
+          "expectedWaitingPaise",
           "clientFeePaise",
           "vendorPayoutPaise",
           "incentivePaise",
+          "inMonthlySlab",
           "paymentTermsDays"
         ]
       },
@@ -80035,6 +80722,11 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "lineupDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-01"
           },
           "joiningDate": {
             "type": "string",
@@ -80221,6 +80913,11 @@
           "billable": {
             "type": "boolean"
           },
+          "billableOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
           "joinedConfirmation": {
             "nullable": true,
             "type": "object",
@@ -80240,6 +80937,7 @@
         },
         "required": [
           "id",
+          "lineupDate",
           "joiningDate",
           "annualCtcPaise",
           "monthlyTakeHomePaise",
@@ -94604,6 +95302,20 @@
           "pageSize"
         ]
       },
+      "VendorSubmissionFormResponse": {
+        "type": "object",
+        "properties": {
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationFieldResponse"
+            }
+          }
+        },
+        "required": [
+          "customFields"
+        ]
+      },
       "VendorStatusStep": {
         "type": "object",
         "properties": {
@@ -94713,6 +95425,29 @@
             "type": "number",
             "minimum": 0,
             "maximum": 365
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "nullable": true
+            }
           },
           "consent": {
             "type": "boolean",
@@ -99501,6 +100236,100 @@
           "page",
           "pageSize",
           "totals"
+        ]
+      },
+      "ExpectedIncentiveLine": {
+        "type": "object",
+        "properties": {
+          "recipient": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "WAITS_FOR_CLIENT",
+              "NO_FEE"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "dueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
+          "dueInDays": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "recipient",
+          "ruleName",
+          "state",
+          "amountPaise",
+          "dueOn",
+          "dueInDays"
+        ]
+      },
+      "ExpectedIncentiveRow": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/IncentiveCandidate"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedIncentiveLine"
+            }
+          }
+        },
+        "required": [
+          "joiningId",
+          "candidate",
+          "joiningDate",
+          "lines"
+        ]
+      },
+      "ExpectedIncentivePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpectedIncentiveRow"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "IncentiveRefreshResponse": {

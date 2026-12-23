@@ -19,6 +19,7 @@ import {
   assertJoiningSet,
   assertOutcomeDecider,
   assertRejectionReason,
+  assertRoundBehindMove,
   assertStatusFits,
   changeStage,
   confirmsJoiningOutcome,
@@ -616,5 +617,40 @@ describe('assertRejectionReason', () => {
     await expect(
       assertRejectionReason(db, AGENCY, 'DROPPED', 'R1'),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('assertRoundBehindMove (T-2509, D-22509)', () => {
+  const move = (over: Partial<Parameters<typeof assertRoundBehindMove>[0]>) =>
+    assertRoundBehindMove({
+      from: 'SCREENING',
+      to: 'INTERVIEW_SCHEDULED',
+      books: false,
+      hasInterviewRound: false,
+      ...over,
+    });
+
+  it('refuses with 400, the code and what to do', () => {
+    let error: unknown;
+    try {
+      move({});
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).getResponse()).toEqual({
+      statusCode: 400,
+      error: 'Bad Request',
+      code: 'INTERVIEW_ROUND_REQUIRED',
+      message:
+        'This candidate has no interview booked. Choose Proceed for interview and give the interview date.',
+    });
+  });
+
+  it('passes a move that books, a round that stands, the same stage and another stage', () => {
+    expect(() => move({ books: true })).not.toThrow();
+    expect(() => move({ hasInterviewRound: true })).not.toThrow();
+    expect(() => move({ from: 'INTERVIEW_SCHEDULED' })).not.toThrow();
+    expect(() => move({ to: 'INTERVIEW_COMPLETED' })).not.toThrow();
   });
 });

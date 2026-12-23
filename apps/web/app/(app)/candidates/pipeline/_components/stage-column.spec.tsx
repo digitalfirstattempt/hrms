@@ -42,6 +42,7 @@ const card = (extra: Record<string, unknown> = {}) => ({
   status: null,
   customStage: null,
   pendingRequest: null,
+  canMove: true,
   stageSince: "2026-12-10T05:00:00Z",
   owner: { id: "u1", name: "Deepa" },
   candidate: { id: "c", code: 7, name: "Deepa Rao" },
@@ -118,6 +119,19 @@ describe("StageColumn (T-2456a)", () => {
     const item = screen.getByRole("listitem");
     expect(item.textContent).toContain("HR call");
     expect(item.textContent).toContain("Telephonic done");
+  });
+
+  it("a card the caller may only read has no Move and does not drag, but still opens (T-2513)", () => {
+    mocks.items = [card({ canMove: false })];
+    renderColumn(BASE);
+    expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
+    expect(screen.getByRole("listitem").getAttribute("draggable")).toBe("false");
+    expect(screen.getByRole("button", { name: /Deepa Rao/ })).toBeTruthy();
+    cleanup();
+    mocks.items = [card()];
+    renderColumn(BASE);
+    expect(screen.getByRole("button", { name: "Move Deepa Rao to another stage" })).toBeTruthy();
+    expect(screen.getByRole("listitem").getAttribute("draggable")).toBe("true");
   });
 
   it("a card in the base column shows no custom stage", () => {

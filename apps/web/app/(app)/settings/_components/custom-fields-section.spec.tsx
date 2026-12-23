@@ -36,7 +36,7 @@ vi.mock("./custom-field-queries", () => ({
 
 import { CustomFieldsSection } from "./custom-fields-section";
 
-const f = (id: string, label: string, extra: Record<string, unknown> = {}) => ({ id, label, type: "TEXT", options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false, ...extra });
+const f = (id: string, label: string, extra: Record<string, unknown> = {}) => ({ id, label, type: "TEXT", options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false, askOnApplicationForms: false, ...extra });
 const page = (items: unknown[], total = items.length) => ({ items, total, page: 1, pageSize: 30 });
 
 beforeEach(() => {
@@ -145,5 +145,13 @@ describe("CustomFieldsSection (settings, T-2424)", () => {
     fireEvent.click(screen.getByLabelText("Show archived"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(mocks.archivedAsked.page).toBe(2);
+  });
+});
+
+describe("asked on application forms (T-2511)", () => {
+  it("is named on the row of a switched-on field only", () => {
+    mocks.list = { ...mocks.list, data: page([f("a", "Product", { askOnApplicationForms: true }), f("b", "Beta")]) };
+    render(<CustomFieldsSection />);
+    expect(screen.getAllByText(/Asked on application forms/)).toHaveLength(1);
   });
 });

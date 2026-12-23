@@ -24,7 +24,8 @@ export const DRAG_TYPE = "application/x-fa-submission";
 /**
  * One candidate on the board. Click to open the detail; "Move" (or drag to another column on
  * desktop) picks the next stage or column. The menu is the keyboard and touch path; it lists the board's columns
- * (custom stages included, T-2456a) and the move dialog applies the agency's rules.
+ * (custom stages included, T-2456a) and the move dialog applies the agency's rules. A row the caller may only read
+ * (`canMove` false, T-2513) has no Move and does not drag.
  */
 export function SubmissionCard({
   submission,
@@ -43,7 +44,7 @@ export function SubmissionCard({
   const { candidate, requirement } = submission;
   return (
     <li
-      draggable
+      draggable={submission.canMove}
       onDragStart={(event) => {
         event.dataTransfer.setData(DRAG_TYPE, submission.id);
         event.dataTransfer.effectAllowed = "move";
@@ -76,26 +77,28 @@ export function SubmissionCard({
         <span className="min-w-0 truncate">
           {submission.owner.name} · <span className="tabular">{formatAge(ageInDays(submission.stageSince))}</span>
         </span>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" aria-label={`Move ${candidate.name} to another stage`}>
-              Move <MoveRight />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {statusesForStage(submission.stage).length > 0 && (
-              <DropdownMenuItem onSelect={() => onMove(submission.stage)}>Change status</DropdownMenuItem>
-            )}
-            <DropdownMenuLabel>Move to</DropdownMenuLabel>
-            {columns
-              .filter((c) => !c.off && !inColumn(submission, c.stage, c.customStageId))
-              .map((c) => (
-                <DropdownMenuItem key={`${c.stage}-${c.customStageId ?? ""}`} onSelect={() => onMove(c.stage, c.customStageId)}>
-                  {c.customStageId ? placeName(stageLabel(c.stage), c) : stageLabel(c.stage)}
-                </DropdownMenuItem>
-              ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {submission.canMove && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm" aria-label={`Move ${candidate.name} to another stage`}>
+                Move <MoveRight />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {statusesForStage(submission.stage).length > 0 && (
+                <DropdownMenuItem onSelect={() => onMove(submission.stage)}>Change status</DropdownMenuItem>
+              )}
+              <DropdownMenuLabel>Move to</DropdownMenuLabel>
+              {columns
+                .filter((c) => !c.off && !inColumn(submission, c.stage, c.customStageId))
+                .map((c) => (
+                  <DropdownMenuItem key={`${c.stage}-${c.customStageId ?? ""}`} onSelect={() => onMove(c.stage, c.customStageId)}>
+                    {c.customStageId ? placeName(stageLabel(c.stage), c) : stageLabel(c.stage)}
+                  </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </li>
   );

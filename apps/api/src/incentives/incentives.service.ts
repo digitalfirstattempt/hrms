@@ -17,19 +17,26 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { incentiveScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ListIncentivesQuery } from './dto/list-incentives.query.js';
 import type { PayIncentiveDto } from './dto/pay-incentive.dto.js';
+import type { ExpectedIncentivePage } from './dto/expected-incentive.response.js';
 import type {
   IncentivePage,
   IncentiveRefreshResponse,
   IncentiveResponse,
   IncentiveTotals,
 } from './dto/incentive.response.js';
+import {
+  expectedIncentivesOf,
+  loadExpectedJoiningsWhere,
+} from './incentive-expected.js';
+import { readsIncentiveOf } from './incentive-price.js';
 import { joiningStatusOf } from './incentive-joining-status.js';
 import { IncentiveRaiseService } from './incentive-raise.service.js';
 import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
@@ -149,6 +156,7 @@ export class IncentivesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly raiser: IncentiveRaiseService,
+    private readonly revisions: FeeRevisionsService,
   ) {}
 
   /**
@@ -262,6 +270,75 @@ export class IncentivesService {
       page: query.page,
       pageSize: query.pageSize,
       totals: totalsOf(groups),
+    };
+  }
+
+  /**
+   * What is still to come (T-2514, D-22514): the joined candidates with an incentive the raise has not written yet for
+   * someone the caller reads on this page (`incentiveScope`'s people), oldest joining first, with who, how much and
+   * when. Read only and in no total of `list` or `earnings`. What has matured is raised first, so it shows as its real
+   * row and not here. `q` matches the candidate, their Recruiter or the Recruiter's Team Lead. Only the page's joinings are priced.
+   */
+  async expected(
+    caller: Caller,
+    query: PaginationQuery,
+    now: Date = new Date(),
+  ): Promise<ExpectedIncentivePage> {
+    await this.raiseOnRead(caller, now);
+    const contains = { contains: query.q, mode: 'insensitive' } as const;
+    const where: Prisma.JoiningWhereInput = {
+      AND: [
+        await loadExpectedJoiningsWhere(this.prisma, caller, now),
+        ...(query.q
+          ? [
+              {
+                OR: [
+                  { submission: { candidate: { name: contains } } },
+                  { submission: { owner: { name: contains } } },
+                  {
+                    submission: { owner: { reportsTo: { name: contains } } },
+                  },
+                ],
+              },
+            ]
+          : []),
+      ],
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.joining.findMany({
+        where,
+        select: {
+          id: true,
+          joiningDate: true,
+          submission: {
+            select: {
+              candidate: { select: { id: true, code: true, name: true } },
+            },
+          },
+        },
+        orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.joining.count({ where }),
+    ]);
+    const lines = await expectedIncentivesOf(
+      this.prisma,
+      this.revisions,
+      caller,
+      rows.map((row) => row.id),
+      now,
+      readsIncentiveOf,
+    );
+    return {
+      items: rows.map((row) => ({
+        joiningId: row.id,
+        candidate: row.submission.candidate,
+        joiningDate: fromDbDate(row.joiningDate),
+        lines: lines.get(row.id) ?? [],
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
     };
   }
 

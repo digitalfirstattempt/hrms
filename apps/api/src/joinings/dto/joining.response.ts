@@ -10,6 +10,7 @@ import {
   type VendorPayoutStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ExpectedIncentiveFields } from '../../incentives/dto/expected-incentive.response.js';
 import {
   SubmissionCandidateSummary,
   SubmissionPerson,
@@ -91,10 +92,10 @@ export class JoiningReplacementFor {
 
 /**
  * The money of one joining for leadership and Accounts (T-2464, D-22464a), the same numbers as
- * `GET /joinings/:id/payouts`: the client fee, the latest live vendor payout, the sum of the live incentives, and the
- * payment terms the invoice is due after.
+ * `GET /joinings/:id/payouts`: the client fee, the latest live vendor payout, the sum of the live incentives (with
+ * what is expected and not raised yet apart, T-2514), and the payment terms the invoice is due after.
  */
-export class JoiningAmounts {
+export class JoiningAmounts extends ExpectedIncentiveFields {
   /** The client fee in integer paise (`expectedAmount`); null when it cannot be priced yet. */
   @ApiProperty({ type: 'integer', nullable: true })
   clientFeePaise: number | null;
@@ -103,9 +104,13 @@ export class JoiningAmounts {
   @ApiProperty({ type: 'integer', nullable: true })
   vendorPayoutPaise: number | null;
 
-  /** The sum of the joining's pending, approved and paid incentives, integer paise; 0 when there is none. */
-  @ApiProperty({ type: 'integer' })
-  incentivePaise: number;
+  /** The sum of the joining's pending, approved and paid incentives, integer paise; null when none is raised (T-2514). */
+  @ApiProperty({ type: 'integer', nullable: true })
+  incentivePaise: number | null;
+
+  /** The joining counts in a monthly or closure slab, which pays per month, so it has no amount of its own (T-2514). */
+  @ApiProperty()
+  inMonthlySlab: boolean;
 
   /** The days the invoice is due after: the JD's payment terms copied at Joined, else the client's credit days, else the agency default (T-2508). */
   @ApiProperty({ type: 'integer' })
@@ -116,6 +121,13 @@ export class JoiningAmounts {
 export class JoiningResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
+
+  /**
+   * The Date column, the same day as on Lineups (T-2515, D-22496): the India day of the latest post-interview outcome
+   * change, else of the latest move into the current stage; null when neither is recorded.
+   */
+  @ApiProperty({ type: String, nullable: true, example: '2026-11-01' })
+  lineupDate: string | null;
 
   /** `YYYY-MM-DD`. */
   @ApiProperty({ example: '2026-11-03' })
@@ -300,6 +312,13 @@ export class JoiningResponse {
   @ApiPropertyOptional()
   billable?: boolean;
 
+  /**
+   * The first day the placement is in the Raise invoice list (T-2515, `invoiceableFrom`), `YYYY-MM-DD`; null when it is
+   * not billable or already on an invoice. Sent with `billable`.
+   */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-12-03' })
+  billableOn?: string | null;
+
   /** Who moved the candidate to Joined and when (T-2361); null unless at Joined now. */
   @ApiProperty({ type: JoiningConfirmation, nullable: true })
   joinedConfirmation: JoiningConfirmation | null;
@@ -348,7 +367,7 @@ export class JoiningPage implements Page<JoiningResponse> {
   @ApiPropertyOptional({ type: 'integer' })
   vendorPayoutTotalPaise?: number;
 
-  /** The live incentives (recruiter payout) of the same joinings in the caller's payout scope, integer paise. */
+  /** The raised live incentives (recruiter payout) of the same joinings in the caller's payout scope, integer paise; an expected amount is never in it (T-2514). */
   @ApiPropertyOptional({ type: 'integer' })
   recruiterPayoutTotalPaise?: number;
 

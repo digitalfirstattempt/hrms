@@ -35,6 +35,17 @@ export function joinedNeedsConfirmation(role: Role, isJoiningConfirmer: boolean)
   return !isOwner(role) && !isJoiningConfirmer;
 }
 
+/** The stages a candidate leaves only as a drop after joining, or has already dropped from: never "Not joined". */
+export const NOT_JOINED_NEVER_FROM = ["JOINED", "DROPPED"] as const satisfies readonly Stage[];
+
+/**
+ * Whether a move records that a candidate did not join (T-2513, D-22240): to Dropped, from any stage but Joined and
+ * Dropped, for a candidate who has a joining date. The client's onboarding owner, its Manager and the Owner decide it.
+ */
+export function isNotJoinedMove(from: Stage, to: Stage, hasJoining: boolean): boolean {
+  return hasJoining && to === "DROPPED" && !(NOT_JOINED_NEVER_FROM as readonly Stage[]).includes(from);
+}
+
 /** The error code of a direct move to Joined by someone who does not confirm it (T-2363, D-22363). */
 export const NOT_JOINING_CONFIRMER = "NOT_JOINING_CONFIRMER";
 

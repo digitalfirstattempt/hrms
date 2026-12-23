@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api/errors";
+import { todayInIndia } from "@/lib/datetime";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ vi.mock("./queries", () => ({
 
 import { MoveDialog, moveAsks, type MoveRequest } from "./move-dialog";
 
-const at = (stage: Stage, confirmsJoined = false) => ({ stage, confirmsJoined });
+const at = (stage: Stage, confirmsJoined = false, joiningDate: string | null = null) => ({ stage, confirmsJoined, joiningDate });
 
 describe("moveAsks (T-800, T-2363)", () => {
   it("sends Joined to the onboarding owner for everyone but the Owner and the onboarding owner", () => {
@@ -51,6 +52,14 @@ describe("moveAsks (T-800, T-2363)", () => {
     expect(moveAsks("MANAGER", at("SCREENING"), "DROPPED")).toBeNull();
   });
 
+  it("sends a Recruiter's drop of a candidate with a joining date to the people who decide the joining (T-2513)", () => {
+    expect(moveAsks("RECRUITER", at("SELECTED", false, "2026-12-20"), "DROPPED")).toBe("JOINING_DECIDERS");
+    // After joining, and Selected with a joining date, stay with the line.
+    expect(moveAsks("RECRUITER", at("JOINED", false, "2026-12-20"), "DROPPED")).toBe("LINE");
+    expect(moveAsks("RECRUITER", at("SCREENING", false, "2026-12-20"), "SELECTED")).toBe("LINE");
+    expect(moveAsks("TL", at("SELECTED", false, "2026-12-20"), "DROPPED")).toBeNull();
+  });
+
   it("asks nothing for a status change within the same stage", () => {
     for (const stage of STAGES) expect(moveAsks("RECRUITER", at(stage), stage)).toBeNull();
   });
@@ -65,6 +74,8 @@ const sub = (stage: Stage, extra: Record<string, unknown> = {}) =>
     status: null,
     customStage: null,
     confirmsJoined: false,
+    hasInterviewRound: true,
+    joiningDate: null,
     pendingRequest: null,
     joiningConfirmer: { id: "u9", name: "Deepa" },
     candidate: { id: "c", name: "Deepa Rao" },
@@ -167,6 +178,55 @@ describe("MoveDialog with custom stages (T-2456a)", () => {
   });
 });
 
+describe("MoveDialog drop day of a request (T-2513)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "RECRUITER";
+    mocks.rules = undefined;
+    mocks.custom = [];
+  });
+  afterEach(cleanup);
+  const asked = () => mocks.ask.mutate.mock.calls[0][0] as Record<string, unknown>;
+
+  it("asks the day a joined candidate left, today by default and never later, and sends the day picked", () => {
+    open({ submission: sub("JOINED", { joiningDate: "2026-11-01" }), to: "DROPPED" });
+    const day = screen.getByLabelText(/Day they left/) as HTMLInputElement;
+    expect(day.value).toBe(todayInIndia());
+    expect(day.max).toBe(todayInIndia());
+    expect(day.required).toBe(true);
+    expect(screen.getByText(/Your Team Lead or Manager approves/)).toBeTruthy();
+    fireEvent.change(day, { target: { value: "2026-11-29" } });
+    submit("Ask for approval");
+    expect(asked()).toMatchObject({ stage: "DROPPED", droppedOn: "2026-11-29" });
+  });
+
+  it("asks the day a candidate with a joining date did not join, and names who decides", () => {
+    open({ submission: sub("SELECTED", { joiningDate: "2026-12-01" }), to: "DROPPED" });
+    expect(screen.getByLabelText(/Day they did not join/)).toBeTruthy();
+    expect(screen.getByText(/Deepa, the onboarding owner, or the client's Manager approves this/)).toBeTruthy();
+    expect(screen.queryByText(/Your Team Lead or Manager/)).toBeNull();
+    submit("Ask for approval");
+    expect(asked()).toMatchObject({ stage: "DROPPED", droppedOn: todayInIndia() });
+  });
+
+  it("asks no day for a candidate with no joining date, or for Selected", () => {
+    open({ submission: sub("SCREENING"), to: "DROPPED" });
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+    submit("Ask for approval");
+    expect("droppedOn" in asked()).toBe(false);
+    cleanup();
+    open({ submission: sub("SCREENING", { joiningDate: "2026-12-01" }), to: "SELECTED" });
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+  });
+
+  it("asks no day on a direct move", () => {
+    mocks.role = "MANAGER";
+    open({ submission: sub("JOINED", { joiningDate: "2026-11-01" }), to: "DROPPED" });
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+  });
+});
+
 describe("MoveDialog client form prompt (T-2465)", () => {
   const field = (id: string, label: string, required: boolean) => ({ id, label, type: "TEXT", options: [], required, position: 0 });
   const answer = (fieldId: string, label: string, value: string) => ({ fieldId, label, type: "TEXT", value });
@@ -240,5 +300,50 @@ describe("MoveDialog client form prompt (T-2465)", () => {
   it("does not prompt on a move that books no interview", () => {
     open({ submission: sub("INTERESTED", { clientFields: fields, clientFieldAnswers: [] }), to: "SCREENING" });
     expect(screen.queryByText(/The client form is missing/)).toBeNull();
+  });
+});
+
+describe("MoveDialog into Interview scheduled with no round booked (T-2509)", () => {
+  const unbooked = (stage: Stage, extra: Record<string, unknown> = {}) => sub(stage, { hasInterviewRound: false, clientFields: [], clientFieldAnswers: [], ...extra });
+  const statusBox = () => screen.getByRole("combobox", { name: /Status/ });
+
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "RECRUITER";
+    mocks.rules = undefined;
+    mocks.custom = [custom("c1", "INTERVIEW_SCHEDULED", "Client round 2")];
+  });
+  afterEach(cleanup);
+
+  it.each([null, "c1"])("presets Proceed for interview, asks for the date and the client form, and books (custom stage %s)", (customStageId) => {
+    const clientFields = [{ id: "f1", label: "Qualification", type: "TEXT", options: [], required: true, position: 0 }];
+    open({ submission: unbooked("SCREENING", { clientFields }), to: "INTERVIEW_SCHEDULED", customStageId });
+    expect(statusBox().textContent).toBe("Proceed for interview");
+    expect(screen.getByText("No interview is booked yet, so this move books one.")).toBeTruthy();
+    expect(screen.getByText(/The client form is missing Qualification\./)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Interview date/), { target: { value: "2026-12-30" } });
+    submit("Move");
+    expect(sentBody()).toMatchObject({ stage: "INTERVIEW_SCHEDULED", customStageId, status: "PROCEED_FOR_INTERVIEW" });
+    // 10:00 in India.
+    expect(sentBody().interviewAt).toBe("2026-12-30T04:30:00.000Z");
+  });
+
+  it("offers no other status", () => {
+    open({ submission: unbooked("DROPPED"), to: "INTERVIEW_SCHEDULED" });
+    fireEvent.click(statusBox());
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Proceed for interview"]);
+  });
+
+  it("presets nothing when a round stands, or for another stage", () => {
+    open({ submission: sub("DROPPED"), to: "INTERVIEW_SCHEDULED" });
+    expect(statusBox().textContent).toBe("No status");
+    expect(screen.queryByLabelText(/Interview date/)).toBeNull();
+    submit("Move");
+    expect(sentBody()).toMatchObject({ status: null });
+    expect("interviewAt" in sentBody()).toBe(false);
+    cleanup();
+    open({ submission: unbooked("INTERESTED"), to: "SCREENING" });
+    expect(statusBox().textContent).toBe("No status");
   });
 });

@@ -181,9 +181,9 @@ describe("trackerColumns (T-2465)", () => {
     });
   });
 
-  it("sorts every column but the marker, the latest interview and the client's own fields (T-2503)", () => {
+  it("sorts every column but the marker and the client's own fields (T-2503)", () => {
     const columns = trackerColumns([field("f1", "Reference by")], [], ONE_CLIENT);
-    expect(columns.filter((c) => !c.sortKey).map((c) => c.label)).toEqual(["Client form", "Latest interview", "Reference by"]);
+    expect(columns.filter((c) => !c.sortKey).map((c) => c.label)).toEqual(["Client form", "Reference by"]);
     const all = trackerColumns([], [], ALL_CLIENTS);
     expect(Object.fromEntries(all.filter((c) => c.sortKey).map((c) => [c.label, c.sortKey]))).toEqual({
       Timestamp: "clientFormFilledAt",
@@ -200,6 +200,7 @@ describe("trackerColumns (T-2465)", () => {
       Vendor: "vendor",
       Stage: "stage",
       Outcome: "outcome",
+      "Latest interview": "interview",
     });
   });
 

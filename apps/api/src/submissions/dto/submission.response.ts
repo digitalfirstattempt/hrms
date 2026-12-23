@@ -10,6 +10,7 @@ import {
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
+  type CustomFieldValue,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
@@ -154,6 +155,20 @@ export class PartnerCandidateDetails {
   /** Current CTC per year in paise. */
   @ApiProperty({ type: Number, nullable: true })
   currentCtcPaise: number | null;
+
+  /** The candidate's custom values (T-2511), field id to value, without fields hidden from the caller's role. */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+    },
+  })
+  customFields: Record<string, CustomFieldValue>;
 }
 
 /** A candidate put forward for one requirement, at one pipeline stage. */
@@ -201,6 +216,10 @@ export class SubmissionResponse {
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 
+  /** It has an interview round that is not cancelled (T-2509): without one a move to Interview scheduled must book it. */
+  @ApiProperty()
+  hasInterviewRound: boolean;
+
   /** The request waiting for approval, or null (T-800, D-133). */
   @ApiProperty({ type: SubmissionPendingRequest, nullable: true })
   pendingRequest: SubmissionPendingRequest | null;
@@ -212,6 +231,14 @@ export class SubmissionResponse {
   /** The caller moves to Joined directly (the Owner or the onboarding owner); anyone else sends a request. */
   @ApiProperty()
   confirmsJoined: boolean;
+
+  /** The caller may move and edit it (`submissionWriteScope`, T-2513); false on a row they may only read (D-22494). */
+  @ApiProperty()
+  canMove: boolean;
+
+  /** The joining date when one is set, else null (T-2513): a drop before Joined is then Not joined (D-22240). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  joiningDate: string | null;
 
   /** Answers to the client's own fields given when it was put forward, in form order; empty when none (T-2457). */
   @ApiProperty({ type: [SubmissionClientFieldAnswer] })

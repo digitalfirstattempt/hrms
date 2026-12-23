@@ -1,6 +1,7 @@
 "use client";
 
 import { INTERVIEW_MODE_LABEL, INTERVIEW_RESULT_LABEL, RESCHEDULE_SIDE_LABEL, isRejectionOvertaken } from "@fa/shared";
+import { useState } from "react";
 import { EntityCell } from "@/components/patterns/entity-cell";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { PostInterviewStatusBadge } from "@/components/patterns/post-interview-status-badge";
@@ -10,6 +11,7 @@ import { StageBadge } from "@/components/patterns/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { candidateCode } from "@/lib/codes";
 import { formatInterviewWhen } from "@/lib/datetime";
+import { InterviewClientForm } from "./interview-client-form";
 import { InterviewQuickEdit } from "./interview-quick-edit";
 import type { Interview } from "./queries";
 
@@ -26,7 +28,8 @@ const candidateHref = (interview: Interview) => `/candidates/pipeline?candidate=
  * and the latest change's note under the badge (Reason of status). Number, Location and Reference follow the Excel
  * INTERVIEWS sheet (T-2468); Number is hidden below md. The Status badge reads Rescheduled for a moved Scheduled round and
  * Not attended for a No show (T-2470); the submission's post-interview outcome (T-2469) sits under the result, with the
- * reason given for it (its latest change's note) under that badge.
+ * reason given for it (its latest change's note) under that badge. Client form opens the candidate's client form
+ * (T-2509), only where the API says the caller may fill it (`canFillClientForm`).
  */
 export function InterviewTable({
   data,
@@ -40,6 +43,7 @@ export function InterviewTable({
   /** Absent for someone who may not edit rounds: the row then has no edit controls. */
   onEdit?: (interview: Interview) => void;
 }) {
+  const [formOf, setFormOf] = useState<string | null>(null);
   return (
     <div className="rounded-xl border bg-card">
       <Table aria-busy={isFetching}>
@@ -117,7 +121,11 @@ export function InterviewTable({
                   <StageBadge stage={interview.submission.stage} />
                 </TableCell>
                 <TableCell>
-                  <RowActions name={`round ${interview.round} for ${candidate.name}`} edit={onEdit && { onClick: () => onEdit(interview) }} />
+                  <RowActions
+                    name={`round ${interview.round} for ${candidate.name}`}
+                    form={interview.canFillClientForm ? { onClick: () => setFormOf(interview.submission.id) } : undefined}
+                    edit={onEdit && { onClick: () => onEdit(interview) }}
+                  />
                 </TableCell>
               </TableRow>
             );
@@ -127,6 +135,7 @@ export function InterviewTable({
       <div className="border-t px-4 py-3">
         <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={onPage} />
       </div>
+      {formOf && <InterviewClientForm submissionId={formOf} onClose={() => setFormOf(null)} />}
     </div>
   );
 }

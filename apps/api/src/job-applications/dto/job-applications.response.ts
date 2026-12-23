@@ -1,11 +1,13 @@
 import {
   APPLICATION_CALL_STATUSES,
   type ApplicationCallStatus,
+  type CustomFieldValue,
   REQUIREMENT_SALARY_BASES,
   type Page,
   type RequirementSalaryBasis,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { ApplicationFieldResponse } from '../../custom-fields/dto/application-field.response.js';
 
 /** What the public job page shows: the job, never staff, and the client only when the job shows it (D-2151). */
 export class PublicJobResponse {
@@ -48,6 +50,10 @@ export class PublicJobResponse {
   /** What the two amounts mean (T-2054, D-2150). */
   @ApiProperty({ enum: REQUIREMENT_SALARY_BASES })
   salaryBasis: RequirementSalaryBasis;
+
+  /** The agency's own questions the form asks, in form order (T-2511); empty unless the Owner switched one on. */
+  @ApiProperty({ type: [ApplicationFieldResponse] })
+  customFields: ApplicationFieldResponse[];
 }
 
 export class ApplyReceiptResponse {
@@ -107,8 +113,8 @@ export class JobApplicationClient {
 }
 
 /**
- * Where the applicant is aligned (T-2473): the job they were put forward to when it is another one, else the job they
- * applied for, and its client. Shown to every role that reads the application.
+ * Where the applicant is aligned (T-2473, T-2510): the job they were last put on after applying, else the job applied
+ * for while their call status is Interested, and its client. Shown to every role that reads the application.
  */
 export class JobApplicationAlignedFor {
   @ApiProperty({ type: JobApplicationRequirement })
@@ -196,6 +202,23 @@ export class JobApplicationResponse {
   })
   currentCtcPaise: number | null;
 
+  /**
+   * The candidate custom values (T-2511), field id to value: the applicant's own answers until it is a candidate, then the
+   * candidate's; the applicant's again when that candidate is outside the caller's scope. Without fields hidden from the role.
+   */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+    },
+  })
+  customFields: Record<string, CustomFieldValue>;
+
   @ApiProperty({ type: String, nullable: true })
   remark: string | null;
 
@@ -240,8 +263,9 @@ export class JobApplicationResponse {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   pickedAt: string | null;
 
-  @ApiProperty({ type: JobApplicationAlignedFor })
-  alignedFor: JobApplicationAlignedFor;
+  /** Null before any alignment, unless the applicant is Interested in the job they applied for (T-2510). */
+  @ApiProperty({ type: JobApplicationAlignedFor, nullable: true })
+  alignedFor: JobApplicationAlignedFor | null;
 }
 
 /** One call status change (T-2472, D-22472): who, when, from, to and the note. */

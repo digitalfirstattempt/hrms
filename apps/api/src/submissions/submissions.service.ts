@@ -49,7 +49,7 @@ import {
   submissionScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
-import { LATEST_ROUND } from '../common/interview-outcome.js';
+import { LATEST_ROUND, STANDING_ROUND } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
   SUBMISSION_BRIEF_SELECT,
@@ -74,6 +74,7 @@ import {
   assertJoiningSet,
   assertOutcomeDecider,
   assertRejectionReason,
+  assertRoundBehindMove,
   assertStatusFits,
   changeStage,
 } from './change-stage.js';
@@ -129,11 +130,17 @@ import type { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
 import {
   assertManagerRemarkWriter,
   assertReferenceRemarkWriter,
+  lineupReplacements,
   lineupsWhere,
   replacedJoiningIds,
   shapeLineupMoney,
+  type LineupReplacement,
 } from './lineups.js';
-import { clientTrackerOrderBy, clientTrackerWhere } from './client-tracker.js';
+import {
+  clientTrackerOrderBy,
+  clientTrackerWhere,
+  trackerFields,
+} from './client-tracker.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { NO_SNAPSHOT } from '../invoices/expected-invoice.js';
 import { overrideFor } from '../invoices/rate-snapshot.js';
@@ -151,6 +158,11 @@ import {
   type IncentiveForEarnings,
   type IncentivesStanding,
 } from '../incentives/incentive-earnings.js';
+import {
+  expectedIncentivesOf,
+  expectedMoneyOf,
+  type ExpectedMoney,
+} from '../incentives/incentive-expected.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import {
   lineupFeeTotal,
@@ -296,11 +308,15 @@ const SUBMISSION_SELECT = {
   pickedAt: true,
   rejectionReason: { select: { id: true, label: true } },
   clientFieldAnswers: true,
+  // Whether a drop is Not joined (T-2513): the move dialog asks the day and names who decides.
+  joining: { select: { joiningDate: true } },
   stageChanges: {
     select: { createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 1,
   },
+  // Any round that stands (T-2509): a move to Interview scheduled must book one when there is none.
+  interviews: { where: STANDING_ROUND, select: { id: true }, take: 1 },
   // At most one request is PENDING per submission (partial unique index, T-800, D-133).
   stageRequests: {
     where: { status: 'PENDING' },
@@ -319,21 +335,48 @@ type SubmissionRow = Prisma.SubmissionGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
+/**
+ * The ids of the rows (one page, already read in scope) the caller may move or edit (T-2513): those in
+ * `submissionWriteScope`, the scope every write looks a row up in. A row read through the partner tab's scope or a wider
+ * record scope is not among them (D-22494, D-591).
+ */
+async function movableIds(
+  db: Pick<Prisma.TransactionClient, 'submission'>,
+  caller: Caller,
+  rows: Pick<SubmissionRow, 'id'>[],
+): Promise<Set<string>> {
+  if (rows.length === 0) return new Set();
+  const found = await db.submission.findMany({
+    where: {
+      AND: [
+        { id: { in: rows.map((row) => row.id) } },
+        submissionWriteScope(caller),
+        LIVE_SUBMISSION,
+      ],
+    },
+    select: { id: true },
+  });
+  return new Set(found.map((row) => row.id));
+}
+
 function toResponse(
   caller: Caller,
   row: SubmissionRow,
   postInterviewNote: string | null,
+  canMove: boolean,
   call: PartnerCallExtras = NO_CALL_EXTRAS,
 ): SubmissionResponse {
   const {
     stageChanges,
     stageRequests,
+    interviews,
     createdAt,
     requirement,
     clientFieldAnswers,
     callStatus,
     callStatusAt,
     pickedAt,
+    joining,
     ...fields
   } = row;
   const { client } = requirement;
@@ -351,10 +394,13 @@ function toResponse(
     },
     joiningConfirmer: joiningConfirmerOf(client),
     confirmsJoined: confirmsJoined(caller, client),
+    canMove,
+    joiningDate: fromDbDate(joining?.joiningDate ?? null),
     clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
     clientFields: client.submissionCustomFields,
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
+    hasInterviewRound: interviews.length > 0,
     pendingRequest: pending
       ? { ...pending, createdAt: pending.createdAt.toISOString() }
       : null,
@@ -375,7 +421,7 @@ function toResponse(
  * A client tracker row (T-2465): the candidate as the client form asks for them, the job and its client, who aligned,
  * the vendor, the stage with its statuses and the latest round (T-2492).
  */
-const TRACKER_SELECT = {
+export const TRACKER_SELECT = {
   id: true,
   stage: true,
   status: true,
@@ -506,6 +552,7 @@ export function toLineupRow(
   | 'payoutBucket'
   | 'replacement'
   | 'inMonthlySlab'
+  | keyof ExpectedMoney
   | 'lineupDate'
 > {
   const { vendor, ...candidate } = row.candidate;
@@ -625,7 +672,7 @@ export class SubmissionsService {
     const items = await this.respond(caller, rows);
     // Partner applications show the candidate's profile (T-2481): one more read bounded by the page, on that tab only.
     if (partnerTab) {
-      const details = await partnerCandidateDetails(this.prisma, rows);
+      const details = await partnerCandidateDetails(this.prisma, caller, rows);
       return {
         items: items.map((item) => ({
           ...item,
@@ -646,21 +693,28 @@ export class SubmissionsService {
     return response;
   }
 
-  /** Rows read in scope as responses: the latest post-interview note and whether the caller may log a call (T-2474). */
+  /** Rows read in scope as responses: the latest post-interview note, whether the caller may log a call (T-2474) and move it (T-2513). */
   private async respond(
     caller: Caller,
     rows: SubmissionRow[],
   ): Promise<SubmissionResponse[]> {
-    const [postNotes, callRights, callPeople] = await Promise.all([
+    const [postNotes, callRights, callPeople, movable] = await Promise.all([
       latestPostInterviewNotes(this.prisma, rows),
       partnerCallRights(this.prisma, caller, rows),
       partnerCallPeople(this.prisma, rows),
+      movableIds(this.prisma, caller, rows),
     ]);
     return rows.map((row) =>
-      toResponse(caller, row, postNotes.get(row.id) ?? null, {
-        canLogCall: callRights.has(row.id),
-        people: callPeople.get(row.id),
-      }),
+      toResponse(
+        caller,
+        row,
+        postNotes.get(row.id) ?? null,
+        movable.has(row.id),
+        {
+          canLogCall: callRights.has(row.id),
+          people: callPeople.get(row.id),
+        },
+      ),
     );
   }
 
@@ -747,16 +801,7 @@ export class SubmissionsService {
     // it (rows in scope).
     const fields =
       query.clientId && total > 0
-        ? await this.prisma.clientCustomField.findMany({
-            where: {
-              clientId: query.clientId,
-              client: inAgency(caller),
-              archivedAt: null,
-            },
-            select: CLIENT_CUSTOM_FIELD_SELECT,
-            orderBy: CLIENT_CUSTOM_FIELD_ORDER,
-            take: CLIENT_CUSTOM_FIELDS_MAX,
-          })
+        ? await trackerFields(this.prisma, caller, query.clientId)
         : [];
     if (rows.length > 0) {
       await recordSensitiveListRead(
@@ -783,11 +828,12 @@ export class SubmissionsService {
    * and the days left, by the rule of My incentives (T-2496, T-2508), the payment days, the Replacement label (no money, D-22496) and the row's Date
    * (`latestPostInterviewChanges`, else `latestStageMoves`: the latest move into the current stage); the Owner
    * and Managers also get the client fee, the vendor payout and Billed (`joiningAmountsOf`, T-2464),
-   * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable placements only
+   * the replacement terms (`lineupReplacements`, T-2515), Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable placements only
    * (`lineupFeeTotal`, capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480, T-2484). A row
    * of a client billed per selection takes its fee and Billable from the selection (`selectionFeesOf`, T-2505, D-22505),
    * with or without a joining. The payout is null when the joining has no live incentive (T-2484); `inMonthlySlab`
-   * (`slabJoiningIds`, T-2505) says when a monthly slab counts it instead. Every per-row money read is bounded by the
+   * (`slabJoiningIds`, T-2505) says when a monthly slab counts it instead, and the `expected...` fields
+   * (`expectedIncentivesOf`, T-2514) what the raise will write later, apart from the raised payout. Every per-row money read is bounded by the
    * page's ids.
    */
   async lineups(
@@ -824,6 +870,8 @@ export class SubmissionsService {
       billable,
       selectionFees,
       slabs,
+      expected,
+      replacements,
       feeTotal,
     ] = await Promise.all([
       latestPostInterviewChanges(this.prisma, rows),
@@ -854,6 +902,21 @@ export class SubmissionsService {
         : Promise.resolve(new Map<string, SelectionFee>()),
       // A label for every role, no amount (T-2505).
       slabJoiningIds(this.prisma, caller, joiningIds, now),
+      // What is not raised yet, for every role in its own payout scope (T-2514).
+      expectedIncentivesOf(
+        this.prisma,
+        this.revisions,
+        caller,
+        joiningIds,
+        now,
+      ),
+      // The replacement period and the candidate replaced, as on Joinings, with the money (T-2515).
+      money
+        ? lineupReplacements(
+            this.prisma,
+            rows.map((row) => row.id),
+          )
+        : Promise.resolve(new Map<string, LineupReplacement>()),
       // The fee total runs over the whole filter, not only this page (T-2471), billable placements only (T-2484).
       money
         ? lineupFeeTotal(this.prisma, this.revisions, caller, where)
@@ -889,7 +952,9 @@ export class SubmissionsService {
               : null,
           billed: billed.has(row.id),
           replacement: jid !== null && replaced.has(jid),
+          terms: replacements.get(row.id),
           inMonthlySlab: jid !== null && slabs.has(jid),
+          expected: expectedMoneyOf(jid ? expected.get(jid) : undefined),
           billable: selection
             ? selection.billable
             : jid !== null && billable.has(jid),
@@ -1518,7 +1583,8 @@ export class SubmissionsService {
         }
       }
       // A new submission has no post-interview outcome yet, so no note.
-      return toResponse(caller, row, null);
+      const movable = await movableIds(db, caller, [row]);
+      return toResponse(caller, row, null, movable.has(row.id));
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SUBMITTED);
@@ -1536,6 +1602,8 @@ export class SubmissionsService {
    * move to Selected or Dropped is 403: it goes through a stage-change request (T-800, D-133). A move to Joined is 403
    * `NOT_JOINING_CONFIRMER` for anyone but the Owner and the client's onboarding owner, who are asked by request instead
    * (T-2363, D-22363); confirming Not joined from Pending is 403 for anyone who does not decide the joining (T-2240).
+   * A move into Interview scheduled from another stage (a custom stage under it included) books the round, or the
+   * candidate has one that stands: else 400 `INTERVIEW_ROUND_REQUIRED` (T-2509, D-22509).
    */
   async move(
     caller: Caller,
@@ -1609,6 +1677,12 @@ export class SubmissionsService {
       dto.rejectionReasonId,
     );
     assertDroppedOn(dto.stage, dto.droppedOn);
+    assertRoundBehindMove({
+      from: current.stage,
+      to: dto.stage,
+      books: Boolean(dto.interviewAt),
+      hasInterviewRound: current.interviews.length > 0,
+    });
     const interviewAt = dto.interviewAt;
     await this.prisma.$transaction(async (tx) => {
       await changeStage(tx, {

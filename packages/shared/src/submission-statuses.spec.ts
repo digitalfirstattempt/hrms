@@ -4,9 +4,11 @@ import { STAGES } from "./stages.js";
 import { INTERVIEW_STATUS_LABEL } from "./interviews.js";
 import {
   INTERVIEW_RESULTS,
+  moveMustBookRound,
   isLineupNotInterested,
   isRejectionOvertaken,
   lineupOutcomeLabel,
+  lineupOutcomeParts,
   lineupStageLabel,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
@@ -244,7 +246,7 @@ describe("Lineups outcome label (T-2484)", () => {
       const row = { ...base, status };
       expect(isLineupNotInterested(row)).toBe(false);
       expect(lineupStageLabel(row, "Dropped")).toBe("Dropped");
-      expect(lineupOutcomeLabel(row, "Dropped")).toBe("Dropped");
+      expect(lineupOutcomeLabel(row, "Dropped")).toBe(status === "REJECTED" ? "Rejected" : "Dropped");
     }
   });
 
@@ -254,8 +256,31 @@ describe("Lineups outcome label (T-2484)", () => {
     expect(lineupOutcomeLabel(row, "Selected")).toBe("Selected");
   });
 
-  it("falls back to the post-interview outcome, then the stage label", () => {
-    expect(lineupOutcomeLabel({ stage: "SELECTED", status: null, postInterviewStatus: "HR_SELECT" }, "Selected")).toBe("HR select");
+  it.each([
+    ["JOINED", "SELECTED", "Joined"],
+    ["JOINED", "HR_SELECT", "Joined"],
+    ["JOINED", "REJECTED", "Joined"],
+    ["SELECTED", "REJECTED", "Selected now"],
+    ["SELECTED", "FIRST_ROUND_DONE", "Selected now"],
+    ["SELECTED", "SELECTED", "Selected"],
+    ["INTERVIEW_SCHEDULED", "REJECTED", "Rejected"],
+    ["INTERVIEW_COMPLETED", "HR_SELECT", "HR select"],
+    ["DROPPED", "SELECTED", "Dropped"],
+    ["DROPPED", "REJECTED", "Rejected"],
+  ] as const)("reads what the candidate is now, not an outcome the stage has passed (T-2515): %s with %s", (stage, postInterviewStatus, text) => {
+    const stageLabel = stage === "SELECTED" ? "Selected now" : stage === "JOINED" ? "Joined" : "Dropped";
+    expect(lineupOutcomeLabel({ stage, status: null, postInterviewStatus }, stageLabel)).toBe(text);
+  });
+
+  it("shows both parts when the stage says more, and only Not interested for one who said no (T-2515)", () => {
+    expect(lineupOutcomeParts({ stage: "JOINED", status: null, postInterviewStatus: "SELECTED" })).toEqual({ outcome: true, stage: true });
+    expect(lineupOutcomeParts({ stage: "JOINED", status: null, postInterviewStatus: "REJECTED" })).toEqual({ outcome: false, stage: true });
+    expect(lineupOutcomeParts({ stage: "SELECTED", status: null, postInterviewStatus: "SELECTED" })).toEqual({ outcome: true, stage: false });
+    expect(lineupOutcomeParts({ ...base, status: "NOT_INTERESTED", postInterviewStatus: "REJECTED" })).toEqual({ outcome: false, stage: true });
+    expect(lineupOutcomeParts(base)).toEqual({ outcome: false, stage: true });
+  });
+
+  it("falls back to the stage label with no outcome", () => {
     expect(lineupOutcomeLabel({ ...base, status: "REJECTED", postInterviewStatus: "REJECTED" }, "Dropped")).toBe("Rejected");
     expect(lineupOutcomeLabel({ stage: "JOINED", status: null, postInterviewStatus: null }, "Joined")).toBe("Joined");
   });
@@ -269,6 +294,17 @@ describe("isRejectionOvertaken (T-2507)", () => {
         expect(isRejectionOvertaken({ stage, postInterviewStatus })).toBe(false);
       }
       expect(isRejectionOvertaken({ stage, postInterviewStatus: null })).toBe(false);
+    }
+  });
+});
+
+describe("moveMustBookRound (T-2509)", () => {
+  it("is true only into Interview scheduled from another stage with no round standing", () => {
+    for (const from of STAGES) {
+      for (const to of STAGES) {
+        expect(moveMustBookRound(from, to, false), `${from} to ${to}`).toBe(to === "INTERVIEW_SCHEDULED" && from !== to);
+        expect(moveMustBookRound(from, to, true)).toBe(false);
+      }
     }
   });
 });

@@ -6,6 +6,7 @@ import {
   NOT_JOINING_CONFIRMER_MESSAGE,
   STAGE_REQUEST_STATUSES,
   STAGE_REQUEST_STATUS_LABEL,
+  isNotJoinedMove,
   joinedNeedsConfirmation,
   needsApprovalMessage,
   needsStageApproval,
@@ -51,5 +52,17 @@ describe("who confirms Joined (T-2363, D-22363)", () => {
   it("gives the refusal a code and a sentence that points to the request", () => {
     expect(NOT_JOINING_CONFIRMER).toBe("NOT_JOINING_CONFIRMER");
     expect(NOT_JOINING_CONFIRMER_MESSAGE).toContain("Send a request to the onboarding owner");
+  });
+});
+
+describe("Not joined (T-2513, D-22240)", () => {
+  it("is a drop from any stage but Joined and Dropped, only with a joining date", () => {
+    for (const from of STAGES) {
+      for (const to of STAGES) {
+        const expected = to === "DROPPED" && from !== "JOINED" && from !== "DROPPED";
+        expect(isNotJoinedMove(from, to, true), `${from} to ${to}`).toBe(expected);
+        expect(isNotJoinedMove(from, to, false), `${from} to ${to} with no joining`).toBe(false);
+      }
+    }
   });
 });

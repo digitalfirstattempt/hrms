@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
@@ -9,6 +9,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import { NotAfter } from '../../common/not-after.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim } from '../../common/text.js';
 
@@ -28,6 +29,7 @@ export const CLIENT_TRACKER_SORT_KEYS = [
   'vendor',
   'stage',
   'outcome',
+  'interview',
 ] as const;
 export type ClientTrackerSortKey = (typeof CLIENT_TRACKER_SORT_KEYS)[number];
 export type ClientTrackerSort =
@@ -50,8 +52,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  * `GET /submissions/client-tracker` (T-2465, T-2492, T-2503): the caller's live submissions with their client form
  * answers. No `clientId` means every client in the caller's scope (no answer columns: those are one client's fields); a
  * `clientId` keeps that client's rows and adds its fields. `requirementId` keeps one job (alone or with its client);
- * `q` matches the candidate's name, phone or email, the job title or the client's name. `interviewFrom` and
- * `interviewTo` are India days (both included) for the latest interview the row shows. Newest put forward first.
+ * `q` matches the candidate's name, phone or email, the job title, or the client's, vendor's or aligning
+ * person's name. Each range is India days, both included, either end alone, the first never after the last (T-2512):
+ * `interviewFrom` / `interviewTo` for the latest interview the row shows, `filledFrom` / `filledTo` for when the client
+ * form was filled, `dobFrom` / `dobTo` for the birth date. Newest put forward first.
  */
 export class ClientTrackerQuery extends PaginationQuery {
   @ApiPropertyOptional({ format: 'uuid' })
@@ -90,6 +94,10 @@ export class ClientTrackerQuery extends PaginationQuery {
   @IsOptional()
   @Matches(DAY, { message: 'Enter the first interview day as YYYY-MM-DD.' })
   @IsISO8601({ strict: true }, { message: 'Enter a real first interview day.' })
+  @NotAfter(
+    'interviewTo',
+    'The first interview day must be on or before the last one.',
+  )
   interviewFrom?: string;
 
   @ApiPropertyOptional({ example: '2026-12-31' })
@@ -104,6 +112,39 @@ export class ClientTrackerQuery extends PaginationQuery {
   @IsIn(CLIENT_TRACKER_FORM, { message: 'Choose filled or not filled.' })
   form?: ClientTrackerForm;
 
+  /** When the form was filled; a form with no recorded time (D-22503) matches no range. */
+  @ApiPropertyOptional({ example: '2026-12-01' })
+  @IsOptional()
+  @Matches(DAY, { message: 'Enter the first form day as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real first form day.' })
+  @NotAfter('filledTo', 'The first form day must be on or before the last one.')
+  filledFrom?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-31' })
+  @IsOptional()
+  @Matches(DAY, { message: 'Enter the last form day as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real last form day.' })
+  filledTo?: string;
+
+  @ApiPropertyOptional({ example: '1995-01-01' })
+  @IsOptional()
+  @Matches(DAY, { message: 'Enter the first birth date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real first birth date.' })
+  @NotAfter('dobTo', 'The first birth date must be on or before the last one.')
+  dobFrom?: string;
+
+  @ApiPropertyOptional({ example: '2004-12-31' })
+  @IsOptional()
+  @Matches(DAY, { message: 'Enter the last birth date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real last birth date.' })
+  dobTo?: string;
+
+  /** The vendor who sent the candidate. */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid vendor.' })
+  vendorId?: string;
+
   @ApiPropertyOptional({
     enum: CLIENT_TRACKER_SORTS,
     default: '-createdAt',
@@ -112,6 +153,12 @@ export class ClientTrackerQuery extends PaginationQuery {
   @IsIn(CLIENT_TRACKER_SORTS, { message: 'Choose a valid sort order.' })
   sort: ClientTrackerSort = '-createdAt';
 }
+
+/** `GET /submissions/client-tracker/export` (T-2512): the page's filters and order, every matching row. */
+export class ExportClientTrackerQuery extends OmitType(ClientTrackerQuery, [
+  'page',
+  'pageSize',
+] as const) {}
 
 /** The tracker's pickers (T-2503): `q` matches the name; `id` keeps one choice, to name the one a link carries. */
 export class ClientTrackerOptionsQuery extends PaginationQuery {

@@ -10,10 +10,21 @@ import {
   type Stage,
   type StageRequestStatus,
 } from '@fa/shared';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { changeStage } from '../submissions/change-stage.js';
-import { notJoiningConfirmer } from '../submissions/submission-messages.js';
-import { onboardingOwnedClients } from '../clients/onboarding-owner.js';
+import {
+  DROP_DATE_IN_FUTURE,
+  DROP_DATE_NOT_DROPPED,
+  NOT_OUTCOME_DECIDER,
+  notJoiningConfirmer,
+} from '../submissions/submission-messages.js';
+import {
+  NOT_JOINED_REQUEST,
+  onboardingOwnedClients,
+} from '../clients/onboarding-owner.js';
+import { indiaDay, toDbDate } from '../common/date-only.js';
 import {
   stageRequestScope,
   stageRequestWriteScope,
@@ -41,7 +52,11 @@ import {
   StageRequestsService,
   toDecideWhere,
 } from './stage-requests.service.js';
-import { raiseStageRequest, requestApproverId } from './raise-stage-request.js';
+import {
+  raiseStageRequest,
+  requestApproverIds,
+} from './raise-stage-request.js';
+import { CreateStageRequestDto } from './dto/create-stage-request.dto.js';
 
 // Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
 // These specs check that the service calls it with the right move and stops when it refuses.
@@ -107,10 +122,13 @@ describe('canDecideStageRequest', () => {
     reportsToId: string | null,
     toStage: Stage = 'SELECTED',
     client = ONBOARDED,
+    fromStage: Stage = 'SCREENING',
+    joining: { id: string } | null = null,
   ) => ({
+    fromStage,
     toStage,
     requestedBy: { reportsToId },
-    submission: { requirement: { client } },
+    submission: { joining, requirement: { client } },
   });
 
   it('lets the Owner decide for anyone', () => {
@@ -170,26 +188,79 @@ describe('canDecideStageRequest', () => {
   });
 });
 
+describe('Not joined goes to the people who decide the joining (T-2513, D-22513)', () => {
+  const JOINING = { id: REQUEST };
+  const drop = (
+    fromStage: Stage,
+    joining: { id: string } | null,
+    toStage: Stage = 'DROPPED',
+  ) => ({
+    fromStage,
+    toStage,
+    requestedBy: { reportsToId: ME },
+    submission: { joining, requirement: { client: ONBOARDED } },
+  });
+  const line = as('TL');
+  const onboarder = { ...as('TL'), id: ONBOARDER };
+  const manager = { ...as('MANAGER'), id: MANAGER };
+
+  it('lets the onboarding owner, the client’s Manager and the Owner decide, not the Recruiter’s own Team Lead', () => {
+    for (const from of ['SCREENING', 'SELECTED'] as const) {
+      const request = drop(from, JOINING);
+      expect(canDecideStageRequest(line, request)).toBe(false);
+      expect(canDecideStageRequest(onboarder, request)).toBe(true);
+      expect(canDecideStageRequest(manager, request)).toBe(true);
+      expect(canDecideStageRequest(as('BOSS'), request)).toBe(true);
+    }
+  });
+
+  it.each<[string, ReturnType<typeof drop>]>([
+    ['a drop with no joining date', drop('SELECTED', null)],
+    ['a drop after joining', drop('JOINED', JOINING)],
+    ['Selected with a joining date', drop('SCREENING', JOINING, 'SELECTED')],
+  ])('leaves %s with the direct line', (_, request) => {
+    expect(canDecideStageRequest(line, request)).toBe(true);
+    expect(canDecideStageRequest(onboarder, request)).toBe(false);
+    expect(canDecideStageRequest(manager, request)).toBe(false);
+    expect(canDecideStageRequest(as('BOSS'), request)).toBe(true);
+  });
+});
+
 describe('toDecideWhere (T-2363)', () => {
   it('gives a Recruiter only the line rule (they own no onboarding)', () => {
     expect(toDecideWhere(as('RECRUITER'))).toEqual({
       toStage: { not: 'JOINED' },
       requestedBy: { reportsToId: ME },
+      NOT: NOT_JOINED_REQUEST,
     });
   });
 
   it.each<Role>(['TL', 'MANAGER'])(
-    'adds, for a %s, the Joined requests on clients they own onboarding for',
+    'adds, for a %s, the Joined and the Not joined requests they decide, and takes Not joined out of the line',
     (role) => {
       const caller = { ...as(role), reportsToId: MANAGER };
+      const decided =
+        role === 'MANAGER'
+          ? { agencyId: caller.agencyId, managerId: ME }
+          : onboardingOwnedClients(caller);
       expect(toDecideWhere(caller)).toEqual({
         OR: [
-          { toStage: { not: 'JOINED' }, requestedBy: { reportsToId: ME } },
+          {
+            toStage: { not: 'JOINED' },
+            requestedBy: { reportsToId: ME },
+            NOT: NOT_JOINED_REQUEST,
+          },
           {
             toStage: 'JOINED',
             submission: {
               requirement: { client: onboardingOwnedClients(caller) },
             },
+          },
+          {
+            AND: [
+              NOT_JOINED_REQUEST,
+              { submission: { requirement: { client: decided } } },
+            ],
           },
         ],
       });
@@ -197,10 +268,15 @@ describe('toDecideWhere (T-2363)', () => {
   );
 });
 
-describe('requestApproverId (T-2363)', () => {
-  const tx = (client: ReturnType<typeof clientOf>) => ({
+describe('requestApproverIds (T-2363, T-2513)', () => {
+  const tx = (
+    client: ReturnType<typeof clientOf>,
+    joining: { id: string } | null = null,
+  ) => ({
     submission: {
-      findUniqueOrThrow: vi.fn().mockResolvedValue({ requirement: { client } }),
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue({ requirement: { client }, joining }),
     },
   });
   const requester = {
@@ -210,35 +286,66 @@ describe('requestApproverId (T-2363)', () => {
     agencyId: '00000000-0000-4000-8000-000000000001',
   };
 
-  it('asks the requester’s line for Selected and Dropped, reading nothing', async () => {
-    const db = tx(ONBOARDED);
-    for (const to of ['SELECTED', 'DROPPED'] as const) {
+  it('asks the requester’s line for Selected and a drop after joining, reading nothing', async () => {
+    const db = tx(ONBOARDED, { id: REQUEST });
+    for (const [from, to] of [
+      ['SCREENING', 'SELECTED'],
+      ['JOINED', 'DROPPED'],
+    ] as const) {
       await expect(
-        requestApproverId(db as never, {
+        requestApproverIds(db as never, {
           submissionId: SUBMISSION,
           requester,
+          from,
           to,
         }),
-      ).resolves.toBe(ME);
+      ).resolves.toEqual([ME]);
     }
     expect(db.submission.findUniqueOrThrow).not.toHaveBeenCalled();
   });
 
+  const askDrop = (
+    client: ReturnType<typeof clientOf>,
+    joining: { id: string } | null,
+    reportsToId: string | null = ME,
+  ) =>
+    requestApproverIds(tx(client, joining) as never, {
+      submissionId: SUBMISSION,
+      requester: { ...requester, reportsToId },
+      from: 'SELECTED',
+      to: 'DROPPED',
+    });
+
+  it('asks the onboarding owner and the client’s Manager for Not joined, once when they are the same', async () => {
+    const joining = { id: REQUEST };
+    await expect(askDrop(ONBOARDED, joining)).resolves.toEqual([
+      ONBOARDER,
+      MANAGER,
+    ]);
+    await expect(askDrop(clientOf(), joining)).resolves.toEqual([MANAGER]);
+  });
+
+  it('asks the line for a drop with no joining date, and nobody when there is no line', async () => {
+    await expect(askDrop(ONBOARDED, null)).resolves.toEqual([ME]);
+    await expect(askDrop(ONBOARDED, null, null)).resolves.toEqual([]);
+  });
+
   it('asks the onboarding owner for Joined: named, else agency default, else the client’s Manager', async () => {
     const at = (client: ReturnType<typeof clientOf>) =>
-      requestApproverId(tx(client) as never, {
+      requestApproverIds(tx(client) as never, {
         submissionId: SUBMISSION,
         requester,
+        from: 'SELECTED',
         to: 'JOINED',
       });
-    await expect(at(ONBOARDED)).resolves.toBe(ONBOARDER);
+    await expect(at(ONBOARDED)).resolves.toEqual([ONBOARDER]);
     await expect(
       at(clientOf(null, person(ONBOARDER, 'TL', MANAGER))),
-    ).resolves.toBe(ONBOARDER);
-    await expect(at(clientOf())).resolves.toBe(MANAGER);
+    ).resolves.toEqual([ONBOARDER]);
+    await expect(at(clientOf())).resolves.toEqual([MANAGER]);
     await expect(
       at(clientOf(person(ONBOARDER, 'TL', MANAGER, WHEN))),
-    ).resolves.toBe(MANAGER);
+    ).resolves.toEqual([MANAGER]);
   });
 });
 
@@ -249,7 +356,13 @@ describe('raiseStageRequest stores the asked outcome (T-2479, D-22479)', () => {
       create: vi.fn().mockResolvedValue({ id: REQUEST }),
     },
     pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
-    user: { findUnique: vi.fn().mockResolvedValue(null) },
+    user: { findMany: vi.fn().mockResolvedValue([]) },
+    submission: {
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        requirement: { client: ONBOARDED },
+        joining: { id: REQUEST },
+      }),
+    },
   });
   const input = {
     submissionId: SUBMISSION,
@@ -281,6 +394,91 @@ describe('raiseStageRequest stores the asked outcome (T-2479, D-22479)', () => {
     expect(
       t.stageChangeRequest.create.mock.calls[0][0].data.postInterviewStatus,
     ).toBeNull();
+  });
+});
+
+describe('CreateStageRequestDto droppedOn (T-2513)', () => {
+  const problems = async (droppedOn?: unknown) => {
+    const dto = plainToInstance(CreateStageRequestDto, {
+      submissionId: SUBMISSION,
+      stage: 'DROPPED',
+      ...(droppedOn === undefined ? {} : { droppedOn }),
+    });
+    return (await validate(dto)).map((e) => e.property);
+  };
+
+  it('takes a real day or none', async () => {
+    expect(await problems()).toEqual([]);
+    expect(await problems('2026-11-29')).toEqual([]);
+  });
+
+  it.each(['29-11-2026', '2026-02-30', '2026-11-29T10:00:00Z', '', 5])(
+    'refuses %j',
+    async (value) => {
+      expect(await problems(value)).toEqual(['droppedOn']);
+    },
+  );
+});
+
+describe('raiseStageRequest stores the drop day (T-2513, D-22513)', () => {
+  afterEach(() => vi.useRealTimers());
+  const raise = async (input: { to: Stage; droppedOn?: string }) => {
+    const db = {
+      stageChangeRequest: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: REQUEST }),
+      },
+      pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+      submission: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          requirement: { client: ONBOARDED },
+          joining: { id: REQUEST },
+        }),
+      },
+    };
+    await raiseStageRequest(db as never, {
+      submissionId: SUBMISSION,
+      candidateName: 'Ravi',
+      requester: { ...as('RECRUITER'), id: RECRUITER },
+      from: 'SELECTED',
+      ...input,
+    });
+    return {
+      db,
+      data: db.stageChangeRequest.create.mock.calls[0][0].data as {
+        droppedOn: Date | null;
+      },
+    };
+  };
+
+  it('stores the day given', async () => {
+    const { data } = await raise({ to: 'DROPPED', droppedOn: '2026-11-29' });
+    expect(data.droppedOn).toEqual(toDbDate('2026-11-29'));
+  });
+
+  it('stores the India day of the request when none is given (an interview result, a No show)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T19:00:00Z'));
+    const { data } = await raise({ to: 'DROPPED' });
+    expect(data.droppedOn).toEqual(toDbDate('2026-12-01'));
+  });
+
+  it('stores none for another stage, even when one is passed', async () => {
+    const { data } = await raise({ to: 'SELECTED', droppedOn: '2026-11-29' });
+    expect(data.droppedOn).toBeNull();
+  });
+
+  it('looks up both people to tell in the requester’s agency, without archived ones', async () => {
+    const { db } = await raise({ to: 'DROPPED' });
+    expect(db.user.findMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: [ONBOARDER, MANAGER] },
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        archivedAt: null,
+      },
+      select: { id: true },
+    });
   });
 });
 
@@ -357,6 +555,7 @@ describe('StageRequestsService', () => {
     id: REQUEST,
     fromStage: 'SCREENING' as Stage,
     toStage,
+    droppedOn: null as Date | null,
     status,
     createdAt: WHEN,
     requestedBy: {
@@ -370,6 +569,7 @@ describe('StageRequestsService', () => {
     submission: {
       id: SUBMISSION,
       stage: 'SCREENING' as Stage,
+      joining: null as { id: string } | null,
       candidate: { id: ME, code: 1, name: 'Ravi', currentCompany: null },
       requirement: {
         id: ME,
@@ -577,6 +777,26 @@ describe('StageRequestsService', () => {
       ).rejects.toThrow(new BadRequestException('Set the joining date first.'));
     });
 
+    it('refuses a drop day in the future or on another stage (400), before anything is written (T-2513)', async () => {
+      const tomorrow = indiaDay(new Date(Date.now() + 24 * 60 * 60 * 1000));
+      prisma.submission.findFirst.mockResolvedValue(submission);
+      await expect(
+        service.create(recruiter, {
+          submissionId: SUBMISSION,
+          stage: 'DROPPED',
+          droppedOn: tomorrow,
+        }),
+      ).rejects.toThrow(new BadRequestException(DROP_DATE_IN_FUTURE));
+      await expect(
+        service.create(recruiter, {
+          submissionId: SUBMISSION,
+          stage: 'SELECTED',
+          droppedOn: '2026-10-29',
+        }),
+      ).rejects.toThrow(new BadRequestException(DROP_DATE_NOT_DROPPED));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('refuses a second open request (409)', async () => {
       prisma.submission.findFirst.mockResolvedValueOnce(submission);
       prisma.stageChangeRequest.findFirst.mockResolvedValueOnce({
@@ -608,16 +828,17 @@ describe('StageRequestsService', () => {
             ...tx.submission,
             findUniqueOrThrow: fn().mockResolvedValue({
               requirement: { client },
+              joining: { id: ME },
             }),
           },
           user: {
-            findUnique: fn().mockImplementation(
-              ({ where }: { where: { id: string } }) => ({
-                id: where.id,
-                archivedAt: null,
-              }),
-            ),
-            findMany: fn().mockResolvedValue([]),
+            // The people to tell, all active; `createNotifications` reads the rest as none.
+            findMany: fn()
+              .mockImplementationOnce(
+                ({ where }: { where: { id: { in: string[] } } }) =>
+                  Promise.resolve(where.id.in.map((id) => ({ id }))),
+              )
+              .mockResolvedValue([]),
           },
           notification: { createMany: fn().mockResolvedValue({ count: 1 }) },
           platformNotificationEvent: { findMany: fn().mockResolvedValue([]) },
@@ -627,14 +848,16 @@ describe('StageRequestsService', () => {
           .mockResolvedValueOnce(null)
           .mockResolvedValueOnce(requestRow('PENDING', ME, 'JOINED', client));
         return tx as typeof tx & {
-          user: { findUnique: ReturnType<typeof vi.fn> };
+          user: { findMany: ReturnType<typeof vi.fn> };
           notification: { createMany: ReturnType<typeof vi.fn> };
         };
       };
       const toldTo = (t: ReturnType<typeof raiseTx>) =>
-        t.user.findUnique.mock.calls.map(
-          (call) => (call[0] as { where: { id: string } }).where.id,
-        );
+        (
+          t.user.findMany.mock.calls[0][0] as {
+            where: { id: { in: string[] } };
+          }
+        ).where.id.in;
 
       it.each<Role>(['RECRUITER', 'TL', 'MANAGER'])(
         'routes a %s’s Joined to the named onboarding owner, not their own line',
@@ -680,10 +903,7 @@ describe('StageRequestsService', () => {
 
       it('tells nobody when the onboarding owner is archived meanwhile (the Owner still decides)', async () => {
         const t = raiseTx();
-        t.user.findUnique.mockResolvedValueOnce({
-          id: ONBOARDER,
-          archivedAt: WHEN,
-        });
+        t.user.findMany.mockReset().mockResolvedValue([]);
         prisma.submission.findFirst.mockResolvedValueOnce(joinedSubmission());
         await service.create(
           { ...as('RECRUITER'), id: RECRUITER, reportsToId: ME },
@@ -869,6 +1089,133 @@ describe('StageRequestsService', () => {
       });
     });
 
+    describe('a drop request (T-2513, D-22513)', () => {
+      const approveTx = (joining: object | null, from: Stage) =>
+        Object.assign(tx, {
+          submission: {
+            findUniqueOrThrow: fn().mockResolvedValue({ stage: from }),
+          },
+          // `assertOutcomeDecider` reads who decides Not joined.
+          joining: { findUnique: fn().mockResolvedValue(joining) },
+          user: { findMany: fn().mockResolvedValue([]) },
+          notification: { createMany: fn().mockResolvedValue({ count: 1 }) },
+          platformNotificationEvent: { findMany: fn().mockResolvedValue([]) },
+          notificationEventSetting: { findMany: fn().mockResolvedValue([]) },
+        });
+      const dropRow = (
+        over: Partial<ReturnType<typeof requestRow>> = {},
+        joining: { id: string } | null = { id: ME },
+      ) => {
+        const base = requestRow('PENDING', ME, 'DROPPED');
+        return {
+          ...base,
+          ...over,
+          submission: { ...base.submission, joining },
+        };
+      };
+      const onboardingJoining = {
+        submission: { requirement: { client: ONBOARDED } },
+      };
+
+      it('is a 403 for the Recruiter’s Team Lead when the candidate has a joining date but has not joined', async () => {
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(dropRow());
+        await expect(
+          service.decide(as('TL'), REQUEST, 'APPROVED', null),
+        ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, Role, string]>([
+        ['the client’s Manager', 'MANAGER', MANAGER],
+        ['the onboarding owner', 'TL', ONBOARDER],
+        ['the Owner', 'BOSS', ME],
+      ])('lets %s approve it, with the day it stored', async (_, role, id) => {
+        approveTx(onboardingJoining, 'SCREENING');
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          dropRow({ droppedOn: toDbDate('2026-10-29') }),
+        );
+        const res = await service.decide(
+          { ...as(role), id, reportsToId: MANAGER },
+          REQUEST,
+          'APPROVED',
+          null,
+        );
+        expect(changeStage).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({ to: 'DROPPED', droppedOn: '2026-10-29' }),
+        );
+        expect(res.droppedOn).toBe('2026-10-29');
+      });
+
+      it('passes the day the person left, not the day of approval, for a drop after joining the line approves', async () => {
+        approveTx(onboardingJoining, 'JOINED');
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          dropRow({ fromStage: 'JOINED', droppedOn: toDbDate('2026-10-29') }),
+        );
+        await service.decide(as('TL'), REQUEST, 'APPROVED', null);
+        expect(changeStage).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({ from: 'JOINED', droppedOn: '2026-10-29' }),
+        );
+      });
+
+      it('uses the India day an old request was made when it stored none', async () => {
+        approveTx(null, 'SCREENING');
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          dropRow({ createdAt: new Date('2026-10-31T18:30:00Z') }, null),
+        );
+        const res = await service.decide(as('TL'), REQUEST, 'APPROVED', null);
+        expect(changeStage).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({ droppedOn: '2026-11-01' }),
+        );
+        expect(res.droppedOn).toBe('2026-11-01');
+      });
+
+      it('sends no drop day with a move to another stage', async () => {
+        approveTx(null, 'SCREENING');
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(requestRow());
+        const res = await service.decide(as('TL'), REQUEST, 'APPROVED', null);
+        expect(
+          vi.mocked(changeStage).mock.calls[0]?.[1].droppedOn,
+        ).toBeUndefined();
+        expect(res.droppedOn).toBeNull();
+      });
+
+      it('is refused in the transaction when a joining date was set after the request was read', async () => {
+        approveTx(onboardingJoining, 'SCREENING');
+        vi.mocked(changeStage).mockClear();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          dropRow({}, null),
+        );
+        await expect(
+          service.decide(as('TL'), REQUEST, 'APPROVED', null),
+        ).rejects.toThrow(new ForbiddenException(NOT_OUTCOME_DECIDER));
+        expect(changeStage).not.toHaveBeenCalled();
+      });
+
+      it('names the onboarding owner as the approver, and the line for any other drop', async () => {
+        prisma.stageChangeRequest.findMany.mockResolvedValueOnce([
+          dropRow(),
+          dropRow({}, null),
+        ]);
+        const { items } = await service.list(as('TL'), {
+          page: 1,
+          pageSize: 20,
+        });
+        expect(items.map((i) => [i.approver?.id, i.canDecide])).toEqual([
+          [ONBOARDER, false],
+          [ME, true],
+        ]);
+        // Whether a joining exists stays inside the API.
+        expect(items[0].submission).not.toHaveProperty('joining');
+      });
+    });
+
     it('is a 409 when it is no longer pending', async () => {
       prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(
         requestRow('APPROVED'),
@@ -1031,6 +1378,24 @@ describe('StageRequestsService', () => {
         };
       };
 
+      it('stores the drop day the Recruiter gave (T-2513)', async () => {
+        const t = raise();
+        Object.assign(t.submission, {
+          findUniqueOrThrow: fn().mockResolvedValue({
+            requirement: { client: ONBOARDED },
+            joining: null,
+          }),
+        });
+        await service.create(recruiter, {
+          submissionId: SUBMISSION,
+          stage: 'DROPPED',
+          droppedOn: '2026-10-29',
+        });
+        expect(
+          t.stageChangeRequest.create.mock.calls[0][0].data.droppedOn,
+        ).toEqual(toDbDate('2026-10-29'));
+      });
+
       it('looks the submission up inside the write scope of live submissions', async () => {
         prisma.submission.findFirst.mockResolvedValueOnce(null);
         await expect(service.create(recruiter, ask)).rejects.toThrow(
@@ -1079,6 +1444,7 @@ describe('StageRequestsService', () => {
             toStatus: null,
             rejectionReasonId: null,
             postInterviewStatus: null,
+            droppedOn: null,
             statusChanges: {
               create: {
                 fromStatus: null,
@@ -1392,6 +1758,7 @@ describe('StageRequestsService', () => {
       expect(toDecideWhere(as('RECRUITER'))).toEqual({
         toStage: { not: 'JOINED' },
         requestedBy: { reportsToId: ME },
+        NOT: NOT_JOINED_REQUEST,
       });
     });
   });

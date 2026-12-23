@@ -28,7 +28,10 @@ function withStatus(stage: string, status: SubmissionStatus | null) {
   return status ? `${stage} (${SUBMISSION_STATUS_LABEL[status]})` : stage;
 }
 
-/** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
+/**
+ * One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). Without `onMove`
+ * (the Candidates list, T-2510) it has no Move stage: the board keeps the move dialog.
+ */
 export function SubmissionSheet({
   submissionId,
   onOpenChange,
@@ -36,7 +39,7 @@ export function SubmissionSheet({
 }: {
   submissionId: string | null;
   onOpenChange: (open: boolean) => void;
-  onMove: (submission: Submission) => void;
+  onMove?: (submission: Submission) => void;
 }) {
   return (
     <Sheet open={submissionId !== null} onOpenChange={onOpenChange}>
@@ -47,7 +50,7 @@ export function SubmissionSheet({
   );
 }
 
-function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMove: (submission: Submission) => void }) {
+function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMove?: (submission: Submission) => void }) {
   const stageLabel = useStageName();
   const me = useCurrentUser();
   const { data: sub, error } = useSubmission(submissionId);
@@ -113,16 +116,21 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         <SheetDescription>
           {sub.requirement.title} · {sub.requirement.client.name}
         </SheetDescription>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
-            <MoveRight /> Move stage
-          </Button>
-          {mayFillClientForm(sub) && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setFilling(true)}>
-              <ClipboardList /> Fill client form
-            </Button>
-          )}
-        </div>
+        {/* A row the caller may only read has no write actions (T-2513, D-22494). */}
+        {sub.canMove && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {onMove && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onMove(sub)}>
+                <MoveRight /> Move stage
+              </Button>
+            )}
+            {mayFillClientForm(sub) && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setFilling(true)}>
+                <ClipboardList /> Fill client form
+              </Button>
+            )}
+          </div>
+        )}
       </SheetHeader>
       <SheetBody>
         {sub.pendingRequest && (
@@ -139,8 +147,8 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         )}
         <DetailList items={fields} />
         <ClientAnswers answers={sub.clientFieldAnswers} />
-        {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
-        <StageHistory submissionId={sub.id} />
+        {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} canEdit={sub.canMove} />}
+        <StageHistory submissionId={sub.id} canEdit={sub.canMove} />
         <EarlierAttempts submissionId={sub.id} />
       </SheetBody>
       <ClientAnswersDialog submission={filling ? sub : null} onOpenChange={setFilling} />
@@ -148,8 +156,8 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
   );
 }
 
-/** The stage log, newest first, a server page at a time. */
-function StageHistory({ submissionId }: { submissionId: string }) {
+/** The stage log, newest first, a server page at a time. `canEdit` offers Edit remark (T-2513). */
+function StageHistory({ submissionId, canEdit }: { submissionId: string; canEdit: boolean }) {
   const stageLabel = useStageName();
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<RemarkTarget | null>(null);
@@ -187,14 +195,16 @@ function StageHistory({ submissionId }: { submissionId: string }) {
                 </p>
                 {change.note && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">{change.note}</p>}
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setEditing({ submissionId, changeId: change.id, note: change.note })}
-                  >
-                    <Pencil aria-hidden /> {change.note ? "Edit remark" : "Add remark"}
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditing({ submissionId, changeId: change.id, note: change.note })}
+                    >
+                      <Pencil aria-hidden /> {change.note ? "Edit remark" : "Add remark"}
+                    </Button>
+                  )}
                   {change.editCount > 0 && <RemarkEdits submissionId={submissionId} changeId={change.id} count={change.editCount} />}
                 </div>
               </li>

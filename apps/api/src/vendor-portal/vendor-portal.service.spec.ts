@@ -16,7 +16,16 @@ import {
   ALREADY_SUBMITTED,
   type SubmissionsService,
 } from '../submissions/submissions.service.js';
-import { LINEUP_ROW } from '../submissions/lineups.js';
+import { LINEUP_LABEL_WHERE, LINEUP_ROW } from '../submissions/lineups.js';
+import {
+  lineupStates,
+  matches,
+  type LineupState,
+} from '../submissions/lineup-states-spec.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ListVendorLineupsQuery } from './dto/list-vendor-lineups.query.js';
 import { vendorSubmitNote } from '../submissions/post-interview-status.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
@@ -36,6 +45,13 @@ import {
 } from './vendor-portal.service.js';
 import {
   CLIENT_FIELDS_MISSING,
+  POST_INTERVIEW_STATUSES,
+  POST_INTERVIEW_STATUS_LABEL,
+  REJECTION_VENDOR_STATUSES,
+  STAGE_LABEL,
+  VENDOR_CANDIDATE_STATUS_LABEL,
+  lineupOutcomeLabel,
+  vendorCandidateStatus,
   VENDOR_AGREEMENT_DEFAULT_BODY,
   VENDOR_AGREEMENT_REQUIRED,
   VENDOR_NOT_APPROVED_MESSAGE,
@@ -151,8 +167,10 @@ describe('VendorPortalService', () => {
   const agreementAcceptance = { findFirst: vi.fn() };
   // The log of a submit that linked an existing candidate (T-2483).
   const vendorCandidateLink = { create: vi.fn() };
+  const customValueChange = { create: vi.fn() };
   const tx = {
     vendorCandidateLink,
+    candidateCustomValueChange: customValueChange,
     requirement,
     candidate,
     customField,
@@ -179,6 +197,7 @@ describe('VendorPortalService', () => {
   const pipelineStageRule = { findMany: vi.fn().mockResolvedValue([]) };
   const prisma = {
     candidate,
+    customField,
     submission: lineupSubmission,
     vendorCommercialAgreement: commercialAgreement,
     replacementCase,
@@ -1410,6 +1429,108 @@ describe('VendorPortalService', () => {
     await expect(service.list(vendor, query())).rejects.toThrow(
       'Candidate cand-1 has an unknown resume type.',
     );
+  });
+
+  describe('the agency’s own questions (T-2511, D-22511)', () => {
+    const PRODUCT = {
+      id: 'f-product',
+      label: 'Product',
+      type: 'SELECT',
+      options: ['Home loans', 'Cards'],
+    };
+    const asked = {
+      agencyId: vendor.agencyId,
+      entity: 'CANDIDATE',
+      archivedAt: null,
+      askOnApplicationForms: true,
+    };
+
+    beforeEach(() => {
+      customField.findMany.mockReset();
+      customField.findMany.mockResolvedValue([PRODUCT]);
+      queryRaw.mockReset();
+      queryRaw.mockResolvedValue([{ customFields: {} }]);
+      candidate.updateMany.mockReset();
+      candidate.updateMany.mockResolvedValue({ count: 1 });
+      candidate.findFirst.mockResolvedValue(row);
+      create.mockResolvedValue({ id: 'cand-1' });
+    });
+
+    it('the form lists only the session agency’s switched-on fields', async () => {
+      await expect(service.form(vendor)).resolves.toEqual({
+        customFields: [PRODUCT],
+      });
+      expect(customField.findMany.mock.calls[0][0].where).toEqual(asked);
+    });
+
+    it('a new candidate gets the answers, never through the create, logged under its owner', async () => {
+      await service.submit(vendor, {
+        ...dto,
+        customFields: { 'f-product': 'Home loans' },
+      });
+      expect(customField.findMany.mock.calls[0][0].where).toEqual(asked);
+      expect(create.mock.calls[0][1]).not.toHaveProperty('customFields');
+      expect(candidate.updateMany).toHaveBeenCalledWith({
+        where: { AND: [{ id: 'cand-1' }, {}, { archivedAt: null }] },
+        data: { customFields: { 'f-product': 'Home loans' } },
+      });
+      expect(customValueChange.create).toHaveBeenCalledWith({
+        data: {
+          agencyId: vendor.agencyId,
+          candidateId: 'cand-1',
+          fieldIds: ['f-product'],
+          changedById: create.mock.calls[0][0].id,
+        },
+      });
+    });
+
+    it('a linked candidate is filled only where empty and only as the vendor’s own; the link row is the trace', async () => {
+      linkableDuplicate.mockResolvedValue('cand-9');
+      await service.submit(vendor, {
+        ...dto,
+        customFields: { 'f-product': 'Home loans' },
+      });
+      expect(candidate.updateMany).toHaveBeenCalledWith({
+        where: {
+          AND: [
+            { id: 'cand-9' },
+            { vendorId: vendor.id },
+            { archivedAt: null },
+          ],
+        },
+        data: { customFields: { 'f-product': 'Home loans' } },
+      });
+      expect(vendorCandidateLink.create).toHaveBeenCalledTimes(1);
+      expect(customValueChange.create).not.toHaveBeenCalled();
+
+      candidate.updateMany.mockClear();
+      queryRaw.mockResolvedValue([{ customFields: { 'f-product': 'Cards' } }]);
+      await service.submit(vendor, {
+        ...dto,
+        customFields: { 'f-product': 'Home loans' },
+      });
+      expect(candidate.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('an answer to a field not asked is a 400 with nothing written', async () => {
+      await expect(
+        service.submit(vendor, {
+          ...dto,
+          customFields: { 'f-internal': 'x' },
+        }),
+      ).rejects.toMatchObject({
+        response: { fields: { 'customFields.f-internal': [FIELD_GONE] } },
+      });
+      expect(create).not.toHaveBeenCalled();
+      expect(candidate.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('no answers read no field and write no value', async () => {
+      await service.submit(vendor, dto);
+      expect(customField.findMany).not.toHaveBeenCalled();
+      expect(queryRaw).not.toHaveBeenCalled();
+      expect(candidate.updateMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('vendor agreement gate (T-1717, D-1710)', () => {
@@ -3169,6 +3290,88 @@ describe('VendorPortalService', () => {
             lastWorkingDay: true,
           },
         },
+      });
+    });
+
+    describe('outcome and label filters (T-2515)', () => {
+      /** The one text the portal shows (`my-lineups.ts`): how a drop ended, else `lineupOutcomeLabel`. */
+      const text = (state: LineupState) => {
+        const dropped =
+          state.stage === 'DROPPED'
+            ? vendorCandidateStatus(
+                state.stage,
+                state.rejectionReason?.vendorStatus ?? null,
+                state.status,
+              )
+            : null;
+        return dropped
+          ? VENDOR_CANDIDATE_STATUS_LABEL[dropped]
+          : lineupOutcomeLabel(state, STAGE_LABEL[state.stage]);
+      };
+      const states: LineupState[] = lineupStates().flatMap((state) => [
+        { ...state, rejectionReasonId: null, rejectionReason: null },
+        ...REJECTION_VENDOR_STATUSES.map((vendorStatus) => ({
+          ...state,
+          rejectionReasonId: 'reason-1',
+          rejectionReason: { vendorStatus },
+        })),
+      ]);
+      const last = (filter: Parameters<typeof vendorLineupsWhere>[1]) =>
+        (
+          vendorLineupsWhere(vendor, filter) as {
+            AND: Prisma.SubmissionWhereInput[];
+          }
+        ).AND.at(-1)!;
+
+      it('each outcome returns exactly the rows that read so', () => {
+        for (const status of POST_INTERVIEW_STATUSES) {
+          const where = last({ postInterviewStatus: status });
+          for (const state of states) {
+            expect(
+              matches(where, state),
+              `${status} on ${JSON.stringify(state)}`,
+            ).toBe(text(state) === POST_INTERVIEW_STATUS_LABEL[status]);
+          }
+        }
+      });
+
+      it('Not interested returns exactly the rows that read so', () => {
+        const where = last({ label: 'NOT_INTERESTED' });
+        for (const state of states) {
+          expect(matches(where, state), JSON.stringify(state)).toBe(
+            text(state) === 'Not interested',
+          );
+        }
+      });
+
+      it('Replacement is the staff rule, and every filter stays inside the login’s own rows', () => {
+        for (const who of [vendor, seat1]) {
+          const all = vendorLineupsWhere(who, {}) as { AND: unknown[] };
+          const where = vendorLineupsWhere(who, {
+            stage: 'JOINED',
+            postInterviewStatus: 'SELECTED',
+            label: 'REPLACEMENT',
+          }) as { AND: unknown[] };
+          expect(where.AND.slice(0, 3)).toEqual(all.AND);
+          expect(where.AND).toHaveLength(6);
+          expect(where.AND.at(-1)).toEqual(LINEUP_LABEL_WHERE.REPLACEMENT);
+        }
+      });
+
+      it.each([
+        [{ postInterviewStatus: 'HIRED' }, 'Choose an outcome from the list.'],
+        [{ label: 'BILLED' }, 'Choose a label from the list.'],
+      ])('refuses %j (400)', async (input, message) => {
+        const errors = await validate(
+          plainToInstance(ListVendorLineupsQuery, input),
+        );
+        expect(
+          errors.flatMap((e) => Object.values(e.constraints ?? {})),
+        ).toEqual([message]);
+        const good = { postInterviewStatus: 'REJECTED', label: 'REPLACEMENT' };
+        expect(
+          await validate(plainToInstance(ListVendorLineupsQuery, good)),
+        ).toEqual([]);
       });
     });
 

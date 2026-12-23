@@ -53,6 +53,11 @@ const row = (over: Partial<LineupRow> = {}): LineupRow => ({
   dueInDays: null,
   replacement: false,
   inMonthlySlab: false,
+  expectedPaise: null,
+  expectedDueOn: null,
+  expectedDueInDays: null,
+  expectedState: null,
+  expectedWaitingPaise: null,
   ...over,
 });
 
@@ -121,6 +126,29 @@ describe("cells", () => {
     expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "EXPECTED" })).due).toBe("Once the client pays");
     expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "HELD" })).due).toBe("On hold");
     expect(lineupCells(row({ payoutPaise: 250000, payoutBucket: "RECEIVED" })).due).toBeNull();
+  });
+
+  it("shows an expected payout with its own due text until it is raised, then the raised one (T-2514)", () => {
+    const expected = { expectedPaise: 100_000, expectedDueOn: "2027-01-05", expectedDueInDays: 20, expectedState: "EXPECTED" as const };
+    expect(lineupCells(row(expected))).toMatchObject({ payout: "Expected ₹1,000", due: "Due in 20 days", morePayout: null });
+    expect(lineupCells(row({ ...expected, expectedWaitingPaise: 50_000 }))).toMatchObject({
+      payout: "Expected ₹1,000",
+      due: "Due in 20 days",
+      morePayout: "plus expected ₹500 once the client pays",
+    });
+    expect(lineupCells(row({ payoutPaise: 100_000, dueInDays: 0 }))).toMatchObject({ payout: "₹1,000", due: "Due today", morePayout: null });
+    // A part already raised on the client's money, and the rest still to come: two figures, never one sum.
+    expect(lineupCells(row({ payoutPaise: 50_000, payoutBucket: "RECEIVED", expectedPaise: 70_000, expectedState: "WAITS_FOR_CLIENT" }))).toMatchObject({
+      payout: "₹500",
+      due: null,
+      morePayout: "Expected ₹700 · Once the client pays",
+    });
+  });
+
+  it("links to the slab only when nothing is raised or expected (T-2514)", () => {
+    expect(paidByMonthlySlab(row({ inMonthlySlab: true }))).toBe(true);
+    expect(paidByMonthlySlab(row({ inMonthlySlab: true, expectedPaise: 100_000, expectedDueInDays: 3, expectedState: "EXPECTED" }))).toBe(false);
+    expect(paidByMonthlySlab(row({ inMonthlySlab: true, expectedState: "NO_FEE" }))).toBe(true);
   });
 
   it("shows nothing under the payout with no due day (T-2496)", () => {
@@ -196,10 +224,13 @@ describe("columns by role", () => {
     for (const role of ["BOSS", "MANAGER"] as const) {
       expect(lineupColumns(role)).toContain("clientFee");
       expect(lineupColumns(role)).toContain("vendorPayout");
+      // Next to the payment days in the Payout cell, as in the sheet (T-2515).
+      expect(lineupColumns(role)[lineupColumns(role).indexOf("payout") + 1]).toBe("replacement");
     }
     for (const role of ["TL", "RECRUITER"] as const) {
       expect(lineupColumns(role)).not.toContain("clientFee");
       expect(lineupColumns(role)).not.toContain("vendorPayout");
+      expect(lineupColumns(role)).not.toContain("replacement");
     }
   });
 
@@ -214,6 +245,18 @@ describe("columns by role", () => {
       expect(columns).toContain("payout");
       expect(columns).toContain("remarks");
     }
+  });
+});
+
+describe("replacement terms (T-2515)", () => {
+  it("shows the period in days and names the candidate replaced", () => {
+    expect(lineupCells(row({ replacementDays: 90, replacementFor: { joiningId: "j0", candidateName: "Deepa K" } }))).toMatchObject({ replacementPeriod: "90 days", replacementFor: "Replacement for Deepa K" });
+    expect(lineupCells(row({ replacementDays: 1, replacementFor: null }))).toMatchObject({ replacementPeriod: "1 day", replacementFor: null });
+    expect(lineupCells(row({ replacementDays: 0 })).replacementPeriod).toBe("0 days");
+  });
+  it("shows a dash for none, and nothing for a role the API sends none", () => {
+    expect(lineupCells(row({ replacementDays: null })).replacementPeriod).toBe("—");
+    expect(lineupCells(row())).toMatchObject({ replacementPeriod: "—", replacementFor: null });
   });
 });
 

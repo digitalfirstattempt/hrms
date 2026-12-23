@@ -7,7 +7,15 @@ import {
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  IsDateString,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { trimOrNull } from '../../common/text.js';
 
 /** `POST /stage-change-requests`: the submission, the stage to move it to and an optional reason. */
@@ -49,4 +57,16 @@ export class CreateStageRequestDto {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid rejection reason.' })
   rejectionReasonId?: string | null;
+
+  /**
+   * The day the person left or did not join, `YYYY-MM-DD`, not after today (T-2513, D-22513). Only with stage DROPPED;
+   * left out = today. The approval records this day, whenever it happens.
+   */
+  @ApiPropertyOptional({ example: '2026-11-20' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Enter the drop date as YYYY-MM-DD.',
+  })
+  @IsDateString({ strict: true }, { message: 'Enter a real drop date.' })
+  droppedOn?: string;
 }

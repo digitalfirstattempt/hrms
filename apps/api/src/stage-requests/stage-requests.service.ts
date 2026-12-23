@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  isNotJoinedMove,
   isOwner,
   isRecruiter,
   POST_INTERVIEW_STATUS_LABEL,
@@ -21,6 +22,7 @@ import {
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { fromDbDate, indiaDay } from '../common/date-only.js';
 import { ALREADY_PENDING, raiseStageRequest } from './raise-stage-request.js';
 import {
   LIVE_SUBMISSION,
@@ -33,6 +35,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  assertDroppedOn,
   assertJoiningSet,
   assertOutcomeDecider,
   assertRejectionReason,
@@ -44,12 +47,18 @@ import {
   loadStageNames,
   type StageNamer,
 } from '../pipeline-config/pipeline-rules.js';
-import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import {
+  NOT_OUTCOME_DECIDER,
+  NO_SUBMISSION,
+} from '../submissions/submission-messages.js';
 import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
 import {
   JOINING_CONFIRMER_CLIENT,
+  NOT_JOINED_REQUEST,
   confirmsJoined,
+  decidesOnboarding,
   joiningConfirmerOf,
+  onboardingDecidedClients,
   onboardingOwnedClients,
 } from '../clients/onboarding-owner.js';
 import type { CreateStageRequestDto } from './dto/create-stage-request.dto.js';
@@ -84,9 +93,10 @@ export const NOT_LINE_DECIDER =
 export const NOT_JOINED_DECIDER =
   "Only the client's onboarding owner or the Owner can confirm Joined.";
 
-/** The brief submission of a request, plus who confirms Joined at its client (T-2363). */
+/** The brief submission of a request, plus who confirms Joined at its client (T-2363) and whether it has a joining (T-2513). */
 const REQUEST_SUBMISSION_SELECT = {
   ...SUBMISSION_BRIEF_SELECT,
+  joining: { select: { id: true } },
   requirement: {
     select: {
       ...SUBMISSION_BRIEF_SELECT.requirement.select,
@@ -106,6 +116,7 @@ const STAGE_REQUEST_SELECT = {
   toStage: true,
   toStatus: true,
   postInterviewStatus: true,
+  droppedOn: true,
   rejectionReason: { select: { id: true, label: true } },
   status: true,
   createdAt: true,
@@ -134,16 +145,44 @@ type RequestRow = Prisma.StageChangeRequestGetPayload<{
 
 /** What `canDecideStageRequest` reads of a request. */
 type DecidableRequest = {
+  fromStage: Stage;
   toStage: Stage;
   requestedBy: { reportsToId: string | null };
   submission: {
+    joining: { id: string } | null;
     requirement: { client: Parameters<typeof confirmsJoined>[1] };
   };
 };
 
 /**
+ * Whether the request would record Not joined (`isNotJoinedMove`), on the joining as it is now, not as it was when asked
+ * (T-2513, D-22513): the approval's `assertOutcomeDecider` reads it the same way.
+ */
+function asksNotJoined(
+  request: Pick<DecidableRequest, 'fromStage' | 'toStage'> & {
+    submission: Pick<DecidableRequest['submission'], 'joining'>;
+  },
+): boolean {
+  return isNotJoinedMove(
+    request.fromStage,
+    request.toStage,
+    request.submission.joining !== null,
+  );
+}
+
+/** The day a drop request records (T-2513, D-22513): the day given, else (a row before T-2513) the India day it was made. */
+function dropDayOfRequest(
+  request: Pick<RequestRow, 'toStage' | 'droppedOn' | 'createdAt'>,
+): string | null {
+  if (request.toStage !== 'DROPPED') return null;
+  return fromDbDate(request.droppedOn) ?? indiaDay(request.createdAt);
+}
+
+/**
  * Who may approve or reject a request. Joined (T-2363, D-22363): only the client's effective onboarding owner or the
- * Owner (`confirmsJoined`), whoever asked. Selected and Dropped (T-800, D-133): the Recruiter's direct line (their
+ * Owner (`confirmsJoined`), whoever asked. Not joined (a drop of a candidate with a joining date who has not joined, T-2513,
+ * D-22513): the client's onboarding owner, its Manager or the Owner (`decidesOnboarding`, D-22240). Any other Selected or
+ * Dropped (T-800, D-133): the Recruiter's direct line (their
  * Team Lead, or their Manager when they have no Team Lead), or the Owner for anyone. Same rule as leave.
  */
 export function canDecideStageRequest(
@@ -153,25 +192,39 @@ export function canDecideStageRequest(
   if (request.toStage === 'JOINED') {
     return confirmsJoined(caller, request.submission.requirement.client);
   }
+  if (asksNotJoined(request)) {
+    return decidesOnboarding(caller, request.submission.requirement.client);
+  }
   return isOwner(caller.role) || request.requestedBy.reportsToId === caller.id;
 }
 
-/** The requests `canDecideStageRequest` lets a caller who is not the Owner decide, as a `where` (T-2363). */
+/** The requests `canDecideStageRequest` lets a caller who is not the Owner decide, as a `where` (T-2363, T-2513). */
 export function toDecideWhere(
   caller: Caller,
 ): Prisma.StageChangeRequestWhereInput {
   const line: Prisma.StageChangeRequestWhereInput = {
     toStage: { not: 'JOINED' },
     requestedBy: { reportsToId: caller.id },
+    NOT: NOT_JOINED_REQUEST,
   };
   const owned = onboardingOwnedClients(caller);
-  if (!owned) return line;
-  return {
-    OR: [
-      line,
-      { toStage: 'JOINED', submission: { requirement: { client: owned } } },
-    ],
-  };
+  const decided = onboardingDecidedClients(caller);
+  const joining: Prisma.StageChangeRequestWhereInput[] = [];
+  if (owned) {
+    joining.push({
+      toStage: 'JOINED',
+      submission: { requirement: { client: owned } },
+    });
+  }
+  if (decided) {
+    joining.push({
+      AND: [
+        NOT_JOINED_REQUEST,
+        { submission: { requirement: { client: decided } } },
+      ],
+    });
+  }
+  return joining.length > 0 ? { OR: [line, ...joining] } : line;
 }
 
 export function stageRequestDecidedMessage(
@@ -224,7 +277,7 @@ function toResponse(caller: Caller, row: RequestRow): StageRequestResponse {
       },
     },
     approver:
-      row.toStage === 'JOINED'
+      row.toStage === 'JOINED' || asksNotJoined(row)
         ? joiningConfirmerOf(requirement.client)
         : requestedBy.reportsTo,
     requestedBy: {
@@ -232,6 +285,7 @@ function toResponse(caller: Caller, row: RequestRow): StageRequestResponse {
       name: requestedBy.name,
       role: requestedBy.role,
     },
+    droppedOn: dropDayOfRequest(row),
     requestedAt: createdAt.toISOString(),
     note: statusChanges[0]?.note ?? null,
     decidedBy: decision?.changedBy ?? null,
@@ -246,8 +300,8 @@ function toResponse(caller: Caller, row: RequestRow): StageRequestResponse {
 }
 
 /**
- * A Recruiter asks for a candidate's move to Selected, Joined or Dropped; their direct line (or the
- * Owner) approves or rejects (T-800, D-133). Approving makes the move through `changeStage`, the code
+ * A Recruiter asks for a candidate's move to Selected, Joined or Dropped; `canDecideStageRequest` says who
+ * approves or rejects (T-800, D-133). Approving makes the move through `changeStage`, the code
  * `POST /submissions/:id/move` uses, so the stage log and its side effects are the same. Every
  * status change writes a `stage_request_status_changes` row in the same transaction.
  */
@@ -291,7 +345,7 @@ export class StageRequestsService {
   /**
    * Asks for a move as `PENDING`, writes the first audit row and tells the approver. The submission
    * must be the caller's own (404 otherwise); 400 for the stage it is already at or Joined before the
-   * joining date is set; 409 while another request for it is pending (also when two arrive at once).
+   * joining date is set, or for a drop day in the future (T-2513); 409 while another request for it is pending (also when two arrive at once).
    */
   async create(
     caller: Actor,
@@ -331,6 +385,7 @@ export class StageRequestsService {
       );
     }
     await assertStatusFits(this.prisma, caller.agencyId, dto.stage, dto.status);
+    assertDroppedOn(dto.stage, dto.droppedOn);
     await assertJoiningSet(this.prisma, submission.id, dto.stage);
     await assertMoveAllowed(this.prisma, {
       submissionId: submission.id,
@@ -360,6 +415,7 @@ export class StageRequestsService {
           toStatus: dto.status ?? null,
           rejectionReasonId: dto.rejectionReasonId,
           note: dto.note,
+          droppedOn: dto.droppedOn,
         }),
       );
       return await this.findOne(caller, id);
@@ -385,7 +441,11 @@ export class StageRequestsService {
     const request = await this.visible(caller, id, true);
     if (!canDecideStageRequest(caller, request)) {
       throw new ForbiddenException(
-        request.toStage === 'JOINED' ? NOT_JOINED_DECIDER : NOT_LINE_DECIDER,
+        request.toStage === 'JOINED'
+          ? NOT_JOINED_DECIDER
+          : asksNotJoined(request)
+            ? NOT_OUTCOME_DECIDER
+            : NOT_LINE_DECIDER,
       );
     }
     const candidate = request.submission.candidate.name;
@@ -422,6 +482,8 @@ export class StageRequestsService {
           changedById: caller.id,
           rejectionReasonId: request.rejectionReason?.id ?? null,
           status: request.toStatus,
+          // The day the person left, not the day of the approval (T-2513, D-22513).
+          droppedOn: dropDayOfRequest(request) ?? undefined,
           note: approvedMoveNote(
             request.requestedBy.name,
             request.statusChanges[0]?.note ?? null,

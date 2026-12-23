@@ -449,7 +449,9 @@ describe("navForRole", () => {
   it("keeps the permission on the Accounting export child for the web shell to apply", () => {
     const exportChild = itemsFor("ACCOUNTS").find((i) => i.slug === "invoices")?.children?.find((c) => c.slug === "invoices/accounting-export");
     expect(exportChild?.permission).toEqual(["accounting", "export"]);
-    expect(ALL_NAV_ITEMS.filter((i) => i.permission).map((i) => i.slug)).toEqual(["invoices/accounting-export"]);
+    expect(ALL_NAV_ITEMS.filter((i) => i.permission).map((i) => i.slug)).toEqual(["requirements/client-tracker", "invoices/accounting-export"]);
+    // The tracker's API routes ask for the same permission (T-2512).
+    expect(findNavItem("requirements/client-tracker")?.permission).toEqual(["requirements", "view"]);
   });
 
   it("drops the children of a module when one or none is left for the role", () => {

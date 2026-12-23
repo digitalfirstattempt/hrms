@@ -1,5 +1,5 @@
 import { ERASED_CANDIDATE_NAME } from '@fa/shared';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import {
   ERASE_FORMS_PAGE_SIZE,
   applicationsOfPerson,
@@ -193,6 +193,7 @@ describe('eraseCandidate', () => {
         industry: null,
         currentCompany: null,
         currentCtcPaise: null,
+        customFields: Prisma.DbNull,
         remark: null,
       },
     });
@@ -350,6 +351,7 @@ describe('eraseMatchingApplications', () => {
         industry: null,
         currentCompany: null,
         currentCtcPaise: null,
+        customFields: Prisma.DbNull,
         remark: null,
         resumeKey: null,
         resumeFileName: null,

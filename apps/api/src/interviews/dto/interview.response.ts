@@ -128,6 +128,13 @@ export class InterviewResponse {
   @ApiProperty()
   notRecorded: boolean;
 
+  /**
+   * The caller may fill the candidate's client form (T-2509): the client asks questions, the candidate is not dropped and
+   * the submission is in the caller's write scope, the rule of `PATCH /submissions/:id/client-answers`.
+   */
+  @ApiProperty()
+  canFillClientForm: boolean;
+
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
 

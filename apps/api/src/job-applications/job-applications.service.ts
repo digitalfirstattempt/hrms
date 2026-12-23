@@ -9,6 +9,8 @@ import {
 import {
   APPLICATION_CALL_STATUS_NONE,
   JOB_APPLICATION_READ_ROLES,
+  type ApplicationCallStatus,
+  type ContactOutcome,
   applicationSourceLabel,
   isApplicationCallStatus,
   applyLinkPath,
@@ -18,6 +20,17 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { recordCallOutcome } from '../candidates/call-outcome-contact.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import { blockReason } from '../candidates/reengagement.service.js';
+import {
+  applicationAnswers,
+  applicationFields,
+  fillEmptyCustomValues,
+  shownCustomValues,
+} from '../custom-fields/application-fields.js';
+import {
+  type CustomValues,
+  readCustomValues,
+} from '../custom-fields/custom-fields.js';
+import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import {
   type UploadedResume,
@@ -31,13 +44,22 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { LimitsService, PlanLimitException } from '../limits/limits.service.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
-import { candidateWriteScope, requirementScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  candidateWriteScope,
+  requirementScope,
+} from '../common/data-scope.js';
 import { type PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { recordSensitiveRead } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
+import {
+  type AlignedJob,
+  alignedJobOf,
+  newestAlignments,
+} from './aligned-for.js';
 import { newApplyToken } from './apply-token.js';
 import type {
   ApplicationSourceCountsQuery,
@@ -174,6 +196,7 @@ const SELECT = {
   industry: true,
   currentCompany: true,
   currentCtcPaise: true,
+  customFields: true,
   remark: true,
   remarkedAt: true,
   resumeFileName: true,
@@ -211,7 +234,11 @@ const SELECT = {
 
 type Row = Prisma.JobApplicationGetPayload<{ select: typeof SELECT }>;
 
-function respond(row: Row): JobApplicationResponse {
+function respond(
+  row: Row,
+  latest: AlignedJob | null,
+  customFields: CustomValues,
+): JobApplicationResponse {
   const {
     resumeFileName,
     resumeSizeBytes,
@@ -225,10 +252,15 @@ function respond(row: Row): JobApplicationResponse {
     code: r.code,
     title: r.title,
   });
-  // Aligned for (T-2473): the job they were put forward to when it is another one, else the job they applied for.
-  const aligned = alignedRequirement ?? requirement;
+  // Aligned for (T-2510, D-22510): the job they were last put on, else the one a one-step conversion stored (its
+  // submission may be archived since), else the job applied for while they are Interested in it. Otherwise nothing yet.
+  const aligned =
+    latest ??
+    alignedRequirement ??
+    (callStatus === 'INTERESTED' ? requirement : null);
   return {
     ...rest,
+    customFields,
     requirement: job(requirement),
     // The CHECK keeps the column to the four call statuses; anything else reads as not called.
     callStatus:
@@ -237,7 +269,7 @@ function respond(row: Row): JobApplicationResponse {
         : null,
     callStatusAt: row.callStatusAt?.toISOString() ?? null,
     pickedAt: row.pickedAt?.toISOString() ?? null,
-    alignedFor: {
+    alignedFor: aligned && {
       requirement: job(aligned),
       client: aligned.client,
     },
@@ -306,7 +338,13 @@ export class JobApplicationsService {
         salaryMaxPaise: true,
         salaryBasis: true,
         showClientName: true,
-        client: { select: { name: true, agency: { select: { name: true } } } },
+        client: {
+          select: {
+            name: true,
+            agencyId: true,
+            agency: { select: { name: true } },
+          },
+        },
       },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
@@ -316,6 +354,8 @@ export class JobApplicationsService {
       ...shown,
       agencyName: client.agency.name,
       clientName: showClientName ? client.name : null,
+      // Only the fields the Owner put on the application forms (T-2511, D-22511).
+      customFields: await applicationFields(this.prisma, client.agencyId),
     };
   }
 
@@ -334,6 +374,12 @@ export class JobApplicationsService {
       select: { id: true, title: true, client: { select: { agencyId: true } } },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
+    // Checked before the file is written, so a refused answer leaves no stray file (T-2511).
+    const answers = await applicationAnswers(
+      this.prisma,
+      job.client.agencyId,
+      dto.customFields,
+    );
     const resume = file ? await this.writeResume(file) : null;
     const where = { requirementId: job.id, phone: dto.phone };
     let receipt: ApplyReceiptResponse & { storedResume: boolean };
@@ -382,6 +428,7 @@ export class JobApplicationsService {
             industry: dto.industry ?? null,
             currentCompany: dto.currentCompany ?? null,
             currentCtcPaise: dto.currentCtcPaise ?? null,
+            ...(Object.keys(answers).length > 0 && { customFields: answers }),
             note: dto.note ?? null,
             source: cleanApplicationSource(dto.source),
             utmMedium: dto.utmMedium ?? null,
@@ -655,11 +702,7 @@ export class JobApplicationsService {
         },
       });
     });
-    const row = await this.prisma.jobApplication.findUniqueOrThrow({
-      where: { id },
-      select: SELECT,
-    });
-    return respond(row);
+    return this.one(caller, id);
   }
 
   /**
@@ -683,35 +726,11 @@ export class JobApplicationsService {
         where: { id },
         select: { callStatus: true, pickedById: true, candidateId: true },
       });
-      if (before.callStatus === dto.status) return;
-      const now = new Date();
-      await tx.jobApplication.update({
-        where: { id },
-        data: {
-          callStatus: dto.status,
-          callStatusAt: now,
-          callStatusById: caller.id,
-          ...(before.pickedById === null && {
-            pickedById: caller.id,
-            pickedAt: now,
-          }),
-        },
+      const changed = await this.writeCallStatus(tx, caller, id, before, {
+        status: dto.status,
+        note: dto.note ?? null,
       });
-      await tx.jobApplicationCallChange.create({
-        data: {
-          applicationId: id,
-          fromStatus: before.callStatus,
-          toStatus: dto.status,
-          note: dto.note ?? null,
-          changedById: caller.id,
-        },
-      });
-      // The first call picked it: the pick log (T-2481) shows it in the Audit Center like a Pick.
-      if (before.pickedById === null) {
-        await tx.jobApplicationPick.create({
-          data: { applicationId: id, pickedById: caller.id },
-        });
-      }
+      if (!changed) return;
       if (before.candidateId !== null) {
         await recordCallOutcome(tx, {
           candidateId: before.candidateId,
@@ -722,7 +741,51 @@ export class JobApplicationsService {
         });
       }
     });
-    return this.one(id);
+    return this.one(caller, id);
+  }
+
+  /**
+   * The one writer of an application's call status (T-2472, T-2510), under the caller's row lock: the status with who
+   * and when, its call log row and, while nobody has picked the application, the pick with its log row (T-2481). The
+   * status it already has writes nothing; returns whether it changed.
+   */
+  private async writeCallStatus(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    before: { callStatus: ContactOutcome | null; pickedById: string | null },
+    call: { status: ApplicationCallStatus; note: string | null },
+  ): Promise<boolean> {
+    if (before.callStatus === call.status) return false;
+    const now = new Date();
+    await tx.jobApplication.update({
+      where: { id },
+      data: {
+        callStatus: call.status,
+        callStatusAt: now,
+        callStatusById: caller.id,
+        ...(before.pickedById === null && {
+          pickedById: caller.id,
+          pickedAt: now,
+        }),
+      },
+    });
+    await tx.jobApplicationCallChange.create({
+      data: {
+        applicationId: id,
+        fromStatus: before.callStatus,
+        toStatus: call.status,
+        note: call.note,
+        changedById: caller.id,
+      },
+    });
+    // The first call picked it: the pick log (T-2481) shows it in the Audit Center like a Pick.
+    if (before.pickedById === null) {
+      await tx.jobApplicationPick.create({
+        data: { applicationId: id, pickedById: caller.id },
+      });
+    }
+    return true;
   }
 
   /**
@@ -750,7 +813,7 @@ export class JobApplicationsService {
         data: { applicationId: id, pickedById: caller.id },
       });
     });
-    return this.one(id);
+    return this.one(caller, id);
   }
 
   /** The calls logged on an application in scope (T-2472), newest first. */
@@ -802,12 +865,71 @@ export class JobApplicationsService {
     };
   }
 
-  private async one(id: string): Promise<JobApplicationResponse> {
+  private async one(
+    caller: Caller,
+    id: string,
+  ): Promise<JobApplicationResponse> {
     const row = await this.prisma.jobApplication.findUniqueOrThrow({
       where: { id },
       select: SELECT,
     });
-    return respond(row);
+    const [response] = await this.respondAll(caller, [row]);
+    return response;
+  }
+
+  /** The rows as answered, with the job each was last aligned for: one extra read for the page (T-2510). */
+  private async respondAll(
+    caller: Caller,
+    rows: Row[],
+  ): Promise<JobApplicationResponse[]> {
+    const [newest, custom] = await Promise.all([
+      newestAlignments(this.prisma, caller, rows),
+      this.customValuesOf(caller, rows),
+    ]);
+    return rows.map((row) =>
+      respond(row, alignedJobOf(row, newest), custom.get(row.id) ?? {}),
+    );
+  }
+
+  /**
+   * The custom values each row shows (T-2511), by application id: the applicant's own answers, and once it is a candidate
+   * the candidate's. A candidate is read through `candidateScope`: an application is in scope by its job, which does not
+   * open a colleague's candidate, so such a row keeps the applicant's answers. One read per page, plus the hidden fields of
+   * the role when a value is shown.
+   */
+  private async customValuesOf(
+    caller: Caller,
+    rows: Row[],
+  ): Promise<Map<string, CustomValues>> {
+    const ids = [...new Set(rows.flatMap((r) => r.candidate?.id ?? []))];
+    const candidates =
+      ids.length === 0
+        ? []
+        : await this.prisma.candidate.findMany({
+            where: { AND: [{ id: { in: ids } }, candidateScope(caller)] },
+            select: { id: true, customFields: true },
+            take: ids.length,
+          });
+    const byCandidate = new Map(candidates.map((c) => [c.id, c.customFields]));
+    const stored = rows.map((row) => ({
+      id: row.id,
+      values:
+        (row.candidate && byCandidate.get(row.candidate.id)) ??
+        row.customFields,
+    }));
+    const answered = stored.some(
+      (r) => Object.keys(readCustomValues(r.values)).length > 0,
+    );
+    if (!answered) return new Map();
+    const hidden = await hiddenFieldIds(
+      this.prisma,
+      caller.agencyId,
+      caller.role,
+      'CANDIDATE',
+    );
+    return new Map(
+      stored.map((r) => [r.id, shownCustomValues(r.values, hidden)]),
+    );
   }
 
   async list(
@@ -831,7 +953,7 @@ export class JobApplicationsService {
       READ_TRANSACTION,
     );
     return {
-      items: rows.map(respond),
+      items: await this.respondAll(caller, rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -855,11 +977,7 @@ export class JobApplicationsService {
       where: { id, viewedAt: null },
       data: { viewedAt: new Date(), viewedById: caller.id },
     });
-    const row = await this.prisma.jobApplication.findUniqueOrThrow({
-      where: { id },
-      select: SELECT,
-    });
-    return respond(row);
+    return this.one(caller, id);
   }
 
   /** An application in the caller's scope, or 404. Only the roles that read applications get one. */
@@ -897,6 +1015,13 @@ export class JobApplicationsService {
    * resume moves onto a linked candidate only inside `candidateWriteScope` (always true since T-2483, kept as a guard);
    * the optional profile the applicant typed
    * goes only to a new candidate.
+   *
+   * T-2511 (D-22511): the applicant's custom field answers fill the candidate's empty custom fields, new or linked
+   * (`fillEmptyCustomValues`); a value already there, or typed in the put-forward step, stays.
+   *
+   * T-2510 (D-22510): without `putForward` the application's call status is copied to the candidate as a contact
+   * (`copyCallStatus`), left out when `blockReason` refuses the linked candidate. With `putForward` the application
+   * itself becomes Interested (`writeCallStatus`, with its call and pick log rows).
    */
   async convert(
     caller: Caller,
@@ -922,7 +1047,12 @@ export class JobApplicationsService {
           industry: true,
           currentCompany: true,
           currentCtcPaise: true,
+          customFields: true,
           candidateId: true,
+          callStatus: true,
+          callStatusAt: true,
+          callStatusById: true,
+          pickedById: true,
           resumeKey: true,
           resumeFileName: true,
           resumeMimeType: true,
@@ -946,10 +1076,14 @@ export class JobApplicationsService {
       // A linked candidate is approached under the re-engagement rules (T-2481, D-184, D-185): the same refusal as
       // logging a contact on them (do not contact, cool-down, retries, a partner agency's candidate, a live pipeline),
       // checked under the same candidate row lock before anything is written. A new candidate has nothing to check.
-      if (existingId && putForward) {
+      // A plain link whose application already has a call status asks the same question before copying it (T-2510): a
+      // refusal there only leaves the contact out, so a do not contact is never written over and the link still works.
+      let contactBlocked = false;
+      if (existingId && (putForward || app.callStatus)) {
         await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
         const reason = await blockReason(tx, existingId, new Date());
-        if (reason) throw new ConflictException(reason);
+        if (reason && putForward) throw new ConflictException(reason);
+        contactBlocked = reason !== null;
       }
       const candidate = existingId
         ? { id: existingId }
@@ -963,6 +1097,21 @@ export class JobApplicationsService {
               : candidateFromApplication(app),
             tx,
           );
+      // The applicant's answers fill the custom fields that are still empty (T-2511, D-22511), before the put forward
+      // checks the required ones: on a new candidate every field the caller did not send in this step (one sent blank
+      // stays blank), on a linked one inside the write scope.
+      const typed = existingId ? {} : (putForward?.customFields ?? {});
+      await fillEmptyCustomValues(
+        tx,
+        candidate.id,
+        existingId ? candidateWriteScope(caller) : {},
+        Object.fromEntries(
+          Object.entries(readCustomValues(app.customFields)).filter(
+            ([fieldId]) => !(fieldId in typed),
+          ),
+        ),
+        caller,
+      );
       // The file moves only to a candidate without one: a linked candidate keeps its own resume (a new one has none).
       // Writing a file onto a linked candidate is an edit, so it also needs the caller's write scope (T-2481); a
       // candidate the caller may only read keeps its record and the application keeps the file.
@@ -1011,14 +1160,20 @@ export class JobApplicationsService {
             data: { alignedRequirementId: target.id },
           });
         }
+        const note = interestedNote(target.title, reference);
         await tx.candidateContact.create({
           data: {
             candidateId: candidate.id,
             contactedById: caller.id,
             channel: putForward.channel,
             outcome: 'INTERESTED',
-            note: interestedNote(target.title, reference),
+            note,
           },
+        });
+        // The confirmed interest is the application's call status too (T-2510): the contact above is its one contact.
+        await this.writeCallStatus(tx, caller, id, app, {
+          status: 'INTERESTED',
+          note,
         });
         await this.submissions.createScreened(
           caller,
@@ -1033,6 +1188,8 @@ export class JobApplicationsService {
             note: `Put forward from application ${reference}.`,
           },
         );
+      } else if (!contactBlocked) {
+        await this.copyCallStatus(tx, caller, id, candidate.id, app);
       }
       return { candidateId: candidate.id, created: !existingId };
     });
@@ -1044,11 +1201,42 @@ export class JobApplicationsService {
         caller.agencyId,
       );
     }
-    const row = await this.prisma.jobApplication.findUniqueOrThrow({
-      where: { id },
-      select: SELECT,
+    return this.one(caller, id);
+  }
+
+  /**
+   * Copies the call status an application had before it became a candidate into the candidate's contact log (T-2510,
+   * D-22510), so Candidates and the Interested gate know it: credited to whoever logged the call, at the time of the
+   * call, with that call's note. Nothing for an application nobody called.
+   */
+  private async copyCallStatus(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    candidateId: string,
+    app: {
+      callStatus: ContactOutcome | null;
+      callStatusAt: Date | null;
+      callStatusById: string | null;
+    },
+  ): Promise<void> {
+    const { callStatus: status, callStatusAt, callStatusById } = app;
+    // The CHECK keeps the three together and the status to the four; the guard narrows the types.
+    if (!status || !isApplicationCallStatus(status)) return;
+    if (!callStatusAt || !callStatusById) return;
+    const call = await tx.jobApplicationCallChange.findFirst({
+      where: { applicationId: id, toStatus: status },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { note: true },
     });
-    return respond(row);
+    await recordCallOutcome(tx, {
+      candidateId,
+      agencyId: caller.agencyId,
+      status,
+      contactedById: callStatusById,
+      note: call?.note ?? null,
+      at: callStatusAt,
+    });
   }
 
   /**

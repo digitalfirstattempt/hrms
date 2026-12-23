@@ -44,6 +44,9 @@ function writeHooks() {
   );
 }
 
+/** Scanned once: reading the whole source tree again in every case timed out on a busy machine. */
+const HOOKS = writeHooks();
+
 /** The other writes that change a page of another module, and the helper each must call (T-2508). */
 const OTHER_WRITES: [helper: string, rule: RegExp][] = [
   ["invalidateEarnings", /^\/vendor-payouts\/.*/],
@@ -65,14 +68,14 @@ describe("writes that change another module's page (T-2508)", () => {
   };
 
   it.each(OTHER_WRITES)("%s is called by every hook that writes %s", (helper, rule) => {
-    const hooks = writeHooks().filter((hook) => hook.paths.some((path) => rule.test(path)));
+    const hooks = HOOKS.filter((hook) => hook.paths.some((path) => rule.test(path)));
     expect(hooks.length).toBeGreaterThan(0);
     expect(hooks.filter((hook) => !calls(hook, helper)).map((hook) => hook.hook)).toEqual([]);
   });
 });
 
 describe("submission writes", () => {
-  const writes = writeHooks().filter((hook) => hook.paths.some(isSubmissionWrite));
+  const writes = HOOKS.filter((hook) => hook.paths.some(isSubmissionWrite));
 
   it("finds the hooks that write a submission", () => {
     const names = writes.map((hook) => hook.hook.split(": ")[1]);

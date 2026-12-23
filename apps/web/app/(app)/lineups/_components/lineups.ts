@@ -5,8 +5,6 @@ import {
   POST_INTERVIEW_STATUSES,
   canSeeLineupMoney,
   canWriteManagerRemark,
-  isLineupNotInterested,
-  isRejectionOvertaken,
   postInterviewStatusesFor,
   type PostInterviewStatus,
   type Role,
@@ -14,6 +12,7 @@ import {
 import type { components, operations } from "@/lib/api/schema";
 import { requirementCode } from "@/lib/codes";
 import { dueText, formatBusinessDate, formatInterviewWhen, notDueText } from "@/lib/datetime";
+import { IN_MONTHLY_SLAB, recruiterPayoutText } from "@/lib/expected-incentive";
 import { formatPaise } from "@/lib/money";
 
 export type LineupRow = components["schemas"]["LineupRow"];
@@ -62,19 +61,24 @@ export function daysText(days: number | null | undefined): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-/** The payout text of a joining that a monthly slab counts (T-2505, D-22505); the page links it to Incentives. */
-export const IN_MONTHLY_SLAB = "In monthly slab";
-
 /**
- * Whether the Payout cell says `IN_MONTHLY_SLAB`: the row has no payout of its own and the API says the joining counts
- * in a slab, which pays per month. A row with an amount (even ₹0) shows the amount.
+ * Whether the Payout cell says `IN_MONTHLY_SLAB`: the row has no payout of its own, raised or expected (T-2514), and the
+ * API says the joining counts in a slab, which pays per month. A row with an amount (even ₹0) shows the amount.
  */
-export function paidByMonthlySlab(row: Pick<LineupRow, "payoutPaise" | "inMonthlySlab">): boolean {
-  return row.payoutPaise === null && row.inMonthlySlab;
+export function paidByMonthlySlab(row: PayoutRow): boolean {
+  return payoutOf(row).text === IN_MONTHLY_SLAB;
+}
+
+type PayoutRow = Pick<LineupRow, "payoutPaise" | "inMonthlySlab" | "expectedPaise" | "expectedDueInDays" | "expectedState" | "expectedWaitingPaise">;
+
+/** The caller's own payout in words, as on Joinings (T-2514). */
+function payoutOf(row: PayoutRow) {
+  return recruiterPayoutText({ ...row, raisedPaise: row.payoutPaise });
 }
 
 /** The text of every cell of a row (the table and the phone layout read the same). */
 export function lineupCells(row: LineupRow) {
+  const payout = payoutOf(row);
   return {
     // The Date column (T-2496, D-22496): the day of the latest outcome change, else of the move into the stage.
     date: formatBusinessDate(row.lineupDate),
@@ -89,12 +93,19 @@ export function lineupCells(row: LineupRow) {
     referenceRemark: dash(row.referenceRemark),
     vendorRemark: vendorRemarkText(row),
     managerRemark: dash(row.managerRemark),
-    payout: paidByMonthlySlab(row) ? IN_MONTHLY_SLAB : moneyText(row.payoutPaise),
+    payout: payout.text,
     // The caller's own payout's due day (T-2496), else why it has none, as on My incentives (T-2508); null with no payout.
-    due: dueText(row.dueInDays) ?? notDueText(row.payoutBucket),
+    // One that is only expected (T-2514) has its own: "Due in 20 days" or "Once the client pays".
+    due: payout.expectedDue ?? dueText(row.dueInDays) ?? notDueText(row.payoutBucket),
+    // Still expected beside a raised payout, or waiting for the client beside a dated one: never added to it (T-2514).
+    morePayout: payout.more,
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),
     vendorPayout: moneyText(row.vendorPayoutPaise),
+    // The replacement period of the placement, as on Joinings (T-2515).
+    replacementPeriod: daysText(row.replacementDays),
+    // The dropped candidate this one replaces, worded as on Joinings; null when it replaces nobody or the API left it out.
+    replacementFor: row.replacementFor ? `Replacement for ${row.replacementFor.candidateName}` : null,
   };
 }
 
@@ -109,22 +120,11 @@ export function lineupLabels(row: Pick<LineupRow, "billed" | "replacement">): st
   return labels;
 }
 
-/**
- * Which badges the Outcome cell shows: the post-interview outcome when set, and the stage when there is no outcome or
- * the stage says more: Joined, Dropped, or Selected with an earlier round's outcome (T-2507). A hand-set outcome never
- * hides that the candidate was selected, joined or dropped, and a Rejected one is not shown once they were selected
- * after all (`isRejectionOvertaken`). A Dropped
- * row with status Not interested (T-2484) shows only its stage badge, named "Not interested" (`lineupStageLabel`): its
- * Rejected outcome would hide why.
- */
-export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stage" | "status">): { outcome: boolean; stage: boolean } {
-  if (isLineupNotInterested(row)) return { outcome: false, stage: true };
-  const outcome = row.postInterviewStatus != null && !isRejectionOvertaken(row);
-  return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" || (row.stage === "SELECTED" && row.postInterviewStatus !== "SELECTED") };
-}
+/** Which badges the Outcome cell shows: the one shared rule, so staff and vendor Lineups agree (T-2515). */
+export { lineupOutcomeParts as outcomeBadges } from "@fa/shared";
 
 /**
- * The table's columns for a role: Sr no, then Date (T-2496); the Client fee and Vendor payout columns only for the Owner and Managers
+ * The table's columns for a role: Sr no, then Date (T-2496); the Replacement, Client fee and Vendor payout columns only for the Owner and Managers
  * (the API sends them to them only).
  */
 export type LineupColumn =
@@ -137,13 +137,14 @@ export type LineupColumn =
   | "joining"
   | "remarks"
   | "payout"
+  | "replacement"
   | "clientFee"
   | "vendorPayout"
   | "actions";
 
 export function lineupColumns(role: Role): LineupColumn[] {
   const columns: LineupColumn[] = ["srNo", "date", "candidate", "clientPosition", "reference", "outcome", "joining", "remarks", "payout"];
-  if (canSeeLineupMoney(role)) columns.push("clientFee", "vendorPayout");
+  if (canSeeLineupMoney(role)) columns.push("replacement", "clientFee", "vendorPayout");
   columns.push("actions");
   return columns;
 }

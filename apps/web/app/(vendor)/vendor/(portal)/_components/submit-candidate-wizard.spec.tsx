@@ -21,6 +21,7 @@ type Job = {
 const mocks = vi.hoisted(() => ({
   job: null as string | null,
   items: undefined as Job[] | undefined,
+  asked: [] as { id: string; label: string; type: string; options: string[] }[],
   push: vi.fn(),
   mutate: vi.fn(),
   retry: vi.fn(),
@@ -56,6 +57,7 @@ vi.mock("./queries", () => ({
   ResumeNotUploaded: mocks.ResumeNotUploaded,
   // Never pending: the single-send guard must hold without the button being disabled.
   useSubmitCandidate: () => ({ mutate: mocks.mutate, isPending: false }),
+  useSubmissionForm: () => ({ data: { customFields: mocks.asked } }),
   usePutForward: () => ({ mutate: mocks.retry, isPending: false }),
   useRequirementChoices: () => ({ data: mocks.items ? { items: mocks.items, total: mocks.items.length } : undefined }),
 }));
@@ -144,6 +146,7 @@ async function fillToReview() {
 beforeEach(() => {
   installDomPolyfills();
   mocks.job = null;
+  mocks.asked = [];
   mocks.items = [job("r1", "Cook"), job("r2", "Driver", null)];
   mocks.push.mockReset();
   mocks.mutate.mockReset();
@@ -593,5 +596,70 @@ describe("SubmitCandidateWizard client questions and profile (T-2457a, T-2502)",
     await user.type(screen.getByLabelText("Shift"), "Day");
     await user.click(primary("Try again"));
     expect(mocks.retry.mock.calls[0]?.[0]).toEqual({ id: "c9", requirement: { id: "r1", answers: [], clientFieldAnswers: { c1: "Day" } } });
+  });
+});
+
+describe("SubmitCandidateWizard agency questions (T-2511)", () => {
+  const product = { id: "product", label: "Product", type: "TEXT", options: [] };
+  const deals = { id: "deals", label: "Deals a month", type: "NUMBER", options: [] };
+  const confirm = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(primary("Submit candidate"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Submit candidate" }));
+  };
+  const sent = () => (mocks.mutate.mock.calls[0]?.[0] as { body: Record<string, unknown>; requirement?: unknown });
+
+  it("asks them on the candidate step, reads them back and sends the answered ones", async () => {
+    mocks.job = "r1";
+    mocks.asked = [product, deals];
+    render(<SubmitCandidateWizard />);
+    expect(screen.getByText(/You can leave an additional detail blank/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText(/Product/), "Home loans");
+    const user = await fillToReview();
+    expect(screen.getByText("Home loans")).toBeTruthy();
+    await confirm(user);
+    expect(sent().body.customFields).toEqual({ product: "Home loans" });
+  });
+
+  it("all blank does not hold the submit and sends no answers", async () => {
+    mocks.job = "r1";
+    mocks.asked = [product];
+    render(<SubmitCandidateWizard />);
+    await confirm(await fillToReview());
+    expect(sent().body).not.toHaveProperty("customFields");
+  });
+
+  it("a number that is not one holds the candidate step, by its field", async () => {
+    mocks.job = "r1";
+    mocks.asked = [deals];
+    render(<SubmitCandidateWizard />);
+    await userEvent.type(screen.getByLabelText(/Deals/), "ten");
+    await userEvent.click(primary("Continue"));
+    expect(stepHeading()).toBe("Candidate details");
+    expect(screen.getByText("Enter a number for Deals a month.")).toBeTruthy();
+  });
+
+  it("one the chosen job needs is asked with the job only, and saved on the candidate and the submission check", async () => {
+    mocks.asked = [product];
+    mocks.job = "r1";
+    mocks.items = [{ ...job("r1", "Cook"), requiredCustomFields: [{ id: "product", label: "Product", type: "TEXT", options: [], hint: null }] }];
+    render(<SubmitCandidateWizard />);
+    expect(screen.queryByLabelText(/Product/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Change" }));
+    await userEvent.type(screen.getByLabelText(/Product/), "Cards");
+    await userEvent.click(primary("Continue"));
+    await waitFor(() => expect(stepHeading()).toBe("Candidate details"));
+    await confirm(await fillToReview());
+    expect(sent().body.customFields).toEqual({ product: "Cards" });
+    expect(sent().requirement).toMatchObject({ customFields: { product: "Cards" } });
+  });
+
+  it("an answer alone counts as typed, so Cancel asks first", async () => {
+    mocks.job = "r1";
+    mocks.asked = [product];
+    render(<SubmitCandidateWizard />);
+    await userEvent.type(screen.getByLabelText(/Product/), "Cards");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
   });
 });

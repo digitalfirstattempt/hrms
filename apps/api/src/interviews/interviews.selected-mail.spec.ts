@@ -60,12 +60,10 @@ function setup(
     $queryRaw: vi.fn().mockResolvedValue([]),
     submission: {
       // The stage read, and the post-interview outcome the result sets (T-2469): none yet.
-      findUniqueOrThrow: vi
-        .fn()
-        .mockResolvedValue({
-          stage: submission.stage,
-          postInterviewStatus: null,
-        }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({
+        stage: submission.stage,
+        postInterviewStatus: null,
+      }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     submissionPostInterviewChange: { create: vi.fn().mockResolvedValue({}) },
@@ -77,6 +75,7 @@ function setup(
     interviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     submissionPostInterviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     submission: {
+      findMany: vi.fn().mockResolvedValue([]),
       findUniqueOrThrow: vi.fn().mockResolvedValue({
         ...submission,
         candidate: { name: 'Deepa' },

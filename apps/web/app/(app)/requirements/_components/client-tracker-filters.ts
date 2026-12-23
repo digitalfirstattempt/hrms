@@ -1,3 +1,4 @@
+import { CLIENT_TRACKER_FORM_LABEL } from "@fa/shared";
 import { activeFilterCount } from "@/components/patterns/filters-popover";
 import { isDay } from "@/lib/datetime";
 import type { ClientTrackerParams } from "./queries";
@@ -22,6 +23,7 @@ const SORT_KEYS: Record<TrackerSortKey, "asc" | "desc"> = {
   vendor: "asc",
   stage: "asc",
   outcome: "asc",
+  interview: "desc",
 };
 
 /** The default order: newest put forward first. */
@@ -46,10 +48,10 @@ export function nextTrackerSort(current: TrackerSort, key: TrackerSortKey): Trac
 export const TRACKER_EXPERIENCE_LABEL: Record<NonNullable<ClientTrackerParams["experience"]>, string> = { FRESHER: "Fresher", EXPERIENCED: "Experienced" };
 
 /** The client form choices in the API's words; the rows' own marker reads the same (`clientFormText`). */
-export const TRACKER_FORM_LABEL: Record<NonNullable<ClientTrackerParams["form"]>, string> = { FILLED: "Filled", NOT_FILLED: "Not filled" };
+export const TRACKER_FORM_LABEL: Record<NonNullable<ClientTrackerParams["form"]>, string> = CLIENT_TRACKER_FORM_LABEL;
 
 /** The URL keys of the filters in the tracker's "Filters" panel; client, position and search stay in the bar. */
-export const TRACKER_PANEL_KEYS = ["qualification", "experience", "owner", "interviewFrom", "interviewTo", "form"] as const;
+export const TRACKER_PANEL_KEYS = ["qualification", "experience", "owner", "vendor", "interviewFrom", "interviewTo", "form", "filledFrom", "filledTo", "dobFrom", "dobTo"] as const;
 
 /** One of a label map's keys from the URL, or undefined for a missing or unknown value. */
 function choice<T extends string>(labels: Record<T, string>, value: string | null): T | undefined {
@@ -70,14 +72,19 @@ export function trackerFilters(params: Pick<URLSearchParams, "get">): Omit<Clien
     interviewFrom: day(params.get("interviewFrom")),
     interviewTo: day(params.get("interviewTo")),
     form: choice(TRACKER_FORM_LABEL, params.get("form")),
+    vendorId: params.get("vendor") || undefined,
+    filledFrom: day(params.get("filledFrom")),
+    filledTo: day(params.get("filledTo")),
+    dobFrom: day(params.get("dobFrom")),
+    dobTo: day(params.get("dobTo")),
   };
 }
 
 type TrackerFilters = ReturnType<typeof trackerFilters>;
 
-/** How many panel filters are set; the interview range counts once. */
+/** How many panel filters are set; each date range counts once. */
 export function trackerPanelCount(f: TrackerFilters): number {
-  return activeFilterCount([f.qualification, f.experience, f.ownerId, f.interviewFrom ?? f.interviewTo, f.form]);
+  return activeFilterCount([f.qualification, f.experience, f.ownerId, f.vendorId, f.interviewFrom ?? f.interviewTo, f.form, f.filledFrom ?? f.filledTo, f.dobFrom ?? f.dobTo]);
 }
 
 /** Whether any filter narrows the tracker, for the empty state's words. */

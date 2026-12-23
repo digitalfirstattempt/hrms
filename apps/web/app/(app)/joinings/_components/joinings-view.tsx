@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
+import { LineupRemarkDialog } from "@/components/patterns/lineup-remark-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { DateFilter } from "@/components/patterns/date-filter";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,7 @@ export function JoiningsView() {
   const billed = billedFilter(searchParams.get("billed"));
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const [documents, setDocuments] = useState<Joining | null>(null);
+  const [remark, setRemark] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
   const { data, isPending, error, isFetching } = useJoinings(filter, status, page, DEFAULT_PAGE_SIZE, allowed && view !== "replacements", billedQuery(billed));
   // The KPI strip counts the page's month: the URL's when valid, else this India month (T-2463).
@@ -243,9 +245,14 @@ export function JoiningsView() {
             onPage={setPage}
             onEdit={(joining) => setSheet({ joining })}
             onDocuments={setDocuments}
+            onManagerRemark={setRemark}
           />
         )}
       </div>
+      <LineupRemarkDialog
+        target={remark && { kind: "manager", submissionId: remark.submission.id, candidateName: remark.submission.candidate.name, remark: remark.managerRemark }}
+        onClose={() => setRemark(null)}
+      />
       <JoiningDocumentsSheet joining={documents} onOpenChange={(open) => !open && setDocuments(null)} />
       <JoiningSheet key={sheet?.joining?.id ?? "new"} open={sheet !== null} onOpenChange={(open) => !open && setSheet(null)} joining={sheet?.joining} />
     </>

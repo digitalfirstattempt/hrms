@@ -29,6 +29,7 @@ import {
   lapseReplacementIncentives,
   originalIncentiveStands,
   releaseIncentiveHold,
+  originalStands,
 } from './incentive-sync.js';
 
 describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
@@ -937,5 +938,26 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
     expect(
       raisedDropAmountPaise('FULL', 0, '2026-01-05', '2026-01-06', 90),
     ).toBe(0);
+  });
+});
+
+describe('originalStands (T-2514)', () => {
+  const replaced = (ruleIds: (string | null)[], status = 'FULFILLED') =>
+    ({
+      status,
+      originalJoining: { incentives: ruleIds.map((ruleId) => ({ ruleId })) },
+    }) as never;
+
+  it('is false for a joining that replaces nobody or whose case is not fulfilled', () => {
+    expect(originalStands(null)).toBe(false);
+    expect(originalStands(undefined, 'r')).toBe(false);
+    expect(originalStands(replaced(['r'], 'CANCELLED'), 'r')).toBe(false);
+  });
+
+  it('asks for the same rule, or for any incentive when it is a job term', () => {
+    expect(originalStands(replaced(['r']), 'r')).toBe(true);
+    expect(originalStands(replaced(['other', null]), 'r')).toBe(false);
+    expect(originalStands(replaced([null]))).toBe(true);
+    expect(originalStands(replaced([]))).toBe(false);
   });
 });

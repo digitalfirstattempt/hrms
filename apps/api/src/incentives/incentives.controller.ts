@@ -19,11 +19,14 @@ import {
   INCENTIVE_APPROVE_ROLES,
   INCENTIVE_PAY_ROLES,
   INCENTIVE_READ_ROLES,
+  RECRUITING_ROLES,
 } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { EarningsSummaryResponse } from '../common/earnings.response.js';
+import { PaginationQuery } from '../common/pagination.query.js';
+import { ExpectedIncentivePage } from './dto/expected-incentive.response.js';
 import { IncentiveReasonDto } from './dto/incentive-reason.dto.js';
 import {
   IncentivePage,
@@ -59,6 +62,17 @@ export class IncentivesController {
   @ApiOkResponse({ type: EarningsSummaryResponse })
   earnings(@CurrentUser() user: SessionUser): Promise<EarningsSummaryResponse> {
     return this.incentives.earnings(user);
+  }
+
+  /** The joined candidates whose incentive is not raised yet, with the amount and due day to expect (T-2514). Accounts reads raised ones only. */
+  @Get('expected')
+  @Roles(...RECRUITING_ROLES)
+  @ApiOkResponse({ type: ExpectedIncentivePage })
+  expected(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<ExpectedIncentivePage> {
+    return this.incentives.expected(user, query);
   }
 
   @Post('refresh')

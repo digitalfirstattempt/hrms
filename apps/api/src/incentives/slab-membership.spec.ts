@@ -115,6 +115,50 @@ describe('slabJoiningIds (T-2505, D-22505)', () => {
     expect(await inSlab(caller)).toBe(expected);
   });
 
+  describe('a job term that is a closure slab (T-2514)', () => {
+    const closure = {
+      requirementId: 'req-1',
+      userId: 'rec',
+      kind: 'CLOSURE_SLAB',
+    };
+    beforeEach(() => {
+      rules.mockResolvedValue([]);
+      terms.mockResolvedValue([closure]);
+    });
+
+    it('is a monthly slab too, for the person it names', async () => {
+      expect(await inSlab(RECRUITER)).toBe(true);
+      expect(await inSlab(OWNER)).toBe(true);
+      expect(await inSlab(as('RECRUITER', 'rec-2'))).toBe(false);
+      terms.mockResolvedValue([{ ...closure, userId: 'tl' }]);
+      expect(await inSlab(RECRUITER)).toBe(false);
+      expect(await inSlab(TL)).toBe(true);
+    });
+
+    it('is not one for a flat term, nor for a joining older than the raise still reads', async () => {
+      terms.mockResolvedValue([{ ...closure, kind: 'FLAT_PER_JOINING' }]);
+      expect(await inSlab(RECRUITER)).toBe(false);
+      terms.mockResolvedValue([closure]);
+      joinings.mockResolvedValue([joining({}, '2025-12-01')]);
+      expect(await inSlab(RECRUITER)).toBe(true);
+      joinings.mockResolvedValue([joining({}, '2025-11-30')]);
+      expect(await inSlab(RECRUITER)).toBe(false);
+    });
+
+    it('is not one for a replacement whose original’s incentive stands', async () => {
+      joinings.mockResolvedValue([
+        {
+          ...joining(),
+          replacementFor: {
+            status: 'FULFILLED',
+            originalJoining: { incentives: [{ ruleId: null }] },
+          },
+        },
+      ]);
+      expect(await inSlab(RECRUITER)).toBe(false);
+    });
+  });
+
   it('never tells a Recruiter of their Team Lead’s slab; the TL and above see it', async () => {
     rules.mockResolvedValue([rule({ roleScope: 'TL' })]);
     expect(await inSlab(RECRUITER)).toBe(false);
