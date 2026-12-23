@@ -294,6 +294,20 @@ describe('RejectionReasonsService create, list and archive (r2-23)', () => {
     expect(plain).not.toContainEqual({ candidate: { vendorId: 'V1' } });
   });
 
+  it.each([
+    ['TL', { owner: { OR: [{ id: 'u' }, { reportsToId: 'u' }] } }],
+    ['RECRUITER', { ownerId: 'u' }],
+  ] as const)(
+    'analytics counts every row of a %s, a vendor’s included (T-2486a)',
+    async (role, scope) => {
+      const { prisma, service } = build();
+      await service.analytics({ ...CALLER, id: 'u', role }, {});
+      expect(prisma.submission.groupBy.mock.calls[0][0].where.AND[0]).toEqual(
+        scope,
+      );
+    },
+  );
+
   it('analytics with nothing dropped returns no items and total 0', async () => {
     const { prisma, service } = build();
     const out = await service.analytics(CALLER, {});

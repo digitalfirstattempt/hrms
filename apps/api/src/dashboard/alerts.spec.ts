@@ -127,6 +127,12 @@ describe('dashboardAlerts', () => {
       },
     });
     expect(JSON.stringify(and)).toContain('archivedAt');
+    // The totals reach: a vendor's rows still count (T-2486a).
+    expect(JSON.stringify(and[0])).toContain('"reportsToId"');
+    expect(JSON.stringify(and)).not.toContain('vendorId');
+    expect(JSON.stringify(db.interview.count.mock.calls)).not.toContain(
+      'vendorId',
+    );
   });
 
   it('counts the Pending interviews, the list its link opens (T-2507)', async () => {

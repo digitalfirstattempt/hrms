@@ -1,7 +1,10 @@
 import { STAGES } from '@fa/shared';
 import { Injectable } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { submissionScope } from '../common/data-scope.js';
+import {
+  submissionScope,
+  submissionTotalsScope,
+} from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -41,8 +44,8 @@ export function partnerApplicationsWhere(
 /**
  * A Recruiter's vendors (T-1795, D-1795; source T-2046, D-2111): the vendors mapped to the Recruiter on the vendor row
  * (`vendors.recruiterId`, T-1902, D-1735), live ones in the Recruiter's agency. The recruiter is the session's, never a
- * parameter. Counts are the Recruiter's own live submissions of the vendor's candidates in `submissionScope`, so they
- * equal the Candidates, Interviews and Joinings lists filtered to that vendor. `partnerApplications` (T-2339) does not
+ * parameter. Counts are the Recruiter's own live submissions of the vendor's candidates in `submissionTotalsScope`: a row they only
+ * see because they are put on its job is not theirs and is not counted (T-2486a, D-22486a). `partnerApplications` (T-2339) does not
  * depend on the mapping: any vendor's candidate the caller owns counts.
  */
 @Injectable()
@@ -65,7 +68,7 @@ export class MyVendorsService {
       for (const v of vendors.slice(0, MY_VENDORS_MAX)) {
         const own: Prisma.SubmissionWhereInput = {
           AND: [
-            submissionScope(user),
+            submissionTotalsScope(user),
             LIVE_SUBMISSION,
             { candidate: { vendorId: v.id } },
           ],

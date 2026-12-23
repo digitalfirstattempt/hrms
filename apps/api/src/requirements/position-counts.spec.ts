@@ -1,3 +1,4 @@
+import { recruiterRows } from '../common/vendor-scope-spec.js';
 import {
   POSITION_OUTCOMES,
   POST_INTERVIEW_STATUSES,
@@ -322,10 +323,10 @@ describe('positionScope (T-2493)', () => {
     },
   );
 
-  it('a Recruiter reaches only their own, a Manager their clients', () => {
-    expect(positionScope({ id: me, role: 'RECRUITER', agencyId })[1]).toEqual({
-      ownerId: me,
-    });
+  it('a Recruiter reaches their own and the vendor rows of their jobs, a Manager their clients', () => {
+    expect(positionScope({ id: me, role: 'RECRUITER', agencyId })[1]).toEqual(
+      recruiterRows(me, agencyId),
+    );
     expect(positionScope({ id: me, role: 'MANAGER', agencyId })[1]).toEqual({
       requirement: { client: { managerId: me } },
     });

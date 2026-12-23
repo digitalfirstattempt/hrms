@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { DROPOUT_MAX_DAYS, type Role, type Stage } from '@fa/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { interviewScope, stageChangeScope } from '../common/data-scope.js';
+import { interviewTotalsScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   assertDropoutWindow,
@@ -275,7 +275,7 @@ describe('dropoutAnalytics', () => {
       await run(user);
       const inWindow = {
         AND: [
-          interviewScope(user),
+          interviewTotalsScope(user),
           { submission: LIVE_SUBMISSION },
           { scheduledAt: instants(RANGE) },
         ],
@@ -304,7 +304,7 @@ describe('dropoutAnalytics', () => {
         const { db, run } = setup();
         const user = caller(role, 'x1');
         await run(user);
-        const scope = interviewScope(user);
+        const scope = interviewTotalsScope(user);
         for (const call of [
           db.interview.groupBy.mock.calls[0][0],
           db.interview.count.mock.calls[0][0],
@@ -421,7 +421,12 @@ describe('dropoutAnalytics', () => {
       expect(db.submissionStageChange.findMany).toHaveBeenCalledWith({
         where: {
           AND: [
-            stageChangeScope(user),
+            // The totals scope, spelled out: a vendor's rows still count (T-2486a).
+            {
+              submission: {
+                owner: { OR: [{ id: 'tl1' }, { reportsToId: 'tl1' }] },
+              },
+            },
             dropWhere,
             {
               submission: {

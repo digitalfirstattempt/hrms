@@ -243,7 +243,7 @@ export class SubmissionResponse {
   @ApiProperty()
   decidesStage: boolean;
 
-  /** The caller may move and edit it (`submissionWriteScope`, T-2513); false on a row they may only read (D-22494). */
+  /** The caller may move and edit it (`submissionWriteScope`, T-2513): true on a vendor's row for its recruiter and the people on its job (T-2518); false on a row they may only read (D-22494). */
   @ApiProperty()
   canMove: boolean;
 

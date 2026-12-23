@@ -1,12 +1,20 @@
 import type { Stage } from '@fa/shared';
 import { notifyActivity } from '../common/activity-notice.js';
 import { indiaDay, sentenceDay } from '../common/date-only.js';
+import {
+  hiddenFromLead,
+  JOB_TEAM_SELECT,
+  jobTeamOf,
+} from '../common/vendor-row-lead.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 
 type Tx = Prisma.TransactionClient;
 
-/** The people and names a notice about one placement needs: the recruiter, their Team Lead and the client's Manager. */
+/**
+ * The people and names a notice about one placement needs: the recruiter, their Team Lead and the client's Manager. A
+ * Team Lead who may not see a vendor's candidate is not told of it (`hiddenFromLead`, T-2486a, D-22486a).
+ */
 async function lineOf(tx: Tx, submissionId: string) {
   const s = await tx.submission.findUniqueOrThrow({
     where: { id: submissionId },
@@ -14,9 +22,10 @@ async function lineOf(tx: Tx, submissionId: string) {
       owner: {
         select: { id: true, reportsTo: { select: { id: true, role: true } } },
       },
-      candidate: { select: { name: true } },
+      candidate: { select: { name: true, vendorId: true } },
       requirement: {
         select: {
+          ...JOB_TEAM_SELECT,
           client: {
             select: { id: true, name: true, managerId: true, agencyId: true },
           },
@@ -25,14 +34,19 @@ async function lineOf(tx: Tx, submissionId: string) {
     },
   });
   const { client } = s.requirement;
+  const above = s.owner.reportsTo;
+  const lead =
+    above?.role === 'TL' &&
+    !hiddenFromLead(above, {
+      vendorId: s.candidate.vendorId,
+      jobTeam: jobTeamOf(s.requirement),
+    })
+      ? above.id
+      : null;
   return {
     candidate: s.candidate.name,
     client,
-    userIds: [
-      s.owner.id,
-      s.owner.reportsTo?.role === 'TL' ? s.owner.reportsTo.id : null,
-      client.managerId,
-    ],
+    userIds: [s.owner.id, lead, client.managerId],
   };
 }
 

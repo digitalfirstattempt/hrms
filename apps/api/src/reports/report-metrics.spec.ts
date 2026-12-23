@@ -1,9 +1,5 @@
 import { ROLES, type Role } from '@fa/shared';
-import {
-  interviewScope,
-  joiningScope,
-  submissionScope,
-} from '../common/data-scope.js';
+import { joiningScope, submissionTotalsScope } from '../common/data-scope.js';
 import { toDbDate } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
@@ -136,15 +132,37 @@ describe('pipelineMetrics', () => {
     expect(joining).not.toContain('stageChanges');
   });
 
+  const ME = 'person-1';
+
   it.each(ROLES)(
     'applies the data scope of %s to the joinings, submissions and interviews',
     async (role) => {
       const db = setup();
       await pipelineMetrics(db as unknown as Db, caller(role), RANGE, {});
       const and = (model: { count: ReturnType<typeof vi.fn> }) => andOf(model);
-      expect(and(db.joining)[0]).toEqual(joiningScope(caller(role)));
-      expect(and(db.submission)[0]).toEqual(submissionScope(caller(role)));
-      expect(and(db.interview)[0]).toEqual(interviewScope(caller(role)));
+      const scope = submissionTotalsScope(caller(role));
+      expect(and(db.joining)[0]).toEqual({ submission: scope });
+      expect(and(db.submission)[0]).toEqual(scope);
+      expect(and(db.interview)[0]).toEqual({ submission: scope });
+    },
+  );
+
+  it.each([
+    ['TL', { owner: { OR: [{ id: ME }, { reportsToId: ME }] } }],
+    ['RECRUITER', { ownerId: ME }],
+  ] as const)(
+    'counts every row of a %s, a vendor’s included, as before they were hidden from lists (T-2486a)',
+    async (role, scope) => {
+      const db = setup();
+      await pipelineMetrics(
+        db as unknown as Db,
+        { ...caller(role), id: ME },
+        RANGE,
+        {},
+      );
+      expect(andOf(db.submission)[0]).toEqual(scope);
+      expect(andOf(db.joining)[0]).toEqual({ submission: scope });
+      expect(andOf(db.interview)[0]).toEqual({ submission: scope });
     },
   );
 

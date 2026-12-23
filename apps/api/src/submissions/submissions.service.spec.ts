@@ -1,3 +1,5 @@
+import { matchesRow } from '../common/vendor-scope-spec.js';
+import { recruiterRows } from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
   ConflictException,
@@ -243,8 +245,10 @@ describe('SubmissionsService', () => {
             role: 'RECRUITER',
             reportsTo: null,
           },
-          candidate: { name: 'Deepa' },
+          candidate: { name: 'Deepa', vendorId: null },
           requirement: {
+            assignments: [],
+            covers: [],
             client: {
               name: 'Acme',
               managerId: 'm',
@@ -337,6 +341,9 @@ describe('SubmissionsService', () => {
     );
   });
 
+  /** What a Recruiter reads: their own rows, and the vendor rows of their jobs (T-2486a). */
+  const MINE = recruiterRows(ME, as('RECRUITER').agencyId);
+
   describe('list', () => {
     it('pages one stage of the caller’s submissions, most recently changed first', async () => {
       const page = await service.list(as('RECRUITER'), {
@@ -346,12 +353,7 @@ describe('SubmissionsService', () => {
         pageSize: 10,
       });
       const where = {
-        AND: [
-          { ownerId: ME },
-          ACTIVE,
-          { stage: 'SCREENING' },
-          submissionSearch('deepa'),
-        ],
+        AND: [MINE, ACTIVE, { stage: 'SCREENING' }, submissionSearch('deepa')],
       };
       expect(prisma.submission.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -567,7 +569,7 @@ describe('SubmissionsService', () => {
       );
 
       it.each([
-        ['RECRUITER', as('RECRUITER'), { ownerId: ME }],
+        ['RECRUITER', as('RECRUITER'), MINE],
         ['MANAGER', MANAGER, { requirement: { client: { managerId: OTHER } } }],
       ] as const)(
         'a %s list uses the very scope terms of the requirement counts',
@@ -609,7 +611,7 @@ describe('SubmissionsService', () => {
         });
         expect(prisma.submission.count).toHaveBeenCalledWith({
           where: {
-            AND: [{ ownerId: ME }, ACTIVE, { requirementId: REQUIREMENT }, {}],
+            AND: [MINE, ACTIVE, { requirementId: REQUIREMENT }, {}],
           },
         });
       });
@@ -622,7 +624,7 @@ describe('SubmissionsService', () => {
         });
         expect(prisma.submission.count).toHaveBeenCalledWith({
           where: {
-            AND: [{ ownerId: ME }, ACTIVE, { requirementId: REQUIREMENT }],
+            AND: [MINE, ACTIVE, { requirementId: REQUIREMENT }],
           },
         });
       });
@@ -635,6 +637,7 @@ describe('SubmissionsService', () => {
       const ASSIGNED = {
         requirement: {
           assignments: { some: { userId: ME } },
+          covers: { none: { status: 'ACTIVE', toUserId: ME } },
           client: { agencyId: as('RECRUITER').agencyId },
         },
       };
@@ -671,8 +674,6 @@ describe('SubmissionsService', () => {
 
       it('a TL lists only their own vendor submissions and those of the jobs they are put on, not the team’s (T-2486, D-22486)', async () => {
         await listVendor('TL');
-        // The plain pipeline still reaches the team; the partner tab does not.
-        expect(submissionScope(as('TL'))).toHaveProperty('owner');
         const where = { AND: [RECRUITER_PARTNER, ACTIVE, VENDOR] };
         expect(whereOf()).toEqual(where);
         expect(prisma.submission.count).toHaveBeenCalledWith({ where });
@@ -693,11 +694,13 @@ describe('SubmissionsService', () => {
           const where = { AND: [RECRUITER_PARTNER, ACTIVE, VENDOR] };
           expect(whereOf()).toEqual(where);
           expect(prisma.submission.count).toHaveBeenCalledWith({ where });
-          // The plain list keeps the wider record scope (T-865).
+          // The plain list keeps the wider record scope (T-865) for staff rows only (T-2486a).
           prisma.submission.findMany.mockClear();
           await service.list(wide, { page: 1, pageSize: 20 });
           expect(whereOf()).toEqual({ AND: [submissionScope(wide), ACTIVE] });
-          expect(submissionScope(wide)).not.toEqual({ ownerId: ME });
+          expect(submissionScope(wide)).toMatchObject({
+            OR: [{}, { AND: [VENDOR, RECRUITER_PARTNER] }],
+          });
         },
       );
 
@@ -733,6 +736,7 @@ describe('SubmissionsService', () => {
               {
                 requirement: {
                   assignments: { some: { userId: caller.id } },
+                  covers: { none: { status: 'ACTIVE', toUserId: caller.id } },
                   client: { agencyId: caller.agencyId },
                 },
               },
@@ -749,9 +753,9 @@ describe('SubmissionsService', () => {
         expect(page.items).toHaveLength(1);
       });
 
-      it('the plain list (no origin) keeps the Recruiter on their own rows, with no assignment term (T-2483)', async () => {
+      it('the plain list (no origin) adds to a Recruiter’s own rows only the vendor rows of their jobs (T-2486a)', async () => {
         await service.list(as('RECRUITER'), { page: 1, pageSize: 20 });
-        expect(whereOf()).toEqual({ AND: [{ ownerId: ME }, ACTIVE] });
+        expect(whereOf()).toEqual({ AND: [MINE, ACTIVE] });
       });
 
       it('the Owner lists every vendor submission of the agency', async () => {
@@ -922,7 +926,13 @@ describe('SubmissionsService', () => {
           ).items;
           expect(onJob?.canLogCall).toBe(true);
           expect(prisma.requirementAssignment.findMany).toHaveBeenCalledWith({
-            where: { userId: OTHER, requirementId: { in: [REQUIREMENT] } },
+            where: {
+              userId: OTHER,
+              requirementId: { in: [REQUIREMENT] },
+              requirement: {
+                covers: { none: { status: 'ACTIVE', toUserId: OTHER } },
+              },
+            },
             select: { requirementId: true },
           });
           prisma.submission.findMany.mockResolvedValueOnce([vendorRow()]);
@@ -2164,6 +2174,252 @@ describe('SubmissionsService', () => {
       });
       const none = await service.findOne(as('RECRUITER'), SUBMISSION);
       expect(none.pendingRequest).toBeNull();
+    });
+  });
+
+  describe('move of a vendor’s candidate by the people on its job (T-2518, D-22518)', () => {
+    const AGENCY = as('TL').agencyId;
+    /** The row lookup answers only when the real `where` matches the stored row: OTHER's, `team` on the job. */
+    const store = (
+      over: {
+        vendorId?: string | null;
+        team?: string[];
+        agencyId?: string;
+        ownerReportsToId?: string;
+        /** The client's named onboarding owner, under its Manager `mgr`. */
+        onboardingOwnerId?: string;
+        joining?: object | null;
+        covering?: string[];
+      } = {},
+      stage: Stage = 'SCREENING',
+    ) => {
+      const db = {
+        id: SUBMISSION,
+        archivedAt: null,
+        ownerId: OTHER,
+        owner: { id: OTHER, reportsToId: over.ownerReportsToId ?? null },
+        candidate: {
+          archivedAt: null,
+          vendorId: over.vendorId === undefined ? 'v1' : over.vendorId,
+        },
+        requirement: {
+          archivedAt: null,
+          assignments: (over.team ?? [ME]).map((userId) => ({ userId })),
+          covers: (over.covering ?? []).map((toUserId) => ({
+            status: 'ACTIVE',
+            toUserId,
+          })),
+          client: {
+            agencyId: over.agencyId ?? AGENCY,
+            managerId: 'mgr',
+            onboardingOwnerId: over.onboardingOwnerId ?? null,
+            onboardingOwner: null,
+          },
+        },
+        stage,
+        joining: over.joining === undefined ? { id: 'j' } : over.joining,
+      };
+      prisma.submission.findFirst.mockImplementation(
+        (args: { where: unknown }) =>
+          Promise.resolve(
+            matchesRow(args.where, db)
+              ? { ...row(stage), owner: { id: OTHER, name: 'Deepa' } }
+              : null,
+          ),
+      );
+    };
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on the job moves it forward; the credited recruiter stays',
+      async (role) => {
+        store();
+        const res = await service.move(as(role), SUBMISSION, {
+          stage: 'CV_SUBMITTED',
+        });
+        const { data } = tx.submission.updateMany.mock.calls[0][0] as {
+          data: Record<string, unknown>;
+        };
+        expect(data.stage).toBe('CV_SUBMITTED');
+        expect(data).not.toHaveProperty('ownerId');
+        expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            fromStage: 'SCREENING',
+            toStage: 'CV_SUBMITTED',
+            changedById: ME,
+          }),
+        });
+        expect(res.owner.id).toBe(OTHER);
+      },
+    );
+
+    it.each<[string, Role, Parameters<typeof store>[0]]>([
+      ['a recruiter not on the job', 'RECRUITER', { team: [] }],
+      ['a Team Lead not on the job', 'TL', { team: ['someone'] }],
+      [
+        'the Team Lead of its recruiter, not on the job',
+        'TL',
+        { team: [], ownerReportsToId: ME },
+      ],
+      [
+        'a recruiter who only covers on the job',
+        'RECRUITER',
+        { covering: [ME] },
+      ],
+      ['a Team Lead who only covers on the job', 'TL', { covering: [ME] }],
+      ['a staff candidate on their job', 'RECRUITER', { vendorId: null }],
+      [
+        'a job of another agency',
+        'RECRUITER',
+        { agencyId: '00000000-0000-4000-8000-000000000002' },
+      ],
+    ])('is 404 for %s, and writes nothing', async (_label, role, over) => {
+      store(over);
+      await expect(
+        service.move(as(role), SUBMISSION, { stage: 'CV_SUBMITTED' }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each<Stage>(['SELECTED', 'DROPPED'])(
+      'a Recruiter on the job still asks for %s: 403',
+      async (stage) => {
+        store({}, 'INTERVIEW_COMPLETED');
+        await expect(
+          service.move(as('RECRUITER'), SUBMISSION, { stage, note: 'Hi' }),
+        ).rejects.toMatchObject({ status: 403 });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'a %s on the job never confirms Joined: 403',
+      async (role) => {
+        store({}, 'SELECTED');
+        await expect(
+          service.move(as(role), SUBMISSION, { stage: 'JOINED' }),
+        ).rejects.toMatchObject({
+          status: 403,
+          response: { code: 'NOT_JOINING_CONFIRMER' },
+        });
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('a Team Lead who owns the client’s onboarding, not on the job, decides a vendor’s joining (T-2486a)', () => {
+    const lead = { ...as('TL'), reportsToId: 'mgr' };
+    const onboarding = {
+      id: ME,
+      role: 'TL',
+      reportsToId: 'mgr',
+      archivedAt: null,
+    };
+    /** The stored row: OTHER's vendor candidate, nobody on its job, at `stage`; `owner` owns the client's onboarding. */
+    const stored = (
+      stage: Stage,
+      target: Stage,
+      over: { owner?: string; joining?: object | null } = {},
+    ) => {
+      const owner = over.owner ?? ME;
+      const db = {
+        id: SUBMISSION,
+        archivedAt: null,
+        stage: stage as string,
+        ownerId: OTHER,
+        owner: { id: OTHER, reportsToId: ME },
+        candidate: { archivedAt: null, vendorId: 'v1' },
+        joining: over.joining === undefined ? { id: 'j' } : over.joining,
+        requirement: {
+          archivedAt: null,
+          assignments: [],
+          covers: [],
+          client: {
+            agencyId: lead.agencyId,
+            managerId: 'mgr',
+            onboardingOwnerId: owner,
+            onboardingOwner: null,
+          },
+        },
+      };
+      prisma.submission.findFirst.mockImplementation(
+        (args: { where: unknown }) =>
+          Promise.resolve(
+            matchesRow(args.where, db)
+              ? {
+                  ...row(db.stage as Stage),
+                  owner: { id: OTHER, name: 'Deepa' },
+                }
+              : null,
+          ),
+      );
+      // The writes of a move have their own specs; here the row is read back at its new stage.
+      prisma.$transaction.mockImplementation((arg: unknown) => {
+        if (Array.isArray(arg)) return Promise.all(arg);
+        db.stage = target;
+        return Promise.resolve();
+      });
+      movable.mockResolvedValue([]);
+      prisma.rejectionReason.findFirst.mockResolvedValue({ id: 'r1' });
+      const client = {
+        managerId: 'mgr',
+        onboardingOwner: { ...onboarding, id: owner },
+        agency: { onboardingOwner: null },
+      };
+      prisma.submission.findUnique.mockResolvedValue({
+        requirement: { client },
+        _count: { stageChanges: 0 },
+      });
+      prisma.joining.findUnique.mockResolvedValue({
+        id: 'j',
+        submission: { requirement: { client } },
+      });
+    };
+
+    it.each<[string, Stage, Stage]>([
+      ['Joined', 'SELECTED', 'JOINED'],
+      ['Joined over Not joined', 'DROPPED', 'JOINED'],
+      ['Not joined', 'SELECTED', 'DROPPED'],
+      ['a drop after joining', 'JOINED', 'DROPPED'],
+    ])('confirms %s and gets the row back', async (_label, from, to) => {
+      stored(from, to);
+      const res = await service.move(lead, SUBMISSION, {
+        stage: to,
+        rejectionReasonId: to === 'DROPPED' ? 'r1' : undefined,
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(res).toMatchObject({ stage: to, canMove: false });
+    });
+
+    it.each<[string, Stage, Stage, Parameters<typeof stored>[2]]>([
+      ['any other move', 'SELECTED', 'SCREENING', {}],
+      [
+        'a drop before there is a joining',
+        'SELECTED',
+        'DROPPED',
+        { joining: null },
+      ],
+      ['a change inside Joined', 'JOINED', 'JOINED', {}],
+      [
+        'Joined at a client whose onboarding is someone else’s',
+        'SELECTED',
+        'JOINED',
+        { owner: OTHER },
+      ],
+    ])('is still 404 for %s', async (_label, from, to, over) => {
+      stored(from, to, over);
+      await expect(
+        service.move(lead, SUBMISSION, { stage: to }),
+      ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('gives a Recruiter or a Manager nothing more', async () => {
+      stored('SELECTED', 'JOINED');
+      for (const role of ['RECRUITER', 'MANAGER'] as const) {
+        await expect(
+          service.move({ ...lead, role }, SUBMISSION, { stage: 'JOINED' }),
+        ).rejects.toThrow(new NotFoundException(NO_SUBMISSION));
+      }
     });
   });
 
@@ -3597,6 +3853,7 @@ describe('SubmissionsService', () => {
         prisma.user.findFirst.mockResolvedValue({
           name: 'Deepa Me',
           reportsToId: 'boss',
+          reportsTo: { id: 'boss', role: 'BOSS' },
         });
         await service.create(as('TL'), dto, prisma as never, 'From the bank.');
         const note =
@@ -3607,7 +3864,11 @@ describe('SubmissionsService', () => {
         );
         expect(prisma.user.findFirst).toHaveBeenCalledWith({
           where: { id: ME, agencyId: as('TL').agencyId },
-          select: { name: true, reportsToId: true },
+          select: {
+            name: true,
+            reportsToId: true,
+            reportsTo: { select: { id: true, role: true } },
+          },
         });
         expect(notifyReuse).toHaveBeenCalledWith(prisma, {
           caller: { id: ME, name: 'Deepa Me', reportsToId: 'boss' },
@@ -3619,6 +3880,43 @@ describe('SubmissionsService', () => {
           ],
         });
       });
+
+      it.each([
+        ['not on the job', [], null],
+        ['put on the job', [{ userId: 'lead' }], 'lead'],
+      ])(
+        'names a vendor’s candidate to the Team Lead above only when they are %s (T-2486a)',
+        async (_label, team, told) => {
+          prisma.submission.findMany.mockResolvedValue(earlier);
+          prisma.candidate.findFirst.mockResolvedValue(
+            candidateRow({ vendorId: 'V1' }),
+          );
+          prisma.user.findFirst.mockResolvedValue({
+            name: 'Deepa Me',
+            reportsToId: 'lead',
+            reportsTo: { id: 'lead', role: 'TL' },
+          });
+          const findMany = vi.fn().mockResolvedValue(team);
+          Object.assign(prisma, { requirementAssignment: { findMany } });
+          await service.create(as('RECRUITER'), dto, prisma as never);
+          expect(findMany).toHaveBeenCalledWith({
+            where: {
+              requirementId: REQUIREMENT,
+              userId: 'lead',
+              requirement: {
+                covers: { none: { status: 'ACTIVE', toUserId: 'lead' } },
+              },
+            },
+            select: { userId: true },
+            take: 1,
+          });
+          expect(vi.mocked(notifyReuse).mock.calls[0]?.[1].caller).toEqual({
+            id: ME,
+            name: 'Deepa Me',
+            reportsToId: told,
+          });
+        },
+      );
 
       it('writes only the reuse note when no note is given', async () => {
         prisma.submission.findMany.mockResolvedValue(earlier);

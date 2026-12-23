@@ -1,6 +1,6 @@
 import type { Role } from '@fa/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { requirementScope, submissionScope } from '../common/data-scope.js';
+import { requirementScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { recruitersWhere } from './report-defs.js';
 import type { Caller, Db } from './report-metrics.js';
@@ -245,7 +245,8 @@ describe('recruiterWorkload', () => {
         AND: [
           LIVE_SUBMISSION,
           { requirement: { status: 'OPEN' } },
-          submissionScope(user),
+          // The totals scope, spelled out: a vendor's rows still count (T-2486a).
+          { owner: { OR: [{ id: 'tl1' }, { reportsToId: 'tl1' }] } },
           { stage: { notIn: ['JOINED', 'DROPPED'] } },
         ],
       };

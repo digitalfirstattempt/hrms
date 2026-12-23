@@ -24,11 +24,7 @@ import { inAgency } from '../common/agency.js';
 import {
   billableJoiningScope,
   incentiveScope,
-  joiningScope,
-  joiningWriteScope,
-  onboardingJoiningScope,
-  recordOwnerFilter,
-  submissionWriteScope,
+  joiningWorkScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import {
@@ -119,6 +115,7 @@ import {
   latestStageMoves,
   lineupDateOf,
 } from '../submissions/post-interview-status.js';
+import { joiningsReach, linkedJoiningsShown } from './joinings-reach.js';
 import {
   REPLACEMENT_FOR,
   replacementDaysOf,
@@ -127,23 +124,6 @@ import {
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
-
-/** The joinings this page reads (or changes): the caller's scope plus those of clients they own onboarding for (T-2157). */
-export function joiningsReach(
-  caller: Caller,
-  forWrite = false,
-): Prisma.JoiningWhereInput {
-  const own = forWrite ? joiningWriteScope(caller) : joiningScope(caller);
-  // Only a TL can add onboarding joinings, and a builder's `{}` must never sit inside `OR` (it matches no row there):
-  // an agency-wide TL's read scope is already every joining, so it is returned alone.
-  if (
-    caller.role !== 'TL' ||
-    (!forWrite && recordOwnerFilter(caller) === null)
-  ) {
-    return own;
-  }
-  return { OR: [own, onboardingJoiningScope(caller)] };
-}
 
 /**
  * The joinings whose payouts the caller may read (T-2366, D-22366): `joiningsReach`, except that Accounts read through
@@ -706,6 +686,8 @@ type PayoutRead = { status: VendorPayoutStatus; holdReason: string | null };
  * case, and the held incentives per joining.
  */
 type JoiningExtras = {
+  /** Whether the caller may be told of the placement a joining replaces (`linkedJoiningsShown`, T-2486a). */
+  linkedShown: (joiningId: string) => boolean;
   confirmations: Map<string, Confirmation>;
   /** Null when the caller may not read vendor payouts (D-22361): the key is left out of the response. */
   payouts: Map<string, PayoutRead> | null;
@@ -871,7 +853,10 @@ function toResponse(
           invoiceStatus: invoice.status,
         }
       : null,
-    replacementFor: replacementForOf(replacementFor),
+    replacementFor:
+      replacementFor && extras.linkedShown(replacementFor.originalJoining.id)
+        ? replacementForOf(replacementFor)
+        : null,
     ...(amounts
       ? {
           amounts,
@@ -1008,14 +993,15 @@ export type JoiningsFilterQuery = Omit<ListJoiningsQuery, 'page' | 'pageSize'>;
 /**
  * The one `where` of the joinings list (T-305, T-2361, T-2362): the caller's reach and the live rule first, then each
  * filter of the query. `list` and `counts` both build it here, so a KPI card equals the list total for the same
- * filter and scope (T-2434, CH-39).
+ * filter and scope (T-2434, CH-39). The dashboard passes `joiningsTotalsReach` (T-2486a).
  */
 export function joiningsWhere(
   caller: Caller,
   query: JoiningsFilterQuery,
+  reach: Prisma.JoiningWhereInput = joiningsReach(caller),
 ): Prisma.JoiningWhereInput {
   const filters: Prisma.JoiningWhereInput[] = [
-    joiningsReach(caller),
+    reach,
     { submission: LIVE_SUBMISSION },
   ];
   const date = dateFilter(query);
@@ -1298,20 +1284,29 @@ export class JoiningsService {
       );
     }
     const dated = rows.map(({ submission }) => submission);
-    const [outcomes, stageMoves, amounts, billable] = await Promise.all([
-      latestPostInterviewChanges(this.prisma, dated),
-      latestStageMoves(this.prisma, dated),
-      this.amounts(caller, rows),
-      canSeeAllJoiningPayouts(caller.role)
-        ? billableJoiningIds(
-            this.prisma,
-            rows.map((row) => row.id),
-            FEE_BILLABLE_JOINING,
-          )
-        : null,
-    ]);
+    const [outcomes, stageMoves, linkedShown, amounts, billable] =
+      await Promise.all([
+        latestPostInterviewChanges(this.prisma, dated),
+        latestStageMoves(this.prisma, dated),
+        linkedJoiningsShown(
+          this.prisma,
+          caller,
+          rows.flatMap((row) =>
+            row.replacementFor ? [row.replacementFor.originalJoining.id] : [],
+          ),
+        ),
+        this.amounts(caller, rows),
+        canSeeAllJoiningPayouts(caller.role)
+          ? billableJoiningIds(
+              this.prisma,
+              rows.map((row) => row.id),
+              FEE_BILLABLE_JOINING,
+            )
+          : null,
+      ]);
     return {
       amounts,
+      linkedShown,
       billable,
       dates: new Map(
         dated.map(({ id }) => [
@@ -1380,7 +1375,7 @@ export class JoiningsService {
       where: {
         AND: [
           { id: dto.submissionId },
-          submissionWriteScope(caller),
+          joiningWorkScope(caller),
           LIVE_SUBMISSION,
         ],
       },

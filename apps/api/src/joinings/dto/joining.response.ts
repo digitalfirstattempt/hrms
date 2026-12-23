@@ -301,7 +301,7 @@ export class JoiningResponse {
   @ApiProperty({ type: JoiningBilling, nullable: true })
   billing: JoiningBilling | null;
 
-  /** The placement this joining replaces, through a replacement case (T-2464); null when it replaces none. */
+  /** The placement this joining replaces, through a replacement case (T-2464); null when it replaces none, or a vendor's candidate the caller may not see (T-2486a). */
   @ApiProperty({ type: JoiningReplacementFor, nullable: true })
   replacementFor: JoiningReplacementFor | null;
 

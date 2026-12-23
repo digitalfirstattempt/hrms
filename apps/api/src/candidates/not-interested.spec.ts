@@ -1,3 +1,4 @@
+import { recruiterRows } from '../common/vendor-scope-spec.js';
 import { BadRequestException } from '@nestjs/common';
 import { REENGAGE_COOLDOWN_DAYS } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -98,7 +99,7 @@ describe('droppedSubmissionWhere (T-2358)', () => {
 
   it('limits a Recruiter to their own submissions', () => {
     expect(droppedSubmissionWhere(recruiter)).toEqual({
-      AND: [{ ownerId: recruiter.id }, LIVE, DROPPED],
+      AND: [recruiterRows(recruiter.id, recruiter.agencyId), LIVE, DROPPED],
     });
   });
 
@@ -346,7 +347,7 @@ describe('backInPipelineIds (T-2358a, D-22358a)', () => {
       by: ['candidateId'],
       where: {
         AND: [
-          { ownerId: recruiter.id },
+          recruiterRows(recruiter.id, recruiter.agencyId),
           { archivedAt: null, stage: { not: 'DROPPED' } },
           { candidate: notInterestedWhere(recruiter, [C1], []) },
         ],

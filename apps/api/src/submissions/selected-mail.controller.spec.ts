@@ -77,6 +77,8 @@ function refusingSelectedMail() {
         owner: { email: 'rec@x.test', reportsTo: null },
         candidate: { name: 'Deepa', vendor: null },
         requirement: {
+          assignments: [],
+          covers: [],
           title: 'Dev',
           client: {
             name: 'Acme',

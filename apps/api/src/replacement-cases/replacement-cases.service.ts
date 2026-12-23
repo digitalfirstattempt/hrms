@@ -5,7 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { joiningScope, joiningWriteScope } from '../common/data-scope.js';
+import {
+  joiningsReach,
+  linkedJoiningsShown,
+} from '../joinings/joinings-reach.js';
 import {
   addDays,
   fromDbDate,
@@ -144,7 +147,12 @@ function originalOf(row: CaseRow['originalJoining']) {
   };
 }
 
-function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
+/** `linkedShown` says whether the caller may be told of the replacement's joining (`linkedJoiningsShown`, T-2486a). */
+function toResponse(
+  row: CaseRow,
+  today: string,
+  linkedShown: (joiningId: string) => boolean,
+): ReplacementCaseResponse {
   const deadlineOn = fromDbDate(row.deadlineOn);
   const open = row.status === 'OPEN';
   const daysLeft = open ? replacementDaysLeft(deadlineOn, today) : null;
@@ -154,9 +162,10 @@ function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
     status: row.status,
     client: row.originalJoining.submission.requirement.client,
     originalJoining: originalOf(row.originalJoining),
-    replacementJoining: row.replacementJoining
-      ? joiningOf(row.replacementJoining)
-      : null,
+    replacementJoining:
+      row.replacementJoining && linkedShown(row.replacementJoining.id)
+        ? joiningOf(row.replacementJoining)
+        : null,
     deadlineOn,
     daysLeft,
     overdue: daysLeft !== null && daysLeft < 0,
@@ -357,7 +366,7 @@ export async function openReplacementCase(
  * Replacement cases (T-1650, FLOW-041 to FLOW-044, D-1181). A case is opened for a dropped placement with a deadline of
  * today plus the JD's `replacementDays` when set, else the client's `replacementDeadlineDays` (`deadlineDays`), and is closed by linking the replacement's joining (which starts its
  * own replacement period from its own joining date, see `replacementWindowEnd`) or cancelled with a reason. Cases
- * follow the original joining's scope. Reminders: `ReplacementNoticesService`. A missed deadline deducts nothing: the
+ * follow the original joining's reach (`joiningsReach`: the client's onboarding owner included, D-22486a). Reminders: `ReplacementNoticesService`. A missed deadline deducts nothing: the
  * vendor liability flow (T-851) is the manager's decision.
  */
 @Injectable()
@@ -373,7 +382,7 @@ export class ReplacementCasesService {
       AND: [
         {
           originalJoining: {
-            AND: [joiningScope(caller), { submission: LIVE_SUBMISSION }],
+            AND: [joiningsReach(caller), { submission: LIVE_SUBMISSION }],
           },
         },
         query.status ? { status: query.status } : {},
@@ -395,9 +404,8 @@ export class ReplacementCasesService {
       }),
       this.prisma.replacementCase.count({ where }),
     ]);
-    const today = indiaDay(now);
     return {
-      items: rows.map((row) => toResponse(row, today)),
+      items: await this.responses(caller, rows, indiaDay(now)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -420,7 +428,7 @@ export class ReplacementCasesService {
       {
         AND: [
           { id: joiningId },
-          joiningWriteScope(caller),
+          joiningsReach(caller, true),
           { submission: LIVE_SUBMISSION },
         ],
       },
@@ -434,11 +442,7 @@ export class ReplacementCasesService {
       throw new BadRequestException(outcome.reason);
     }
     if (outcome.status === 'EXISTS') throw new ConflictException(CASE_EXISTS);
-    const row = await this.prisma.replacementCase.findUniqueOrThrow({
-      where: { id: outcome.caseId },
-      select: CASE_SELECT,
-    });
-    return toResponse(row, indiaDay(now));
+    return this.read(caller, outcome.caseId, indiaDay(now));
   }
 
   /** Links the replacement's joining and closes the case. The replacement must be of the same client and Joined. */
@@ -461,7 +465,7 @@ export class ReplacementCasesService {
       where: {
         AND: [
           { id: replacementJoiningId },
-          joiningWriteScope(caller),
+          joiningsReach(caller, true),
           JOINED_JOINING,
         ],
       },
@@ -539,7 +543,7 @@ export class ReplacementCasesService {
       }
       throw error;
     }
-    return this.read(id, indiaDay(now));
+    return this.read(caller, id, indiaDay(now));
   }
 
   async cancel(
@@ -561,7 +565,7 @@ export class ReplacementCasesService {
     if (count === 0) {
       throw new ConflictException('This replacement case is already closed.');
     }
-    return this.read(id, indiaDay(now));
+    return this.read(caller, id, indiaDay(now));
   }
 
   /**
@@ -579,7 +583,7 @@ export class ReplacementCasesService {
           { id },
           {
             originalJoining: {
-              AND: [joiningScope(caller), { submission: LIVE_SUBMISSION }],
+              AND: [joiningsReach(caller), { submission: LIVE_SUBMISSION }],
             },
           },
         ],
@@ -622,7 +626,24 @@ export class ReplacementCasesService {
     };
   }
 
+  /** Rows already read in scope as responses; one read for the replacements the caller may be told of. */
+  private async responses(
+    caller: Caller,
+    rows: CaseRow[],
+    today: string,
+  ): Promise<ReplacementCaseResponse[]> {
+    const linkedShown = await linkedJoiningsShown(
+      this.prisma,
+      caller,
+      rows.flatMap((row) =>
+        row.replacementJoining ? [row.replacementJoining.id] : [],
+      ),
+    );
+    return rows.map((row) => toResponse(row, today, linkedShown));
+  }
+
   private async read(
+    caller: Caller,
     id: string,
     today: string,
   ): Promise<ReplacementCaseResponse> {
@@ -630,7 +651,8 @@ export class ReplacementCasesService {
       where: { id },
       select: CASE_SELECT,
     });
-    return toResponse(row, today);
+    const [response] = await this.responses(caller, [row], today);
+    return response;
   }
 
   /** A case whose original joining the caller may change, or 404. */
@@ -641,7 +663,10 @@ export class ReplacementCasesService {
           { id },
           {
             originalJoining: {
-              AND: [joiningWriteScope(caller), { submission: LIVE_SUBMISSION }],
+              AND: [
+                joiningsReach(caller, true),
+                { submission: LIVE_SUBMISSION },
+              ],
             },
           },
         ],

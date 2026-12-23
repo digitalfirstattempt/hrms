@@ -1,6 +1,9 @@
 import { isTeamLead, jobCapacityOf, workloadLevel } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
-import { requirementScope, submissionScope } from '../common/data-scope.js';
+import {
+  requirementScope,
+  submissionTotalsScope,
+} from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type {
   RecruiterWorkloadResponse,
@@ -26,7 +29,7 @@ function activeSubmissions(user: Caller): Prisma.SubmissionWhereInput {
     AND: [
       LIVE_SUBMISSION,
       { requirement: { status: 'OPEN' } },
-      submissionScope(user),
+      submissionTotalsScope(user),
       { stage: { notIn: ['JOINED', 'DROPPED'] } },
     ],
   };
