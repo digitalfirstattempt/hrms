@@ -10,6 +10,7 @@ const ID = '00000000-0000-4000-8000-0000000000c1';
 function setup() {
   const portal = {
     list: vi.fn().mockResolvedValue('page'),
+    form: vi.fn().mockResolvedValue({ customFields: [] }),
     submit: vi.fn().mockResolvedValue({ id: 'candidate-1' }),
     submitToRequirement: vi.fn().mockResolvedValue('forward'),
     uploadResume: vi.fn().mockResolvedValue('resume'),
@@ -37,6 +38,14 @@ describe('VendorPortalController', () => {
     const query = { page: 2, pageSize: 20 };
     await expect(controller.list(vendor, query as never)).resolves.toBe('page');
     expect(portal.list).toHaveBeenCalledWith(vendor, query);
+  });
+
+  it('reads the form of the signed-in vendor’s agency (T-2511)', async () => {
+    const { controller, portal } = setup();
+    await expect(controller.form(vendor)).resolves.toEqual({
+      customFields: [],
+    });
+    expect(portal.form).toHaveBeenCalledWith(vendor);
   });
 
   it('submits the body for the signed-in vendor', async () => {

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/patterns/confirm-dialog";
+import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { HelperPanel } from "@/components/patterns/helper-panel";
@@ -17,12 +18,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { useBeforeUnload } from "@/lib/before-unload";
-import { type CustomTexts, customFieldsBody, customValueLabel } from "@/lib/custom-fields";
+import { askedFieldDef, customAnswersBody, type CustomFieldDef, type CustomTexts, customFieldsBody, customValueLabel, listOf, textOf } from "@/lib/custom-fields";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { vendorSubmissionHref } from "@/lib/vendor-portal-links";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { linkedJob, noticeLabel, NOTICE_CHOICES, pinnedJobRows } from "./format";
-import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmitCandidate, type VendorSubmission } from "./queries";
+import { NotPutForward, ResumeNotUploaded, usePutForward, useRequirementChoices, useSubmissionForm, useSubmitCandidate, type VendorSubmission } from "./queries";
 import { type Answers, blankQuestion, type Choice, clientProblem, customFieldProblems, RequirementAnswers, requirementPayload, toChoice } from "./requirement-answers";
 import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import {
@@ -100,16 +101,22 @@ export function SubmitCandidateWizard() {
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  // The agency's own questions (T-2511, D-22511). One the chosen job needs is asked with the job, not twice; both share the text.
+  const form = useSubmissionForm();
+  const asked = (form.data?.customFields ?? []).map(askedFieldDef);
+  const askedHere = asked.filter((f) => !requirement?.requiredCustomFields.some((r) => r.id === f.id));
+  const askedErrors = customAnswersBody(askedHere, customTexts).errors ?? {};
   const customProblems = requirement ? customFieldProblems(requirement.requiredCustomFields, customTexts) : {};
   const context = {
     resume,
     questionProblem: requirement ? blankQuestion(requirement.questions, answers) : null,
     clientProblem: requirement ? clientProblem(requirement.clientFields, clientAnswers) : null,
     customProblem: Object.values(customProblems)[0] ?? null,
+    askedProblem: Object.values(askedErrors)[0] ?? null,
   };
   const choices = { jobLabel: requirement?.label ?? null, resumeName: resume?.name ?? null };
   // Once the candidate is saved there is nothing typed left to lose.
-  const dirty = refused === null && !leaving && isDirty(input, resume, { ...answers, ...clientAnswers });
+  const dirty = refused === null && !leaving && isDirty(input, resume, { ...answers, ...clientAnswers, ...typedTexts(customTexts) });
   useBeforeUnload(dirty);
 
   const set = (patch: Partial<SubmitInput>) => setInput((current) => ({ ...current, ...patch }));
@@ -135,15 +142,16 @@ export function SubmitCandidateWizard() {
     const body = submitBody(input);
     if (sending.current || !body || !resume) return;
     const chosen = requirement ? requirementPayload(requirement, answers, customTexts, clientAnswers) : null;
+    const answered = customAnswersBody(asked, customTexts).body;
     // The steps before the review check these fields already.
-    if (chosen?.errors) return;
+    if (chosen?.errors || !answered) return;
     sending.current = true;
     setServerError(null);
     submit.mutate(
       {
         resume,
         requirement: chosen?.payload,
-        body,
+        body: { ...body, ...(Object.keys(answered).length > 0 && { customFields: answered }) },
       },
       {
         // The guard is not lifted on a save: the candidate exists, and a click while the page changes must send nothing.
@@ -313,115 +321,119 @@ export function SubmitCandidateWizard() {
             </>
           )}
           {step === 1 && (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-              <Field id="name" label="Full name" required={isRequiredField("name")} error={errors.name}>
-                <Input id="name" name="name" maxLength={120} autoComplete="off" placeholder="Candidate name" value={input.name} onChange={(e) => set({ name: e.target.value })} {...invalidProps("name", errors.name ?? null)} />
-              </Field>
-              <Field id="phone" label="Mobile" required={isRequiredField("phone")} error={errors.phone}>
-                <Input
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  placeholder="+91 98765 43210"
-                  className="tabular"
-                  value={input.phone}
-                  onChange={(e) => set({ phone: e.target.value })}
-                  {...invalidProps("phone", errors.phone ?? null)}
-                />
-              </Field>
-              <Field id="email" label="Email">
-                <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" placeholder="name@email.com" value={input.email} onChange={(e) => set({ email: e.target.value })} />
-              </Field>
-              <Field id="location" name="currentLocation" label="Current location" required={isRequiredField("location")} error={errors.location}>
-                <Input
-                  id="location"
-                  name="location"
-                  maxLength={80}
-                  autoComplete="off"
-                  placeholder="Pune"
-                  value={input.location}
-                  onChange={(e) => set({ location: e.target.value })}
-                  {...invalidProps("location", errors.location ?? null)}
-                />
-              </Field>
-              <Field id="years" name="experienceMonths" label="Total experience" required={isRequiredField("experience")} error={errors.experience}>
-                <div className="grid grid-cols-2 gap-2">
+            <>
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+                <Field id="name" label="Full name" required={isRequiredField("name")} error={errors.name}>
+                  <Input id="name" name="name" maxLength={120} autoComplete="off" placeholder="Candidate name" value={input.name} onChange={(e) => set({ name: e.target.value })} {...invalidProps("name", errors.name ?? null)} />
+                </Field>
+                <Field id="phone" label="Mobile" required={isRequiredField("phone")} error={errors.phone}>
                   <Input
-                    id="years"
-                    name="years"
-                    inputMode="numeric"
+                    id="phone"
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
                     autoComplete="off"
-                    placeholder="Years"
-                    aria-label="Experience in years"
+                    placeholder="+91 98765 43210"
                     className="tabular"
-                    value={input.years}
-                    onChange={(e) => set({ years: e.target.value })}
-                    {...invalidProps("years", errors.experience ?? null)}
+                    value={input.phone}
+                    onChange={(e) => set({ phone: e.target.value })}
+                    {...invalidProps("phone", errors.phone ?? null)}
                   />
+                </Field>
+                <Field id="email" label="Email">
+                  <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" placeholder="name@email.com" value={input.email} onChange={(e) => set({ email: e.target.value })} />
+                </Field>
+                <Field id="location" name="currentLocation" label="Current location" required={isRequiredField("location")} error={errors.location}>
                   <Input
-                    name="months"
-                    inputMode="numeric"
+                    id="location"
+                    name="location"
+                    maxLength={80}
                     autoComplete="off"
-                    placeholder="Months"
-                    aria-label="Experience in months"
-                    className="tabular"
-                    value={input.months}
-                    onChange={(e) => set({ months: e.target.value })}
+                    placeholder="Pune"
+                    value={input.location}
+                    onChange={(e) => set({ location: e.target.value })}
+                    {...invalidProps("location", errors.location ?? null)}
                   />
-                </div>
-              </Field>
-              <Field id="notice" name="noticePeriodDays" label="Notice period" required={isRequiredField("notice")} error={errors.notice}>
-                <Select value={input.notice} onValueChange={(notice) => set({ notice })}>
-                  <SelectTrigger id="notice" className="w-full" {...invalidProps("notice", errors.notice ?? null)}>
-                    <SelectValue placeholder="Choose" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {NOTICE_CHOICES.map((days) => (
-                      <SelectItem key={days} value={String(days)}>
-                        {noticeLabel(days)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" required={isRequiredField("currentCtc")} error={errors.currentCtc}>
-                <Input
-                  id="currentCtc"
-                  name="currentCtc"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="240000"
-                  className="tabular"
-                  value={input.currentCtc}
-                  onChange={(e) => set({ currentCtc: e.target.value })}
-                  {...invalidProps("currentCtc", errors.currentCtc ?? null)}
-                />
-              </Field>
-              <Field id="expectedCtc" name="expectedCtcPaise" label="Expected CTC (₹ a year)" required={isRequiredField("expectedCtc")} error={errors.expectedCtc}>
-                <Input
-                  id="expectedCtc"
-                  name="expectedCtc"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="300000"
-                  className="tabular"
-                  value={input.expectedCtc}
-                  onChange={(e) => set({ expectedCtc: e.target.value })}
-                  {...invalidProps("expectedCtc", errors.expectedCtc ?? null)}
-                />
-              </Field>
-              <Field id="education" label="Qualification">
-                <Input id="education" name="education" maxLength={120} autoComplete="off" placeholder="B.Com" value={input.education} onChange={(e) => set({ education: e.target.value })} />
-              </Field>
-              <Field id="sector" label="Industry">
-                <Input id="sector" name="sector" maxLength={CANDIDATE_SECTOR_MAX} autoComplete="off" placeholder="Retail" value={input.sector} onChange={(e) => set({ sector: e.target.value })} />
-              </Field>
-              <Field id="currentCompany" label="Current company">
-                <Input id="currentCompany" name="currentCompany" maxLength={120} autoComplete="off" value={input.currentCompany} onChange={(e) => set({ currentCompany: e.target.value })} />
-              </Field>
-            </div>
+                </Field>
+                <Field id="years" name="experienceMonths" label="Total experience" required={isRequiredField("experience")} error={errors.experience}>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      id="years"
+                      name="years"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="Years"
+                      aria-label="Experience in years"
+                      className="tabular"
+                      value={input.years}
+                      onChange={(e) => set({ years: e.target.value })}
+                      {...invalidProps("years", errors.experience ?? null)}
+                    />
+                    <Input
+                      name="months"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="Months"
+                      aria-label="Experience in months"
+                      className="tabular"
+                      value={input.months}
+                      onChange={(e) => set({ months: e.target.value })}
+                    />
+                  </div>
+                </Field>
+                <Field id="notice" name="noticePeriodDays" label="Notice period" required={isRequiredField("notice")} error={errors.notice}>
+                  <Select value={input.notice} onValueChange={(notice) => set({ notice })}>
+                    <SelectTrigger id="notice" className="w-full" {...invalidProps("notice", errors.notice ?? null)}>
+                      <SelectValue placeholder="Choose" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {NOTICE_CHOICES.map((days) => (
+                        <SelectItem key={days} value={String(days)}>
+                          {noticeLabel(days)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field id="currentCtc" name="currentCtcPaise" label="Current CTC (₹ a year)" required={isRequiredField("currentCtc")} error={errors.currentCtc}>
+                  <Input
+                    id="currentCtc"
+                    name="currentCtc"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="240000"
+                    className="tabular"
+                    value={input.currentCtc}
+                    onChange={(e) => set({ currentCtc: e.target.value })}
+                    {...invalidProps("currentCtc", errors.currentCtc ?? null)}
+                  />
+                </Field>
+                <Field id="expectedCtc" name="expectedCtcPaise" label="Expected CTC (₹ a year)" required={isRequiredField("expectedCtc")} error={errors.expectedCtc}>
+                  <Input
+                    id="expectedCtc"
+                    name="expectedCtc"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="300000"
+                    className="tabular"
+                    value={input.expectedCtc}
+                    onChange={(e) => set({ expectedCtc: e.target.value })}
+                    {...invalidProps("expectedCtc", errors.expectedCtc ?? null)}
+                  />
+                </Field>
+                <Field id="education" label="Qualification">
+                  <Input id="education" name="education" maxLength={120} autoComplete="off" placeholder="B.Com" value={input.education} onChange={(e) => set({ education: e.target.value })} />
+                </Field>
+                <Field id="sector" label="Industry">
+                  <Input id="sector" name="sector" maxLength={CANDIDATE_SECTOR_MAX} autoComplete="off" placeholder="Retail" value={input.sector} onChange={(e) => set({ sector: e.target.value })} />
+                </Field>
+                <Field id="currentCompany" label="Current company">
+                  <Input id="currentCompany" name="currentCompany" maxLength={120} autoComplete="off" value={input.currentCompany} onChange={(e) => set({ currentCompany: e.target.value })} />
+                </Field>
+              </div>
+              <CustomFieldInputs fields={askedHere} texts={customTexts} errors={errors.askedFields === undefined ? {} : askedErrors} onChange={(id, text) => setCustomTexts((now) => ({ ...now, [id]: text }))} />
+              {askedHere.length > 0 && <p className="text-xs text-muted-foreground">You can leave an additional detail blank and still submit the candidate.</p>}
+            </>
           )}
           {step === 2 && (
             <>
@@ -479,8 +491,9 @@ export function SubmitCandidateWizard() {
                   [
                     ...(requirement?.questions ?? []).map((q) => ({ label: q.text, value: answers[q.id] ?? "" })),
                     ...(requirement?.clientFields ?? []).map((f) => ({ label: f.label, value: clientAnswers[f.id] ?? "" })),
-                    ...(requirement?.requiredCustomFields ?? []).map((f) => ({ label: f.label, value: customValueLabel(f, customFieldsBody([f], customTexts).body?.[f.id] ?? undefined) ?? "" })),
+                    ...(requirement?.requiredCustomFields ?? []).map((f) => ({ label: f.label, value: typedLabel(f, customTexts) })),
                   ],
+                  askedHere.map((f) => ({ label: f.label, value: typedLabel(f, customTexts) })),
                 )}
                 onEdit={(index) => go(index)}
                 missing={reviewMissing(input, context)}
@@ -522,4 +535,14 @@ export function SubmitCandidateWizard() {
       />
     </>
   );
+}
+
+/** What was typed for a custom field, as the review prints it; empty text for none. */
+function typedLabel(field: CustomFieldDef, texts: CustomTexts): string {
+  return customValueLabel(field, customFieldsBody([field], texts).body?.[field.id] ?? undefined) ?? "";
+}
+
+/** The custom inputs as plain text, for the "anything typed" check. */
+function typedTexts(texts: CustomTexts): Record<string, string> {
+  return Object.fromEntries(Object.entries(texts).map(([id, value]) => [`custom-${id}`, textOf(value) || listOf(value).join(", ")]));
 }

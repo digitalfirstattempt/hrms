@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCandidateFields, type CandidateField } from "@/lib/candidate-fields";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { formatExperience } from "@/lib/experience";
@@ -32,6 +33,8 @@ import { useClampPage } from "@/lib/pagination";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { CallCell, CallHistoryList, LogCallForm, callFilterFromParam } from "../../_components/call-status";
+import { listCustomColumns } from "../../_components/custom-columns";
+import { CustomColumnCells, CustomColumnHeads, CustomColumnLines, CustomValueDetails } from "../../_components/custom-value-columns";
 import { stageAndStatus, submittedOn, vendorLabel } from "../../_components/submission-format";
 import { usePartnerApplications, usePartnerCallLog, useSetPartnerCallStatus, type PartnerApplication } from "./queries";
 
@@ -62,6 +65,7 @@ function PartnerApplicationsBody() {
   const stage = STAGES.find((s) => s === get("stage"));
   const callStatus = callFilterFromParam(get("call"));
   const [openId, setOpenId] = useState<string | null>(null);
+  const fields = useCandidateFields().data?.items ?? [];
 
   const { data, isPending, error, isFetching } = usePartnerApplications({ stage, callStatus, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
@@ -129,6 +133,7 @@ function PartnerApplicationsBody() {
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Vendor</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Profile</TableHead>
+                  <CustomColumnHeads columns={listCustomColumns(fields)} />
                   <TableHead className="hidden text-overline uppercase md:table-cell">Requirement</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Aligned client</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Stage</TableHead>
@@ -141,7 +146,7 @@ function PartnerApplicationsBody() {
               </TableHeader>
               <TableBody>
                 {data.items.map((row) => (
-                  <PartnerRow key={row.id} row={row} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} />
+                  <PartnerRow key={row.id} row={row} fields={fields} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} />
                 ))}
               </TableBody>
             </Table>
@@ -199,7 +204,10 @@ function PhoneLink({ phone }: { phone: string }) {
   );
 }
 
-function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: boolean; onToggle: () => void }) {
+function PartnerRow({ row, fields, open, onToggle }: { row: PartnerApplication; fields: readonly CandidateField[]; open: boolean; onToggle: () => void }) {
+  // The Candidates list's own rule for which custom fields are columns (T-2511).
+  const columns = listCustomColumns(fields);
+  const values = row.partnerCandidate?.customFields;
   const stageName = useStageName();
   const { requirement } = row;
   const stageText = `${submittedOn(row.createdAt)} · ${stageAndStatus(stageName(row.stage), row.status)}`;
@@ -229,11 +237,13 @@ function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: bo
               <ProfileText row={row} />
             </div>
           )}
+          <CustomColumnLines columns={columns} values={values} />
         </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">{vendorLabel(row.candidate.vendor)}</TableCell>
         <TableCell className="hidden whitespace-normal lg:table-cell">
           <ProfileText row={row} />
         </TableCell>
+        <CustomColumnCells columns={columns} values={values} />
         <TableCell className="hidden whitespace-normal md:table-cell">
           {requirement.title} (<span className="font-mono">{requirementCode(requirement.code)}</span>)
         </TableCell>
@@ -253,8 +263,8 @@ function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: bo
       </TableRow>
       {open && (
         <TableRow>
-          <TableCell colSpan={9} className="whitespace-normal">
-            <PartnerProfile row={row} />
+          <TableCell colSpan={9 + columns.length} className="whitespace-normal">
+            <PartnerProfile row={row} fields={fields} />
             {row.canLogCall ? <PartnerCallForm row={row} /> : <p className="text-sm text-muted-foreground">Only the recruiter of this application, the team on its job or a manager can log a call.</p>}
             <PartnerCallHistory id={row.id} />
           </TableCell>
@@ -265,7 +275,7 @@ function PartnerRow({ row, open, onToggle }: { row: PartnerApplication; open: bo
 }
 
 /** The candidate's profile with labels, in the open row (T-2481). */
-function PartnerProfile({ row }: { row: PartnerApplication }) {
+function PartnerProfile({ row, fields }: { row: PartnerApplication; fields: readonly CandidateField[] }) {
   const p = row.partnerCandidate;
   return (
     <dl className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
@@ -283,6 +293,7 @@ function PartnerProfile({ row }: { row: PartnerApplication }) {
       <dd className="break-words">{p?.currentCompany ?? "—"}</dd>
       <dt className="text-muted-foreground">Current CTC</dt>
       <dd className="tabular">{p?.currentCtcPaise == null ? "—" : `${formatPaise(p.currentCtcPaise)} a year`}</dd>
+      <CustomValueDetails fields={fields} values={p?.customFields} />
     </dl>
   );
 }

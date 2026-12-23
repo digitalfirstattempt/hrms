@@ -12,8 +12,9 @@ import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   customValueText,
-  readCustomValues,
+  type CustomValues,
 } from '../custom-fields/custom-fields.js';
+import { shownCustomValues } from '../custom-fields/application-fields.js';
 import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
 import { assertCandidateVisible } from '../candidates/candidate-visible.js';
 import { FileStorageService } from '../common/file-storage.service.js';
@@ -273,6 +274,7 @@ export class PrivacyRequestsService {
         experienceYears: true,
         source: true,
         resumeFileName: true,
+        customFields: true,
         createdAt: true,
         requirement: { select: { title: true } },
       },
@@ -298,26 +300,33 @@ export class PrivacyRequestsService {
       caller.role,
       'CANDIDATE',
     );
-    const values = Object.fromEntries(
-      Object.entries(readCustomValues(customFields)).filter(
-        ([id]) => !hidden.has(id),
-      ),
+    const values = shownCustomValues(customFields, hidden);
+    // What they answered on each form (T-2511): it can differ from the candidate's value, and is held too.
+    const answers = applications.map((a) =>
+      shownCustomValues(a.customFields, hidden),
     );
     // Archived fields are read too: the person is owed everything held about them.
     const defs = await this.prisma.customField.findMany({
-      where: { id: { in: Object.keys(values) }, agencyId, entity: 'CANDIDATE' },
+      where: {
+        id: {
+          in: [...new Set([values, ...answers].flatMap((v) => Object.keys(v)))],
+        },
+        agencyId,
+        entity: 'CANDIDATE',
+      },
       select: { id: true, label: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+    const labelled = (held: CustomValues) =>
+      defs.flatMap((d) => {
+        const value = held[d.id];
+        return value === undefined
+          ? []
+          : [{ label: d.label, value: String(customValueText(value)) }];
+      });
     return {
       exportedAt: new Date().toISOString(),
-      customFields: defs.map((d) => {
-        const value = values[d.id];
-        return {
-          label: d.label,
-          value: String(customValueText(value)),
-        };
-      }),
+      customFields: labelled(values),
       profile: {
         ...rest,
         dateOfBirth: fromDbDate(dateOfBirth),
@@ -336,8 +345,9 @@ export class PrivacyRequestsService {
         ...n,
         createdAt: n.createdAt.toISOString(),
       })),
-      jobApplications: applications.map(({ code, requirement, ...a }) => ({
+      jobApplications: applications.map(({ code, requirement, ...a }, i) => ({
         ...a,
+        customFields: labelled(answers[i] ?? {}),
         reference: applicationReference(code),
         job: requirement.title,
         createdAt: a.createdAt.toISOString(),

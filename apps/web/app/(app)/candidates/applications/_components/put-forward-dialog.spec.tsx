@@ -162,3 +162,22 @@ describe("put forward to another job (T-2473)", () => {
     expect(mocks.mutate.mock.calls[0]?.[0].body).not.toHaveProperty("requirementId");
   });
 });
+
+describe("answers the applicant gave (T-2511)", () => {
+  it("prefill a required field; they are sent unless changed", async () => {
+    mocks.fields = [field("f-product", "Product", "TEXT", true)];
+    const answered = { ...row, customFields: { "f-product": "Home loans", other: "x" } };
+    const user = userEvent.setup();
+    render(<PutForwardDialog row={answered} open onOpenChange={() => {}} />);
+    expect((screen.getByLabelText(/Product/) as HTMLInputElement).value).toBe("Home loans");
+    await user.click(screen.getByRole("combobox", { name: /How you reached them/ }));
+    await user.click(await screen.findByRole("option", { name: "Call" }));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Make candidate and add" }));
+    expect((mocks.mutate.mock.calls[0]?.[0] as { body: unknown }).body).toMatchObject({ customFields: { "f-product": "Home loans" } });
+    await user.clear(screen.getByLabelText(/Product/));
+    await user.type(screen.getByLabelText(/Product/), "Cards");
+    await user.click(screen.getByRole("button", { name: "Make candidate and add" }));
+    expect((mocks.mutate.mock.calls[1]?.[0] as { body: unknown }).body).toMatchObject({ customFields: { "f-product": "Cards" } });
+  });
+});

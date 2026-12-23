@@ -41,8 +41,8 @@ const good: SubmitInput = {
   currentCompany: " Deepa Stores ",
   consent: true,
 };
-const ready: SubmitContext = { resume: file(), questionProblem: null, clientProblem: null, customProblem: null };
-const none: SubmitContext = { resume: null, questionProblem: null, clientProblem: null, customProblem: null };
+const ready: SubmitContext = { resume: file(), questionProblem: null, clientProblem: null, customProblem: null, askedProblem: null };
+const none: SubmitContext = { resume: null, questionProblem: null, clientProblem: null, customProblem: null, askedProblem: null };
 
 /**
  * The body the one-page form (T-701, removed in T-2375) built from its `FormData`, copied from it line for line: the
@@ -81,11 +81,11 @@ describe("validateStep: Select job", () => {
   });
 
   it("holds back a mandatory question left blank, with its sentence", () => {
-    expect(validateStep(0, BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null, customProblem: null })).toEqual({ questions: "Answer “Has a bike?”." });
+    expect(validateStep(0, BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null, customProblem: null, askedProblem: null })).toEqual({ questions: "Answer “Has a bike?”." });
   });
 
   it("holds back the client's own question left blank or wrong, beside the job's (T-2457a)", () => {
-    const context = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: 'Answer "Shift".', customProblem: null };
+    const context = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: 'Answer "Shift".', customProblem: null, askedProblem: null };
     expect(validateStep(0, BLANK_SUBMIT_INPUT, context)).toEqual({ questions: "Answer “Has a bike?”.", clientFields: 'Answer "Shift".' });
     expect(continueFrom(1, good, { ...none, clientProblem: 'Answer "Shift".' })).toEqual({ step: 0, errors: { clientFields: 'Answer "Shift".' } });
     expect(reviewMissing(good, { ...ready, clientProblem: 'Answer "Shift".' })).toEqual(['Select job: Answer "Shift".']);
@@ -188,11 +188,11 @@ describe("validateStep: Upload resume", () => {
     [file("cv.pdf", 0), "The resume file is empty."],
     [file("cv.docx", RESUME_MAX_BYTES + 1), "The resume must be 2 MB or smaller."],
   ])("refuses a file the API would refuse", (resume, message) => {
-    expect(validateStep(2, good, { resume, questionProblem: null, clientProblem: null, customProblem: null })).toEqual({ resume: message });
+    expect(validateStep(2, good, { resume, questionProblem: null, clientProblem: null, customProblem: null, askedProblem: null })).toEqual({ resume: message });
   });
 
   it("takes a file of exactly 2 MB", () => {
-    expect(validateStep(2, good, { resume: file("cv.DOC", RESUME_MAX_BYTES), questionProblem: null, clientProblem: null, customProblem: null })).toEqual({});
+    expect(validateStep(2, good, { resume: file("cv.DOC", RESUME_MAX_BYTES), questionProblem: null, clientProblem: null, customProblem: null, askedProblem: null })).toEqual({});
   });
 });
 
@@ -209,7 +209,7 @@ describe("firstFailingStep and reviewMissing", () => {
   });
 
   it("finds the first step with a problem, in step order", () => {
-    expect(firstFailingStep(BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Q”.", clientProblem: null, customProblem: null })).toEqual({ step: 0, errors: { questions: "Answer “Q”." } });
+    expect(firstFailingStep(BLANK_SUBMIT_INPUT, { resume: null, questionProblem: "Answer “Q”.", clientProblem: null, customProblem: null, askedProblem: null })).toEqual({ step: 0, errors: { questions: "Answer “Q”." } });
     expect(firstFailingStep(BLANK_SUBMIT_INPUT, none)?.step).toBe(1);
     expect(firstFailingStep(good, none)).toEqual({ step: 2, errors: { resume: "Choose the resume." } });
   });
@@ -255,7 +255,7 @@ describe("the put-forward gate and the wizard ask for the same fields (T-2396)",
 });
 
 describe("continueFrom and stepDone (T-2396): a job chosen by a link skips no check", () => {
-  const unanswered: SubmitContext = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null, customProblem: null };
+  const unanswered: SubmitContext = { resume: null, questionProblem: "Answer “Has a bike?”.", clientProblem: null, customProblem: null, askedProblem: null };
 
   it("goes on to the next step when this step and the ones before it pass", () => {
     expect(continueFrom(0, BLANK_SUBMIT_INPUT, none)).toEqual({ step: 1, errors: {} });
@@ -485,5 +485,25 @@ describe("qualification, industry and current company (T-2502)", () => {
   it("a refusal of one opens the candidate step, and of a client answer Select job", () => {
     for (const field of ["education", "sector", "currentCompany"]) expect(stepOfField(field)).toBe(1);
     expect(stepOfField("clientFieldAnswers")).toBe(0);
+  });
+});
+
+describe("the agency's own questions on the candidate step (T-2511)", () => {
+  const askedProblem = "Enter a number for Deals.";
+
+  it("a wrong answer holds the candidate step only, and is named on the review", () => {
+    expect(validateStep(1, good, { ...none, askedProblem })).toEqual({ askedFields: askedProblem });
+    expect(validateStep(0, good, { ...none, askedProblem })).toEqual({});
+    expect(reviewMissing(good, { ...ready, askedProblem })).toEqual([`Candidate details: ${askedProblem}`]);
+  });
+
+  it("a server error on an answer opens the candidate step", () => {
+    expect(stepOfField("customFields")).toBe(1);
+  });
+
+  it("the review reads them after the profile, a blank one as nothing", () => {
+    const rows = reviewSections(good, { jobLabel: null, resumeName: null }, [], [{ label: "Product", value: "Home loans" }, { label: "City", value: " " }]).flatMap((s) => s.rows);
+    const at = rows.findIndex((r) => r.label === "Current company");
+    expect(rows.slice(at + 1, at + 3)).toEqual([{ label: "Product", value: "Home loans" }, { label: "City", value: null }]);
   });
 });

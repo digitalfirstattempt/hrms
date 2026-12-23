@@ -9908,6 +9908,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/submissions/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalController_form"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/submissions/{id}/status-history": {
         parameters: {
             query?: never;
@@ -18388,6 +18404,7 @@ export interface components {
             required: boolean;
             hiddenFromRoles: components["schemas"]["CustomFieldHideableRole"][];
             requiredAtSubmission: boolean;
+            askOnApplicationForms: boolean;
         };
         CandidateFieldPage: {
             items: components["schemas"]["CandidateFieldResponse"][];
@@ -18403,6 +18420,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         UpdateCandidateFieldDto: {
             label?: string;
@@ -18411,6 +18429,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         CandidateNoteAuthor: {
             /** Format: uuid */
@@ -18793,6 +18812,7 @@ export interface components {
             required: boolean;
             hiddenFromRoles: components["schemas"]["CustomFieldHideableRole"][];
             requiredAtSubmission: boolean;
+            askOnApplicationForms: boolean;
         };
         CustomFieldPage: {
             items: components["schemas"]["CustomFieldResponse"][];
@@ -18809,6 +18829,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         ReorderCustomFieldsDto: {
             entity: components["schemas"]["CustomFieldEntity"];
@@ -18821,6 +18842,7 @@ export interface components {
             hiddenFromRoles?: components["schemas"]["CustomFieldHideableRole"][];
             required?: boolean;
             requiredAtSubmission?: boolean;
+            askOnApplicationForms?: boolean;
         };
         CandidateImportPreviewResponse: {
             /** @enum {string} */
@@ -18934,6 +18956,9 @@ export interface components {
             experienceMonths: number | null;
             currentCompany: string | null;
             currentCtcPaise: number | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
         };
         SubmissionResponse: {
             /** Format: uuid */
@@ -19501,6 +19526,7 @@ export interface components {
             /** @description Where the link was shared. */
             source: string;
             resumeFileName: string | null;
+            customFields: components["schemas"]["DataExportCustomField"][];
             /** Format: date-time */
             createdAt: string;
         };
@@ -20765,6 +20791,13 @@ export interface components {
             /** @example The client withdrew the opening. */
             reason: string;
         };
+        ApplicationFieldResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["CustomFieldType"];
+            options: string[];
+        };
         PublicJobResponse: {
             agencyName: string;
             title: string;
@@ -20779,6 +20812,7 @@ export interface components {
             salaryMaxPaise: number | null;
             /** @enum {string} */
             salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
+            customFields: components["schemas"]["ApplicationFieldResponse"][];
         };
         ApplyDto: {
             /** @example Deepa */
@@ -20801,6 +20835,9 @@ export interface components {
             currentCompany?: string | null;
             /** @description Current CTC per year in paise (₹1 = 100) (T-2481). */
             currentCtcPaise?: number | null;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
             /** @description The `source` or `utm_source` of the link. Cleaned by the API. */
             source?: string;
             /** @description The `utm_medium` of the link. */
@@ -20866,6 +20903,9 @@ export interface components {
             currentCompany: string | null;
             /** @description Current CTC per year in paise. */
             currentCtcPaise: number | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
             remark: string | null;
             /** Format: date-time */
             remarkedAt: string | null;
@@ -25137,6 +25177,9 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        VendorSubmissionFormResponse: {
+            customFields: components["schemas"]["ApplicationFieldResponse"][];
+        };
         VendorStatusStep: {
             /** @enum {string} */
             status: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED";
@@ -25168,6 +25211,9 @@ export interface components {
             experienceMonths: number;
             currentCtcPaise: number;
             noticePeriodDays: number;
+            customFields?: {
+                [key: string]: (string | number | boolean | string[]) | null;
+            };
             /** @example true */
             consent: boolean;
         };
@@ -55310,6 +55356,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VendorCapsResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSubmissionFormResponse"];
                 };
             };
             /** @description No valid vendor session. */

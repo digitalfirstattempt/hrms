@@ -20,6 +20,17 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { recordCallOutcome } from '../candidates/call-outcome-contact.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import { blockReason } from '../candidates/reengagement.service.js';
+import {
+  applicationAnswers,
+  applicationFields,
+  fillEmptyCustomValues,
+  shownCustomValues,
+} from '../custom-fields/application-fields.js';
+import {
+  type CustomValues,
+  readCustomValues,
+} from '../custom-fields/custom-fields.js';
+import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import {
   type UploadedResume,
@@ -33,7 +44,11 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { LimitsService, PlanLimitException } from '../limits/limits.service.js';
 import { addDays, indiaDayStart } from '../common/date-only.js';
-import { candidateWriteScope, requirementScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  candidateWriteScope,
+  requirementScope,
+} from '../common/data-scope.js';
 import { type PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -181,6 +196,7 @@ const SELECT = {
   industry: true,
   currentCompany: true,
   currentCtcPaise: true,
+  customFields: true,
   remark: true,
   remarkedAt: true,
   resumeFileName: true,
@@ -218,7 +234,11 @@ const SELECT = {
 
 type Row = Prisma.JobApplicationGetPayload<{ select: typeof SELECT }>;
 
-function respond(row: Row, latest: AlignedJob | null): JobApplicationResponse {
+function respond(
+  row: Row,
+  latest: AlignedJob | null,
+  customFields: CustomValues,
+): JobApplicationResponse {
   const {
     resumeFileName,
     resumeSizeBytes,
@@ -240,6 +260,7 @@ function respond(row: Row, latest: AlignedJob | null): JobApplicationResponse {
     (callStatus === 'INTERESTED' ? requirement : null);
   return {
     ...rest,
+    customFields,
     requirement: job(requirement),
     // The CHECK keeps the column to the four call statuses; anything else reads as not called.
     callStatus:
@@ -317,7 +338,13 @@ export class JobApplicationsService {
         salaryMaxPaise: true,
         salaryBasis: true,
         showClientName: true,
-        client: { select: { name: true, agency: { select: { name: true } } } },
+        client: {
+          select: {
+            name: true,
+            agencyId: true,
+            agency: { select: { name: true } },
+          },
+        },
       },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
@@ -327,6 +354,8 @@ export class JobApplicationsService {
       ...shown,
       agencyName: client.agency.name,
       clientName: showClientName ? client.name : null,
+      // Only the fields the Owner put on the application forms (T-2511, D-22511).
+      customFields: await applicationFields(this.prisma, client.agencyId),
     };
   }
 
@@ -345,6 +374,12 @@ export class JobApplicationsService {
       select: { id: true, title: true, client: { select: { agencyId: true } } },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
+    // Checked before the file is written, so a refused answer leaves no stray file (T-2511).
+    const answers = await applicationAnswers(
+      this.prisma,
+      job.client.agencyId,
+      dto.customFields,
+    );
     const resume = file ? await this.writeResume(file) : null;
     const where = { requirementId: job.id, phone: dto.phone };
     let receipt: ApplyReceiptResponse & { storedResume: boolean };
@@ -393,6 +428,7 @@ export class JobApplicationsService {
             industry: dto.industry ?? null,
             currentCompany: dto.currentCompany ?? null,
             currentCtcPaise: dto.currentCtcPaise ?? null,
+            ...(Object.keys(answers).length > 0 && { customFields: answers }),
             note: dto.note ?? null,
             source: cleanApplicationSource(dto.source),
             utmMedium: dto.utmMedium ?? null,
@@ -846,8 +882,54 @@ export class JobApplicationsService {
     caller: Caller,
     rows: Row[],
   ): Promise<JobApplicationResponse[]> {
-    const newest = await newestAlignments(this.prisma, caller, rows);
-    return rows.map((row) => respond(row, alignedJobOf(row, newest)));
+    const [newest, custom] = await Promise.all([
+      newestAlignments(this.prisma, caller, rows),
+      this.customValuesOf(caller, rows),
+    ]);
+    return rows.map((row) =>
+      respond(row, alignedJobOf(row, newest), custom.get(row.id) ?? {}),
+    );
+  }
+
+  /**
+   * The custom values each row shows (T-2511), by application id: the applicant's own answers, and once it is a candidate
+   * the candidate's. A candidate is read through `candidateScope`: an application is in scope by its job, which does not
+   * open a colleague's candidate, so such a row keeps the applicant's answers. One read per page, plus the hidden fields of
+   * the role when a value is shown.
+   */
+  private async customValuesOf(
+    caller: Caller,
+    rows: Row[],
+  ): Promise<Map<string, CustomValues>> {
+    const ids = [...new Set(rows.flatMap((r) => r.candidate?.id ?? []))];
+    const candidates =
+      ids.length === 0
+        ? []
+        : await this.prisma.candidate.findMany({
+            where: { AND: [{ id: { in: ids } }, candidateScope(caller)] },
+            select: { id: true, customFields: true },
+            take: ids.length,
+          });
+    const byCandidate = new Map(candidates.map((c) => [c.id, c.customFields]));
+    const stored = rows.map((row) => ({
+      id: row.id,
+      values:
+        (row.candidate && byCandidate.get(row.candidate.id)) ??
+        row.customFields,
+    }));
+    const answered = stored.some(
+      (r) => Object.keys(readCustomValues(r.values)).length > 0,
+    );
+    if (!answered) return new Map();
+    const hidden = await hiddenFieldIds(
+      this.prisma,
+      caller.agencyId,
+      caller.role,
+      'CANDIDATE',
+    );
+    return new Map(
+      stored.map((r) => [r.id, shownCustomValues(r.values, hidden)]),
+    );
   }
 
   async list(
@@ -934,6 +1016,9 @@ export class JobApplicationsService {
    * the optional profile the applicant typed
    * goes only to a new candidate.
    *
+   * T-2511 (D-22511): the applicant's custom field answers fill the candidate's empty custom fields, new or linked
+   * (`fillEmptyCustomValues`); a value already there, or typed in the put-forward step, stays.
+   *
    * T-2510 (D-22510): without `putForward` the application's call status is copied to the candidate as a contact
    * (`copyCallStatus`), left out when `blockReason` refuses the linked candidate. With `putForward` the application
    * itself becomes Interested (`writeCallStatus`, with its call and pick log rows).
@@ -962,6 +1047,7 @@ export class JobApplicationsService {
           industry: true,
           currentCompany: true,
           currentCtcPaise: true,
+          customFields: true,
           candidateId: true,
           callStatus: true,
           callStatusAt: true,
@@ -1011,6 +1097,21 @@ export class JobApplicationsService {
               : candidateFromApplication(app),
             tx,
           );
+      // The applicant's answers fill the custom fields that are still empty (T-2511, D-22511), before the put forward
+      // checks the required ones: on a new candidate every field the caller did not send in this step (one sent blank
+      // stays blank), on a linked one inside the write scope.
+      const typed = existingId ? {} : (putForward?.customFields ?? {});
+      await fillEmptyCustomValues(
+        tx,
+        candidate.id,
+        existingId ? candidateWriteScope(caller) : {},
+        Object.fromEntries(
+          Object.entries(readCustomValues(app.customFields)).filter(
+            ([fieldId]) => !(fieldId in typed),
+          ),
+        ),
+        caller,
+      );
       // The file moves only to a candidate without one: a linked candidate keeps its own resume (a new one has none).
       // Writing a file onto a linked candidate is an edit, so it also needs the caller's write scope (T-2481); a
       // candidate the caller may only read keeps its record and the application keeps the file.

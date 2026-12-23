@@ -40,6 +40,7 @@ const SELECT = {
   required: true,
   hiddenFromRoles: true,
   requiredAtSubmission: true,
+  askOnApplicationForms: true,
 } satisfies Prisma.CustomFieldSelect;
 
 type ChangeAction =
@@ -89,6 +90,8 @@ const OPTIONS_ONLY_FOR_CHOICE = 'Only a choice field has options.';
 const OPTION_TWICE = 'Each option can be listed once.';
 export const SUBMISSION_ONLY_CANDIDATE =
   'Only a candidate field can be required at submission.';
+export const APPLICATION_ONLY_CANDIDATE =
+  'Only a candidate field can be asked on application forms.';
 export const REORDER_MISMATCH =
   'List every live field of this record kind, each once.';
 
@@ -163,6 +166,7 @@ export class CustomFieldsService {
       dto.required,
       dto.requiredAtSubmission,
     );
+    this.assertAskable(dto.entity, dto.askOnApplicationForms);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         // One writer per agency: the cap, the label check and the write are one unit.
@@ -185,6 +189,7 @@ export class CustomFieldsService {
             required: dto.required ?? false,
             hiddenFromRoles: dto.hiddenFromRoles ?? [],
             requiredAtSubmission: dto.requiredAtSubmission ?? false,
+            askOnApplicationForms: dto.askOnApplicationForms ?? false,
           },
           select: SELECT,
         });
@@ -222,6 +227,7 @@ export class CustomFieldsService {
           dto.required ?? current.required,
           dto.requiredAtSubmission ?? current.requiredAtSubmission,
         );
+        this.assertAskable(current.entity, dto.askOnApplicationForms);
         if (dto.label !== undefined)
           await this.assertLabelFree(
             tx,
@@ -239,6 +245,7 @@ export class CustomFieldsService {
             required: dto.required,
             hiddenFromRoles: dto.hiddenFromRoles,
             requiredAtSubmission: dto.requiredAtSubmission,
+            askOnApplicationForms: dto.askOnApplicationForms,
           },
           select: SELECT,
         });
@@ -426,6 +433,15 @@ export class CustomFieldsService {
       throw new BadRequestException(SUBMISSION_ONLY_CANDIDATE);
     if ((required || requiredAtSubmission) && hidden && hidden.length > 0)
       throw new BadRequestException(REQUIRED_NOT_HIDDEN);
+  }
+
+  /** Applicants and vendors only fill in candidate fields (T-2511). */
+  private assertAskable(
+    entity: CustomFieldEntity,
+    asked: boolean | undefined,
+  ): void {
+    if (asked && entity !== 'CANDIDATE')
+      throw new BadRequestException(APPLICATION_ONLY_CANDIDATE);
   }
 
   private assertOptions(type: CustomFieldType, options: string[]): void {

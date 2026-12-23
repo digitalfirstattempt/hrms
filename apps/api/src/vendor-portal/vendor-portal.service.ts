@@ -30,6 +30,11 @@ import {
   applyCustomChanges,
   normalizeCustomChanges,
 } from '../custom-fields/custom-fields.js';
+import {
+  applicationAnswers,
+  applicationFields,
+  fillEmptyCustomValues,
+} from '../custom-fields/application-fields.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
@@ -99,6 +104,7 @@ import type {
 import type {
   VendorStatusHistoryPage,
   VendorStatusStep,
+  VendorSubmissionFormResponse,
   VendorSubmissionPage,
   VendorSubmissionPayout,
   VendorSubmissionResponse,
@@ -609,12 +615,20 @@ export class VendorPortalService {
     return byCandidate;
   }
 
+  /** The agency's own questions the submit form asks (T-2511, D-22511): the session vendor's agency only. */
+  async form(vendor: VendorSession): Promise<VendorSubmissionFormResponse> {
+    return {
+      customFields: await applicationFields(this.prisma, vendor.agencyId),
+    };
+  }
+
   /**
    * Adds a candidate for the vendor. The candidate has no pipeline entry yet: `submitToRequirement` puts it forward
    * (T-881, D-180). A phone or email that already belongs to one of the caller's own active candidates
    * (`vendorCandidateScope`: the vendor's for the main login, the seat's own for a seat) returns that candidate instead
    * of a second row (T-2478, D-22475 line 10); vendor, seat, credited recruiter, owner and every filled field stay as
-   * they are, and only an empty qualification, industry or current company is filled (`fillEmptyProfile`, D-22502). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
+   * they are, and only an empty qualification, industry or current company is filled (`fillEmptyProfile`, D-22502), and
+   * so is an empty custom field the form asked (`fillEmptyCustomValues`, D-22511). Any other taken phone or email (a staff candidate, another vendor's or another seat's,
    * an archived one) is a 409 with the vendor-safe sentence. A link writes one append-only `vendor_candidate_links` row
    * (candidate, vendor, the login that submitted) in the same transaction, listed in the Audit Center (T-2483, D-22483).
    */
@@ -622,13 +636,18 @@ export class VendorPortalService {
     vendor: VendorSession,
     dto: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
-    const { consent: _consent, ...fields } = dto;
+    const { consent: _consent, customFields, ...fields } = dto;
     const manager = await this.activeOwner(vendor);
     const candidate: CreateCandidateDto = fields;
     const created = await this.prisma.$transaction(async (tx) => {
       // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
       await assertVendorApproved(tx, vendor.id);
       await assertVendorAgreementCurrent(tx, vendor.id);
+      const answers = await applicationAnswers(
+        tx,
+        vendor.agencyId,
+        customFields,
+      );
       const existingId = await vendorSafe(() =>
         this.candidates.linkableDuplicate(
           vendor.agencyId,
@@ -640,6 +659,14 @@ export class VendorPortalService {
       );
       if (existingId) {
         await this.fillEmptyProfile(tx, vendor, existingId, candidate);
+        // No member of staff wrote them: the link row below is their trace, as for the profile (T-2511).
+        await fillEmptyCustomValues(
+          tx,
+          existingId,
+          vendorCandidateScope(vendor),
+          answers,
+          null,
+        );
         // The link is the trace of this submit, so it is logged (T-2483).
         await tx.vendorCandidateLink.create({
           data: {
@@ -658,7 +685,7 @@ export class VendorPortalService {
         manager,
         vendor.ownerId,
       );
-      return vendorSafe(() =>
+      const added = await vendorSafe(() =>
         this.candidates.create(candidateOwner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
@@ -666,6 +693,9 @@ export class VendorPortalService {
           vendorRecruiterId: recruiterId,
         }),
       );
+      // Logged under the owner, like any custom value a new candidate starts with (T-2420).
+      await fillEmptyCustomValues(tx, added.id, {}, answers, candidateOwner);
+      return { id: added.id };
     });
     return this.findOwn(vendor, created.id);
   }

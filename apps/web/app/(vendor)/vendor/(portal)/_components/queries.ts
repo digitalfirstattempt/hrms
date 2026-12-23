@@ -44,6 +44,14 @@ export function useStatusHistory(id: string, enabled: boolean) {
   });
 }
 
+/** The agency's own questions on the submit form (`GET /vendor-portal/submissions/form`, T-2511); read again after every submit, like the other submission reads. */
+export function useSubmissionForm() {
+  return useQuery({
+    queryKey: [...SUBMISSIONS, "form"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/submissions/form")),
+  });
+}
+
 /** The vendor's own submission limits and what it holds against them (`GET /vendor-portal/submissions/limits`, T-880). */
 export function useSubmissionLimits() {
   return useQuery({

@@ -10,6 +10,7 @@ import {
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
+  type CustomFieldValue,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
@@ -154,6 +155,20 @@ export class PartnerCandidateDetails {
   /** Current CTC per year in paise. */
   @ApiProperty({ type: Number, nullable: true })
   currentCtcPaise: number | null;
+
+  /** The candidate's custom values (T-2511), field id to value, without fields hidden from the caller's role. */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'array', items: { type: 'string' } },
+      ],
+    },
+  })
+  customFields: Record<string, CustomFieldValue>;
 }
 
 /** A candidate put forward for one requirement, at one pipeline stage. */

@@ -133,9 +133,9 @@ export function CustomFieldsSection() {
                   {field.options.length > 0 && ` · ${field.options.join(", ")}`}
                 </p>
                 {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
-                {(field.required || field.requiredAtSubmission || field.hiddenFromRoles.length > 0) && (
+                {(field.required || field.requiredAtSubmission || field.askOnApplicationForms || field.hiddenFromRoles.length > 0) && (
                   <p className="text-xs text-muted-foreground">
-                    {[field.required && "Required", field.requiredAtSubmission && "Required before submitting", field.hiddenFromRoles.length > 0 && `Hidden from ${field.hiddenFromRoles.map((r) => ROLE_LABEL[r]).join(", ")}`].filter(Boolean).join(" · ")}
+                    {[field.required && "Required", field.requiredAtSubmission && "Required before submitting", field.askOnApplicationForms && "Asked on application forms", field.hiddenFromRoles.length > 0 && `Hidden from ${field.hiddenFromRoles.map((r) => ROLE_LABEL[r]).join(", ")}`].filter(Boolean).join(" · ")}
                   </p>
                 )}
               </div>

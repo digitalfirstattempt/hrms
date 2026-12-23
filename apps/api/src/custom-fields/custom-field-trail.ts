@@ -11,6 +11,7 @@ export type DefinitionRow = {
   required: boolean;
   hiddenFromRoles: readonly string[];
   requiredAtSubmission: boolean;
+  askOnApplicationForms: boolean;
   archivedAt?: Date | null;
 };
 
@@ -25,6 +26,7 @@ export function definitionSnapshot(row: DefinitionRow): Prisma.InputJsonObject {
     required: row.required,
     hiddenFromRoles: [...row.hiddenFromRoles],
     requiredAtSubmission: row.requiredAtSubmission,
+    askOnApplicationForms: row.askOnApplicationForms,
     archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
   };
 }

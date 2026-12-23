@@ -14,6 +14,7 @@ import {
 import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { PublicPage } from "@/components/patterns/public-page";
@@ -24,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { contactFieldProblems } from "@/lib/contact-fields";
+import { askedFieldDef, customAnswersBody, type CustomTexts } from "@/lib/custom-fields";
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { salaryRangeText } from "@/lib/salary";
@@ -89,6 +91,10 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
   const [resume, setResume] = useState<File | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [problems, setProblems] = useState<{ phone?: string; email?: string; currentCtc?: string }>({});
+  // The agency's own questions (T-2511, D-22511): every one may be left blank.
+  const asked = job.customFields.map(askedFieldDef);
+  const [customTexts, setCustomTexts] = useState<CustomTexts>({});
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
 
   if (receipt) {
     return (
@@ -121,7 +127,9 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
     const currentCtcPaise = rupeeInputToPaise(text("currentCtc"));
     const currentCtc = currentCtcPaise === undefined ? CTC_PROBLEM : undefined;
     setProblems({ ...found, currentCtc });
-    if (found.phone || found.email || currentCtc) return;
+    const custom = customAnswersBody(asked, customTexts);
+    setCustomErrors(custom.errors ?? {});
+    if (found.phone || found.email || currentCtc || !custom.body) return;
     apply.mutate(
       {
         name: text("name"),
@@ -135,6 +143,7 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
         currentCompany: optional("currentCompany"),
         currentCtcPaise: currentCtcPaise ?? null,
         note: optional("note"),
+        ...(Object.keys(custom.body).length > 0 && { customFields: custom.body }),
         source: fromLink("source") ?? fromLink("utm_source"),
         utmMedium: fromLink("utm_medium") ?? null,
         utmCampaign: fromLink("utm_campaign") ?? null,
@@ -198,6 +207,16 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
             <Field id="skills" label="Skills" hint="For example: Excel, Tally, voice calls.">
               <Textarea id="skills" name="skills" rows={2} maxLength={JOB_APPLICATION_SKILLS_MAX} />
             </Field>
+            <CustomFieldInputs
+              fields={asked}
+              texts={customTexts}
+              errors={customErrors}
+              onChange={(id, text) => {
+                setCustomTexts((now) => ({ ...now, [id]: text }));
+                setCustomErrors((now) => ({ ...now, [id]: "" }));
+              }}
+            />
+            {asked.length > 0 && <p className="text-xs text-muted-foreground">You can leave an additional detail blank and still send your application.</p>}
             <Field id="resume" label="Resume" hint="PDF, DOC or DOCX, up to 2 MB." error={resumeError ?? undefined}>
               <Input
                 id="resume"

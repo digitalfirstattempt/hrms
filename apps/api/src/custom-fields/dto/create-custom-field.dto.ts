@@ -111,4 +111,13 @@ export class CreateCustomFieldDto {
   @IsOptional()
   @IsBoolean({ message: 'Required at submission must be yes or no.' })
   requiredAtSubmission?: boolean;
+
+  /**
+   * Candidate fields only: the public apply form and the vendor portal's submit form ask this field (T-2511, D-22511).
+   * Off unless sent. Leaving it blank never blocks an application, even on a required field.
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @IsBoolean({ message: 'Ask on application forms must be yes or no.' })
+  askOnApplicationForms?: boolean;
 }
