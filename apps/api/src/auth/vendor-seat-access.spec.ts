@@ -47,6 +47,8 @@ const SEAT_ALLOWED = [
   'VendorAuthController.login',
   'VendorAuthController.logout',
   'VendorAuthController.me',
+  // T-2511 (D-22511): a seat submits candidates, so it reads the questions of that form (label, type, choices; no answers).
+  'VendorPortalController.form',
   'VendorPortalController.limits',
   // T-2471 (D-22471): a seat sees its own candidates' Lineups (no payout) and writes its remark by reference.
   'VendorPortalController.lineups',
