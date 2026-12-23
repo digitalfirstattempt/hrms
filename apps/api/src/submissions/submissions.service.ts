@@ -130,9 +130,11 @@ import type { SetLineupRemarkDto } from './dto/set-lineup-remark.dto.js';
 import {
   assertManagerRemarkWriter,
   assertReferenceRemarkWriter,
+  lineupReplacements,
   lineupsWhere,
   replacedJoiningIds,
   shapeLineupMoney,
+  type LineupReplacement,
 } from './lineups.js';
 import {
   clientTrackerOrderBy,
@@ -826,7 +828,7 @@ export class SubmissionsService {
    * and the days left, by the rule of My incentives (T-2496, T-2508), the payment days, the Replacement label (no money, D-22496) and the row's Date
    * (`latestPostInterviewChanges`, else `latestStageMoves`: the latest move into the current stage); the Owner
    * and Managers also get the client fee, the vendor payout and Billed (`joiningAmountsOf`, T-2464),
-   * Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable placements only
+   * the replacement terms (`lineupReplacements`, T-2515), Billable (`billableJoiningIds`, T-2484) and the fee total over the whole filter, billable placements only
    * (`lineupFeeTotal`, capped at `FEE_TOTAL_CAP`; over it no total and `clientFeeTotalCapped`, T-2480, T-2484). A row
    * of a client billed per selection takes its fee and Billable from the selection (`selectionFeesOf`, T-2505, D-22505),
    * with or without a joining. The payout is null when the joining has no live incentive (T-2484); `inMonthlySlab`
@@ -869,6 +871,7 @@ export class SubmissionsService {
       selectionFees,
       slabs,
       expected,
+      replacements,
       feeTotal,
     ] = await Promise.all([
       latestPostInterviewChanges(this.prisma, rows),
@@ -907,6 +910,13 @@ export class SubmissionsService {
         joiningIds,
         now,
       ),
+      // The replacement period and the candidate replaced, as on Joinings, with the money (T-2515).
+      money
+        ? lineupReplacements(
+            this.prisma,
+            rows.map((row) => row.id),
+          )
+        : Promise.resolve(new Map<string, LineupReplacement>()),
       // The fee total runs over the whole filter, not only this page (T-2471), billable placements only (T-2484).
       money
         ? lineupFeeTotal(this.prisma, this.revisions, caller, where)
@@ -942,6 +952,7 @@ export class SubmissionsService {
               : null,
           billed: billed.has(row.id),
           replacement: jid !== null && replaced.has(jid),
+          terms: replacements.get(row.id),
           inMonthlySlab: jid !== null && slabs.has(jid),
           expected: expectedMoneyOf(jid ? expected.get(jid) : undefined),
           billable: selection

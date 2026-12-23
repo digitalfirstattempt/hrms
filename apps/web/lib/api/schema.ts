@@ -19123,6 +19123,11 @@ export interface components {
             id: string;
             name: string;
         };
+        LineupReplacementFor: {
+            /** Format: uuid */
+            joiningId: string;
+            candidateName: string;
+        };
         LineupRow: {
             expectedPaise: number | null;
             /** @description YYYY-MM-DD */
@@ -19172,6 +19177,8 @@ export interface components {
             vendorPayoutPaise?: number | null;
             billed?: boolean;
             billable?: boolean;
+            replacementDays?: number | null;
+            replacementFor?: components["schemas"]["LineupReplacementFor"] | null;
         };
         LineupPage: {
             items: components["schemas"]["LineupRow"][];
@@ -21401,6 +21408,8 @@ export interface components {
         JoiningResponse: {
             /** Format: uuid */
             id: string;
+            /** @example 2026-11-01 */
+            lineupDate: string | null;
             /** @example 2026-11-03 */
             joiningDate: string;
             annualCtcPaise: number | null;
@@ -21448,6 +21457,8 @@ export interface components {
             replacementFor: components["schemas"]["JoiningReplacementFor"] | null;
             amounts?: components["schemas"]["JoiningAmounts"];
             billable?: boolean;
+            /** @example 2026-12-03 */
+            billableOn?: string | null;
             joinedConfirmation: components["schemas"]["JoiningConfirmation"] | null;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -55273,6 +55284,8 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 stage?: "SELECTED_OR_JOINED" | "JOINED";
+                postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
+                label?: "NOT_INTERESTED" | "REPLACEMENT";
             };
             header?: never;
             path?: never;

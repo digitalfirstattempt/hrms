@@ -120,6 +120,7 @@ describe("the Joined tab (T-2361)", () => {
   const joining = (over: Partial<Joining> = {}): Joining =>
     ({
       id: "j",
+      lineupDate: "2026-11-01",
       joiningDate: "2026-11-02",
       lastWorkingDay: "2026-10-31",
       annualCtcPaise: 120_000_000,
@@ -171,6 +172,7 @@ describe("the Joined tab (T-2361)", () => {
 
   it("maps all ten columns", () => {
     expect(joinedRow(joining())).toEqual({
+      date: "1 Nov 2026",
       candidate: "Deepa",
       client: "Deepa Pvt Ltd",
       jd: "Developer",
@@ -438,29 +440,49 @@ describe("invoice action and amounts (T-2464)", () => {
     expect(invoiceAction(joining({ billing: BILLING }), role)).toEqual({ kind: "view", label: "View invoice", href: "/invoices?open=inv-1" });
   });
 
-  it.each(["BOSS", "ACCOUNTS"] as const)("gives a %s Raise invoice on a joined placement not billed, with it ticked", (role) => {
-    const action = invoiceAction(joining(), role);
-    expect(action?.kind).toBe("raise");
-    const url = new URL(action?.href ?? "", "http://x");
+  const TODAY = "2026-12-02";
+  const billable = (over: Partial<Joining> = {}) => joining({ billable: true, billableOn: TODAY, ...over });
+
+  it.each(["BOSS", "ACCOUNTS"] as const)("gives a %s Raise invoice from the day it is in the raise list, with it ticked", (role) => {
+    const action = invoiceAction(billable(), role, TODAY);
+    if (action?.kind !== "raise") throw new Error("no Raise invoice");
+    const url = new URL(action.href, "http://x");
     expect(url.pathname).toBe("/invoices");
     expect(url.searchParams.get("new")).toBe("1");
     expect(url.searchParams.get("billSubmission")).toBe("s");
     expect(url.searchParams.get("billCandidate")).toBe("Deepa");
   });
 
-  it("raises for an Active placement too, never for one Pending, Dropped or Not joined", () => {
-    expect(invoiceAction(joining({ status: "ACTIVE" }), "BOSS")?.kind).toBe("raise");
-    for (const status of ["SCHEDULED", "DROPPED", "NOT_JOINED"] as const) {
-      expect(invoiceAction(joining({ status }), "BOSS")).toBeNull();
+  it("says the day it becomes billable before that day, with no link to an empty list (T-2515)", () => {
+    expect(invoiceAction(billable({ billableOn: "2026-12-03" }), "BOSS", TODAY)).toEqual({ kind: "later", label: "Billable from 3 Dec 2026" });
+    expect(invoiceAction(billable({ billableOn: "2026-12-01" }), "BOSS", TODAY)?.kind).toBe("raise");
+  });
+
+  it("counts today in India (T-2515)", () => {
+    vi.useFakeTimers();
+    // 19:00 UTC on 1 Dec is 2 Dec in India.
+    vi.setSystemTime(new Date("2026-12-01T19:00:00Z"));
+    expect(invoiceAction(billable(), "BOSS")?.kind).toBe("raise");
+    vi.setSystemTime(new Date("2026-12-01T18:00:00Z"));
+    expect(invoiceAction(billable(), "BOSS")?.kind).toBe("later");
+  });
+
+  it("follows the API's billable rule at every status, a drop after the replacement period included (T-2515)", () => {
+    for (const status of ["SCHEDULED", "JOINED", "ACTIVE", "DROPPED", "NOT_JOINED"] as const) {
+      expect(invoiceAction(billable({ status }), "BOSS", TODAY)?.kind).toBe("raise");
+      expect(invoiceAction(joining({ status, billable: false, billableOn: null }), "BOSS", TODAY)).toBeNull();
+      // The key is left out for a role that gets no amounts.
+      expect(invoiceAction(joining({ status }), "BOSS", TODAY)).toBeNull();
     }
   });
 
   it("gives a Manager no Raise: only the invoice writers raise", () => {
-    expect(invoiceAction(joining(), "MANAGER")).toBeNull();
+    expect(invoiceAction(billable(), "MANAGER", TODAY)).toBeNull();
+    expect(invoiceAction(billable({ billableOn: "2027-01-01" }), "MANAGER", TODAY)).toBeNull();
   });
 
   it.each(["TL", "RECRUITER"] as const)("gives a %s no invoice action, billed or not", (role) => {
-    expect(invoiceAction(joining(), role)).toBeNull();
+    expect(invoiceAction(billable(), role, TODAY)).toBeNull();
     expect(invoiceAction(joining({ billing: BILLING }), role)).toBeNull();
   });
 

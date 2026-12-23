@@ -5,8 +5,6 @@ import {
   POST_INTERVIEW_STATUSES,
   canSeeLineupMoney,
   canWriteManagerRemark,
-  isLineupNotInterested,
-  isRejectionOvertaken,
   postInterviewStatusesFor,
   type PostInterviewStatus,
   type Role,
@@ -104,6 +102,10 @@ export function lineupCells(row: LineupRow) {
     paymentDays: daysText(row.paymentTermsDays),
     clientFee: moneyText(row.clientFeePaise),
     vendorPayout: moneyText(row.vendorPayoutPaise),
+    // The replacement period of the placement, as on Joinings (T-2515).
+    replacementPeriod: daysText(row.replacementDays),
+    // The dropped candidate this one replaces, worded as on Joinings; null when it replaces nobody or the API left it out.
+    replacementFor: row.replacementFor ? `Replacement for ${row.replacementFor.candidateName}` : null,
   };
 }
 
@@ -118,22 +120,11 @@ export function lineupLabels(row: Pick<LineupRow, "billed" | "replacement">): st
   return labels;
 }
 
-/**
- * Which badges the Outcome cell shows: the post-interview outcome when set, and the stage when there is no outcome or
- * the stage says more: Joined, Dropped, or Selected with an earlier round's outcome (T-2507). A hand-set outcome never
- * hides that the candidate was selected, joined or dropped, and a Rejected one is not shown once they were selected
- * after all (`isRejectionOvertaken`). A Dropped
- * row with status Not interested (T-2484) shows only its stage badge, named "Not interested" (`lineupStageLabel`): its
- * Rejected outcome would hide why.
- */
-export function outcomeBadges(row: Pick<LineupRow, "postInterviewStatus" | "stage" | "status">): { outcome: boolean; stage: boolean } {
-  if (isLineupNotInterested(row)) return { outcome: false, stage: true };
-  const outcome = row.postInterviewStatus != null && !isRejectionOvertaken(row);
-  return { outcome, stage: !outcome || row.stage === "JOINED" || row.stage === "DROPPED" || (row.stage === "SELECTED" && row.postInterviewStatus !== "SELECTED") };
-}
+/** Which badges the Outcome cell shows: the one shared rule, so staff and vendor Lineups agree (T-2515). */
+export { lineupOutcomeParts as outcomeBadges } from "@fa/shared";
 
 /**
- * The table's columns for a role: Sr no, then Date (T-2496); the Client fee and Vendor payout columns only for the Owner and Managers
+ * The table's columns for a role: Sr no, then Date (T-2496); the Replacement, Client fee and Vendor payout columns only for the Owner and Managers
  * (the API sends them to them only).
  */
 export type LineupColumn =
@@ -146,13 +137,14 @@ export type LineupColumn =
   | "joining"
   | "remarks"
   | "payout"
+  | "replacement"
   | "clientFee"
   | "vendorPayout"
   | "actions";
 
 export function lineupColumns(role: Role): LineupColumn[] {
   const columns: LineupColumn[] = ["srNo", "date", "candidate", "clientPosition", "reference", "outcome", "joining", "remarks", "payout"];
-  if (canSeeLineupMoney(role)) columns.push("clientFee", "vendorPayout");
+  if (canSeeLineupMoney(role)) columns.push("replacement", "clientFee", "vendorPayout");
   columns.push("actions");
   return columns;
 }

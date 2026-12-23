@@ -63,13 +63,22 @@ export class LineupRef {
   name: string;
 }
 
+/** The dropped placement the row's joining replaces (T-2515), as on Joinings. */
+export class LineupReplacementFor {
+  @ApiProperty({ format: 'uuid' })
+  joiningId: string;
+
+  @ApiProperty()
+  candidateName: string;
+}
+
 /**
  * One row of Lineups (T-2471, Book1 LINEUPS): the candidate after the interview. The reference is the vendor the
  * candidate came from, else the owning recruiter. Dates are `YYYY-MM-DD`; money is paise. `payoutPaise` is the live
  * incentives of the joining the caller may read (a Recruiter their own), null before a joining or while nothing is raised (then the
  * `expected...` fields say what to expect, T-2514); `dueOn` and
  * `dueInDays` are that payout's unpaid due day (T-2496). `replacement` is a label every role gets, with no money (D-22496).
- * `clientFeePaise`, `vendorPayoutPaise`, `billed` and `billable` are sent to the Owner and Managers only: the keys are
+ * `clientFeePaise`, `vendorPayoutPaise`, `billed`, `billable`, `replacementDays` and `replacementFor` are sent to the Owner and Managers only: the keys are
  * absent for every other role (D-22475 lines 6 and 11).
  */
 export class LineupRow extends ExpectedIncentiveFields {
@@ -112,7 +121,7 @@ export class LineupRow extends ExpectedIncentiveFields {
   @ApiProperty({ enum: STAGES })
   stage: Stage;
 
-  /** The status within the stage (T-2484): Dropped with Not interested shows "Not interested" (`lineupOutcomeLabel`). */
+  /** The status within the stage (T-2484): Dropped with Not interested shows "Not interested" (`lineupOutcomeParts`). */
   @ApiProperty({ enum: SUBMISSION_STATUSES, nullable: true })
   status: SubmissionStatus | null;
 
@@ -201,6 +210,17 @@ export class LineupRow extends ExpectedIncentiveFields {
    */
   @ApiPropertyOptional()
   billable?: boolean;
+
+  /**
+   * The replacement period in days, the value Joinings shows (T-2515): the snapshot taken at Joined, else the approved
+   * job's; null when there is none. Sent to the Owner and Managers only.
+   */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  replacementDays?: number | null;
+
+  /** The placement this row's joining replaces, through a replacement case (T-2515); null for none. Sent with the days. */
+  @ApiPropertyOptional({ type: LineupReplacementFor, nullable: true })
+  replacementFor?: LineupReplacementFor | null;
 }
 
 /**

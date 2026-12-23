@@ -224,10 +224,13 @@ describe("columns by role", () => {
     for (const role of ["BOSS", "MANAGER"] as const) {
       expect(lineupColumns(role)).toContain("clientFee");
       expect(lineupColumns(role)).toContain("vendorPayout");
+      // Next to the payment days in the Payout cell, as in the sheet (T-2515).
+      expect(lineupColumns(role)[lineupColumns(role).indexOf("payout") + 1]).toBe("replacement");
     }
     for (const role of ["TL", "RECRUITER"] as const) {
       expect(lineupColumns(role)).not.toContain("clientFee");
       expect(lineupColumns(role)).not.toContain("vendorPayout");
+      expect(lineupColumns(role)).not.toContain("replacement");
     }
   });
 
@@ -242,6 +245,18 @@ describe("columns by role", () => {
       expect(columns).toContain("payout");
       expect(columns).toContain("remarks");
     }
+  });
+});
+
+describe("replacement terms (T-2515)", () => {
+  it("shows the period in days and names the candidate replaced", () => {
+    expect(lineupCells(row({ replacementDays: 90, replacementFor: { joiningId: "j0", candidateName: "Deepa K" } }))).toMatchObject({ replacementPeriod: "90 days", replacementFor: "Replacement for Deepa K" });
+    expect(lineupCells(row({ replacementDays: 1, replacementFor: null }))).toMatchObject({ replacementPeriod: "1 day", replacementFor: null });
+    expect(lineupCells(row({ replacementDays: 0 })).replacementPeriod).toBe("0 days");
+  });
+  it("shows a dash for none, and nothing for a role the API sends none", () => {
+    expect(lineupCells(row({ replacementDays: null })).replacementPeriod).toBe("—");
+    expect(lineupCells(row())).toMatchObject({ replacementPeriod: "—", replacementFor: null });
   });
 });
 

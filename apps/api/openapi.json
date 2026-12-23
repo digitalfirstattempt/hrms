@@ -37861,6 +37861,36 @@
                 "JOINED"
               ]
             }
+          },
+          {
+            "name": "postInterviewStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERVIEW_DONE",
+                "FIRST_ROUND_DONE",
+                "SECOND_ROUND_DONE",
+                "HR_SELECT",
+                "SHORTLISTED",
+                "SHARED_WITH_CLIENT",
+                "SELECTED",
+                "REJECTED"
+              ]
+            }
+          },
+          {
+            "name": "label",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_INTERESTED",
+                "REPLACEMENT"
+              ]
+            }
           }
         ],
         "responses": {
@@ -71885,6 +71915,22 @@
           "name"
         ]
       },
+      "LineupReplacementFor": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "joiningId",
+          "candidateName"
+        ]
+      },
       "LineupRow": {
         "type": "object",
         "properties": {
@@ -72070,6 +72116,19 @@
           },
           "billable": {
             "type": "boolean"
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "replacementFor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LineupReplacementFor"
+              }
+            ]
           }
         },
         "required": [
@@ -80664,6 +80723,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "lineupDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-01"
+          },
           "joiningDate": {
             "type": "string",
             "example": "2026-11-03"
@@ -80849,6 +80913,11 @@
           "billable": {
             "type": "boolean"
           },
+          "billableOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-03"
+          },
           "joinedConfirmation": {
             "nullable": true,
             "type": "object",
@@ -80868,6 +80937,7 @@
         },
         "required": [
           "id",
+          "lineupDate",
           "joiningDate",
           "annualCtcPaise",
           "monthlyTakeHomePaise",

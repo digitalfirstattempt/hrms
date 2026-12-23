@@ -20,6 +20,7 @@ afterEach(cleanup);
 const joining = (over: Partial<Joining> = {}): Joining =>
   ({
     id: "j1",
+    lineupDate: "2026-11-21",
     joiningDate: "2026-11-02",
     status: "DROPPED",
     lastWorkingDay: "2026-10-30",
@@ -56,7 +57,7 @@ const joining = (over: Partial<Joining> = {}): Joining =>
     ...over,
   }) as Joining;
 
-const handlers = () => ({ onPage: vi.fn(), onEdit: vi.fn(), onDocuments: vi.fn() });
+const handlers = () => ({ onPage: vi.fn(), onEdit: vi.fn(), onDocuments: vi.fn(), onManagerRemark: vi.fn() });
 
 function show(variant: JoiningSheetVariant, items: Joining[], canEdit = true, on = handlers()) {
   render(<JoiningSheetTable variant={variant} data={{ items, total: items.length, page: 1, pageSize: 20 }} isFetching={false} canEdit={canEdit} {...on} />);
@@ -72,7 +73,7 @@ const DROP = ["Drop date", "Drop reason", "Previous stage", "Before / after join
 describe("JoiningSheetTable (T-2506)", () => {
   it("keeps the Joined tab as it was: the sheet columns and nothing else", () => {
     show("joined", [joining({ status: "JOINED" })]);
-    expect(headers()).toEqual(["Candidate", ...SHEET, "Actions"]);
+    expect(headers()).toEqual(["Date", "Candidate", ...SHEET, "Actions"]);
   });
 
   it("gives Dropped every sheet column next to the drop columns", () => {
@@ -149,5 +150,52 @@ describe("JoiningSheetTable (T-2506)", () => {
     show("dropped", [joining({ billing: { invoiceId: "i1", invoiceNumber: "FA/26-27/0001", invoiceStatus: "ISSUED" }, replacementFor: { joiningId: "j0", candidateName: "Deepa K" } })], false);
     expect(screen.getByRole("link", { name: "View invoice for Deepa Rao" })).toBeTruthy();
     expect(screen.getByText("Replacement for Deepa K")).toBeTruthy();
+  });
+
+  it.each(["joined", "dropped", "dates"] as const)("starts %s with the Lineups Date, a dash when it has none (T-2515)", (variant) => {
+    show(variant, [joining(), joining({ id: "j2", lineupDate: null })]);
+    expect(headers()[0]).toBe("Date");
+    const [, first, second] = screen.getAllByRole("row");
+    expect(within(first!).getAllByRole("cell")[0]!.textContent).toBe("21 Nov 2026");
+    expect(within(second!).getAllByRole("cell")[0]!.textContent).toBe("—");
+  });
+
+  it("folds the money, the replacement period and the remarks under the name for small screens (T-2515)", () => {
+    show("joined", [joining({ billable: false })]);
+    const name = screen.getByText("Deepa Rao").closest("td")!.textContent;
+    expect(name).toContain("Client fee ₹25,000 (Not billable)");
+    expect(name).toContain("Vendor ₹10,000 · Recruiter ₹2,000 · Payment 30 days");
+    expect(name).toContain("Replacement period 90 days");
+    expect(name).toContain("Manager remark: Call back");
+  });
+
+  it("folds no money for a role the API sends none (T-2515)", () => {
+    const row = joining();
+    delete row.amounts;
+    show("joined", [row]);
+    expect(screen.queryByText("Client fee", { exact: false })).toBeNull();
+    expect(screen.queryByText("Payment 30 days", { exact: false })).toBeNull();
+  });
+
+  it.each(["BOSS", "MANAGER"] as const)("lets a %s edit the manager remark from the row (T-2515)", async (role) => {
+    session.role = role;
+    const row = joining();
+    const on = show("joined", [row], false);
+    await userEvent.click(screen.getByRole("button", { name: "Edit manager remark for Deepa Rao" }));
+    expect(on.onManagerRemark).toHaveBeenCalledWith(row);
+  });
+
+  it("offers a TL no manager remark edit (T-2515)", () => {
+    session.role = "TL";
+    show("joined", [joining()]);
+    expect(screen.queryByRole("button", { name: /Edit manager remark/ })).toBeNull();
+  });
+
+  it("says when a placement becomes billable, then offers Raise invoice, on Dropped too (T-2515)", () => {
+    show("dropped", [joining({ billable: true, billableOn: "2999-01-01" }), joining({ id: "j2", billable: true, billableOn: "2026-01-01" })]);
+    const [, early, due] = screen.getAllByRole("row");
+    expect(within(early!).getByText("Billable from 1 Jan 2999")).toBeTruthy();
+    expect(within(early!).queryByRole("link", { name: /Raise invoice/ })).toBeNull();
+    expect(within(due!).getByRole("link", { name: "Raise invoice for Deepa Rao" })).toBeTruthy();
   });
 });

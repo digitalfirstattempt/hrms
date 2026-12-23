@@ -122,6 +122,13 @@ export class JoiningResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
+  /**
+   * The Date column, the same day as on Lineups (T-2515, D-22496): the India day of the latest post-interview outcome
+   * change, else of the latest move into the current stage; null when neither is recorded.
+   */
+  @ApiProperty({ type: String, nullable: true, example: '2026-11-01' })
+  lineupDate: string | null;
+
   /** `YYYY-MM-DD`. */
   @ApiProperty({ example: '2026-11-03' })
   joiningDate: string;
@@ -304,6 +311,13 @@ export class JoiningResponse {
    */
   @ApiPropertyOptional()
   billable?: boolean;
+
+  /**
+   * The first day the placement is in the Raise invoice list (T-2515, `invoiceableFrom`), `YYYY-MM-DD`; null when it is
+   * not billable or already on an invoice. Sent with `billable`.
+   */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-12-03' })
+  billableOn?: string | null;
 
   /** Who moved the candidate to Joined and when (T-2361); null unless at Joined now. */
   @ApiProperty({ type: JoiningConfirmation, nullable: true })

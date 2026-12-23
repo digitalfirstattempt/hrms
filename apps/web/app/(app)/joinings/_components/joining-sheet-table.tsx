@@ -1,6 +1,7 @@
 "use client";
 
-import { FileCheck, FileText, Pencil } from "lucide-react";
+import { canWriteManagerRemark } from "@fa/shared";
+import { FileCheck, FileText, MessageSquare, Pencil } from "lucide-react";
 import Link from "next/link";
 import { Pager } from "@/components/patterns/pager";
 import { JoiningStatusBadge, StatusBadge } from "@/components/patterns/status-badge";
@@ -31,6 +32,7 @@ export function JoiningSheetTable({
   onPage,
   onEdit,
   onDocuments,
+  onManagerRemark,
 }: {
   variant: JoiningSheetVariant;
   data: { items: Joining[]; total: number; page: number; pageSize: number };
@@ -40,13 +42,15 @@ export function JoiningSheetTable({
   onPage: (page: number) => void;
   onEdit: (joining: Joining) => void;
   onDocuments: (joining: Joining) => void;
+  /** Opens the Lineups remark dialog (T-2515); offered to the roles the API lets write it (`canWriteManagerRemark`). */
+  onManagerRemark: (joining: Joining) => void;
 }) {
   const me = useCurrentUser();
   const stageLabel = useStageName();
   const dates = variant === "dates";
   const dropped = variant === "dropped";
-  // Edit for schedulers, View or Raise invoice for the roles that open invoices (T-2464).
-  const hasActions = canEdit || opensInvoices(me.role);
+  // Edit for schedulers, View or Raise invoice for the roles that open invoices (T-2464), the manager remark (T-2515).
+  const hasActions = canEdit || opensInvoices(me.role) || canWriteManagerRemark(me.role);
   const showAmounts = data.items.some((j) => j.amounts !== undefined);
   const showContact = showsJoinerContact(data.items);
   // The drop date takes the phone's second column on Dropped; the joining date folds in under the candidate there.
@@ -57,6 +61,7 @@ export function JoiningSheetTable({
       <Table aria-busy={isFetching}>
         <TableHeader>
           <TableRow>
+            <TableHead className="hidden text-overline uppercase md:table-cell">Date</TableHead>
             <TableHead className="text-overline uppercase">Candidate</TableHead>
             {dates && (
               <>
@@ -116,6 +121,7 @@ export function JoiningSheetTable({
             const drop = dropped ? droppedRow(joining, stageLabel) : null;
             return (
               <TableRow key={joining.id}>
+                <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{row.date}</TableCell>
                 <TableCell className="min-w-40 max-w-72">
                   <p className="font-medium whitespace-normal">{row.candidate}</p>
                   <BillingBadges joining={joining} />
@@ -145,6 +151,27 @@ export function JoiningSheetTable({
                       <span className="tabular">{row.phone}</span> · {row.location}
                     </p>
                   )}
+                  <p className="text-xs whitespace-normal text-muted-foreground md:hidden">
+                    Date <span className="tabular">{row.date}</span>
+                  </p>
+                  {money && (
+                    <>
+                      <p className="text-xs whitespace-normal text-muted-foreground tabular lg:hidden">
+                        Client fee {money.clientFee}
+                        {money.clientFeeHint && ` (${money.clientFeeHint})`}
+                      </p>
+                      <p className="text-xs whitespace-normal text-muted-foreground tabular xl:hidden">
+                        Vendor {money.vendor} · Recruiter {money.recruiter}
+                        {money.recruiterHint && ` (${money.recruiterHint})`} · Payment {money.paymentDays}
+                      </p>
+                    </>
+                  )}
+                  <div className="text-xs whitespace-normal text-muted-foreground xl:hidden">
+                    <p>Replacement period {row.replacementPeriod}</p>
+                    <p>Reference remark: {row.referenceRemark}</p>
+                    <p>Vendor remark: {row.vendorRemark}</p>
+                    <p>Manager remark: {row.managerRemark}</p>
+                  </div>
                   {dates && (
                     <div className="mt-1 md:hidden">
                       <DocumentsButton joining={joining} onOpen={onDocuments} />
@@ -211,7 +238,7 @@ export function JoiningSheetTable({
                 <TableCell className="hidden whitespace-nowrap xl:table-cell">{row.payoutStatus}</TableCell>
                 <TableCell className="hidden text-sm whitespace-normal xl:table-cell">{row.confirmation}</TableCell>
                 <TableCell className="hidden min-w-40 max-w-60 text-sm whitespace-normal xl:table-cell">{row.managerRemark}</TableCell>
-                {hasActions && <RowActions joining={joining} canEdit={canEdit} onEdit={() => onEdit(joining)} />}
+                {hasActions && <RowActions joining={joining} canEdit={canEdit} onEdit={() => onEdit(joining)} onManagerRemark={() => onManagerRemark(joining)} />}
               </TableRow>
             );
           })}
@@ -258,15 +285,16 @@ function BillingBadges({ joining }: { joining: Joining }) {
   );
 }
 
-/** Edit for schedulers, plus View invoice or Raise invoice for the roles `invoiceAction` gives one (T-2464). */
-function RowActions({ joining, canEdit, onEdit }: { joining: Joining; canEdit: boolean; onEdit: () => void }) {
+/** Edit for schedulers, the manager remark for its writers (T-2515), and what `invoiceAction` gives the role (T-2464). */
+function RowActions({ joining, canEdit, onEdit, onManagerRemark }: { joining: Joining; canEdit: boolean; onEdit: () => void; onManagerRemark: () => void }) {
   const me = useCurrentUser();
   const action = invoiceAction(joining, me.role);
   const name = joining.submission.candidate.name;
   return (
     <TableCell className="text-right">
       <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
-        {action && (
+        {action?.kind === "later" && <span className="text-xs text-muted-foreground tabular">{action.label}</span>}
+        {action && action.kind !== "later" && (
           <Button asChild variant="outline" size="sm">
             <Link href={action.href} aria-label={`${action.label} for ${name}`}>
               <FileText /> {action.label}
@@ -276,6 +304,11 @@ function RowActions({ joining, canEdit, onEdit }: { joining: Joining; canEdit: b
         {canEdit && (
           <Button variant="outline" size="sm" aria-label={`Edit joining of ${name}`} onClick={onEdit}>
             <Pencil /> Edit
+          </Button>
+        )}
+        {canWriteManagerRemark(me.role) && (
+          <Button variant="ghost" size="icon-sm" aria-label={`Edit manager remark for ${name}`} title="Edit manager remark" onClick={onManagerRemark}>
+            <MessageSquare />
           </Button>
         )}
       </div>

@@ -108,6 +108,8 @@ describe("vendorLineupCells (T-2471)", () => {
     const cells = vendorLineupCells(
       row({
         job: { title: "Telecaller", code: 12, clientName: null },
+        stage: "INTERVIEW_COMPLETED",
+        stageLabel: "Interview completed",
         postInterviewStatus: "HR_SELECT",
         joiningDate: "2026-12-15",
         payoutPaise: 1000000,
@@ -145,6 +147,16 @@ describe("vendorLineupCells (T-2471)", () => {
     expect(outcome("NOT_INTERESTED", "REJECTED")).toBe("Not interested");
     expect(outcome("REJECTED", null)).toBe("Rejected");
     expect(outcome("DROPPED", "SELECTED")).toBe("Dropped");
+  });
+
+  it.each([
+    ["JOINED", "Joined", "SELECTED", "Joined"],
+    ["JOINED", "Joined", "REJECTED", "Joined"],
+    ["SELECTED", "Selected", "REJECTED", "Selected"],
+    ["SELECTED", "Selected", "HR_SELECT", "Selected"],
+    ["INTERVIEW_COMPLETED", "Interview completed", "REJECTED", "Rejected"],
+  ] as const)("reads what the candidate is now (T-2515): %s after %s, outcome %s", (stage, stageLabel, postInterviewStatus, text) => {
+    expect(vendorLineupCells(row({ stage, stageLabel, postInterviewStatus }), false).outcome).toBe(text);
   });
 
   it("shows the vendor's own remark (T-2480)", () => {

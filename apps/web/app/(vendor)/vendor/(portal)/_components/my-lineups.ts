@@ -22,7 +22,8 @@ export function vendorLineupCells(row: VendorLineupRow, isMain: boolean) {
     interview: row.interviewAt ? formatInterviewWhen(row.interviewAt, row.interviewTimeSet) : DASH,
     location: row.currentLocation?.trim() ? row.currentLocation : DASH,
     job: row.job ? `${clientDisplayName(row.job.clientName)} · ${requirementCode(row.job.code)} ${row.job.title}` : DASH,
-    // A dropped row reads as on My submissions: Rejected, Not interested or Dropped (T-2507); the rest as on staff Lineups.
+    // A dropped row reads as on My submissions: Rejected, Not interested or Dropped (T-2507); the rest by the
+    // staff rule in one text (T-2515): a joined candidate is Joined, whatever outcome was set before.
     outcome: row.droppedAs ? VENDOR_CANDIDATE_STATUS_LABEL[row.droppedAs] : lineupOutcomeLabel(row, row.stageLabel),
     joiningDate: formatBusinessDate(row.joiningDate),
     // Its own candidate's EMP ID and last working day (T-2496, D-22496).

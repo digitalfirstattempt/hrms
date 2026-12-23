@@ -6,11 +6,13 @@ import {
 } from '@nestjs/common';
 import {
   CANDIDATE_FIELDS_MAX,
+  LINEUP_STAGES,
   VENDOR_CANDIDATE_STATUS_LABEL,
   VENDOR_VERIFICATION_STEPS,
   stageName,
   vendorCandidateStatus,
   type PipelineStageRule,
+  type PostInterviewStatus,
   type Stage,
   type VendorLineupStage,
 } from '@fa/shared';
@@ -86,7 +88,9 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { agreementOn } from '../vendors/commercial-terms.js';
 import {
   dueInDaysFrom,
+  LINEUP_LABEL_WHERE,
   LINEUP_ROW,
+  lineupOutcomeWhere,
   replacedJoiningIds,
 } from '../submissions/lineups.js';
 import type { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
@@ -330,14 +334,55 @@ const LINEUP_SELECT = {
 export const LINEUP_AGREEMENTS_MAX = 200;
 
 /**
+ * The Dropped rows that ended as `status` for the vendor: the `where` twin of `vendorCandidateStatus` (`droppedAs`): the
+ * reason the agency gave decides, else the status within Dropped. Change both together.
+ */
+function droppedAsWhere(
+  status: 'REJECTED' | 'NOT_INTERESTED',
+): Prisma.SubmissionWhereInput {
+  return {
+    stage: 'DROPPED',
+    OR: [
+      { rejectionReason: { vendorStatus: status } },
+      { rejectionReasonId: null, status },
+    ],
+  };
+}
+
+/**
+ * The outcome filter of the vendor's Lineups (T-2515). Its Outcome cell is one text (`lineupOutcomeLabel`, `droppedAs`
+ * for a drop), so a filter returns the rows that read so: the staff filter (`lineupOutcomeWhere`) while the stage does
+ * not say more, plus the ones at Selected for Selected and the drops shown as Rejected for Rejected. A joined candidate is
+ * under none of them; the stage filter finds it.
+ */
+export function vendorLineupOutcomeWhere(
+  status: PostInterviewStatus,
+): Prisma.SubmissionWhereInput {
+  const open: Prisma.SubmissionWhereInput = {
+    AND: [lineupOutcomeWhere(status), { stage: { notIn: [...LINEUP_STAGES] } }],
+  };
+  if (status === 'SELECTED') return { OR: [open, { stage: 'SELECTED' }] };
+  if (status === 'REJECTED') return { OR: [open, droppedAsWhere(status)] };
+  return open;
+}
+
+/**
  * The `where` of the vendor's Lineups (T-2471): live submissions of the signed-in login's own candidates
  * (`vendorCandidateScope`, a seat only what it added) that are on Lineups (`LINEUP_ROW`); `q` matches the name, `stage`
- * keeps the rows there now. The dashboard's Selected and Joined counts are this `where` too (T-2508), so a card and the
+ * keeps the rows there now, `postInterviewStatus` and `label` (T-2515) the rows that read so. The dashboard's Selected and Joined counts are this `where` too (T-2508), so a card and the
  * list it opens cannot differ.
  */
 export function vendorLineupsWhere(
   vendor: VendorSession,
-  { q, stage }: Pick<ListVendorLineupsQuery, 'q' | 'stage'>,
+  {
+    q,
+    stage,
+    postInterviewStatus,
+    label,
+  }: Pick<
+    ListVendorLineupsQuery,
+    'q' | 'stage' | 'postInterviewStatus' | 'label'
+  >,
 ): Prisma.SubmissionWhereInput {
   const filters: Prisma.SubmissionWhereInput[] = [
     { candidate: vendorCandidateScope(vendor) },
@@ -350,6 +395,16 @@ export function vendorLineupsWhere(
     });
   }
   if (stage) filters.push({ stage: { in: [...LINEUP_STAGE_IN[stage]] } });
+  if (postInterviewStatus) {
+    filters.push(vendorLineupOutcomeWhere(postInterviewStatus));
+  }
+  if (label) {
+    filters.push(
+      label === 'NOT_INTERESTED'
+        ? droppedAsWhere(label)
+        : LINEUP_LABEL_WHERE[label],
+    );
+  }
   return { AND: filters };
 }
 

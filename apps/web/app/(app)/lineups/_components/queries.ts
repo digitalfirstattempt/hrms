@@ -7,7 +7,6 @@ import { invalidateStageDependents } from "@/lib/query-keys";
 /** The Lineups filters (T-2471, T-2480): search, page, and the API's optional client, job, outcome, stage and Billed filters. */
 export type LineupsParams = NonNullable<operations["SubmissionsController_lineups"]["parameters"]["query"]>;
 export type SetPostInterviewStatusBody = components["schemas"]["SetPostInterviewStatusDto"];
-export type SetLineupRemarkBody = components["schemas"]["SetLineupRemarkDto"];
 
 /** Every Lineups key starts with the module slug, so one invalidation refreshes the page after any row action. */
 const LINEUPS = ["lineups"] as const;
@@ -31,26 +30,6 @@ export function useSetPostInterviewStatus() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: SetPostInterviewStatusBody }) =>
       unwrap(api.POST("/submissions/{id}/post-interview-status", { params: { path: { id } }, body })),
-    onSuccess: () => invalidateStageDependents(queryClient),
-  });
-}
-
-/** Writes the remark by reference (`PATCH /submissions/:id/reference-remark`, the submission's owner only). */
-export function useSetReferenceRemark() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: SetLineupRemarkBody }) =>
-      unwrap(api.PATCH("/submissions/{id}/reference-remark", { params: { path: { id } }, body })),
-    onSuccess: () => invalidateStageDependents(queryClient),
-  });
-}
-
-/** Writes the remark by manager (`PATCH /submissions/:id/manager-remark`, the Owner and Managers only). */
-export function useSetManagerRemark() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: SetLineupRemarkBody }) =>
-      unwrap(api.PATCH("/submissions/{id}/manager-remark", { params: { path: { id } }, body })),
     onSuccess: () => invalidateStageDependents(queryClient),
   });
 }
