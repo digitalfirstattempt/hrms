@@ -87,7 +87,7 @@ export class ClientTrackerRow {
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
 
-  /** Whether the client form has stored answers (T-2503). */
+  /** Whether the client form is filled (T-2503): it has stored answers, or an interview was booked at a client that asks nothing (T-2519). */
   @ApiProperty()
   clientFormFilled: boolean;
 

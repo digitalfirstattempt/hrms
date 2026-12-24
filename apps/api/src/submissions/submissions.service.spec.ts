@@ -61,6 +61,7 @@ import {
   clientFormRequired,
   scheduleRound,
 } from '../interviews/schedule-round.js';
+import { completeInterviewOnMove } from './interview-completed-move.js';
 import { CUSTOM_STAGE_GONE, CUSTOM_STAGE_OTHER_STAGE } from './stage-move.js';
 import { CUSTOM_STAGE_NOT_FOUND } from '../pipeline-config/custom-stages.service.js';
 import { CLIENT_CUSTOM_FIELD_SELECT } from '../clients/client-custom-field-select.js';
@@ -99,6 +100,9 @@ vi.mock('../interviews/schedule-round.js', async (importOriginal) => ({
 vi.mock('../vendors/vendor-caps.js', () => ({
   assertWithinVendorCaps: vi.fn().mockResolvedValue(undefined),
   assertWithinSeatCap: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('./interview-completed-move.js', () => ({
+  completeInterviewOnMove: vi.fn(),
 }));
 vi.mock('./reuse-notice.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./reuse-notice.js')>()),
@@ -2539,6 +2543,42 @@ describe('SubmissionsService', () => {
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
     });
 
+    it('closes the interview on a move into Interview completed, in the same transaction (T-2521)', async () => {
+      vi.mocked(completeInterviewOnMove).mockClear();
+      prisma.submission.findFirst.mockResolvedValueOnce(
+        row('INTERVIEW_SCHEDULED'),
+      );
+      await service.move(as('MANAGER'), SUBMISSION, {
+        stage: 'INTERVIEW_COMPLETED',
+        note: 'Went well.',
+      });
+      expect(completeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(tx, {
+        submissionId: SUBMISSION,
+        status: null,
+        changedById: ME,
+        note: 'Went well.',
+        now: expect.any(Date),
+      });
+    });
+
+    it.each<[Stage, Stage]>([
+      ['INTERVIEW_COMPLETED', 'INTERVIEW_COMPLETED'],
+      ['INTERESTED', 'SCREENING'],
+    ])(
+      'leaves the interview alone on a move from %s to %s (T-2521)',
+      async (from, to) => {
+        vi.mocked(completeInterviewOnMove).mockClear();
+        prisma.submission.findFirst.mockResolvedValueOnce(row(from));
+        await service
+          .move(as('MANAGER'), SUBMISSION, {
+            stage: to,
+            ...(from === to && { status: 'SELECTED_HOLD' as const }),
+          })
+          .catch(() => undefined);
+        expect(completeInterviewOnMove).not.toHaveBeenCalled();
+      },
+    );
+
     it('allows a move back to an earlier stage', async () => {
       prisma.submission.findFirst.mockResolvedValueOnce(row('DROPPED'));
       await service.move(as('BOSS'), SUBMISSION, { stage: 'INTERESTED' });
@@ -4219,7 +4259,7 @@ describe('SubmissionsService', () => {
     it('lets the client form gate refuse Proceed for interview with its 409, so the stage change rolls back (T-2479)', async () => {
       prisma.submission.findFirst.mockResolvedValue(at('SCREENING'));
       const refusal = clientFormRequired(
-        [{ id: 'f1', label: 'Shift' }],
+        [{ id: 'f1', label: 'Shift', required: true }],
         ['f1'],
       );
       vi.mocked(scheduleRound).mockRejectedValueOnce(refusal);

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { vi } from 'vitest';
 import { Prisma } from '../generated/prisma/client.js';
+import { completeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import { moveStage } from '../submissions/stage-move.js';
 import {
   NOT_APPROVED,
@@ -48,6 +49,9 @@ import {
   MIGRATION_STAGE_NEEDS_JOB,
 } from './data-migration-rows.js';
 
+vi.mock('../submissions/interview-completed-move.js', () => ({
+  completeInterviewOnMove: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../submissions/stage-move.js', () => ({
   moveStage: vi.fn().mockResolvedValue(undefined),
 }));
@@ -1154,7 +1158,24 @@ describe('DataMigrationService.run: candidates', () => {
       changedById: owner.id,
       note: MIGRATION_STAGE_NOTE,
     });
+    expect(completeInterviewOnMove).not.toHaveBeenCalled();
     expect(result.rows[0].outcome).toBe('CREATED');
+  });
+
+  it('a candidate imported at Interview completed gets an outcome, so it is on Lineups (T-2521)', async () => {
+    const h = harness(jobs);
+    await h.service.run(
+      owner,
+      csv('K1,Deepa,9876543210,J1,Interview completed,,'),
+      candDto(FULL),
+    );
+    expect(completeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(h.prisma, {
+      submissionId: 'sub1',
+      status: null,
+      changedById: owner.id,
+      note: MIGRATION_STAGE_NOTE,
+      now: expect.any(Date),
+    });
   });
 
   it('a job id with no stage creates the submission at Interested and moves nothing', async () => {

@@ -114,7 +114,7 @@ export function statusProblems(choice: StatusChoice, missing: readonly ClientSub
   const fields = missingFieldsSentence(missing);
   if (fields) problems.requiredFields = fields;
   // The client's own fields (T-2457): a required one unanswered or an answer of the wrong kind, under `clientFields.<id>`.
-  for (const [id, problem] of Object.entries(clientFieldErrors(clientFieldsOf(choice.requirement), choice.clientAnswers))) {
+  for (const [id, problem] of Object.entries(clientFieldErrors(clientFieldsOf(choice.requirement), choice.clientAnswers, choice.interviewDay !== ""))) {
     problems[`${CLIENT_FIELD_PROBLEM}${id}`] = problem;
   }
   const interview = interviewProblem(choice.interviewDay, choice.interviewTime, choice.interviewMode, {
@@ -227,7 +227,7 @@ export async function saveStatus(
   const body = statusSubmissionBody(candidateId, choice);
   if (!body) return { ok: true, submission: null };
   // A required client field left blank or a wrong answer (T-2457) is refused before the request; the API checks it again.
-  const clientProblem = Object.values(clientFieldErrors(clientFieldsOf(choice.requirement), choice.clientAnswers))[0];
+  const clientProblem = Object.values(clientFieldErrors(clientFieldsOf(choice.requirement), choice.clientAnswers, choice.interviewDay !== ""))[0];
   if (clientProblem) return { ok: false, message: clientProblem, progress: { logged } };
   try {
     return { ok: true, submission: await deps.createSubmission(body) };

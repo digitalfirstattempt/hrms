@@ -1098,9 +1098,26 @@ describe('T-1712: views, notices, resume and conversion', () => {
       {
         db: tx,
         requireInterested: true,
+        askClientFields: true,
         note: 'Put forward from application APP-0001.',
       },
     );
+  });
+
+  it('T-2519: passes the client form answers on, and asks for the form', async () => {
+    const { service, createScreened, caller } = convertSetup(app);
+    const clientFieldAnswers = { 'f-1': 'Day' };
+    await service.convert(caller, 'x', {
+      interestedConfirmed: true,
+      channel: 'CALL',
+      clientFieldAnswers,
+    });
+    expect(createScreened.mock.calls[0]?.[1]).toMatchObject({
+      clientFieldAnswers,
+    });
+    expect(createScreened.mock.calls[0]?.[2]).toMatchObject({
+      askClientFields: true,
+    });
   });
 
   it('T-2095: a refused submission fails the whole step', async () => {
@@ -1348,10 +1365,13 @@ describe('T-1712: views, notices, resume and conversion', () => {
       candidates.linkableDuplicate.mockResolvedValue('c-old');
       await service.convert(caller, 'x');
       expect(tx.$executeRaw.mock.calls[1]?.[1]).toBe('c-old');
+      // Checked as the call it logs: who called and what came of it (T-2520).
+      const { contactedById, outcome } = contactCreate.mock.calls[0]?.[0].data;
       expect(blockReasonMock).toHaveBeenCalledWith(
         tx,
         'c-old',
         expect.any(Date),
+        { callerId: contactedById, outcome },
       );
       expect(contactCreate.mock.calls[0]?.[0].data.candidateId).toBe('c-old');
     });
@@ -1646,6 +1666,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
             tx,
             'c-old',
             expect.any(Date),
+            { callerId: 'u-1', outcome: 'INTERESTED' },
           );
           expect(candidates.create).not.toHaveBeenCalled();
           expect(candidateUpdate).not.toHaveBeenCalled();

@@ -23,13 +23,18 @@ import type {
 
 /**
  * A submission whose client form is filled (T-2503, D-22503): it has stored answers (both writers store database null
- * when there are none). Never read from `clientFormFilledAt`: rows filled before that column existed have no time.
+ * when there are none), or a filled time without any: an interview was booked at a client that asks nothing (T-2519).
+ * The time alone is not enough: rows filled before that column existed have none. Holds no scope builder, so `OR` is safe.
  */
 export const CLIENT_FORM_FILLED: Prisma.SubmissionWhereInput = {
-  clientFieldAnswers: { not: Prisma.DbNull },
+  OR: [
+    { clientFieldAnswers: { not: Prisma.DbNull } },
+    { clientFormFilledAt: { not: null } },
+  ],
 };
 export const CLIENT_FORM_NOT_FILLED: Prisma.SubmissionWhereInput = {
   clientFieldAnswers: { equals: Prisma.DbNull },
+  clientFormFilledAt: null,
 };
 
 /**

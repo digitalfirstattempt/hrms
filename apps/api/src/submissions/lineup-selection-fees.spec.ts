@@ -5,6 +5,7 @@ import {
   FEE_TOTAL_CAP,
   joiningMoneyTotal,
 } from '../joinings/joinings.service.js';
+import { BILLED_FEE_LINE } from '../common/in-force-invoice-line.js';
 import { SELECTION_BILLABLE } from '../invoices/selection-fee.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { lineupFeeTotal, selectionFeesOf } from './lineup-selection-fees.js';
@@ -42,6 +43,8 @@ const row = (extra: Record<string, unknown> = {}) => ({
   stage: 'SELECTED',
   archivedAt: null,
   stageChanges: [{ id: 'move-1' }],
+  invoiceLines: [],
+  joining: null,
   requirement: requirement(null, 3_600_000),
   ...extra,
 });
@@ -132,6 +135,27 @@ describe('Lineups selection fees (T-2505, D-22505)', () => {
       ).toBe(0);
     });
 
+    it('keeps the invoiced fee once billed, from the selection or its joining (T-2522)', async () => {
+      const line = { invoiceLines: [{ feePaise: 3_000_000 }] };
+      expect((await feeOf(line))?.feePaise).toBe(3_000_000);
+      expect((await feeOf({ joining: line }))?.feePaise).toBe(3_000_000);
+      expect((await feeOf({ joining: { invoiceLines: [] } }))?.feePaise).toBe(
+        3_600_000,
+      );
+      expect((await feeOf({ invoiceLines: [{ feePaise: 0 }] }))?.feePaise).toBe(
+        0,
+      );
+      // Only a line on an invoice that is not void counts.
+      expect(findMany.mock.calls[0][0].select).toMatchObject({
+        invoiceLines: BILLED_FEE_LINE,
+        joining: { select: { invoiceLines: BILLED_FEE_LINE } },
+      });
+      expect(BILLED_FEE_LINE.where).toEqual({
+        archivedAt: null,
+        invoice: { status: { not: 'VOID' } },
+      });
+    });
+
     it.each([
       ['Selected', {}, true],
       ['Joined', { stage: 'JOINED' }, true],
@@ -153,10 +177,11 @@ describe('Lineups selection fees (T-2505, D-22505)', () => {
         row(),
         row({ requirement: requirement(4_200_000, 1) }),
         row({ requirement: requirement(null, null) }),
+        row({ invoiceLines: [{ feePaise: 1_000_000 }] }),
       ]);
       vi.mocked(joiningMoneyTotal).mockResolvedValue(joined(5_000_000));
       expect(await totalOf()).toEqual({
-        clientFeePaise: 3_600_000 + 4_200_000 + 0 + 5_000_000,
+        clientFeePaise: 3_600_000 + 4_200_000 + 0 + 1_000_000 + 5_000_000,
         capped: false,
       });
       expect(findMany.mock.calls[0][0]).toMatchObject({

@@ -64,7 +64,9 @@ const feeRow = (over: { rateSnapshotAt?: Date | null } = {}) => ({
   rateMonthlyTakeHomePaise: null,
   rateFeeSlabs: null,
   ratePaymentTermsDays: null,
+  invoiceLines: [] as { feePaise: number }[],
   submission: {
+    invoiceLines: [] as { feePaise: number }[],
     requirement: {
       approvalStatus: 'APPROVED',
       commercialStatus: 'APPROVED',
@@ -235,6 +237,7 @@ describe('JoiningsService.payouts (T-2366)', () => {
         fee: {
           ...fee,
           submission: {
+            invoiceLines: [],
             requirement: {
               ...requirement,
               feePaise: null,
@@ -316,6 +319,33 @@ describe('JoiningsService.payouts (T-2366)', () => {
       });
     },
   );
+
+  it('gives the invoiced fee once billed, not the rate in force or the snapshot (T-2522)', async () => {
+    const billed = {
+      amountPaise: 4_000_000,
+      basis: 'INVOICE',
+      missing: null,
+      fromSnapshot: false,
+    };
+    const perJoining = {
+      ...feeRow(),
+      rateSnapshotAt: new Date('2026-12-01T00:00:00.000Z'),
+      invoiceLines: [{ feePaise: 4_000_000 }],
+    } as unknown as ReturnType<typeof feeRow>;
+    const a = await mock({ fee: perJoining }).service.payouts(
+      caller('ACCOUNTS'),
+      JOINING,
+    );
+    expect(a.clientFee).toEqual(billed);
+
+    const perSelection = feeRow();
+    perSelection.submission.invoiceLines = [{ feePaise: 4_000_000 }];
+    const b = await mock({ fee: perSelection }).service.payouts(
+      caller('ACCOUNTS'),
+      JOINING,
+    );
+    expect(b.clientFee).toEqual(billed);
+  });
 
   it('a Recruiter reads only their own incentives, never the fee or the vendor payout', async () => {
     const { prisma, revisions, service } = mock();

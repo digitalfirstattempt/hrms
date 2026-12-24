@@ -32,7 +32,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { inColumn, moveTargets, placeName, targetKey } from "./board-columns";
 import { ClientAnswersDialog } from "./client-answers-dialog";
-import { isClientFormRequired, missingClientFields } from "./interested-flow";
+import { clientFormGapText, isClientFormRequired, missingClientFields } from "./interested-flow";
 import { useAskStageChange, useMoveSubmission, type Submission } from "./queries";
 
 /** Longest note the API takes (`MoveSubmissionDto`). */
@@ -258,7 +258,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
       )}
       {formGaps.length > 0 && (
         <ErrorNote tone="warning">
-          The client form is missing {formGaps.map((f) => f.label).join(", ")}. Fill it in before the interview can be booked.{" "}
+          {clientFormGapText(formGaps)} Fill it in before the interview can be booked.{" "}
           <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setFilling(true)}>
             Fill client form
           </Button>

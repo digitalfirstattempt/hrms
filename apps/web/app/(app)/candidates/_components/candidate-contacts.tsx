@@ -50,9 +50,10 @@ export function CandidateContacts({
       <h3 id="candidate-contacts-heading" className="sr-only">
         Contact log
       </h3>
-      {data && !data.canContact && <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{data.blockedReason}</p>}
+      {data?.blockedReason && <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{data.blockedReason}</p>}
       {allowed && <LogContactForm
           candidateId={candidateId}
+          outcomes={data?.allowedOutcomes}
           onLogged={(outcome) => {
             setPage(1);
             if (outcome === PIPELINE_GATE_OUTCOME) setAdding(true);

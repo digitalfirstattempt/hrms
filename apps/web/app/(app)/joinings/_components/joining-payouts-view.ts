@@ -18,6 +18,7 @@ const FEE_BASIS_LABEL: Record<NonNullable<ClientFee["basis"]>, string> = {
   CLIENT_SLAB: "Client CTC slab",
   CLIENT_MILESTONE: "Client fee, all milestones",
   CLIENT: "Client fee",
+  INVOICE: "As invoiced",
 };
 
 const FEE_MISSING_LABEL: Record<NonNullable<ClientFee["missing"]>, string> = {
@@ -30,6 +31,8 @@ export function clientFeeView(fee: ClientFee): { amount: string; detail: string 
   if (fee.amountPaise === null) {
     return { amount: "Not priced yet", detail: fee.missing ? FEE_MISSING_LABEL[fee.missing] : "No fee on the JD or client" };
   }
+  // A billed fee is the one on the invoice, so no rate applies to it any more (T-2522).
+  if (fee.basis === "INVOICE") return { amount: formatPaise(fee.amountPaise), detail: FEE_BASIS_LABEL.INVOICE };
   const basis = fee.basis ? FEE_BASIS_LABEL[fee.basis] : "";
   const source = fee.fromSnapshot ? "rate at joining" : "current rate";
   return { amount: formatPaise(fee.amountPaise), detail: basis ? `${basis}, ${source}` : source };

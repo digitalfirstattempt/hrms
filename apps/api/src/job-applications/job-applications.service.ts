@@ -1236,7 +1236,14 @@ export class JobApplicationsService {
       let contactBlocked = false;
       if (existingId && (putForward || app.callStatus)) {
         await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
-        const reason = await blockReason(tx, existingId, new Date());
+        const reason = await blockReason(
+          tx,
+          existingId,
+          new Date(),
+          putForward
+            ? { callerId: caller.id, outcome: 'INTERESTED' }
+            : { callerId: app.callStatusById, outcome: app.callStatus },
+        );
         if (reason && putForward) throw new ConflictException(reason);
         contactBlocked = reason !== null;
       }
@@ -1336,10 +1343,13 @@ export class JobApplicationsService {
             candidateId: candidate.id,
             requirementId: target.id,
             answers: putForward.answers,
+            clientFieldAnswers: putForward.clientFieldAnswers,
           },
           {
             db: tx,
             requireInterested: true,
+            // The client form is asked here as in Add to requirement (T-2519), so no put forward skips it.
+            askClientFields: true,
             note: `Put forward from application ${reference}.`,
           },
         );

@@ -5,12 +5,8 @@ import {
   type VendorPayoutStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  FEE_BASES,
-  FEE_INPUTS,
-  type FeeBasis,
-  type FeeInput,
-} from '../../invoices/expected-invoice.js';
+import { FEE_INPUTS, type FeeInput } from '../../invoices/expected-invoice.js';
+import { JOINING_FEE_BASES, type JoiningFeeBasis } from '../joining-payouts.js';
 import { ExpectedIncentiveLine } from '../../incentives/dto/expected-incentive.response.js';
 import { SubmissionPerson } from '../../submissions/dto/submission.response.js';
 import { INCENTIVE_STATES, type IncentiveState } from '../joining-payouts.js';
@@ -24,9 +20,9 @@ export class JoiningClientFee {
   @ApiProperty({ type: 'integer', nullable: true })
   amountPaise: number | null;
 
-  /** Where the amount came from; null with no amount. */
-  @ApiProperty({ enum: FEE_BASES, nullable: true })
-  basis: FeeBasis | null;
+  /** Where the amount came from (`INVOICE` once billed, T-2522); null with no amount. */
+  @ApiProperty({ enum: JOINING_FEE_BASES, nullable: true })
+  basis: JoiningFeeBasis | null;
 
   /** The joining value the fee waits for (offered CTC or take-home); null when none is missing. */
   @ApiProperty({ enum: FEE_INPUTS, nullable: true })

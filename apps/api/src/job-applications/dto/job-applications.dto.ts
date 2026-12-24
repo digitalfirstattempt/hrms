@@ -3,6 +3,7 @@ import {
   APPLICATION_CALL_STATUS_FILTERS,
   type ApplicationCallStatus,
   type ApplicationCallStatusFilter,
+  CLIENT_CUSTOM_FIELD_ANSWER_MAX,
   CONTACT_CHANNELS,
   JOB_APPLICATION_CALL_NOTE_MAX,
   MAX_PRESCREEN_QUESTIONS,
@@ -38,11 +39,16 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateBy,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { toPhone } from '../../candidates/phone.js';
+import {
+  CLIENT_FIELD_ANSWERS_MESSAGE,
+  isClientFieldAnswerMap,
+} from '../../submissions/dto/create-submission.dto.js';
 import {
   IsEmailAddress,
   IsIndianPhone,
@@ -437,6 +443,28 @@ export class ConvertAndSubmitDto {
   @ValidateNested({ each: true })
   @Type(() => PrescreenAnswerDto)
   answers?: PrescreenAnswerDto[];
+
+  /**
+   * Answers to the client's own submission fields (T-2519), field id to value, as in `POST /submissions`: the required
+   * ones must be answered (400 `CLIENT_FIELDS_MISSING`).
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      type: 'string',
+      maxLength: CLIENT_CUSTOM_FIELD_ANSWER_MAX,
+    },
+    description: 'Field id to answer text.',
+  })
+  @IsOptional()
+  @ValidateBy(
+    {
+      name: 'isClientFieldAnswerMap',
+      validator: { validate: isClientFieldAnswerMap },
+    },
+    { message: CLIENT_FIELD_ANSWERS_MESSAGE },
+  )
+  clientFieldAnswers?: Record<string, string>;
 
   /**
    * Put the applicant forward to this job instead of the one they applied for (T-2473); it must be in the caller's

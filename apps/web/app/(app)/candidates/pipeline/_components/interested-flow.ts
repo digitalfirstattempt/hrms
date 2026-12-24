@@ -2,6 +2,7 @@ import {
   CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   CLIENT_SUBMISSION_FIELD_LABEL,
   clientFieldAnswerProblems,
+  clientFormGaps,
   type ClientCustomFieldRule,
   PIPELINE_GATE_OUTCOME,
   RECRUITING_ROLES,
@@ -261,19 +262,24 @@ export function clientAnswerRows(answers: readonly components["schemas"]["Submis
 }
 
 /**
- * The required client fields a submission's stored answers lack (T-2465), in form order: what the interview booking
- * prompts about. Empty when the client asks nothing required or everything required is answered.
+ * The client fields that keep an interview from being booked (T-2465, T-2519), in form order: the required ones with no
+ * stored answer, or all of them while nobody filled the form (`clientFormGaps`, the API's own rule).
  */
 export function missingClientFields(
   fields: readonly ClientCustomFieldRule[],
   answers: readonly components["schemas"]["SubmissionClientFieldAnswer"][],
 ): ClientCustomFieldRule[] {
-  const answered = new Set(answers.filter((a) => a.value.trim() !== "").map((a) => a.fieldId));
-  return fields.filter((f) => f.required && !answered.has(f.id));
+  const gaps = clientFormGaps(fields, answers);
+  return fields.filter((f) => gaps.includes(f.id));
+}
+
+/** What `missingClientFields` found, in one sentence: the required questions by name, or a form of optional ones nobody filled, where one answer is enough. */
+export function clientFormGapText(gaps: readonly Pick<ClientCustomFieldRule, "label" | "required">[]): string {
+  return gaps.some((f) => f.required) ? `The client form is missing ${gaps.map((f) => f.label).join(", ")}.` : "The client form has no answers yet.";
 }
 
 /**
- * The API refused an interview booking because the client form's required questions have no answer (T-2479, D-22479):
+ * The API refused an interview booking because the client form is not filled (T-2479, T-2519, D-22519):
  * the booking shows the API's sentence and opens the client form.
  */
 export function isClientFormRequired(error: unknown): error is ApiError {

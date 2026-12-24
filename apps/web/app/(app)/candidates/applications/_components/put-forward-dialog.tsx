@@ -3,6 +3,7 @@
 import { CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, type ContactChannel } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ClientFieldInputs } from "@/components/patterns/client-field-inputs";
 import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
@@ -14,8 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCandidateFields } from "@/lib/candidate-fields";
+import { errorMessage } from "@/lib/api/errors";
+import { clientAnswersBody, clientFieldErrors } from "@/lib/client-field-answers";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { customFieldsBody, customTexts, type CustomTexts } from "@/lib/custom-fields";
+import { useRequirement } from "../../../requirements/_components/queries";
 import { type JobApplication, useConvertAndSubmitApplication } from "../../_components/queries";
 
 /**
@@ -50,10 +54,16 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
   const target = other && other.id !== row.requirement.id ? other : null;
   const jobId = target?.id ?? row.requirement.id;
   const jobTitle = target?.title ?? row.requirement.title;
+  // The client form of the job's client (T-2519): the picked job carries its questions, the applied one is read.
+  const applied = useRequirement(row.requirement.id);
+  const clientFields = target ? (target.clientFields ?? []) : (applied.data?.client.submissionCustomFields ?? []);
+  const [clientAnswers, setClientAnswers] = useState<Record<string, string>>({});
+  const clientErrors = tried ? clientFieldErrors(clientFields, clientAnswers) : {};
   const backToAppliedJob = () => {
     setChoosing(false);
     setOther(null);
     setAnswers({});
+    setClientAnswers({});
   };
   const questions = usePrescreenQuestions(jobId);
   // The agency's fields required at submission are filled here too, so the new candidate can be put forward (T-2406).
@@ -71,7 +81,8 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
     if (!questions.data || firstUnanswered(questions.data.items, answers)) return;
     const custom = customFieldsBody(required, texts);
     setCustomErrors(custom.errors ?? {});
-    if (!custom.body) return;
+    if (!custom.body || Object.keys(clientFieldErrors(clientFields, clientAnswers)).length > 0) return;
+    const clientBody = clientAnswersBody(clientFields, clientAnswers);
     const ids = new Set(questions.data.items.map((q) => q.id));
     send.mutate(
       {
@@ -83,6 +94,7 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
             .filter(([questionId, answer]) => ids.has(questionId) && answer.trim())
             .map(([questionId, answer]) => ({ questionId, answer })),
           ...(required.length > 0 && { customFields: custom.body }),
+          ...(clientBody && { clientFieldAnswers: clientBody }),
           ...(target && { requirementId: target.id }),
         },
       },
@@ -104,6 +116,7 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
             onSelect={(option) => {
               setOther(option);
               setAnswers({});
+              setClientAnswers({});
             }}
           />
           <div>
@@ -161,12 +174,20 @@ function PutForwardForm({ row, onDone }: { row: JobApplication; onDone: () => vo
           setCustomErrors((e) => ({ ...e, [id]: "" }));
         }}
       />
+      {!target && applied.error && <ErrorNote>{errorMessage(applied.error)}</ErrorNote>}
+      <ClientFieldInputs
+        idPrefix="put-forward"
+        fields={clientFields}
+        answers={clientAnswers}
+        errors={clientErrors}
+        onChange={(fieldId, value) => setClientAnswers((prev) => ({ ...prev, [fieldId]: value }))}
+      />
       <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={send.isPending || !questions.data || fieldList.isPending}>
+        <Button type="submit" disabled={send.isPending || !questions.data || fieldList.isPending || (!target && !applied.data)}>
           {send.isPending ? "Adding…" : "Make candidate and add"}
         </Button>
       </DialogFooter>

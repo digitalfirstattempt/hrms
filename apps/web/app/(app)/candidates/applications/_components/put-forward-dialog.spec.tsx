@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   error: null as unknown,
   fields: [] as Field[],
+  asked: [] as { id: string; label: string; type: "TEXT"; required: boolean; options: string[] }[],
+  otherAsked: [] as { id: string; label: string; type: "TEXT"; required: boolean; options: string[] }[],
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
@@ -18,14 +20,18 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 vi.mock("../../_components/queries", () => ({
   useConvertAndSubmitApplication: () => ({ mutate: mocks.mutate, isPending: false, error: mocks.error }),
 }));
+// The applied job is read for its client's questions (T-2519).
+vi.mock("../../../requirements/_components/queries", () => ({
+  useRequirement: () => ({ data: { client: { submissionCustomFields: mocks.asked } }, error: null }),
+}));
 vi.mock("@/lib/candidate-fields", () => ({
   useCandidateFields: () => ({ data: { items: mocks.fields }, isPending: false }),
 }));
 // The requirement picker is covered in its own spec: here it offers one other job and the job applied for.
 vi.mock("@/components/patterns/requirement-picker", () => ({
-  RequirementPicker: ({ onSelect }: { onSelect: (o: { id: string; title: string; detail: string }) => void }) => (
+  RequirementPicker: ({ onSelect }: { onSelect: (o: { id: string; title: string; detail: string; clientFields?: unknown[] }) => void }) => (
     <div>
-      <button type="button" onClick={() => onSelect({ id: "r-2", title: "Accountant", detail: "REQ-0008 · Deepa Foods" })}>
+      <button type="button" onClick={() => onSelect({ id: "r-2", title: "Accountant", detail: "REQ-0008 · Deepa Foods", clientFields: mocks.otherAsked })}>
         Choose Accountant
       </button>
       <button type="button" onClick={() => onSelect({ id: "r-1", title: "Telecaller", detail: "REQ-0003 · Deepa Textiles" })}>
@@ -75,6 +81,8 @@ beforeEach(() => {
   mocks.mutate.mockReset();
   mocks.error = null;
   mocks.fields = [];
+  mocks.asked = [];
+  mocks.otherAsked = [];
 });
 afterEach(cleanup);
 
@@ -124,6 +132,42 @@ describe("Make candidate and add to job (T-2406)", () => {
     mocks.error = new ApiError(400, ["Enter text for Qualification."], undefined, { "customFields.f-qual": ["Enter text for Qualification."] });
     render(<PutForwardDialog row={row} open onOpenChange={() => {}} />);
     expect(screen.getAllByText("Enter text for Qualification.")).toHaveLength(1);
+  });
+});
+
+describe("the client form (T-2519)", () => {
+  const ask = (id: string, label: string, required: boolean) => ({ id, label, type: "TEXT" as const, required, options: [] });
+
+  it("asks the questions of the applied job's client and sends the answers", async () => {
+    mocks.asked = [ask("q1", "Shift", true), ask("q2", "Reference by", false)];
+    await fillAndSend(async (user) => user.type(screen.getByLabelText(/Shift/), " Day "));
+    expect((mocks.mutate.mock.calls[0]?.[0] as { body: unknown }).body).toMatchObject({ clientFieldAnswers: { q1: "Day" } });
+  });
+
+  it("holds the send while a required question has no answer", async () => {
+    mocks.asked = [ask("q1", "Shift", true)];
+    await fillAndSend();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(screen.getByText('Answer "Shift".')).toBeTruthy();
+  });
+
+  it("sends without answers when every question is optional", async () => {
+    mocks.asked = [ask("q2", "Reference by", false)];
+    await fillAndSend();
+    expect((mocks.mutate.mock.calls[0]?.[0] as { body: object }).body).not.toHaveProperty("clientFieldAnswers");
+  });
+
+  it("asks the other job's client instead once another job is chosen, and forgets the first answers", async () => {
+    mocks.asked = [ask("q1", "Shift", true)];
+    mocks.otherAsked = [ask("q9", "Notice", true)];
+    await fillAndSend(async (user) => {
+      await user.type(screen.getByLabelText(/Shift/), "Day");
+      await user.click(screen.getByRole("button", { name: "Put forward to another job" }));
+      await user.click(screen.getByRole("button", { name: "Choose Accountant" }));
+      expect(screen.queryByLabelText(/Shift/)).toBeNull();
+      await user.type(screen.getByLabelText(/Notice/), "30 days");
+    });
+    expect((mocks.mutate.mock.calls[0]?.[0] as { body: { clientFieldAnswers: unknown } }).body.clientFieldAnswers).toEqual({ q9: "30 days" });
   });
 });
 

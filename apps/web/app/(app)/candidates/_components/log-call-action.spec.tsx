@@ -38,7 +38,7 @@ vi.mock("../pipeline/_components/add-submission-sheet", () => ({
     ) : null,
 }));
 
-const deepa = { id: "cand1", name: "Deepa", archivedAt: null };
+const deepa = { id: "cand1", name: "Deepa", archivedAt: null, vendor: null };
 
 beforeEach(() => {
   installDomPolyfills();
@@ -49,11 +49,17 @@ afterEach(cleanup);
 
 describe("logCallShown (T-2458)", () => {
   it("is true for the roles that log contacts on a live candidate", () => {
-    expect(ROLES.filter((role) => logCallShown(role, null))).toEqual(["BOSS", "MANAGER", "TL", "RECRUITER"]);
+    expect(ROLES.filter((role) => logCallShown(role, deepa))).toEqual(["BOSS", "MANAGER", "TL", "RECRUITER"]);
   });
 
   it("is false on an archived candidate, for every role", () => {
-    expect(ROLES.some((role) => logCallShown(role, "2026-12-01T00:00:00.000Z"))).toBe(false);
+    expect(ROLES.some((role) => logCallShown(role, { ...deepa, archivedAt: "2026-12-01T00:00:00.000Z" }))).toBe(false);
+  });
+});
+
+describe("a partner agency's candidate (T-2520)", () => {
+  it("has no such action for any role: the API always refuses it", () => {
+    for (const role of ROLES) expect(logCallShown(role, { archivedAt: null, vendor: { id: "v1" } })).toBe(false);
   });
 });
 

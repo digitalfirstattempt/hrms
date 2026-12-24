@@ -27,29 +27,29 @@ export const ACTIVE_DO_NOT_CONTACT = {
   reversal: null,
 } as const satisfies Prisma.CandidateContactWhereInput;
 
+/** An answer inside the cool-down: an outcome that does not invite a retry (interested, not interested). */
+export function coolingDown(now: Date) {
+  return {
+    createdAt: { gte: daysAgo(now, REENGAGE_COOLDOWN_DAYS) },
+    outcome: { notIn: [...CONTACT_RETRY_OUTCOMES, 'DO_NOT_CONTACT'] },
+  } satisfies Prisma.CandidateContactWhereInput;
+}
+
 /**
- * The contacts that stop a new one (D-185): a do-not-contact not reversed, or a contact inside the
- * cool-down whose outcome does not invite a retry (interested, not interested). A run of retry
- * outcomes is capped by `cappedCandidateIds`. The list's `ready` filter, its `canContact` flag and
- * the write's 409 all read these, so they never disagree.
+ * The contacts that take a candidate off the re-engagement list (D-185): a do-not-contact not reversed, or an answer
+ * inside the cool-down. A run of retry outcomes is capped by `cappedCandidateIds`. The list's `ready` filter and its
+ * `canContact` flag read these. The write (`blockReason`) reads the same two rules, and lets two contacts through that
+ * the list does not suggest (T-2520): a new answer from whoever logged the last one, and an answer after the cap.
  */
 export function contactBlock(now: Date): Prisma.CandidateContactWhereInput {
-  return {
-    OR: [
-      ACTIVE_DO_NOT_CONTACT,
-      {
-        createdAt: { gte: daysAgo(now, REENGAGE_COOLDOWN_DAYS) },
-        outcome: { notIn: [...CONTACT_RETRY_OUTCOMES, 'DO_NOT_CONTACT'] },
-      },
-    ],
-  };
+  return { OR: [ACTIVE_DO_NOT_CONTACT, coolingDown(now)] };
 }
 
 type Db = Pick<PrismaService, 'candidateContact'>;
 
 /**
  * Candidates with `REENGAGE_MAX_RETRIES` retry-outcome contacts (no response, call back later)
- * inside the cool-down window: their next contact is refused. `among` narrows to some candidates.
+ * inside the cool-down window: one more such try is refused. `among` narrows to some candidates.
  */
 export async function cappedCandidateIds(
   db: Db,

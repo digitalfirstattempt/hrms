@@ -1,5 +1,10 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { REENGAGE_COOLDOWN_DAYS, REENGAGE_MAX_RETRIES } from '@fa/shared';
+import {
+  CONTACT_OUTCOMES,
+  CONTACT_RETRY_OUTCOMES,
+  REENGAGE_COOLDOWN_DAYS,
+  REENGAGE_MAX_RETRIES,
+} from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
@@ -10,12 +15,15 @@ import { NO_CANDIDATE } from './candidate-visible.js';
 import {
   ALREADY_REVERSED,
   blockReason,
+  FINAL_OUTCOMES,
   NO_CONTACT,
   ReengagementService,
 } from './reengagement.service.js';
 import {
+  ACTIVE_DO_NOT_CONTACT,
   cappedCandidateIds,
   contactBlock,
+  coolingDown,
   reengagementWhere,
 } from './reengagement.js';
 
@@ -311,6 +319,7 @@ describe('ReengagementService.contacts', () => {
     );
     expect(out.canContact).toBe(true);
     expect(out.blockedReason).toBeNull();
+    expect(out.allowedOutcomes).toEqual(CONTACT_OUTCOMES);
     expect(out.total).toBe(2);
     expect(out.items[0]).toMatchObject({
       createdAt: '2026-12-01T05:00:00.000Z',
@@ -328,9 +337,19 @@ describe('ReengagementService.contacts', () => {
     } as never);
     const out = await service.contacts(caller, CAND, page);
     expect(out.canContact).toBe(false);
+    expect(out.allowedOutcomes).toEqual([]);
     expect(out.blockedReason).toBe(
       'This candidate belongs to a partner agency. Approach them through the vendor.',
     );
+  });
+
+  it('offers only an answer once the candidate was tried too often, and says why (T-2520)', async () => {
+    const { prisma, service } = build();
+    prisma.candidateContact.groupBy.mockResolvedValue([{ candidateId: CAND }]);
+    const out = await service.contacts(caller, CAND, page);
+    expect(out.canContact).toBe(true);
+    expect(out.allowedOutcomes).toEqual(FINAL_OUTCOMES);
+    expect(out.blockedReason).toContain('without an answer');
   });
 
   it('is 404 for an out-of-scope candidate and reads no contacts', async () => {
@@ -541,17 +560,35 @@ describe('ReengagementService.logMany (T-2458, D-22458a)', () => {
 });
 
 describe('blockReason', () => {
+  /** The caller logging an answer, and one more try without one. */
+  const ANSWER = { callerId: ME, outcome: 'INTERESTED' as const };
+  const TRY = { callerId: ME, outcome: 'NO_RESPONSE' as const };
+  const OTHER = { id: 'someone-else', name: 'Deepa' };
+  /** The two contact reads in order: an active do not contact, then an answer inside the cool-down. */
+  const contacts = (
+    tx: ReturnType<typeof build>['tx'],
+    doNotContact: object | null,
+    answered: object | null = null,
+  ) =>
+    tx.candidateContact.findFirst
+      .mockResolvedValueOnce(doNotContact)
+      .mockResolvedValueOnce(answered);
+
   const NOW = new Date('2026-12-06T06:00:00.000Z');
 
   it('is NO_CANDIDATE for a missing or an archived candidate', async () => {
     const { tx } = build();
     tx.candidate.findUnique.mockResolvedValueOnce(null as never);
-    expect(await blockReason(tx as never, CAND, NOW)).toBe(NO_CANDIDATE);
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBe(
+      NO_CANDIDATE,
+    );
     tx.candidate.findUnique.mockResolvedValueOnce({
       archivedAt: new Date(),
       vendorId: null,
     } as never);
-    expect(await blockReason(tx as never, CAND, NOW)).toBe(NO_CANDIDATE);
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBe(
+      NO_CANDIDATE,
+    );
     expect(tx.submission.findFirst).not.toHaveBeenCalled();
   });
 
@@ -561,7 +598,7 @@ describe('blockReason', () => {
       archivedAt: null,
       vendorId: 'v1',
     });
-    expect(await blockReason(tx as never, CAND, NOW)).toContain(
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toContain(
       'partner agency',
     );
     expect(tx.submission.findFirst).not.toHaveBeenCalled();
@@ -570,7 +607,7 @@ describe('blockReason', () => {
   it('refuses a candidate in a live pipeline outside Dropped', async () => {
     const { tx } = build();
     tx.submission.findFirst.mockResolvedValue({ id: 's1' } as never);
-    expect(await blockReason(tx as never, CAND, NOW)).toBe(
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBe(
       'This candidate is in a live pipeline. Work them through their requirement.',
     );
     expect(tx.submission.findFirst).toHaveBeenCalledWith({
@@ -585,62 +622,117 @@ describe('blockReason', () => {
   it('names who and when for a cooldown block, with the India day', async () => {
     const { tx } = build();
     // 18:30Z on 5 Dec is 00:00 on 6 Dec in India.
-    tx.candidateContact.findFirst.mockResolvedValue({
-      outcome: 'INTERESTED',
+    contacts(tx, null, {
       createdAt: new Date('2026-12-05T18:30:00.000Z'),
-      contactedBy: { name: 'Deepa' },
-    } as never);
-    const text = await blockReason(tx as never, CAND, NOW);
+      contactedBy: OTHER,
+    });
+    const text = await blockReason(tx as never, CAND, NOW, ANSWER);
     expect(text).toBe(
       `Deepa contacted this candidate on 6 Dec 2026. Wait ${REENGAGE_COOLDOWN_DAYS} days after an interested or not interested contact.`,
     );
-    expect(tx.candidateContact.findFirst).toHaveBeenCalledWith({
-      where: { candidateId: CAND, ...contactBlock(NOW) },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        outcome: true,
-        createdAt: true,
-        contactedBy: { select: { name: true } },
-      },
-    });
+    const select = {
+      createdAt: true,
+      contactedBy: { select: { id: true, name: true } },
+    };
+    expect(tx.candidateContact.findFirst.mock.calls).toEqual([
+      [
+        {
+          where: { candidateId: CAND, ...ACTIVE_DO_NOT_CONTACT },
+          orderBy: { createdAt: 'desc' },
+          select,
+        },
+      ],
+      [
+        {
+          where: { candidateId: CAND, ...coolingDown(NOW) },
+          orderBy: { createdAt: 'desc' },
+          select,
+        },
+      ],
+    ]);
   });
 
   it('uses the previous India day one minute before India midnight', async () => {
     const { tx } = build();
-    tx.candidateContact.findFirst.mockResolvedValue({
-      outcome: 'INTERESTED',
+    contacts(tx, null, {
       createdAt: new Date('2026-12-05T18:29:00.000Z'),
-      contactedBy: { name: 'Deepa' },
-    } as never);
-    expect(await blockReason(tx as never, CAND, NOW)).toContain(
+      contactedBy: OTHER,
+    });
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toContain(
       'on 5 Dec 2026.',
     );
   });
 
-  it('says only the Owner can reverse a do-not-contact', async () => {
+  it.each(['INTERESTED', 'NOT_INTERESTED', 'NO_RESPONSE'] as const)(
+    'lets whoever logged the latest answer log %s after it (T-2520)',
+    async (outcome) => {
+      const { tx } = build();
+      contacts(tx, null, {
+        createdAt: new Date('2026-12-05T18:30:00.000Z'),
+        contactedBy: { id: ME, name: 'Deepa' },
+      });
+      expect(
+        await blockReason(tx as never, CAND, NOW, { callerId: ME, outcome }),
+      ).toBeNull();
+    },
+  );
+
+  it('blocks a contact with no known caller inside the cool-down (T-2520)', async () => {
     const { tx } = build();
-    tx.candidateContact.findFirst.mockResolvedValue({
-      outcome: 'DO_NOT_CONTACT',
+    contacts(tx, null, {
       createdAt: new Date('2026-12-05T18:30:00.000Z'),
-      contactedBy: { name: 'Deepa' },
-    } as never);
-    expect(await blockReason(tx as never, CAND, NOW)).toBe(
+      contactedBy: OTHER,
+    });
+    expect(
+      await blockReason(tx as never, CAND, NOW, {
+        callerId: null,
+        outcome: null,
+      }),
+    ).toContain('Deepa contacted this candidate');
+  });
+
+  it('says only the Owner can reverse a do-not-contact, even to whoever logged it', async () => {
+    const { tx } = build();
+    contacts(tx, {
+      createdAt: new Date('2026-12-05T18:30:00.000Z'),
+      contactedBy: { id: ME, name: 'Deepa' },
+    });
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBe(
       'This candidate was marked do not contact by Deepa on 6 Dec 2026. Only the Owner can reverse it.',
     );
   });
 
-  it('refuses a candidate tried too often without an answer', async () => {
-    const { tx } = build();
-    tx.candidateContact.groupBy.mockResolvedValue([{ candidateId: CAND }]);
-    expect(await blockReason(tx as never, CAND, NOW)).toBe(
-      `This candidate was tried ${REENGAGE_MAX_RETRIES} times in ${REENGAGE_COOLDOWN_DAYS} days without an answer. Wait before trying again.`,
-    );
-    expect(await cappedCandidateIds(tx as never, NOW, [CAND])).toEqual([CAND]);
-  });
+  it.each(CONTACT_RETRY_OUTCOMES)(
+    'refuses one more %s for a candidate tried too often without an answer',
+    async (outcome) => {
+      const { tx } = build();
+      tx.candidateContact.groupBy.mockResolvedValue([{ candidateId: CAND }]);
+      expect(
+        await blockReason(tx as never, CAND, NOW, { ...TRY, outcome }),
+      ).toBe(
+        `This candidate was tried ${REENGAGE_MAX_RETRIES} times in ${REENGAGE_COOLDOWN_DAYS} days without an answer. You can still log Interested, Not interested or Do not contact.`,
+      );
+      expect(await cappedCandidateIds(tx as never, NOW, [CAND])).toEqual([
+        CAND,
+      ]);
+    },
+  );
+
+  it.each(['INTERESTED', 'NOT_INTERESTED', 'DO_NOT_CONTACT'] as const)(
+    'never stops the answer %s at the retry cap (T-2520)',
+    async (outcome) => {
+      const { tx } = build();
+      tx.candidateContact.groupBy.mockResolvedValue([{ candidateId: CAND }]);
+      expect(
+        await blockReason(tx as never, CAND, NOW, { callerId: ME, outcome }),
+      ).toBeNull();
+      expect(FINAL_OUTCOMES).toContain(outcome);
+    },
+  );
 
   it('is null for a clean candidate', async () => {
     const { tx } = build();
-    expect(await blockReason(tx as never, CAND, NOW)).toBeNull();
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBeNull();
   });
 });
 

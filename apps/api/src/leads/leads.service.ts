@@ -603,7 +603,10 @@ export class LeadsService {
       if (other) throw new ConflictException(CANDIDATE_DUPLICATE);
       if (putForward) {
         await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
-        const reason = await blockReason(tx, existingId, new Date());
+        const reason = await blockReason(tx, existingId, new Date(), {
+          callerId: caller.id,
+          outcome: 'INTERESTED',
+        });
         if (reason) throw new ConflictException(reason);
       }
     }

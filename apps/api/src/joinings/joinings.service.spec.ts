@@ -3425,7 +3425,9 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     rateMonthlyTakeHomePaise: null,
     rateFeeSlabs: null,
     ratePaymentTermsDays: over.ratePaymentTermsDays ?? null,
+    invoiceLines: [] as { feePaise: number }[],
     submission: {
+      invoiceLines: [] as { feePaise: number }[],
       requirement: {
         approvalStatus: 'APPROVED',
         commercialStatus: 'APPROVED',
@@ -3824,6 +3826,29 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     },
   );
 
+  it.each([
+    [
+      'its joining line',
+      { invoiceLines: [{ feePaise: 4_200_000 }] },
+      4_200_000,
+    ],
+    ['a zero line', { invoiceLines: [{ feePaise: 0 }] }, 0],
+    ['no line in force', {}, 5_000_000],
+  ])(
+    'shows the client fee of %s (T-2522)',
+    async (_name, over, clientFeePaise) => {
+      const { prisma } = page(
+        [rowOf(JOINING)],
+        [{ ...feeRow(JOINING), ...over }],
+      );
+      const { items } = await service(prisma, revisions()).list(
+        caller('ACCOUNTS'),
+        query,
+      );
+      expect(items[0]?.amounts?.clientFeePaise).toBe(clientFeePaise);
+    },
+  );
+
   it('findOne gives the amounts of the one joining', async () => {
     const { prisma } = mock();
     prisma.joining.findMany.mockResolvedValue([feeRow(JOINING)]);
@@ -3858,7 +3883,9 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
     rateMonthlyTakeHomePaise: null,
     rateFeeSlabs: null,
     ratePaymentTermsDays: null,
+    invoiceLines: [] as { feePaise: number }[],
     submission: {
+      invoiceLines: [] as { feePaise: number }[],
       requirement: {
         approvalStatus: 'APPROVED',
         commercialStatus: 'APPROVED',
@@ -4003,6 +4030,7 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
         ...base,
         annualCtcPaise: 36_000_000,
         submission: {
+          ...base.submission,
           requirement: {
             ...requirement,
             feePercentBp: 1_000,
@@ -4037,6 +4065,18 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
     expect(f.applyInForce).toHaveBeenCalledTimes(1);
   });
 
+  it('adds a billed joining at the fee on its invoice, whatever the client pays now (T-2522)', async () => {
+    const { prisma } = mock();
+    prisma.joining.findMany.mockResolvedValue([
+      {
+        ...feeRow('j-1', 'cl-1', 9_000_000),
+        invoiceLines: [{ feePaise: 4_000_000 }],
+      },
+      feeRow('j-2', 'cl-1', 9_000_000),
+    ]);
+    expect((await total(prisma, revisions()))?.clientFeePaise).toBe(13_000_000);
+  });
+
   describe('a client billed per selection (T-2505a, T-2507)', () => {
     /** A per-selection placement of a client at ₹30,000 with this stage, job fee and approval. */
     const selection = (
@@ -4056,6 +4096,7 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
         ...base,
         annualCtcPaise: 36_000_000,
         submission: {
+          invoiceLines: base.submission.invoiceLines,
           stage: over.stage ?? 'JOINED',
           archivedAt: over.archivedAt ?? null,
           stageChanges: over.moved === false ? [] : [{ id: 'move-1' }],
@@ -4082,6 +4123,12 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
           selection('j-2', { stage: 'SELECTED' }),
         ),
       ).toBe(6_000_000);
+    });
+
+    it('adds a billed selection at the fee on its own invoice line (T-2522)', async () => {
+      const billed = selection('j-1', { feePaise: 4_000_000 });
+      billed.submission.invoiceLines = [{ feePaise: 2_500_000 }];
+      expect(await totalOf(billed)).toBe(2_500_000);
     });
 
     it('leaves out a drop after the period, an archived one and one never moved to Selected', async () => {

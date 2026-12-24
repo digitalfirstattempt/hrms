@@ -18665,6 +18665,7 @@ export interface components {
             pageSize: number;
             canContact: boolean;
             blockedReason: string | null;
+            allowedOutcomes: ("INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED")[];
         };
         CreateCandidateContactDto: {
             /** @enum {string} */
@@ -20999,6 +21000,10 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             answers?: components["schemas"]["PrescreenAnswerDto"][];
+            /** @description Field id to answer text. */
+            clientFieldAnswers?: {
+                [key: string]: string;
+            };
             /** Format: uuid */
             requirementId?: string;
             customFields?: {
@@ -21535,7 +21540,7 @@ export interface components {
         JoiningClientFee: {
             amountPaise: number | null;
             /** @enum {string|null} */
-            basis: "JD_PERCENT" | "JD_SLAB" | "JD_FLAT" | "SOURCING" | "CLIENT_PERCENT" | "CLIENT_SLAB" | "CLIENT_MILESTONE" | "CLIENT" | null;
+            basis: "JD_PERCENT" | "JD_SLAB" | "JD_FLAT" | "SOURCING" | "CLIENT_PERCENT" | "CLIENT_SLAB" | "CLIENT_MILESTONE" | "CLIENT" | "INVOICE" | null;
             /** @enum {string|null} */
             missing: "OFFERED_CTC" | "MONTHLY_TAKE_HOME" | null;
             fromSnapshot: boolean;

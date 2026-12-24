@@ -184,6 +184,7 @@ import {
   type PartnerCallExtras,
 } from './partner-call-status.js';
 import { partnerCandidateDetails } from './partner-candidate-details.js';
+import { completeInterviewOnMove } from './interview-completed-move.js';
 import {
   latestPostInterviewChanges,
   latestPostInterviewNotes,
@@ -474,7 +475,8 @@ export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
     status: row.status,
     postInterviewStatus: row.postInterviewStatus,
     createdAt: row.createdAt.toISOString(),
-    clientFormFilled: row.clientFieldAnswers !== null,
+    clientFormFilled:
+      row.clientFieldAnswers !== null || row.clientFormFilledAt !== null,
     clientFormFilledAt: row.clientFormFilledAt?.toISOString() ?? null,
     candidate: { ...candidate, dateOfBirth: fromDbDate(dateOfBirth) },
     requirement: row.requirement,
@@ -1738,6 +1740,16 @@ export class SubmissionsService {
         status,
         customStageId: dto.customStageId,
       });
+      // The interview happened: its round closes and the candidate goes on Lineups (T-2521, D-22521).
+      if (!sameStage && dto.stage === 'INTERVIEW_COMPLETED') {
+        await completeInterviewOnMove(tx, {
+          submissionId: id,
+          status,
+          changedById: caller.id,
+          note: dto.note,
+          now: new Date(),
+        });
+      }
       // Proceed for interview books the next round with the move, or neither happens (T-2058, D-2281).
       if (interviewAt) {
         const time = interviewTime(interviewAt);

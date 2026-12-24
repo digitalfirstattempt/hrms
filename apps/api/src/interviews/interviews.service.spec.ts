@@ -588,6 +588,8 @@ const interviewRow = (
   createdAt: new Date('2026-10-01T05:00:00.000Z'),
 });
 
+const NOW = new Date('2026-12-01T05:00:00.000Z');
+
 /**
  * A Prisma mock where `$transaction` runs the callback with `tx`. `order` records the statements
  * in sequence, so the lock can be shown to come before the reads and writes it protects.
@@ -627,6 +629,8 @@ function mock(
     /** The client's live required fields and the submission's stored answers `scheduleRound` reads (T-2479). */
     clientFields?: { id: string; label: string; required: boolean }[];
     clientAnswers?: unknown;
+    /** When the form was filled; unset = already filled, so the booking writes no time (T-2519). */
+    formFilledAt?: Date | null;
   } = {},
 ) {
   const order: string[] = [];
@@ -652,12 +656,15 @@ function mock(
                 : { status: over.lockedStatus }),
               // The client form gate of `scheduleRound` (T-2479).
               clientFieldAnswers: over.clientAnswers ?? null,
+              clientFormFilledAt:
+                over.formFilledAt === undefined ? NOW : over.formFilledAt,
               requirement: {
                 client: { submissionCustomFields: over.clientFields ?? [] },
               },
             };
           },
         ),
+      update: vi.fn().mockResolvedValue({}),
       updateMany: vi
         .fn()
         .mockImplementation(async (args: { data: Record<string, unknown> }) => {
@@ -922,7 +929,7 @@ describe('InterviewsService.create', () => {
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
     });
 
-    it('reads only the live required fields of the client under the row lock', async () => {
+    it('reads every live field of the client under the row lock', async () => {
       const { prisma, tx, order } = mock();
       await service(prisma).create(caller(), createDto());
       expect(order.slice(0, 2)).toEqual(['lock', 'read stage']);
@@ -930,7 +937,7 @@ describe('InterviewsService.create', () => {
       expect(select.clientFieldAnswers).toBe(true);
       expect(
         select.requirement.select.client.select.submissionCustomFields.where,
-      ).toEqual({ archivedAt: null, required: true });
+      ).toEqual({ archivedAt: null });
     });
 
     it('books once every required question is answered', async () => {
@@ -944,10 +951,59 @@ describe('InterviewsService.create', () => {
       expect(tx.interview.create).toHaveBeenCalledTimes(1);
     });
 
-    it('books for a client with no form fields', async () => {
-      const { prisma, tx } = mock({ clientFields: [] });
+    it('books for a client with no form fields and counts its form as filled now (T-2519)', async () => {
+      const { prisma, tx } = mock({ clientFields: [], formFilledAt: null });
       await service(prisma).create(caller(), createDto());
       expect(tx.interview.create).toHaveBeenCalledTimes(1);
+      expect(tx.submission.update).toHaveBeenCalledWith({
+        where: { id: SUBMISSION },
+        data: { clientFormFilledAt: expect.any(Date) },
+      });
+    });
+
+    it('keeps the first filled time on a later booking at a client with no form fields (T-2519)', async () => {
+      const { prisma, tx } = mock({ clientFields: [], formFilledAt: NOW });
+      await service(prisma).create(caller(), createDto());
+      expect(tx.submission.update).not.toHaveBeenCalled();
+    });
+
+    it('is 409 naming every question while all are optional and none is answered, and writes nothing (T-2519)', async () => {
+      const optional = (id: string, label: string) => ({
+        ...required(id, label),
+        required: false,
+      });
+      const { prisma, tx } = mock({
+        clientFields: [optional('f1', 'Shift'), optional('f2', 'Notice')],
+        formFilledAt: null,
+      });
+      const error = await service(prisma)
+        .create(caller(), createDto())
+        .catch((e: unknown) => e);
+      expect((error as ConflictException).getResponse()).toEqual({
+        statusCode: 409,
+        message:
+          'The client form has no answers yet. Fill it in before an interview can be booked.',
+        error: 'Conflict',
+        code: CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
+        fieldIds: ['f1', 'f2'],
+      });
+      expect(tx.interview.create).not.toHaveBeenCalled();
+      expect(tx.submission.update).not.toHaveBeenCalled();
+    });
+
+    it('books once one of the optional questions is answered (T-2519)', async () => {
+      const { prisma, tx } = mock({
+        clientFields: [
+          { ...required('f1', 'Shift'), required: false },
+          { ...required('f2', 'Notice'), required: false },
+        ],
+        clientAnswers: [
+          { fieldId: 'f2', label: 'Notice', type: 'TEXT', value: '30 days' },
+        ],
+      });
+      await service(prisma).create(caller(), createDto());
+      expect(tx.interview.create).toHaveBeenCalledTimes(1);
+      expect(tx.submission.update).not.toHaveBeenCalled();
     });
 
     it('counts a blank stored answer as missing', async () => {

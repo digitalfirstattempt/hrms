@@ -46,10 +46,15 @@ export class CandidateContactPage implements Page<CandidateContactResponse> {
   @ApiProperty()
   pageSize: number;
 
-  /** False while something blocks a new contact; the web disables its form and shows `blockedReason`. */
+  /** False while something blocks every new contact by this caller; the web disables its form and shows `blockedReason`. */
   @ApiProperty()
   canContact: boolean;
 
+  /** Why some or all outcomes are refused now; null when all are allowed. */
   @ApiProperty({ type: String, nullable: true })
   blockedReason: string | null;
+
+  /** The outcomes this caller may log now (T-2520): after too many tries without an answer, only an answer. */
+  @ApiProperty({ enum: CONTACT_OUTCOMES, isArray: true })
+  allowedOutcomes: ContactOutcome[];
 }

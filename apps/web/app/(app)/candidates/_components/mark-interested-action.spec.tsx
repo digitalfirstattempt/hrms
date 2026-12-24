@@ -54,7 +54,7 @@ vi.mock("@/components/ui/select", () => ({
   SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <option value={value}>{children}</option>,
 }));
 
-const deepa = { id: "cand1", name: "Deepa", archivedAt: null };
+const deepa = { id: "cand1", name: "Deepa", archivedAt: null, vendor: null };
 
 beforeEach(() => {
   installDomPolyfills();
@@ -79,11 +79,17 @@ async function markInterested(note = "") {
 describe("markInterestedShown (T-2443)", () => {
   it("is true for the recruiting roles on a live candidate and false for Accounts", () => {
     const shown: Record<Role, boolean> = { BOSS: true, MANAGER: true, TL: true, RECRUITER: true, ACCOUNTS: false };
-    for (const role of ROLES) expect(markInterestedShown(role, null)).toBe(shown[role]);
+    for (const role of ROLES) expect(markInterestedShown(role, deepa)).toBe(shown[role]);
   });
 
   it("is false for an archived candidate, whatever the role", () => {
-    for (const role of ROLES) expect(markInterestedShown(role, "2026-12-01T10:00:00.000Z")).toBe(false);
+    for (const role of ROLES) expect(markInterestedShown(role, { ...deepa, archivedAt: "2026-12-01T10:00:00.000Z" })).toBe(false);
+  });
+});
+
+describe("a partner agency's candidate (T-2520)", () => {
+  it("has no such action for any role: the API always refuses it", () => {
+    for (const role of ROLES) expect(markInterestedShown(role, { archivedAt: null, vendor: { id: "v1" } })).toBe(false);
   });
 });
 

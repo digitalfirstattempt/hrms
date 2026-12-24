@@ -4,7 +4,7 @@ import {
   CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   clientFieldsRequiredForInterviewSentence,
   isInterviewDayOnly,
-  missingRequiredClientAnswers,
+  clientFormGaps,
   type InterviewMode,
 } from '@fa/shared';
 import {
@@ -38,11 +38,11 @@ export function interviewTime(value: string): { at: Date; timeSet: boolean } {
 }
 
 /**
- * The 409 of a booking while the client's required questions have no stored answer on the submission (T-2479,
- * D-22479, amends D-22465a), with the missing `fieldIds` so the web opens the client form on them.
+ * The 409 of a booking while the client form has gaps (`clientFormGaps`: a required question with no stored answer, or a
+ * form nobody filled; T-2479, T-2519, D-22519), with the missing `fieldIds` so the web opens the client form on them.
  */
 export function clientFormRequired(
-  fields: readonly { id: string; label: string }[],
+  fields: readonly { id: string; label: string; required: boolean }[],
   missing: string[],
 ): ConflictException {
   return new ConflictException({
@@ -129,12 +129,13 @@ export async function scheduleRound(
     select: {
       stage: true,
       clientFieldAnswers: true,
+      clientFormFilledAt: true,
       requirement: {
         select: {
           client: {
             select: {
               submissionCustomFields: {
-                where: { archivedAt: null, required: true },
+                where: { archivedAt: null },
                 select: CLIENT_CUSTOM_FIELD_SELECT,
                 orderBy: CLIENT_CUSTOM_FIELD_ORDER,
                 take: CLIENT_CUSTOM_FIELDS_MAX,
@@ -146,14 +147,22 @@ export async function scheduleRound(
     },
   });
   if (locked.stage === 'DROPPED') throw new BadRequestException(DROPPED);
-  // Every candidate with a booked interview has the client form filled (T-2479, Book1 CANDIDATES); optional
-  // questions never block. Answers recorded earlier in the same transaction (put forward with a round) count.
+  // Every candidate with a booked interview has the client form filled (T-2479, T-2519, Book1 REQUIREMENTS): the required
+  // answers, and at least one when every question is optional. Answers recorded earlier in the same transaction (put forward with a round) count.
   const fields = locked.requirement.client.submissionCustomFields;
-  const missing = missingRequiredClientAnswers(
+  const missing = clientFormGaps(
     fields,
     clientFieldAnswersOf(locked.clientFieldAnswers),
   );
   if (missing.length > 0) throw clientFormRequired(fields, missing);
+  // A client that asks nothing has no more to fill than the candidate's own details, so its form counts as filled now
+  // and the client tracker shows the candidate with a time (T-2519).
+  if (fields.length === 0 && !locked.clientFormFilledAt) {
+    await tx.submission.update({
+      where: { id: input.submissionId },
+      data: { clientFormFilledAt: new Date() },
+    });
+  }
   const last = await tx.interview.aggregate({
     where: { submissionId: input.submissionId },
     _max: { round: true },
