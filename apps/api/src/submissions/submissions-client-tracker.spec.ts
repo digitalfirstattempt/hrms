@@ -619,12 +619,16 @@ describe('SubmissionsService client tracker (T-2465)', () => {
         expect(where).toEqual(filtered(term));
       });
 
-      it('reads filled from the answers, never from the time', () => {
+      it('reads filled from the answers, or from the time of a form with no questions (T-2519)', () => {
         expect(CLIENT_FORM_FILLED).toEqual({
-          clientFieldAnswers: { not: Prisma.DbNull },
+          OR: [
+            { clientFieldAnswers: { not: Prisma.DbNull } },
+            { clientFormFilledAt: { not: null } },
+          ],
         });
         expect(CLIENT_FORM_NOT_FILLED).toEqual({
           clientFieldAnswers: { equals: Prisma.DbNull },
+          clientFormFilledAt: null,
         });
       });
 

@@ -12,6 +12,7 @@ import {
   clientFieldInvalidSentence,
   clientFieldMissingSentence,
   clientFieldsRequiredForInterviewSentence,
+  clientFormGaps,
   CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   missingRequiredClientAnswers,
   type ClientCustomFieldRule,
@@ -173,11 +174,38 @@ describe("missingRequiredClientAnswers (T-2479, D-22479)", () => {
   });
 
   it("names the first missing field in the booking sentence", () => {
-    const fields = [field({ id: "a", label: "Shift" }), field({ id: "b", label: "Notice" })];
+    const fields = [field({ id: "a", label: "Shift", required: true }), field({ id: "b", label: "Notice", required: true })];
     expect(clientFieldsRequiredForInterviewSentence(fields, ["b", "a"])).toBe(
       'This client needs "Notice" before an interview can be booked. Fill in the client form.',
     );
     expect(clientFieldsRequiredForInterviewSentence(fields, [])).toBeNull();
+    const optional = fields.map((f) => ({ ...f, required: false }));
+    expect(clientFieldsRequiredForInterviewSentence(optional, ["a", "b"])).toBe(
+      "The client form has no answers yet. Fill it in before an interview can be booked.",
+    );
     expect(CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW).toBe("CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW");
+  });
+});
+
+describe("clientFormGaps (T-2519, D-22519)", () => {
+  const optional = (id: string) => ({ id, required: false });
+  const needed = (id: string) => ({ id, required: true });
+  const answer = (fieldId: string, value: string) => ({ fieldId, value });
+
+  it("has no gap when the client asks nothing", () => {
+    expect(clientFormGaps([], [])).toEqual([]);
+    expect(clientFormGaps([{ ...needed("a"), archivedAt: new Date() }], [])).toEqual([]);
+  });
+
+  it("names the required fields with no answer, not the optional ones", () => {
+    expect(clientFormGaps([needed("a"), optional("b"), needed("c")], [])).toEqual(["a", "c"]);
+    expect(clientFormGaps([needed("a"), optional("b")], [answer("b", "x")])).toEqual(["a"]);
+    expect(clientFormGaps([needed("a"), optional("b")], [answer("a", "x")])).toEqual([]);
+  });
+
+  it("names every live field while all are optional and none is answered; one answer fills the form", () => {
+    expect(clientFormGaps([optional("a"), optional("b"), { ...optional("c"), archivedAt: new Date() }], [])).toEqual(["a", "b"]);
+    expect(clientFormGaps([optional("a"), optional("b")], [answer("a", "  ")])).toEqual(["a", "b"]);
+    expect(clientFormGaps([optional("a"), optional("b")], [answer("b", "x")])).toEqual([]);
   });
 });

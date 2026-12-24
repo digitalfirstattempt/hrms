@@ -199,7 +199,7 @@ function AddForm({
     if (!questions.data || firstUnanswered(questions.data.items, answers) || missing === null) return;
     const fields = fieldInputsBody(missing, inputs);
     setFieldErrors(fields.errors);
-    const clientProblems = clientFieldErrors(clientFields, clientAnswers);
+    const clientProblems = clientFieldErrors(clientFields, clientAnswers, interviewDay !== "");
     setClientErrors(clientProblems);
     if (Object.keys(fields.errors).length > 0 || Object.keys(clientProblems).length > 0) return;
     setRefused(null);

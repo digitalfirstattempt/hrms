@@ -16,6 +16,7 @@ import {
   interviewProblem,
   mayAddToRequirement,
   mayFillClientForm,
+  clientFormGapText,
   missingClientFields,
   missingFieldsOf,
   showAddClient,
@@ -383,6 +384,17 @@ describe("client form after the put-forward (T-2465)", () => {
   it("reads a blank stored answer as missing and ignores answers to removed fields", () => {
     expect(missingClientFields(fields, [answer("a", "  "), answer("gone", "x"), answer("c", "y")]).map((f) => f.id)).toEqual(["a"]);
     expect(missingClientFields([], [answer("a", "x")])).toEqual([]);
+  });
+
+  it("lists every field while all are optional and none is answered (T-2519)", () => {
+    const optional = [field("a", false), field("b", false)];
+    expect(missingClientFields(optional, []).map((f) => f.id)).toEqual(["a", "b"]);
+    expect(missingClientFields(optional, [answer("b", "x")])).toEqual([]);
+  });
+
+  it("names the required gaps, and says an optional form has no answers yet (T-2519)", () => {
+    expect(clientFormGapText([{ label: "Shift", required: true }, { label: "Notice", required: true }])).toBe("The client form is missing Shift, Notice.");
+    expect(clientFormGapText([{ label: "Shift", required: false }])).toBe("The client form has no answers yet.");
   });
 
   it("starts the form from the stored answers by field id", () => {

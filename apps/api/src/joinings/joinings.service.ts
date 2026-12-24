@@ -48,6 +48,7 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import {
+  BILLED_FEE_LINE,
   BILLED_JOINING,
   IN_FORCE_INVOICE_LINE,
 } from '../common/in-force-invoice-line.js';
@@ -59,6 +60,7 @@ import {
   expectedIncentivesOf,
   expectedMoneyOf,
 } from '../incentives/incentive-expected.js';
+import { invoicedLine } from '../incentives/incentive-price.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -194,7 +196,8 @@ export const TOTALLED_JOINING: Prisma.JoiningWhereInput = {
 };
 
 /**
- * The client fee of one joining (T-2464, T-2505a, T-2507), whose client's fee and terms in force are already applied: a
+ * The client fee of one joining (T-2464, T-2505a, T-2507), whose client's fee and terms in force are already applied. A
+ * billed joining keeps the fee on its invoice line (T-2522, D-22522): a later fee or CTC change never moves it. Else a
  * client billed per selection pays the selection invoice's own price (`requirementFee`), as on Lineups, any other client
  * what the raise prices.
  */
@@ -203,6 +206,10 @@ function joiningClientFee(
   terms: CommercialTerms | null,
 ): Pick<FeePiece, 'amountPaise' | 'basis' | 'missing'> {
   const { requirement } = row.submission;
+  const line = invoicedLine(row);
+  if (line) {
+    return { amountPaise: line.feePaise, basis: 'INVOICE', missing: null };
+  }
   if (requirement.client.feeModel !== 'PER_SELECTION') {
     return expectedAmount(joiningFeeInput(row, terms));
   }
@@ -484,11 +491,16 @@ const PERSON = { select: { id: true, name: true } } as const;
 
 export { IN_FORCE_INVOICE_LINE };
 
-/** The joining columns its client fee is priced from (T-2366): the raise's `JOINING_SELECT` fee part, nothing more. */
+/**
+ * The joining columns its client fee comes from (T-2366): the raise's `JOINING_SELECT` fee part and the billed line's fee
+ * (T-2522), nothing more.
+ */
 export const PAYOUT_FEE_SELECT = {
   ...JOINING_FEE_SELECT,
+  invoiceLines: BILLED_FEE_LINE,
   submission: {
     select: {
+      invoiceLines: BILLED_FEE_LINE,
       requirement: {
         select: {
           ...REQUIREMENT_FEE_SELECT,
@@ -517,8 +529,10 @@ export const PAYOUT_FEE_SELECT = {
 export const AMOUNTS_FEE_SELECT = {
   id: true,
   ...JOINING_FEE_SELECT,
+  invoiceLines: BILLED_FEE_LINE,
   submission: {
     select: {
+      invoiceLines: BILLED_FEE_LINE,
       requirement: {
         select: {
           ...REQUIREMENT_FEE_SELECT,
@@ -1715,7 +1729,10 @@ export class JoiningsService {
     });
   }
 
-  /** The client fee of a joining the caller may see, priced as the raise and the billing-due list price it (T-2366). */
+  /**
+   * The client fee of a joining the caller may see: the invoiced fee once billed (T-2522), else priced as the raise and
+   * the billing-due list price it (T-2366).
+   */
   private async clientFee(id: string): Promise<FeePiece> {
     const row = await this.prisma.joining.findUniqueOrThrow({
       where: { id },
@@ -1730,7 +1747,9 @@ export class JoiningsService {
     return {
       ...fee,
       fromSnapshot:
-        client.feeModel !== 'PER_SELECTION' && row.rateSnapshotAt !== null,
+        fee.basis !== 'INVOICE' &&
+        client.feeModel !== 'PER_SELECTION' &&
+        row.rateSnapshotAt !== null,
     };
   }
 

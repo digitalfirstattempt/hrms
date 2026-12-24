@@ -1,5 +1,6 @@
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import { BILLED_FEE_LINE } from '../common/in-force-invoice-line.js';
 import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -18,14 +19,30 @@ import {
 } from '../joinings/joinings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
+/** The billed line's fee on a selection or on its joining (T-2522). */
+const SELECTION_BILLED_LINES = {
+  invoiceLines: BILLED_FEE_LINE,
+  joining: { select: { invoiceLines: BILLED_FEE_LINE } },
+} satisfies Prisma.SubmissionSelect;
+
+/** A selection's client fee: the one on its invoice once billed (T-2522, D-22522), else `requirementFee`. */
+function selectionFee(row: {
+  invoiceLines: { feePaise: number }[];
+  joining: { invoiceLines: { feePaise: number }[] } | null;
+  requirement: Parameters<typeof requirementFee>[0];
+}): number | null {
+  const line = row.invoiceLines[0] ?? row.joining?.invoiceLines[0];
+  return line ? line.feePaise : requirementFee(row.requirement);
+}
+
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
 
 /** The client fee of one per-selection row and whether it is owed. */
 export type SelectionFee = { feePaise: number | null; billable: boolean };
 
 /**
- * The client fee of the page's per-selection rows (T-2505, D-22505), by submission: the invoice's own price
- * (`requirementFee` on the fee in force today), so the row and the filter total agree whether or not a joining exists.
+ * The client fee of the page's per-selection rows (T-2505, D-22505), by submission: `selectionFee` (the invoiced fee once
+ * billed, else `requirementFee` on the fee in force today), so the row and the filter total agree whether or not a joining exists.
  * Only rows with a fee to show: a billable selection, or a joining (a drop keeps its fee, not billable, D-22484 item 3).
  * One read bounded by `ids`, which must come from rows the caller already read in scope; call it for
  * `canSeeLineupMoney` roles only.
@@ -47,6 +64,7 @@ export async function selectionFeesOf(
     select: {
       id: true,
       ...SELECTION_BILLABLE_SELECT,
+      ...SELECTION_BILLED_LINES,
       requirement: { select: SELECTION_FEE_SELECT },
     },
   });
@@ -58,7 +76,7 @@ export async function selectionFeesOf(
     rows.map((row) => [
       row.id,
       {
-        feePaise: requirementFee(row.requirement),
+        feePaise: selectionFee(row),
         billable: selectionBillable(row),
       },
     ]),
@@ -74,7 +92,7 @@ const CAPPED: LineupFeeTotal = { clientFeePaise: null, capped: true };
 
 /**
  * The client fee of every billable placement of the Lineups filter (T-2505, D-22505, amends D-22484): the selections of
- * clients billed per selection (`SELECTION_BILLABLE`, priced by `requirementFee`) plus the billable joinings of the
+ * clients billed per selection (`SELECTION_BILLABLE`, priced by `selectionFee`) plus the billable joinings of the
  * others (`joiningMoneyTotal`). The two sides split on the client's fee model, so a selection that also has a joining
  * counts once, by the selection rule, like the billable list. Together they price at most `FEE_TOTAL_CAP` placements:
  * over it the answer is `capped`, never a partial sum. Null for a role that may not see the money.
@@ -91,7 +109,10 @@ export async function lineupFeeTotal(
   const [selections, joiningCount] = await Promise.all([
     prisma.submission.findMany({
       where: { AND: [where, SELECTION_BILLABLE] },
-      select: { requirement: { select: SELECTION_FEE_SELECT } },
+      select: {
+        ...SELECTION_BILLED_LINES,
+        requirement: { select: SELECTION_FEE_SELECT },
+      },
       orderBy: { id: 'asc' },
       take: FEE_TOTAL_CAP + 1,
     }),
@@ -109,7 +130,7 @@ export async function lineupFeeTotal(
   if (joined.capped) return CAPPED;
   let clientFeePaise = joined.clientFeePaise;
   for (const row of selections) {
-    clientFeePaise += requirementFee(row.requirement) ?? 0;
+    clientFeePaise += selectionFee(row) ?? 0;
   }
   return { clientFeePaise, capped: false };
 }

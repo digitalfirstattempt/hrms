@@ -70086,6 +70086,21 @@
           "blockedReason": {
             "type": "string",
             "nullable": true
+          },
+          "allowedOutcomes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CALL_BACK_LATER",
+                "NO_RESPONSE",
+                "NOT_INTERESTED",
+                "DO_NOT_CONTACT",
+                "NOT_CONNECTED",
+                "CONTACTED"
+              ]
+            }
           }
         },
         "required": [
@@ -70094,7 +70109,8 @@
           "page",
           "pageSize",
           "canContact",
-          "blockedReason"
+          "blockedReason",
+          "allowedOutcomes"
         ]
       },
       "CreateCandidateContactDto": {
@@ -79115,6 +79131,14 @@
               "$ref": "#/components/schemas/PrescreenAnswerDto"
             }
           },
+          "clientFieldAnswers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "description": "Field id to answer text."
+          },
           "requirementId": {
             "type": "string",
             "format": "uuid"
@@ -81294,7 +81318,8 @@
               "CLIENT_PERCENT",
               "CLIENT_SLAB",
               "CLIENT_MILESTONE",
-              "CLIENT"
+              "CLIENT",
+              "INVOICE"
             ],
             "nullable": true
           },

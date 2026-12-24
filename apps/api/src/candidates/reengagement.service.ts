@@ -3,7 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { REENGAGE_COOLDOWN_DAYS, REENGAGE_MAX_RETRIES } from '@fa/shared';
+import {
+  CONTACT_OUTCOMES,
+  CONTACT_RETRY_OUTCOMES,
+  REENGAGE_COOLDOWN_DAYS,
+  REENGAGE_MAX_RETRIES,
+  type ContactOutcome,
+} from '@fa/shared';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -26,8 +32,10 @@ import type { ListReengagementQuery } from './dto/list-reengagement.query.js';
 import type { ReengagementPage } from './dto/reengagement.response.js';
 import type { ReverseCandidateContactDto } from './dto/reverse-candidate-contact.dto.js';
 import {
+  ACTIVE_DO_NOT_CONTACT,
   cappedCandidateIds,
   contactBlock,
+  coolingDown,
   reengagementWhere,
 } from './reengagement.js';
 
@@ -102,7 +110,7 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-IN', {
  * 404 and Accounts never gets here (the controller refuses the role). Nothing is sent from the app.
  * A log row is who, when, how and what came of it; it is never edited or deleted. A new row is
  * refused (409, `blockReason`) for a partner agency's candidate, one in a live pipeline, one an
- * earlier contact blocks (`contactBlock`) or one tried too often without an answer, checked under a
+ * earlier contact of someone else blocks or one tried too often without an answer, checked under a
  * lock on the candidate so two people cannot both slip through. The Owner can reverse a
  * do-not-contact with a reversal row of its own; the contact row stays as it was.
  */
@@ -178,8 +186,8 @@ export class ReengagementService {
   }
 
   /**
-   * The candidate's contact log, newest first, with whether a new contact is allowed now and, if not,
-   * why. Reading works for an archived candidate.
+   * The candidate's contact log, newest first, with the outcomes this caller may log now and, when some or all are
+   * refused, why. Reading works for an archived candidate.
    */
   async contacts(
     caller: Caller,
@@ -188,7 +196,8 @@ export class ReengagementService {
   ): Promise<CandidateContactPage> {
     await assertCandidateVisible(this.prisma, caller, candidateId, false);
     const where = { candidateId };
-    const [rows, total, blockedReason] = await Promise.all([
+    const now = new Date();
+    const [rows, total, hard, cap] = await Promise.all([
       this.prisma.candidateContact.findMany({
         where,
         select: CONTACT_SELECT,
@@ -196,15 +205,19 @@ export class ReengagementService {
         ...pageArgs(query),
       }),
       this.prisma.candidateContact.count({ where }),
-      blockReason(this.prisma, candidateId, new Date()),
+      hardBlock(this.prisma, candidateId, now, caller.id),
+      capReason(this.prisma, candidateId, now),
     ]);
     return {
       items: rows.map(toContact),
       total,
       page: query.page,
       pageSize: query.pageSize,
-      canContact: blockedReason === null,
-      blockedReason,
+      canContact: hard === null,
+      blockedReason: hard ?? cap,
+      allowedOutcomes: hard
+        ? []
+        : [...(cap ? FINAL_OUTCOMES : CONTACT_OUTCOMES)],
     };
   }
 
@@ -221,7 +234,10 @@ export class ReengagementService {
         SELECT "id" FROM "candidates"
         WHERE "id" = ${candidateId} AND "archivedAt" IS NULL FOR UPDATE`;
       if (locked.length === 0) throw new NotFoundException(NO_CANDIDATE);
-      const reason = await blockReason(tx, candidateId, new Date());
+      const reason = await blockReason(tx, candidateId, new Date(), {
+        callerId: caller.id,
+        outcome: dto.outcome,
+      });
       if (reason) throw new ConflictException(reason);
       return tx.candidateContact.create({
         data: {
@@ -309,16 +325,50 @@ export class ReengagementService {
 export const NO_CONTACT = 'This contact was not found.';
 export const ALREADY_REVERSED = 'This do-not-contact is already reversed.';
 
+/** Outcomes that end the asking: the candidate answered, so the retry cap never stops one (T-2520). */
+export const FINAL_OUTCOMES: readonly ContactOutcome[] =
+  CONTACT_OUTCOMES.filter((o) => !isRetryOutcome(o));
+
+function isRetryOutcome(outcome: ContactOutcome): boolean {
+  return (CONTACT_RETRY_OUTCOMES as readonly ContactOutcome[]).includes(
+    outcome,
+  );
+}
+
+/** The contact someone wants to log: who, and what came of it. */
+export type NewContact = {
+  callerId: string | null;
+  outcome: ContactOutcome | null;
+};
+
 /**
- * Why a new contact is refused now, or null when it is allowed (D-184, D-185): the candidate is
- * archived, belongs to a partner agency, has a live submission outside Dropped, was marked do not
- * contact, was contacted inside the cool-down with an outcome that does not invite a retry, or was
- * tried `REENGAGE_MAX_RETRIES` times without an answer inside it.
+ * Why this contact is refused now, or null when it is allowed (D-184, D-185, amended by T-2520, D-22520): the candidate is
+ * archived, belongs to a partner agency, has a live submission outside Dropped, was marked do not contact, was contacted
+ * by someone else inside the cool-down with an outcome that does not invite a retry, or was tried
+ * `REENGAGE_MAX_RETRIES` times without an answer inside it and this is one more such try. The person who logged the
+ * latest answer may log another, to correct it or because the candidate changed their mind; an answer (`FINAL_OUTCOMES`)
+ * is never one try too many.
  */
 export async function blockReason(
   db: Db,
   candidateId: string,
   now: Date,
+  contact: NewContact,
+): Promise<string | null> {
+  return (
+    (await hardBlock(db, candidateId, now, contact.callerId)) ??
+    (contact.outcome !== null && !isRetryOutcome(contact.outcome)
+      ? null
+      : await capReason(db, candidateId, now))
+  );
+}
+
+/** The refusals of `blockReason` that hold whatever the outcome is. */
+async function hardBlock(
+  db: Db,
+  candidateId: string,
+  now: Date,
+  callerId: string | null,
 ): Promise<string | null> {
   const candidate = await db.candidate.findUnique({
     where: { id: candidateId },
@@ -338,22 +388,36 @@ export async function blockReason(
   if (inPipeline) {
     return 'This candidate is in a live pipeline. Work them through their requirement.';
   }
-  const blocking = await db.candidateContact.findFirst({
-    where: { candidateId, ...contactBlock(now) },
+  const select = {
+    createdAt: true,
+    contactedBy: { select: { id: true, name: true } },
+  } as const;
+  const doNotContact = await db.candidateContact.findFirst({
+    where: { candidateId, ...ACTIVE_DO_NOT_CONTACT },
     orderBy: { createdAt: 'desc' },
-    select: {
-      outcome: true,
-      createdAt: true,
-      contactedBy: { select: { name: true } },
-    },
+    select,
   });
-  if (blocking) {
-    return blocking.outcome === 'DO_NOT_CONTACT'
-      ? `This candidate was marked do not contact by ${blocking.contactedBy.name} on ${DAY_FORMAT.format(blocking.createdAt)}. Only the Owner can reverse it.`
-      : `${blocking.contactedBy.name} contacted this candidate on ${DAY_FORMAT.format(blocking.createdAt)}. Wait ${REENGAGE_COOLDOWN_DAYS} days after an interested or not interested contact.`;
+  if (doNotContact) {
+    return `This candidate was marked do not contact by ${doNotContact.contactedBy.name} on ${DAY_FORMAT.format(doNotContact.createdAt)}. Only the Owner can reverse it.`;
   }
+  const answered = await db.candidateContact.findFirst({
+    where: { candidateId, ...coolingDown(now) },
+    orderBy: { createdAt: 'desc' },
+    select,
+  });
+  return answered && answered.contactedBy.id !== callerId
+    ? `${answered.contactedBy.name} contacted this candidate on ${DAY_FORMAT.format(answered.createdAt)}. Wait ${REENGAGE_COOLDOWN_DAYS} days after an interested or not interested contact.`
+    : null;
+}
+
+/** The retry cap: refuses one more try without an answer, never an answer. */
+async function capReason(
+  db: Db,
+  candidateId: string,
+  now: Date,
+): Promise<string | null> {
   const [capped] = await cappedCandidateIds(db, now, [candidateId]);
   return capped
-    ? `This candidate was tried ${REENGAGE_MAX_RETRIES} times in ${REENGAGE_COOLDOWN_DAYS} days without an answer. Wait before trying again.`
+    ? `This candidate was tried ${REENGAGE_MAX_RETRIES} times in ${REENGAGE_COOLDOWN_DAYS} days without an answer. You can still log Interested, Not interested or Do not contact.`
     : null;
 }

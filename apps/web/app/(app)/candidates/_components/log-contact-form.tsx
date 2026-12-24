@@ -24,9 +24,20 @@ import { useLogCandidateContact } from "./queries";
 /**
  * Records one contact with a candidate (T-843; moved out of the contact log for the list's Log call, T-2458): how they were
  * reached, what came of it (`CONTACT_OUTCOMES`) and the reason every outcome but Interested needs. Do not contact asks to
- * confirm first. The API refuses a contact inside the cool-down; its sentence shows in the form. `onLogged` gets the outcome.
+ * confirm first. The API refuses a contact it does not allow; its sentence shows in the form. `outcomes` narrows the choice to
+ * what the API allows now (T-2520). `onLogged` gets the outcome.
  */
-export function LogContactForm({ candidateId, onLogged, idPrefix = "contact" }: { candidateId: string; onLogged: (outcome: ContactOutcome) => void; idPrefix?: string }) {
+export function LogContactForm({
+  candidateId,
+  onLogged,
+  idPrefix = "contact",
+  outcomes = CONTACT_OUTCOMES,
+}: {
+  candidateId: string;
+  onLogged: (outcome: ContactOutcome) => void;
+  idPrefix?: string;
+  outcomes?: readonly ContactOutcome[];
+}) {
   const log = useLogCandidateContact();
   const [channel, setChannel] = useState<ContactChannel | "">("");
   const [outcome, setOutcome] = useState<ContactOutcome | "">("");
@@ -83,7 +94,7 @@ export function LogContactForm({ candidateId, onLogged, idPrefix = "contact" }: 
               <SelectValue placeholder="Choose" />
             </SelectTrigger>
             <SelectContent>
-              {CONTACT_OUTCOMES.map((o) => (
+              {outcomes.map((o) => (
                 <SelectItem key={o} value={o}>
                   {CONTACT_OUTCOME_LABEL[o]}
                 </SelectItem>

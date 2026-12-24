@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { CandidateContacts } from "./candidate-contacts";
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn(), onLogged: vi.fn() }));
+const mocks = vi.hoisted(() => ({ mutate: vi.fn(), onLogged: vi.fn(), log: {} as object }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: "RECRUITER" }) }));
 vi.mock("./queries", () => ({
-  useCandidateContacts: () => ({ data: { canContact: true, blockedReason: null, items: [], total: 0, page: 1, pageSize: 10 }, isPending: false, error: null }),
+  useCandidateContacts: () => ({ data: { canContact: true, blockedReason: null, allowedOutcomes: undefined, ...mocks.log, items: [], total: 0, page: 1, pageSize: 10 }, isPending: false, error: null }),
   useLogCandidateContact: () => ({ mutate: mocks.mutate, isPending: false, error: null }),
   useReverseCandidateContact: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
@@ -45,6 +45,7 @@ beforeEach(() => {
   installDomPolyfills();
   mocks.mutate.mockReset().mockImplementation((_body: unknown, opts: { onSuccess: () => void }) => opts.onSuccess());
   mocks.onLogged.mockReset();
+  mocks.log = {};
 });
 afterEach(cleanup);
 
@@ -88,5 +89,24 @@ describe("CandidateContacts Interested (T-2356)", () => {
     await logContact("INTERESTED");
     expect(screen.queryByText(/Add to requirement for/)).toBeNull();
     expect(mocks.onLogged).not.toHaveBeenCalled();
+  });
+});
+
+describe("CandidateContacts allowed outcomes (T-2520)", () => {
+  const show = () => render(<CandidateContacts candidateId="cand1" candidateName="Deepa" canAdd />);
+
+  it("offers only the outcomes the API allows and says why", () => {
+    mocks.log = { blockedReason: "Tried 3 times.", allowedOutcomes: ["INTERESTED", "NOT_INTERESTED"] };
+    show();
+    expect(screen.getByText("Tried 3 times.")).toBeTruthy();
+    const values = [...screen.getAllByRole("combobox")[1]!.querySelectorAll("option")].map((o) => o.value);
+    expect(values).toEqual(["", "INTERESTED", "NOT_INTERESTED"]);
+  });
+
+  it("shows only the reason when nothing may be logged", () => {
+    mocks.log = { canContact: false, blockedReason: "Marked do not contact.", allowedOutcomes: [] };
+    show();
+    expect(screen.getByText("Marked do not contact.")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 });

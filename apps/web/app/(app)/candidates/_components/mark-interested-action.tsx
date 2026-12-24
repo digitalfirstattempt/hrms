@@ -15,24 +15,27 @@ import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet
 import { mayAddToRequirement } from "../pipeline/_components/interested-flow";
 import { useLogCandidateContact } from "./queries";
 
-/** Whether the row shows Mark interested (T-2443): the roles that may add to the pipeline, on a candidate that is not archived. A hint only; the API checks both. */
-export function markInterestedShown(role: Role, archivedAt: string | null): boolean {
-  return mayAddToRequirement(role, archivedAt !== null);
+/**
+ * Whether the row shows Mark interested (T-2443): the roles that may add to the pipeline, on a candidate that is not archived
+ * and not a partner agency's, who is approached through the vendor (T-2520). A hint only; the API checks all three.
+ */
+export function markInterestedShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown }): boolean {
+  return !candidate.vendor && mayAddToRequirement(role, candidate.archivedAt !== null);
 }
 
 /**
  * Mark interested from a candidate list row (T-2443, D-22443): logs an Interested contact (`POST /candidates/:id/contacts`, the
  * same route as the contact log) and then opens Add to requirement for the candidate, the flow the contact log opens (T-2356).
- * No new endpoint; the API refuses a contact inside the cool-down or on a do-not-contact candidate, shown as a toast.
+ * No new endpoint; the API refuses a contact inside someone else's cool-down or on a do-not-contact candidate, shown as a toast.
  */
-export function MarkInterestedAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null } }) {
+export function MarkInterestedAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null } }) {
   const me = useCurrentUser();
   const log = useLogCandidateContact();
   const [asking, setAsking] = useState(false);
   const [adding, setAdding] = useState(false);
   const [channel, setChannel] = useState<ContactChannel | "">("");
   const [note, setNote] = useState("");
-  if (!markInterestedShown(me.role, candidate.archivedAt)) return null;
+  if (!markInterestedShown(me.role, candidate)) return null;
 
   const close = (open: boolean) => {
     setAsking(open);

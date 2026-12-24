@@ -143,7 +143,7 @@ describe("InterviewSheet client form prompt (T-2465)", () => {
     expect(screen.getByText(/The client form is missing Qualification\./)).toBeTruthy();
   });
 
-  it("does not prompt when the client asks nothing, or only optional fields", () => {
+  it("does not prompt when the client asks nothing, and does while a form of optional fields is empty (T-2519)", () => {
     mocks.submission = sub({ clientFields: [] });
     openNew();
     pick();
@@ -152,7 +152,7 @@ describe("InterviewSheet client form prompt (T-2465)", () => {
     mocks.submission = sub({ clientFields: [field("f2", "Reference by", false)] });
     openNew();
     pick();
-    expect(prompt()).toBeNull();
+    expect(screen.getByText(/The client form has no answers yet\./)).toBeTruthy();
   });
 
   it("does not prompt for a dropped candidate, whose form the API refuses", () => {

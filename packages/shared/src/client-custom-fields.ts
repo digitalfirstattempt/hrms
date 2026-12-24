@@ -153,11 +153,26 @@ export function missingRequiredClientAnswers(
     .map((f) => f.id);
 }
 
-/** The 409 sentence for the first required field still unanswered when an interview is booked, or null. */
+/**
+ * What keeps an interview from being booked (T-2519, D-22519, Book1 REQUIREMENTS): the required live fields with no stored
+ * answer, else, when the form was never filled, every live field, because every candidate with an interview has a client
+ * form. One answer to any question fills a form with no required ones. Empty when the client asks nothing.
+ */
+export function clientFormGaps(
+  fields: readonly (Pick<ClientCustomFieldRule, "id" | "required"> & { archivedAt?: unknown })[],
+  stored: readonly { fieldId: string; value: string }[],
+): string[] {
+  const missing = missingRequiredClientAnswers(fields, stored);
+  if (missing.length > 0 || stored.some((a) => a.value.trim() !== "")) return missing;
+  return fields.filter((f) => !f.archivedAt).map((f) => f.id);
+}
+
+/** The 409 sentence of `clientFormGaps`: the first required field still unanswered, or the form nobody filled; null with no gap. */
 export function clientFieldsRequiredForInterviewSentence(
-  fields: readonly Pick<ClientCustomFieldRule, "id" | "label">[],
+  fields: readonly Pick<ClientCustomFieldRule, "id" | "label" | "required">[],
   missing: readonly string[],
 ): string | null {
   const first = fields.find((f) => f.id === missing[0]);
+  if (first && !first.required) return "The client form has no answers yet. Fill it in before an interview can be booked.";
   return first ? `This client needs "${first.label}" before an interview can be booked. Fill in the client form.` : null;
 }

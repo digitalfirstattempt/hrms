@@ -8,7 +8,7 @@ import {
 import { fromDbDate } from '../common/date-only.js';
 import {
   creditDaysFor,
-  type FeeBasis,
+  FEE_BASES,
   type FeeInput,
 } from '../invoices/expected-invoice.js';
 import type { ExpectedIncentive } from '../incentives/incentive-expected.js';
@@ -21,10 +21,17 @@ export type IncentiveState = (typeof INCENTIVE_STATES)[number];
 /** At most this many incentive rows are read for one joining (several rules, job terms and receipt rows, T-2333). */
 export const JOINING_INCENTIVES_MAX = 50;
 
-/** The client fee as `expectedAmount` priced it, and whether the rate snapshot was taken. */
+/** Where a joining's client fee comes from: what priced it (`FEE_BASES`), or the invoice once billed (T-2522). */
+export const JOINING_FEE_BASES = [...FEE_BASES, 'INVOICE'] as const;
+export type JoiningFeeBasis = (typeof JOINING_FEE_BASES)[number];
+
+/**
+ * The client fee: the invoiced one once billed (T-2522), else as `expectedAmount` priced it, and whether that price reads
+ * the rate snapshot.
+ */
 export type FeePiece = {
   amountPaise: number | null;
-  basis: FeeBasis | null;
+  basis: JoiningFeeBasis | null;
   missing: FeeInput | null;
   fromSnapshot: boolean;
 };

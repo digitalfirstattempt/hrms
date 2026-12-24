@@ -21,6 +21,13 @@ describe("clientFeeView (T-2366)", () => {
     expect(clientFeeView({ amountPaise: 5_000_000, basis: "CLIENT", missing: null, fromSnapshot: false }).detail).toBe("Client fee, current rate");
   });
 
+  it("a billed fee says As invoiced and names no rate (T-2522)", () => {
+    expect(clientFeeView({ amountPaise: 4_000_000, basis: "INVOICE", missing: null, fromSnapshot: false })).toEqual({
+      amount: formatPaise(4_000_000),
+      detail: "As invoiced",
+    });
+  });
+
   it("a zero fee still shows as an amount", () => {
     expect(clientFeeView({ amountPaise: 0, basis: "CLIENT", missing: null, fromSnapshot: false }).amount).toBe(formatPaise(0));
   });
