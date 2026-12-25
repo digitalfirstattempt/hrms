@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import { BILLABLE_JOINING } from '../invoices/billable-page.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ExpectedInvoiceNoticesService,
@@ -67,12 +68,13 @@ describe('ExpectedInvoiceNoticesService', () => {
     expect(prisma.joining.findMany).not.toHaveBeenCalled();
   });
 
-  it('asks only for Joined, per-joining, unbilled placements in the caller scope', async () => {
+  it('asks only for billable, per-joining, unbilled placements in the caller scope', async () => {
     const { service, prisma } = build([]);
     await service.raiseFor({ id: 'u', agencyId: 'a', role: 'BOSS' }, NOW);
     const call = vi.mocked(prisma.joining.findMany).mock.calls[0]?.[0];
     expect(JSON.stringify(call?.where)).toContain('PER_JOINING');
-    expect(JSON.stringify(call?.where)).toContain('JOINED');
+    // The one billable rule: Joined, or a drop whose fee is owed (T-2523).
+    expect(call?.where?.AND).toContain(BILLABLE_JOINING);
   });
 
   it('words the reminder with the amount and due day', () => {

@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmReplacementBilling } from "./confirm-replacement-billing";
 import { EligibilityPanel } from "./eligibility-panel";
 import { useBillableJoinings, useCreateInvoiceDraft, useInvoiceEligibility, useRaiseInvoice, type BillableJoining, type EligibilityBody, type Invoice } from "./queries";
-import { replacementBilledText } from "./replacement-billing";
+import { openReplacementCaseText, replacementBilledText } from "./replacement-billing";
 
 const PAGE_SIZE = 8;
 
@@ -255,6 +255,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
                             {joining.client.billingDays ? `, billable from ${formatBusinessDate(joining.billableFrom)}` : ""}
                           </span>
                           {blocked && <span className="block text-xs text-danger">{joining.blockedReason}</span>}
+                          {joining.openReplacementCase && <span className="block text-xs break-words text-warning">{openReplacementCaseText(joining.openReplacementCase)}</span>}
                           {joining.replacementBilling && <span className="block text-xs break-words text-warning">{replacementBilledText(joining.replacementBilling)}</span>}
                         </span>
                         {joining.feePaise !== null && <span className="tabular shrink-0 font-medium">{formatPaise(joining.feePaise)}</span>}

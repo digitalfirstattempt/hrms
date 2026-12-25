@@ -9,6 +9,7 @@ import {
   LINEUP_STAGES,
   VENDOR_CANDIDATE_STATUS_LABEL,
   VENDOR_VERIFICATION_STEPS,
+  isApplicationCallStatus,
   stageName,
   vendorCandidateStatus,
   type PipelineStageRule,
@@ -197,6 +198,8 @@ const SUBMISSION_SELECT = {
       stage: true,
       // Rejected or Not interested within Dropped, for a drop with no reason (`vendorCandidateStatus`, T-2507).
       status: true,
+      // The call status alone (T-2528, D-22523): never who called or picked, when, the note or the call log.
+      callStatus: true,
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
       // The joining day only (T-2468): shown once the candidate has Joined. No EMP ID, last day or money.
       joining: { select: { joiningDate: true } },
@@ -449,12 +452,18 @@ function toResponse(
         submissions[0].status,
       )
     : null;
+  const callStatus = submissions[0]?.callStatus;
   return {
     ...fields,
     resume,
     status,
     statusLabel: status ? VENDOR_CANDIDATE_STATUS_LABEL[status] : null,
     stage: submissions[0]?.stage ?? null,
+    // The CHECK keeps the column to the four call statuses; the guard only narrows the enum type.
+    callStatus:
+      callStatus != null && isApplicationCallStatus(callStatus)
+        ? callStatus
+        : null,
     // Only a job the vendor may see in its own job list (T-2396): staff can place a vendor's candidate on a
     // requirement that was never shared with the vendor, and its title, code and client must not leak this way.
     job:

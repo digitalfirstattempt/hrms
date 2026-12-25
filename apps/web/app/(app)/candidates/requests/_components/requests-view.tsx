@@ -75,7 +75,7 @@ function RequestsBody() {
     <>
       <PageHeader
         title="Stage requests"
-        description="Requests to move a candidate to Selected or Dropped. The client's Manager approves them. A move to Joined goes to the client's onboarding owner, who confirms it."
+        description="Requests to move a candidate to Selected or Dropped, or back from Selected or Joined. The client's Manager approves them. A move to Joined goes to the client's onboarding owner, who confirms it."
         actions={<ViewSwitch current="requests" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">

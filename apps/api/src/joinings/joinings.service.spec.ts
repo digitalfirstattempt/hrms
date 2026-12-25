@@ -22,6 +22,7 @@ import {
 } from '../incentives/incentive-expected.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
+import { DROPPED_BILLABLE_JOINING } from '../invoices/billable-page.js';
 import type { OnboardingPerson } from '../clients/onboarding-owner.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
@@ -4187,11 +4188,11 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
     expect(f.applyInForce.mock.calls[0]?.[1]).toBe('2027-01-01');
   });
 
-  it('counts only billable joinings: Joined, or dropped outside the replacement period (D-22470)', () => {
-    // The one definition: a drop inside the period has a case that is not the drop-day-correction cancel, so it fails
-    // `DROPPED_OUTSIDE_PERIOD_JOINING`; a scheduled joining is not at Joined. A Selected row has no joining at all.
+  it('counts only billable joinings: Joined, or a drop whose fee is owed (D-22470, T-2523)', () => {
+    // The one definition (`billable-page.spec.ts` pins the drops): a Zero or Pro rata client's drop inside the period has
+    // a case that is not the drop-day-correction cancel; a scheduled joining is not at Joined. A Selected row has no joining.
     expect(BILLABLE_JOINING).toEqual({
-      OR: [JOINED_JOINING, DROPPED_OUTSIDE_PERIOD_JOINING],
+      OR: [JOINED_JOINING, DROPPED_BILLABLE_JOINING],
     });
     expect(DROPPED_OUTSIDE_PERIOD_JOINING).toMatchObject({
       droppedOn: { not: null },

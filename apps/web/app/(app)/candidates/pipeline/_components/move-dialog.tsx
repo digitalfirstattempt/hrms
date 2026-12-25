@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  APPROVAL_STAGES,
   INTERVIEW_MODES,
   INTERVIEW_MODE_LABEL,
   INTERVIEW_STATUS_TRIGGER,
@@ -53,7 +52,7 @@ export type MoveRequest = { submission: Submission; to: Stage; customStageId?: s
 
 /**
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A move to
- * Selected or Dropped by anyone but the client's Manager and the Owner is a request to that Manager instead, and the
+ * Selected or Dropped, or back from Selected or Joined (T-2526, D-22523), by anyone but the client's Manager and the Owner is a request to that Manager instead, and the
  * stage stays until they approve (T-2516, D-22516). A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
  * onboarding owner, who confirms it (T-2363, D-22363). A request to drop someone who joined or has a joining date asks the
  * day they left or did not join (T-2513, D-22513). A stage with statuses (T-1904) offers them; picking the current stage changes only the
@@ -116,8 +115,12 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   // change within the stage keeps the status unless one is picked (undefined = not sent, T-2456a).
   // Into Interview scheduled with no round booked, the move books it (T-2509, D-22509): Proceed for interview is the only
   // choice, so the date and the client form are asked for; the API refuses any other.
-  const mustBook = moveMustBookRound(submission.stage, to, submission.hasInterviewRound);
-  const statusChoices = mustBook ? [INTERVIEW_STATUS_TRIGGER] : statusesForStage(to).filter((s) => !sameColumn || s !== submission.status);
+  const roundMissing = moveMustBookRound(submission.stage, to, submission.hasInterviewRound);
+  // A request books no round (T-2526, D-22523): it never offers Proceed for interview, and needs a round that stands.
+  const mustBook = roundMissing && !asking;
+  const statusChoices = mustBook
+    ? [INTERVIEW_STATUS_TRIGGER]
+    : statusesForStage(to).filter((s) => (asking ? s !== INTERVIEW_STATUS_TRIGGER : !sameColumn || s !== submission.status));
   const status = mustBook ? INTERVIEW_STATUS_TRIGGER : statusChoices.find((s) => s === statusPick) ?? (sameColumn ? (statusChoices[0] ?? null) : columnChange ? undefined : null);
   const booking = status === INTERVIEW_STATUS_TRIGGER;
   const waiting = asking ? submission.pendingRequest : null;
@@ -134,10 +137,9 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
     const note = String(form.get("note") ?? "").trim();
     const interviewLocation = String(form.get("interviewLocation") ?? "").trim() || null;
     const interviewerName = String(form.get("interviewerName") ?? "").trim() || null;
-    const approvalStage = APPROVAL_STAGES.find((s) => s === to);
-    if (asking && approvalStage) {
+    if (asking) {
       ask.mutate(
-        { submissionId: submission.id, stage: approvalStage, status: status ?? null, note: note || null, rejectionReasonId, ...(asksDropDay ? { droppedOn: String(form.get("droppedOn") ?? "") } : {}) },
+        { submissionId: submission.id, stage: to, status: status ?? null, note: note || null, rejectionReasonId, ...(asksDropDay ? { droppedOn: String(form.get("droppedOn") ?? "") } : {}) },
         {
           onSuccess: (saved) => {
             toast.success(
@@ -304,12 +306,17 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
       {waiting && (
         <ErrorNote tone="warning">A request to move this candidate to {stageLabel(waiting.toStage)} is already waiting for approval.</ErrorNote>
       )}
+      {asking && roundMissing && (
+        <ErrorNote tone="warning">
+          No interview is booked, so this move has to book one. Ask {approverText("CLIENT_MANAGER", submission)} to make it.
+        </ErrorNote>
+      )}
       {(move.isError || ask.isError) && <ErrorNote>{errorMessage(move.error ?? ask.error)}</ErrorNote>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || waiting !== null}>
+        <Button type="submit" disabled={pending || waiting !== null || (asking && roundMissing)}>
           {asking ? (ask.isPending ? "Asking…" : joinedAsk ? `Send to ${submission.joiningConfirmer.name}` : "Ask for approval") : move.isPending ? "Saving…" : sameColumn ? "Change status" : "Move"}
         </Button>
       </DialogFooter>

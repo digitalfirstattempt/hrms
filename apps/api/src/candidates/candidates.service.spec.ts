@@ -1,4 +1,7 @@
-import { readCandidates, recruiterRows } from '../common/vendor-scope-spec.js';
+import {
+  recruiterCandidates,
+  recruiterRows,
+} from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
   ConflictException,
@@ -18,6 +21,7 @@ import {
   EMAIL_TAKEN,
   fieldsFor,
   IN_PIPELINE_SUBMISSION,
+  editableIdsFor,
   inPipelineIdsFor,
   inPipelineWhere,
   PHONE_TAKEN,
@@ -739,7 +743,9 @@ describe('CandidatesService.list', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           AND: expect.arrayContaining([
-            readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
+            recruiterCandidates(caller.id, caller.agencyId, {
+              ownerId: caller.id,
+            }),
             { archivedAt: null },
           ]),
         }),
@@ -818,7 +824,7 @@ describe('CandidatesService.list', () => {
         where: { AND: unknown[] };
       };
       expect(args.where.AND[0]).toEqual(
-        readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
+        recruiterCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
       );
       expect(args.where.AND).toEqual(
         expect.arrayContaining([
@@ -1042,6 +1048,40 @@ describe('CandidatesService.list', () => {
       expect(prisma.submission.findMany).not.toHaveBeenCalled();
     });
 
+    it('marks the rows the caller may change with one bounded read of the write scope (T-2529)', async () => {
+      prisma.candidate.findMany
+        .mockResolvedValueOnce([
+          candidateRow,
+          { ...candidateRow, id: OTHER, code: 102 },
+        ])
+        .mockResolvedValueOnce([{ id }]);
+      const res = await service.list(caller, { page: 1, pageSize: 20 });
+      expect(res.items.map((c) => [c.id, c.canEdit])).toEqual([
+        [id, true],
+        [OTHER, false],
+      ]);
+      expect(prisma.candidate.findMany).toHaveBeenCalledTimes(2);
+      expect(prisma.candidate.findMany).toHaveBeenLastCalledWith({
+        where: {
+          AND: [
+            { id: { in: [id, OTHER] } },
+            candidateWriteScope(caller),
+            { archivedAt: null },
+          ],
+        },
+        select: { id: true },
+        take: 2,
+      });
+    });
+
+    it('editableIdsFor returns an empty set without a read for no ids (T-2529)', async () => {
+      const findMany = vi.fn();
+      await expect(
+        editableIdsFor({ candidate: { findMany } } as never, caller, []),
+      ).resolves.toEqual(new Set());
+      expect(findMany).not.toHaveBeenCalled();
+    });
+
     it.each([
       [true, 'some'],
       [false, 'none'],
@@ -1210,7 +1250,7 @@ describe('CandidatesService.list', () => {
         where: { AND: unknown[] };
       };
       expect(args.where.AND[0]).toEqual(
-        readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
+        recruiterCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
       );
       expect(args.where.AND).toEqual(
         expect.arrayContaining([{ archivedAt: null }, { id: { in: [OTHER] } }]),
@@ -1407,7 +1447,7 @@ describe('CandidatesService.list', () => {
       );
       // The candidate scope stays the first term, so the view never widens it.
       expect(args.where.AND[0]).toEqual(
-        readCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
+        recruiterCandidates(caller.id, caller.agencyId, { ownerId: caller.id }),
       );
       expect(prisma.candidate.count).toHaveBeenCalledWith({
         where: args.where,

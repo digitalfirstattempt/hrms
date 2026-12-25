@@ -9,7 +9,10 @@ import {
   CANDIDATE_DUPLICATE,
   type CandidatesService,
 } from '../candidates/candidates.service.js';
-import { blockReason } from '../candidates/reengagement.service.js';
+import {
+  answerBlock,
+  blockReason,
+} from '../candidates/reengagement.service.js';
 import {
   candidateScope,
   candidateWriteScope,
@@ -30,15 +33,19 @@ import {
   sourceFromCell,
 } from './leads.service.js';
 
-// The re-engagement rule itself is tested in reengagement.service.spec.ts; here only that assign asks it (T-2488a).
+// The re-engagement rule itself is tested in reengagement.service.spec.ts; here only which part convert (T-2527) and assign (T-2488a) ask.
 vi.mock('../candidates/reengagement.service.js', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('../candidates/reengagement.service.js')
   >()),
+  answerBlock: vi.fn(),
   blockReason: vi.fn(),
 }));
+const answerBlockMock = vi.mocked(answerBlock);
 const blockReasonMock = vi.mocked(blockReason);
 beforeEach(() => {
+  answerBlockMock.mockReset();
+  answerBlockMock.mockResolvedValue(null);
   blockReasonMock.mockReset();
   blockReasonMock.mockResolvedValue(null);
 });
@@ -526,16 +533,77 @@ describe('LeadsService', () => {
       expectNothingWritten();
     });
 
-    it('convert never runs the re-engagement check on a linked candidate', async () => {
-      tx.lead.findUniqueOrThrow
-        .mockResolvedValueOnce(lead)
-        .mockResolvedValueOnce(row);
-      matchOnlyUnder(candidateWriteScope(caller));
-      blockReasonMock.mockResolvedValue('Do not contact.');
-      await service.convert(caller, id);
-      expect(tx.lead.update).toHaveBeenCalledTimes(1);
-      expect(blockReasonMock).not.toHaveBeenCalled();
-      expect(tx.$executeRaw).not.toHaveBeenCalled();
+    describe('the re-engagement check on convert (T-2527, D-22523)', () => {
+      it('locks the matched candidate, asks only the do-not-contact and cool-down part, then writes the lead', async () => {
+        tx.lead.findUniqueOrThrow
+          .mockResolvedValueOnce(lead)
+          .mockResolvedValueOnce(row);
+        matchOnlyUnder(candidateWriteScope(caller));
+        // The full rule would refuse a live pipeline; convert does not ask it.
+        blockReasonMock.mockResolvedValue('In a live pipeline.');
+        await service.convert(caller, id);
+        const [sql, lockedId] = tx.$executeRaw.mock.calls[0] as [
+          string[],
+          string,
+        ];
+        expect(sql.join('?')).toBe(
+          'SELECT 1 FROM "candidates" WHERE "id" = ? FOR UPDATE',
+        );
+        expect(lockedId).toBe(existing);
+        expect(answerBlockMock).toHaveBeenCalledWith(
+          tx,
+          existing,
+          expect.any(Date),
+          caller.id,
+        );
+        expect(blockReasonMock).not.toHaveBeenCalled();
+        const order = [tx.$executeRaw, answerBlockMock, tx.lead.update].map(
+          (fn) => fn.mock.invocationCallOrder[0],
+        );
+        expect(order).toEqual([...order].sort((a, b) => a! - b!));
+      });
+
+      it.each([
+        [
+          'do not contact',
+          'This candidate was marked do not contact by Deepa on 1 Dec 2026. Only the Owner can reverse it.',
+        ],
+        [
+          'the cool-down',
+          'Deepa contacted this candidate on 1 Dec 2026. Wait 90 days after an interested or not interested contact.',
+        ],
+      ])(
+        'a match blocked by %s is 409 with its sentence and nothing written',
+        async (_case, reason) => {
+          matchOnlyUnder(candidateWriteScope(caller));
+          answerBlockMock.mockResolvedValue(reason);
+          await expect(service.convert(caller, id)).rejects.toMatchObject({
+            status: 409,
+            message: reason,
+          });
+          expectNothingWritten();
+        },
+      );
+
+      it('a convert that makes a new candidate is not checked and locks no candidate', async () => {
+        tx.lead.findUniqueOrThrow
+          .mockResolvedValueOnce(lead)
+          .mockResolvedValueOnce(row);
+        await service.convert(caller, id);
+        expect(candidates.create).toHaveBeenCalledTimes(1);
+        expect(answerBlockMock).not.toHaveBeenCalled();
+        expect(tx.$executeRaw).not.toHaveBeenCalled();
+      });
+
+      it('a match another lead already became is refused before the lock and the check', async () => {
+        matchOnlyUnder(candidateWriteScope(caller));
+        tx.lead.findFirst.mockResolvedValue({ id: 'other-lead' });
+        await expect(service.convert(caller, id)).rejects.toMatchObject({
+          message: CANDIDATE_DUPLICATE,
+        });
+        expect(tx.$executeRaw).not.toHaveBeenCalled();
+        expect(answerBlockMock).not.toHaveBeenCalled();
+      });
     });
 
     describe('assign (T-2488a, D-22504)', () => {

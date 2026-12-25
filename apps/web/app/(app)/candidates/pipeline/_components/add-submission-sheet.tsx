@@ -472,7 +472,7 @@ export function ActiveElsewhereNote({ others, hidden }: { others: Others; hidden
   return null;
 }
 
-/** Your candidates (`GET /candidates`, one small page). */
+/** Your candidates (`GET /candidates`, one small page). One you may only read is left out: the API refuses to put it forward (T-2529). */
 function CandidatePicker(props: PickerProps) {
   const search = useSettledSearch();
   const { data, error, isPending } = useCandidateOptions(search.q);
@@ -486,11 +486,13 @@ function CandidatePicker(props: PickerProps) {
       onType={search.setTyped}
       loadError={error}
       isPending={isPending}
-      options={data?.items.map((c) => ({
-        id: c.id,
-        title: c.name,
-        detail: [candidateCode(c.code), c.currentCompany].filter(Boolean).join(" · "),
-      }))}
+      options={data?.items
+        .filter((c) => c.canEdit !== false)
+        .map((c) => ({
+          id: c.id,
+          title: c.name,
+          detail: [candidateCode(c.code), c.currentCompany].filter(Boolean).join(" · "),
+        }))}
       emptyHint="No candidates of yours match. Add the candidate in Candidates first."
     />
   );

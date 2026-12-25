@@ -18204,7 +18204,7 @@
             "name": "callStatus",
             "required": false,
             "in": "query",
-            "description": "Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`.",
+            "description": "Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474), without Joined and Dropped rows unless `stage` asks for one (T-2530). Ignored without `origin=VENDOR`.",
             "schema": {
               "type": "string",
               "enum": [
@@ -20752,7 +20752,7 @@
             "description": "Not found or outside your scope."
           },
           "409": {
-            "description": "Already a candidate, or a candidate has this phone number or email."
+            "description": "Already a candidate, a candidate you may not change has this phone number or email, or that candidate is marked do not contact or was contacted by someone else inside the cool-down."
           }
         },
         "tags": [
@@ -32932,6 +32932,40 @@
           },
           "409": {
             "description": "The invoice is void, or a cancellation is not possible."
+          }
+        },
+        "tags": [
+          "InvoiceNotes"
+        ]
+      }
+    },
+    "/invoice-notes/replacement-lines": {
+      "get": {
+        "operationId": "InvoiceNotesController_replacementLines",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementLinesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invoice not found or not yours."
           }
         },
         "tags": [
@@ -75363,6 +75397,11 @@
           "stage": {
             "type": "string",
             "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
               "SELECTED",
               "JOINED",
               "DROPPED"
@@ -85643,6 +85682,22 @@
           "invoiceNumber"
         ]
       },
+      "OpenReplacementCaseResponse": {
+        "type": "object",
+        "properties": {
+          "originalCandidateName": {
+            "type": "string"
+          },
+          "moreCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "originalCandidateName",
+          "moreCount"
+        ]
+      },
       "BillableJoiningResponse": {
         "type": "object",
         "properties": {
@@ -85701,6 +85756,15 @@
                 "$ref": "#/components/schemas/ReplacementBillingResponse"
               }
             ]
+          },
+          "openReplacementCase": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OpenReplacementCaseResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -85715,7 +85779,8 @@
           "client",
           "feePaise",
           "blockedReason",
-          "replacementBilling"
+          "replacementBilling",
+          "openReplacementCase"
         ]
       },
       "BillableJoiningPage": {
@@ -89514,6 +89579,10 @@
                 "$ref": "#/components/schemas/InvoiceNoteCarriedOn"
               }
             ]
+          },
+          "candidateName": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -89541,7 +89610,8 @@
           "createdAt",
           "paidAt",
           "paidBy",
-          "carriedOn"
+          "carriedOn",
+          "candidateName"
         ]
       },
       "InvoiceNotePage": {
@@ -89605,6 +89675,44 @@
           "heldCreditPaise"
         ]
       },
+      "ReplacementLineResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidateName": {
+            "type": "string"
+          },
+          "requirementTitle": {
+            "type": "string"
+          },
+          "feePaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "candidateName",
+          "requirementTitle",
+          "feePaise"
+        ]
+      },
+      "ReplacementLinesResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementLineResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "CreateInvoiceNoteDto": {
         "type": "object",
         "properties": {
@@ -89644,6 +89752,12 @@
               "HELD",
               "REFUNDED"
             ]
+          },
+          "invoiceLineId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The candidate line a replacement credit note is for. Needed when several candidates on the invoice dropped or have a replacement case; left out, the only such one is taken."
           },
           "description": {
             "type": "string",
@@ -91010,6 +91124,10 @@
           "carriedOnNumber": {
             "type": "string",
             "nullable": true
+          },
+          "candidateName": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -91024,7 +91142,8 @@
           "excessMode",
           "disputeId",
           "paidAt",
-          "carriedOnNumber"
+          "carriedOnNumber",
+          "candidateName"
         ]
       },
       "InvoiceReconciliationResponse": {
@@ -95167,6 +95286,16 @@
             ],
             "nullable": true
           },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
           "job": {
             "nullable": true,
             "type": "object",
@@ -95226,6 +95355,7 @@
           "status",
           "statusLabel",
           "stage",
+          "callStatus",
           "job",
           "stageLabel",
           "rejection",

@@ -8,7 +8,8 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from "@/components/ui/skeleton";
 import { requirementCode } from "@/lib/codes";
 import { useCurrentVendor } from "@/lib/vendor-session";
-import { submissionTimeline } from "./submission-timeline";
+import { SubmissionCallStatus } from "./submission-call-status";
+import { submissionTimeline, vendorCallStatus } from "./submission-timeline";
 import { useStatusHistory, type VendorSubmission } from "./queries";
 
 /**
@@ -54,6 +55,11 @@ function Timeline({ submission }: { submission: VendorSubmission }) {
                 { label: "Client", value: clientDisplayName(submission.job.clientName) },
               ]}
             />
+          </section>
+        )}
+        {vendorCallStatus(submission) !== null && (
+          <section aria-label="Call status" className="rounded-lg border p-3">
+            <DetailList items={[{ label: "Call status", value: <SubmissionCallStatus submission={submission} /> }]} />
           </section>
         )}
         {history.error ? (

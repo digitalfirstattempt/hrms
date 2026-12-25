@@ -3,11 +3,15 @@ import {
   DROP_DAY_OUTSIDE_NOTE,
   DROPPED_OUTSIDE_PERIOD_JOINING,
 } from '../incentives/incentive-sync.js';
+import { BILLED_JOINING } from '../common/in-force-invoice-line.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import {
+  BILLABLE_JOINING,
   BILLABLE_JOINING_SQL,
   billablePage,
   billableSelectionTotal,
   containsPattern,
+  DROPPED_BILLABLE_JOINING,
   type BillableRef,
 } from './billable-page.js';
 
@@ -271,6 +275,46 @@ describe('BILLABLE_JOINING_SQL (D-22470)', () => {
     // LIVE_SUBMISSION's candidate and requirement terms, on the dropped branch.
     expect(text).toContain(
       'ca."archivedAt" IS NULL AND r."archivedAt" IS NULL',
+    );
+  });
+
+  it("adds a Full client's drop inside the period, with no replacement linked (T-2523, D-22523)", () => {
+    expect(BILLABLE_JOINING).toEqual({
+      OR: [JOINED_JOINING, DROPPED_BILLABLE_JOINING],
+    });
+    const [outside, full] = DROPPED_BILLABLE_JOINING.OR as [
+      Prisma.JoiningWhereInput,
+      Prisma.JoiningWhereInput,
+    ];
+    expect(outside).toBe(DROPPED_OUTSIDE_PERIOD_JOINING);
+    expect(full).toEqual({
+      droppedOn: { not: null },
+      submission: {
+        AND: [
+          {
+            archivedAt: null,
+            candidate: { archivedAt: null },
+            requirement: { archivedAt: null },
+          },
+          { stage: 'DROPPED' },
+          { stageChanges: { some: { toStage: 'JOINED' } } },
+          // Zero and Pro rata stay out.
+          { requirement: { client: { dropPayoutRule: 'FULL' } } },
+        ],
+      },
+      OR: [
+        { replacementCases: { none: { status: 'FULFILLED' } } },
+        // Billed before the replacement was linked: its fee stays owed.
+        BILLED_JOINING,
+      ],
+    });
+    // The SQL joins the client; both lists leave billed placements out on their own, so BILLED_JOINING has no SQL term.
+    expect(text).toContain(
+      `OR (c."dropPayoutRule" = 'FULL' AND NOT EXISTS ( SELECT 1 FROM "replacement_cases" rc WHERE rc."originalJoiningId" = j."id" AND rc."status" = 'FULFILLED' ))`,
+    );
+    // The Full term sits inside the dropped branch, so never joined, archived and no drop day still refuse it.
+    expect(text.indexOf(`c."dropPayoutRule"`)).toBeGreaterThan(
+      text.indexOf('ca."archivedAt" IS NULL AND r."archivedAt" IS NULL'),
     );
   });
 

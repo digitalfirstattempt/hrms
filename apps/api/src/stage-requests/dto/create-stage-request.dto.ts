@@ -1,5 +1,5 @@
 import {
-  APPROVAL_STAGES,
+  STAGES,
   STAGE_REQUEST_NOTE_MAX,
   SUBMISSION_STATUSES,
   type Stage,
@@ -24,10 +24,9 @@ export class CreateStageRequestDto {
   @IsUUID('all', { message: 'Choose a candidate from your pipeline.' })
   submissionId: string;
 
-  @ApiProperty({ enum: APPROVAL_STAGES })
-  @IsIn(APPROVAL_STAGES, {
-    message: 'Only a move to Selected, Joined or Dropped needs approval.',
-  })
+  /** Any stage: which moves need approval is `approvalFor`'s to say; one the caller may make is a 400 (T-2526, D-22523). */
+  @ApiProperty({ enum: STAGES })
+  @IsIn(STAGES, { message: 'Choose a valid stage.' })
   stage: Stage;
 
   /**

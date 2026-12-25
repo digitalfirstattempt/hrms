@@ -28,7 +28,7 @@ import { useNotInterestedCandidates } from "./queries";
  * was dropped as Not interested, Rejected or Not attended, with the day the API sends as `reprocessFrom`: the same job
  * again for a dropped submission (D-1727), any contact again after a Not interested call (the contact cool-down, D-185,
  * T-2409). Re-process opens Add to requirement; the API refuses the same job before that day, and for a call Re-process
- * stays disabled until then. Rows follow the caller's scope (API).
+ * stays disabled until then, and is not shown on a row the caller only reads (`canEdit` false, T-2529). Rows follow the caller's scope (API).
  */
 export function NotInterestedView() {
   const me = useCurrentUser();
@@ -116,18 +116,20 @@ function NotInterestedBody() {
                     </TableCell>
                     <TableCell className="text-right">
                       {/* The title sits on a wrapper: a disabled button shows no tooltip (T-2409). */}
-                      <span className="inline-block" title={reprocessHint(row.drop, today) ?? undefined}>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={reprocessBlocked(row.drop, today)}
-                          aria-label={reprocessBlocked(row.drop, today) ? `Re-process ${row.name}: ${reprocessHint(row.drop, today)}` : `Re-process ${row.name}`}
-                          onClick={() => setReprocess(row)}
-                        >
-                          <RotateCcw aria-hidden />
-                          <span className="hidden sm:inline">Re-process</span>
-                        </Button>
-                      </span>
+                      {row.canEdit !== false && (
+                        <span className="inline-block" title={reprocessHint(row.drop, today) ?? undefined}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={reprocessBlocked(row.drop, today)}
+                            aria-label={reprocessBlocked(row.drop, today) ? `Re-process ${row.name}: ${reprocessHint(row.drop, today)}` : `Re-process ${row.name}`}
+                            onClick={() => setReprocess(row)}
+                          >
+                            <RotateCcw aria-hidden />
+                            <span className="hidden sm:inline">Re-process</span>
+                          </Button>
+                        </span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

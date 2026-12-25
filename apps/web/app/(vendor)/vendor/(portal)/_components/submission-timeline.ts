@@ -1,4 +1,4 @@
-import { missingVendorGateFields, VENDOR_CANDIDATE_STATUS_LABEL, VENDOR_SUBMISSION_GATE_LABEL, type Stage, type VendorCandidateStatus, type VendorPayoutWait } from "@fa/shared";
+import { missingVendorGateFields, STAGE_LABEL, VENDOR_CANDIDATE_STATUS_LABEL, VENDOR_SUBMISSION_GATE_LABEL, type ApplicationCallStatus, type Stage, type VendorCandidateStatus, type VendorPayoutWait } from "@fa/shared";
 import type { Tone } from "@/components/patterns/status-badge";
 import type { TimelineStep } from "@/components/patterns/status-timeline";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -54,6 +54,33 @@ export const VENDOR_STATUS_TONE: Record<VendorCandidateStatus, Tone> = {
  * dashboard and the timeline.
  */
 export const NOT_PUT_FORWARD_LABEL = "Not put forward";
+
+/**
+ * The stage's name as a vendor reads it (T-2528). The first stage's default name, "Interested", is also a call status, so
+ * beside "Not interested" or "Not called" it would contradict it: it reads "Submitted" there, the timeline's own word for
+ * that stage. A name the agency chose itself is kept.
+ */
+export function vendorStageLabel(stage: Stage, label: string | null): string {
+  const name = label ?? STAGE_LABEL[stage];
+  return stage === "INTERESTED" && name === STAGE_LABEL.INTERESTED ? TIMELINE_STEPS[0].label : name;
+}
+
+/** The statuses that say the candidate went on, so an older "Not interested" call no longer holds. */
+const WENT_ON: readonly VendorCandidateStatus[] = ["SCHEDULED", "DONE", "SELECTED", "JOINING"];
+
+/**
+ * What a vendor row says about the call (T-2528, D-22523): the status staff logged, or "NOT_CALLED" while nobody has. Null
+ * shows nothing: a candidate put forward for no job, and a call answer the row's status has since overtaken (called
+ * "Interested", then ended "Not interested", or the reverse), so one row never says both.
+ */
+export function vendorCallStatus(submission: Pick<VendorSubmission, "stage" | "status" | "callStatus">): ApplicationCallStatus | "NOT_CALLED" | null {
+  const { stage, status, callStatus } = submission;
+  if (stage === null) return null;
+  if (!callStatus) return "NOT_CALLED";
+  if (callStatus === "INTERESTED" && status === "NOT_INTERESTED") return null;
+  if (callStatus === "NOT_INTERESTED" && status !== null && WENT_ON.includes(status)) return null;
+  return callStatus;
+}
 
 export type TimelineSubmission = Pick<
   VendorSubmission,

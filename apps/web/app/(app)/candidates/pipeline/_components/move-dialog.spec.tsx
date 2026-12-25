@@ -335,3 +335,44 @@ describe("MoveDialog into Interview scheduled with no round booked (T-2509)", ()
     expect(statusBox().textContent).toBe("No status");
   });
 });
+
+describe("MoveDialog back from Selected or Joined (T-2526, D-22523)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.rules = undefined;
+    mocks.custom = [];
+  });
+  afterEach(cleanup);
+  const askBody = () => mocks.ask.mutate.mock.calls[0][0] as Record<string, unknown>;
+
+  it.each(["RECRUITER", "TL"])("a %s asks the client's Manager for it", (role) => {
+    mocks.role = role;
+    open({ submission: sub("JOINED", { joiningDate: "2026-12-01" }), to: "CV_SUBMITTED" });
+    expect(screen.getByText(/needs approval from Deepa Manager, the client's Manager/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+    submit("Ask for approval");
+    expect(askBody()).toMatchObject({ submissionId: "s1", stage: "CV_SUBMITTED" });
+    expect(mocks.move.mutate).not.toHaveBeenCalled();
+  });
+
+  it("the client's Manager moves directly", () => {
+    mocks.role = "MANAGER";
+    open({ submission: sub("SELECTED"), to: "CV_SUBMITTED" });
+    submit("Move");
+    expect(sentBody()).toMatchObject({ stage: "CV_SUBMITTED" });
+  });
+
+  it("a request to Interview scheduled books nothing: it needs a round that stands", () => {
+    mocks.role = "RECRUITER";
+    const first = open({ submission: sub("SELECTED"), to: "INTERVIEW_SCHEDULED" });
+    expect(screen.queryByLabelText(/Interview date/)).toBeNull();
+    submit("Ask for approval");
+    expect(askBody()).toMatchObject({ stage: "INTERVIEW_SCHEDULED", status: null });
+    first.unmount();
+    open({ submission: sub("SELECTED", { hasInterviewRound: false }), to: "INTERVIEW_SCHEDULED" });
+    expect(screen.getByText(/No interview is booked/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Interview date/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Ask for approval" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

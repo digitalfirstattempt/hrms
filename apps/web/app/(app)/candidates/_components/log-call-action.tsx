@@ -10,11 +10,12 @@ import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet
 import { LogContactForm } from "./log-contact-form";
 
 /**
- * Whether the row shows Log call (T-2458): the roles that log contacts, on a candidate that is not archived and not a partner
- * agency's, whose calls are logged on Partner applications (T-2520). A hint only; the API checks all three.
+ * Whether the row shows Log call (T-2458): the roles that log contacts, on a candidate that is not archived, not a partner
+ * agency's, whose calls are logged on Partner applications (T-2520), and one the caller may change (`canEdit`, T-2529). A hint
+ * only; the API checks each.
  */
-export function logCallShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown }): boolean {
-  return canReengage(role) && candidate.archivedAt === null && !candidate.vendor;
+export function logCallShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown; canEdit?: boolean }): boolean {
+  return candidate.canEdit !== false && canReengage(role) && candidate.archivedAt === null && !candidate.vendor;
 }
 
 /**
@@ -22,7 +23,7 @@ export function logCallShown(role: Role, candidate: { archivedAt: string | null;
  * /candidates/:id/contacts`), any outcome. After Interested it goes on to Add to requirement for the candidate, like Mark
  * interested (T-2443). The API refuses a contact inside the cool-down; its sentence shows in the dialog.
  */
-export function LogCallAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null } }) {
+export function LogCallAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null; canEdit?: boolean } }) {
   const me = useCurrentUser();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);

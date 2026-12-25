@@ -2,19 +2,30 @@ import { describe, expect, it, vi } from 'vitest';
 import { IN_FORCE_INVOICE_LINE } from '../common/in-force-invoice-line.js';
 import { findReplacementBilling } from './replacement-billing.js';
 
-/** A line in force as the read returns it: the note subtotals and the fees of the lines a note could be for. */
+/**
+ * A line in force as the read returns it: the note subtotals and the fees of the lines a note could be for, the first of
+ * which is this line. A note is an amount that names no line, or `[line id, amount]` (T-2524).
+ */
 const line = (
   id: string,
-  over: { notes?: number[]; creditableFees?: number[]; number?: string } = {},
+  over: {
+    notes?: (number | [string, number])[];
+    creditableFees?: number[];
+    number?: string;
+  } = {},
 ) => ({
   id: `line-${id}`,
   candidateName: `Deepa ${id}`,
+  feePaise: over.creditableFees?.[0] ?? 1_000_000,
   invoice: {
     number: over.number ?? `FA/26-27/${id}`,
-    creditDebitNotes: (over.notes ?? []).map((subtotalPaise) => ({
-      subtotalPaise,
-    })),
-    lines: (over.creditableFees ?? [1_000_000]).map((feePaise) => ({
+    creditDebitNotes: (over.notes ?? []).map((note) =>
+      typeof note === 'number'
+        ? { subtotalPaise: note, invoiceLineId: null }
+        : { subtotalPaise: note[1], invoiceLineId: note[0] },
+    ),
+    lines: (over.creditableFees ?? [1_000_000]).map((feePaise, i) => ({
+      id: i === 0 ? `line-${id}` : `line-${id}-other-${i}`,
       feePaise,
     })),
   },
@@ -178,7 +189,10 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
   });
 
   describe('a REPLACEMENT credit note', () => {
-    const marked = async (notes: number[], creditableFees: number[]) =>
+    const marked = async (
+      notes: (number | [string, number])[],
+      creditableFees: number[],
+    ) =>
       (
         await db({
           b: {
@@ -198,6 +212,47 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
       expect(await marked([400_000, 600_000], [1_000_000])).toBe(false);
     });
 
+    describe('that names its candidate (T-2524, D-22523)', () => {
+      const own = 'line-a';
+      const other = 'line-a-other-1';
+      const fees = [1_000_000, 1_500_000];
+
+      it('clears only that one, to the paisa, whatever the other owes', async () => {
+        expect(await marked([[own, 1_000_000]], fees)).toBe(false);
+        expect(await marked([[own, 999_999]], fees)).toBe(true);
+        expect(
+          await marked(
+            [
+              [own, 999_999],
+              [own, 1],
+            ],
+            fees,
+          ),
+        ).toBe(false);
+      });
+
+      it('never counts for another candidate, however large', async () => {
+        expect(await marked([[other, 1_500_000]], fees)).toBe(true);
+        expect(await marked([[other, 2_500_000]], fees)).toBe(true);
+      });
+
+      it('leaves an older note without a name to the candidates not settled by name', async () => {
+        // The other is settled by name, so the unnamed fee can only be this one's.
+        expect(await marked([[other, 1_500_000], 1_000_000], fees)).toBe(false);
+        expect(await marked([[other, 1_500_000], 999_999], fees)).toBe(true);
+        // The other is not settled: an unnamed fee may be the other's.
+        expect(await marked([[other, 100], 1_000_000], fees)).toBe(true);
+        expect(await marked([[other, 100], 2_499_900], fees)).toBe(false);
+      });
+
+      it('adds a named part and an unnamed rest up for the only candidate', async () => {
+        expect(await marked([[own, 400_000], 600_000], [1_000_000])).toBe(
+          false,
+        );
+        expect(await marked([[own, 400_000], 599_999], [1_000_000])).toBe(true);
+      });
+    });
+
     it('covering one of two such candidates of the invoice keeps the mark for both', async () => {
       expect(await marked([1_000_000], [1_000_000, 1_500_000])).toBe(true);
       expect(await marked([2_500_000], [1_000_000, 1_500_000])).toBe(false);
@@ -207,7 +262,7 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
       type Placement = { stage: string; cases: string[] };
       /** Whether b is marked; A1's and A2's lines count only when the read's own `where` selects them. */
       const markedWith = async (
-        notes: number[],
+        notes: (number | [string, number])[],
         a2: Placement,
         perSelection = false,
       ) => {
@@ -288,6 +343,22 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
           }
         },
       );
+
+      it('one fee that names A1 clears it although A2 dropped too; one that names A2 does not (T-2524)', async () => {
+        const a2 = { stage: 'DROPPED', cases: ['OPEN'] };
+        for (const perSelection of [false, true]) {
+          expect(
+            await markedWith([['line-a1', 1_000_000]], a2, perSelection),
+          ).toBe(false);
+          expect(
+            await markedWith(
+              [['line-a1-other-1', 1_000_000]],
+              a2,
+              perSelection,
+            ),
+          ).toBe(true);
+        }
+      });
 
       it('one fee clears it when A2 is still working and never had a case', async () => {
         const a2 = { stage: 'JOINED', cases: [] };

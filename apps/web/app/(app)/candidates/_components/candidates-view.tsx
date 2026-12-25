@@ -41,7 +41,7 @@ import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { referenceOf } from "@/app/(app)/lineups/_components/lineups";
 import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { CANDIDATE_PANEL_KEYS, candidatePanelCount, searchFormChanges } from "./list-filters";
-import { ContactOutcomeBadge } from "./contact-outcome-badge";
+import { ContactOutcomeBadge } from "@/components/patterns/contact-outcome-badge";
 import { LocationFilter } from "./location-filter";
 import { LogCallAction } from "./log-call-action";
 import { MarkInterestedAction } from "./mark-interested-action";
@@ -173,7 +173,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
       else next[candidate.id] = candidate;
       return next;
     });
-  /** Ticks every candidate on this page, or unticks them all when they already are. */
+  /** Ticks every candidate given, or unticks them all when they already are. */
   const togglePage = (candidates: readonly Candidate[]) =>
     setSelected((current) => {
       const next = { ...current };
@@ -478,7 +478,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                 <TableRow>
                   {canSelect && (
                     <TableHead className="w-0">
-                      <SelectAll candidates={data.items} selected={selected} onToggle={() => togglePage(data.items)} />
+                      <SelectAll candidates={selectable(data.items)} selected={selected} onToggle={() => togglePage(selectable(data.items))} />
                     </TableHead>
                   )}
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
@@ -502,13 +502,15 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                   <TableRow key={candidate.id} data-state={selected[candidate.id] ? "selected" : undefined}>
                     {canSelect && (
                       <TableCell>
-                        <input
-                          type="checkbox"
-                          className="block size-4 accent-primary"
-                          checked={Boolean(selected[candidate.id])}
-                          onChange={() => toggle(candidate)}
-                          aria-label={`Select ${candidate.name}`}
-                        />
+                        {candidate.canEdit !== false && (
+                          <input
+                            type="checkbox"
+                            className="block size-4 accent-primary"
+                            checked={Boolean(selected[candidate.id])}
+                            onChange={() => toggle(candidate)}
+                            aria-label={`Select ${candidate.name}`}
+                          />
+                        )}
                       </TableCell>
                     )}
                     <TableCell>
@@ -632,6 +634,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   );
 }
 
+/** The rows the bulk actions take: a row the caller only reads (`canEdit` false, T-2529) would be refused by the API. */
+function selectable(candidates: readonly Candidate[]): readonly Candidate[] {
+  return candidates.filter((c) => c.canEdit !== false);
+}
+
 /** The header checkbox: ticks or unticks every candidate on this page; shows a dash when only some are ticked. */
 function SelectAll({ candidates, selected, onToggle }: { candidates: readonly Candidate[]; selected: Record<string, Candidate>; onToggle: () => void }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -647,6 +654,7 @@ function SelectAll({ candidates, selected, onToggle }: { candidates: readonly Ca
       type="checkbox"
       className="block size-4 accent-primary"
       checked={ticked > 0 && ticked === candidates.length}
+      disabled={candidates.length === 0}
       onChange={onToggle}
       aria-label="Select all candidates on this page"
     />

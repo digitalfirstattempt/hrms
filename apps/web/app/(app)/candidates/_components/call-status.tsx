@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { errorMessage } from "@/lib/api/errors";
-import { ContactOutcomeBadge } from "./contact-outcome-badge";
+import { ContactOutcomeBadge } from "@/components/patterns/contact-outcome-badge";
 
 type Person = { id: string; name: string };
 

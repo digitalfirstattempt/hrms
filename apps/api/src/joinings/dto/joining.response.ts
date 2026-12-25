@@ -314,7 +314,7 @@ export class JoiningResponse {
 
   /**
    * Whether the client fee in `amounts` is owed (T-2508, D-22508a), so whether the filter total counts it: joined, or
-   * dropped outside the replacement period; for a client billed per selection, a live selection. Sent with `amounts`.
+   * dropped outside the replacement period, or inside it at a client whose drop rule is Full (T-2523); for a client billed per selection, a live selection. Sent with `amounts`.
    */
   @ApiPropertyOptional()
   billable?: boolean;

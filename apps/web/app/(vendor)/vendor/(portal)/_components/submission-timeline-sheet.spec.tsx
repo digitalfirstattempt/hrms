@@ -21,6 +21,7 @@ const submission = (extra: Partial<VendorSubmission> = {}) =>
     payout: null,
     rejection: null,
     remark: null,
+    callStatus: null,
     job: { title: "Cook", code: 12, clientName: "Deepa Textiles" },
     resume: { fileName: "deepa.pdf", mimeType: "application/pdf", sizeBytes: 1000, uploadedAt: "2026-11-01T06:00:00.000Z" },
     experienceMonths: 30,
@@ -54,6 +55,17 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     expect(steps[4]?.textContent).toContain("Selected");
     expect(within(dialog).getByText("The candidate is selected. Kumar Staffing handles the offer and the joining date.")).toBeTruthy();
     expect(mocks.useStatusHistory).toHaveBeenCalledWith("c1", true);
+  });
+
+  it("shows the call status, Not called before a call, and none for a candidate not put forward or an overtaken answer (T-2528)", () => {
+    const { rerender } = render(<SubmissionTimelineSheet submission={submission({ callStatus: "CONTACTED" })} onOpenChange={vi.fn()} />);
+    expect(screen.getByLabelText("Call status").textContent).toContain("Connected");
+    rerender(<SubmissionTimelineSheet submission={submission()} onOpenChange={vi.fn()} />);
+    expect(screen.getByLabelText("Call status").textContent).toContain("Not called");
+    rerender(<SubmissionTimelineSheet submission={submission({ callStatus: "NOT_INTERESTED" })} onOpenChange={vi.fn()} />);
+    expect(screen.queryByLabelText("Call status")).toBeNull();
+    rerender(<SubmissionTimelineSheet submission={submission({ stage: null, status: null, statusLabel: null, job: null })} onOpenChange={vi.fn()} />);
+    expect(screen.queryByLabelText("Call status")).toBeNull();
   });
 
   it("is read-only: no button but the sheet's own Close", () => {

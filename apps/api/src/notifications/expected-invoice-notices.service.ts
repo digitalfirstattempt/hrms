@@ -4,8 +4,8 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { billableJoiningScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
-import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { BILLABLE_JOINING } from '../invoices/billable-page.js';
 import {
   creditDaysFor,
   expectedInvoice,
@@ -39,11 +39,12 @@ export function expectedInvoiceMessage(
 }
 
 /**
- * Follow-up reminder for the expected client invoice (T-1736, FLOW-039, D-1737): once a Joined placement's expected due
+ * Follow-up reminder for the expected client invoice (T-1736, FLOW-039, D-1737): once a billable placement's expected due
  * day (maturity plus the client's credit days) is reached and it is still on no invoice, the people who bill it are told
  * once (`documentKey` `expected-invoice:<joining id>`, unique per person). Raised in the person's own bell check, like
  * the overdue-invoice notice. An open replacement period of the joining holds the reminder: it is raised the day after the
- * period ends, if the due day has passed by then (T-2310, D-22310). Raising the invoice by hand is never held.
+ * period ends, if the due day has passed by then (T-2310, D-22310), a Full client's drop included: a replacement linked
+ * by then carries the fee instead (`BILLABLE_JOINING`, T-2523). Raising the invoice by hand is never held.
  */
 @Injectable()
 export class ExpectedInvoiceNoticesService {
@@ -67,9 +68,8 @@ export class ExpectedInvoiceNoticesService {
         where: {
           AND: [
             billableJoiningScope(caller),
-            { submission: LIVE_SUBMISSION },
             { joiningDate: { lte: toDbDate(today) } },
-            { submission: { stage: 'JOINED' } },
+            BILLABLE_JOINING,
             {
               submission: {
                 requirement: { client: { feeModel: 'PER_JOINING' } },

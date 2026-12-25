@@ -14,6 +14,7 @@ import { ListReengagementQuery } from './dto/list-reengagement.query.js';
 import { NO_CANDIDATE } from './candidate-visible.js';
 import {
   ALREADY_REVERSED,
+  answerBlock,
   blockReason,
   FINAL_OUTCOMES,
   NO_CONTACT,
@@ -733,6 +734,64 @@ describe('blockReason', () => {
   it('is null for a clean candidate', async () => {
     const { tx } = build();
     expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBeNull();
+  });
+});
+
+describe('answerBlock (T-2527, D-22523)', () => {
+  const NOW = new Date('2026-12-06T06:00:00.000Z');
+  const at = new Date('2026-12-05T18:30:00.000Z');
+  const OTHER = { id: 'someone-else', name: 'Deepa' };
+
+  it('gives the sentences of blockReason for do not contact, even to whoever logged it', async () => {
+    const { tx } = build();
+    tx.candidateContact.findFirst.mockResolvedValueOnce({
+      createdAt: at,
+      contactedBy: { id: ME, name: 'Deepa' },
+    } as never);
+    expect(await answerBlock(tx as never, CAND, NOW, ME)).toBe(
+      'This candidate was marked do not contact by Deepa on 6 Dec 2026. Only the Owner can reverse it.',
+    );
+    expect(tx.candidateContact.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { candidateId: CAND, ...ACTIVE_DO_NOT_CONTACT },
+      }),
+    );
+  });
+
+  it.each([
+    ['someone else', ME, true],
+    ['an unknown caller', null, true],
+    ['whoever logged that answer', OTHER.id, false],
+  ])(
+    'inside the cool-down it stops %s as D-22520 says',
+    async (_who, callerId, stopped) => {
+      const { tx } = build();
+      tx.candidateContact.findFirst
+        .mockResolvedValueOnce(null as never)
+        .mockResolvedValueOnce({ createdAt: at, contactedBy: OTHER } as never);
+      const reason = await answerBlock(tx as never, CAND, NOW, callerId);
+      expect(reason).toBe(
+        stopped
+          ? `Deepa contacted this candidate on 6 Dec 2026. Wait ${REENGAGE_COOLDOWN_DAYS} days after an interested or not interested contact.`
+          : null,
+      );
+      expect(tx.candidateContact.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: { candidateId: CAND, ...coolingDown(NOW) },
+          orderBy: { createdAt: 'desc' },
+        }),
+      );
+    },
+  );
+
+  it('does not ask about the pipeline, the partner agency or the retry cap', async () => {
+    const { tx } = build();
+    tx.submission.findFirst.mockResolvedValue({ id: 's1' } as never);
+    tx.candidateContact.groupBy.mockResolvedValue([{ candidateId: CAND }]);
+    expect(await answerBlock(tx as never, CAND, NOW, ME)).toBeNull();
+    expect(tx.submission.findFirst).not.toHaveBeenCalled();
+    expect(tx.candidate.findUnique).not.toHaveBeenCalled();
+    expect(tx.candidateContact.groupBy).not.toHaveBeenCalled();
   });
 });
 

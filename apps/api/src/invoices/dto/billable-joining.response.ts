@@ -44,6 +44,17 @@ export class ReplacementBillingResponse {
   invoiceNumber: string;
 }
 
+/** An open replacement case at the client that a joined candidate may be the answer to (T-2525, D-22523). */
+export class OpenReplacementCaseResponse {
+  /** The dropped candidate of the case with the nearest deadline. */
+  @ApiProperty()
+  originalCandidateName: string;
+
+  /** How many more open cases at the client the candidate could answer. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  moreCount: number;
+}
+
 /**
  * A candidate ready to be invoiced and on no live invoice: a joined one whose billing period is
  * over (client billed per joining), or a selected one whose billing period since the selection is
@@ -97,6 +108,13 @@ export class BillableJoiningResponse {
    */
   @ApiProperty({ type: ReplacementBillingResponse, nullable: true })
   replacementBilling: ReplacementBillingResponse | null;
+
+  /**
+   * Set when the candidate has joined a client with an open replacement case not linked yet, and could be linked to it
+   * (T-2525). A warning only: the raise never refuses for it. Null once this joining is linked or no case is open.
+   */
+  @ApiProperty({ type: OpenReplacementCaseResponse, nullable: true })
+  openReplacementCase: OpenReplacementCaseResponse | null;
 }
 
 export class BillableJoiningPage implements Page<BillableJoiningResponse> {

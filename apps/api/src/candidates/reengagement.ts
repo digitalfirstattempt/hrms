@@ -7,7 +7,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { candidateScope } from '../common/data-scope.js';
+import { reengagementCandidateScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { candidateSearch } from './candidates.service.js';
 import type { ListReengagementQuery } from './dto/list-reengagement.query.js';
@@ -70,7 +70,7 @@ export async function cappedCandidateIds(
 }
 
 /**
- * Who the re-engagement list shows (D-184): live candidates in the caller's scope that no partner
+ * Who the re-engagement list shows (D-184): live candidates in the caller's reach (`reengagementCandidateScope`) that no partner
  * agency owns, with no live submission still in the pipeline (every live one is Dropped, or there is
  * none), nobody marked do not contact, and nothing happened for `idleDays` (the candidate was added, and
  * none of their live submissions changed, that long ago). `contact` narrows by the contact log.
@@ -82,7 +82,7 @@ export function reengagementWhere(
   capped: string[] = [],
 ): Prisma.CandidateWhereInput {
   const filters: Prisma.CandidateWhereInput[] = [
-    candidateScope(caller),
+    reengagementCandidateScope(caller),
     { archivedAt: null, vendorId: null },
     {
       submissions: {

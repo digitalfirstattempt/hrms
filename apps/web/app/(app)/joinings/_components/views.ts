@@ -230,7 +230,7 @@ export type InvoiceAction = { kind: "view" | "raise"; label: string; href: strin
 /**
  * View invoice for a billed placement, to a role that opens invoices. For one on no invoice, to a role that raises
  * invoices (`canWriteInvoices`): Raise invoice, opening the raise sheet with it ticked, from the day the API says it is
- * in that list (`billableOn`: joined, or dropped after the replacement period, T-2515), else "Billable from <day>".
+ * in that list (`billableOn`: joined, or or a drop whose fee is owed, T-2515), else "Billable from <day>".
  * Null when the API says it is not billable. The API decides again.
  */
 export function invoiceAction(joining: Joining, role: Role, today: string = todayInIndia()): InvoiceAction | null {

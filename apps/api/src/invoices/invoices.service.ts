@@ -46,7 +46,6 @@ import { isUniqueViolationOn } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma, type InvoiceKind } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
-import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { UNPAID_DEBIT_NOTE } from '../invoice-notes/unpaid-debit-note.js';
 import { priceRevenuePayouts } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -86,6 +85,7 @@ import {
   type BillableRef,
   billablePage,
   billableSelectionTotal,
+  DROPPED_BILLABLE_JOINING,
 } from './billable-page.js';
 import { billingDueIds, billingDuePage } from './billing-due-page.js';
 import {
@@ -104,6 +104,10 @@ import {
   findReplacementBilling,
   type ReplacementBilling,
 } from './replacement-billing.js';
+import {
+  findOpenReplacementCases,
+  type OpenReplacementCase,
+} from './open-replacement-case.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import type { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { accountingCsv } from './accounting-export.js';
@@ -529,6 +533,7 @@ function toBillable(
   row: JoiningRow,
   terms: ClientTerms,
   replaces: ReplacementBilling | undefined,
+  openCase: OpenReplacementCase | undefined,
 ): BillableJoiningResponse {
   const price = joiningPrice(row, terms);
   const { candidate, requirement } = row.submission;
@@ -547,6 +552,7 @@ function toBillable(
       row.rateSnapshotAt !== null,
     ),
     replacementBilling: replacementMark(replaces),
+    openReplacementCase: openCase ?? null,
   };
 }
 
@@ -624,6 +630,7 @@ function toBillableSelection(
   row: SelectionRow,
   today: string,
   replaces: ReplacementBilling | undefined,
+  openCase: OpenReplacementCase | undefined,
 ): BillableJoiningResponse {
   const selected = selectedOn(row) ?? today;
   return {
@@ -635,6 +642,7 @@ function toBillableSelection(
     billableFrom: selectionBillableFrom(row, selected),
     ...billableCommon(row.candidate, row.requirement),
     replacementBilling: replacementMark(replaces),
+    openReplacementCase: openCase ?? null,
   };
 }
 
@@ -813,7 +821,8 @@ export class InvoicesService {
    * the page in SQL; the rows are then read with Prisma under `billableJoiningScope` and
    * `billableSubmissionScope`, in the same repeatable-read snapshot. `joiningScope` and
    * `submissionScope` are untouched. A row that replaces a placement already billed is marked, never hidden
-   * (`replacementBilling`, T-2506, D-22506).
+   * (`replacementBilling`, T-2506, D-22506), and a joined one that could answer an open replacement case of the client
+   * carries a warning (`openReplacementCase`, T-2525).
    */
   async billable(
     caller: Caller,
@@ -857,7 +866,32 @@ export class InvoicesService {
         ...joinings.map((row) => row.id),
         ...selections.flatMap((row) => (row.joining ? [row.joining.id] : [])),
       ]);
-      return { refs, joinings, selections, total, replaced };
+      // Only a joining at Joined can be linked to a case.
+      const openCases = await findOpenReplacementCases(tx, [
+        ...joinings.flatMap(({ id: joiningId, submission }) =>
+          submission.stage === 'JOINED'
+            ? [
+                {
+                  joiningId,
+                  candidateId: submission.candidate.id,
+                  clientId: submission.requirement.clientId,
+                },
+              ]
+            : [],
+        ),
+        ...selections.flatMap((row) =>
+          row.joining && row.stage === 'JOINED'
+            ? [
+                {
+                  joiningId: row.joining.id,
+                  candidateId: row.candidate.id,
+                  clientId: row.requirement.clientId,
+                },
+              ]
+            : [],
+        ),
+      ]);
+      return { refs, joinings, selections, total, replaced, openCases };
     }, READ_TRANSACTION);
     const terms = await this.applyFees(
       [
@@ -877,6 +911,7 @@ export class InvoicesService {
                 row,
                 terms.get(row.submission.requirement.clientId) ?? null,
                 page.replaced.get(row.id),
+                page.openCases.get(row.id),
               ),
             ]
           : [];
@@ -888,6 +923,7 @@ export class InvoicesService {
               row,
               today,
               row.joining ? page.replaced.get(row.joining.id) : undefined,
+              row.joining ? page.openCases.get(row.joining.id) : undefined,
             ),
           ]
         : [];
@@ -1264,8 +1300,8 @@ export class InvoicesService {
   /**
    * The lines for joinings (D-038) with each one's eligibility failures (T-855, D-240): not joined,
    * inside its billing period, no agreed fee, client on hold or closed, on a live invoice (or its
-   * candidate on a live selection invoice). A joining out of the caller's scope is 404. A joining dropped outside its
-   * replacement period (`DROPPED_OUTSIDE_PERIOD_JOINING`, D-22470) counts as joined: the window passed, so the fee is owed.
+   * candidate on a live selection invoice). A joining out of the caller's scope is 404. A drop whose fee is owed
+   * (`DROPPED_BILLABLE_JOINING`: outside the replacement period, or inside it at a Full client) counts as joined.
    */
   private async assessJoinings(
     caller: Caller,
@@ -1283,15 +1319,15 @@ export class InvoicesService {
     const dropped = found
       .filter((row) => row.submission.stage === 'DROPPED')
       .map((row) => row.id);
-    const droppedLate = dropped.length
+    const owedDrops = dropped.length
       ? await this.prisma.joining.findMany({
           where: {
-            AND: [{ id: { in: dropped } }, DROPPED_OUTSIDE_PERIOD_JOINING],
+            AND: [{ id: { in: dropped } }, DROPPED_BILLABLE_JOINING],
           },
           select: { id: true },
         })
       : [];
-    const billableDrop = new Set(droppedLate.map((row) => row.id));
+    const billableDrop = new Set(owedDrops.map((row) => row.id));
     const terms = await this.applyFees(
       found.map((r) => r.submission.requirement),
       today,

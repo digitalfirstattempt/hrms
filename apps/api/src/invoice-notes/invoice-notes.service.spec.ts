@@ -3,15 +3,22 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role } from '@fa/shared';
+import { MAX_INVOICE_LINES, type Role } from '@fa/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoiceScope } from '../common/data-scope.js';
 import { toDbDate } from '../common/date-only.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
+import { CREDITABLE_LINE } from '../invoices/replacement-billing.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateInvoiceNoteDto } from './dto/create-invoice-note.dto.js';
 import type { ListInvoiceNotesQuery } from './dto/list-invoice-notes.query.js';
-import { InvoiceNotesService } from './invoice-notes.service.js';
+import {
+  CHOOSE_CANDIDATE,
+  InvoiceNotesService,
+  LINE_NOT_CREDITABLE,
+  LINE_NOT_ON_INVOICE,
+  LINE_NOT_WANTED,
+} from './invoice-notes.service.js';
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -71,6 +78,7 @@ function noteRow(over: Record<string, unknown> = {}) {
     paidAt: null,
     paidBy: null,
     carriedLines: [],
+    invoiceLine: null,
     createdBy: { id: ME, name: 'Deepa' },
     invoice: {
       number: 'INV-1',
@@ -98,10 +106,12 @@ function setup() {
       create: vi.fn(),
     },
     invoiceNotePaidChange: { create: vi.fn() },
+    invoiceLine: { findMany: vi.fn(), count: vi.fn() },
   };
   const prisma = {
     invoice: { findFirst: vi.fn() },
     invoiceNote: { findUniqueOrThrow: vi.fn() },
+    invoiceLine: { findMany: vi.fn() },
     $transaction: vi.fn(
       async (arg: unknown, _options?: unknown): Promise<unknown> =>
         (arg as (t: typeof tx) => Promise<unknown>)(tx),
@@ -111,6 +121,8 @@ function setup() {
   tx.invoice.findFirst.mockResolvedValue({ id: INVOICE });
   prisma.invoice.findFirst.mockResolvedValue({ id: INVOICE });
   tx.invoiceNote.create.mockResolvedValue({ id: NOTE });
+  tx.invoiceLine.findMany.mockResolvedValue([]);
+  tx.invoiceLine.count.mockResolvedValue(0);
   prisma.invoiceNote.findUniqueOrThrow.mockResolvedValue(noteRow());
   return { service, prisma, tx };
 }
@@ -650,6 +662,127 @@ describe('InvoiceNotesService.raise', () => {
     });
   });
 
+  describe('the candidate a replacement credit note is for (T-2524, D-22523)', () => {
+    const LINE_A = '11111111-1111-4111-8111-111111111111';
+    const LINE_B = '22222222-2222-4222-8222-222222222222';
+    const lineRow = (id: string, candidateName = 'Deepa A') => ({
+      id,
+      candidateName,
+      requirementTitle: 'Telecaller',
+      feePaise: 100000,
+    });
+    const replacement = (over: Partial<CreateInvoiceNoteDto> = {}) =>
+      credit({ reason: 'REPLACEMENT', ...over });
+    const withLines = (...ids: string[]) => {
+      const s = raising();
+      s.tx.invoiceLine.findMany.mockResolvedValue(ids.map((id) => lineRow(id)));
+      return s;
+    };
+
+    it('fills in the only one it could be for, read on this invoice inside the lock', async () => {
+      const s = withLines(LINE_A);
+      await s.service.raise(caller, replacement());
+      expect(created(s)).toMatchObject({ invoiceLineId: LINE_A });
+      expect(s.tx.invoiceLine.findMany.mock.calls[0]?.[0]).toMatchObject({
+        where: { AND: [{ invoiceId: INVOICE }, CREDITABLE_LINE] },
+        take: MAX_INVOICE_LINES,
+      });
+    });
+
+    it('must be chosen when it could be for several', async () => {
+      const s = withLines(LINE_A, LINE_B);
+      for (const invoiceLineId of [undefined, null]) {
+        s.tx.$queryRaw.mockResolvedValueOnce([locked()]);
+        await expect(
+          s.service.raise(caller, replacement({ invoiceLineId })),
+        ).rejects.toThrow(new BadRequestException(CHOOSE_CANDIDATE));
+      }
+      expect(s.tx.invoiceNote.create).not.toHaveBeenCalled();
+      expect(s.tx.invoice.update).not.toHaveBeenCalled();
+    });
+
+    it('keeps the chosen one', async () => {
+      const s = withLines(LINE_A, LINE_B);
+      await s.service.raise(caller, replacement({ invoiceLineId: LINE_B }));
+      expect(created(s)).toMatchObject({ invoiceLineId: LINE_B });
+    });
+
+    it('stays without one when nobody on the invoice dropped or has a case', async () => {
+      const s = withLines();
+      await s.service.raise(caller, replacement());
+      expect(created(s)).toMatchObject({ invoiceLineId: null });
+    });
+
+    it('is 404 for a line of another invoice, and 400 for one still working', async () => {
+      const other = withLines(LINE_A);
+      await expect(
+        other.service.raise(caller, replacement({ invoiceLineId: LINE_B })),
+      ).rejects.toThrow(new NotFoundException(LINE_NOT_ON_INVOICE));
+      expect(other.tx.invoiceLine.count).toHaveBeenCalledWith({
+        where: { id: LINE_B, invoiceId: INVOICE, archivedAt: null },
+      });
+      const working = withLines(LINE_A);
+      working.tx.invoiceLine.count.mockResolvedValue(1);
+      await expect(
+        working.service.raise(caller, replacement({ invoiceLineId: LINE_B })),
+      ).rejects.toThrow(new BadRequestException(LINE_NOT_CREDITABLE));
+      expect(working.tx.invoiceNote.create).not.toHaveBeenCalled();
+    });
+
+    it('is refused on any other note, before any lookup', async () => {
+      const s = withLines(LINE_A);
+      for (const over of [
+        { reason: 'CORRECTION' },
+        { reason: 'CANCELLATION', amountPaise: undefined },
+        { kind: 'DEBIT', reason: 'CORRECTION' },
+      ] as const) {
+        await expect(
+          s.service.raise(caller, credit({ ...over, invoiceLineId: LINE_A })),
+        ).rejects.toThrow(new BadRequestException(LINE_NOT_WANTED));
+      }
+      expect(s.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('is null on a correction, and no line is read', async () => {
+      const s = withLines(LINE_A);
+      await s.service.raise(caller, credit());
+      expect(created(s)).toMatchObject({ invoiceLineId: null });
+      expect(s.tx.invoiceLine.findMany).not.toHaveBeenCalled();
+    });
+
+    it('answers with the name on the line, or null', async () => {
+      const s = withLines(LINE_A);
+      expect(
+        (await s.service.raise(caller, replacement())).candidateName,
+      ).toBeNull();
+      const named = withLines(LINE_A);
+      named.prisma.invoiceNote.findUniqueOrThrow.mockResolvedValue(
+        noteRow({ invoiceLine: { candidateName: 'Deepa A' } }),
+      );
+      const note = await named.service.raise(caller, replacement());
+      expect(note.candidateName).toBe('Deepa A');
+      expect(note).not.toHaveProperty('invoiceLine');
+    });
+
+    it('lists the possible ones for the form, in scope', async () => {
+      const s = setup();
+      s.prisma.invoiceLine.findMany.mockResolvedValue([lineRow(LINE_A)]);
+      expect(await s.service.replacementLines(caller, INVOICE)).toEqual({
+        items: [lineRow(LINE_A)],
+      });
+      s.prisma.invoice.findFirst.mockResolvedValue(null);
+      s.prisma.invoiceLine.findMany.mockClear();
+      await expect(
+        s.service.replacementLines(as('MANAGER', OTHER), INVOICE),
+      ).rejects.toThrow(new NotFoundException(INVOICE_NOT_FOUND));
+      expect(s.prisma.invoice.findFirst).toHaveBeenLastCalledWith({
+        where: { AND: [{ id: INVOICE }, invoiceScope(as('MANAGER', OTHER))] },
+        select: { id: true },
+      });
+      expect(s.prisma.invoiceLine.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a credit note', () => {
     it('within what is owed settles the whole total and numbers the note', async () => {
       const s = raising();
@@ -657,6 +790,7 @@ describe('InvoiceNotesService.raise', () => {
       expect(created(s)).toEqual({
         agencyId: AGENCY,
         invoiceId: INVOICE,
+        invoiceLineId: null,
         kind: 'CREDIT',
         reason: 'CORRECTION',
         financialYear: '2026-27',

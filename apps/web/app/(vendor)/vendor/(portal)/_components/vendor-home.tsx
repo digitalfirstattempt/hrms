@@ -18,7 +18,7 @@ import { useCurrentVendor } from "@/lib/vendor-session";
 import { MyNotifications } from "./my-notifications";
 import { MyTurnaround } from "./my-turnaround";
 import { useAssignedRequirements, usePortalPayoutEarnings, usePortalPayouts, useSubmissions } from "./queries";
-import { NOT_PUT_FORWARD_LABEL } from "./submission-timeline";
+import { NOT_PUT_FORWARD_LABEL, vendorStageLabel } from "./submission-timeline";
 import { kpiCards, type DashboardKpi } from "./vendor-dashboard";
 import { VerificationSummary } from "./verification-summary";
 
@@ -156,7 +156,7 @@ function RecentUpdates({ query }: { query: ReturnType<typeof useSubmissions> }) 
                       {submission.stage ? "Submitted" : "Saved"} {formatBusinessDate(kolkataDay(submission.submittedAt))}
                     </span>
                   </span>
-                  {submission.stage ? <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} /> : <StatusBadge tone="warning">{NOT_PUT_FORWARD_LABEL}</StatusBadge>}
+                  {submission.stage ? <StageLabelBadge stage={submission.stage} label={vendorStageLabel(submission.stage, submission.stageLabel)} /> : <StatusBadge tone="warning">{NOT_PUT_FORWARD_LABEL}</StatusBadge>}
                 </Link>
               </li>
             ))}

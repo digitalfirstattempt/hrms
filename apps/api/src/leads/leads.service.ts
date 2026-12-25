@@ -20,7 +20,10 @@ import {
   CandidatesService,
   createdFilters,
 } from '../candidates/candidates.service.js';
-import { blockReason } from '../candidates/reengagement.service.js';
+import {
+  answerBlock,
+  blockReason,
+} from '../candidates/reengagement.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { inAgency } from '../common/agency.js';
@@ -323,7 +326,9 @@ export class LeadsService {
    * `convertedById` stamp is the record of who linked it. No match creates a candidate owned by
    * the caller. A match the caller may only read, outside the scope, archived, split over two
    * candidates or already the candidate of another lead is 409 `CANDIDATE_DUPLICATE`, and
-   * nothing is written. Only a created candidate announces `candidate.created`.
+   * nothing is written. A match marked do not contact, or in the cool-down after someone else's
+   * contact, is 409 with that sentence (`answerBlock`, T-2527, D-22523 line 5); a live pipeline
+   * alone does not stop a convert. Only a created candidate announces `candidate.created`.
    */
   async convert(caller: Caller, id: string): Promise<LeadResponse> {
     await this.findInScope(caller, id);
@@ -564,8 +569,9 @@ export class LeadsService {
   /**
    * Links a locked, open lead to its candidate and returns the candidate's id, and whether this
    * call created it. A match the caller may work on is linked instead of created (T-2488,
-   * T-2488a). With `putForward` (assign) a linked match first passes `blockReason` under its row
-   * lock, before any write, as job application convert-and-submit does (T-2481).
+   * T-2488a) once it passes the re-engagement check under its row lock, before any write: all of
+   * `blockReason` with `putForward` (assign, as job application convert-and-submit, T-2481), its
+   * `answerBlock` part alone for a plain convert (T-2527).
    */
   private async convertLocked(
     caller: Caller,
@@ -601,14 +607,15 @@ export class LeadsService {
         select: { id: true },
       });
       if (other) throw new ConflictException(CANDIDATE_DUPLICATE);
-      if (putForward) {
-        await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
-        const reason = await blockReason(tx, existingId, new Date(), {
-          callerId: caller.id,
-          outcome: 'INTERESTED',
-        });
-        if (reason) throw new ConflictException(reason);
-      }
+      await tx.$executeRaw`SELECT 1 FROM "candidates" WHERE "id" = ${existingId} FOR UPDATE`;
+      const now = new Date();
+      const reason = putForward
+        ? await blockReason(tx, existingId, now, {
+            callerId: caller.id,
+            outcome: 'INTERESTED',
+          })
+        : await answerBlock(tx, existingId, now, caller.id);
+      if (reason) throw new ConflictException(reason);
     }
     const candidateId =
       existingId ??

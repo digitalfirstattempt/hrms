@@ -87,6 +87,7 @@ export class InvoiceReconciliationService {
             excessMode: true,
             paidAt: true,
             dispute: { select: { id: true } },
+            invoiceLine: { select: { candidateName: true } },
             carriedLines: {
               where: { archivedAt: null },
               select: { invoice: { select: { number: true } } },
@@ -138,8 +139,16 @@ export class InvoiceReconciliationService {
         })),
         disputesTotal,
         notes: notes.map(
-          ({ dispute, carriedLines, noteDate, paidAt, ...rest }) => ({
+          ({
+            dispute,
+            carriedLines,
+            invoiceLine,
+            noteDate,
+            paidAt,
+            ...rest
+          }) => ({
             ...rest,
+            candidateName: invoiceLine?.candidateName ?? null,
             paidAt: paidAt?.toISOString() ?? null,
             noteDate: fromDbDate(noteDate),
             disputeId: dispute?.id ?? null,

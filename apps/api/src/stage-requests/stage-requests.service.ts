@@ -38,6 +38,7 @@ import {
   assertDroppedOn,
   assertJoiningSet,
   assertOutcomeDecider,
+  assertRoundBehindMove,
   assertRejectionReason,
   assertStatusFits,
   changeStage,
@@ -48,7 +49,9 @@ import {
   type StageNamer,
 } from '../pipeline-config/pipeline-rules.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import { completeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
+import { STANDING_ROUND } from '../common/interview-outcome.js';
 import {
   JOINING_CONFIRMER_CLIENT,
   MANAGER_DECIDED_REQUEST,
@@ -180,7 +183,7 @@ function dropDayOfRequest(
  * Who may approve or reject a request, read live from the client, whoever asked: the people `approvalFor` lets make the
  * move themselves. Joined (T-2363, D-22363): the client's effective onboarding owner; Not joined (a drop of a candidate
  * with a joining date who has not joined, T-2513, D-22513): that owner or the client's Manager; any other Selected or
- * Dropped (T-2516, D-22516): the client's Manager. The Owner decides any. Never the requester.
+ * Dropped (T-2516, D-22516) and a step back from Selected or Joined (T-2526, D-22523): the client's Manager. The Owner decides any. Never the requester.
  */
 export function canDecideStageRequest(
   caller: Caller,
@@ -303,7 +306,7 @@ function toResponse(caller: Caller, row: RequestRow): StageRequestResponse {
 }
 
 /**
- * Anyone who does not decide a move to Selected, Joined or Dropped asks for it; `canDecideStageRequest` says who
+ * Anyone who does not decide a move to Selected, Joined or Dropped, or a step back (T-2526), asks for it; `canDecideStageRequest` says who
  * approves or rejects (T-800, D-133). Approving makes the move through `changeStage`, the code
  * `POST /submissions/:id/move` uses, so the stage log and its side effects are the same. Every
  * status change writes a `stage_request_status_changes` row in the same transaction.
@@ -369,6 +372,7 @@ export class StageRequestsService {
           select: { client: { select: ONBOARDING_CLIENT } },
         },
         joining: { select: { id: true } },
+        interviews: { where: STANDING_ROUND, select: { id: true }, take: 1 },
       },
     });
     if (!submission) throw new NotFoundException(NO_SUBMISSION);
@@ -391,6 +395,13 @@ export class StageRequestsService {
     await assertStatusFits(this.prisma, caller.agencyId, dto.stage, dto.status);
     assertDroppedOn(dto.stage, dto.droppedOn);
     await assertJoiningSet(this.prisma, submission.id, dto.stage);
+    // A request books no round, so Interview scheduled needs one that stands (T-2526, D-22509).
+    assertRoundBehindMove({
+      from: submission.stage,
+      to: dto.stage,
+      books: false,
+      hasInterviewRound: submission.interviews.length > 0,
+    });
     await assertMoveAllowed(this.prisma, {
       submissionId: submission.id,
       from: submission.stage,
@@ -460,7 +471,14 @@ export class StageRequestsService {
       if (to === 'APPROVED') {
         const current = await tx.submission.findUniqueOrThrow({
           where: { id: request.submission.id },
-          select: { stage: true },
+          select: {
+            stage: true,
+            interviews: {
+              where: STANDING_ROUND,
+              select: { id: true },
+              take: 1,
+            },
+          },
         });
         if (current.stage !== request.fromStage) {
           throw new ConflictException(
@@ -473,6 +491,12 @@ export class StageRequestsService {
           submissionId: request.submission.id,
           from: request.fromStage,
           to: request.toStage,
+        });
+        assertRoundBehindMove({
+          from: request.fromStage,
+          to: request.toStage,
+          books: false,
+          hasInterviewRound: current.interviews.length > 0,
         });
         // A rule tightened since the request was made applies to the approval too (T-836, D-662).
         await assertMoveAllowed(tx, {
@@ -495,6 +519,20 @@ export class StageRequestsService {
             request.statusChanges[0]?.note ?? null,
           ),
         });
+        // Back to Interview completed by hand closes a round that is due, as the direct move does (T-2521). One an
+        // interview result asked for brings its own outcome below.
+        if (
+          request.toStage === 'INTERVIEW_COMPLETED' &&
+          !request.postInterviewStatus
+        ) {
+          await completeInterviewOnMove(tx, {
+            submissionId: request.submission.id,
+            status: request.toStatus,
+            changedById: caller.id,
+            note: request.statusChanges[0]?.note ?? null,
+            now: new Date(),
+          });
+        }
         // The outcome an interview result asked for is set only now (T-2479, D-22479); a rejected or cancelled
         // request leaves the submission's outcome as it was.
         if (request.postInterviewStatus) {

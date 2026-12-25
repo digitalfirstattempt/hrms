@@ -12,6 +12,7 @@ import {
   isNotJoinedMove,
   joinedNeedsConfirmation,
   needsApprovalMessage,
+  isStepBackMove,
   needsStageApproval,
   sentForConfirmationMessage,
   stageApprovalFrom,
@@ -91,7 +92,7 @@ describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
       for (const to of STAGES) {
         for (const hasJoining of [true, false]) {
           expect(stageApprovalFrom("BOSS", move(from, to, hasJoining), nobody)).toBeNull();
-          if (from === to || !(APPROVAL_STAGES as readonly Stage[]).includes(to)) {
+          if (from === to || (!(APPROVAL_STAGES as readonly Stage[]).includes(to) && !isStepBackMove(from, to))) {
             for (const role of ROLES) expect(stageApprovalFrom(role, move(from, to, hasJoining), nobody)).toBeNull();
           }
         }
@@ -119,6 +120,30 @@ describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
     expect(stageApprovalFrom("TL", move("SELECTED", "DROPPED"), onboarder)).toBe("CLIENT_MANAGER");
     expect(stageApprovalFrom("TL", move("JOINED", "DROPPED", true), onboarder)).toBe("CLIENT_MANAGER");
     expect(stageApprovalFrom("TL", move("SCREENING", "SELECTED", true), onboarder)).toBe("CLIENT_MANAGER");
+  });
+
+  it("sends a step back from Selected or Joined to the client's Manager, the onboarding owner included (T-2526, D-22523)", () => {
+    for (const from of ["SELECTED", "JOINED"] as const) {
+      for (const to of ["INTERESTED", "CV_SUBMITTED", "SCREENING", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"] as const) {
+        expect(isStepBackMove(from, to)).toBe(true);
+        for (const role of ["RECRUITER", "TL", "MANAGER"] as const) expect(stageApprovalFrom(role, move(from, to, true), nobody)).toBe("CLIENT_MANAGER");
+        expect(stageApprovalFrom("TL", move(from, to, true), onboarder)).toBe("CLIENT_MANAGER");
+        expect(stageApprovalFrom("MANAGER", move(from, to, true), manager)).toBeNull();
+        expect(stageApprovalFrom("BOSS", move(from, to, true), nobody)).toBeNull();
+      }
+    }
+  });
+
+  it("is no step back between the outcomes, or from an earlier stage or Dropped", () => {
+    expect(isStepBackMove("JOINED", "SELECTED")).toBe(false);
+    expect(isStepBackMove("SELECTED", "DROPPED")).toBe(false);
+    expect(isStepBackMove("DROPPED", "SCREENING")).toBe(false);
+    expect(isStepBackMove("INTERVIEW_COMPLETED", "SCREENING")).toBe(false);
+  });
+
+  it("says back to in the refusal of a step back only", () => {
+    expect(needsApprovalMessage("Screening", true)).toContain("moves a candidate back to Screening.");
+    expect(needsApprovalMessage("Selected")).toContain("moves a candidate to Selected.");
   });
 
   it("sends anyone else's Not joined to the people who decide the joining", () => {

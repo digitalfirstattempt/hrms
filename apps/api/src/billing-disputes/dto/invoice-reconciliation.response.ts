@@ -86,6 +86,10 @@ export class ReconciliationNote {
   /** The later invoice that carries this note and collects it (D-1160); null when none does. */
   @ApiProperty({ type: String, nullable: true })
   carriedOnNumber: string | null;
+
+  /** The candidate a replacement credit note is for (T-2524); null when it names none. */
+  @ApiProperty({ type: String, nullable: true })
+  candidateName: string | null;
 }
 
 /**

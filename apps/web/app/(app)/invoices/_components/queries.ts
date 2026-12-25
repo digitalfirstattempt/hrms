@@ -274,6 +274,15 @@ export function useInvoiceNotes(params: InvoiceNotesParams) {
   });
 }
 
+/** The candidates of an invoice a replacement credit note could be for (`GET /invoice-notes/replacement-lines`, T-2524). */
+export function useReplacementLines(invoiceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [INVOICES, "replacement-lines", invoiceId],
+    queryFn: () => unwrap(api.GET("/invoice-notes/replacement-lines", { params: { query: { invoiceId } } })),
+    enabled,
+  });
+}
+
 /** Raises a credit or debit note (`POST /invoice-notes`); a credit note changes what the invoice owes, so the whole module refreshes. */
 export function useRaiseInvoiceNote() {
   const queryClient = useQueryClient();

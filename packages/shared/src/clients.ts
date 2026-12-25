@@ -96,7 +96,7 @@ export const DEFAULT_CLIENT_DROP_PAYOUT_RULE: ClientDropPayoutRule = "PRO_RATA";
 export const CLIENT_DROP_PAYOUT_RULE_WHY: Record<ClientDropPayoutRule, string> = {
   ZERO: "The vendor pays back the whole payout and the incentive lapses. Pick it when the client gets a free replacement or a full refund.",
   PRO_RATA: "Paid only for the days the candidate served; the vendor pays back the rest. Pick it when the client's refund shrinks with days served.",
-  FULL: "Nothing is taken back. Pick it when the client still pays in full after a drop.",
+  FULL: "Nothing is taken back and the client's fee can still be invoiced. Pick it when the client still pays in full after a drop.",
 };
 
 /**

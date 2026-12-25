@@ -11,12 +11,24 @@ export type ReplacementBilling = {
 };
 
 /**
- * A placement a REPLACEMENT credit note could be for: it dropped, or it has a replacement case in any status. An open or
+ * A submission whose placement a REPLACEMENT credit note could be for: it dropped, or it has a replacement case in any status. An open or
  * cancelled case counts too: a client who got no replacement is owed a credit.
  */
 const COULD_BE_CREDITED = {
   OR: [{ stage: 'DROPPED' }, { joining: { replacementCases: { some: {} } } }],
 } satisfies Prisma.SubmissionWhereInput;
+
+/**
+ * An invoice line a REPLACEMENT credit note could be for, billed per joining or per selection. A new note picks its line
+ * from these (`InvoiceNotesService`, T-2524), so the note and `credited` cannot disagree.
+ */
+export const CREDITABLE_LINE = {
+  archivedAt: null,
+  OR: [
+    { joining: { submission: COULD_BE_CREDITED } },
+    { submission: COULD_BE_CREDITED },
+  ],
+} satisfies Prisma.InvoiceLineWhereInput;
 
 const BILLED_LINE_SELECT = {
   where: IN_FORCE_INVOICE_LINE,
@@ -24,24 +36,16 @@ const BILLED_LINE_SELECT = {
   select: {
     id: true,
     candidateName: true,
+    feePaise: true,
     invoice: {
       select: {
         number: true,
         creditDebitNotes: {
           where: { kind: 'CREDIT', reason: 'REPLACEMENT' },
-          select: { subtotalPaise: true },
+          select: { subtotalPaise: true, invoiceLineId: true },
         },
         // At most MAX_INVOICE_LINES: every line this invoice's replacement credit notes could be for.
-        lines: {
-          where: {
-            archivedAt: null,
-            OR: [
-              { joining: { submission: COULD_BE_CREDITED } },
-              { submission: COULD_BE_CREDITED },
-            ],
-          },
-          select: { feePaise: true },
-        },
+        lines: { where: CREDITABLE_LINE, select: { id: true, feePaise: true } },
       },
     },
   },
@@ -64,16 +68,23 @@ type BilledLine = Prisma.InvoiceLineGetPayload<{
 }>;
 
 /**
- * Whether the invoice's REPLACEMENT credit notes cover every placement on it they could be for (`COULD_BE_CREDITED`). A
- * note belongs to the invoice and names no candidate, so only a taxable value that reaches the fees of all of them proves
- * this one is credited; anything less leaves the warning on, and the raiser confirms.
+ * Whether the invoice's REPLACEMENT credit notes cover this placement's fee (taxable value). A note that names a line
+ * (T-2524) counts for that line only, however large. The notes that name none (raised before T-2524) prove a placement
+ * credited only when they reach what the named notes left uncredited of every line they could be for (`CREDITABLE_LINE`);
+ * anything less leaves the warning on, and the raiser confirms.
  */
-function credited({ invoice }: BilledLine): boolean {
-  const sum = (amounts: number[]) => amounts.reduce((a, b) => a + b, 0);
-  const notes = invoice.creditDebitNotes.map((note) => note.subtotalPaise);
+function credited(line: BilledLine): boolean {
+  const { creditDebitNotes: notes, lines } = line.invoice;
+  const notedFor = (lineId: string | null) =>
+    notes
+      .filter((note) => note.invoiceLineId === lineId)
+      .reduce((sum, note) => sum + note.subtotalPaise, 0);
+  const left = ({ id, feePaise }: { id: string; feePaise: number }) =>
+    Math.max(feePaise - notedFor(id), 0);
+  if (left(line) === 0) return true;
+  const unnamed = notedFor(null);
   return (
-    notes.length > 0 &&
-    sum(notes) >= sum(invoice.lines.map((line) => line.feePaise))
+    unnamed > 0 && unnamed >= lines.reduce((sum, each) => sum + left(each), 0)
   );
 }
 

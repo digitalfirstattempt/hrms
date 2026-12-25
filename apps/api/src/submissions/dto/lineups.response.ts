@@ -203,9 +203,10 @@ export class LineupRow extends ExpectedIncentiveFields {
   billed?: boolean;
 
   /**
-   * The client fee is owed (T-2484, D-22484): a joining that is Joined or dropped outside the replacement period; for a
+   * The client fee is owed (T-2484, D-22484): a joining that is Joined or dropped outside the replacement period (or
+   * inside it at a client whose drop rule is Full, T-2523); for a
    * client billed per selection, a selection at Selected or Joined (T-2505, D-22505), with or without a joining. False
-   * for no placement, a joining not joined yet and a drop inside the period: the fee is shown with a "Not billable" hint
+   * for no placement, a joining not joined yet and any other drop inside the period: the fee is shown with a "Not billable" hint
    * and left out of the fee total. Sent with the fee only.
    */
   @ApiPropertyOptional()

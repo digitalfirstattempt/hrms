@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   INVOICE_NOTE_KIND_LABEL,
+  MAX_INVOICE_LINES,
   reasonsForKind,
   type InvoiceNoteKind,
 } from '@fa/shared';
@@ -17,12 +18,15 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { gstSplit, outstandingOf, type GstSplit } from '../invoices/gst.js';
 import { financialYearOf } from '../invoices/invoice-number.js';
+import { CREDITABLE_LINE } from '../invoices/replacement-billing.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateInvoiceNoteDto } from './dto/create-invoice-note.dto.js';
 import type {
   InvoiceNotePage,
   InvoiceNoteResponse,
+  ReplacementLineResponse,
+  ReplacementLinesResponse,
 } from './dto/invoice-notes.response.js';
 import type { ListInvoiceNotesQuery } from './dto/list-invoice-notes.query.js';
 import { invoiceNoteNumber } from './note-number.js';
@@ -31,6 +35,13 @@ import { UNPAID_DEBIT_NOTE } from './unpaid-debit-note.js';
 type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
+export const LINE_NOT_ON_INVOICE = 'This candidate is not on the invoice.';
+export const LINE_NOT_CREDITABLE =
+  'Only a candidate who dropped or has a replacement case can be credited for a replacement.';
+export const CHOOSE_CANDIDATE =
+  'Choose the candidate this replacement credit note is for.';
+export const LINE_NOT_WANTED =
+  'Only a replacement credit note is for one candidate.';
 
 const SELECT = {
   id: true,
@@ -58,6 +69,7 @@ const SELECT = {
     take: 1,
   },
   createdBy: { select: { id: true, name: true } },
+  invoiceLine: { select: { candidateName: true } },
   invoice: {
     select: {
       number: true,
@@ -89,13 +101,14 @@ type LockedInvoice = {
 };
 
 function respond(row: Row): InvoiceNoteResponse {
-  const { invoice, carriedLines, ...rest } = row;
+  const { invoice, carriedLines, invoiceLine, ...rest } = row;
   const carried = carriedLines[0]?.invoice;
   return {
     ...rest,
     carriedOn: carried
       ? { invoiceId: carried.id, number: carried.number }
       : null,
+    candidateName: invoiceLine?.candidateName ?? null,
     invoiceNumber: invoice.number,
     clientId: invoice.clientId,
     clientName: invoice.clientName,
@@ -266,6 +279,57 @@ export class InvoiceNotesService {
     return respond(row);
   }
 
+  /** The candidates of an invoice a replacement credit note could be for (T-2524); 404 outside the caller's scope. */
+  async replacementLines(
+    caller: Caller,
+    invoiceId: string,
+  ): Promise<ReplacementLinesResponse> {
+    await this.visibleInvoice(caller, invoiceId);
+    return { items: await this.creditableLines(this.prisma, invoiceId) };
+  }
+
+  private creditableLines(
+    db: Pick<Prisma.TransactionClient, 'invoiceLine'>,
+    invoiceId: string,
+  ): Promise<ReplacementLineResponse[]> {
+    return db.invoiceLine.findMany({
+      where: { AND: [{ invoiceId }, CREDITABLE_LINE] },
+      select: {
+        id: true,
+        candidateName: true,
+        requirementTitle: true,
+        feePaise: true,
+      },
+      orderBy: [{ candidateName: 'asc' }, { id: 'asc' }],
+      take: MAX_INVOICE_LINES,
+    });
+  }
+
+  /**
+   * The line a note is for (T-2524, D-22523 line 2): a replacement credit note names one of the invoice's candidates who
+   * dropped or have a replacement case (`CREDITABLE_LINE`). With one such candidate it is filled in; with several the
+   * raiser must choose; with none (a staffing invoice, a drop not recorded yet) the note stays without, as before.
+   */
+  private async lineFor(
+    tx: Prisma.TransactionClient,
+    dto: CreateInvoiceNoteDto,
+  ): Promise<string | null> {
+    if (dto.kind !== 'CREDIT' || dto.reason !== 'REPLACEMENT') return null;
+    const possible = await this.creditableLines(tx, dto.invoiceId);
+    const named = dto.invoiceLineId ?? null;
+    if (named === null) {
+      if (possible.length > 1) throw new BadRequestException(CHOOSE_CANDIDATE);
+      return possible[0]?.id ?? null;
+    }
+    if (possible.some((line) => line.id === named)) return named;
+    const onInvoice = await tx.invoiceLine.count({
+      where: { id: named, invoiceId: dto.invoiceId, archivedAt: null },
+    });
+    throw onInvoice > 0
+      ? new BadRequestException(LINE_NOT_CREDITABLE)
+      : new NotFoundException(LINE_NOT_ON_INVOICE);
+  }
+
   async raise(
     caller: Caller,
     dto: CreateInvoiceNoteDto,
@@ -298,6 +362,7 @@ export class InvoiceNotesService {
     if (locked.status !== 'ISSUED') {
       throw new ConflictException(`${locked.number} is void.`);
     }
+    const invoiceLineId = await this.lineFor(tx, dto);
     await this.assertExempt(tx, locked, dto);
     const tax = this.taxFor(locked, dto);
     let settle = 0;
@@ -354,6 +419,7 @@ export class InvoiceNotesService {
         excessPaise: excess,
         excessMode: excess > 0 ? dto.excessMode : null,
         createdById: caller.id,
+        invoiceLineId,
       },
       select: { id: true },
     });
@@ -374,6 +440,9 @@ export class InvoiceNotesService {
       throw new BadRequestException(
         'A debit note can only correct an invoice.',
       );
+    }
+    if (dto.invoiceLineId && dto.reason !== 'REPLACEMENT') {
+      throw new BadRequestException(LINE_NOT_WANTED);
     }
     // The DTO's `@IsOptional()` lets `null` through, so `null` is "left out" as well.
     const hasAmount = typeof dto.amountPaise === 'number';

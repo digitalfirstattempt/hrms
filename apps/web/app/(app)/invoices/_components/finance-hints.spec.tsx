@@ -93,6 +93,12 @@ describe("InvoiceReconciliation (T-2508)", () => {
     expect(screen.queryByText("Debited by disputes")).toBeNull();
   });
 
+  it("names the candidate a replacement credit note is for, only when it names one (T-2524)", () => {
+    mocks.data = { ...base, notes: [{ ...note, candidateName: "Deepa Rao" }, { ...note, id: "n2", number: "CN/26-27/0002", candidateName: null }], notesTotal: 2 };
+    render(<InvoiceReconciliation invoiceId="i1" />);
+    expect(screen.getAllByText(/^For /).map((el) => el.textContent)).toEqual(["For Deepa Rao"]);
+  });
+
   it("shows a refund, and names the dispute figures as the disputes'", () => {
     mocks.data = { ...base, creditHeldPaise: 0, creditRefundedPaise: 118_001, notes: [{ ...note, excessMode: "REFUNDED" }], disputeCount: 1, disputesTotal: 1 };
     render(<InvoiceReconciliation invoiceId="i1" />);

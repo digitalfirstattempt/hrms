@@ -448,13 +448,15 @@ export function candidateTotalsScope(user: Caller): Prisma.CandidateWhereInput {
 }
 
 /**
- * Candidates. A TL or Recruiter sees a candidate staff added only through its owner (`candidateTotalsScope`): a
- * submission on someone else's candidate never opens it (CH-10, T-2430, replaces the D-591 submission term). A vendor's
+ * Candidates. A TL or Recruiter sees a candidate staff added through its owner (`candidateTotalsScope`; CH-10, T-2430).
+ * A Recruiter also reads one someone else owns while they own a live submission on it (`submissions.ownerId`, T-2529,
+ * D-22523 line 7), at every record scope; a TL does not. A vendor's
  * candidate they see only as its owner or through a live submission `partnerSubmissionScope` gives them (its recruiter, or
  * put on its job): a TL's team and a wider record scope do not reach it (T-2486a, D-22486a).
  * A Manager still reads their own candidates and those on a submission to their clients' jobs, and also reads the candidates of the vendors they own
  * (`vendor.ownerId`, T-2338a, D-22338a), even one owned by the mapped recruiter and not yet put forward; the
- * vendor is in the Manager's agency, so the term stays agency-bound. Read only: `candidateWriteScope` leaves it out.
+ * vendor is in the Manager's agency, so the term stays agency-bound. Read only: `candidateWriteScope` leaves it and the
+ * Recruiter's submission term out, so never take this scope as permission to change a candidate.
  */
 export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
   switch (user.role) {
@@ -465,24 +467,18 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
         OR: [...managerCandidateTerms(user), { vendor: { ownerId: user.id } }],
       };
     case 'TL':
+      return { OR: heldCandidateTerms(user) };
     case 'RECRUITER':
       return {
         OR: [
-          { AND: [FROM_STAFF, candidateTotalsScope(user)] },
+          ...heldCandidateTerms(user),
           {
             AND: [
-              FROM_VENDOR,
+              FROM_STAFF,
               {
-                OR: [
-                  { ownerId: user.id },
-                  {
-                    submissions: {
-                      some: {
-                        AND: [LIVE_SUBMISSION, partnerSubmissionScope(user)],
-                      },
-                    },
-                  },
-                ],
+                submissions: {
+                  some: { AND: [LIVE_SUBMISSION, { ownerId: user.id }] },
+                },
               },
             ],
           },
@@ -493,6 +489,39 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
     default:
       return unknownRole(user.role);
   }
+}
+
+/** A TL's or Recruiter's staff candidates by owner and the vendor candidates of D-22486a. */
+function heldCandidateTerms(user: Caller): Prisma.CandidateWhereInput[] {
+  return [
+    { AND: [FROM_STAFF, candidateTotalsScope(user)] },
+    {
+      AND: [
+        FROM_VENDOR,
+        {
+          OR: [
+            { ownerId: user.id },
+            {
+              submissions: {
+                some: { AND: [LIVE_SUBMISSION, partnerSubmissionScope(user)] },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+/**
+ * Candidates to call again (the re-engagement list): `candidateScope` without a Recruiter's submission on someone else's
+ * candidate (T-2529), whom they may read but not contact.
+ */
+export function reengagementCandidateScope(
+  user: Caller,
+): Prisma.CandidateWhereInput {
+  if (!hasRecordScope(user.role)) return candidateScope(user);
+  return { OR: heldCandidateTerms(user) };
 }
 
 /** A Manager's own candidates and those on a submission to their clients' jobs: the part of the read scope they may change. */

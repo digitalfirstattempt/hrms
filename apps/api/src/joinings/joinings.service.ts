@@ -61,7 +61,6 @@ import {
   expectedMoneyOf,
 } from '../incentives/incentive-expected.js';
 import { invoicedLine } from '../incentives/incentive-price.js';
-import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import { slabJoiningIds } from '../incentives/slab-membership.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -69,6 +68,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import { BILLABLE_JOINING } from '../invoices/billable-page.js';
 import {
   expectedAmount,
   JOINING_FEE_SELECT,
@@ -163,16 +163,8 @@ export function payoutVendorScope(
     : vendorPayoutScope(caller);
 }
 
-/**
- * A joining whose client fee is owed (T-2484, D-22484; the D-22470 rule): its submission is live at Joined
- * (`JOINED_JOINING`), or it was dropped outside the replacement period (`DROPPED_OUTSIDE_PERIOD_JOINING`, the one
- * definition: no replacement case, so a drop after the period stays billable). A drop inside the period opens a case
- * and a scheduled joining has not joined: neither is billable. Holds no scope builder, so `OR` is safe here; `AND` it
- * next to the caller's scope.
- */
-export const BILLABLE_JOINING: Prisma.JoiningWhereInput = {
-  OR: [JOINED_JOINING, DROPPED_OUTSIDE_PERIOD_JOINING],
-};
+/** The one billable rule lives next to its SQL twin (T-2523); Lineups and the totals read it from here. */
+export { BILLABLE_JOINING };
 
 /**
  * A joining whose client fee is in the filter totals (T-2508, D-22508a): the selection rule for a client billed per
@@ -373,8 +365,8 @@ const CAPPED_TOTAL: MoneyTotal = {
 /**
  * The money totals of every billable joining matching `where` (T-2471 and T-2480: the Lineups total; T-2484: billable
  * only, plus the vendor payout and recruiter payout, also on Joinings), for `canSeeAllJoiningPayouts` only (null
- * otherwise). Only `BILLABLE_JOINING` rows count, so a drop inside the replacement period and a joining not joined yet
- * add nothing. The fee of a client billed per selection follows its own rule instead (`selectionBillable`, T-2505a,
+ * otherwise). Only `BILLABLE_JOINING` rows count, so a Zero or Pro rata client's drop inside the replacement period and
+ * a joining not joined yet add nothing. The fee of a client billed per selection follows its own rule instead (`selectionBillable`, T-2505a,
  * T-2507), as billing and Lineups do: Selected and Joined count, any drop does not. The fee is priced as `joiningAmountsOf` prices one row; the vendor payout is the latest not cancelled
  * per joining and the recruiter payout the live incentives, each in the caller's payout scope. One read of at most
  * `FEE_TOTAL_CAP + 1` joinings (T-2480): over the cap it answers `capped` with no sums, never a partial one; the payout

@@ -1,6 +1,6 @@
-import { STAGES, VENDOR_CANDIDATE_STATUSES, type Stage, type VendorCandidateStatus } from "@fa/shared";
+import { APPLICATION_CALL_STATUSES, STAGE_LABEL, STAGES, VENDOR_CANDIDATE_STATUSES, type Stage, type VendorCandidateStatus } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { NOT_PUT_FORWARD_LABEL, submissionTimeline as timelineOf, TIMELINE_STEPS, VENDOR_STATUS_TONE, type TimelineHistoryStep, type TimelineSubmission } from "./submission-timeline";
+import { NOT_PUT_FORWARD_LABEL, submissionTimeline as timelineOf, TIMELINE_STEPS, VENDOR_STATUS_TONE, vendorCallStatus, vendorStageLabel, type TimelineHistoryStep, type TimelineSubmission } from "./submission-timeline";
 
 const submissionTimeline = (submission: TimelineSubmission, history: readonly TimelineHistoryStep[]) => timelineOf(submission, history, "Kumar Staffing");
 
@@ -319,5 +319,36 @@ describe("submissionTimeline for a candidate saved but not put forward (T-2396)"
 describe("VENDOR_STATUS_TONE", () => {
   it("has a tone for every vendor-visible status", () => {
     expect(Object.keys(VENDOR_STATUS_TONE).sort()).toEqual([...VENDOR_CANDIDATE_STATUSES].sort());
+  });
+});
+
+describe("vendorStageLabel (T-2528)", () => {
+  it("reads the first stage's default name as Submitted and keeps every other default", () => {
+    for (const stage of STAGES) expect(vendorStageLabel(stage, STAGE_LABEL[stage])).toBe(stage === "INTERESTED" ? "Submitted" : STAGE_LABEL[stage]);
+    expect(vendorStageLabel("INTERESTED", null)).toBe("Submitted");
+    expect(vendorStageLabel("SCREENING", null)).toBe("Screening");
+  });
+
+  it("keeps the name an agency gave a stage", () => {
+    expect(vendorStageLabel("INTERESTED", "New lead")).toBe("New lead");
+    expect(vendorStageLabel("SCREENING", "Interested")).toBe("Interested");
+  });
+});
+
+describe("vendorCallStatus (T-2528, D-22523)", () => {
+  it("is nothing for a candidate in no pipeline and NOT_CALLED until a call is logged", () => {
+    expect(vendorCallStatus({ stage: null, status: null, callStatus: null })).toBeNull();
+    for (const stage of STAGES) expect(vendorCallStatus({ stage, status: null, callStatus: null })).toBe("NOT_CALLED");
+  });
+
+  it("gives each logged status while the row has no status of its own", () => {
+    for (const callStatus of APPLICATION_CALL_STATUSES) expect(vendorCallStatus({ stage: "INTERESTED", status: null, callStatus })).toBe(callStatus);
+  });
+
+  it("hides only a call answer the row's status contradicts", () => {
+    const hidden = APPLICATION_CALL_STATUSES.flatMap((callStatus) =>
+      VENDOR_CANDIDATE_STATUSES.filter((status) => vendorCallStatus({ stage: "DROPPED", status, callStatus }) === null).map((status) => `${callStatus}/${status}`),
+    );
+    expect(hidden).toEqual(["INTERESTED/NOT_INTERESTED", "NOT_INTERESTED/SCHEDULED", "NOT_INTERESTED/DONE", "NOT_INTERESTED/SELECTED", "NOT_INTERESTED/JOINING"]);
   });
 });

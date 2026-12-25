@@ -875,6 +875,50 @@ describe('SubmissionsService', () => {
           });
         });
 
+        // The sidebar badge is this total (T-2530, D-22523 line 8).
+        const NOT_FINISHED = { stage: { notIn: ['JOINED', 'DROPPED'] } };
+
+        it.each(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const)(
+          '`none` for a %s: live rows of the partner scope with no call, Joined and Dropped left out, rows and count on one where (T-2530)',
+          async (role) => {
+            prisma.submission.count.mockResolvedValueOnce(3);
+            const page = await listVendor(role, {
+              callStatus: 'none',
+              pageSize: 1,
+            });
+            const where = {
+              AND: [
+                partnerSubmissionScope(as(role)),
+                ACTIVE,
+                VENDOR,
+                { callStatus: null },
+                NOT_FINISHED,
+              ],
+            };
+            expect(whereOf()).toEqual(where);
+            expect(prisma.submission.count).toHaveBeenCalledWith({ where });
+            expect(page.total).toBe(3);
+          },
+        );
+
+        it.each(['INTERESTED', 'JOINED', 'DROPPED'] as const)(
+          '`none` with stage %s keeps that stage, finished or not (T-2530)',
+          async (stage) => {
+            await listVendor('BOSS', { callStatus: 'none', stage });
+            const and = (whereOf() as { AND: unknown[] }).AND;
+            expect(and).toContainEqual({ stage });
+            expect(and).toContainEqual({ callStatus: null });
+            expect(and).not.toContainEqual(NOT_FINISHED);
+          },
+        );
+
+        it('`none` adds nothing to the board’s own source filter (T-2530)', async () => {
+          await listVendor('BOSS', { pipeline: true, callStatus: 'none' });
+          expect(whereOf()).toEqual({
+            AND: [submissionScope(as('BOSS')), ACTIVE, VENDOR],
+          });
+        });
+
         it.each([undefined, 'STAFF'] as const)(
           'ignores the call status filter with origin %s',
           async (origin) => {
@@ -2838,7 +2882,7 @@ describe('SubmissionsService', () => {
         });
         await assertOutcomeDecider(prisma as never, as('TL'), {
           submissionId: SUBMISSION,
-          from: 'JOINED',
+          from: 'SCREENING',
           to: 'INTERVIEW_COMPLETED',
         });
         expect(prisma.submission.findUnique).not.toHaveBeenCalled();
