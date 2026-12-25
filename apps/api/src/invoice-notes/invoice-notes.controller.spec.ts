@@ -22,6 +22,10 @@ describe('InvoiceNotesController roles', () => {
     expect(rolesOf('list')).toEqual([...INVOICE_NOTE_READ_ROLES]);
   });
 
+  it("the form's list of candidates needs the write roles (T-2524)", () => {
+    expect(rolesOf('replacementLines')).toEqual([...INVOICE_NOTE_WRITE_ROLES]);
+  });
+
   it('raising a note and marking a debit note paid or unpaid need the write roles', () => {
     const methods = Object.getOwnPropertyNames(proto).filter(
       (name) => name !== 'constructor' && name !== 'list',

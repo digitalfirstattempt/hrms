@@ -73,6 +73,22 @@ export class CreateInvoiceNoteDto {
   })
   excessMode?: InvoiceNoteExcessMode;
 
+  /**
+   * The invoice line of the candidate a replacement credit note is for (T-2524, D-22523): one of
+   * `GET /invoice-notes/replacement-lines`. Required when there are several, filled in when there is one; refused on any
+   * other note.
+   */
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The candidate line a replacement credit note is for. Needed when several candidates on the invoice dropped or have a replacement case; left out, the only such one is taken.',
+  })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a candidate on this invoice.' })
+  invoiceLineId?: string | null;
+
   @ApiProperty({
     example: 'Fee billed at 8.33% of CTC; the agreed rate is 8%.',
     maxLength: INVOICE_NOTE_TEXT_MAX,

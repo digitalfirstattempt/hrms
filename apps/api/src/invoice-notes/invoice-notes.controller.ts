@@ -23,8 +23,10 @@ import { CreateInvoiceNoteDto } from './dto/create-invoice-note.dto.js';
 import {
   InvoiceNotePage,
   InvoiceNoteResponse,
+  ReplacementLinesResponse,
 } from './dto/invoice-notes.response.js';
 import { ListInvoiceNotesQuery } from './dto/list-invoice-notes.query.js';
+import { ReplacementLinesQuery } from './dto/replacement-lines.query.js';
 import { InvoiceNotesService } from './invoice-notes.service.js';
 
 /**
@@ -43,6 +45,18 @@ export class InvoiceNotesController {
     @Query() query: ListInvoiceNotesQuery,
   ): Promise<InvoiceNotePage> {
     return this.notes.list(user, query);
+  }
+
+  /** The candidates of an invoice a replacement credit note could name (T-2524), for the note form. */
+  @Get('replacement-lines')
+  @Roles(...INVOICE_NOTE_WRITE_ROLES)
+  @ApiOkResponse({ type: ReplacementLinesResponse })
+  @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
+  replacementLines(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ReplacementLinesQuery,
+  ): Promise<ReplacementLinesResponse> {
+    return this.notes.replacementLines(user, query.invoiceId);
   }
 
   @Post()

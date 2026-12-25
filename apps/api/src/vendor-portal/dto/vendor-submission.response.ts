@@ -1,8 +1,10 @@
 import {
+  APPLICATION_CALL_STATUSES,
   STAGES,
   VENDOR_CANDIDATE_STATUSES,
   VENDOR_PAYOUT_STATUSES,
   VENDOR_PAYOUT_WAITS,
+  type ApplicationCallStatus,
   type Page,
   type Stage,
   type VendorCandidateStatus,
@@ -125,6 +127,13 @@ export class VendorSubmissionResponse {
    */
   @ApiProperty({ enum: STAGES, nullable: true })
   stage: Stage | null;
+
+  /**
+   * The latest call status staff logged on that same submission (T-2528, D-22523), the one Partner applications shows.
+   * Null while nobody has called, and while `stage` is null. Never who called or picked, the note or the call log.
+   */
+  @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
+  callStatus: ApplicationCallStatus | null;
 
   /**
    * The job of that same submission (T-2396), only when it is one the vendor may see in its own job list

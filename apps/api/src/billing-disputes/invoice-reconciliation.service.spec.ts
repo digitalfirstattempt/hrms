@@ -356,6 +356,7 @@ describe('InvoiceReconciliationService.get', () => {
         totalPaise: 12,
         paidAt: null,
         dispute: null,
+        invoiceLine: { candidateName: 'Deepa' },
         carriedLines: [{ invoice: { number: 'SI/26-27/0011' } }],
       },
     ]);
@@ -374,6 +375,7 @@ describe('InvoiceReconciliationService.get', () => {
     });
     expect(r.notes[0]?.carriedOnNumber).toBeNull();
     expect(r.notes[1]?.carriedOnNumber).toBe('SI/26-27/0011');
+    expect(r.notes.map((n) => n.candidateName)).toEqual([null, 'Deepa']);
     expect(r.notes[0]).not.toHaveProperty('dispute');
     expect(r.notes[1]).toMatchObject({
       noteDate: '2026-05-01',

@@ -6,6 +6,7 @@ import {
   INTERVIEW_STATUS_TRIGGER,
   isOwner,
   isRecruiter,
+  isStepBackMove,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
   moveMustBookRound,
@@ -63,6 +64,7 @@ export async function assertJoiningSet(
  * - Not joined (Dropped with a joining, from any stage but Joined and Dropped): the Owner, the client's Manager and its
  *   onboarding owner (T-2240, D-22240: `NOT_OUTCOME_DECIDER`).
  * - Any other Selected or Dropped: the Owner and the client's Manager (D-22516: `NOT_STAGE_DECIDER`).
+ * - From Selected or Joined back to a stage before Selected: the same two (T-2526, D-22523: `NOT_STAGE_DECIDER`).
  * Any other move passes and reads nothing.
  */
 export async function assertOutcomeDecider(
@@ -73,7 +75,8 @@ export async function assertOutcomeDecider(
   if (
     isOwner(caller.role) ||
     move.from === move.to ||
-    !(APPROVAL_STAGES as readonly Stage[]).includes(move.to)
+    (!(APPROVAL_STAGES as readonly Stage[]).includes(move.to) &&
+      !isStepBackMove(move.from, move.to))
   ) {
     return;
   }
@@ -115,7 +118,10 @@ export async function assertOutcomeDecider(
       throw notOutcomeDecider();
     case 'CLIENT_MANAGER': {
       const nameOf = await loadStageNames(db, caller.agencyId);
-      throw notStageDecider(nameOf(move.to));
+      throw notStageDecider(
+        nameOf(move.to),
+        isStepBackMove(move.from, move.to),
+      );
     }
   }
 }

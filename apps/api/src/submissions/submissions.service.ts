@@ -599,6 +599,12 @@ function originFilter(origin: SubmissionOrigin): Prisma.SubmissionWhereInput {
     : { candidate: { vendorId: null } };
 }
 
+/** The stages with nothing left to call about (T-2530): "Not called yet" on Partner applications leaves them out. */
+const FINISHED_STAGES = [
+  'JOINED',
+  'DROPPED',
+] as const satisfies readonly Stage[];
+
 /** `code` of the 400 for a candidate that lacks a detail the agency or the client asks for before a submission. */
 export const CANDIDATE_INCOMPLETE = 'CANDIDATE_INCOMPLETE';
 
@@ -663,13 +669,15 @@ export class SubmissionsService {
     if (query.outcome) filters.push(positionOutcomeWhere(query.outcome));
     if (query.origin) filters.push(originFilter(query.origin));
     // The call status belongs to partner applications only (T-2474).
-    if (partnerTab && query.callStatus) {
-      filters.push({
-        callStatus:
-          query.callStatus === APPLICATION_CALL_STATUS_NONE
-            ? null
-            : query.callStatus,
-      });
+    const callStatus = partnerTab ? query.callStatus : undefined;
+    if (callStatus === APPLICATION_CALL_STATUS_NONE) {
+      filters.push({ callStatus: null });
+      // Nobody has to call a finished row, so it is left out unless its stage is asked for (T-2530). This total is
+      // the sidebar badge.
+      if (!query.stage)
+        filters.push({ stage: { notIn: [...FINISHED_STAGES] } });
+    } else if (callStatus) {
+      filters.push({ callStatus });
     }
     if (query.q) filters.push(submissionSearch(query.q));
     const where: Prisma.SubmissionWhereInput = { AND: filters };

@@ -5913,9 +5913,11 @@ model InvoiceLine {
   invoice            Invoice       @relation(fields: [invoiceId], references: [id])
   joining            Joining?      @relation(fields: [joiningId], references: [id], onDelete: Restrict)
   submission         Submission?   @relation(fields: [submissionId], references: [id], onDelete: Restrict)
-  note               InvoiceNote?  @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  note               InvoiceNote?  @relation("NoteCarriedOnLine", fields: [noteId], references: [id], onDelete: Restrict)
   replacesBilledLine InvoiceLine?  @relation("ReplacementBilledLine", fields: [replacesBilledLineId], references: [id], onDelete: SetNull)
   replacementLines   InvoiceLine[] @relation("ReplacementBilledLine")
+  /// The replacement credit notes raised for this line's candidate (T-2524).
+  creditNotes        InvoiceNote[] @relation("CreditedInvoiceLine")
 
   @@unique([noteId], where: raw("\"archivedAt\" IS NULL"))
   @@unique([joiningId], where: raw("\"archivedAt\" IS NULL"))
@@ -8336,6 +8338,9 @@ model InvoiceNote {
   paidAt         DateTime?
   /// Who recorded the payment; set exactly when `paidAt` is (CHECK). Each toggle also writes `invoice_note_paid_changes`.
   paidById       String?
+  /// The line of the candidate a REPLACEMENT credit note is for (T-2524), always on `invoiceId`'s own invoice. Null on every
+  /// other note, on one raised before T-2524 and when no candidate on the invoice had dropped.
+  invoiceLineId  String?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 
@@ -8343,9 +8348,10 @@ model InvoiceNote {
   dispute      BillingDispute?
   createdBy    User                    @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
   paidBy       User?                   @relation("InvoiceNotePaidBy", fields: [paidById], references: [id])
+  invoiceLine  InvoiceLine?            @relation("CreditedInvoiceLine", fields: [invoiceLineId], references: [id], onDelete: Restrict)
   paidChanges  InvoiceNotePaidChange[]
   /// The staffing invoice lines that carried this note (T-1073); at most one is live.
-  carriedLines InvoiceLine[]
+  carriedLines InvoiceLine[]           @relation("NoteCarriedOnLine")
 
   @@unique([agencyId, financialYear, kind, seq])
   @@unique([agencyId, number])
@@ -8353,6 +8359,7 @@ model InvoiceNote {
   @@index([kind, createdAt])
   @@index([createdById])
   @@index([paidById])
+  @@index([invoiceLineId])
   @@index([createdAt])
   @@index([agencyId])
   @@map("invoice_notes")

@@ -16,11 +16,12 @@ import { mayAddToRequirement } from "../pipeline/_components/interested-flow";
 import { useLogCandidateContact } from "./queries";
 
 /**
- * Whether the row shows Mark interested (T-2443): the roles that may add to the pipeline, on a candidate that is not archived
- * and not a partner agency's, who is approached through the vendor (T-2520). A hint only; the API checks all three.
+ * Whether the row shows Mark interested (T-2443): the roles that may add to the pipeline, on a candidate that is not archived,
+ * not a partner agency's, who is approached through the vendor (T-2520), and one the caller may change (`canEdit`, T-2529). A
+ * hint only; the API checks each.
  */
-export function markInterestedShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown }): boolean {
-  return !candidate.vendor && mayAddToRequirement(role, candidate.archivedAt !== null);
+export function markInterestedShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown; canEdit?: boolean }): boolean {
+  return candidate.canEdit !== false && !candidate.vendor && mayAddToRequirement(role, candidate.archivedAt !== null);
 }
 
 /**
@@ -28,7 +29,7 @@ export function markInterestedShown(role: Role, candidate: { archivedAt: string 
  * same route as the contact log) and then opens Add to requirement for the candidate, the flow the contact log opens (T-2356).
  * No new endpoint; the API refuses a contact inside someone else's cool-down or on a do-not-contact candidate, shown as a toast.
  */
-export function MarkInterestedAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null } }) {
+export function MarkInterestedAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null; canEdit?: boolean } }) {
   const me = useCurrentUser();
   const log = useLogCandidateContact();
   const [asking, setAsking] = useState(false);

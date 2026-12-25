@@ -1,4 +1,9 @@
-import { matchesRow, readCandidates, readRows } from './vendor-scope-spec.js';
+import {
+  matchesRow,
+  readCandidates,
+  readRows,
+  recruiterCandidates,
+} from './vendor-scope-spec.js';
 import { RECORD_SCOPES, type Role, type Stage } from '@fa/shared';
 import {
   agreementClientScope,
@@ -66,6 +71,7 @@ import {
   payslipScope,
   settlementScope,
   peopleScope,
+  reengagementCandidateScope,
   requirementScope,
   rewardScope,
   onboardingJoiningScope,
@@ -108,7 +114,12 @@ const NOTHING = { id: { in: [] } };
 const TEAM = { OR: [{ id: ME }, { reportsToId: ME }] };
 /** What a TL or Recruiter reads with `staff` as the reach over staff rows (T-2486a). */
 const reads = (staff: object) => readRows(ME, AGENCY, staff);
-const readsCandidates = (staff: object) => readCandidates(ME, AGENCY, staff);
+const readsCandidates = (staff: object, role: Role = 'TL') =>
+  (role === 'RECRUITER' ? recruiterCandidates : readCandidates)(
+    ME,
+    AGENCY,
+    staff,
+  );
 /** What they change: staff rows at the default reach, a vendor's row as they read it (T-2518). */
 const writes = reads;
 /** The candidate itself: a vendor's only as its owner (T-2486a). */
@@ -422,7 +433,10 @@ describe('data scope', () => {
         expect(joiningTotalsScope(user)).toEqual({ submission: where });
         expect(stageChangeTotalsScope(user)).toEqual({ submission: where });
         const candidates = scope === 'AGENCY' ? IN_AGENCY : where;
-        expect(candidateScope(user)).toEqual(readsCandidates(candidates));
+        expect(candidateScope(user)).toEqual(readsCandidates(candidates, role));
+        expect(reengagementCandidateScope(user)).toEqual(
+          readsCandidates(candidates),
+        );
         expect(candidateTotalsScope(user)).toEqual(candidates);
       },
     );
@@ -475,7 +489,7 @@ describe('data scope', () => {
       ).not.toContain('vendor');
     });
 
-    it('widens candidates to the owners the scope reaches only, never through a submission (CH-10, T-2430)', () => {
+    it('widens candidates to the owners the scope reaches (CH-10, T-2430)', () => {
       const pune = {
         owner: {
           OR: [
@@ -488,49 +502,49 @@ describe('data scope', () => {
         },
       };
       expect(candidateScope(withScope('RECRUITER', 'BRANCH', 'Pune'))).toEqual(
-        readsCandidates(pune),
+        readsCandidates(pune, 'RECRUITER'),
       );
       expect(candidateScope(withScope('TL', 'BRANCH', 'Pune'))).toEqual(
         readsCandidates(pune),
       );
       expect(candidateScope(withScope('RECRUITER', 'OWN'))).toEqual(
-        readsCandidates({ ownerId: ME }),
+        readsCandidates({ ownerId: ME }, 'RECRUITER'),
       );
       expect(candidateScope(withScope('TL', 'TEAM'))).toEqual(
         readsCandidates({ owner: TEAM }),
       );
       expect(candidateScope(withScope('RECRUITER', 'TEAM'))).toEqual(
-        readsCandidates({
-          owner: { OR: [{ id: ME }, { reportsToId: MY_MANAGER }] },
-        }),
+        readsCandidates(
+          { owner: { OR: [{ id: ME }, { reportsToId: MY_MANAGER }] } },
+          'RECRUITER',
+        ),
       );
     });
 
     it('binds the agency scope to the agency instead of matching every candidate (CH-10, T-2430)', () => {
       expect(candidateScope(withScope('RECRUITER', 'AGENCY'))).toEqual(
-        readsCandidates(IN_AGENCY),
+        readsCandidates(IN_AGENCY, 'RECRUITER'),
       );
       expect(candidateScope(withScope('TL', 'AGENCY'))).toEqual(
         readsCandidates(IN_AGENCY),
       );
     });
 
-    it('a Recruiter or TL never reaches a staff candidate through a submission (CH-10, T-2430)', () => {
-      for (const role of ['RECRUITER', 'TL'] as const) {
-        for (const scope of [
-          'OWN',
-          'TEAM',
-          'BRANCH',
-          'AGENCY',
-          null,
-        ] as const) {
-          expect(
-            JSON.stringify(
-              (
-                candidateScope(withScope(role, scope, 'Pune')).OR as object[]
-              )[0],
-            ),
-          ).not.toContain('submissions');
+    it('a TL never reaches a staff candidate through a submission, and no one writes or counts one that way (CH-10, T-2430, T-2529)', () => {
+      for (const scope of [...RECORD_SCOPES, null]) {
+        const tl = withScope('TL', scope, 'Pune');
+        const recruiter = withScope('RECRUITER', scope, 'Pune');
+        expect(candidateScope(tl).OR).toHaveLength(2);
+        for (const where of [
+          (candidateScope(tl).OR as object[])[0],
+          candidateTotalsScope(tl),
+          candidateTotalsScope(recruiter),
+          candidateWriteScope(tl),
+          candidateWriteScope(recruiter),
+          candidateCreditScope(tl),
+          candidateCreditScope(recruiter),
+        ]) {
+          expect(JSON.stringify(where)).not.toContain('submissions');
         }
       }
     });
@@ -844,6 +858,71 @@ describe('data scope', () => {
       ).toBe(false);
     });
 
+    it('a Recruiter reads a colleague’s staff candidate through their own live submission, and only reads it (T-2529)', () => {
+      for (const recordScope of LEVELS) {
+        const user = { ...as('RECRUITER', ME), recordScope, branch: 'Pune' };
+        // The colleague is outside every record scope, so only the submission can open the candidate.
+        const colleague = {
+          owner: {
+            id: 'colleague',
+            reportsToId: 'x',
+            branch: 'Goa',
+            agencyId: 'x',
+          },
+          agencyId: 'x',
+        };
+        const candidate = (over: Row) => ({
+          ...row({ candidateOwnerId: 'colleague', ownerId: ME, ...over })
+            .candidate,
+          ...colleague,
+        });
+        const mine = candidate({ vendorId: null });
+        expect(matchesRow(candidateScope(user), mine)).toBe(true);
+        for (const scope of [
+          candidateWriteScope,
+          candidateTotalsScope,
+          candidateCreditScope,
+          reengagementCandidateScope,
+        ]) {
+          expect(matchesRow(scope(user), mine)).toBe(false);
+        }
+        // A dropped submission is still theirs; an archived one, or someone else's (on the job or not), opens nothing.
+        expect(
+          matchesRow(
+            candidateScope(user),
+            candidate({ vendorId: null, stage: 'DROPPED' }),
+          ),
+        ).toBe(true);
+        for (const over of [
+          { archivedAt: new Date() },
+          { ownerId: REC },
+          { ownerId: REC, team: [ME] },
+        ]) {
+          expect(
+            matchesRow(
+              candidateScope(user),
+              candidate({ vendorId: null, ...over }),
+            ),
+          ).toBe(false);
+        }
+        const none = { ...mine, submissions: [] };
+        expect(matchesRow(candidateScope(user), none)).toBe(false);
+        // A Team Lead with the same submission does not read the candidate.
+        expect(matchesRow(candidateScope({ ...user, role: 'TL' }), mine)).toBe(
+          false,
+        );
+      }
+    });
+
+    it.each(['BOSS', 'MANAGER', 'ACCOUNTS'] as const)(
+      'the re-engagement scope of %s equals the read scope (T-2529)',
+      (role) => {
+        expect(reengagementCandidateScope(as(role))).toEqual(
+          candidateScope(as(role)),
+        );
+      },
+    );
+
     it('stays with the Owner, the client’s Manager and, for the candidate, the vendor’s Manager', () => {
       const { submission, candidate } = row();
       const manager = (id: string) => ({ ...as('MANAGER'), id });
@@ -901,6 +980,7 @@ describe('data scope', () => {
           submissionScope,
           submissionWriteScope,
           candidateScope,
+          reengagementCandidateScope,
           candidateWriteScope,
           stageRequestScope,
           stageRequestWriteScope,
@@ -929,7 +1009,7 @@ describe('data scope', () => {
         },
       ],
       ['TL', readsCandidates({ owner: TEAM })],
-      ['RECRUITER', readsCandidates({ ownerId: ME })],
+      ['RECRUITER', readsCandidates({ ownerId: ME }, 'RECRUITER')],
       ['ACCOUNTS', NOTHING],
     ])('%s', (role, where) => {
       expect(candidateScope(as(role))).toEqual(where);
@@ -1560,6 +1640,7 @@ describe('data scope', () => {
     ['clientScope', clientScope],
     ['submissionScope', submissionScope],
     ['candidateScope', candidateScope],
+    ['reengagementCandidateScope', reengagementCandidateScope],
     ['submissionTotalsScope', submissionTotalsScope],
     ['candidateTotalsScope', candidateTotalsScope],
     ['candidateCreditScope', candidateCreditScope],

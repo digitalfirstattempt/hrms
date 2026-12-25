@@ -103,3 +103,11 @@ describe("LogCallAction (T-2458)", () => {
     expect(screen.queryByText(/Add to requirement for/)).toBeNull();
   });
 });
+
+describe("a candidate the caller only reads (T-2529)", () => {
+  it("has no such action: the API refuses the contact outside the write scope", () => {
+    const row = { archivedAt: null, vendor: null };
+    expect(logCallShown("RECRUITER", { ...row, canEdit: false })).toBe(false);
+    expect(logCallShown("RECRUITER", { ...row, canEdit: true })).toBe(true);
+  });
+});

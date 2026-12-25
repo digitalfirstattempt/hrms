@@ -5,7 +5,7 @@ import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { navForRole, type NavItem, type Role } from "@fa/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  APPLICATIONS_SLUG, badgeLabel, badgeText, badgeTotal, CHAT_SLUG, PARTNER_APPLICATIONS_SLUG, PARTNER_WAITING_STAGE, toNavBadges, useNavBadges,
+  APPLICATIONS_SLUG, badgeLabel, badgeText, badgeTotal, CHAT_SLUG, PARTNER_APPLICATIONS_SLUG, toNavBadges, useNavBadges,
 } from "./nav-badges";
 
 const mocks = vi.hoisted(() => ({
@@ -44,7 +44,7 @@ describe("badgeLabel", () => {
   it("says what the count is for each entry that has one", () => {
     expect(badgeLabel(CHAT_SLUG, 3)).toBe("3 unread chat messages");
     expect(badgeLabel(APPLICATIONS_SLUG, 4)).toBe("4 applications waiting");
-    expect(badgeLabel(PARTNER_APPLICATIONS_SLUG, 5)).toBe("5 partner applications waiting");
+    expect(badgeLabel(PARTNER_APPLICATIONS_SLUG, 5)).toBe("5 partner applications not called yet");
     expect(badgeLabel("other", 6)).toBe("6 waiting");
   });
 });
@@ -76,16 +76,15 @@ describe("badgeTotal", () => {
 describe("useNavBadges", () => {
   const calls = () => mocks.get.mock.calls.map(([path, init]) => [path, init?.params?.query]);
 
-  it("asks for a one-row page of unviewed applications and of vendor submissions at their first stage", async () => {
+  it("asks for a one-row page of unviewed applications and of vendor submissions nobody has called yet (T-2530)", async () => {
     mocks.totals = { "/chat/unread": 2, "/job-applications": 7, "/submissions": 3 };
     const { result } = renderHook(() => useNavBadges(itemsFor("RECRUITER")), { wrapper });
     await waitFor(() => expect(result.current).toEqual({ chat: 2, "candidates/applications": 7, "candidates/partner-applications": 3 }));
     expect(calls()).toEqual(expect.arrayContaining([
       ["/chat/unread", undefined],
       ["/job-applications", { unviewed: true, pageSize: 1 }],
-      ["/submissions", { origin: "VENDOR", stage: "INTERESTED", pageSize: 1 }],
+      ["/submissions", { origin: "VENDOR", callStatus: "none", pageSize: 1 }],
     ]));
-    expect(PARTNER_WAITING_STAGE).toBe("INTERESTED");
   });
 
   it.each(["BOSS", "MANAGER", "TL", "RECRUITER"] as const)("reads all three counts for %s", async (role) => {

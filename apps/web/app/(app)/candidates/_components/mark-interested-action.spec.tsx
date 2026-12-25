@@ -177,3 +177,11 @@ describe("MarkInterestedAction (T-2443)", () => {
     expect((screen.getByRole("combobox", { name: "How you reached them" }) as HTMLSelectElement).value).toBe("");
   });
 });
+
+describe("a candidate the caller only reads (T-2529)", () => {
+  it("has no such action: the API refuses the contact outside the write scope", () => {
+    const row = { archivedAt: null, vendor: null };
+    expect(markInterestedShown("RECRUITER", { ...row, canEdit: false })).toBe(false);
+    expect(markInterestedShown("RECRUITER", { ...row, canEdit: true })).toBe(true);
+  });
+});

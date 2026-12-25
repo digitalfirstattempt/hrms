@@ -100,3 +100,33 @@ export const readCandidates = (
     },
   ],
 });
+
+/** The candidates a Recruiter reads: `readCandidates`, and a staff one while they own a live submission on it (T-2529). */
+export const recruiterCandidates = (
+  me: string,
+  agencyId: string,
+  staff: object,
+) => ({
+  OR: [
+    ...readCandidates(me, agencyId, staff).OR,
+    {
+      AND: [
+        { vendorId: null },
+        {
+          submissions: {
+            some: {
+              AND: [
+                {
+                  archivedAt: null,
+                  candidate: { archivedAt: null },
+                  requirement: { archivedAt: null },
+                },
+                { ownerId: me },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  ],
+});

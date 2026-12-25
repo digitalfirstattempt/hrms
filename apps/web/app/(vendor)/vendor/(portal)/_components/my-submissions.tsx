@@ -21,8 +21,9 @@ import { useClampPage } from "@/lib/pagination";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { formatExperienceMonths, noticeLabel } from "./format";
 import { PutForwardDialog } from "./put-forward-dialog";
+import { SubmissionCallStatus } from "./submission-call-status";
 import { SubmissionStatus } from "./submission-status";
-import { NOT_PUT_FORWARD_LABEL } from "./submission-timeline";
+import { NOT_PUT_FORWARD_LABEL, vendorStageLabel } from "./submission-timeline";
 import { SubmissionTimelineSheet } from "./submission-timeline-sheet";
 import { useSubmissions, useUploadResume, type VendorSubmission } from "./queries";
 
@@ -30,7 +31,7 @@ const NONE = <span className="text-muted-foreground">—</span>;
 
 /**
  * "My submissions" (T-701, D-041): only the candidates this vendor submitted, with where they are
- * in the pipeline and the remark staff left for the vendor. No job, client or staff name is ever
+ * in the pipeline, the call status staff logged (T-2528) and the remark staff left for the vendor. No staff name is ever
  * in the response. Search and page live in the URL, and so does the candidate whose read-only status timeline is open
  * (`?open=<id>`, T-2375, D-22375: a row's "View timeline", the submit wizard and the dashboard link to it).
  */
@@ -76,6 +77,7 @@ export function MySubmissions() {
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="text-overline uppercase">Profile</TableHead>
                   <TableHead className="text-overline uppercase">Submitted</TableHead>
+                  <TableHead className="text-overline uppercase">Call status</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
                   <TableHead className="text-overline uppercase">DOJ</TableHead>
                   <TableHead className="text-overline uppercase">Remarks</TableHead>
@@ -130,9 +132,12 @@ function SubmissionRow({
       </TableCell>
       <TableCell className="whitespace-nowrap">{formatBusinessDate(kolkataDay(submission.submittedAt))}</TableCell>
       <TableCell>
+        <SubmissionCallStatus submission={submission} />
+      </TableCell>
+      <TableCell>
         {submission.stage ? (
           <div className="grid justify-items-start gap-1">
-            <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} />
+            <StageLabelBadge stage={submission.stage} label={vendorStageLabel(submission.stage, submission.stageLabel)} />
             <SubmissionStatus submission={submission} />
             {timeline}
           </div>

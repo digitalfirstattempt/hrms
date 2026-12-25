@@ -158,7 +158,7 @@ export class LeadsController {
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({
     description:
-      'Already a candidate, or a candidate has this phone number or email.',
+      'Already a candidate, a candidate you may not change has this phone number or email, or that candidate is marked do not contact or was contacted by someone else inside the cool-down.',
   })
   convert(
     @CurrentUser() user: SessionUser,

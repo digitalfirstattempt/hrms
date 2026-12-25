@@ -1,5 +1,5 @@
 import { isOwner, type Role } from "./roles.js";
-import type { Stage } from "./stages.js";
+import { STAGES, type Stage } from "./stages.js";
 
 /** Where a stage-change request is (T-800, D-133). The API's Prisma enum `StageRequestStatus` uses this list. */
 export const STAGE_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "OUT_OF_DATE"] as const;
@@ -47,9 +47,23 @@ export function isNotJoinedMove(from: Stage, to: Stage, hasJoining: boolean): bo
   return hasJoining && to === "DROPPED" && !(NOT_JOINED_NEVER_FROM as readonly Stage[]).includes(from);
 }
 
+/** The stages a candidate leaves backwards only with approval (T-2526, D-22523). */
+export const STEP_BACK_FROM = ["SELECTED", "JOINED"] as const satisfies readonly Stage[];
+
+/** The stages before Selected: a move to one of them from `STEP_BACK_FROM` takes the outcome back (T-2526, D-22523). */
+export const STEP_BACK_TO: readonly Stage[] = STAGES.slice(0, STAGES.indexOf("SELECTED"));
+
+/**
+ * Whether a move takes a candidate back from Selected or Joined to a stage before Selected (T-2526, D-22523). Leaving
+ * Joined cancels unpaid incentives and vendor payouts, so the client's Manager or the Owner decides it.
+ */
+export function isStepBackMove(from: Stage, to: Stage): boolean {
+  return (STEP_BACK_FROM as readonly Stage[]).includes(from) && STEP_BACK_TO.includes(to);
+}
+
 /**
  * Who has to be asked for a move: the client's onboarding owner (Joined, D-22363), that owner or the client's Manager (Not
- * joined, D-22513), or the client's Manager (any other Selected or Dropped, D-22516). The Owner may always decide too.
+ * joined, D-22513), or the client's Manager (any other Selected or Dropped, D-22516, and a step back, D-22523). The Owner may always decide too.
  */
 export type StageApproval = "ONBOARDING_OWNER" | "JOINING_DECIDERS" | "CLIENT_MANAGER";
 
@@ -65,6 +79,7 @@ export function stageApprovalFrom(
 ): StageApproval | null {
   if (move.from === move.to) return null;
   if (move.to === "JOINED") return joinedNeedsConfirmation(role, person.confirmsJoined) ? "ONBOARDING_OWNER" : null;
+  if (isStepBackMove(move.from, move.to)) return isOwner(role) || person.decidesStage ? null : "CLIENT_MANAGER";
   if (!needsStageApproval(role, move.to, person.decidesStage)) return null;
   if (!isNotJoinedMove(move.from, move.to, move.hasJoining)) return "CLIENT_MANAGER";
   return person.confirmsJoined ? null : "JOINING_DECIDERS";
@@ -84,7 +99,7 @@ export const NOT_OUTCOME_DECIDER = "NOT_OUTCOME_DECIDER";
 export const NOT_OUTCOME_DECIDER_MESSAGE =
   "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined. Send a request instead.";
 
-/** The error code of a direct move to Selected or Dropped by someone who does not decide it (T-2516, D-22516). */
+/** The error code of a direct move to Selected or Dropped, or a step back, by someone who does not decide it (T-2516, T-2526). */
 export const NOT_STAGE_DECIDER = "NOT_STAGE_DECIDER";
 
 /** What a person who asked for Joined is told: who confirms it (T-2363). */
@@ -92,7 +107,7 @@ export function sentForConfirmationMessage(confirmer: string): string {
   return `Sent to ${confirmer} for confirmation.`;
 }
 
-/** The 403 sentence that goes with `NOT_STAGE_DECIDER`; `stageLabel` is the agency's name of the stage (T-2508). */
-export function needsApprovalMessage(stageLabel: string): string {
-  return `Only the client's Manager or the Owner moves a candidate to ${stageLabel}. Send a request instead.`;
+/** The 403 sentence that goes with `NOT_STAGE_DECIDER`; `stageLabel` is the agency's name of the stage (T-2508), `stepBack` a move `isStepBackMove` is true for. */
+export function needsApprovalMessage(stageLabel: string, stepBack = false): string {
+  return `Only the client's Manager or the Owner moves a candidate ${stepBack ? "back to" : "to"} ${stageLabel}. Send a request instead.`;
 }

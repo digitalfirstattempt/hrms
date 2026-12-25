@@ -111,6 +111,33 @@ export class InvoiceNoteResponse {
   /** The live staffing invoice that carries this note onto its lines (T-1073, D-1160); null when it is not carried. */
   @ApiProperty({ type: InvoiceNoteCarriedOn, nullable: true })
   carriedOn: InvoiceNoteCarriedOn | null;
+
+  /** The candidate a replacement credit note is for, as their invoice line names them (T-2524); null when it names none. */
+  @ApiProperty({ type: String, nullable: true })
+  candidateName: string | null;
+}
+
+/** A candidate on the invoice a replacement credit note could be for (T-2524): dropped, or with a replacement case. */
+export class ReplacementLineResponse {
+  /** The invoice line. Send it as `CreateInvoiceNoteDto.invoiceLineId`. */
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  candidateName: string;
+
+  @ApiProperty()
+  requirementTitle: string;
+
+  /** The fee billed, before tax, integer paise. */
+  @ApiProperty({ type: 'integer' })
+  feePaise: number;
+}
+
+/** At most `MAX_INVOICE_LINES` of them, so not paged. */
+export class ReplacementLinesResponse {
+  @ApiProperty({ type: [ReplacementLineResponse] })
+  items: ReplacementLineResponse[];
 }
 
 export class InvoiceNotePage implements Page<InvoiceNoteResponse> {

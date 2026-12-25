@@ -1,6 +1,9 @@
 import { REENGAGE_COOLDOWN_DAYS } from '@fa/shared';
 import { ACTIVE_DO_NOT_CONTACT } from './reengagement.js';
-import { candidateScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  reengagementCandidateScope,
+} from '../common/data-scope.js';
 import { contactBlock, daysAgo, reengagementWhere } from './reengagement.js';
 import { ListReengagementQuery } from './dto/list-reengagement.query.js';
 
@@ -56,7 +59,9 @@ describe('reengagementWhere', () => {
       contacts: { none: ACTIVE_DO_NOT_CONTACT },
     });
     expect(JSON.stringify(f)).toContain('"stage":{"not":"DROPPED"}');
-    expect(f[0]).toEqual(candidateScope(recruiter));
+    // A colleague's candidate the recruiter only reads through a submission is no one to call (T-2529).
+    expect(f[0]).toEqual(reengagementCandidateScope(recruiter));
+    expect(f[0]).not.toEqual(candidateScope(recruiter));
   });
 
   it('defaults to 30 idle days and ready contacts; idleDays 0 drops the idle rule', () => {

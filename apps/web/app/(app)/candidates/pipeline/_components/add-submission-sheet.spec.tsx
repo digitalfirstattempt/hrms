@@ -62,7 +62,7 @@ vi.mock("./queries", () => ({
   useDuplicateCheck: (candidateId: string | null) => ({
     data: candidateId ? { lastContactOutcome: mocks.outcome, joined: false, alreadyOnThisJob: false, activeElsewhere: [], activeElsewhereHidden: 0 } : undefined,
   }),
-  useCandidateOptions: () => ({ data: { items: [{ id: "cand1", name: "Deepa", code: 1, currentCompany: null }] }, error: null, isPending: false }),
+  useCandidateOptions: () => ({ data: { items: [{ id: "cand1", name: "Deepa", code: 1, currentCompany: null }, { id: "cand2", name: "Kept by a colleague", code: 2, currentCompany: null, canEdit: false }] }, error: null, isPending: false }),
   useCandidateFields: (id: string | null) => {
     mocks.fieldsFor.push(id);
     return { data: id ? mocks.candidate : undefined, error: null };
@@ -215,6 +215,12 @@ describe("AddSubmissionSheet without clients.view (a Recruiter, T-2459)", () => 
     expect(mocks.sources.at(-1)).toBe("requirements");
     expect(screen.queryByRole("button", { name: "Pick requirement" })).toBeNull();
     expect(screen.getByText(/Put Deepa K forward: pick the client, then the requirement\./)).toBeTruthy();
+  });
+
+  it("lists no candidate the person may only read: the API refuses to put them forward (T-2529)", () => {
+    show();
+    expect(screen.getByRole("button", { name: "Pick Candidate Deepa" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Pick Candidate Kept by a colleague" })).toBeNull();
   });
 
   it("goes candidate, client, requirement on the board and sends the submission", async () => {

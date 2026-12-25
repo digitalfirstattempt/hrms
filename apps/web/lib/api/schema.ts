@@ -8580,6 +8580,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoice-notes/replacement-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoiceNotesController_replacementLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoice-notes/{id}/paid": {
         parameters: {
             query?: never;
@@ -19987,7 +20003,7 @@ export interface components {
             /** Format: uuid */
             submissionId: string;
             /** @enum {string} */
-            stage: "SELECTED" | "JOINED" | "DROPPED";
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             /** @enum {string|null} */
             status?: "TELEPHONIC_DONE" | "PROCEED_FOR_INTERVIEW" | "FIRST_ROUND" | "SECOND_ROUND" | "SELECTED_HOLD" | "REJECTED" | "NOT_INTERESTED" | "NO_SHOW" | null;
             note?: string | null;
@@ -22712,6 +22728,10 @@ export interface components {
             originalCandidateName: string;
             invoiceNumber: string;
         };
+        OpenReplacementCaseResponse: {
+            originalCandidateName: string;
+            moreCount: number;
+        };
         BillableJoiningResponse: {
             /** @enum {string} */
             feeModel: "PER_JOINING" | "PER_SELECTION";
@@ -22731,6 +22751,7 @@ export interface components {
             feePaise: number | null;
             blockedReason: string | null;
             replacementBilling: components["schemas"]["ReplacementBillingResponse"] | null;
+            openReplacementCase: components["schemas"]["OpenReplacementCaseResponse"] | null;
         };
         BillableJoiningPage: {
             items: components["schemas"]["BillableJoiningResponse"][];
@@ -23693,6 +23714,7 @@ export interface components {
             paidAt: string | null;
             paidBy: components["schemas"]["InvoiceNotePerson"] | null;
             carriedOn: components["schemas"]["InvoiceNoteCarriedOn"] | null;
+            candidateName: string | null;
         };
         InvoiceNotePage: {
             items: components["schemas"]["InvoiceNoteResponse"][];
@@ -23707,6 +23729,16 @@ export interface components {
             debitUnpaidPaise: number;
             heldCreditPaise: number;
         };
+        ReplacementLineResponse: {
+            /** Format: uuid */
+            id: string;
+            candidateName: string;
+            requirementTitle: string;
+            feePaise: number;
+        };
+        ReplacementLinesResponse: {
+            items: components["schemas"]["ReplacementLineResponse"][];
+        };
         CreateInvoiceNoteDto: {
             /** Format: uuid */
             invoiceId: string;
@@ -23719,6 +23751,11 @@ export interface components {
             exemptPaise?: number;
             /** @enum {string} */
             excessMode?: "HELD" | "REFUNDED";
+            /**
+             * Format: uuid
+             * @description The candidate line a replacement credit note is for. Needed when several candidates on the invoice dropped or have a replacement case; left out, the only such one is taken.
+             */
+            invoiceLineId?: string | null;
             /** @example Fee billed at 8.33% of CTC; the agreed rate is 8%. */
             description: string;
         };
@@ -24072,6 +24109,7 @@ export interface components {
             /** Format: date-time */
             paidAt: string | null;
             carriedOnNumber: string | null;
+            candidateName: string | null;
         };
         InvoiceReconciliationResponse: {
             /** Format: uuid */
@@ -25156,6 +25194,8 @@ export interface components {
             statusLabel: string | null;
             /** @enum {string|null} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
             job: components["schemas"]["VendorSubmissionJob"] | null;
             stageLabel: string | null;
             rejection: components["schemas"]["VendorRejection"] | null;
@@ -41734,7 +41774,7 @@ export interface operations {
                 origin?: "VENDOR" | "STAFF";
                 pipeline?: boolean;
                 needsJoining?: boolean;
-                /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`. */
+                /** @description Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474), without Joined and Dropped rows unless `stage` asks for one (T-2530). Ignored without `origin=VENDOR`. */
                 callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
             };
             header?: never;
@@ -43238,7 +43278,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Already a candidate, or a candidate has this phone number or email. */
+            /** @description Already a candidate, a candidate you may not change has this phone number or email, or that candidate is marked do not contact or was contacted by someone else inside the cool-down. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -51769,6 +51809,34 @@ export interface operations {
             };
             /** @description The invoice is void, or a cancellation is not possible. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceNotesController_replacementLines: {
+        parameters: {
+            query: {
+                invoiceId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementLinesResponse"];
+                };
+            };
+            /** @description Invoice not found or not yours. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

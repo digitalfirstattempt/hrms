@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
@@ -37,12 +38,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { useInvoiceNotes, useInvoices, useRaiseInvoiceNote, useSetDebitNotePaid } from "./queries";
+import { useInvoiceNotes, useInvoices, useRaiseInvoiceNote, useReplacementLines, useSetDebitNotePaid } from "./queries";
 
 const ALL = "all";
 
@@ -160,6 +162,7 @@ function InvoiceNotesList() {
                         {row.kind === "DEBIT" && !row.carriedOn && <StatusBadge tone={row.paidAt ? "success" : "warning"}>{row.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
                         {row.carriedOn && <StatusBadge>Carried on {row.carriedOn.number}</StatusBadge>}
                       </span>
+                      {row.candidateName && <span className="mt-1 block text-xs whitespace-normal break-words">For {row.candidateName}</span>}
                       <span className="mt-1 block text-xs whitespace-normal break-words text-muted-foreground md:hidden">{row.description}</span>
                       {row.kind === "DEBIT" && !row.carriedOn && canWriteInvoiceNote(me.role) && <PaidToggle id={row.id} number={row.number} paid={Boolean(row.paidAt)} />}
                     </TableCell>
@@ -234,6 +237,13 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
   const found = useInvoices({ q: term, page: 1, pageSize: 5 });
   const matches = term.length >= 2 ? (found.data?.items ?? []) : [];
   const whole = reason === "CANCELLATION";
+  // A replacement credit note is for one candidate (T-2524): chosen when several could be meant, else filled in by the API.
+  const [lineId, setLineId] = useState("");
+  const forReplacement = kind === "CREDIT" && reason === "REPLACEMENT";
+  const lines = useReplacementLines(picked?.id ?? "", Boolean(picked) && forReplacement);
+  const candidates = forReplacement ? (lines.data?.items ?? []) : [];
+  const chosen = candidates.length > 1 ? candidates.find((line) => line.id === lineId) : candidates[0];
+  const candidateMissing = forReplacement && (!lines.data || (candidates.length > 1 && !chosen));
 
   const changeKind = (next: InvoiceNoteKind) => {
     setKind(next);
@@ -266,7 +276,7 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
     }
     setAmountError(null);
     raise.mutate(
-      { invoiceId: picked.id, kind, reason, amountPaise, exemptPaise, excessMode: kind === "CREDIT" && !whole && excessMode !== "none" ? excessMode : undefined, description: String(data.get("description") ?? "") },
+      { invoiceId: picked.id, invoiceLineId: chosen?.id, kind, reason, amountPaise, exemptPaise, excessMode: kind === "CREDIT" && !whole && excessMode !== "none" ? excessMode : undefined, description: String(data.get("description") ?? "") },
       {
         onSuccess: (note) => {
           toast.success(`${INVOICE_NOTE_KIND_LABEL[note.kind]} ${note.number} raised.`);
@@ -292,7 +302,7 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
               <p className="font-mono text-xs text-muted-foreground">{picked.number}</p>
               <p className="text-xs text-muted-foreground">Owes {formatPaise(picked.outstandingPaise)}</p>
             </div>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(null)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { setPicked(null); setLineId(""); }}>
               Change
             </Button>
           </div>
@@ -358,6 +368,33 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
                 </Select>
               </Field>
             </div>
+            {forReplacement &&
+              (lines.error ? (
+                <ErrorNote>{errorMessage(lines.error)}</ErrorNote>
+              ) : !lines.data ? (
+                <Skeleton className="h-10" />
+              ) : candidates.length > 1 ? (
+                <Field id="credited-line" name="invoiceLineId" label="Candidate" required hint="Who the credit is for. Billing their replacement then needs no confirmation once the fee is credited.">
+                  <Select value={chosen?.id ?? ""} onValueChange={setLineId}>
+                    <SelectTrigger id="credited-line" className="w-full">
+                      <SelectValue placeholder="Choose the candidate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {candidates.map((line) => (
+                        <SelectItem key={line.id} value={line.id}>
+                          {line.candidateName} · {line.requirementTitle} · {formatPaise(line.feePaise)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              ) : (
+                <p className="rounded-xl border bg-muted/40 p-3 text-sm break-words">
+                  {chosen
+                    ? `For ${chosen.candidateName}, billed ${formatPaise(chosen.feePaise)} before tax.`
+                    : "Nobody on this invoice has dropped or has a replacement case, so the note names no candidate."}
+                </p>
+              ))}
             {whole ? (
               <p className="rounded-xl border bg-muted/40 p-3 text-sm">A cancellation credits the whole invoice. It is only possible while nothing has been paid or credited on it.</p>
             ) : (
@@ -402,7 +439,7 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
           <Button type="button" variant="outline" onClick={onDone}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!picked || raise.isPending}>
+          <Button type="submit" disabled={!picked || candidateMissing || raise.isPending}>
             {raise.isPending ? "Raising…" : "Raise note"}
           </Button>
         </DialogFooter>

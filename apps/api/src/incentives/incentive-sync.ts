@@ -709,7 +709,8 @@ export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
  * of the period, `DROP_DAY_OUTSIDE_NOTE`): no case could open (after the period, no approved replacement days, or no
  * deadline days), so no replacement is owed and nothing held its incentives; they stay payable. Only an open case
  * holds (`holdDroppedIncentives`). The candidate did join (`EVER_JOINED_SUBMISSION`, T-2508, D-22508a): a drop from
- * Selected has a drop day too, but nobody joined, so no fee and no incentive is owed.
+ * Selected has a drop day too, but nobody joined, so no fee and no incentive is owed. Billing adds a Full client's drop
+ * inside the period on top (`DROPPED_BILLABLE_JOINING`, `invoices/billable-page.ts`, T-2523); this one stays as it is.
  */
 export const DROPPED_OUTSIDE_PERIOD_JOINING: Prisma.JoiningWhereInput = {
   droppedOn: { not: null },

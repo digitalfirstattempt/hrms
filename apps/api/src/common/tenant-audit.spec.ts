@@ -33,7 +33,7 @@ const AUDITED: Record<string, number> = {
   'candidates/candidate-merge.ts': 2,
   'candidates/candidate-reassign.service.ts': 5,
   'candidates/candidate-visible.ts': 1,
-  'candidates/candidates.service.ts': 17,
+  'candidates/candidates.service.ts': 18,
   'candidates/reengagement.service.ts': 3,
   'chat/chat.service.ts': 2,
   'client-deposits/client-deposits.service.ts': 1,

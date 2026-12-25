@@ -397,7 +397,7 @@ describe("AppSidebar badges", () => {
     mocks.badges = { "candidates/applications": 4, "candidates/partner-applications": 12 };
     show("RECRUITER", "/dashboard");
     expect(screen.getByLabelText("4 applications waiting").textContent).toBe("4");
-    expect(screen.getByLabelText("12 partner applications waiting").textContent).toBe("12");
+    expect(screen.getByLabelText("12 partner applications not called yet").textContent).toBe("12");
     expect(sectionBadge("Hiring")).toBeNull();
   });
 
@@ -421,7 +421,7 @@ describe("AppSidebar badges", () => {
   it("draws entry counts in the danger red, never the indigo primary (PT-1)", () => {
     mocks.badges = { chat: 3, "candidates/applications": 4, "candidates/partner-applications": 12 };
     show("BOSS", "/chat");
-    for (const label of ["4 applications waiting", "12 partner applications waiting", "3 unread chat messages"]) {
+    for (const label of ["4 applications waiting", "12 partner applications not called yet", "3 unread chat messages"]) {
       const classes = screen.getByLabelText(label).className.split(/\s+/);
       expect(classes).toContain("bg-danger");
       expect(classes).toContain("text-background");

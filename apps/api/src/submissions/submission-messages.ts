@@ -34,13 +34,16 @@ export function notJoiningConfirmer(): ForbiddenException {
   });
 }
 
-/** The 403 of a move to Selected or Dropped by anyone but the client's Manager and the Owner (T-2516, D-22516), with its code. */
-export function notStageDecider(stageLabel: string): ForbiddenException {
+/** The 403 of a move to Selected or Dropped, or a step back (T-2526, D-22523), by anyone but the client's Manager and the Owner (T-2516, D-22516), with its code. */
+export function notStageDecider(
+  stageLabel: string,
+  stepBack = false,
+): ForbiddenException {
   return new ForbiddenException({
     statusCode: 403,
     error: 'Forbidden',
     code: NOT_STAGE_DECIDER,
-    message: needsApprovalMessage(stageLabel),
+    message: needsApprovalMessage(stageLabel, stepBack),
   });
 }
 

@@ -106,8 +106,9 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-IN', {
 
 /**
  * Candidate re-engagement (T-843, F-110, D-183 to D-185): the list of past candidates worth another
- * call, and the log of each attempt to reach them. Rows follow `candidateScope`, so out of scope is
- * 404 and Accounts never gets here (the controller refuses the role). Nothing is sent from the app.
+ * call, and the log of each attempt to reach them. Rows follow `reengagementCandidateScope` and a
+ * candidate's log `candidateScope`, so out of scope is 404 and Accounts never gets here (the
+ * controller refuses the role). Nothing is sent from the app.
  * A log row is who, when, how and what came of it; it is never edited or deleted. A new row is
  * refused (409, `blockReason`) for a partner agency's candidate, one in a live pipeline, one an
  * earlier contact of someone else blocks or one tried too often without an answer, checked under a
@@ -388,6 +389,21 @@ async function hardBlock(
   if (inPipeline) {
     return 'This candidate is in a live pipeline. Work them through their requirement.';
   }
+  return answerBlock(db, candidateId, now, callerId);
+}
+
+/**
+ * The part of `blockReason` that rests on what the candidate last answered: marked do not contact and not reversed (stops
+ * everyone), or an answer inside the cool-down that someone else logged. Lead convert asks only this (T-2527, D-22523
+ * line 5): linking a lead is no new approach, so a live pipeline and the retry cap do not stop it. The caller locks the
+ * candidate row first.
+ */
+export async function answerBlock(
+  db: Pick<Db, 'candidateContact'>,
+  candidateId: string,
+  now: Date,
+  callerId: string | null,
+): Promise<string | null> {
   const select = {
     createdAt: true,
     contactedBy: { select: { id: true, name: true } },

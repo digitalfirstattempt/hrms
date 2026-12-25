@@ -138,6 +138,25 @@ describe("Bulk reassign on the candidates list (T-2446b)", () => {
     expect(screen.queryByText(/selected$/)).toBeNull();
   });
 
+  it("offers no tick on a row the caller only reads, and the header leaves it out (T-2529)", async () => {
+    mocks.role = "RECRUITER";
+    const readOnly = { ...candidate("c3", "Deepa Three"), canEdit: false };
+    mocks.query = { data: { items: [ROWS[0], readOnly], total: 2, page: 1, pageSize: 20 }, isPending: false, error: null, isFetching: false };
+    render(<CandidatesView />);
+    const user = userEvent.setup();
+    expect(screen.getByRole("button", { name: /Deepa Three/ })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Select Deepa Three" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "Select all candidates on this page" }));
+    expect(screen.getByText("1 selected")).toBeTruthy();
+  });
+
+  it("disables the header tick when the page has only rows the caller reads (T-2529)", () => {
+    mocks.role = "RECRUITER";
+    mocks.query = { data: { items: [{ ...ROWS[0], canEdit: false }], total: 1, page: 1, pageSize: 20 }, isPending: false, error: null, isFetching: false };
+    render(<CandidatesView />);
+    expect((screen.getByRole("checkbox", { name: "Select all candidates on this page" }) as HTMLInputElement).disabled).toBe(true);
+  });
+
   it("drops the reassigned rows from the selection", async () => {
     const user = setup("MANAGER");
     await user.click(screen.getByRole("checkbox", { name: "Select all candidates on this page" }));

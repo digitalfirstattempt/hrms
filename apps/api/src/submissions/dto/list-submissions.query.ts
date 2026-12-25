@@ -33,7 +33,8 @@ const toBoolean = ({ value }: { value: unknown }) =>
  * `origin` keeps vendor-sent (`VENDOR`: the candidate has a vendor) or staff (`STAFF`) submissions (T-2339, D-22339).
  * With `origin=VENDOR` the list is the Partner applications page (its own, wider scope, D-22486); `pipeline=true` keeps the
  * caller's pipeline scope instead, so the board's source filter only narrows the board (T-2508, D-22508d).
- * `callStatus` keeps partner applications with that latest call status, `none` the ones nobody has called (T-2474); it
+ * `callStatus` keeps partner applications with that latest call status, `none` the ones nobody has called (T-2474),
+ * without the finished ones (Joined, Dropped) unless `stage` asks for them (T-2530: the sidebar badge is this total); it
  * applies only with `origin=VENDOR`.
  * `outcome` keeps one position-count bucket (`aligned`, `selected`, `rejected`, `joined`) by the same rule as the
  * requirement's counts (T-2493, D-22493); with `requirementId` the total equals that count.
@@ -118,7 +119,7 @@ export class ListSubmissionsQuery extends PaginationQuery {
   @ApiPropertyOptional({
     enum: APPLICATION_CALL_STATUS_FILTERS,
     description:
-      'Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474). Ignored without `origin=VENDOR`.',
+      'Only partner applications whose latest call status is this one; `none` keeps the ones nobody has called yet (T-2474), without Joined and Dropped rows unless `stage` asks for one (T-2530). Ignored without `origin=VENDOR`.',
   })
   @IsOptional()
   @IsIn(APPLICATION_CALL_STATUS_FILTERS, {

@@ -1,10 +1,4 @@
-import {
-  APPROVAL_STAGES,
-  STAGES,
-  isNotJoinedMove,
-  type Role,
-  type Stage,
-} from '@fa/shared';
+import { STAGES, isNotJoinedMove, type Role, type Stage } from '@fa/shared';
 import {
   MANAGER_DECIDED_REQUEST,
   NOT_JOINED_REQUEST,
@@ -327,12 +321,18 @@ describe('who decides Selected and Dropped (T-2516, D-22516)', () => {
 
   it('writes the `where` of the same requests the predicate sends to the Manager', () => {
     for (const from of STAGES) {
-      for (const to of APPROVAL_STAGES as readonly Stage[]) {
+      for (const to of STAGES) {
         if (from === to) continue;
         for (const hasJoining of [true, false]) {
           const inWhere =
-            (MANAGER_DECIDED_REQUEST.toStage.in as string[]).includes(to) &&
-            !isNotJoinedMove(from, to, hasJoining);
+            MANAGER_DECIDED_REQUEST.OR.some(
+              (part: {
+                fromStage?: { in: Stage[] };
+                toStage: { in: Stage[] };
+              }) =>
+                part.toStage.in.includes(to) &&
+                (part.fromStage?.in.includes(from) ?? true),
+            ) && !isNotJoinedMove(from, to, hasJoining);
           expect(
             approvalFor(caller('r', 'RECRUITER'), ofM, {
               from,

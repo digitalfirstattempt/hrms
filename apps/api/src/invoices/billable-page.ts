@@ -1,7 +1,16 @@
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceClientSql } from '../common/data-scope.js';
+import { BILLED_JOINING } from '../common/in-force-invoice-line.js';
+import {
+  EVER_JOINED_SUBMISSION,
+  JOINED_JOINING,
+} from '../common/joined-joining.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { DROP_DAY_OUTSIDE_NOTE } from '../incentives/incentive-sync.js';
+import {
+  DROP_DAY_OUTSIDE_NOTE,
+  DROPPED_OUTSIDE_PERIOD_JOINING,
+} from '../incentives/incentive-sync.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -47,20 +56,59 @@ export const EVER_JOINED_SQL = Prisma.sql`EXISTS (
         )`;
 
 /**
- * A joining whose candidate has joined, as SQL over the aliases `j` (joining), `s` (submission), `r` (requirement) and
- * `ca` (candidate): a live submission at Joined, or one dropped outside the replacement period (D-22470): the SQL twin of
- * `DROPPED_OUTSIDE_PERIOD_JOINING` (live submission at Dropped, `droppedOn` set, a move to Joined in the log, no replacement case). Its fee is owed
- * because the window passed; a drop inside the period opens a case and stays unbillable. Change both together.
+ * A joining dropped inside its replacement period whose client still owes the fee (T-2523, D-22523 line 1): the client's
+ * drop rule is Full, the candidate did join, and no replacement is linked. Once one is linked (FULFILLED) the
+ * replacement's own joining carries the seat's fee (D-22484), unless this one is on an invoice already: then its fee
+ * stays owed and the replacement asks for `REPLACEMENT_ALREADY_BILLED`. Billing only: incentives and vendor payouts have
+ * their own rules for such a drop (`DROPPED_PAYABLE_JOINING`, the drop liability) and never read this.
+ */
+const DROPPED_FULL_RULE_JOINING: Prisma.JoiningWhereInput = {
+  droppedOn: { not: null },
+  submission: {
+    AND: [
+      LIVE_SUBMISSION,
+      { stage: 'DROPPED' },
+      EVER_JOINED_SUBMISSION,
+      { requirement: { client: { dropPayoutRule: 'FULL' } } },
+    ],
+  },
+  OR: [{ replacementCases: { none: { status: 'FULFILLED' } } }, BILLED_JOINING],
+};
+
+/**
+ * A dropped joining whose client fee is owed: dropped outside the replacement period (`DROPPED_OUTSIDE_PERIOD_JOINING`,
+ * D-22470), or inside it at a client whose drop rule is Full (T-2523). The raise reads it (`assessJoinings`).
+ */
+export const DROPPED_BILLABLE_JOINING: Prisma.JoiningWhereInput = {
+  OR: [DROPPED_OUTSIDE_PERIOD_JOINING, DROPPED_FULL_RULE_JOINING],
+};
+
+/**
+ * The one definition of a joining whose client fee is owed (T-2484, D-22484, T-2523): its submission is live at Joined
+ * (`JOINED_JOINING`), or its drop is billable (`DROPPED_BILLABLE_JOINING`). A Zero or Pro rata client's drop inside the
+ * period and a scheduled joining are not. The totals, the `billable` flags and the expected-invoice reminder read it;
+ * the lists read its SQL twin below. Holds no scope builder, so `OR` is safe here; `AND` it next to the caller's scope.
+ */
+export const BILLABLE_JOINING: Prisma.JoiningWhereInput = {
+  OR: [JOINED_JOINING, DROPPED_BILLABLE_JOINING],
+};
+
+/**
+ * The SQL twin of `BILLABLE_JOINING`, over the aliases `j` (joining), `s` (submission), `r` (requirement), `c` (client)
+ * and `ca` (candidate): change both together. The one term left out is `BILLED_JOINING`: both lists drop every
+ * placement on an invoice.
  */
 export const BILLABLE_JOINING_SQL = Prisma.sql`s."archivedAt" IS NULL
       AND (s."stage" = 'JOINED' OR (
         s."stage" = 'DROPPED' AND j."droppedOn" IS NOT NULL
         AND ${EVER_JOINED_SQL}
         AND ca."archivedAt" IS NULL AND r."archivedAt" IS NULL
-        AND NOT EXISTS (
+        AND (NOT EXISTS (
           SELECT 1 FROM "replacement_cases" rc WHERE rc."originalJoiningId" = j."id"
             AND NOT (rc."status" = 'CANCELLED' AND rc."note" IS NOT DISTINCT FROM ${DROP_DAY_OUTSIDE_NOTE})
-        )
+        ) OR (c."dropPayoutRule" = 'FULL' AND NOT EXISTS (
+          SELECT 1 FROM "replacement_cases" rc WHERE rc."originalJoiningId" = j."id" AND rc."status" = 'FULFILLED'
+        )))
       ))`;
 
 /**
@@ -69,7 +117,7 @@ export const BILLABLE_JOINING_SQL = Prisma.sql`s."archivedAt" IS NULL
  * submission by its latest move to Selected in the stage log. Each item's day is the joining date
  * or the India day of that latest move; oldest first, then by id, so pages never overlap or skip.
  *
- * - Per joining: stage Joined (or dropped outside the replacement period, `BILLABLE_JOINING_SQL`), not archived, client billed per joining, joining date plus the
+ * - Per joining: stage Joined (or a billable drop, `BILLABLE_JOINING_SQL`), not archived, client billed per joining, joining date plus the
  *   joining's billing days (the client's when it was scheduled, T-802) not after today, and neither the joining nor its submission on a live invoice line.
  * - Per selection: stage Selected or Joined, not archived, client billed per selection, a move to
  *   Selected in the log whose latest India day plus billing days is not after today, and neither

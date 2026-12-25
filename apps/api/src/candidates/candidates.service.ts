@@ -451,6 +451,30 @@ export async function inPipelineIdsFor(
   return new Set(rows.map((r) => r.candidateId));
 }
 
+/**
+ * Ids of the candidates on one page the caller may change (`candidateWriteScope`, T-2529): one read bounded by the page's
+ * ids. A page with no candidates reads nothing.
+ */
+export async function editableIdsFor(
+  prisma: Pick<PrismaService, 'candidate'>,
+  caller: Caller,
+  candidateIds: string[],
+): Promise<Set<string>> {
+  if (candidateIds.length === 0) return new Set();
+  const rows = await prisma.candidate.findMany({
+    where: {
+      AND: [
+        { id: { in: candidateIds } },
+        candidateWriteScope(caller),
+        { archivedAt: null },
+      ],
+    },
+    select: { id: true },
+    take: candidateIds.length,
+  });
+  return new Set(rows.map((r) => r.id));
+}
+
 const CREATED_ORDER = 'The from date cannot be after the to date.';
 
 const AGE_ORDER = 'The lowest age cannot be above the highest age.';
@@ -574,7 +598,7 @@ export class CandidatesService {
         )
       : await this.listNewest(caller, query, where);
     const ids = result.items.map((c) => c.id);
-    const [lastContacts, latestSubmissions, drops, inPipeline] =
+    const [lastContacts, latestSubmissions, drops, inPipeline, editable] =
       await Promise.all([
         lastContactsFor(this.prisma, ids),
         latestSubmissionsFor(
@@ -587,6 +611,7 @@ export class CandidatesService {
         ),
         query.notInterested ? dropsFor(this.prisma, caller, ids) : null,
         inPipelineIdsFor(this.prisma, caller, ids),
+        editableIdsFor(this.prisma, caller, ids),
       ]);
     return {
       ...result,
@@ -595,6 +620,7 @@ export class CandidatesService {
         lastContact: lastContacts.get(c.id) ?? null,
         latestSubmission: latestSubmissions.get(c.id) ?? null,
         inPipeline: inPipeline.has(c.id),
+        canEdit: editable.has(c.id),
         ...(drops ? { drop: drops.get(c.id) ?? null } : {}),
       })),
     };

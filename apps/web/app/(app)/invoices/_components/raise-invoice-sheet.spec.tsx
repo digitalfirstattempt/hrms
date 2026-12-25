@@ -44,6 +44,7 @@ const row = (n: string, name: string, replacementBilling: BillableJoining["repla
     feePaise: 1_000_000,
     blockedReason: null,
     replacementBilling,
+    openReplacementCase: null,
   }) as BillableJoining;
 
 const show = () => render(<RaiseInvoiceSheet open onOpenChange={() => undefined} settingsMissing={false} onRaised={() => undefined} />);
@@ -113,6 +114,19 @@ describe("RaiseInvoiceSheet: a replacement whose original is billed (T-2506)", (
     expect(mocks.reset).toHaveBeenCalled();
     await pick(/Deepa Nair/);
     expect(confirmBox()).toBeNull();
+  });
+});
+
+describe("RaiseInvoiceSheet: the client has an open replacement case (T-2525)", () => {
+  it("warns on the row and raises without a confirmation", async () => {
+    mocks.items = [{ ...row("1", "Deepa Rao"), openReplacementCase: { originalCandidateName: "Deepa K", moreCount: 0 } }, row("2", "Deepa Nair")];
+    show();
+    expect(screen.getAllByText(/has an open replacement case at this client/)).toHaveLength(1);
+    await pick(/Deepa Rao/);
+    expect(confirmBox()).toBeNull();
+    expect(raiseButton().disabled).toBe(false);
+    await userEvent.click(raiseButton());
+    expect(mocks.raise.mock.calls[0]![0]).toMatchObject({ joiningIds: ["j1"], confirmReplacementBilling: undefined });
   });
 });
 

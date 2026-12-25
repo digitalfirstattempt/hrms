@@ -123,6 +123,7 @@ export function InvoiceReconciliation({ invoiceId }: { invoiceId: string }) {
                       <span className="block text-xs text-muted-foreground">
                         {INVOICE_NOTE_KIND_LABEL[note.kind]} · {formatBusinessDate(note.noteDate)} · {note.disputeId ? "raised by a dispute" : "raised on its own"}
                       </span>
+                      {note.candidateName && <span className="block text-xs break-words text-muted-foreground">For {note.candidateName}</span>}
                     </span>
                     <span className="shrink-0 text-right">
                       <span className="tabular block font-medium">{formatPaise(note.totalPaise)}</span>

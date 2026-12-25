@@ -14,6 +14,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { changeStage } from '../submissions/change-stage.js';
+import { completeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import {
   DROP_DATE_IN_FUTURE,
   DROP_DATE_NOT_DROPPED,
@@ -72,6 +73,9 @@ vi.mock('../pipeline-config/pipeline-rules.js', async (importOriginal) => ({
 }));
 
 // The move itself (stage log, payouts, the Joined notice) is tested in submissions; here only that approval makes it.
+vi.mock('../submissions/interview-completed-move.js', () => ({
+  completeInterviewOnMove: vi.fn(),
+}));
 vi.mock('../submissions/change-stage.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../submissions/change-stage.js')>()),
   changeStage: vi.fn().mockResolvedValue(undefined),
@@ -666,7 +670,10 @@ describe('StageRequestsService', () => {
       stageChangeRequest: { updateMany: fn().mockResolvedValue({ count: 1 }) },
       stageRequestStatusChange: { create: fn() },
       submission: {
-        findUniqueOrThrow: fn().mockResolvedValue({ stage: 'SCREENING' }),
+        findUniqueOrThrow: fn().mockResolvedValue({
+          stage: 'SCREENING',
+          interviews: [],
+        }),
         // `assertOutcomeDecider` reads who decides.
         findUnique: fn().mockResolvedValue(decidedAt(null)),
       },
@@ -810,6 +817,7 @@ describe('StageRequestsService', () => {
       stage: 'SCREENING',
       candidate: { name: 'Ravi' },
       joining: null as { id: string } | null,
+      interviews: [] as { id: string }[],
       requirement: { client: ONBOARDED },
     };
 
@@ -879,6 +887,70 @@ describe('StageRequestsService', () => {
           stage: 'SELECTED',
         }),
       ).rejects.toThrow(new ConflictException(ALREADY_PENDING));
+    });
+
+    describe('back from Selected or Joined (T-2526, D-22523)', () => {
+      it.each<[Role, Stage, Stage]>([
+        ['RECRUITER', 'SELECTED', 'SCREENING'],
+        ['TL', 'JOINED', 'INTERVIEW_COMPLETED'],
+      ])('takes a %s’s request from %s to %s', async (role, from, stage) => {
+        prisma.submission.findFirst.mockResolvedValueOnce({
+          ...submission,
+          stage: from,
+        });
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce({
+          id: REQUEST,
+        });
+        // Past every check but the one for a request already waiting.
+        await expect(
+          service.create(
+            { ...as(role), id: RECRUITER, reportsToId: ME },
+            { submissionId: SUBMISSION, stage },
+          ),
+        ).rejects.toThrow(new ConflictException(ALREADY_PENDING));
+      });
+
+      it('refuses the client’s Manager, who moves it themselves, and a move that needs no approval (400)', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce({
+          ...submission,
+          stage: 'JOINED',
+        });
+        await expect(
+          service.create(DECIDER, {
+            submissionId: SUBMISSION,
+            stage: 'SCREENING',
+          }),
+        ).rejects.toThrow(new BadRequestException(DECIDE_YOURSELF));
+        prisma.submission.findFirst.mockResolvedValueOnce(submission);
+        await expect(
+          service.create(recruiter, {
+            submissionId: SUBMISSION,
+            stage: 'INTERESTED',
+          }),
+        ).rejects.toThrow(new BadRequestException(DECIDE_YOURSELF));
+      });
+
+      it('refuses Interview scheduled with no round booked, and takes it with one', async () => {
+        const at = { ...submission, stage: 'SELECTED' };
+        const ask = {
+          submissionId: SUBMISSION,
+          stage: 'INTERVIEW_SCHEDULED' as const,
+        };
+        prisma.submission.findFirst.mockResolvedValueOnce(at);
+        await expect(service.create(recruiter, ask)).rejects.toMatchObject({
+          response: { code: 'INTERVIEW_ROUND_REQUIRED' },
+        });
+        prisma.submission.findFirst.mockResolvedValueOnce({
+          ...at,
+          interviews: [{ id: ME }],
+        });
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce({
+          id: REQUEST,
+        });
+        await expect(service.create(recruiter, ask)).rejects.toThrow(
+          new ConflictException(ALREADY_PENDING),
+        );
+      });
     });
 
     describe('Joined is sent to the onboarding owner (T-2363, D-22363)', () => {
@@ -1143,7 +1215,10 @@ describe('StageRequestsService', () => {
       const approveTx = () =>
         Object.assign(tx, {
           submission: {
-            findUniqueOrThrow: fn().mockResolvedValue({ stage: 'SCREENING' }),
+            findUniqueOrThrow: fn().mockResolvedValue({
+              stage: 'SCREENING',
+              interviews: [],
+            }),
             // `assertOutcomeDecider` reads who confirms.
             findUnique: fn().mockResolvedValue(decidedAt({ id: ME })),
           },
@@ -1243,11 +1318,106 @@ describe('StageRequestsService', () => {
       });
     });
 
+    describe('a step back from Selected or Joined (T-2526, D-22523)', () => {
+      const stepBack = (to: Stage, over: object = {}) => ({
+        ...requestRow('PENDING', to),
+        fromStage: 'SELECTED' as Stage,
+        ...over,
+      });
+      const approveFrom = (interviews: { id: string }[] = []) =>
+        Object.assign(tx, {
+          submission: {
+            findUniqueOrThrow: fn().mockResolvedValue({
+              stage: 'SELECTED',
+              interviews,
+            }),
+            findUnique: fn().mockResolvedValue(decidedAt(null)),
+          },
+          user: { findMany: fn().mockResolvedValue([]) },
+          notification: { createMany: fn().mockResolvedValue({ count: 1 }) },
+          platformNotificationEvent: { findMany: fn().mockResolvedValue([]) },
+          notificationEventSetting: { findMany: fn().mockResolvedValue([]) },
+        });
+      beforeEach(() => {
+        vi.mocked(changeStage).mockClear();
+        vi.mocked(completeInterviewOnMove).mockClear();
+      });
+
+      it('is a 403 for a Team Lead and changes nothing', async () => {
+        prisma.stageChangeRequest.findFirst.mockResolvedValueOnce(
+          stepBack('SCREENING'),
+        );
+        await expect(
+          service.decide(as('TL'), REQUEST, 'APPROVED', null),
+        ).rejects.toThrow(new ForbiddenException(NOT_CLIENT_DECIDER));
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      });
+
+      it('is made when the client’s Manager approves, closing no interview for another stage', async () => {
+        approveFrom();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          stepBack('SCREENING'),
+        );
+        await service.decide(DECIDER, REQUEST, 'APPROVED', null);
+        expect(changeStage).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({ from: 'SELECTED', to: 'SCREENING' }),
+        );
+        expect(completeInterviewOnMove).not.toHaveBeenCalled();
+      });
+
+      it('closes a due round when approved back to Interview completed, unless an interview result asked', async () => {
+        approveFrom();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          stepBack('INTERVIEW_COMPLETED'),
+        );
+        await service.decide(DECIDER, REQUEST, 'APPROVED', null);
+        expect(completeInterviewOnMove).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({
+            submissionId: SUBMISSION,
+            changedById: DECIDER.id,
+            note: 'Offer accepted.',
+          }),
+        );
+        vi.mocked(completeInterviewOnMove).mockClear();
+        Object.assign(tx.submission, {
+          updateMany: fn().mockResolvedValue({ count: 1 }),
+        });
+        Object.assign(tx, {
+          submissionPostInterviewChange: { create: fn() },
+        });
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          stepBack('INTERVIEW_COMPLETED', {
+            postInterviewStatus: 'SHORTLISTED',
+          }),
+        );
+        await service.decide(DECIDER, REQUEST, 'APPROVED', null);
+        expect(completeInterviewOnMove).not.toHaveBeenCalled();
+      });
+
+      it('is refused on approval when the round it relied on was cancelled meanwhile', async () => {
+        approveFrom();
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          stepBack('INTERVIEW_SCHEDULED'),
+        );
+        await expect(
+          service.decide(DECIDER, REQUEST, 'APPROVED', null),
+        ).rejects.toMatchObject({
+          response: { code: 'INTERVIEW_ROUND_REQUIRED' },
+        });
+        expect(changeStage).not.toHaveBeenCalled();
+      });
+    });
+
     describe('a drop request (T-2513, D-22513)', () => {
       const approveTx = (joining: { id: string } | null, from: Stage) =>
         Object.assign(tx, {
           submission: {
-            findUniqueOrThrow: fn().mockResolvedValue({ stage: from }),
+            findUniqueOrThrow: fn().mockResolvedValue({
+              stage: from,
+              interviews: [],
+            }),
             findUnique: fn().mockResolvedValue(decidedAt(joining)),
           },
           user: { findMany: fn().mockResolvedValue([]) },
@@ -1395,6 +1565,7 @@ describe('StageRequestsService', () => {
     it('refuses to approve when the candidate has moved since the request (409)', async () => {
       tx.submission.findUniqueOrThrow.mockResolvedValueOnce({
         stage: 'INTERVIEW_COMPLETED',
+        interviews: [],
       });
       await expect(
         service.decide(DECIDER, REQUEST, 'APPROVED', null),
@@ -1514,6 +1685,7 @@ describe('StageRequestsService', () => {
         stage: 'SCREENING',
         candidate: { name: 'Ravi' },
         joining: null,
+        interviews: [],
         requirement: { client: ONBOARDED },
       };
       const ask = { submissionId: SUBMISSION, stage: 'SELECTED' } as const;
@@ -1721,7 +1893,7 @@ describe('StageRequestsService', () => {
                 async (args: { select: Record<string, boolean> }) =>
                   args.select.postInterviewStatus
                     ? { postInterviewStatus: from }
-                    : { stage: 'SCREENING' },
+                    : { stage: 'SCREENING', interviews: [] },
               ),
               findUnique: fn().mockResolvedValue(decidedAt(null)),
               updateMany: fn().mockResolvedValue({ count: 1 }),

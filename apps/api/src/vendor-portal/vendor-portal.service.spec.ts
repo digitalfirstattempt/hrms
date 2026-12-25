@@ -811,6 +811,8 @@ describe('VendorPortalService', () => {
       select: {
         stage: true,
         status: true,
+        // The call status alone (T-2528): not who called or picked, when, the note or the log.
+        callStatus: true,
         rejectionReason: {
           select: { vendorFeedback: true, vendorStatus: true },
         },
@@ -888,6 +890,74 @@ describe('VendorPortalService', () => {
       await service.list(vendor, query());
       expect(candidate.findMany.mock.calls[0][0].where).toEqual({
         AND: [{ vendorId: vendor.id }, { archivedAt: null }],
+      });
+    });
+  });
+
+  describe('call status (T-2528, D-22523 line 6)', () => {
+    const called = (id: string, callStatus: unknown) => ({
+      ...row,
+      id,
+      submissions: [{ ...row.submissions[0], callStatus }],
+    });
+    const listed = async (rows: unknown[], who: VendorSession = vendor) => {
+      candidate.findMany.mockResolvedValue(rows);
+      candidate.count.mockResolvedValue(rows.length);
+      return (await service.list(who, query())).items;
+    };
+
+    it.each([
+      'NOT_CONNECTED',
+      'CONTACTED',
+      'INTERESTED',
+      'NOT_INTERESTED',
+    ] as const)('sends %s as staff logged it', async (callStatus) => {
+      const [item] = await listed([called('cand-1', callStatus)]);
+      expect(item.callStatus).toBe(callStatus);
+    });
+
+    it('is null while nobody called, for a candidate in no pipeline, and for a contact outcome that is no call status', async () => {
+      const items = await listed([
+        called('cand-1', null),
+        { ...row, id: 'cand-2', submissions: [] },
+        called('cand-3', 'DO_NOT_CONTACT'),
+      ]);
+      expect(items.map((i) => i.callStatus)).toEqual([null, null, null]);
+    });
+
+    it('sends no staff name, time, note or call log, even when the row read carries them', async () => {
+      const [item] = await listed([
+        {
+          ...row,
+          submissions: [
+            {
+              ...row.submissions[0],
+              callStatus: 'CONTACTED',
+              callStatusAt: new Date('2026-12-15T06:00:00Z'),
+              callStatusBy: { id: 'u-1', name: 'Deepa Caller' },
+              pickedBy: { id: 'u-2', name: 'Deepa Picker' },
+              callChanges: [{ note: 'Try after 6pm' }],
+            },
+          ],
+        },
+      ]);
+      expect(item.callStatus).toBe('CONTACTED');
+      expect(JSON.stringify(item)).not.toMatch(
+        /Deepa Caller|Deepa Picker|after 6pm|callStatusAt|callStatusBy|picked|callChanges/,
+      );
+    });
+
+    it.each([
+      ['the main login', vendor, [{ vendorId: vendor.id }]],
+      [
+        'a recruiter seat',
+        { ...vendor, userId: 'seat-9', isMain: false },
+        [{ vendorId: vendor.id, submittedByVendorUserId: 'seat-9' }],
+      ],
+    ])('reads only the candidates of %s', async (_who, login, scope) => {
+      expect(await listed([], login)).toEqual([]);
+      expect(candidate.findMany.mock.calls[0][0].where).toEqual({
+        AND: [...scope, { archivedAt: null }],
       });
     });
   });

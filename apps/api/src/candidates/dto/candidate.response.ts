@@ -290,8 +290,9 @@ export class CandidateResponse {
   inPipeline?: boolean;
 
   /**
-   * Only in `GET /candidates/:id` (T-2507): false when the caller may read this candidate but not change it (archived,
-   * or outside `candidateWriteScope`, such as a vendor candidate a recruiter works for the vendor's Manager, D-22338a).
+   * Only in the list and `GET /candidates/:id` (T-2507, T-2529): false when the caller may read this candidate but not
+   * change it (archived, or outside `candidateWriteScope`, such as a colleague's candidate a recruiter has a live
+   * submission on, or a vendor candidate a recruiter works for the vendor's Manager, D-22338a).
    */
   @ApiPropertyOptional({ type: Boolean })
   canEdit?: boolean;

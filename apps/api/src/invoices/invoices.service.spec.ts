@@ -13,7 +13,6 @@ import {
 } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { DROPPED_OUTSIDE_PERIOD_JOINING } from '../incentives/incentive-sync.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -26,7 +25,10 @@ import {
   selectionBillableFrom,
 } from './invoices.service.js';
 import { STATUTORY_SELECT } from './statutory.js';
-import { billableSelectionTotal } from './billable-page.js';
+import {
+  billableSelectionTotal,
+  DROPPED_BILLABLE_JOINING,
+} from './billable-page.js';
 import { billingDueIds, billingDuePage } from './billing-due-page.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -514,11 +516,15 @@ function createdInvoice(args: CreateArgs) {
 type Replacements = Record<string, { credited?: boolean }>;
 
 /** `replacementCase` for the already-billed walk (T-2506): each key replaces "Deepa K", billed on FA/26-27/0001. */
-function caseTable(replacements: Replacements = {}) {
+function caseTable(replacements: Replacements = {}, openCases: unknown[] = []) {
   return {
     findMany: vi.fn(
-      (args: { where: { replacementJoiningId: { in: string[] } } }) =>
-        Promise.resolve(
+      (args: {
+        where: { replacementJoiningId: { in: string[] }; OR?: unknown };
+      }): Promise<unknown[]> => {
+        // The open cases of the page's clients (T-2525).
+        if (args.where.OR) return Promise.resolve(openCases);
+        return Promise.resolve(
           args.where.replacementJoiningId.in
             .filter((key) => key in replacements)
             .map((key) => ({
@@ -529,19 +535,21 @@ function caseTable(replacements: Replacements = {}) {
                   {
                     id: `line of ${key}`,
                     candidateName: 'Deepa K',
+                    feePaise: 1_000_000,
                     invoice: {
                       number: 'FA/26-27/0001',
                       creditDebitNotes: replacements[key]?.credited
-                        ? [{ subtotalPaise: 1_000_000 }]
+                        ? [{ subtotalPaise: 1_000_000, invoiceLineId: null }]
                         : [],
-                      lines: [{ feePaise: 1_000_000 }],
+                      lines: [{ id: `line of ${key}`, feePaise: 1_000_000 }],
                     },
                   },
                 ],
                 submission: { invoiceLines: [] },
               },
             })),
-        ),
+        );
+      },
     ),
   };
 }
@@ -1183,7 +1191,7 @@ describe('InvoicesService.raise: refusing a joining', () => {
   });
 
   describe('a dropped placement (D-22470)', () => {
-    /** A Dropped joining whose second read (`DROPPED_OUTSIDE_PERIOD_JOINING`) returns `late`. */
+    /** A Dropped joining whose second read (`DROPPED_BILLABLE_JOINING`) returns `late`. */
     const droppedWith = (late: { id: string }[]) => {
       const prisma = raiseMock({});
       prisma.joining.findMany
@@ -1201,7 +1209,7 @@ describe('InvoicesService.raise: refusing a joining', () => {
       expect(await failuresOf(prisma)).toEqual([]);
       expect(prisma.joining.findMany).toHaveBeenNthCalledWith(2, {
         where: {
-          AND: [{ id: { in: [id(1)] } }, DROPPED_OUTSIDE_PERIOD_JOINING],
+          AND: [{ id: { in: [id(1)] } }, DROPPED_BILLABLE_JOINING],
         },
         select: { id: true },
       });
@@ -1216,7 +1224,17 @@ describe('InvoicesService.raise: refusing a joining', () => {
       expect(prisma.invoice.create).toHaveBeenCalledTimes(1);
     });
 
-    it('refuses a drop inside the replacement period: a replacement is owed, not the fee', async () => {
+    it("bills a Full client's drop inside the period, under the same read (T-2523)", async () => {
+      // `billable-page.spec.ts` pins which drops the read answers with.
+      const prisma = droppedWith([{ id: id(1) }]);
+      await raiseService(prisma).raise(ACCOUNTS, dto, NOW);
+      expect(written(prisma).lines.create[0]).toMatchObject({
+        joiningId: id(1),
+        feePaise: 1_000_000,
+      });
+    });
+
+    it('refuses any other drop inside the replacement period: a replacement is owed, not the fee', async () => {
       const prisma = droppedWith([]);
       expect(await failuresOf(prisma)).toEqual(['NOT_CONFIRMED']);
       await expect(
@@ -2561,6 +2579,75 @@ describe('InvoicesService.billable', () => {
     expect(
       tx.replacementCase.findMany.mock.calls[0]?.[0].where.replacementJoiningId,
     ).toEqual({ in: [id(1), id(2), id(3), id(55)] });
+  });
+
+  it('warns on a joined candidate whose client has an open replacement case, and blocks nothing (T-2525)', async () => {
+    const openCase = (candidateId: string, name: string) => ({
+      status: 'OPEN',
+      replacementJoiningId: null,
+      originalJoining: {
+        submission: {
+          candidateId,
+          candidate: { name },
+          requirement: { clientId: CLIENT },
+        },
+      },
+    });
+    const selections = [
+      { ...selectedSubmission(4), joining: null },
+      {
+        ...selectedSubmission(5, { stage: 'JOINED' }),
+        joining: { id: id(55), invoiceLines: [] },
+      },
+    ];
+    const tx = {
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([{ total: 4 }])
+        .mockResolvedValueOnce([
+          { kind: 'JOINING', id: id(1) },
+          { kind: 'JOINING', id: id(2) },
+          { kind: 'SELECTION', id: id(4) },
+          { kind: 'SELECTION', id: id(5) },
+        ]),
+      joining: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            billableJoining(1),
+            billableJoining(2, { stage: 'DROPPED' }),
+          ]),
+      },
+      submission: { findMany: vi.fn().mockResolvedValue(selections) },
+      replacementCase: caseTable({}, [openCase('someone', 'Deepa K')]),
+    };
+    const prisma = {
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as unknown as PrismaService;
+    const page = await new InvoicesService(
+      prisma,
+      settings,
+      noRevisions,
+    ).billable(ACCOUNTS, { page: 1, pageSize: 10 }, NOW);
+    const warning = { originalCandidateName: 'Deepa K', moreCount: 0 };
+    // Only a joined placement can be linked: not a billable drop, not a selection with no joining.
+    expect(page.items.map((item) => item.openReplacementCase)).toEqual([
+      warning,
+      null,
+      null,
+      warning,
+    ]);
+    expect(page.items[0]).toMatchObject({
+      blockedReason: null,
+      replacementBilling: null,
+    });
+    const reads = tx.replacementCase.findMany.mock.calls.filter(
+      ([args]) => args.where.OR,
+    );
+    expect(reads).toHaveLength(1);
+    expect(reads[0]?.[0].where.OR).toContainEqual({
+      replacementJoiningId: { in: [id(1), id(55)] },
+    });
   });
 
   it('marks blockedReason when fee is missing, zero, or client gstin is missing', async () => {

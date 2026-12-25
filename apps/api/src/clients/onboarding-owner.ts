@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   NOT_JOINED_NEVER_FROM,
+  STEP_BACK_FROM,
+  STEP_BACK_TO,
   stageApprovalFrom,
   type Role,
   type Stage,
@@ -181,10 +183,16 @@ export const NOT_JOINED_REQUEST = {
 
 /**
  * The requests the client's Manager decides (`CLIENT_MANAGER` of `stageApprovalFrom`), as a `where` (T-2516, D-22516): to
- * Selected or Dropped, except one that records Not joined.
+ * Selected or Dropped, except one that records Not joined, or a step back (`isStepBackMove`, T-2526, D-22523).
  */
 export const MANAGER_DECIDED_REQUEST = {
-  toStage: { in: ['SELECTED', 'DROPPED'] },
+  OR: [
+    { toStage: { in: ['SELECTED', 'DROPPED'] } },
+    {
+      fromStage: { in: [...STEP_BACK_FROM] },
+      toStage: { in: [...STEP_BACK_TO] },
+    },
+  ],
   NOT: NOT_JOINED_REQUEST,
 } satisfies Prisma.StageChangeRequestWhereInput;
 

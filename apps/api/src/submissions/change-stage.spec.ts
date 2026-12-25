@@ -357,6 +357,30 @@ describe('assertOutcomeDecider', () => {
     expect(submissionFindUnique).not.toHaveBeenCalled();
   });
 
+  describe('back from Selected or Joined is the client’s Manager’s (T-2526, D-22523)', () => {
+    const back = STAGES.slice(0, STAGES.indexOf('SELECTED'));
+
+    it.each<Stage>(['SELECTED', 'JOINED'])(
+      'refuses a Recruiter, a Team Lead who owns onboarding and another Manager from %s, and lets the Manager and the Owner',
+      async (from) => {
+        for (const to of back) {
+          read({ id: 'j1' });
+          for (const caller of [
+            { id: 'r', role: 'RECRUITER' },
+            { id: OWNER_ID, role: 'TL' },
+            { id: 'm2', role: 'MANAGER' },
+          ] as const) {
+            await expect(run(caller, from, to)).rejects.toThrow(
+              notStageDecider(STAGE_LABEL[to], true),
+            );
+          }
+          await run({ id: MANAGER_ID, role: 'MANAGER' }, from, to);
+          await run({ id: 'o', role: 'BOSS' }, from, to);
+        }
+      },
+    );
+  });
+
   describe('Selected and Dropped are the client’s Manager’s (T-2516, D-22516)', () => {
     const moves: [Stage, Stage, { id: string } | null][] = [
       ['INTERVIEW_COMPLETED', 'SELECTED', null],
