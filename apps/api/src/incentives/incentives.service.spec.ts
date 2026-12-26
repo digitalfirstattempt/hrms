@@ -12,10 +12,25 @@ import {
 } from './incentive-expected.js';
 import { readsIncentiveOf } from './incentive-price.js';
 import { createNotifications } from '../common/create-notifications.js';
-import { COUNTED_JOINING } from './incentive-sync.js';
+import { applyDropIncentiveRule, COUNTED_JOINING } from './incentive-sync.js';
+import { restoreAfterSlab } from './slab-seat.js';
+import { ruledDropOf } from '../vendor-payouts/payout-drop-rule.js';
 
 vi.mock('../common/create-notifications.js', () => ({
   createNotifications: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock('./slab-seat.js', async (original) => ({
+  ...(await original<object>()),
+  restoreAfterSlab: vi.fn(() => Promise.resolve([])),
+}));
+vi.mock('../vendor-payouts/payout-drop-rule.js', async (original) => ({
+  ...(await original<object>()),
+  ruledDropOf: vi.fn(() => Promise.resolve(null)),
+}));
+vi.mock('./incentive-sync.js', async (original) => ({
+  ...(await original<object>()),
+  applyDropIncentiveRule: vi.fn(() => Promise.resolve({})),
 }));
 
 vi.mock('./incentive-expected.js', () => ({
@@ -489,6 +504,61 @@ describe('IncentivesService, decisions and payment', () => {
         }),
       }),
     );
+  });
+
+  describe('a slab row that no longer stands (T-2552a)', () => {
+    const slab = {
+      ...pending,
+      kind: 'SLAB',
+      rule: { roleScope: 'TL' },
+    };
+    beforeEach(() => {
+      for (const fn of [restoreAfterSlab, ruledDropOf, applyDropIncentiveRule])
+        vi.mocked(fn as (...a: never[]) => unknown).mockClear();
+    });
+
+    it.each(['reject', 'cancel'] as const)(
+      '%s gives the seats it took their incentive back, under the drop rule of who left them',
+      async (act) => {
+        const { service } = setup(slab);
+        vi.mocked(restoreAfterSlab).mockResolvedValueOnce([
+          { latest: 'c', earlier: ['a'] },
+          { latest: 'f', earlier: ['e'] },
+        ]);
+        const placement = {
+          joiningId: 'f',
+          joiningDay: '2026-11-01',
+          dropDay: '2026-11-20',
+          replacementDays: 90,
+        };
+        vi.mocked(ruledDropOf)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ rule: 'ZERO', placement });
+        await service[act](boss, 'id', 'Wrong month.');
+        expect(restoreAfterSlab).toHaveBeenCalledWith(
+          expect.anything(),
+          { recipientId: 'rec', month: found.month, side: 'TL' },
+          'boss',
+        );
+        expect(applyDropIncentiveRule).toHaveBeenCalledTimes(1);
+        expect(applyDropIncentiveRule).toHaveBeenCalledWith(expect.anything(), {
+          ...placement,
+          rule: 'ZERO',
+          userId: 'boss',
+          earlier: ['e'],
+        });
+      },
+    );
+
+    it.each([
+      ['an incentive per joining', { kind: 'PER_JOINING', joiningId: 'j' }],
+      ['a job term with a joining', { kind: 'SLAB', joiningId: 'j' }],
+      ['a row with no rule', { kind: 'SLAB', rule: null }],
+    ])('asks nothing for %s', async (_name, over) => {
+      const { service } = setup({ ...slab, ...over } as never);
+      await service.reject(boss, 'id', 'No.');
+      expect(restoreAfterSlab).not.toHaveBeenCalled();
+    });
   });
 
   it('reject refuses an approved incentive with a 409', async () => {

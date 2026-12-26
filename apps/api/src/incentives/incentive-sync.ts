@@ -1114,7 +1114,7 @@ export async function restoreLeftIncentives(
 }
 
 /** Whether a live row already takes the place of a lapsed one (the partial unique indexes), so it cannot come back. */
-async function liveInPlaceOf(
+export async function liveInPlaceOf(
   tx: Prisma.TransactionClient,
   row: {
     id: string;

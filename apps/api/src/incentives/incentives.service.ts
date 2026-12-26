@@ -39,9 +39,15 @@ import {
 import { readsIncentiveOf } from './incentive-price.js';
 import { joiningStatusOf } from './incentive-joining-status.js';
 import { IncentiveRaiseService } from './incentive-raise.service.js';
-import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
+import {
+  applyDropIncentiveRule,
+  COUNTED_JOINING,
+  INCENTIVE_CHANGED,
+} from './incentive-sync.js';
+import { restoreAfterSlab } from './slab-seat.js';
 import { createNotifications } from '../common/create-notifications.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
+import { ruledDropOf } from '../vendor-payouts/payout-drop-rule.js';
 import { emptyBuckets } from '../vendor-payouts/payout-earnings.js';
 import {
   addIncentive,
@@ -450,8 +456,8 @@ export class IncentivesService {
     const found = await this.find(caller, id);
     this.assertNotOwn(caller, found.recipientId);
     this.assertStatus(found.status, ['PENDING'], 'rejected');
-    await this.prisma.$transaction((tx) =>
-      this.move(tx, id, ['PENDING'], {
+    await this.prisma.$transaction(async (tx) => {
+      await this.move(tx, id, ['PENDING'], {
         data: {
           status: 'REJECTED',
           reason,
@@ -460,8 +466,9 @@ export class IncentivesService {
         },
         event: { kind: 'REJECTED', to: 'REJECTED', note: reason },
         byId: caller.id,
-      }),
-    );
+      });
+      await this.settleAfterSlab(tx, caller, found);
+    });
     return this.findOne(caller, id);
   }
 
@@ -474,8 +481,8 @@ export class IncentivesService {
     const found = await this.find(caller, id);
     this.assertNotOwn(caller, found.recipientId);
     this.assertStatus(found.status, ['PENDING', 'APPROVED'], 'cancelled');
-    await this.prisma.$transaction((tx) =>
-      this.move(tx, id, ['PENDING', 'APPROVED'], {
+    await this.prisma.$transaction(async (tx) => {
+      await this.move(tx, id, ['PENDING', 'APPROVED'], {
         data: {
           status: 'CANCELLED',
           reason,
@@ -484,8 +491,9 @@ export class IncentivesService {
         },
         event: { kind: 'CANCELLED', to: 'CANCELLED', note: reason },
         byId: caller.id,
-      }),
-    );
+      });
+      await this.settleAfterSlab(tx, caller, found);
+    });
     return this.findOne(caller, id);
   }
 
@@ -568,6 +576,43 @@ export class IncentivesService {
     return this.findOne(caller, id);
   }
 
+  /**
+   * A monthly slab row that no longer stands gives the seats it had taken their own incentive back (`restoreAfterSlab`,
+   * T-2552a). When the one in such a seat has dropped meanwhile, the client's drop rule decides what of it is kept.
+   */
+  private async settleAfterSlab(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    row: Awaited<ReturnType<IncentivesService['find']>>,
+  ): Promise<void> {
+    if (row.kind !== 'SLAB' || row.joiningId !== null || !row.month) return;
+    if (!row.rule) return;
+    const seats = await restoreAfterSlab(
+      tx,
+      {
+        recipientId: row.recipientId,
+        month: row.month,
+        side: row.rule.roleScope,
+      },
+      caller.id,
+    );
+    for (const { latest, earlier } of seats) {
+      const drop = await ruledDropOf(tx, latest, {
+        id: caller.id,
+        agencyId: caller.agencyId,
+        now: new Date(),
+      });
+      if (!drop) continue;
+      await applyDropIncentiveRule(tx, {
+        ...drop.placement,
+        rule: drop.rule,
+        joiningId: latest,
+        userId: caller.id,
+        earlier,
+      });
+    }
+  }
+
   /** What a write needs to know about an incentive in the caller's scope, or 404. */
   private async find(caller: Caller, id: string) {
     const row = await this.prisma.incentive.findFirst({
@@ -577,6 +622,8 @@ export class IncentivesService {
         recipientId: true,
         joiningId: true,
         month: true,
+        kind: true,
+        rule: { select: { roleScope: true } },
         ruleName: true,
         amountPaise: true,
         approvedAt: true,

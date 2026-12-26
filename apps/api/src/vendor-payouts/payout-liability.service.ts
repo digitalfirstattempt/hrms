@@ -61,6 +61,8 @@ import {
   giveSeatRest,
   lockSeatOf,
   PAYOUT_CHANGED,
+  HELD_BACK_REASON,
+  HELD_BACK_WHOLE_REASON,
 } from './payout-sync.js';
 import { paidInFullData } from './payout-settled.js';
 import { notifyVendorPayoutChange } from './vendor-joined-notices.js';
@@ -72,7 +74,6 @@ const NOT_FOUND = 'This vendor payout was not found.';
 const LIABILITY_NOT_FOUND = 'This replacement liability was not found.';
 const LIABILITY_CHANGED =
   'This liability changed while you were working. Reload and try again.';
-const HELD_BACK_REASON = 'Replacement liability';
 
 /**
  * Vendor replacement liability (T-851, F-118, D-351 to D-353). Accounts or the Owner records one against a payout
@@ -268,7 +269,7 @@ export class PayoutLiabilityService {
             data = {
               ...data,
               status,
-              cancelledReason: `${HELD_BACK_REASON}: nothing is left to pay.`,
+              cancelledReason: HELD_BACK_WHOLE_REASON,
             };
           } else {
             status = 'PAID';

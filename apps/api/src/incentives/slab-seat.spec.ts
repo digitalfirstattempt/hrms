@@ -20,7 +20,11 @@ import {
 } from './incentive-sync.js';
 import { loadLinkedSeats } from './seat-earner.js';
 import { slabJoiningIds } from './slab-membership.js';
-import { settleSeatIncentives } from './slab-seat.js';
+import {
+  restoreAfterSlab,
+  settleSeatIncentives,
+  SLAB_GONE_NOTE,
+} from './slab-seat.js';
 
 /**
  * One seat counts once per side in monthly slabs (T-2544a, D-22550), over real sweeps: a small in-memory store that
@@ -375,6 +379,7 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
         originalJoiningId: id,
         originalJoining: joinings.get(id),
         replacementJoiningId: null,
+        replacementJoining: null,
         status: 'OPEN',
         note: null,
         createdAt: noon(day),
@@ -389,14 +394,13 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
         {
           status: 'FULFILLED',
           replacementJoiningId: to,
+          replacementJoining: joinings.get(to),
           closedAt: noon(day),
         },
       );
     },
-    /** `ReplacementCasesService.link` on the incentive side, with the real writers. */
-    async realLink(from: string, to: string, day: string) {
-      now = noon(day);
-      this.link(from, to, day);
+    /** The transaction the real writers get. */
+    writer(): Prisma.TransactionClient {
       for (const row of incentives) {
         row.reason ??= null;
         row.holdReason ??= null;
@@ -413,7 +417,7 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
       const firstOf =
         (of: typeof rows) => async (args: Parameters<typeof of.findMany>[0]) =>
           (await of.findMany(args))[0] ?? null;
-      const tx = {
+      return {
         $queryRaw: () => Promise.resolve([]),
         joining: prisma.joining,
         replacementCase: { ...links, findFirst: firstOf(links) },
@@ -429,10 +433,32 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
         incentiveEvent: {
           create: ({ data }: { data: Row }) => {
             events.push(data);
+            const row = incentives.find((r) => r.id === data.incentiveId);
+            (row?.events as Row[] | undefined)?.push(data);
             return Promise.resolve({ id: 'e' });
           },
         },
       } as unknown as Prisma.TransactionClient;
+    },
+    /** A person rejects or cancels a slab row, as `IncentivesService` does. */
+    async slabGone(row: Row, day: string, status = 'REJECTED') {
+      now = noon(day);
+      row.status = status;
+      return restoreAfterSlab(
+        this.writer(),
+        {
+          recipientId: row.recipientId as string,
+          month: row.month as Date,
+          side: (row.rule as Row).roleScope as 'RECRUITER' | 'TL',
+        },
+        'boss',
+      );
+    },
+    /** `ReplacementCasesService.link` on the incentive side, with the real writers. */
+    async realLink(from: string, to: string, day: string) {
+      now = noon(day);
+      this.link(from, to, day);
+      const tx = this.writer();
       await releaseIncentiveHold(tx, { joiningId: from }, 'boss');
       await settleSeatIncentives(tx, to, 'boss');
     },
@@ -1822,6 +1848,149 @@ describe('a link after a slab counted the replacement (T-2544c)', () => {
       ['PER_JOINING', PAY],
       ['SLAB', PAY],
     ]);
+  });
+});
+
+describe('the slab row that took a seat is rejected or cancelled (T-2552a)', () => {
+  /** A's own ₹10,000 lapsed at the link, as C counted in R2's August row. */
+  async function taken(rules: RuleOver[] = [{}]) {
+    const w = world({ rules });
+    w.term('2026-06-01', 'FLAT_PER_JOINING');
+    w.join('a', '2026-06-10');
+    await w.sweep('2026-06-12');
+    w.drop('a', '2026-06-20');
+    w.join('c', '2026-08-05', 'rec-2');
+    await w.sweep('2026-09-02');
+    const slab = w.incentives.at(-1) as Row;
+    expect(slab).toMatchObject({ kind: 'SLAB', recipientId: 'rec-2' });
+    await w.realLink('a', 'c', '2026-09-05');
+    expect(w.incentives[0]).toMatchObject({ status: 'LAPSED' });
+    return { w, slab, own: w.incentives[0] as Row };
+  }
+
+  it.each(['REJECTED', 'CANCELLED'])(
+    '%s: the first one’s ₹10,000 comes back, to be approved again, and the seat earns it once',
+    async (status) => {
+      const { w, slab, own } = await taken();
+      expect(await w.slabGone(slab, '2026-09-10', status)).toEqual([
+        { latest: 'c', earlier: ['a'] },
+      ]);
+      expect(own).toMatchObject({
+        status: 'PENDING',
+        reason: null,
+        amountPaise: PAY,
+        approvedAt: null,
+      });
+      expect(w.events.at(-1)).toMatchObject({
+        kind: 'RELEASED',
+        fromStatus: 'LAPSED',
+        toStatus: 'PENDING',
+        note: SLAB_GONE_NOTE,
+      });
+      expect(await w.sweep('2026-09-11')).toEqual([]);
+      // Asked again it finds nothing.
+      expect(await w.slabGone(slab, '2026-09-12', status)).toEqual([]);
+    },
+  );
+
+  it('nothing comes back while another slab row that counted the seat stands', async () => {
+    const { w, slab, own } = await taken();
+    const { id: _id, ...copy } = slab;
+    w.incentives.push({
+      ...copy,
+      id: 'top-up',
+      topUpSeq: 1,
+      status: 'PENDING',
+    });
+    expect(await w.slabGone(slab, '2026-09-10')).toEqual([]);
+    expect(own.status).toBe('LAPSED');
+  });
+
+  it('nor while the replacement has an incentive of its own', async () => {
+    const { w, slab, own } = await taken();
+    w.incentives.push({
+      ...own,
+      id: 'of-c',
+      joiningId: 'c',
+      recipientId: 'rec-2',
+      status: 'PAID',
+      reason: null,
+      createdAt: noon('2026-09-06'),
+      events: [],
+    });
+    Object.defineProperty(w.incentives.at(-1), 'joining', {
+      enumerable: true,
+      get: () => w.joining('c'),
+    });
+    expect(await w.slabGone(slab, '2026-09-10')).toEqual([]);
+    expect(own.status).toBe('LAPSED');
+  });
+
+  it('another person’s, another month’s or the other side’s row brings nothing back', async () => {
+    const { w, slab, own } = await taken();
+    slab.status = 'REJECTED';
+    const ask = (over: Row) =>
+      restoreAfterSlab(
+        w.writer(),
+        {
+          recipientId: 'rec-2',
+          month: slab.month as Date,
+          side: 'RECRUITER',
+          ...over,
+        } as Parameters<typeof restoreAfterSlab>[1],
+        'boss',
+      );
+    expect(await ask({ recipientId: 'rec' })).toEqual([]);
+    expect(await ask({ month: at('2026-07-01') })).toEqual([]);
+    expect(await ask({ side: 'TL', recipientId: 'tl' })).toEqual([]);
+    expect(own.status).toBe('LAPSED');
+    expect(await ask({})).toHaveLength(1);
+    expect(own.status).toBe('PENDING');
+  });
+
+  it('a job term’s row stays lapsed beside a slab that pays the seat, also when the term is gone since', async () => {
+    const { w, slab, own } = await taken();
+    const { id: _id, ...copy } = slab;
+    w.incentives.push({
+      ...copy,
+      id: 'top-up',
+      topUpSeq: 1,
+      status: 'PENDING',
+    });
+    w.clearTerm('2026-09-08');
+    const topUp = w.incentives.at(-1) as Row;
+    expect(await w.slabGone(topUp, '2026-09-10')).toEqual([]);
+    expect(slab.status).toBe('PENDING');
+    expect(own.status).toBe('LAPSED');
+  });
+
+  it('locks who is in the seat, then the cases, and reads the seat again before it writes', async () => {
+    const { w, slab, own } = await taken();
+    slab.status = 'REJECTED';
+    const tx = w.writer();
+    const locks: string[] = [];
+    tx.$queryRaw = ((sql: TemplateStringsArray) => {
+      const text = sql.join('?');
+      locks.push(text.includes('replacement_cases') ? 'cases' : 'submissions');
+      // A slab row that counted the seat landed while this waited.
+      if (locks.length === 1) slab.status = 'PENDING';
+      return Promise.resolve([]);
+    }) as never;
+    const ask = {
+      recipientId: 'rec-2',
+      month: slab.month as Date,
+      side: 'RECRUITER' as const,
+    };
+    expect(await restoreAfterSlab(tx, ask, 'boss')).toEqual([]);
+    expect(locks).toEqual(['submissions', 'cases']);
+    expect(own.status).toBe('LAPSED');
+  });
+
+  it('a row lapsed for another reason stays lapsed', async () => {
+    const { w, slab, own } = await taken();
+    own.reason = DROP_RULE_LAPSE_REASON;
+    expect(await w.slabGone(slab, '2026-09-10')).toEqual([]);
+    expect(own.status).toBe('LAPSED');
   });
 });
 

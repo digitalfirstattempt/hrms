@@ -96,6 +96,12 @@ export const DROP_UNDONE_REASON =
 export const REPLACEMENT_SEAT_REASON =
   'This joining replaces a dropped candidate whose payout stands, so the seat is paid once, on the original payout.';
 
+/** What an approved liability writes on the payout it holds back (T-851). */
+export const HELD_BACK_REASON = 'Replacement liability';
+
+/** Why the payout is cancelled when an approved liability leaves nothing of it. */
+export const HELD_BACK_WHOLE_REASON = `${HELD_BACK_REASON}: nothing is left to pay.`;
+
 /**
  * Why a replacement's payout is less than its terms (T-2545, D-22545): an earlier candidate of the seat keeps part of its
  * own payout after an approved Pro rata liability, and one seat pays one full amount. The vendor reads it on its statement,
@@ -1819,6 +1825,13 @@ async function addBack(
       approvedById: null,
       // The payment columns are set only while it is paid in full (CHECK); the payment rows keep them.
       status: 'DUE',
+      // One that a drop's liability cancelled comes back (T-2551a); a live one has neither.
+      ...(row.status === 'CANCELLED' && {
+        cancelledReason: null,
+        heldAt: null,
+        heldById: null,
+        holdReason: null,
+      }),
       paidOn: null,
       method: null,
       reference: null,
@@ -2276,7 +2289,8 @@ export const LEFT_JOINED_RESTORED_NOTE =
  * (T-2549, D-22549), and stamps money already paid (`flagDropInPeriod`): the drop is then decided as one straight from
  * Joined. The newest one comes back as `DUE` at the amount and days it was raised with, to be approved again; none does
  * while a live payout stands on the joining, or when it was cancelled for another reason. One cancelled at the link, because
- * an earlier payout stood, gets the rest of the seat when a liability cut that one while they were away (T-2545b).
+ * an earlier payout stood, gets the rest of the seat when a liability cut that one while they were away (T-2545b). One that
+ * the approved liability of an earlier drop left nothing of comes back too (`reviveSettledPayout`, T-2551a).
  */
 export async function restoreLeftPayout(
   tx: Prisma.TransactionClient,
@@ -2326,10 +2340,56 @@ export async function restoreLeftPayout(
       },
       select: { id: true },
     });
-  } else {
+  } else if (live || !(await reviveSettledPayout(tx, joining, userId))) {
     await giveRestAfterLeaving(tx, submissionId, userId);
   }
   await flagDropInPeriod(tx, submissionId, await dropDayOf(tx, submissionId));
+}
+
+/**
+ * Brings back the payout that the drop rule's approved liability cancelled, because nothing was left of it (a Zero client,
+ * or Pro rata on the joining day), when the person is dropped again without a return to Joined (T-2551a, D-22551 line 15):
+ * the liability is undone (`undoLiability`), so the new drop is worked out on the full amount and the new day. Not while
+ * somebody else has the seat: the earlier drop stands then. Nor when a person cancelled it, or it is not the newest one.
+ * Returns whether one came back.
+ */
+async function reviveSettledPayout(
+  tx: Prisma.TransactionClient,
+  joining: { submissionId: string },
+  userId: string,
+): Promise<boolean> {
+  // Only the newest: one a return, a link or a person put another payout after has had its turn, and that one's end stands.
+  const last = await tx.vendorPayout.findFirst({
+    where: { joining },
+    select: {
+      id: true,
+      joiningId: true,
+      status: true,
+      cancelledReason: true,
+      liabilities: {
+        where: { status: 'APPROVED', note: { in: [...DROP_RULE_NOTES] } },
+        select: { id: true },
+      },
+    },
+    orderBy: { code: 'desc' },
+  });
+  const liability = last?.liabilities[0];
+  if (
+    !last ||
+    !liability ||
+    last.status !== 'CANCELLED' ||
+    last.cancelledReason !== HELD_BACK_WHOLE_REASON
+  ) {
+    return false;
+  }
+  if ((await laterSeatJoinings(tx, last.joiningId)).length > 0) return false;
+  // An earlier payout that pays the seat in full leaves nothing to it; a return may have raised no newer one to say so.
+  const earlier = await earlierSeatJoinings(tx, last.joiningId);
+  if (earlier.length > 0 && (await seatIsFull(tx, earlier))) return false;
+  await lockVendorsOf(tx, [last.joiningId]);
+  await lockSeatPayouts(tx, [last.joiningId, ...earlier]);
+  await undoLiability(tx, liability.id, last.id, userId);
+  return true;
 }
 
 /**

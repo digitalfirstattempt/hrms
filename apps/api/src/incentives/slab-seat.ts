@@ -1,4 +1,11 @@
-import { fromDbDate, monthStartOf, toDbDate } from '../common/date-only.js';
+import {
+  fromDbDate,
+  monthEndOf,
+  monthStartOf,
+  toDbDate,
+} from '../common/date-only.js';
+import { lockDropCases, MAX_SEAT_LINKS } from '../common/seat-chain.js';
+import { anyOfSeatWhere } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
 import {
@@ -11,6 +18,8 @@ import {
   droppedOutsidePeriod,
   INCENTIVE_SIDES,
   lapseReplacementIncentives,
+  liveInPlaceOf,
+  onSide,
   originalIncentiveStands,
   SLAB_RAISABLE,
   SLAB_SEAT_REASON,
@@ -564,4 +573,149 @@ export async function settleSeatIncentives(
       }
     }
   }
+}
+
+/** The note of an incentive that comes back when the slab row that took its place is rejected or cancelled (T-2552a). */
+export const SLAB_GONE_NOTE =
+  'The monthly slab that counted this position was rejected or cancelled, so this incentive is restored.';
+
+/** A seat whose incentive came back: who is in it now, and those before them, nearest first. */
+export type RestoredSeat = { latest: string; earlier: string[] };
+
+/**
+ * Puts back what a link lapsed on an earlier joining because this slab row counted a later one (`settleSeatIncentives`,
+ * T-2544c), once the row is rejected or cancelled (T-2552a, D-22552 line 14): a replaced joining is never raised again by
+ * the sweep, so without this the seat would earn nothing. Per seat only the earliest such joining gets its rows back, as
+ * `PENDING`, and none does while another slab row that does not run beside it, or another joining's own incentive, stands.
+ * A lapsed row of the replacement itself is left to the sweep. Returns the seats, for the drop rule of whoever is in them.
+ */
+export async function restoreAfterSlab(
+  tx: Prisma.TransactionClient,
+  slab: { recipientId: string; month: Date; side: IncentiveRoleScope },
+  userId: string,
+): Promise<RestoredSeat[]> {
+  const { recipientId, month, side } = slab;
+  const inMonth = {
+    gte: month,
+    lte: toDbDate(monthEndOf(fromDbDate(month))),
+  };
+  /** A joining the row can have counted; the seat's own reads below decide, this only narrows. */
+  const counted: Prisma.JoiningWhereInput = {
+    OR: [
+      { joiningDate: inMonth },
+      { changes: { some: { fromDate: inMonth } } },
+    ],
+    submission: {
+      owner:
+        side === 'RECRUITER'
+          ? { id: recipientId }
+          : {
+              OR: [
+                { reportsToId: recipientId },
+                { userChanges: { some: { fromReportsToId: recipientId } } },
+              ],
+            },
+    },
+  };
+  const rows = await tx.incentive.findMany({
+    where: {
+      status: 'LAPSED',
+      reason: SLAB_SEAT_REASON,
+      // Not the ones a link only closed for good, which had lapsed before for a reason of their own.
+      events: { some: { kind: 'LAPSED', note: SLAB_SEAT_REASON } },
+      ...onSide(side),
+      joining: {
+        AND: [
+          { replacementCases: { some: { status: 'FULFILLED' } } },
+          anyOfSeatWhere(counted, MAX_SEAT_LINKS),
+        ],
+      },
+    },
+    select: {
+      id: true,
+      joiningId: true,
+      ruleId: true,
+      recipientId: true,
+      receiptOn: true,
+      topUpSeq: true,
+    },
+    orderBy: { code: 'asc' },
+  });
+  const ids = [...new Set(rows.flatMap((row) => row.joiningId ?? []))];
+  if (ids.length === 0) return [];
+  const read = async () => loadSlabSeats(tx, await loadLinkedSeats(tx, ids));
+  await lockSeats(tx, await read());
+  const seats = await read();
+  const restored = new Map<string, RestoredSeat>();
+  const placed = ids
+    .flatMap((id) => {
+      const seat = seats.get(id);
+      return seat ? [{ id, seat, place: seat.joiningIds.indexOf(id) }] : [];
+    })
+    .sort((a, b) => a.place - b.place);
+  for (const { id, seat } of placed) {
+    const latest = seat.joiningIds.at(-1) ?? id;
+    if (restored.has(latest)) continue;
+    const own = rows.filter((each) => each.joiningId === id);
+    // A job term takes the joining out of the slab, also a term that is gone since: only its lapsed row still says so.
+    const onTerm = own.some((each) => each.ruleId === null);
+    const slabStands = !seat.slabRows[side].every(
+      ({ rule }) =>
+        !onTerm && rule && runsBeside(rule, seat, seat.members.get(id)),
+    );
+    const otherStands = [...seat.standing[side]].some((each) => each !== id);
+    if (slabStands || otherStands) continue;
+    for (const row of own) {
+      if (await liveInPlaceOf(tx, row)) continue;
+      const { count } = await tx.incentive.updateMany({
+        where: { id: row.id, status: 'LAPSED', reason: SLAB_SEAT_REASON },
+        data: {
+          status: 'PENDING',
+          reason: null,
+          approvedAt: null,
+          approvedById: null,
+        },
+      });
+      if (count === 0) continue;
+      await tx.incentiveEvent.create({
+        data: {
+          incentiveId: row.id,
+          kind: 'RELEASED',
+          fromStatus: 'LAPSED',
+          toStatus: 'PENDING',
+          note: SLAB_GONE_NOTE,
+          byId: userId,
+        },
+        select: { id: true },
+      });
+      restored.set(latest, {
+        latest,
+        earlier: seat.joiningIds.slice(0, -1).reverse(),
+      });
+    }
+  }
+  return [...restored.values()];
+}
+
+/**
+ * Locks whoever is in these seats now and their replacement cases, in the order of a drop, a return and a link (D-22546),
+ * so one of those at the same moment is seen by the read that follows, or waits and sees what came back (T-2552a).
+ */
+async function lockSeats(
+  tx: Prisma.TransactionClient,
+  seats: SlabSeats,
+): Promise<void> {
+  const latest = [
+    ...new Set([...seats.values()].flatMap((s) => s.joiningIds.at(-1) ?? [])),
+  ];
+  const held = await tx.joining.findMany({
+    where: { id: { in: latest } },
+    select: { submissionId: true },
+    orderBy: { submissionId: 'asc' },
+  });
+  for (const { submissionId } of held) {
+    // Row lock: Prisma can't express it.
+    await tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${submissionId} FOR NO KEY UPDATE`;
+  }
+  for (const { submissionId } of held) await lockDropCases(tx, submissionId);
 }
