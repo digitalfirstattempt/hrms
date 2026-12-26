@@ -150,7 +150,7 @@ function fakeTx(
     submission?: ReturnType<typeof submission>;
     recipients?: { id: string }[];
     accounts?: { id: string }[];
-    lastDropFrom?: string | null;
+    everJoined?: false;
     dropPayoutRule?: 'ZERO' | 'PRO_RATA' | 'FULL';
   } = {},
 ) {
@@ -199,11 +199,7 @@ function fakeTx(
       findFirst: vi
         .fn()
         .mockResolvedValue(
-          over.lastDropFrom === undefined
-            ? { fromStage: 'JOINED' }
-            : over.lastDropFrom === null
-              ? null
-              : { fromStage: over.lastDropFrom },
+          over.everJoined === false ? null : { id: 'joined-move' },
         ),
     },
     submission: {
@@ -416,26 +412,18 @@ describe('onDropAfterJoining: the replacement case (T-2365)', () => {
 });
 
 describe('onDropAfterJoining: a corrected drop day (DROP_DAY)', () => {
-  it('does nothing when the candidate dropped before joining', async () => {
-    const { tx, raw } = fakeTx({ lastDropFrom: 'SELECTED' });
+  it('does nothing when the candidate never joined', async () => {
+    const { tx, raw } = fakeTx({ everJoined: false });
     expect(await onDropAfterJoining(tx, move({ trigger: 'DROP_DAY' }))).toBe(
       null,
     );
+    // Any move to Joined counts, also one followed by a step back before the drop (T-2549).
     expect(raw.submissionStageChange.findFirst).toHaveBeenCalledWith({
-      where: { submissionId: 's1', toStage: 'DROPPED' },
-      select: { fromStage: true },
-      orderBy: { createdAt: 'desc' },
+      where: { submissionId: 's1', toStage: 'JOINED' },
+      select: { id: true },
     });
     expect(raw.joining.findFirst).not.toHaveBeenCalled();
     expect(notices()).toHaveLength(0);
-  });
-
-  it('does nothing without a move to Dropped in the log', async () => {
-    const { tx, raw } = fakeTx({ lastDropFrom: null });
-    expect(await onDropAfterJoining(tx, move({ trigger: 'DROP_DAY' }))).toBe(
-      null,
-    );
-    expect(raw.joining.findFirst).not.toHaveBeenCalled();
   });
 
   it('opens the case and tells the line when the new day is inside the period', async () => {

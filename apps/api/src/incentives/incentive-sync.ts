@@ -1018,22 +1018,7 @@ async function restoreDropRuleIncentives(
       if (await raiseDropRest(tx, row, userId, seatPaid)) restored += 1;
       continue;
     }
-    if (row.status === 'LAPSED') {
-      const live = await tx.incentive.findFirst({
-        where: {
-          id: { not: row.id },
-          joiningId: row.joiningId,
-          receiptOn: row.receiptOn,
-          topUpSeq: row.topUpSeq,
-          status: { not: 'LAPSED' },
-          ...(row.ruleId === null
-            ? { ruleId: null, recipientId: row.recipientId }
-            : { ruleId: row.ruleId }),
-        },
-        select: { id: true },
-      });
-      if (live) continue;
-    }
+    if (row.status === 'LAPSED' && (await liveInPlaceOf(tx, row))) continue;
     const full = row.amountBeforeDropPaise ?? row.amountPaise;
     const left = lessSeatPaid(seatPaid, row, full);
     if (left < 1) {
@@ -1066,6 +1051,90 @@ async function restoreDropRuleIncentives(
     });
   }
   return restored;
+}
+
+/** The note of an incentive put back when someone moved out of Joined is dropped (T-2549). */
+export const LEFT_JOINED_RESTORED_NOTE =
+  "The candidate had joined, was moved back and is now dropped, so this follows the client's drop payout rule like any drop after joining.";
+
+/**
+ * Puts back the incentives that a move out of Joined lapsed (`LEFT_JOINED_REASON`), when that candidate is dropped
+ * afterwards (T-2549, D-22549): the drop is then decided as one straight from Joined. The newest lapse of each comes back,
+ * as `PENDING` (its approval ended), and none while a live row takes its place. Rows lapsed for another reason stay.
+ */
+export async function restoreLeftIncentives(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  userId: string,
+): Promise<void> {
+  const rows = await tx.incentive.findMany({
+    where: {
+      joining: { submissionId },
+      status: 'LAPSED',
+      reason: LEFT_JOINED_REASON,
+    },
+    select: {
+      id: true,
+      joiningId: true,
+      ruleId: true,
+      recipientId: true,
+      receiptOn: true,
+      topUpSeq: true,
+    },
+    orderBy: { code: 'desc' },
+  });
+  for (const row of rows) {
+    if (await liveInPlaceOf(tx, row)) continue;
+    const { count } = await tx.incentive.updateMany({
+      where: { id: row.id, status: 'LAPSED' },
+      data: {
+        status: 'PENDING',
+        reason: null,
+        approvedAt: null,
+        approvedById: null,
+      },
+    });
+    if (count === 0) continue;
+    await tx.incentiveEvent.create({
+      data: {
+        incentiveId: row.id,
+        kind: 'RELEASED',
+        fromStatus: 'LAPSED',
+        toStatus: 'PENDING',
+        note: LEFT_JOINED_RESTORED_NOTE,
+        byId: userId,
+      },
+      select: { id: true },
+    });
+  }
+}
+
+/** Whether a live row already takes the place of a lapsed one (the partial unique indexes), so it cannot come back. */
+async function liveInPlaceOf(
+  tx: Prisma.TransactionClient,
+  row: {
+    id: string;
+    joiningId: string | null;
+    ruleId: string | null;
+    recipientId: string;
+    receiptOn: Date | null;
+    topUpSeq: number;
+  },
+): Promise<boolean> {
+  const live = await tx.incentive.findFirst({
+    where: {
+      id: { not: row.id },
+      joiningId: row.joiningId,
+      receiptOn: row.receiptOn,
+      topUpSeq: row.topUpSeq,
+      status: { not: 'LAPSED' },
+      ...(row.ruleId === null
+        ? { ruleId: null, recipientId: row.recipientId }
+        : { ruleId: row.ruleId }),
+    },
+    select: { id: true },
+  });
+  return live !== null;
 }
 
 /** The note of the RAISED event of the rest of an incentive paid at its cut amount (T-2544, D-22544). */
