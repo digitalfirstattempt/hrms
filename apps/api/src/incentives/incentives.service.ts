@@ -288,7 +288,12 @@ export class IncentivesService {
     const contains = { contains: query.q, mode: 'insensitive' } as const;
     const where: Prisma.JoiningWhereInput = {
       AND: [
-        await loadExpectedJoiningsWhere(this.prisma, caller, now),
+        await loadExpectedJoiningsWhere(
+          this.prisma,
+          this.revisions,
+          caller,
+          now,
+        ),
         ...(query.q
           ? [
               {

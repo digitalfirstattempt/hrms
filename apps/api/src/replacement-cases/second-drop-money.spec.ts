@@ -10,8 +10,10 @@ import {
   lapseIncentives,
   LEFT_JOINED_REASON,
   releaseIncentiveHold,
+  REPLACEMENT_SEAT_REASON,
   restoreLeftIncentives,
   SEAT_DROP_RULE_LAPSE_NOTE,
+  SLAB_SEAT_REASON,
 } from '../incentives/incentive-sync.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { DROP_RULE_KEPT_WHOLE_NOTE } from '../vendor-payouts/commission-engine.js';
@@ -67,7 +69,10 @@ function matches(row: Row, where: Row = {}): boolean {
     const has = row[key] ?? null;
     if (want === null || typeof want !== 'object') return has === want;
     const test = want as Row;
-    if ('in' in test) return (test.in as unknown[]).includes(has);
+    if ('in' in test) {
+      const day = (v: unknown) => (v instanceof Date ? v.getTime() : v);
+      return (test.in as unknown[]).map(day).includes(day(has));
+    }
     if ('not' in test) return has !== test.not;
     if ('isNot' in test) return has !== test.isNot;
     if ('gt' in test) return (has as number) > (test.gt as number);
@@ -153,6 +158,8 @@ function seat(opts: {
   stageAtLink?: Stage;
   /** Who replaced whom before the drop; A by C unless said. */
   links?: [string, string, Date][];
+  /** A monthly slab row that counted this joining before it dropped (T-2545f). */
+  slab?: { joiningId: string; tl?: boolean; status?: string };
   /** Every vendor is paid 10% of the client's fee by a job term (T-2545e). */
   percent?: boolean;
   /** Client invoice lines, newest last: the joining, its fee and the invoice. */
@@ -267,6 +274,26 @@ function seat(opts: {
   };
   for (const row of opts.incentives ?? []) incentives.push(addIncentive(row));
   for (const row of opts.payouts ?? []) payouts.push(addPayout(row));
+  if (opts.slab) {
+    const month = new Date(`${DAY[0]}T00:00:00.000Z`);
+    incentives.push(
+      addIncentive({
+        id: 'i-slab',
+        joiningId: null,
+        kind: 'SLAB',
+        month,
+        status: opts.slab.status ?? 'PENDING',
+        recipientId: opts.slab.tl ? 'tl' : 'rec',
+        createdAt: LINKED,
+        rule: {
+          roleScope: opts.slab.tl ? 'TL' : 'RECRUITER',
+          clientId: null,
+          activeFrom: month,
+          changes: [],
+        },
+      }),
+    );
+  }
 
   /** The joining named anywhere in a `where`, as every read here names one. */
   const joiningIn = (where: unknown): string | undefined => {
@@ -352,6 +379,36 @@ function seat(opts: {
       findFirst: readJoining,
       findUnique: readJoining,
       findUniqueOrThrow: readJoining,
+      // The logs `loadSlabSeats` reads: the one the slab counted was at Joined then, and dropped after it.
+      findMany: ({ where }: { where: { id?: { in: string[] } } }) =>
+        Promise.resolve(
+          (where.id?.in ?? []).map((id) => ({
+            id,
+            joiningDate: new Date(`${DAY[0]}T00:00:00.000Z`),
+            changes: [],
+            replacementFor: { closedAt: LINKED },
+            replacementCases: [],
+            submission: {
+              stage: 'DROPPED',
+              stageChanges:
+                id === opts.slab?.joiningId
+                  ? [
+                      {
+                        createdAt: AFTER,
+                        fromStage: 'JOINED',
+                        toStage: 'DROPPED',
+                      },
+                    ]
+                  : [],
+              owner: { id: 'rec', reportsToId: 'tl', userChanges: [] },
+              requirement: {
+                clientId: 'cl',
+                payoutTerms: [],
+                payoutTermChanges: [],
+              },
+            },
+          })),
+        ),
     },
     replacementCase: table(cases),
     incentive: table(incentives, addIncentive),
@@ -1955,5 +2012,241 @@ describe("the invoice a replacement's percent of revenue was priced on is raised
     const other = priced({}, []);
     await other.reinvoice('a', 36_000_000);
     expect(other.payout('p-c').amountPaise).toBe(FULL);
+  });
+});
+
+describe('the incentives of a seat linked in reverse order: C to D first, then A to C (T-2545f)', () => {
+  const REVERSE: [string, string, Date][] = [['c', 'd', BEFORE]];
+  const held = { heldAt: BEFORE, holdReason: INCENTIVE_HOLD };
+  const cut = { amountPaise: 1_000_000, amountBeforeDropPaise: FULL };
+  const zero = { status: 'LAPSED', reason: DROP_RULE_LAPSE_REASON };
+  const paid = (paise: number, over: Row = {}): Row => ({
+    status: 'PAID',
+    amountPaise: paise,
+    ...over,
+  });
+  const reverse = async (
+    rule: ClientDropPayoutRule,
+    incentives: Row[],
+    links = REVERSE,
+  ) => {
+    const s = seat({ rule, incentives, links });
+    await s.link('a', 'c');
+    return s;
+  };
+  const openOn = (s: ReturnType<typeof seat>) =>
+    s.incentives
+      .filter((r) => r.status === 'PENDING' || r.status === 'APPROVED')
+      .map((r) => [r.joiningId, r.amountPaise]);
+
+  it.each([
+    ['held', 'PRO_RATA', inc('a', held)],
+    ['open at a Full client', 'FULL', inc('a', { status: 'APPROVED' })],
+    ['cut to ₹10,000 and unpaid', 'PRO_RATA', inc('a', cut)],
+    ['lapsed at a Zero client', 'ZERO', inc('a', zero)],
+  ] as const)(
+    'A %s: it has the ₹30,000, and the open one of D lapses, and so does one of C',
+    async (_name, rule, first) => {
+      for (const later of [
+        [inc('d')],
+        [inc('d', { status: 'APPROVED' })],
+        [inc('c'), inc('d')],
+      ]) {
+        const s = await reverse(rule, [{ ...first }, ...later]);
+        expect(s.earned()).toBe(FULL);
+        expect(openOn(s)).toEqual([['a', FULL]]);
+        expect(s.incentive('i-d')).toMatchObject({
+          status: 'LAPSED',
+          reason: REPLACEMENT_SEAT_REASON,
+        });
+        expect(s.held()).toBe(0);
+      }
+    },
+  );
+
+  it('A settled and paid at ₹10,000: the other ₹20,000 is raised once on A, and D earns none', async () => {
+    const s = await reverse('PRO_RATA', [
+      inc('a', { ...cut, status: 'PAID' }),
+      inc('d'),
+    ]);
+    expect(openOn(s)).toEqual([['a', 2_000_000]]);
+    expect(s.earned()).toBe(FULL);
+  });
+
+  it.each([
+    [1_000_000, [['a', 2_000_000]]],
+    [FULL, []],
+  ])(
+    'what D was paid (%d paise) stays, and A gives it up',
+    async (paise, open) => {
+      for (const [rule, first] of [
+        ['PRO_RATA', inc('a', held)],
+        ['FULL', inc('a')],
+        ['ZERO', inc('a', zero)],
+      ] as const) {
+        const s = await reverse(rule, [{ ...first }, inc('d', paid(paise))]);
+        expect(openOn(s)).toEqual(open);
+        expect(s.earned()).toBe(FULL);
+      }
+    },
+  );
+
+  it('C settled at ₹10,000 with its rest open: A takes the ₹20,000 and C keeps what it was paid', async () => {
+    const s = await reverse('PRO_RATA', [
+      inc('a', held),
+      inc('c', paid(1_000_000)),
+      inc('c', { id: 'i-c2', amountPaise: 2_000_000, topUpSeq: 1 }),
+    ]);
+    expect(openOn(s)).toEqual([['a', 2_000_000]]);
+    expect(s.earned()).toBe(FULL);
+  });
+
+  it('C and D were both paid ₹10,000: A is left the last ₹10,000', async () => {
+    const s = await reverse('PRO_RATA', [
+      inc('a', held),
+      inc('c', paid(1_000_000)),
+      inc('d', paid(1_000_000)),
+      inc('d', { id: 'i-d2', amountPaise: 1_000_000, topUpSeq: 1 }),
+    ]);
+    expect(openOn(s)).toEqual([['a', 1_000_000]]);
+    expect(s.earned()).toBe(FULL);
+  });
+
+  it('everything was paid already: it stays, and nothing is raised beside it', async () => {
+    const s = await reverse('PRO_RATA', [
+      inc('a', paid(FULL)),
+      inc('d', paid(FULL)),
+    ]);
+    expect(s.earned()).toBe(2 * FULL);
+    expect(s.incentives).toHaveLength(2);
+  });
+
+  it('A never earned: D, or C, keeps its own', async () => {
+    const d = await reverse('PRO_RATA', [inc('d')]);
+    expect(openOn(d)).toEqual([['d', FULL]]);
+    const c = await reverse('PRO_RATA', [inc('c')]);
+    expect(openOn(c)).toEqual([['c', FULL]]);
+    // A row rejected or cancelled by hand holds no seat.
+    const no = await reverse('PRO_RATA', [
+      inc('a', { status: 'REJECTED' }),
+      inc('d'),
+    ]);
+    expect(openOn(no)).toEqual([['d', FULL]]);
+  });
+
+  it('keeps the two sides apart: the Recruiter on A does not take the Team Lead of D', async () => {
+    const s = await reverse('PRO_RATA', [
+      inc('a', held),
+      inc('d'),
+      inc('d', { id: 'i-tl', recipientId: 'tl' }),
+    ]);
+    expect(s.earned()).toBe(FULL);
+    expect(s.earned(true)).toBe(FULL);
+    expect(openOn(s)).toEqual([
+      ['a', FULL],
+      ['d', FULL],
+    ]);
+  });
+
+  it('a chain of four linked last to first, and one linked in the middle, ends at ₹30,000', async () => {
+    for (const order of [
+      ['c-d', 'b-c', 'a-b'],
+      ['c-d', 'a-b', 'b-c'],
+      ['b-c', 'a-b', 'c-d'],
+      ['a-b', 'b-c', 'c-d'],
+    ]) {
+      const s = seat({
+        rule: 'PRO_RATA',
+        links: [],
+        incentives: [inc('a', held), inc('b'), inc('c'), inc('d')],
+      });
+      for (const link of order) {
+        const [from, to] = link.split('-') as [string, string];
+        await s.link(from, to);
+      }
+      expect(openOn(s)).toEqual([['a', FULL]]);
+    }
+  });
+
+  it.each([
+    ['lapsed at a Zero client', 'ZERO', zero, FULL],
+    [
+      'settled and paid at ₹10,000',
+      'PRO_RATA',
+      { ...cut, status: 'PAID' },
+      FULL,
+    ],
+  ] as const)(
+    'D had dropped, its own %s: when E takes the seat it does not come back beside A',
+    async (_name, rule, own, total) => {
+      const s = await reverse(rule, [inc('a', held), inc('d', { ...own })]);
+      expect(s.earned()).toBe(total);
+      await s.link('d', 'e');
+      expect(s.earned()).toBe(total);
+      expect(openOn(s).map(([who]) => who)).toEqual(['a']);
+    },
+  );
+
+  it('C joined, was moved back and joined again before the link: a later drop does not bring its first row back', async () => {
+    const s = await reverse(
+      'FULL',
+      [inc('a'), inc('c', { status: 'LAPSED', reason: LEFT_JOINED_REASON })],
+      [],
+    );
+    await s.leave('c');
+    await s.dropAfterLeaving(DAY[45], 'c');
+    expect(s.earned()).toBe(FULL);
+  });
+});
+
+describe('a link beside a monthly slab that counted the first candidate (T-2545f)', () => {
+  const linkTo = async (
+    slab: NonNullable<Parameters<typeof seat>[0]['slab']>,
+    incentives: Row[],
+    links: [string, string, Date][] = [],
+  ) => {
+    const s = seat({ rule: 'ZERO', links, slab, incentives });
+    await s.link('a', 'c');
+    return s;
+  };
+
+  it.each(['PENDING', 'APPROVED', 'PAID'])(
+    'the %s slab row stays, and what C has open per joining lapses',
+    async (status) => {
+      const s = await linkTo({ joiningId: 'a', status }, [inc('c')]);
+      expect(s.incentive('i-c')).toMatchObject({
+        status: 'LAPSED',
+        reason: SLAB_SEAT_REASON,
+      });
+      expect(s.incentive('i-slab').status).toBe(status);
+      expect(s.earned()).toBe(FULL);
+    },
+  );
+
+  it('so does what D has, who took the seat after C already', async () => {
+    const s = await linkTo(
+      { joiningId: 'a' },
+      [inc('d')],
+      [['c', 'd', BEFORE]],
+    );
+    expect(s.incentive('i-d').status).toBe('LAPSED');
+    expect(s.earned()).toBe(FULL);
+  });
+
+  it('a paid one stays, and so does the other side', async () => {
+    const s = await linkTo({ joiningId: 'a' }, [
+      inc('c', { status: 'PAID' }),
+      inc('c', { id: 'i-tl', recipientId: 'tl' }),
+    ]);
+    expect(s.incentive('i-c').status).toBe('PAID');
+    expect(s.incentive('i-tl').status).toBe('PENDING');
+  });
+
+  it.each([
+    ['of the first one was rejected', { joiningId: 'a', status: 'REJECTED' }],
+    ['counted somebody else', { joiningId: 'x' }],
+  ])('C keeps its own when the slab row %s', async (_name, slab) => {
+    const s = await linkTo(slab, [inc('c')]);
+    expect(s.incentive('i-c').status).toBe('PENDING');
   });
 });

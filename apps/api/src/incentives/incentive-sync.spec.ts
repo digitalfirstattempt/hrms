@@ -175,9 +175,31 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
       status: { in: ['PENDING', 'APPROVED'] },
       ...onSide('TL'),
     });
-    expect(tx.incentive.updateMany.mock.calls[0][0].data).toMatchObject({
+    const [lapsed, cut, open] = tx.incentive.updateMany.mock.calls.map(
+      ([call]) => call as { where: object; data: object },
+    );
+    expect(open?.data).toMatchObject({
       status: 'LAPSED',
       reason: REPLACEMENT_SEAT_REASON,
+    });
+    // What its own drop or a step back lapsed, and the rest of a row paid at its cut, never come back (T-2545f).
+    expect(lapsed).toEqual({
+      where: {
+        joiningId: 'j-2',
+        status: 'LAPSED',
+        reason: { in: [DROP_RULE_LAPSE_REASON, LEFT_JOINED_REASON] },
+        ...onSide('TL'),
+      },
+      data: { reason: REPLACEMENT_SEAT_REASON },
+    });
+    expect(cut).toEqual({
+      where: {
+        joiningId: 'j-2',
+        status: 'PAID',
+        amountBeforeDropPaise: { not: null },
+        ...onSide('TL'),
+      },
+      data: { amountBeforeDropPaise: null },
     });
   });
 

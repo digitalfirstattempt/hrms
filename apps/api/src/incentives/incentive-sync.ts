@@ -40,6 +40,10 @@ export const DROP_HOLD_REASON =
 export const REPLACEMENT_SEAT_REASON =
   'This joining replaces a dropped candidate whose held incentive was restored, so the seat earns one incentive.';
 
+/** Why the incentive of a replacement lapses when a monthly slab counted an earlier joining of its seat (T-2545f, D-22552). */
+export const SLAB_SEAT_REASON =
+  'A monthly slab already pays an earlier joining of this seat, so the seat earns one incentive.';
+
 /** Why the original incentive of a seat ends when a replacement is linked that was already paid the full amount (T-2544, D-22544). */
 export const SEAT_PAID_REASON =
   'Another joining of this seat was already paid the full amount, so this incentive does not come back: one seat pays one full amount.';
@@ -1321,7 +1325,8 @@ export function onSide(side: IncentiveRoleScope): Prisma.IncentiveWhereInput {
 
 /**
  * Lapses the open incentives of the joining that replaced a dropped candidate (T-1747, FLOW-048) on one side of the seat
- * (T-2544): the seat's original incentive was restored "under original terms", so the seat earns one. A paid one stays.
+ * (T-2544): the seat's original incentive was restored "under original terms", so the seat earns one. A paid one stays, and
+ * nothing lapsed or cut before comes back to it.
  * Returns how many lapsed.
  */
 export async function lapseReplacementIncentives(
@@ -1329,7 +1334,28 @@ export async function lapseReplacementIncentives(
   replacementJoiningId: string,
   userId: string,
   side: IncentiveRoleScope,
+  reason: string = REPLACEMENT_SEAT_REASON,
 ): Promise<number> {
+  // Nothing of this joining comes back later beside the seat's incentive: not a row its own drop or a move out of Joined
+  // lapsed, nor the rest of one paid at its cut (T-2545f).
+  await tx.incentive.updateMany({
+    where: {
+      joiningId: replacementJoiningId,
+      status: 'LAPSED',
+      reason: { in: [DROP_RULE_LAPSE_REASON, LEFT_JOINED_REASON] },
+      ...onSide(side),
+    },
+    data: { reason },
+  });
+  await tx.incentive.updateMany({
+    where: {
+      joiningId: replacementJoiningId,
+      status: 'PAID',
+      amountBeforeDropPaise: { not: null },
+      ...onSide(side),
+    },
+    data: { amountBeforeDropPaise: null },
+  });
   const open = await tx.incentive.findMany({
     where: {
       joiningId: replacementJoiningId,
@@ -1344,7 +1370,7 @@ export async function lapseReplacementIncentives(
       where: { id: row.id, status: row.status },
       data: {
         status: 'LAPSED',
-        reason: REPLACEMENT_SEAT_REASON,
+        reason,
         heldAt: null,
         holdReason: null,
       },
@@ -1357,7 +1383,7 @@ export async function lapseReplacementIncentives(
         kind: 'LAPSED',
         fromStatus: row.status,
         toStatus: 'LAPSED',
-        note: REPLACEMENT_SEAT_REASON,
+        note: reason,
         byId: userId,
       },
       select: { id: true },

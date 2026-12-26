@@ -37,8 +37,11 @@ import {
   INCENTIVE_SIDES,
   lapseReplacementIncentives,
   originalIncentiveStands,
+  SLAB_SEAT_REASON,
   releaseIncentiveHold,
 } from '../incentives/incentive-sync.js';
+import { seatFrom } from '../incentives/seat-earner.js';
+import { loadLinkedSlabs } from '../incentives/slab-seat.js';
 import { staffMailError } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CancelReplacementCaseDto } from './dto/cancel-replacement-case.dto.js';
@@ -560,14 +563,22 @@ export class ReplacementCasesService {
         // The replacement's own lapses whenever the original's stands: restored just now, or never held because a Full
         // drop payout rule made it payable at once (T-2367aa), or any earlier joining's of the seat (T-2544): never paid twice.
         // Per side: the Recruiter's standing incentive never takes the Team Lead's.
-        for (const side of INCENTIVE_SIDES) {
-          if (await originalIncentiveStands(tx, replacement.id, side)) {
-            await lapseReplacementIncentives(
-              tx,
-              replacement.id,
-              caller.id,
-              side,
-            );
+        // Anyone who took the seat after the replacement already is asked the same, in turn (T-2545f).
+        // A monthly slab has no joining, so whom it counted is asked apart; a paid row and the slab row itself stay.
+        const slabPays = await loadLinkedSlabs(tx, replacement.id);
+        for (const id of await seatFrom(tx, replacement.id)) {
+          for (const side of INCENTIVE_SIDES) {
+            if (await originalIncentiveStands(tx, id, side)) {
+              await lapseReplacementIncentives(tx, id, caller.id, side);
+            } else if (slabPays(id, side)) {
+              await lapseReplacementIncentives(
+                tx,
+                id,
+                caller.id,
+                side,
+                SLAB_SEAT_REASON,
+              );
+            }
           }
         }
       });
