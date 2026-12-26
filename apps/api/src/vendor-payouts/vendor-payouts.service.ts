@@ -58,7 +58,8 @@ import {
 } from './commission-engine.js';
 import {
   LIABILITY_SELECT,
-  LIABILITY_TO_RECORD_WHERE,
+  liabilityToRecord,
+  liabilityToRecordWhere,
   liabilityResponse,
   vendorPayoutCode,
 } from './payout-liability.js';
@@ -327,6 +328,10 @@ function payoutSelect(caller: Caller) {
         submission: {
           select: {
             candidate: { select: { id: true, code: true, name: true } },
+            // `liabilityToRecord` only; never in the response.
+            requirement: {
+              select: { client: { select: { dropPayoutRule: true } } },
+            },
             invoiceLines: lines,
           },
         },
@@ -367,7 +372,7 @@ function payoutSelect(caller: Caller) {
       },
       take: 1,
     },
-    // Every liability, rejected or not: the row flag follows LIABILITY_TO_RECORD_WHERE (D-926).
+    // Every liability, rejected or not: the row flag follows `liabilityToRecordWhere` (D-926).
     _count: { select: { liabilities: true } },
     approvedAt: true,
     approvedBy: { select: PERSON_SELECT },
@@ -468,10 +473,13 @@ function toResponse(
     vendorOpenClawbackPaise: offered.openPaise > 0 ? offered.openPaise : null,
     openClawbackLiabilityId: offered.openPaise > 0 ? offered.liabilityId : null,
     droppedInPeriodOn: fromDbDate(droppedInPeriodOn),
-    liabilityToRecord:
-      droppedInPeriodOn !== null &&
-      fields.status !== 'CANCELLED' &&
-      counts.liabilities === 0,
+    liabilityToRecord: liabilityToRecord({
+      status: fields.status,
+      droppedInPeriodOn,
+      replacementEndsOn,
+      liabilities: counts.liabilities,
+      clientRule: joining.submission.requirement.client.dropPayoutRule,
+    }),
     liability: liabilities[0]
       ? {
           id: liabilities[0].id,
@@ -585,7 +593,9 @@ export class VendorPayoutsService {
       });
     }
     if (query.status) filters.push({ status: query.status });
-    if (query.liabilityToRecord) filters.push(LIABILITY_TO_RECORD_WHERE);
+    if (query.liabilityToRecord) {
+      filters.push(liabilityToRecordWhere(this.prisma.vendorPayout.fields));
+    }
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({

@@ -20,7 +20,7 @@ import { addDays, fromDbDate, sentenceDay } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pendingInterviewWhere } from '../common/interview-outcome.js';
 import { fundingShortages } from '../payroll-funding/funding-alert.js';
-import { LIABILITY_TO_RECORD_WHERE } from '../vendor-payouts/payout-liability.js';
+import { liabilityToRecordWhere } from '../vendor-payouts/payout-liability.js';
 import { joiningsTotalsReach } from '../joinings/joinings-reach.js';
 import { joiningsWhere } from '../joinings/joinings.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -99,7 +99,12 @@ const COUNTS: Record<
   // `GET /vendor-payouts?liabilityToRecord=true`: a drop inside the replacement period with no liability on the payout (T-1081).
   VENDOR_LIABILITIES_TO_RECORD: (db, user) =>
     db.vendorPayout.count({
-      where: { AND: [vendorPayoutScope(user), LIABILITY_TO_RECORD_WHERE] },
+      where: {
+        AND: [
+          vendorPayoutScope(user),
+          liabilityToRecordWhere(db.vendorPayout.fields),
+        ],
+      },
     }),
 
   // `GET /client-escalations?status=OPEN`: open ones of clients that are not archived.

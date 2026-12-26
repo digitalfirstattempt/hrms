@@ -90,7 +90,10 @@ function fakeTx(
         .fn()
         .mockResolvedValue({ _sum: { amountPaise: liabilityAdjustedPaise } }),
     },
+    // Nobody replaced the candidate, so the seat has nobody else to give the rest to (T-2545b).
+    replacementCase: { findFirst: vi.fn().mockResolvedValue(null) },
     vendorPayout: {
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ joiningId: 'j1' }),
       update: vi.fn().mockResolvedValue({ id: 'p1' }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },

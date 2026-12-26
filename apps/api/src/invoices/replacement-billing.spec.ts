@@ -7,6 +7,13 @@ import {
   findReplacementBilling,
 } from './replacement-billing.js';
 
+type CreditNote = {
+  reason: 'REPLACEMENT' | 'CANCELLATION';
+  subtotalPaise: number;
+  invoiceLineId: string | null;
+};
+const REPLACEMENT = { reason: 'REPLACEMENT' } as const;
+
 /**
  * A line in force as the read returns it: the note subtotals and the fees of the lines a note could be for, the first of
  * which is this line. A note is an amount that names no line, or `[line id, amount]` (T-2524).
@@ -26,9 +33,9 @@ const line = (
     number: over.number ?? `FA/26-27/${id}`,
     creditDebitNotes: (over.notes ?? []).map((note) =>
       typeof note === 'number'
-        ? { subtotalPaise: note, invoiceLineId: null }
-        : { subtotalPaise: note[1], invoiceLineId: note[0] },
-    ),
+        ? { ...REPLACEMENT, subtotalPaise: note, invoiceLineId: null }
+        : { ...REPLACEMENT, subtotalPaise: note[1], invoiceLineId: note[0] },
+    ) as CreditNote[],
     lines: (over.creditableFees ?? [1_000_000]).map((feePaise, i) => ({
       id: i === 0 ? `line-${id}` : `line-${id}-other-${i}`,
       feePaise,
@@ -36,6 +43,17 @@ const line = (
   },
 });
 type Line = ReturnType<typeof line>;
+
+/** The line's invoice cancelled in full by a credit note, which names no candidate (T-2545d). */
+const cancelled = (of: Line, subtotalPaise = 1_000_000): Line => ({
+  ...of,
+  invoice: {
+    ...of.invoice,
+    creditDebitNotes: [
+      { reason: 'CANCELLATION', subtotalPaise, invoiceLineId: null },
+    ],
+  },
+});
 
 type Link = {
   original: string;
@@ -122,7 +140,7 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
     });
   });
 
-  it('counts only a line in force (void invoice or archived line = not billed) and only REPLACEMENT credit notes', async () => {
+  it('counts only a line in force (void invoice or archived line = not billed) and only REPLACEMENT and CANCELLATION credit notes', async () => {
     const { run, findMany } = db({});
     await run(['b']);
     const { select } = findMany.mock.calls[0]?.[0] as unknown as {
@@ -154,10 +172,10 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
       IN_FORCE_INVOICE_LINE,
     );
     const invoice = original.invoiceLines.select.invoice.select;
-    // A CORRECTION or CANCELLATION credit and any debit note are not read, so they never clear the mark.
+    // A CORRECTION credit and any debit note are not read, so they never clear the mark.
     expect(invoice.creditDebitNotes.where).toEqual({
       kind: 'CREDIT',
-      reason: 'REPLACEMENT',
+      reason: { in: ['REPLACEMENT', 'CANCELLATION'] },
     });
     // Every line such a note could be for: dropped, or with a case in any status, billed per joining or per selection.
     const couldBeCredited = {
@@ -173,6 +191,19 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
         { submission: couldBeCredited },
       ],
     });
+  });
+
+  it('has no entry when the invoice of the original was cancelled: every line of it is credited, whoever stayed (T-2545d)', async () => {
+    const shared = line('a', { creditableFees: [1_000_000, 500_000] });
+    const joiningLine = cancelled(shared, 1_500_000);
+    const { run } = db({ b: { original: 'a', joiningLine } });
+    expect((await run(['b'])).size).toBe(0);
+    // Not the amount decides: a cancellation takes none, and credits the whole invoice.
+    expect(credited(cancelled(shared, 0))).toBe(true);
+    // A line no replacement note could be for (its candidate stayed) is credited as well.
+    expect(
+      credited({ ...cancelled(line('stayed')), id: 'line-elsewhere' }),
+    ).toBe(true);
   });
 
   it('has no entry when the original was never billed (or its invoice is void)', async () => {
@@ -460,12 +491,13 @@ describe('creditedLineIds (T-2545, D-22545)', () => {
       }),
     ];
     const { db } = read(lines);
+    expect(credited(cancelled(line('x')))).toBe(true);
     const ids = await creditedLineIds(db, {});
     expect(ids).toEqual(['line-whole', 'line-named']);
     expect(ids).toEqual(lines.filter(credited).map((l) => l.id));
   });
 
-  it("reads only the caller's where, lines in force a note could be for, on an invoice with a replacement credit note", async () => {
+  it("reads only the caller's where, lines in force a replacement credit note could be for, or on a cancelled invoice", async () => {
     const { db, findMany } = read([]);
     const where = { invoice: { agencyId: 'agency-1' } };
     await expect(creditedLineIds(db, where)).resolves.toEqual([]);
@@ -473,13 +505,28 @@ describe('creditedLineIds (T-2545, D-22545)', () => {
       AND: [
         where,
         IN_FORCE_INVOICE_LINE,
-        CREDITABLE_LINE,
         {
-          invoice: {
-            creditDebitNotes: {
-              some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+          OR: [
+            {
+              AND: [
+                CREDITABLE_LINE,
+                {
+                  invoice: {
+                    creditDebitNotes: {
+                      some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+                    },
+                  },
+                },
+              ],
             },
-          },
+            {
+              invoice: {
+                creditDebitNotes: {
+                  some: { kind: 'CREDIT', reason: 'CANCELLATION' },
+                },
+              },
+            },
+          ],
         },
       ],
     });

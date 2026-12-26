@@ -192,7 +192,7 @@ describe('a payout whose client owes nothing for the seat (T-2545, D-22545)', ()
     });
   });
 
-  it('leaves to the seat a replaced joining, a replacement, a settled drop and a replacement credit note', () => {
+  it('leaves to the seat a replaced joining, a replacement, a settled drop and a credit note that can end its line', () => {
     expect(SEAT_DECIDES_WHERE).toEqual({
       status: 'DUE',
       needsClientPaid: true,
@@ -205,7 +205,10 @@ describe('a payout whose client owes nothing for the seat (T-2545, D-22545)', ()
             archivedAt: null,
             invoice: {
               creditDebitNotes: {
-                some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+                some: {
+                  kind: 'CREDIT',
+                  reason: { in: ['REPLACEMENT', 'CANCELLATION'] },
+                },
               },
             },
           }),

@@ -26,9 +26,11 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   cancelReplacementPayout,
   capEarlierPayouts,
+  lockLaterSeat,
   lockReplacementVendor,
   originalPayoutStands,
   reduceReplacementPayout,
+  settleLaterPayouts,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
@@ -512,6 +514,8 @@ export class ReplacementCasesService {
         if (locked?.stage !== 'JOINED') {
           throw new ConflictException(REPLACEMENT_LEFT);
         }
+        // Somebody who replaced this replacement already (T-2545e): their payout is settled below, so they stay put too.
+        await lockLaterSeat(tx, replacement.id);
         const { count } = await tx.replacementCase.updateMany({
           where: { id, status: 'OPEN' },
           data: {
@@ -543,6 +547,8 @@ export class ReplacementCasesService {
         } else {
           await reduceReplacementPayout(tx, replacement.id, caller.id);
         }
+        // Linked in reverse order (C to D, then this A to C): the later payouts are weighed against the whole seat (T-2545e).
+        await settleLaterPayouts(tx, replacement.id, caller.id);
         // What the replacement was paid before it was linked stays paid, so the earlier payouts give it up (T-2545).
         await capEarlierPayouts(tx, replacement.id, caller.id);
         // The same for the recruiter incentive, held by the drop (T-1748).

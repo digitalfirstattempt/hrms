@@ -18,13 +18,18 @@ import { DROP_RULE_KEPT_WHOLE_NOTE } from '../vendor-payouts/commission-engine.j
 import { PayoutLiabilityService } from '../vendor-payouts/payout-liability.service.js';
 import {
   DROP_HOLD_REASON,
+  lockSeatOf,
+  priceRevenuePayouts,
   releaseDropHold,
   restoreLeftPayout,
   SEAT_DROP_RULE_NOTE,
   SEAT_SHARE_REASON,
   syncVendorPayout,
 } from '../vendor-payouts/payout-sync.js';
-import { notifyVendorPayoutChange } from '../vendor-payouts/vendor-joined-notices.js';
+import {
+  notifyVendorJoined,
+  notifyVendorPayoutChange,
+} from '../vendor-payouts/vendor-joined-notices.js';
 import {
   applyDropPayoutRule,
   reapplyDropPayoutRule,
@@ -148,7 +153,25 @@ function seat(opts: {
   stageAtLink?: Stage;
   /** Who replaced whom before the drop; A by C unless said. */
   links?: [string, string, Date][];
+  /** Every vendor is paid 10% of the client's fee by a job term (T-2545e). */
+  percent?: boolean;
+  /** Client invoice lines, newest last: the joining, its fee and the invoice. */
+  lines?: { joiningId: string; feePaise: number; invoiceId: string }[];
 }) {
+  const stages: Record<string, Stage> = {};
+  const invoiceLines: Row[] = (opts.lines ?? []).map((line) => ({
+    id: `l-${line.invoiceId}`,
+    ...line,
+    invoice: { status: 'ISSUED', totalPaise: 100, offsetPaise: 0 },
+  }));
+  /** The newest line in force of a joining, as `SEAT_REVENUE_LINE` reads it. */
+  const linesOf = (joiningId: string) =>
+    invoiceLines
+      .filter(
+        (l) =>
+          l.joiningId === joiningId && (l.invoice as Row).status === 'ISSUED',
+      )
+      .slice(-1);
   const incentiveEvents: Row[] = [];
   const payoutEvents: Row[] = [];
   const adjustments: Row[] = [];
@@ -157,6 +180,7 @@ function seat(opts: {
   const payouts: Row[] = [];
   const cases: Row[] = (opts.links ?? [['a', 'c', LINKED]]).map(
     ([from, to, closedAt]) => ({
+      id: `case-${from}`,
       status: 'FULFILLED',
       originalJoiningId: from,
       replacementJoiningId: to,
@@ -228,6 +252,7 @@ function seat(opts: {
       get: () => ({
         id: row.joiningId,
         submissionId: `s-${row.joiningId as string}`,
+        submission: { requirementId: 'job' },
       }),
     });
     return row;
@@ -255,21 +280,35 @@ function seat(opts: {
     }
     return undefined;
   };
-  const joining = (id: string) => ({
+  const droppedOn: Record<string, Date> = {};
+  const joining = (id: string): Row => ({
     id,
     submissionId: `s-${id}`,
     joiningDate: new Date(`${DAY[0]}T00:00:00.000Z`),
+    droppedOn: droppedOn[id] ?? null,
+    rateSnapshotAt: null,
     annualCtcPaise: null,
-    invoiceLines: [],
-    replacementFor: null,
+    invoiceLines: linesOf(id),
+    get replacementFor() {
+      const link = cases.find(
+        (c) => c.status === 'FULFILLED' && c.replacementJoiningId === id,
+      );
+      return link
+        ? { originalJoining: joining(link.originalJoiningId as string) }
+        : null;
+    },
     submission: {
       invoiceLines: [],
+      stage: stages[id] ?? 'JOINED',
+      _count: { stageChanges: 1 },
+      stageChanges: [],
       requirementId: 'job',
       candidateId: `cand-${id}`,
       requirement: {
         id: 'job',
         clientId: 'cl',
         replacementDays: 90,
+        approvalStatus: 'APPROVED',
         client: {
           replacementDeadlineDays: 30,
           dropPayoutRule: opts.rule,
@@ -298,7 +337,13 @@ function seat(opts: {
     $queryRaw: (sql: TemplateStringsArray, value: string | string[]) =>
       Promise.resolve(
         sql.join('').includes('"submissions"')
-          ? [{ stage: opts.stageAtLink ?? 'JOINED' }]
+          ? [
+              {
+                stage: String(value).startsWith('s-')
+                  ? (opts.stageAtLink ?? 'JOINED')
+                  : (stages[value as string] ?? 'JOINED'),
+              },
+            ]
           : sql.join('').includes('"vendor_payouts"') && !Array.isArray(value)
             ? payouts.filter((p) => p.id === value).map((p) => ({ ...p }))
             : [],
@@ -320,10 +365,30 @@ function seat(opts: {
       aggregate: () => Promise.resolve({ _sum: { tdsPaise: 0 } }),
     },
     vendorCommercialAgreement: { findMany: () => Promise.resolve([]) },
-    requirementPayoutTerm: { findUnique: () => Promise.resolve(null) },
+    requirementPayoutTerm: {
+      findUnique: () =>
+        Promise.resolve(
+          opts.percent
+            ? {
+                kind: 'PERCENT_OF_REVENUE',
+                amountPaise: null,
+                basisPoints: 1_000,
+                slabs: null,
+              }
+            : null,
+        ),
+    },
     invoiceLine: {
-      findFirst: () => Promise.resolve(null),
-      findMany: () => Promise.resolve([]),
+      findFirst: ({ where }: { where: { OR: { joiningId?: string }[] } }) =>
+        Promise.resolve(linesOf(where.OR[0]?.joiningId ?? '')[0] ?? null),
+      // By invoice for a raise; no credit note covers any line.
+      findMany: ({ where }: { where: Row }) =>
+        Promise.resolve(
+          invoiceLines.filter(
+            (l) =>
+              where.invoiceId !== undefined && l.invoiceId === where.invoiceId,
+          ),
+        ),
     },
   };
   const db = tx as unknown as Prisma.TransactionClient;
@@ -336,6 +401,24 @@ function seat(opts: {
     dropDay,
     replacementDays: 90,
   });
+  const decideAll = async (how: 'approve' | 'reject') => {
+    for (const l of liabilities.filter((x) => x.status === 'PROPOSED')) {
+      const service = new PayoutLiabilityService(
+        prisma as unknown as PrismaService,
+      );
+      Object.defineProperty(service, 'find', {
+        value: () => Promise.resolve({ payoutId: l.payoutId }),
+      });
+      Object.defineProperty(service, 'read', {
+        value: () => Promise.resolve({}),
+      });
+      await service[how](
+        { id: 'boss', role: 'BOSS', agencyId: 'ag' },
+        l.id as string,
+        { note: 'Decided.' },
+      );
+    }
+  };
   const sum = (rows: Row[], of: (r: Row) => number) =>
     rows.reduce((total, r) => total + of(r), 0);
   const sideRows = (tl: boolean) =>
@@ -368,8 +451,21 @@ function seat(opts: {
     /** Nothing waits for ever: no hold is left on the seat. */
     held: () =>
       [...incentives, ...payouts].filter((r) => r.heldAt !== null).length,
-    drop: (day: string, who = 'c') =>
-      applyDropPayoutRule(db, placement(day, who), 'u-1', { hold: true }),
+    drop: (day: string, who = 'c') => {
+      stages[who] = 'DROPPED';
+      droppedOn[who] = new Date(`${day}T00:00:00.000Z`);
+      if (!cases.some((c) => c.originalJoiningId === who)) {
+        cases.push({
+          id: `case-${who}`,
+          status: 'OPEN',
+          originalJoiningId: who,
+          replacementJoiningId: null,
+        });
+      }
+      return applyDropPayoutRule(db, placement(day, who), 'u-1', {
+        hold: true,
+      });
+    },
     correct: (day: string, who = 'c') =>
       reapplyDropPayoutRule(db, placement(day, who), 'u-1'),
     outside: async (who = 'c') => {
@@ -379,47 +475,69 @@ function seat(opts: {
     },
     /** The money side of a move to Joined, from Dropped itself or, step by step, from Selected (T-2547). */
     back: async (who = 'c', from: Stage = 'DROPPED') => {
+      stages[who] = 'JOINED';
       const move = { submissionId: `s-${who}`, userId: 'u-1', from };
       await syncVendorPayout(db, { ...move, to: 'JOINED' });
       await lapseIncentives(db, { ...move, to: 'JOINED' });
     },
     /** The money side of a move from Joined back to Selected (T-2549). */
     leave: async (who = 'c') => {
+      stages[who] = 'SELECTED';
       const move = { submissionId: `s-${who}`, userId: 'u-1' };
       await syncVendorPayout(db, { ...move, from: 'JOINED', to: 'SELECTED' });
       await lapseIncentives(db, { ...move, from: 'JOINED', to: 'SELECTED' });
     },
     /** The money side of the drop of someone moved back first, in the order `changeStage` runs it (T-2549). */
     dropAfterLeaving: async (day: string, who = 'c') => {
+      stages[who] = 'DROPPED';
       await restoreLeftPayout(db, `s-${who}`, 'u-1');
       await restoreLeftIncentives(db, `s-${who}`, 'u-1');
       await applyDropPayoutRule(db, placement(day, who), 'u-1', { hold: true });
     },
-    approveAll: async () => {
-      for (const l of liabilities.filter((x) => x.status === 'PROPOSED')) {
-        const service = new PayoutLiabilityService(
-          prisma as unknown as PrismaService,
-        );
-        Object.defineProperty(service, 'find', {
-          value: () => Promise.resolve({ payoutId: l.payoutId }),
-        });
-        Object.defineProperty(service, 'read', {
-          value: () => Promise.resolve({}),
-        });
-        await service.approve(
-          { id: 'boss', role: 'BOSS', agencyId: 'ag' },
-          l.id as string,
-          {},
-        );
-      }
-    },
-    link: async (from: string, to: string, at = LINKED) => {
-      cases.push({
-        id: `case-${from}`,
-        status: 'OPEN',
-        originalJoiningId: from,
-        replacementJoiningId: null,
+    approveAll: () => decideAll('approve'),
+    /** Rejects every waiting liability (T-2545b). */
+    rejectAll: () => decideAll('reject'),
+    /** A liability Accounts records by hand on a payout, so that it keeps `keeps` of ₹30,000 (T-2545b). */
+    byHand: async (payoutId: string, taken: number) => {
+      await db.vendorPayoutLiability.create({
+        data: {
+          payoutId,
+          note: 'By hand.',
+          reason: 'DROPOUT',
+          amountPaise: taken,
+        } as never,
       });
+    },
+    /** The client invoice is voided and raised again at another fee (T-2545e). */
+    reinvoice: async (joiningId: string, feePaise: number) => {
+      for (const l of invoiceLines)
+        if (l.joiningId === joiningId) (l.invoice as Row).status = 'VOID';
+      const invoiceId = `inv-${invoiceLines.length + 1}`;
+      invoiceLines.push({
+        id: `l-${invoiceId}`,
+        joiningId,
+        submissionId: null,
+        feePaise,
+        invoiceId,
+        invoice: { status: 'ISSUED', totalPaise: 100, offsetPaise: 0 },
+      });
+      await priceRevenuePayouts(db, invoiceId, 'u-1');
+    },
+    /** The live payouts of one joining. */
+    liveOf: (joiningId: string) =>
+      payouts.filter(
+        (p) => p.joiningId === joiningId && p.status !== 'CANCELLED',
+      ),
+    link: async (from: string, to: string, at = LINKED) => {
+      if (!cases.some((c) => c.id === `case-${from}`)) {
+        cases.push({
+          id: `case-${from}`,
+          status: 'OPEN',
+          originalJoiningId: from,
+          replacementJoiningId: null,
+        });
+      }
+      stages[from] ??= 'DROPPED';
       const service = new ReplacementCasesService({
         ...prisma,
         joining: { findFirst: () => Promise.resolve(joining(to)) },
@@ -1373,5 +1491,469 @@ describe('Joined, back to Selected, then Dropped: the same money as a drop strai
     await expect(restoreLeftPayout(db, 's-c', 'u-1')).rejects.toThrow(
       ConflictException,
     );
+  });
+});
+
+/** ₹10,000 of ₹30,000 paid to C before the link; the payout waits to be brought down by it. */
+const cPaidTen = () => pay('c', { paidPaise: 1_000_000 });
+
+describe('a liability recorded by hand on the first candidate while the replacement has the seat (T-2545b)', () => {
+  it.each([
+    ['₹10,000', 2_000_000, 1_000_000],
+    ['nothing', FULL, 0],
+    ['₹29,999.99', 1, 2_999_999],
+  ])(
+    'A keeps %s: the replacement is raised the rest, so the seat pays ₹30,000, to be approved again',
+    async (_name, taken, keeps) => {
+      const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+      await s.byHand('p-a', taken);
+      expect(s.vendorKeeps()).toBe(FULL);
+      expect(s.liveOf('c')).toHaveLength(0);
+      vi.mocked(notifyVendorJoined).mockClear();
+      await s.approveAll();
+      expect(s.vendorKeeps()).toBe(FULL);
+      const own = s.liveOf('c');
+      expect(own).toHaveLength(1);
+      expect(own[0]).toMatchObject({
+        status: 'DUE',
+        amountPaise: FULL,
+        adjustmentPaise: keeps === 0 ? 0 : -keeps,
+        approvedAt: null,
+      });
+      // The vendor heard of the joining long ago: this is the priced notice, with the rest.
+      expect(vi.mocked(notifyVendorJoined).mock.lastCall?.[1]).toMatchObject({
+        joiningId: 'c',
+        priced: true,
+        payout: { amountPaise: FULL - keeps },
+      });
+    },
+  );
+
+  it('counts a claw-back of paid money as not kept: ₹30,000 paid on A, ₹20,000 to recover, ₹20,000 for C', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('a', { status: 'PAID', paidPaise: FULL }), cancelled],
+    });
+    await s.byHand('p-a', 2_000_000);
+    await s.approveAll();
+    expect(s.liabilities[0]).toMatchObject({ clawbackPaise: 2_000_000 });
+    expect(s.payout('p-a')).toMatchObject({ status: 'PAID', paidPaise: FULL });
+    expect(s.liveOf('c')).toMatchObject([
+      { amountPaise: FULL, adjustmentPaise: -1_000_000 },
+    ]);
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('gives the rest on the payout C was paid ₹10,000 of before the link, never a second one', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('a'), cPaidTen()],
+      links: [],
+    });
+    await s.link('a', 'c');
+    expect(s.payout('p-a').adjustmentPaise).toBe(-1_000_000);
+    await s.byHand('p-a', 1_500_000);
+    await s.approveAll();
+    // A keeps ₹5,000, so C goes from ₹10,000 to ₹25,000 and is due again.
+    expect(s.liveOf('c')).toMatchObject([
+      {
+        id: 'p-c',
+        status: 'DUE',
+        paidPaise: 1_000_000,
+        adjustmentPaise: -500_000,
+        approvedAt: null,
+      },
+    ]);
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('counts everyone of the chain: C was paid ₹10,000, A is left ₹5,000, so D gets ₹15,000', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('a'), cPaidTen(), pay('d')],
+      links: [],
+    });
+    await s.link('a', 'c');
+    await s.link('c', 'd');
+    expect(s.liveOf('d')).toHaveLength(0);
+    await s.byHand('p-a', 1_500_000);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(FULL);
+    expect(s.liveOf('d')).toMatchObject([
+      { amountPaise: FULL, adjustmentPaise: -1_500_000 },
+    ]);
+  });
+
+  it('the same when the liability was approved before D was linked: D’s own payout goes down to the ₹15,000', async () => {
+    const s = seat({
+      rule: 'ZERO',
+      payouts: [pay('a'), cPaidTen(), pay('d')],
+      links: [],
+    });
+    await s.link('a', 'c');
+    await s.drop(DAY[45]);
+    // The rule waits on C's own ₹10,000 and on A; a person settles A at ₹5,000 instead, and D joins.
+    await s.rejectAll();
+    await s.byHand('p-a', 1_500_000);
+    await s.approveAll();
+    await s.link('c', 'd');
+    expect(s.payout('p-d')).toMatchObject({
+      status: 'DUE',
+      adjustmentPaise: -1_500_000,
+    });
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('a liability on C, whose own payout is the rest, leaves D what both do not keep', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+    await s.byHand('p-a', 2_000_000);
+    await s.approveAll();
+    await s.drop(DAY[45]);
+    await s.link('c', 'd');
+    const [c] = s.liveOf('c');
+    await s.byHand(c?.id as string, 1_500_000);
+    await s.approveAll();
+    expect(s.liveOf('d')).toMatchObject([
+      { amountPaise: FULL, adjustmentPaise: -1_500_000 },
+    ]);
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('a proposed or rejected one changes nothing while C is at Joined', async () => {
+    const s = seat({ rule: 'ZERO', payouts: [pay('a'), cancelled] });
+    await s.byHand('p-a', FULL);
+    await s.rejectAll();
+    expect(s.liveOf('c')).toHaveLength(0);
+    expect(s.payout('p-a').heldAt).toBeNull();
+    expect(s.liabilities).toHaveLength(1);
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('nobody else in the seat: nothing is raised for the one who was cut', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('a')], links: [] });
+    await s.byHand('p-a', 2_000_000);
+    await s.approveAll();
+    expect(s.payouts).toHaveLength(1);
+    expect(s.vendorKeeps()).toBe(1_000_000);
+  });
+
+  it('approved, then C drops on day 45: half of the ₹20,000 rest stays, and all of it is back when C returns', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+    await s.byHand('p-a', 2_000_000);
+    await s.approveAll();
+    await s.drop(DAY[45]);
+    expect(s.live('PROPOSED')).toMatchObject([{ amountPaise: 1_000_000 }]);
+    await s.back();
+    expect(s.vendorKeeps()).toBe(FULL);
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(2_000_000);
+  });
+
+  it.each(['ZERO', 'PRO_RATA', 'FULL'] as const)(
+    '%s, it still waits when C drops: approved, nothing is raised for C, whose return or replacement gets the rest',
+    async (rule) => {
+      for (const next of ['back', 'link'] as const) {
+        const s = seat({
+          rule,
+          payouts: [pay('a'), cancelled, pay('d')],
+        });
+        if (next === 'back') s.payouts.pop();
+        await s.byHand('p-a', 2_000_000);
+        await s.drop(DAY[45]);
+        await s.approveAll();
+        expect(s.liveOf('c')).toHaveLength(0);
+        expect(s.payout('p-a')).toMatchObject({
+          adjustmentPaise: -2_000_000,
+          heldAt: null,
+        });
+        if (next === 'back') await s.back();
+        else await s.link('c', 'd');
+        expect(s.liveOf(next === 'back' ? 'c' : 'd')).toHaveLength(1);
+        expect(s.vendorKeeps()).toBe(FULL);
+      }
+    },
+  );
+
+  it.each([
+    ['ZERO', DAY[45], 0],
+    ['PRO_RATA', DAY[45], 1_500_000],
+    ['PRO_RATA', LAST_DAY, FULL],
+    ['FULL', DAY[45], FULL],
+  ] as const)(
+    '%s, it still waits when C drops on %s: rejected, the client rule that stepped aside for it is applied, %d paise',
+    async (rule, dropDay, keeps) => {
+      const s = seat({ rule, payouts: [pay('a'), cancelled] });
+      await s.byHand('p-a', 2_000_000);
+      await s.drop(dropDay);
+      expect(s.liabilities).toHaveLength(1);
+      await s.rejectAll();
+      const waits = keeps !== FULL;
+      expect(s.live('PROPOSED')).toHaveLength(waits ? 1 : 0);
+      if (waits) {
+        expect(s.live('PROPOSED')[0]).toMatchObject({
+          payoutId: 'p-a',
+          note: SEAT_DROP_RULE_NOTE,
+        });
+      }
+      expect(s.payout('p-a').holdReason).toBe(waits ? DROP_HOLD_REASON : null);
+      await s.approveAll();
+      expect(s.vendorKeeps()).toBe(keeps);
+      expect(s.liveOf('c')).toHaveLength(0);
+    },
+  );
+
+  it("the rule's own rejected liability is not proposed again, nor is one once D has the seat", async () => {
+    const s = seat({ rule: 'ZERO', payouts: [pay('a'), cancelled] });
+    await s.drop(DAY[45]);
+    await s.rejectAll();
+    expect(s.liabilities).toHaveLength(1);
+    const t = seat({ rule: 'ZERO', payouts: [pay('a'), cancelled, pay('d')] });
+    await t.byHand('p-a', FULL);
+    await t.drop(DAY[45]);
+    await t.link('c', 'd');
+    await t.rejectAll();
+    expect(t.liabilities).toHaveLength(1);
+    expect(t.vendorKeeps()).toBe(FULL);
+  });
+
+  it('is a 409 when a link finished while the seat was being locked', async () => {
+    const s = seat({ rule: 'ZERO', payouts: [pay('a')], links: [] });
+    const taken = { replacementJoiningId: 'c' };
+    const reads = vi
+      .fn()
+      .mockResolvedValue(null)
+      .mockResolvedValueOnce(null) // nobody has the seat yet
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(taken);
+    const db = { ...s.db, replacementCase: { findFirst: reads } };
+    await expect(
+      lockSeatOf(db as unknown as Prisma.TransactionClient, 'p-a'),
+    ).rejects.toThrow(ConflictException);
+  });
+});
+
+describe('links made in reverse order: C to D first, then A to C (T-2545e)', () => {
+  const REVERSE: [string, string, Date][] = [['c', 'd', BEFORE]];
+  const held = { heldAt: BEFORE, holdReason: DROP_HOLD_REASON };
+  /** An approved liability by hand that left a payout `keeps`. */
+  const settle = async (
+    s: ReturnType<typeof seat>,
+    id: string,
+    keeps: number,
+  ) => {
+    const taken = FULL - keeps;
+    s.liabilities.push({
+      id: `li-${id}`,
+      payoutId: id,
+      status: 'APPROVED',
+      amountPaise: taken,
+      adjustmentId: `ad-${id}`,
+    });
+    await s.db.vendorPayoutAdjustment.create({
+      data: {
+        id: `ad-${id}`,
+        payoutId: id,
+        amountPaise: -taken,
+        reason: 'Held back.',
+      } as never,
+    });
+    s.payout(id).adjustmentPaise =
+      (s.payout(id).adjustmentPaise as number) - taken;
+  };
+  /** The share C kept, taken off D when C to D was linked. */
+  const share = async (
+    s: ReturnType<typeof seat>,
+    id: string,
+    paise: number,
+  ) => {
+    await s.db.vendorPayoutAdjustment.create({
+      data: {
+        payoutId: id,
+        amountPaise: -paise,
+        reason: SEAT_SHARE_REASON,
+      } as never,
+    });
+    s.payout(id).adjustmentPaise =
+      (s.payout(id).adjustmentPaise as number) - paise;
+  };
+
+  it('A stands: D, never weighed against A before, is cancelled, and so is an unpaid one of C', async () => {
+    for (const own of [[], [pay('c')]]) {
+      const s = seat({
+        rule: 'PRO_RATA',
+        payouts: [pay('a', held), ...own, pay('d', { approvedAt: BEFORE })],
+        links: REVERSE,
+      });
+      await s.link('a', 'c');
+      expect(s.payout('p-d').status).toBe('CANCELLED');
+      expect(s.liveOf('c')).toHaveLength(0);
+      expect(s.payout('p-a').heldAt).toBeNull();
+      expect(s.vendorKeeps()).toBe(FULL);
+    }
+  });
+
+  it('A was settled at ₹10,000: D goes down to ₹20,000', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('a'), pay('d')],
+      links: REVERSE,
+    });
+    await settle(s, 'p-a', 1_000_000);
+    await s.link('a', 'c');
+    expect(s.payout('p-d')).toMatchObject({
+      status: 'DUE',
+      adjustmentPaise: -1_000_000,
+    });
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it.each([
+    [1_000_000, 2_000_000],
+    [FULL, 0],
+  ])(
+    'what D was paid (%d paise) stays, and A gives it up',
+    async (paidPaise, left) => {
+      const s = seat({
+        rule: 'PRO_RATA',
+        payouts: [
+          pay('a', held),
+          pay('d', { paidPaise, status: paidPaise === FULL ? 'PAID' : 'DUE' }),
+        ],
+        links: REVERSE,
+      });
+      await s.link('a', 'c');
+      expect(s.vendorKeeps()).toBe(FULL);
+      expect(s.liveOf('d')).toHaveLength(1);
+      expect(
+        s
+          .liveOf('a')
+          .map(
+            (p) => (p.amountPaise as number) + (p.adjustmentPaise as number),
+          ),
+      ).toEqual(left === 0 ? [] : [left]);
+    },
+  );
+
+  it('A and C both settled at ₹10,000: C keeps its own, D is left the last ₹10,000', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('a'), pay('c'), pay('d')],
+      links: REVERSE,
+    });
+    await settle(s, 'p-a', 1_000_000);
+    await settle(s, 'p-c', 1_000_000);
+    await share(s, 'p-d', 1_000_000);
+    await s.link('a', 'c');
+    expect(s.payout('p-c')).toMatchObject({ adjustmentPaise: -2_000_000 });
+    expect(s.payout('p-d')).toMatchObject({ adjustmentPaise: -2_000_000 });
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('A settled at ₹10,000, C stands and D was paid ₹10,000: C gives up the difference', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [
+        pay('a'),
+        pay('c', { amountPaise: FULL }),
+        pay('d', { status: 'PAID', paidPaise: 1_000_000 }),
+      ],
+      links: REVERSE,
+    });
+    await settle(s, 'p-a', 1_000_000);
+    await share(s, 'p-d', 2_000_000);
+    await s.link('a', 'c');
+    expect(s.vendorKeeps()).toBe(FULL);
+    expect(s.payout('p-a').adjustmentPaise).toBe(-2_000_000);
+    expect(s.payout('p-c').adjustmentPaise).toBe(-2_000_000);
+  });
+
+  it('everything was paid already: it stays, and the event is written once', async () => {
+    const paid = { status: 'PAID', paidPaise: FULL };
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('a', paid), pay('d', paid)],
+      links: REVERSE,
+    });
+    await s.link('a', 'c');
+    expect(s.vendorKeeps()).toBe(2 * FULL);
+    expect(s.payoutEvents).toHaveLength(0);
+  });
+});
+
+describe("the invoice a replacement's percent of revenue was priced on is raised again (T-2545e)", () => {
+  /** 10% of ₹3,00,000 is ₹30,000. */
+  const FEE = 30_000_000;
+  const term = { jdTermKind: 'PERCENT_OF_REVENUE' };
+  const priced = (over: Row = {}, links?: [string, string, Date][]) =>
+    seat({
+      rule: 'PRO_RATA',
+      percent: true,
+      lines: [{ joiningId: 'a', feePaise: FEE, invoiceId: 'inv-1' }],
+      payouts: [pay('c', { ...term, vendorId: 'v-1', ...over })],
+      links,
+    });
+
+  it('moves the payout to the new line and keeps the share cut: ₹36,000 less ₹10,000', async () => {
+    const s = priced({ adjustmentPaise: -1_000_000 });
+    await s.reinvoice('a', 36_000_000);
+    expect(s.payout('p-c')).toMatchObject({
+      status: 'DUE',
+      amountPaise: 3_600_000,
+      flatPaise: 3_600_000,
+      adjustmentPaise: -1_000_000,
+    });
+    expect(s.payoutEvents).toMatchObject([
+      { payoutId: 'p-c', kind: 'REPRICED', toAmountPaise: 3_600_000 },
+    ]);
+    // Only the seat's own line moves it: raised again at the same fee it writes nothing more.
+    await s.reinvoice('a', 36_000_000);
+    expect(s.payoutEvents).toHaveLength(1);
+  });
+
+  it('follows the line of any earlier joining of the chain', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      percent: true,
+      lines: [{ joiningId: 'a', feePaise: FEE, invoiceId: 'inv-1' }],
+      payouts: [pay('d', { ...term, vendorId: 'v-1' })],
+      links: [
+        ['a', 'c', BEFORE],
+        ['c', 'd', LINKED],
+      ],
+    });
+    await s.reinvoice('a', 24_000_000);
+    expect(s.payout('p-d').amountPaise).toBe(2_400_000);
+  });
+
+  it.each([
+    ['approved', { approvedAt: BEFORE }],
+    ['part paid', { paidPaise: 1_000_000 }],
+    ['paid', { status: 'PAID', paidPaise: FULL }],
+    ['cancelled', { status: 'CANCELLED' }],
+    ['priced by the vendor terms', { jdTermKind: null }],
+  ])('leaves a payout that is %s as it is', async (_name, over) => {
+    const s = priced(over);
+    await s.reinvoice('a', 36_000_000);
+    expect(s.payout('p-c').amountPaise).toBe(FULL);
+    expect(s.payoutEvents).toHaveLength(0);
+  });
+
+  it('leaves one billed on its own line, and one in another seat', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      percent: true,
+      lines: [
+        { joiningId: 'a', feePaise: FEE, invoiceId: 'inv-1' },
+        { joiningId: 'c', feePaise: FEE, invoiceId: 'inv-2' },
+      ],
+      payouts: [pay('c', { ...term, vendorId: 'v-1' })],
+    });
+    await s.reinvoice('a', 36_000_000);
+    expect(s.payout('p-c').amountPaise).toBe(FULL);
+    const other = priced({}, []);
+    await other.reinvoice('a', 36_000_000);
+    expect(other.payout('p-c').amountPaise).toBe(FULL);
   });
 });

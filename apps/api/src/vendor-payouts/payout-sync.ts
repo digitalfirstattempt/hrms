@@ -155,7 +155,7 @@ export async function syncVendorPayout(
       },
       data: { droppedInPeriodOn: null },
     });
-    await returnSeatShare(tx, move.submissionId, move.userId);
+    await returnSeatShare(tx, { submissionId: move.submissionId }, move.userId);
   }
 }
 
@@ -316,22 +316,67 @@ async function lockVendor(
   await tx.$queryRaw`SELECT "id" FROM "vendors" WHERE "id" = ${vendorId} FOR NO KEY UPDATE`;
 }
 
+/** Locks the vendors of these joinings, in id order (T-2545, T-2545e). */
+async function lockVendorsOf(
+  tx: Prisma.TransactionClient,
+  joiningIds: readonly string[],
+): Promise<void> {
+  const vendorIds = new Set<string>();
+  for (const id of joiningIds) {
+    const joining = await tx.joining.findUnique({
+      where: { id },
+      select: {
+        submission: { select: { candidate: { select: { vendorId: true } } } },
+      },
+    });
+    const vendorId = joining?.submission.candidate.vendorId;
+    if (vendorId) vendorIds.add(vendorId);
+  }
+  for (const vendorId of [...vendorIds].sort()) await lockVendor(tx, vendorId);
+}
+
 /**
- * Locks the vendor of a joining about to be linked as a replacement (T-2545), before the link touches the first
- * candidate's payout: the order a raise takes, which the link may have to do itself (`reduceReplacementPayout`).
+ * Locks the vendor of a joining about to be linked as a replacement (T-2545), and of anyone who took the seat after it
+ * (T-2545e), before the link touches the first candidate's payout: the order a raise takes, which the link may have to do
+ * itself (`reduceReplacementPayout`).
  */
 export async function lockReplacementVendor(
   tx: Prisma.TransactionClient,
   joiningId: string,
 ): Promise<void> {
-  const joining = await tx.joining.findUnique({
-    where: { id: joiningId },
-    select: {
-      submission: { select: { candidate: { select: { vendorId: true } } } },
-    },
-  });
-  const vendorId = joining?.submission.candidate.vendorId;
-  if (vendorId) await lockVendor(tx, vendorId);
+  await lockVendorsOf(tx, [
+    joiningId,
+    ...(await laterSeatJoinings(tx, joiningId)),
+  ]);
+}
+
+/**
+ * Locks the submission of a joining, as a stage move does first, and gives its stage; null when it is archived. Prisma
+ * can't express the lock.
+ */
+async function lockStageOf(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+): Promise<Stage | null> {
+  const [locked] = await tx.$queryRaw<{ stage: Stage }[]>`
+    SELECT s."stage"::text AS "stage" FROM "submissions" s
+    JOIN "joinings" j ON j."submissionId" = s."id"
+    WHERE j."id" = ${joiningId} AND s."archivedAt" IS NULL
+    FOR NO KEY UPDATE OF s`;
+  return locked?.stage ?? null;
+}
+
+/**
+ * Locks the submission of whoever is in the seat already when a joining is linked before them (T-2545e: C to D was linked
+ * first, then A to C), so they cannot leave while the link settles their payout. Before the case row, like the lock on the
+ * replacement's own submission. Nothing when nobody took the seat after it.
+ */
+export async function lockLaterSeat(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+): Promise<void> {
+  const latest = (await laterSeatJoinings(tx, joiningId)).at(-1);
+  if (latest) await lockStageOf(tx, latest);
 }
 
 /**
@@ -341,7 +386,8 @@ export async function lockReplacementVendor(
  * line up, its own or, for a linked replacement, the one the seat is billed on (`earlierRevenueOf`, T-2545), and raises
  * nothing while there is none yet. `linked` is set when the joining was just linked as a replacement
  * (`reduceReplacementPayout`): it too prices only a percent-of-revenue term, and only a joining with no line of its own (the
- * invoice raise priced that one). A closure-slab row then settles the month (`settleSlabMonth`)
+ * invoice raise priced that one). `rest` is set when an earlier candidate of the seat now keeps less (`giveSeatRest`,
+ * T-2545b): any terms price it, and the vendor, told long ago of the joining, hears the amount as a priced payout. A closure-slab row then settles the month (`settleSlabMonth`)
  * unless `settleMonth` is false (the settle's own raises).
  */
 async function raiseForJoining(
@@ -352,11 +398,13 @@ async function raiseForJoining(
     revenuePaise?: number | null;
     settleMonth?: boolean;
     linked?: boolean;
+    rest?: boolean;
   } = {},
 ): Promise<void> {
   const revenuePaise = opts.revenuePaise ?? null;
   // Priced after the joined notice was sent: at the invoice, or at the link (T-2545).
   const pricedLater = revenuePaise !== null || opts.linked === true;
+  const toldBefore = pricedLater || opts.rest === true;
   const joining = await tx.joining.findFirst({
     where,
     select: {
@@ -420,7 +468,7 @@ async function raiseForJoining(
       joiningDay,
       requirement: joining.submission.requirement,
       payout,
-      priced: pricedLater,
+      priced: toldBefore,
       noTerms,
     });
   // The terms in force on the joining day: a commercial agreement version, else the vendor's standard terms (T-847, D-330).
@@ -433,7 +481,7 @@ async function raiseForJoining(
   );
   if (!jdTerm && terms.payoutKind === null) {
     // No terms, no payout; the vendor still hears its candidate joined, at Joined only, never on an invoice raise (T-2341a).
-    if (!pricedLater) await tellVendor(null, true);
+    if (!toldBefore) await tellVendor(null, true);
     return;
   }
   // The invoice raise and the link price only a percent-of-revenue job term; every other payout was priced, or refused, at
@@ -466,11 +514,15 @@ async function raiseForJoining(
   }
   // One seat, one standing payout (T-1747; the whole chain, T-2545): none is raised while anyone else of the seat has one,
   // before this joining, or after it when a dropped candidate is priced late (its client invoice came after the drop).
-  const seat = [
-    ...(await earlierSeatJoinings(tx, joining.id)),
-    ...(await laterSeatJoinings(tx, joining.id)),
-  ];
-  if (await seatPayoutStands(tx, seat)) return;
+  // Only whoever is in the seat now is raised what a standing payout leaves of the full amount (T-2545b).
+  const earlier = await earlierSeatJoinings(tx, joining.id);
+  const later = await laterSeatJoinings(tx, joining.id);
+  const seat = [...earlier, ...later];
+  const filled =
+    later.length > 0
+      ? await seatPayoutStands(tx, seat)
+      : await seatIsFull(tx, seat);
+  if (filled) return;
   const kept = await keptOnSeat(tx, seat);
   let rate: {
     kind: VendorPayoutKind;
@@ -489,7 +541,7 @@ async function raiseForJoining(
       }
       // Not invoiced yet: the invoice raise prices it (`priceRevenuePayouts`); the vendor hears the amount then.
       if (revenue === null) {
-        if (!pricedLater) await tellVendor(null);
+        if (!toldBefore) await tellVendor(null);
         return;
       }
     }
@@ -600,7 +652,10 @@ async function raiseForJoining(
       replacementEndsOn,
     }),
     // An invoiced placement releases by the client's receipts whatever the terms say (`addPayout`).
-    waitsForClient: needsClientPaid || pricedLater,
+    waitsForClient:
+      needsClientPaid ||
+      pricedLater ||
+      (opts.rest === true && jdTerm?.kind === 'PERCENT_OF_REVENUE'),
   });
   if (jdTerm?.kind === 'CLOSURE_SLAB' && opts.settleMonth !== false) {
     await settleSlabMonth(
@@ -840,7 +895,8 @@ async function repriceRevenuePayout(
  * (`InvoicesService.issue`): for each placement line of the new invoice whose client fee is owed (`BILLABLE_JOINING`: at
  * Joined, or a drop the client still pays for, T-2545) and whose own vendor has such a term on the job, the payout is the term's share of the line's fee (before GST). A placement that already has a
  * live percent-of-revenue payout (its earlier invoice was voided) is repriced on the new line while it is due, unpaid and
- * not approved (`repriceRevenuePayout`, T-2221). Any other line does nothing here.
+ * not approved (`repriceRevenuePayout`, T-2221). Any other line does nothing here. The replacements priced on one of these placements
+ * follow the new line too (`repriceReplacements`, T-2545e).
  */
 export async function priceRevenuePayouts(
   tx: Prisma.TransactionClient,
@@ -881,6 +937,70 @@ export async function priceRevenuePayouts(
     await raiseForJoining(tx, { id: placed.id }, userId, {
       revenuePaise: line.feePaise,
     });
+  }
+  await repriceReplacements(tx, lines, userId);
+}
+
+/**
+ * Reprices the percent-of-revenue payouts of replacements the client is not billed for again (T-2545e): each was priced on
+ * the line of a candidate before it (`earlierRevenueOf`), and that invoice was voided and raised again. By the rule and the
+ * limits of `repriceRevenuePayout`: nothing paid, no approval, and the seat's share stays taken off. A replacement with a
+ * line of its own follows that one. Most invoices bill nobody who was replaced, so they cost one read.
+ */
+async function repriceReplacements(
+  tx: Prisma.TransactionClient,
+  lines: readonly { joiningId: string | null; submissionId: string | null }[],
+  userId: string,
+): Promise<void> {
+  const joiningIds = lines.flatMap((line) => line.joiningId ?? []);
+  const submissionIds = lines.flatMap((line) => line.submissionId ?? []);
+  if (joiningIds.length + submissionIds.length === 0) return;
+  const replaced = await tx.replacementCase.findMany({
+    where: {
+      status: 'FULFILLED',
+      OR: [
+        { originalJoiningId: { in: joiningIds } },
+        { originalJoining: { submissionId: { in: submissionIds } } },
+      ],
+    },
+    select: { originalJoiningId: true },
+    orderBy: { id: 'asc' },
+    // One case at most per placement line.
+    take: lines.length,
+  });
+  const later = new Set<string>();
+  for (const { originalJoiningId } of replaced) {
+    for (const id of await laterSeatJoinings(tx, originalJoiningId)) {
+      later.add(id);
+    }
+  }
+  for (const joiningId of later) {
+    const payout = await tx.vendorPayout.findFirst({
+      where: { joiningId, status: 'DUE', jdTermKind: 'PERCENT_OF_REVENUE' },
+      select: {
+        id: true,
+        vendorId: true,
+        joining: {
+          select: {
+            submissionId: true,
+            submission: { select: { requirementId: true } },
+          },
+        },
+      },
+    });
+    if (!payout) continue;
+    const { submissionId, submission } = payout.joining;
+    const own = await revenueLineOf(tx, { id: joiningId, submissionId });
+    if (own !== null) continue;
+    const term = await jdTermFor(tx, submission.requirementId, payout.vendorId);
+    const revenuePaise = await earlierRevenueOf(tx, joiningId);
+    if (term?.kind !== 'PERCENT_OF_REVENUE' || revenuePaise === null) continue;
+    await repriceRevenuePayout(
+      tx,
+      payout.id,
+      jdTermAmountPaise(term, { joiningsInMonth: 1, revenuePaise }),
+      userId,
+    );
   }
 }
 
@@ -1163,6 +1283,17 @@ function laterSeatJoinings(
   });
 }
 
+/** `laterSeatJoinings` without anyone who also held the seat before it, so a cycle of links settles nobody twice. */
+async function takenAfter(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+): Promise<string[]> {
+  const later = await laterSeatJoinings(tx, joiningId);
+  if (later.length === 0) return later;
+  const earlier = new Set(await earlierSeatJoinings(tx, joiningId));
+  return later.filter((id) => !earlier.has(id));
+}
+
 /** Whether any of these joinings of a seat has a payout that stands (`STANDING_PAYOUT`). */
 async function seatPayoutStands(
   tx: Prisma.TransactionClient,
@@ -1176,9 +1307,34 @@ async function seatPayoutStands(
 }
 
 /**
+ * Whether these joinings of a seat leave nothing to pay to anyone else on it (T-2545b): one of them has a payout that
+ * stands, and all they keep together (`seatMoney`) is at least the full amount of that one. A standing payout alone is not
+ * enough: ₹10,000 paid to C before the link stands beside A's, and when a liability then leaves A ₹5,000, ₹15,000 is still
+ * to pay to whoever is in the seat.
+ */
+async function seatIsFull(
+  tx: Prisma.TransactionClient,
+  joiningIds: string[],
+): Promise<boolean> {
+  if (!(await seatPayoutStands(tx, joiningIds))) return false;
+  const rows = await tx.vendorPayout.findMany({
+    where: { joiningId: { in: joiningIds }, status: { not: 'CANCELLED' } },
+    select: SEAT_MONEY_SELECT,
+    // A joining has one payout not cancelled (partial unique index).
+    take: joiningIds.length,
+  });
+  if (rows.length === 0) return true;
+  const kept = rows.reduce((sum, row) => sum + seatMoney(row).keptPaise, 0);
+  return rows.some(
+    (row) => row.liabilities.length === 0 && kept >= seatMoney(row).fullPaise,
+  );
+}
+
+/**
  * Whether the seat already has a payout that stands after a replacement is linked (T-1747, mirror of the incentive side's
  * `originalIncentiveStands`): the dropped joining's, or that of anyone it replaced in turn (`earlierSeatJoinings`, T-2545:
- * A replaced by C, C by D, and the seat is still paid on A's row). Asked after `releaseDropHold`, so a payout restored
+ * A replaced by C, C by D, and the seat is still paid on A's row), and pays the full amount with the others (`seatIsFull`,
+ * T-2545b). Asked after `releaseDropHold`, so a payout restored
  * from the drop hold counts, and so does one that was never held because it was paid or part paid before the drop. When
  * it stands the replacement's own payout is cancelled (`cancelReplacementPayout`), so the vendor is paid once for the seat.
  */
@@ -1186,7 +1342,7 @@ export async function originalPayoutStands(
   tx: Prisma.TransactionClient,
   originalJoiningId: string,
 ): Promise<boolean> {
-  return seatPayoutStands(tx, [
+  return seatIsFull(tx, [
     originalJoiningId,
     ...(await earlierSeatJoinings(tx, originalJoiningId)),
   ]);
@@ -1352,12 +1508,13 @@ function seatMoney(row: SeatMoneyRow): {
   };
 }
 
-/** What the settled payouts of a seat keep, and their codes for the event note. */
+/** What the payouts of a seat keep, and their codes for the event note. */
 type SeatKept = { paise: number; codes: string[] };
 
 /**
- * What the seat's settled payouts keep (T-2545, D-22545): `seatMoney` of each payout of these joinings an approved
- * liability took from; a whole (Zero) liability keeps nothing, nor does a cancelled payout. The rows are locked.
+ * What the seat's payouts keep (T-2545, D-22545): `seatMoney` of each payout of these joinings; a whole (Zero) liability
+ * keeps nothing, nor does a cancelled payout. Asked when they do not pay the full amount (`seatIsFull`), so each was
+ * settled by an approved liability, or was paid in part before a link (T-2545b). The rows are locked.
  */
 async function keptOnSeat(
   tx: Prisma.TransactionClient,
@@ -1369,7 +1526,6 @@ async function keptOnSeat(
     where: {
       joiningId: { in: joiningIds },
       status: { not: 'CANCELLED' },
-      liabilities: { some: { status: 'APPROVED' } },
     },
     select: SEAT_MONEY_SELECT,
     orderBy: { code: 'asc' },
@@ -1519,7 +1675,8 @@ async function takeOff(
 
 /**
  * Takes what an earlier candidate of the seat keeps off a replacement's payout (T-2545, D-22545), so the seat pays one full
- * amount: the replacement's own price less `kept`. The event has the codes of the payouts that keep the rest. Only the
+ * amount: the replacement's own price less `kept`. What an approved liability on that payout took (`settledPaise`) already
+ * counts towards it (T-2545e). The event has the codes of the payouts that keep the rest. Only the
  * part not taken yet, so a second call changes nothing.
  */
 async function reduceForSeat(
@@ -1527,31 +1684,34 @@ async function reduceForSeat(
   id: string,
   kept: SeatKept,
   userId: string,
-  opts: { tellVendor?: boolean } = {},
+  opts: { tellVendor?: boolean; settledPaise?: number } = {},
 ): Promise<void> {
   const locked = await lockMoney(tx, id);
   if (!locked || (locked.status !== 'DUE' && locked.status !== 'PAID')) return;
-  const wanted = kept.paise + (await seatShareOf(tx, id, [SEAT_SHARE_REASON]));
+  const wanted =
+    kept.paise +
+    (await seatShareOf(tx, id, [SEAT_SHARE_REASON])) -
+    (opts.settledPaise ?? 0);
   await takeOff(tx, locked, wanted, SHARE_CUT, userId, {
-    ...opts,
+    tellVendor: opts.tellVendor,
     detail: `Kept on ${kept.codes.join(', ')}: ${formatRupees(kept.paise)}.`,
   });
 }
 
 /**
- * Gives back what was taken off the payout of a replacement who is back at Joined (T-2546), when the payout of the seat it
- * was taken off for no longer stands: an approved liability cut it while they were away. Their own payout is live (it was
+ * Gives back what was taken off the payout of a replacement at Joined, when the seat no longer pays the full amount
+ * (`seatIsFull`): an approved liability cut an earlier payout while they were away (T-2546) or in the seat (T-2545b). Their own payout is live (it was
  * paid in part before the link), so no new one is raised; it goes up to one full amount less what the others keep, never by
  * more than was taken off. A `PAID` one is due again for the rest; its payments stay.
  */
 async function returnSeatShare(
   tx: Prisma.TransactionClient,
-  submissionId: string,
+  joining: { id: string } | { submissionId: string },
   userId: string,
 ): Promise<void> {
   const own = await tx.vendorPayout.findFirst({
     where: {
-      joining: { submissionId },
+      joining,
       status: { in: ['DUE', 'PAID'] },
       adjustments: { some: { reason: SEAT_SHARE_REASON } },
     },
@@ -1564,7 +1724,7 @@ async function returnSeatShare(
   ];
   if (others.length === 0) return;
   await lockSeatPayouts(tx, [own.joiningId, ...others]);
-  if (await seatPayoutStands(tx, others)) return;
+  if (await seatIsFull(tx, others)) return;
   const kept = await keptOnSeat(tx, others);
   const row = await tx.vendorPayout.findUniqueOrThrow({
     where: { id: own.id },
@@ -1635,21 +1795,114 @@ async function returnSeatShare(
   });
 }
 
+/** The seat a decided liability belongs to, read and locked before its payout (`lockSeatOf`, T-2545b). */
+export type LockedSeat = {
+  /** The joining the payout stands on. */
+  joiningId: string;
+  /** Who is in the seat now when it is somebody else, and their stage (null: archived). */
+  latest: { joiningId: string; stage: Stage | null } | null;
+};
+
+/**
+ * Locks the seat of a payout whose liability is about to be decided (T-2545b), in the lock order of D-22546: the submission
+ * of whoever is in the seat now, the replacement cases, their vendor, then every payout of the seat. So a drop, a return or a
+ * link at the same moment waits, or is seen; a link that finished in between is a 409.
+ */
+export async function lockSeatOf(
+  tx: Prisma.TransactionClient,
+  payoutId: string,
+): Promise<LockedSeat> {
+  const { joiningId } = await tx.vendorPayout.findUniqueOrThrow({
+    where: { id: payoutId },
+    select: { joiningId: true },
+  });
+  const latest = (await laterSeatJoinings(tx, joiningId)).at(-1);
+  const stage = latest ? await lockStageOf(tx, latest) : null;
+  const seat = [
+    ...(await earlierSeatJoinings(tx, joiningId)),
+    joiningId,
+    ...(await laterSeatJoinings(tx, joiningId)),
+  ];
+  await tx.$queryRaw`SELECT "id" FROM "replacement_cases" WHERE "originalJoiningId" = ANY(${seat}) ORDER BY "id" FOR NO KEY UPDATE`;
+  if ((await laterSeatJoinings(tx, joiningId)).at(-1) !== latest) {
+    throw new ConflictException(PAYOUT_CHANGED);
+  }
+  if (!latest) return { joiningId, latest: null };
+  await lockVendorsOf(tx, [latest]);
+  await lockSeatPayouts(tx, seat);
+  return { joiningId, latest: { joiningId: latest, stage } };
+}
+
+/**
+ * Gives the one in the seat what an approved liability on an earlier payout leaves of the seat's one full amount (T-2545b,
+ * D-22551): A keeps ₹10,000 of ₹30,000, so C, whose own payout was cancelled when it was linked, is raised one again, less
+ * the ₹10,000; a payout paid in part before the link goes up to the rest (`returnSeatShare`). It is to be approved again.
+ * Called under `lockSeatOf` with the latest joining at Joined; when that person has dropped, the client's drop rule decides
+ * what the seat pays, and their return to Joined gives the rest by the same two steps.
+ */
+export async function giveSeatRest(
+  tx: Prisma.TransactionClient,
+  latestJoiningId: string,
+  userId: string,
+): Promise<void> {
+  await raiseForJoining(
+    tx,
+    { AND: [{ id: latestJoiningId }, JOINED_JOINING] },
+    userId,
+    // The month's slab count did not change, so no other row of it does.
+    { rest: true, settleMonth: false },
+  );
+  await returnSeatShare(tx, { id: latestJoiningId }, userId);
+}
+
+/**
+ * Settles the payouts of whoever took the seat after the replacement just linked (T-2545e): C to D was linked first, then A
+ * to C, so D's payout was never weighed against A's. Nearest first, each by the rule of a link: cancelled when those before
+ * it pay the full amount, else reduced to the rest. Money paid stays, and `capEarlierPayouts` then takes it off the others.
+ */
+export async function settleLaterPayouts(
+  tx: Prisma.TransactionClient,
+  replacementJoiningId: string,
+  userId: string,
+): Promise<void> {
+  for (const id of await takenAfter(tx, replacementJoiningId)) {
+    if (await seatIsFull(tx, await earlierSeatJoinings(tx, id))) {
+      await cancelReplacementPayout(tx, id, userId);
+    } else {
+      await reduceReplacementPayout(tx, id, userId);
+    }
+  }
+}
+
 /**
  * Caps what the earlier candidates of a seat are still paid when the replacement just linked was paid already (T-2545,
  * D-22545): together with what is paid on the replacement they keep no more than one full amount, that of the nearest
  * payout before it. Called after the replacement's own payout was brought down as far as it goes. The nearest payout that
  * still owes gives it up first; what was paid stays paid, and when nothing owes any more an event says so. It works from
- * what stands now, so a second call changes nothing. A replacement with nothing paid needs none of it.
+ * what stands now, so a second call changes nothing. A replacement with nothing paid needs none of it. Anyone who took the
+ * seat after the replacement is asked the same, in turn (T-2545e); their own link already told what could not be given up.
  */
 export async function capEarlierPayouts(
   tx: Prisma.TransactionClient,
   replacementJoiningId: string,
   userId: string,
 ): Promise<void> {
-  const earlier = await earlierSeatJoinings(tx, replacementJoiningId);
+  await capBefore(tx, replacementJoiningId, userId, { tellAll: true });
+  for (const id of await takenAfter(tx, replacementJoiningId)) {
+    await capBefore(tx, id, userId, { tellAll: false });
+  }
+}
+
+/** `capEarlierPayouts` for one paid joining; `tellAll` writes the event when nobody has anything left to give up. */
+async function capBefore(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  userId: string,
+  opts: { tellAll: boolean },
+): Promise<void> {
+  const earlier = await earlierSeatJoinings(tx, joiningId);
   if (earlier.length === 0) return;
-  const seat = [replacementJoiningId, ...earlier];
+  const seat = [joiningId, ...earlier];
   await lockSeatPayouts(tx, seat);
   const rows = await tx.vendorPayout.findMany({
     where: { joiningId: { in: seat }, status: { not: 'CANCELLED' } },
@@ -1657,8 +1910,9 @@ export async function capEarlierPayouts(
     // A joining has one payout not cancelled (partial unique index).
     take: seat.length,
   });
-  const paidPaise =
-    rows.find((row) => row.joiningId === replacementJoiningId)?.paidPaise ?? 0;
+  const own = rows.find((row) => row.joiningId === joiningId);
+  // Paid money an approved liability claws back is not kept.
+  const paidPaise = own ? Math.min(own.paidPaise, seatMoney(own).keptPaise) : 0;
   const before = earlier.flatMap((id) =>
     rows.filter((row) => row.joiningId === id),
   );
@@ -1667,6 +1921,7 @@ export async function capEarlierPayouts(
   let over = kept + paidPaise - seatMoney(before[0]).fullPaise;
   if (over <= 0) return;
   const owing = before.filter((row) => openOf(row) > 0);
+  if (owing.length === 0 && !opts.tellAll) return;
   const targets = owing.length > 0 ? owing : before.slice(0, 1);
   for (const [i, row] of targets.entries()) {
     // Only the last one says what nobody could give up.
@@ -1691,7 +1946,13 @@ export async function reduceReplacementPayout(
 ): Promise<void> {
   const own = await tx.vendorPayout.findFirst({
     where: { joiningId: replacementJoiningId, status: { not: 'CANCELLED' } },
-    select: { id: true },
+    select: {
+      id: true,
+      liabilities: {
+        where: { status: 'APPROVED' },
+        select: { amountPaise: true },
+      },
+    },
   });
   if (!own) {
     await raiseForJoining(
@@ -1706,7 +1967,10 @@ export async function reduceReplacementPayout(
     tx,
     await earlierSeatJoinings(tx, replacementJoiningId),
   );
-  if (kept.paise > 0) await reduceForSeat(tx, own.id, kept, userId);
+  if (kept.paise === 0) return;
+  await reduceForSeat(tx, own.id, kept, userId, {
+    settledPaise: sumPaise(own.liabilities),
+  });
 }
 
 /**

@@ -1,4 +1,5 @@
 import { IN_FORCE_INVOICE_LINE } from '../common/in-force-invoice-line.js';
+import type { InvoiceNoteReason } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** The billed placement a replacement stands in for (T-2506, D-22506). */
@@ -30,6 +31,16 @@ export const CREDITABLE_LINE = {
   ],
 } satisfies Prisma.InvoiceLineWhereInput;
 
+/**
+ * The credit notes of an invoice that can end what a candidate's line owes, as `credited` reads them (T-2524, T-2545d): a
+ * replacement credit, and a cancellation, which credits the whole invoice. The billing guard, the vendor payouts and the
+ * incentive receipts all read them through this.
+ */
+export const LINE_CREDIT_NOTES = {
+  where: { kind: 'CREDIT', reason: { in: ['REPLACEMENT', 'CANCELLATION'] } },
+  select: { reason: true, subtotalPaise: true, invoiceLineId: true },
+} satisfies Prisma.Invoice$creditDebitNotesArgs;
+
 const BILLED_LINE_SELECT = {
   where: IN_FORCE_INVOICE_LINE,
   take: 1,
@@ -40,10 +51,7 @@ const BILLED_LINE_SELECT = {
     invoice: {
       select: {
         number: true,
-        creditDebitNotes: {
-          where: { kind: 'CREDIT', reason: 'REPLACEMENT' },
-          select: { subtotalPaise: true, invoiceLineId: true },
-        },
+        creditDebitNotes: LINE_CREDIT_NOTES,
         // At most MAX_INVOICE_LINES: every line this invoice's replacement credit notes could be for.
         lines: { where: CREDITABLE_LINE, select: { id: true, feePaise: true } },
       },
@@ -68,13 +76,19 @@ type CreditedLine = {
   id: string;
   feePaise: number;
   invoice: {
-    creditDebitNotes: { subtotalPaise: number; invoiceLineId: string | null }[];
+    creditDebitNotes: {
+      reason: InvoiceNoteReason;
+      subtotalPaise: number;
+      invoiceLineId: string | null;
+    }[];
     lines: { id: string; feePaise: number }[];
   };
 };
 
 /**
- * Whether the invoice's REPLACEMENT credit notes cover this placement's fee (taxable value). A note that names a line
+ * Whether the invoice's credit notes cover this placement's fee (taxable value). A CANCELLATION credits the whole invoice
+ * (`InvoiceNotesService` takes no amount and no candidate for one), so every line on it is credited (T-2545d, D-22551), also
+ * one of a candidate who stayed. Otherwise the REPLACEMENT notes decide. A note that names a line
  * (T-2524) counts for that line only, however large. The notes that name none (raised before T-2524) prove a placement
  * credited only when they reach what the named notes left uncredited of every line they could be for (`CREDITABLE_LINE`);
  * anything less leaves the warning on, and the raiser confirms. The incentive receipts of a filled seat ask the same
@@ -82,6 +96,7 @@ type CreditedLine = {
  */
 export function credited(line: CreditedLine): boolean {
   const { creditDebitNotes: notes, lines } = line.invoice;
+  if (notes.some((note) => note.reason === 'CANCELLATION')) return true;
   const notedFor = (lineId: string | null) =>
     notes
       .filter((note) => note.invoiceLineId === lineId)
@@ -99,10 +114,10 @@ export function credited(line: CreditedLine): boolean {
 const CREDITED_BATCH = 500;
 
 /**
- * The ids of the lines under `where` that a replacement credit note covers (`credited`, T-2545, D-22545): what the client
+ * The ids of the lines under `where` that a credit note covers (`credited`, T-2545, D-22545): what the client
  * no longer owes on an invoice that may still bill other candidates. Prisma cannot compare a sum of notes in a `where`, so
  * the seat's reads and filters (`common/seat-invoice-line.ts`) take these ids. Only a line a note could be for counts
- * (`CREDITABLE_LINE`), so an unnamed note never clears a candidate who stayed. The caller bounds `where` to its agency, or
+ * (`CREDITABLE_LINE`), so an unnamed note never clears a candidate who stayed; a cancelled invoice bills nobody. The caller bounds `where` to its agency, or
  * to the ids of lines it has read. Read in batches: few invoices have such a note.
  */
 export async function creditedLineIds(
@@ -117,13 +132,28 @@ export async function creditedLineIds(
         AND: [
           where,
           IN_FORCE_INVOICE_LINE,
-          CREDITABLE_LINE,
           {
-            invoice: {
-              creditDebitNotes: {
-                some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+            OR: [
+              {
+                AND: [
+                  CREDITABLE_LINE,
+                  {
+                    invoice: {
+                      creditDebitNotes: {
+                        some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+                      },
+                    },
+                  },
+                ],
               },
-            },
+              {
+                invoice: {
+                  creditDebitNotes: {
+                    some: { kind: 'CREDIT', reason: 'CANCELLATION' },
+                  },
+                },
+              },
+            ],
           },
         ],
       },

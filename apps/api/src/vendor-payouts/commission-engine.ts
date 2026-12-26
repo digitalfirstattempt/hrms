@@ -18,6 +18,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { BILLABLE_JOINING } from '../invoices/billable-page.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
+import { LINE_CREDIT_NOTES } from '../invoices/replacement-billing.js';
 
 /** What the engine reads of a payout row and what is known of its placement. Days are `YYYY-MM-DD`. */
 export type CommissionInput = {
@@ -245,7 +246,7 @@ export function clientOwesNothingWhere(
 
 /**
  * A payout whose own client line cannot say whether the client has paid for the seat (T-2545, D-22545): the candidate was
- * replaced or is a replacement, its drop is settled, or a replacement credit note is on the invoice. There are few, so their
+ * replaced or is a replacement, its drop is settled, or a credit note that can end its line (`LINE_CREDIT_NOTES`) is on the invoice. There are few, so their
  * seats are read as rows (`seatPaidPayoutIds`) and never written as a `where`: six joinings deep, twice over, that is one
  * query of 130 KB per tile.
  */
@@ -260,7 +261,7 @@ export const SEAT_DECIDES_WHERE: Prisma.VendorPayoutWhereInput = {
       joining: lineOfJoiningWhere({
         archivedAt: null,
         invoice: {
-          creditDebitNotes: { some: { kind: 'CREDIT', reason: 'REPLACEMENT' } },
+          creditDebitNotes: { some: LINE_CREDIT_NOTES.where },
         },
       }),
     },

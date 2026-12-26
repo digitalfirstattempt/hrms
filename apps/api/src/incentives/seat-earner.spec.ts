@@ -10,7 +10,11 @@ import {
   loadReceiptSeats,
 } from './seat-earner.js';
 
-type Note = { subtotalPaise: number; invoiceLineId: string | null };
+type Note = {
+  reason?: string;
+  subtotalPaise: number;
+  invoiceLineId: string | null;
+};
 type Billed = { id: string; feePaise: number };
 type Line = Billed & {
   invoice: {
@@ -318,6 +322,11 @@ describe('loadReceiptSeats (T-2544)', () => {
   });
   const other = { id: 'other', feePaise: 20 };
   it.each([
+    [
+      'the replacement’s when its own invoice was cancelled, whatever the note says of lines and amounts (T-2545d)',
+      line(80, 0, [{ ...note(1, null), reason: 'CANCELLATION' }], [other]),
+      3,
+    ],
     [
       'the replacement’s when its own was part-paid, then credited in full',
       line(80, 50, [note(80, 'line')]),
