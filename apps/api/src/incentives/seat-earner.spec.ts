@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { MAX_SEAT_LINKS } from '../common/seat-chain.js';
 import { DROPPED_BILLABLE_JOINING } from '../invoices/billable-page.js';
+import { CREDITABLE_LINE } from '../invoices/replacement-billing.js';
 import {
   coveredByEarlier,
   linkedJoiningsOnInvoices,
@@ -9,19 +10,39 @@ import {
   loadReceiptSeats,
 } from './seat-earner.js';
 
-type Line = {
-  feePaise: number;
-  invoice: { totalPaise: number; offsetPaise: number };
+type Note = { subtotalPaise: number; invoiceLineId: string | null };
+type Billed = { id: string; feePaise: number };
+type Line = Billed & {
+  invoice: {
+    totalPaise: number;
+    offsetPaise: number;
+    creditDebitNotes: Note[];
+    lines: Billed[];
+  };
 };
-const line = (feePaise: number, offsetPaise = 0): Line => ({
+/** An invoice line `line`, with the credit notes and the other creditable lines of its invoice. */
+const line = (
+  feePaise: number,
+  offsetPaise = 0,
+  creditDebitNotes: Note[] = [],
+  others: Billed[] = [],
+): Line => ({
+  id: 'line',
   feePaise,
-  invoice: { totalPaise: 100, offsetPaise },
+  invoice: {
+    totalPaise: 100,
+    offsetPaise,
+    creditDebitNotes,
+    lines: [{ id: 'line', feePaise }, ...others],
+  },
 });
 
 /** A tiny database: `links` says who replaced whom (original -> replacement). */
 function db(over: {
   links?: Record<string, string>;
   standing?: string[];
+  /** The joinings with a standing incentive of the Team Lead's side. */
+  standingTl?: string[];
   /** The joinings that are Joined, or dropped with the fee owed. */
   owed?: string[];
   lines?: Record<string, Line>;
@@ -61,9 +82,20 @@ function db(over: {
   });
   const incentives = vi.fn(({ where }: { where: { joiningId: In } }) =>
     Promise.resolve(
-      (over.standing ?? [])
-        .filter((id) => where.joiningId.in.includes(id))
-        .map((joiningId) => ({ joiningId })),
+      (
+        [
+          ['RECRUITER', over.standing],
+          ['TL', over.standingTl],
+        ] as const
+      ).flatMap(([roleScope, ids]) =>
+        (ids ?? [])
+          .filter((id) => where.joiningId.in.includes(id))
+          .map((joiningId) => ({
+            joiningId,
+            rule: { roleScope },
+            recipient: { role: roleScope },
+          })),
+      ),
     ),
   );
   const joinings = vi.fn(
@@ -153,8 +185,8 @@ describe('loadLinkedSeats (T-2544)', () => {
     const seats = await loadLinkedSeats(client, ['c', 'a']);
     expect(seats.get('a')?.joiningIds).toEqual(['a', 'c']);
     expect(seats.get('c')?.joiningIds).toEqual(['a', 'c']);
-    expect(coveredByEarlier(seats, 'a')).toBe(false);
-    expect(coveredByEarlier(seats, 'c')).toBe(true);
+    expect(coveredByEarlier(seats, 'a', 'RECRUITER')).toBe(false);
+    expect(coveredByEarlier(seats, 'c', 'RECRUITER')).toBe(true);
   });
 });
 
@@ -163,22 +195,45 @@ describe('coveredByEarlier (T-2544)', () => {
     const { client } = db({ links: CHAIN, standing: ['a'] });
     const seats = await loadLinkedSeats(client, ['a', 'c', 'd', 'x']);
     expect(
-      ['a', 'c', 'd', 'x'].map((id) => coveredByEarlier(seats, id)),
+      ['a', 'c', 'd', 'x'].map((id) =>
+        coveredByEarlier(seats, id, 'RECRUITER'),
+      ),
     ).toEqual([false, true, true, false]);
   });
 
   it('covers nobody by a later or an own incentive, or when none stands', async () => {
     const own = db({ links: CHAIN, standing: ['d'] });
     expect(
-      coveredByEarlier(await loadLinkedSeats(own.client, ['d']), 'd'),
+      coveredByEarlier(
+        await loadLinkedSeats(own.client, ['d']),
+        'd',
+        'RECRUITER',
+      ),
     ).toBe(false);
     expect(
-      coveredByEarlier(await loadLinkedSeats(own.client, ['c']), 'c'),
+      coveredByEarlier(
+        await loadLinkedSeats(own.client, ['c']),
+        'c',
+        'RECRUITER',
+      ),
     ).toBe(false);
     const none = db({ links: CHAIN });
     expect(
-      coveredByEarlier(await loadLinkedSeats(none.client, ['d']), 'd'),
+      coveredByEarlier(
+        await loadLinkedSeats(none.client, ['d']),
+        'd',
+        'RECRUITER',
+      ),
     ).toBe(false);
+  });
+
+  it('covers a side by its own incentive only: the Recruiter’s never takes the Team Lead’s', async () => {
+    const { client } = db({ links: CHAIN, standing: ['a'], standingTl: ['c'] });
+    const seats = await loadLinkedSeats(client, ['a', 'c', 'd']);
+    const covered = (side: 'RECRUITER' | 'TL') =>
+      ['a', 'c', 'd'].map((id) => coveredByEarlier(seats, id, side));
+    expect(covered('RECRUITER')).toEqual([false, true, true]);
+    expect(covered('TL')).toEqual([false, false, true]);
   });
 
   it('asks only for incentives that stand: open or paid', async () => {
@@ -192,7 +247,7 @@ describe('coveredByEarlier (T-2544)', () => {
 
 describe('loadReceiptSeats (T-2544)', () => {
   const seatOf = async (over: Parameters<typeof db>[0], id = 'd') =>
-    (await loadReceiptSeats(db(over).client, [id])).get(id);
+    (await loadReceiptSeats(db(over).client, [id])).get(id)?.receipts.RECRUITER;
 
   it.each([
     ['the first, when its incentive stands', ['a'], 'a'],
@@ -203,6 +258,20 @@ describe('loadReceiptSeats (T-2544)', () => {
       const seat = await seatOf({ links: CHAIN, standing, owed: ['d'] }, id);
       expect(seat?.earner).toBe(earner);
     }
+  });
+
+  it('each side has its own earner, on its own line', async () => {
+    const { client } = db({
+      links: CHAIN,
+      standing: ['a'],
+      owed: ['d'],
+      lines: { a: line(1), d: line(3) },
+    });
+    const seat = (await loadReceiptSeats(client, ['a'])).get('a');
+    expect(seat?.receipts).toMatchObject({
+      RECRUITER: { earner: 'a', line: { feePaise: 1 } },
+      TL: { earner: 'd', line: { feePaise: 3 } },
+    });
   });
 
   it('nobody earns while the one in the seat is neither Joined nor owed its fee', async () => {
@@ -240,6 +309,67 @@ describe('loadReceiptSeats (T-2544)', () => {
       lines: lines as Record<string, Line>,
     });
     expect(seat?.line?.feePaise).toBe(feePaise);
+  });
+
+  // The original's fee is 80 on an invoice of 100. A note on a part-paid invoice offsets only what was still owed.
+  const note = (subtotalPaise: number, invoiceLineId: string | null) => ({
+    subtotalPaise,
+    invoiceLineId,
+  });
+  const other = { id: 'other', feePaise: 20 };
+  it.each([
+    [
+      'the replacement’s when its own was part-paid, then credited in full',
+      line(80, 50, [note(80, 'line')]),
+      3,
+    ],
+    [
+      'the replacement’s when a note that names no line covers it',
+      line(80, 50, [note(80, null)]),
+      3,
+    ],
+    [
+      'the replacement’s when its own is the credited line of an invoice with other candidates',
+      line(80, 80, [note(80, 'line')], [other]),
+      3,
+    ],
+    [
+      'its own when another candidate of the invoice was credited',
+      line(80, 20, [note(20, 'other')], [other]),
+      80,
+    ],
+    [
+      'its own while the note is one paisa below its fee',
+      line(80, 79, [note(79, 'line')]),
+      80,
+    ],
+  ])('prices the earner on %s', async (_name, own, feePaise) => {
+    const seat = await seatOf({
+      links: CHAIN,
+      standing: ['a'],
+      owed: ['d'],
+      lines: { a: own, d: line(3) },
+    });
+    expect(seat).toMatchObject({ earner: 'a', line: { feePaise } });
+  });
+
+  it('reads the replacement and cancellation credit notes of each line’s invoice, and the lines they could be for', async () => {
+    const { client, joinings } = db({ links: CHAIN });
+    await loadReceiptSeats(client, ['a']);
+    const select = joinings.mock.calls[1]?.[0].select as {
+      invoiceLines: { select: { invoice: { select: object } } };
+      submission: { select: { invoiceLines: unknown } };
+    };
+    expect(select.invoiceLines.select.invoice.select).toMatchObject({
+      creditDebitNotes: {
+        where: {
+          kind: 'CREDIT',
+          reason: { in: ['REPLACEMENT', 'CANCELLATION'] },
+        },
+      },
+      lines: { where: CREDITABLE_LINE },
+    });
+    expect(select.submission.select.invoiceLines).toEqual(select.invoiceLines);
   });
 
   it('prices a replacement that earns on the original’s invoice when only that was billed, per selection too', async () => {

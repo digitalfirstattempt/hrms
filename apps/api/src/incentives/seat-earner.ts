@@ -2,11 +2,13 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { MAX_SEAT_LINKS, walkSeat } from '../common/seat-chain.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
 import { DROPPED_BILLABLE_JOINING } from '../invoices/billable-page.js';
-import { STANDING_INCENTIVE } from './incentive-sync.js';
+import { CREDITABLE_LINE, credited } from '../invoices/replacement-billing.js';
+import { STANDING_INCENTIVE, sideOfIncentive } from './incentive-sync.js';
 
 /**
- * One seat, one incentive (D-1796, T-2544, D-22544), for a page of joinings at once: who held the seat before and after
+ * One seat, one incentive per side (Recruiter, Team Lead; D-1796, T-2544, D-22544), for a page of joinings at once: who held the seat before and after
  * each of them, which of those has an incentive that stands, and who earns the client's receipts. One read per link of
  * the longest chain (at most `MAX_SEAT_LINKS`) and a fixed number after it, never one per joining. A joining nobody
  * replaced and that replaces nobody has no entry, so a page without replacements costs one read.
@@ -63,16 +65,51 @@ export type ReceiptLine = Prisma.InvoiceLineGetPayload<{
   select: typeof RECEIPT_LINE.select;
 }>;
 
-/** A seat filled more than once: its joinings from the first to the one in it now, and those whose incentive stands. */
+/** `RECEIPT_LINE` with what says whether the client was given this placement's fee back (`credited`). */
+const SEAT_LINE = {
+  ...RECEIPT_LINE,
+  select: {
+    ...RECEIPT_LINE.select,
+    id: true,
+    invoice: {
+      select: {
+        ...RECEIPT_LINE.select.invoice.select,
+        creditDebitNotes: {
+          // A cancellation credits every line of the invoice, so it counts as a note that names none.
+          where: {
+            kind: 'CREDIT',
+            reason: { in: ['REPLACEMENT', 'CANCELLATION'] },
+          },
+          select: { subtotalPaise: true, invoiceLineId: true },
+        },
+        lines: { where: CREDITABLE_LINE, select: { id: true, feePaise: true } },
+      },
+    },
+  },
+} satisfies Prisma.Joining$invoiceLinesArgs;
+
+type SeatLine = Prisma.InvoiceLineGetPayload<{
+  select: typeof SEAT_LINE.select;
+}>;
+
+/**
+ * A seat filled more than once: its joinings from the first to the one in it now, and per side those whose incentive
+ * stands.
+ */
 export type LinkedSeat = {
   joiningIds: readonly string[];
-  standing: ReadonlySet<string>;
+  standing: Readonly<Record<IncentiveRoleScope, ReadonlySet<string>>>;
 };
 
-/** A linked seat as the receipts read it: the one joining that earns, and the client invoice line it is priced on. */
-export type ReceiptSeat = LinkedSeat & {
+/** Who earns the receipts of a seat on one side, and the client invoice line they are priced on. */
+export type SeatReceipts = {
   earner: string | null;
   line: ReceiptLine | undefined;
+};
+
+/** A linked seat as the receipts read it. */
+export type ReceiptSeat = LinkedSeat & {
+  receipts: Readonly<Record<IncentiveRoleScope, SeatReceipts>>;
 };
 
 /** The linked seats of these joinings, by joining id. Ids come from rows the caller already read in scope. */
@@ -109,15 +146,21 @@ export async function loadLinkedSeats(
   }
   const seats = new Map<string, LinkedSeat>();
   if (earlierOf.size === 0) return seats;
-  const standing = new Set<string>();
+  const standing = { RECRUITER: new Set<string>(), TL: new Set<string>() };
   const live = await db.incentive.findMany({
     where: {
       joiningId: { in: [...new Set([...earlierOf.keys(), ...laterOf.keys()])] },
       ...STANDING_INCENTIVE,
     },
-    select: { joiningId: true },
+    select: {
+      joiningId: true,
+      rule: { select: { roleScope: true } },
+      recipient: { select: { role: true } },
+    },
   });
-  for (const { joiningId } of live) if (joiningId) standing.add(joiningId);
+  for (const row of live) {
+    if (row.joiningId) standing[sideOfIncentive(row)].add(row.joiningId);
+  }
   for (const id of new Set(joiningIds)) {
     if (!earlierOf.has(id) && !laterOf.has(id)) continue;
     seats.set(id, {
@@ -148,26 +191,27 @@ async function seatOrder(
 }
 
 /**
- * Whether an earlier joining of the seat has an incentive that stands (open or paid, under any rule or term), so this one
- * earns none (T-1747, T-2544). The whole chain, where `coveredByOriginal` sees one link.
+ * Whether an earlier joining of the seat has an incentive that stands (open or paid, under any rule or term) for this
+ * side, so this one earns that side none (T-1747, T-2544). The whole chain, where `coveredByOriginal` sees one link.
  */
 export function coveredByEarlier(
   seats: ReadonlyMap<string, LinkedSeat>,
   joiningId: string,
+  side: IncentiveRoleScope,
 ): boolean {
   const seat = seats.get(joiningId);
   return (
     seat !== undefined &&
     seat.joiningIds
       .slice(0, seat.joiningIds.indexOf(joiningId))
-      .some((id) => seat.standing.has(id))
+      .some((id) => seat.standing[side].has(id))
   );
 }
 
 /**
- * Who earns the client's receipts on each linked seat (T-2544, D-22544): the earliest joining whose incentive stands,
+ * Who earns the client's receipts on each linked seat, per side (T-2544, D-22544): the earliest joining whose incentive stands,
  * else the one in the seat now; nobody while the one in the seat now is neither Joined nor owed its fee. So exactly one
- * joining earns a receipt, whichever joining the client was billed on.
+ * joining earns a receipt for a side, whichever joining the client was billed on.
  */
 export async function loadReceiptSeats(
   db: SeatDb,
@@ -192,8 +236,8 @@ export async function loadReceiptSeats(
       where: { id: { in: [...new Set(members)] } },
       select: {
         id: true,
-        invoiceLines: RECEIPT_LINE,
-        submission: { select: { invoiceLines: RECEIPT_LINE } },
+        invoiceLines: SEAT_LINE,
+        submission: { select: { invoiceLines: SEAT_LINE } },
       },
     }),
   ]);
@@ -206,27 +250,38 @@ export async function loadReceiptSeats(
   );
   for (const [id, seat] of linked) {
     const now = seat.joiningIds.at(-1) ?? id;
-    const earner = filled.has(now)
-      ? (seat.joiningIds.find((each) => seat.standing.has(each)) ?? now)
-      : null;
+    const receiptsOf = (side: IncentiveRoleScope): SeatReceipts => {
+      if (!filled.has(now)) return { earner: null, line: undefined };
+      const earner =
+        seat.joiningIds.find((each) => seat.standing[side].has(each)) ?? now;
+      return { earner, line: seatReceiptLine(seat, earner, lineOf) };
+    };
     seats.set(id, {
       ...seat,
-      earner,
-      line: earner === null ? undefined : seatReceiptLine(seat, earner, lineOf),
+      receipts: { RECRUITER: receiptsOf('RECRUITER'), TL: receiptsOf('TL') },
     });
   }
   return seats;
 }
 
-/** The earner's own line, or the latest other line of the seat when it was never billed or its invoice was credited in full. */
+/**
+ * The earner's own line, or the latest other line of the seat when it was never billed or was credited. Credited is asked
+ * of the line, not of the invoice's balance: a note on a part-paid invoice only offsets what was still owed, and an
+ * invoice can carry other candidates.
+ */
 function seatReceiptLine(
   seat: LinkedSeat,
   earner: string,
-  lineOf: ReadonlyMap<string, ReceiptLine | undefined>,
+  lineOf: ReadonlyMap<string, SeatLine | undefined>,
 ): ReceiptLine | undefined {
   return [earner, ...[...seat.joiningIds].reverse()]
     .map((id) => lineOf.get(id))
-    .find((line) => line && line.invoice.offsetPaise < line.invoice.totalPaise);
+    .find(
+      (line) =>
+        line &&
+        line.invoice.offsetPaise < line.invoice.totalPaise &&
+        !credited(line),
+    );
 }
 
 /** The joinings of every linked seat with a line on one of these invoices: a receipt can pay another joining of the seat. */

@@ -149,17 +149,34 @@ describe('slabJoiningIds (T-2505, D-22505)', () => {
     });
 
     it('is not one for a replacement whose seat has a standing incentive, however far back in the chain (T-2544)', async () => {
-      cases
-        .mockResolvedValueOnce([
-          { originalJoiningId: 'join-c', replacementJoiningId: 'join-1' },
-        ])
-        .mockResolvedValueOnce([
-          { originalJoiningId: 'join-a', replacementJoiningId: 'join-c' },
-        ]);
+      let side = 'RECRUITER';
+      const chain = () =>
+        cases
+          .mockResolvedValueOnce([
+            { originalJoiningId: 'join-c', replacementJoiningId: 'join-1' },
+          ])
+          .mockResolvedValueOnce([
+            { originalJoiningId: 'join-a', replacementJoiningId: 'join-c' },
+          ]);
       incentives.mockImplementation(({ where }: { where: { kind?: string } }) =>
-        Promise.resolve(where.kind ? [] : [{ joiningId: 'join-a' }]),
+        Promise.resolve(
+          where.kind
+            ? []
+            : [
+                {
+                  joiningId: 'join-a',
+                  rule: { roleScope: side },
+                  recipient: { role: side },
+                },
+              ],
+        ),
       );
+      chain();
       expect(await inSlab(RECRUITER)).toBe(false);
+      // The Team Lead's incentive on the original never takes the Recruiter's.
+      side = 'TL';
+      chain();
+      expect(await inSlab(RECRUITER)).toBe(true);
     });
 
     it('is one for a replacement whose seat has no standing incentive', async () => {

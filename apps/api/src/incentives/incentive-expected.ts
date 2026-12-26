@@ -39,6 +39,7 @@ import {
 } from './incentive-price.js';
 import {
   droppedOutsidePeriod,
+  INCENTIVE_SIDES,
   PER_JOINING_RAISABLE,
 } from './incentive-sync.js';
 import {
@@ -53,8 +54,8 @@ import {
 import {
   coveredByEarlier,
   loadReceiptSeats,
-  type ReceiptSeat,
   RECEIPTS_JOINING,
+  type SeatReceipts,
 } from './seat-earner.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -189,10 +190,8 @@ type Source =
 type Draft = {
   joining: ExpectedJoining;
   person: PersonSummary;
-  seat: ReceiptSeat | undefined;
+  seat: SeatReceipts | undefined;
 } & Source;
-
-const ROLE_SCOPES = ['RECRUITER', 'TL'] as const;
 
 /** The agency's live flat and percent rules, as the raise reads them; at most `INCENTIVE_RULES_MAX` are live. */
 function liveRules(
@@ -234,7 +233,7 @@ function holdsSeat(joining: ExpectedJoining): boolean {
  */
 function earnsReceipts(
   joining: ExpectedJoining,
-  seat: ReceiptSeat | undefined,
+  seat: SeatReceipts | undefined,
 ): boolean {
   if (seat) return seat.earner === joining.id;
   const { stage, requirement } = joining.submission;
@@ -359,7 +358,7 @@ export async function expectedIncentivesOf(
   });
   const members = joinings.flatMap((joining) => {
     const { owner } = joining.submission;
-    return ROLE_SCOPES.flatMap((scope) => {
+    return INCENTIVE_SIDES.flatMap((scope) => {
       const person = recipientOf(scope, owner);
       if (!person || !reads(caller, person)) return [];
       const named = scope === 'TL' && owner.reportsTo ? owner.reportsTo : owner;
@@ -396,12 +395,12 @@ export async function expectedIncentivesOf(
   const drafts = members.flatMap(({ joining, scope, person, named }) => {
     const { requirementId, requirement } = joining.submission;
     const day = fromDbDate(joining.joiningDate);
-    const seat = seats.get(joining.id);
+    const seat = seats.get(joining.id)?.receipts[scope];
     /** Whether the raise pays this joining at all, on the day it falls due or on the client's receipts. */
     const pays = (receipts: boolean) =>
       receipts
         ? earnsReceipts(joining, seat)
-        : holdsSeat(joining) && !coveredByEarlier(seats, joining.id);
+        : holdsSeat(joining) && !coveredByEarlier(seats, joining.id, scope);
     const onJoining = held.filter((row) => row.joiningId === joining.id);
     const term = terms.get(termKey(requirementId, person.id));
     if (term) {
@@ -471,10 +470,10 @@ export type ExpectedTermPair = {
 export type ExpectedSeats = {
   /** Every joining of a filled seat: its receipts follow the seat, not the joining. */
   linked: readonly string[];
-  /** Those with no per-joining incentive to come: replaced, or after one whose incentive stands. */
-  settled: readonly string[];
-  /** The one of each seat the client's receipts pay while the seat's invoice is owed (or not raised yet). */
-  receipts: readonly string[];
+  /** Per side, those with no per-joining incentive to come: replaced, or after one whose incentive stands. */
+  settled: Readonly<Record<RuleRow['roleScope'], readonly string[]>>;
+  /** Per side, the one of each seat the client's receipts pay while the seat's invoice is owed (or not raised yet). */
+  receipts: Readonly<Record<RuleRow['roleScope'], readonly string[]>>;
 };
 
 /** The people whose incentives the caller reads, as `incentiveScope` limits them. */
@@ -575,7 +574,9 @@ export function expectedJoiningsWhere(
   const only = (ids: readonly string[]): Prisma.JoiningWhereInput[] =>
     ids.length === 0 ? [] : [{ id: { in: [...ids] } }];
   /** Whose receipts are still to come: a joining on its own, owed its fee; of a filled seat its earner (by id). */
-  const onReceiptsStill: Prisma.JoiningWhereInput = {
+  const onReceiptsStill = (
+    scope: RuleRow['roleScope'],
+  ): Prisma.JoiningWhereInput => ({
     OR: [
       {
         AND: [
@@ -584,94 +585,102 @@ export function expectedJoiningsWhere(
           clientStillOwes(fields),
         ],
       },
-      ...only(seats.receipts),
+      ...only(seats.receipts[scope]),
     ],
-  };
-  const branches = ROLE_SCOPES.flatMap((scope): Prisma.JoiningWhereInput[] => {
-    const pairs = terms.filter((t) => t.role === scope);
-    /** Per person, their joinings on the jobs that hold a term of these kinds for them. */
-    const ofTerms = (kinds?: string) => {
-      const jobs = new Map<string, string[]>();
-      for (const t of pairs) {
-        if (kinds !== undefined && kinds !== t.kind) continue;
-        jobs.set(t.userId, [...(jobs.get(t.userId) ?? []), t.requirementId]);
-      }
-      return [...jobs].map(([userId, requirementIds]) => ({
-        userId,
-        submission: {
-          requirementId: { in: requirementIds },
-          ...(scope === 'RECRUITER'
-            ? { ownerId: userId }
-            : { owner: { reportsToId: userId } }),
-        } satisfies Prisma.SubmissionWhereInput,
-      }));
-    };
-    const byTerm = (receipts: boolean): Prisma.JoiningWhereInput[] =>
-      ofTerms(receipts ? 'PERCENT_OF_REVENUE' : 'FLAT_PER_JOINING').map(
-        ({ userId, submission }) => ({
-          AND: [{ submission }, notRaised({ recipientId: userId }, receipts)],
-        }),
-      );
-    const byRule = (receipts: boolean): Prisma.JoiningWhereInput[] =>
-      rules.flatMap((rule) => {
-        if (rule.roleScope !== scope || onReceipts(rule) !== receipts)
-          return [];
-        const people = coveredPeople(rule);
-        if (!people) return [];
-        return [
-          {
-            AND: [
-              { joiningDate: { gte: rule.activeFrom } },
-              ...(rule.clientId
-                ? [{ submission: { requirement: { clientId: rule.clientId } } }]
-                : []),
-              ...people.map((person) => payee(scope, person)),
-              notRaised({ ruleId: rule.id }, receipts),
-            ],
-          },
-        ];
-      });
-    /** Those paid per joining, and those paid on the client's money while some is still to come. */
-    const either = (
-      of: (receipts: boolean) => Prisma.JoiningWhereInput[],
-    ): Prisma.JoiningWhereInput[] => {
-      const perJoining = of(false);
-      const onMoney = of(true);
-      return [
-        ...(perJoining.length > 0
-          ? [{ AND: [...without(seats.settled), { OR: perJoining }] }]
-          : []),
-        ...(onMoney.length > 0
-          ? [{ AND: [onReceiptsStill, { OR: onMoney }] }]
-          : []),
-      ];
-    };
-    const termed = ofTerms().map((t) => ({ submission: t.submission }));
-    const priced = [
-      {
-        shared: [{ joiningDate: { gte: earliest } }],
-        any: either(byTerm),
-      },
-      {
-        shared: termed.length > 0 ? [{ NOT: { OR: termed } }] : [],
-        any: either(byRule),
-      },
-    ].filter((side) => side.any.length > 0);
-    return priced.length === 0
-      ? []
-      : [
-          {
-            AND: [
-              payee(scope, readablePeople(caller)),
-              {
-                OR: priced.map(({ shared, any }) => ({
-                  AND: [...shared, { OR: any }],
-                })),
-              },
-            ],
-          },
-        ];
   });
+  const branches = INCENTIVE_SIDES.flatMap(
+    (scope): Prisma.JoiningWhereInput[] => {
+      const pairs = terms.filter((t) => t.role === scope);
+      /** Per person, their joinings on the jobs that hold a term of these kinds for them. */
+      const ofTerms = (kinds?: string) => {
+        const jobs = new Map<string, string[]>();
+        for (const t of pairs) {
+          if (kinds !== undefined && kinds !== t.kind) continue;
+          jobs.set(t.userId, [...(jobs.get(t.userId) ?? []), t.requirementId]);
+        }
+        return [...jobs].map(([userId, requirementIds]) => ({
+          userId,
+          submission: {
+            requirementId: { in: requirementIds },
+            ...(scope === 'RECRUITER'
+              ? { ownerId: userId }
+              : { owner: { reportsToId: userId } }),
+          } satisfies Prisma.SubmissionWhereInput,
+        }));
+      };
+      const byTerm = (receipts: boolean): Prisma.JoiningWhereInput[] =>
+        ofTerms(receipts ? 'PERCENT_OF_REVENUE' : 'FLAT_PER_JOINING').map(
+          ({ userId, submission }) => ({
+            AND: [{ submission }, notRaised({ recipientId: userId }, receipts)],
+          }),
+        );
+      const byRule = (receipts: boolean): Prisma.JoiningWhereInput[] =>
+        rules.flatMap((rule) => {
+          if (rule.roleScope !== scope || onReceipts(rule) !== receipts)
+            return [];
+          const people = coveredPeople(rule);
+          if (!people) return [];
+          return [
+            {
+              AND: [
+                { joiningDate: { gte: rule.activeFrom } },
+                ...(rule.clientId
+                  ? [
+                      {
+                        submission: {
+                          requirement: { clientId: rule.clientId },
+                        },
+                      },
+                    ]
+                  : []),
+                ...people.map((person) => payee(scope, person)),
+                notRaised({ ruleId: rule.id }, receipts),
+              ],
+            },
+          ];
+        });
+      /** Those paid per joining, and those paid on the client's money while some is still to come. */
+      const either = (
+        of: (receipts: boolean) => Prisma.JoiningWhereInput[],
+      ): Prisma.JoiningWhereInput[] => {
+        const perJoining = of(false);
+        const onMoney = of(true);
+        return [
+          ...(perJoining.length > 0
+            ? [{ AND: [...without(seats.settled[scope]), { OR: perJoining }] }]
+            : []),
+          ...(onMoney.length > 0
+            ? [{ AND: [onReceiptsStill(scope), { OR: onMoney }] }]
+            : []),
+        ];
+      };
+      const termed = ofTerms().map((t) => ({ submission: t.submission }));
+      const priced = [
+        {
+          shared: [{ joiningDate: { gte: earliest } }],
+          any: either(byTerm),
+        },
+        {
+          shared: termed.length > 0 ? [{ NOT: { OR: termed } }] : [],
+          any: either(byRule),
+        },
+      ].filter((side) => side.any.length > 0);
+      return priced.length === 0
+        ? []
+        : [
+            {
+              AND: [
+                payee(scope, readablePeople(caller)),
+                {
+                  OR: priced.map(({ shared, any }) => ({
+                    AND: [...shared, { OR: any }],
+                  })),
+                },
+              ],
+            },
+          ];
+    },
+  );
   return branches.length === 0
     ? { id: { in: [] } }
     : {
@@ -679,7 +688,14 @@ export function expectedJoiningsWhere(
           { joiningDate: { lte: toDbDate(today) } },
           { submission: { requirement: { client: inAgency(caller) } } },
           // Joined, or dropped with an incentive still to raise; a replaced joining only as the earner of its seat (T-2544).
-          { OR: [PER_JOINING_RAISABLE, ...only(seats.receipts)] },
+          {
+            OR: [
+              PER_JOINING_RAISABLE,
+              ...only([
+                ...new Set([...seats.receipts.RECRUITER, ...seats.receipts.TL]),
+              ]),
+            ],
+          },
           { OR: branches },
         ],
       };
@@ -699,7 +715,7 @@ export async function loadExpectedJoiningsWhere(
         user: {
           AND: [
             readablePeople(caller),
-            { role: { in: [...ROLE_SCOPES] }, archivedAt: null },
+            { role: { in: [...INCENTIVE_SIDES] }, archivedAt: null },
           ],
         },
         requirement: {
@@ -774,20 +790,24 @@ async function loadExpectedSeats(
     ),
   ];
   const seats = await loadReceiptSeats(prisma, linked);
+  const settled = (side: RuleRow['roleScope']) =>
+    linked.filter(
+      (id) => replaced.has(id) || coveredByEarlier(seats, id, side),
+    );
+  const receipts = (side: RuleRow['roleScope']) =>
+    linked.filter((id) => {
+      const seat = seats.get(id)?.receipts[side];
+      return seat?.earner === id && !seatPaid(seat);
+    });
   return {
     linked,
-    settled: linked.filter(
-      (id) => replaced.has(id) || coveredByEarlier(seats, id),
-    ),
-    receipts: linked.filter((id) => {
-      const seat = seats.get(id);
-      return seat?.earner === id && !seatPaid(seat);
-    }),
+    settled: { RECRUITER: settled('RECRUITER'), TL: settled('TL') },
+    receipts: { RECRUITER: receipts('RECRUITER'), TL: receipts('TL') },
   };
 }
 
 /** Whether nothing more will be received on the seat's invoice; a seat not invoiced yet is still to come. */
-function seatPaid({ line }: ReceiptSeat): boolean {
+function seatPaid({ line }: SeatReceipts): boolean {
   return (
     line !== undefined && line.invoice.settledPaise >= line.invoice.totalPaise
   );

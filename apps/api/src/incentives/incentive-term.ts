@@ -1,4 +1,4 @@
-import type { PayoutTermValues } from '@fa/shared';
+import type { PayoutTermValues, Role } from '@fa/shared';
 import {
   monthStartOf,
   nextMonthStartOf,
@@ -25,7 +25,7 @@ export const TERM_RULE_NAME = 'Job term';
 /** Someone who can hold a job term: a person of the reporting line of a submission's owner. */
 type TermHolder = {
   id: string;
-  role: string;
+  role: Role;
   archivedAt: Date | null;
 };
 

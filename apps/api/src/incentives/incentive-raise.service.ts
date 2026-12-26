@@ -29,7 +29,10 @@ import {
   coveredByOriginal,
   droppedOutsidePeriod,
   PER_JOINING_RAISABLE,
+  sideOfIncentive,
+  sideOfRole,
   SLAB_RAISABLE,
+  STANDING_INCENTIVE,
 } from './incentive-sync.js';
 import {
   creatorCovers,
@@ -159,7 +162,8 @@ function billedOrLinked(
 
 /**
  * The client invoice line a joining's receipts are priced on: the seat's for the earner of a filled seat, the joining's
- * own (else its selection's) for one never replaced. None for a joining of a filled seat that another one earns on.
+ * own (else its selection's) for one never replaced. None for a joining of a filled seat that another one earns on for
+ * this side.
  */
 function receiptLineOf(
   joining: {
@@ -168,11 +172,13 @@ function receiptLineOf(
     submission: { invoiceLines: ReceiptLine[] };
   },
   seat: ReceiptSeat | undefined,
+  side: RuleRow['roleScope'],
 ): ReceiptLine | undefined {
   if (!seat) {
     return joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
   }
-  return seat.earner === joining.id ? seat.line : undefined;
+  const { earner, line } = seat.receipts[side];
+  return earner === joining.id ? line : undefined;
 }
 
 /** These joinings and every other of their seats: a receipt one joining was paid for is never raised for another. */
@@ -206,8 +212,10 @@ type RaisedReceipts = Map<
   string,
   {
     recipientId: string;
-    role: Role;
+    side: RuleRow['roleScope'];
     ruleId: string | null;
+    /** Open or paid (`STANDING_INCENTIVE`): a rejected or cancelled row blocks only its own joining. */
+    stands: boolean;
     /** Null on a row that covers the whole joining. */
     receipt: HeldReceiptRow | null;
   }[]
@@ -215,13 +223,13 @@ type RaisedReceipts = Map<
 
 /**
  * What stands against a person's receipts on a joining (T-2333): their own rows on it, and on a filled seat (T-2544) the
- * rows another joining of the seat has under the same rule (or a job term, for a term) for the same role, so a receipt is
- * paid once whoever got it first.
+ * standing rows another joining of the seat has under the same rule (or a job term, for a term) for the same side, so a
+ * receipt is paid once whoever got it first. A rejected or cancelled row of another joining paid nobody and takes nothing off.
  */
 function heldReceipts(
   held: RaisedReceipts,
   joiningId: string,
-  person: { id: string; role: string },
+  person: { id: string; role: Role },
   ruleId: string | null,
   seat: ReceiptSeat | undefined,
 ): HeldReceipts {
@@ -232,7 +240,10 @@ function heldReceipts(
     id === joiningId
       ? []
       : (held.get(id) ?? []).filter(
-          (row) => row.ruleId === ruleId && row.role === person.role,
+          (row) =>
+            row.stands &&
+            row.ruleId === ruleId &&
+            row.side === sideOfRole(person.role),
         ),
   );
   const rows = [...own, ...others];
@@ -429,6 +440,8 @@ export class IncentiveRaiseService {
         joiningId: true,
         recipientId: true,
         recipient: { select: { role: true } },
+        rule: { select: { roleScope: true } },
+        status: true,
         ruleId: true,
         receiptOn: true,
         amountPaise: true,
@@ -441,8 +454,9 @@ export class IncentiveRaiseService {
       if (!row.joiningId) continue;
       const entry = {
         recipientId: row.recipientId,
-        role: row.recipient.role,
+        side: sideOfIncentive(row),
         ruleId: row.ruleId,
+        stands: STANDING_INCENTIVE.status.in.some((s) => s === row.status),
         receipt: row.receiptOn && {
           receiptOn: fromDbDate(row.receiptOn),
           amountPaise: row.amountBeforeDropPaise ?? row.amountPaise,
@@ -589,7 +603,7 @@ export class IncentiveRaiseService {
               },
             },
             // The replacement of a dropped placement whose incentive stands earns none (T-1747, FLOW-048).
-            coveredByOriginal(),
+            coveredByOriginal(rule.roleScope),
           ],
         },
         select: PER_JOINING_SELECT,
@@ -620,7 +634,7 @@ export class IncentiveRaiseService {
       for (const joining of joinings) {
         const { owner, requirement } = joining.submission;
         // An earlier joining of the seat has its incentive, however many replacements lie between (T-2544).
-        if (coveredByEarlier(seats, joining.id)) continue;
+        if (coveredByEarlier(seats, joining.id, rule.roleScope)) continue;
         const recipient = recipientOf(rule.roleScope, owner);
         if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
         if (leftOut(options, recipient.id)) continue;
@@ -718,7 +732,7 @@ export class IncentiveRaiseService {
                 },
               },
             },
-            coveredByOriginal(),
+            coveredByOriginal(rule.roleScope),
           ],
         },
         select: {
@@ -763,7 +777,7 @@ export class IncentiveRaiseService {
           continue;
         }
         const seat = seats.get(joining.id);
-        const line = receiptLineOf(joining, seat);
+        const line = receiptLineOf(joining, seat, rule.roleScope);
         const basisPoints = rule.basisPoints;
         if (!line || basisPoints === null) continue;
         const mine = heldReceipts(held, joining.id, recipient, rule.id, seat);
@@ -827,7 +841,6 @@ export class IncentiveRaiseService {
         : []),
       // A limited sweep reads only the joinings of jobs with a term its recipient holds and can be paid on (T-2497).
       ...recipientJoinings(options),
-      coveredByOriginal(),
     ];
     const results: RaiseResult[] = [];
     if (!payment) {
@@ -861,7 +874,6 @@ export class IncentiveRaiseService {
         const paid = await this.paidPairs(ids);
         const seats = await loadLinkedSeats(this.prisma, ids);
         for (const joining of joinings) {
-          if (coveredByEarlier(seats, joining.id)) continue;
           const { owner, requirementId } = joining.submission;
           const joiningDay = fromDbDate(joining.joiningDate);
           const dueOn = joiningDueOn(joining);
@@ -872,6 +884,9 @@ export class IncentiveRaiseService {
             terms,
           )) {
             if (isReceiptTerm(term) || leftOut(options, person.id)) continue;
+            if (coveredByEarlier(seats, joining.id, sideOfRole(person.role))) {
+              continue;
+            }
             const mine = paid.get(`${joining.id}|${person.id}`);
             // Already paid: only a closure slab can owe more, below.
             if (mine && term.kind !== 'CLOSURE_SLAB') continue;
@@ -976,8 +991,6 @@ export class IncentiveRaiseService {
       const held = await this.raisedReceipts(withSeats(joinings, seats));
       for (const joining of joinings) {
         const seat = seats.get(joining.id);
-        const line = receiptLineOf(joining, seat);
-        if (!line) continue;
         for (const { person, term } of termHolders(
           joining.submission.requirementId,
           joining.submission.owner,
@@ -985,6 +998,8 @@ export class IncentiveRaiseService {
         )) {
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
           if (leftOut(options, person.id)) continue;
+          const line = receiptLineOf(joining, seat, sideOfRole(person.role));
+          if (!line) continue;
           const mine = heldReceipts(held, joining.id, person, null, seat);
           if (mine.whole) continue;
           const parts = receiptsReleaseSchedule(
@@ -1087,7 +1102,7 @@ export class IncentiveRaiseService {
                   },
                 },
               },
-              coveredByOriginal(),
+              coveredByOriginal(rule.roleScope),
             ],
           },
           select: {
@@ -1135,7 +1150,7 @@ export class IncentiveRaiseService {
           const basisPoints = rule.basisPoints;
           // The line the raise would read: the seat's, else the joining's own or its selection's.
           const seat = seats.get(joining.id);
-          const line = receiptLineOf(joining, seat);
+          const line = receiptLineOf(joining, seat, rule.roleScope);
           if (!line) continue;
           const mine = heldReceipts(held, joining.id, recipient, rule.id, seat);
           if (mine.whole) continue;
@@ -1193,7 +1208,6 @@ export class IncentiveRaiseService {
             },
             { submission: { requirement: RECEIPT_TERM } },
             billedOrLinked(owingLine),
-            coveredByOriginal(),
           ],
         },
         select: {
@@ -1219,8 +1233,6 @@ export class IncentiveRaiseService {
       const held = await this.raisedReceipts(withSeats(joinings, seats));
       for (const joining of joinings) {
         const seat = seats.get(joining.id);
-        const line = receiptLineOf(joining, seat);
-        if (!line) continue;
         for (const holder of termHolders(
           joining.submission.requirementId,
           joining.submission.owner,
@@ -1229,6 +1241,12 @@ export class IncentiveRaiseService {
           const { term } = holder;
           if (holder.person.id !== person.id) continue;
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
+          const line = receiptLineOf(
+            joining,
+            seat,
+            sideOfRole(holder.person.role),
+          );
+          if (!line) continue;
           const mine = heldReceipts(
             held,
             joining.id,

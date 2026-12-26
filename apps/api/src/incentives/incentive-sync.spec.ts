@@ -28,7 +28,9 @@ import {
   recutDropRuleIncentives,
   lapseIncentives,
   lapseReplacementIncentives,
+  onSide,
   originalIncentiveStands,
+  sideOfIncentive,
   releaseIncentiveHold,
 } from './incentive-sync.js';
 
@@ -155,10 +157,11 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
 
   it("lapses the replacement's own open incentives with the seat reason; a paid one is not matched", async () => {
     tx.incentive.findMany.mockResolvedValue([{ id: 'i-9', status: 'PENDING' }]);
-    expect(await lapseReplacementIncentives(db, 'j-2', 'u-1')).toBe(1);
+    expect(await lapseReplacementIncentives(db, 'j-2', 'u-1', 'TL')).toBe(1);
     expect(tx.incentive.findMany.mock.calls[0][0].where).toEqual({
       joiningId: 'j-2',
       status: { in: ['PENDING', 'APPROVED'] },
+      ...onSide('TL'),
     });
     expect(tx.incentive.updateMany.mock.calls[0][0].data).toMatchObject({
       status: 'LAPSED',
@@ -182,25 +185,55 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
       incentive: { count },
       replacementCase: { findFirst },
     } as unknown as Prisma.TransactionClient;
-    expect(await originalIncentiveStands(db2, 'd')).toBe(true);
-    expect(await originalIncentiveStands(db2, 'd')).toBe(false);
+    expect(await originalIncentiveStands(db2, 'd', 'RECRUITER')).toBe(true);
+    expect(await originalIncentiveStands(db2, 'd', 'RECRUITER')).toBe(false);
     expect(count.mock.calls[0][0]).toEqual({
       where: {
         joiningId: { in: ['c', 'a'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+        ...onSide('RECRUITER'),
       },
     });
     // A joining that replaces nobody has no earlier incentive, and none is read.
-    expect(await originalIncentiveStands(db2, 'a')).toBe(false);
+    expect(await originalIncentiveStands(db2, 'a', 'RECRUITER')).toBe(false);
     expect(count).toHaveBeenCalledTimes(2);
   });
 
   it('the raise prefilter leaves out a replacement of a joining whose incentive stands, whichever rule or term raised it', () => {
-    const where = JSON.stringify(coveredByOriginal());
+    const where = JSON.stringify(coveredByOriginal('TL'));
     expect(where).toContain('"replacementFor"');
     expect(where).toContain('"status":"FULFILLED"');
-    expect(where).not.toContain('ruleId');
     expect(where).toContain('"PAID"');
+    expect(where).toContain(JSON.stringify(onSide('TL').OR));
+    expect(where).not.toContain('"RECRUITER"');
+  });
+
+  it.each([
+    ['a rule by its scope', { roleScope: 'TL' }, 'RECRUITER', 'TL'],
+    ['a rule by its scope', { roleScope: 'RECRUITER' }, 'TL', 'RECRUITER'],
+    ['a job term by its recipient', null, 'TL', 'TL'],
+    ['a job term by its recipient', null, 'RECRUITER', 'RECRUITER'],
+    ['a job term of someone promoted since', null, 'MANAGER', 'RECRUITER'],
+  ] as const)(
+    'puts an incentive on one side of the seat: %s (T-2544)',
+    (_name, rule, role, side) => {
+      expect(sideOfIncentive({ rule, recipient: { role } })).toBe(side);
+    },
+  );
+
+  it('asks for a side as sideOfIncentive reads it (T-2544)', () => {
+    expect(onSide('RECRUITER')).toEqual({
+      OR: [
+        { rule: { is: { roleScope: 'RECRUITER' } } },
+        { ruleId: null, recipient: { role: { not: 'TL' } } },
+      ],
+    });
+    expect(onSide('TL')).toEqual({
+      OR: [
+        { rule: { is: { roleScope: 'TL' } } },
+        { ruleId: null, recipient: { role: 'TL' } },
+      ],
+    });
   });
 
   it('holds and releases a term row, which has no rule, the same way (T-2317)', async () => {

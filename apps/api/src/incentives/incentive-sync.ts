@@ -1,7 +1,9 @@
 import {
   CLIENT_DROP_PAYOUT_RULE_LABEL,
   droppedIncentiveKeptPaise,
+  isTeamLead,
   type ClientDropPayoutRule,
+  type Role,
   type Stage,
 } from '@fa/shared';
 import { daysBetween } from '../common/date-only.js';
@@ -12,6 +14,7 @@ import {
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { earlierSeatJoinings } from '../common/seat-chain.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
 import { formatRupees } from '../payments/rupees.js';
 
 /**
@@ -633,18 +636,56 @@ export async function recutDropRuleIncentives(
 }
 
 /**
- * Lapses the open incentives of the joining that replaced a dropped candidate (T-1747, FLOW-048): the seat's original
- * incentive was restored "under original terms", so the seat earns one. A paid one stays. Returns how many lapsed.
+ * The two people a seat pays (D-119): its Recruiter and their Team Lead. One incentive per seat holds per side (T-2544):
+ * the Recruiter's row never takes the Team Lead's, whose rule can fall due on another day or basis.
+ */
+export const INCENTIVE_SIDES = [
+  'RECRUITER',
+  'TL',
+] as const satisfies readonly IncentiveRoleScope[];
+
+/** The side a person is paid on. */
+export function sideOfRole(role: Role): IncentiveRoleScope {
+  return isTeamLead(role) ? 'TL' : 'RECRUITER';
+}
+
+/** The side an incentive pays: its rule's, or for a job term (no rule) its recipient's role. `onSide` is the `where` twin. */
+export function sideOfIncentive(row: {
+  rule: { roleScope: IncentiveRoleScope } | null;
+  recipient: { role: Role };
+}): IncentiveRoleScope {
+  return row.rule?.roleScope ?? sideOfRole(row.recipient.role);
+}
+
+/** The incentives that pay one side of a seat. */
+export function onSide(side: IncentiveRoleScope): Prisma.IncentiveWhereInput {
+  return {
+    OR: [
+      { rule: { is: { roleScope: side } } },
+      {
+        ruleId: null,
+        recipient: { role: side === 'TL' ? 'TL' : { not: 'TL' } },
+      },
+    ],
+  };
+}
+
+/**
+ * Lapses the open incentives of the joining that replaced a dropped candidate (T-1747, FLOW-048) on one side of the seat
+ * (T-2544): the seat's original incentive was restored "under original terms", so the seat earns one. A paid one stays.
+ * Returns how many lapsed.
  */
 export async function lapseReplacementIncentives(
   tx: Prisma.TransactionClient,
   replacementJoiningId: string,
   userId: string,
+  side: IncentiveRoleScope,
 ): Promise<number> {
   const open = await tx.incentive.findMany({
     where: {
       joiningId: replacementJoiningId,
       status: { in: ['PENDING', 'APPROVED'] },
+      ...onSide(side),
     },
     select: { id: true, status: true },
   });
@@ -682,8 +723,8 @@ export const STANDING_INCENTIVE = {
 } satisfies Prisma.IncentiveWhereInput;
 
 /**
- * Whether the seat a replacement takes already has its incentive (T-1747, T-2367aa): a joining that held the seat before
- * it has one still open or paid, under any rule or term. Asked after `releaseIncentiveHold` when a replacement is
+ * Whether the seat a replacement takes already has its incentive for one side (T-1747, T-2367aa): a joining that held the
+ * seat before it has one still open or paid, under any rule or term that pays that side. Asked after `releaseIncentiveHold` when a replacement is
  * linked: a row it restored counts, and so does one that was never held or cut (a Full drop payout rule makes it payable
  * at once, D-22367a, or it was paid before the drop). The whole chain counts (T-2544): the original, the one it replaced,
  * and so on. The same test as the raise sweep's `coveredByEarlier`, so linking a replacement and raising one agree: one
@@ -692,28 +733,38 @@ export const STANDING_INCENTIVE = {
 export async function originalIncentiveStands(
   tx: Prisma.TransactionClient,
   replacementJoiningId: string,
+  side: IncentiveRoleScope,
 ): Promise<boolean> {
   const earlier = await earlierSeatJoinings(tx, replacementJoiningId);
   if (earlier.length === 0) return false;
   const live = await tx.incentive.count({
-    where: { joiningId: { in: earlier }, ...STANDING_INCENTIVE },
+    where: {
+      joiningId: { in: earlier },
+      ...STANDING_INCENTIVE,
+      ...onSide(side),
+    },
   });
   return live > 0;
 }
 
 /**
- * The raise sweep's prefilter (T-1747, T-2317): a joining that replaces a dropped one whose own incentive stands (open or
- * paid, whichever rule or term raised it) earns none, so the seat has one incentive. A joining that replaces a seat whose
+ * The rule sweep's prefilter (T-1747, T-2317): a joining that replaces a dropped one whose own incentive for the rule's
+ * side stands (open or paid, whichever rule or term raised it) earns that side none, so the seat has one incentive. A joining that replaces a seat whose
  * incentive lapsed or was never raised earns its own. It sees one link only: a `where` cannot walk a chain, so every pass
- * also checks `coveredByEarlier` (`seat-earner.ts`) on the page it read.
+ * also checks `coveredByEarlier` (`seat-earner.ts`) on the page it read. The term passes pay both sides, so they only do
+ * the latter.
  */
-export function coveredByOriginal(): Prisma.JoiningWhereInput {
+export function coveredByOriginal(
+  side: IncentiveRoleScope,
+): Prisma.JoiningWhereInput {
   return {
     NOT: {
       replacementFor: {
         is: {
           status: 'FULFILLED',
-          originalJoining: { incentives: { some: STANDING_INCENTIVE } },
+          originalJoining: {
+            incentives: { some: { ...STANDING_INCENTIVE, ...onSide(side) } },
+          },
         },
       },
     },

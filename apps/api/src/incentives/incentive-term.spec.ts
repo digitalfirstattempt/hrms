@@ -114,8 +114,8 @@ describe('loadRecruiterTerms', () => {
 });
 
 describe('termHolders (T-2317)', () => {
-  const rec = { id: 'rec', role: 'RECRUITER', archivedAt: null };
-  const lead = { id: 'tl', role: 'TL', archivedAt: null };
+  const rec = { id: 'rec', role: 'RECRUITER' as const, archivedAt: null };
+  const lead = { id: 'tl', role: 'TL' as const, archivedAt: null };
   const owner = { ...rec, reportsTo: lead };
   const terms = new Map<string, PayoutTermValues>([
     [termKey('r1', 'rec'), flat],

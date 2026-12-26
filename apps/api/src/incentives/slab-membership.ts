@@ -15,13 +15,11 @@ import {
   readsPayoutOf,
   recipientOf,
 } from './incentive-price.js';
-import { SLAB_RAISABLE } from './incentive-sync.js';
+import { INCENTIVE_SIDES, SLAB_RAISABLE } from './incentive-sync.js';
 import { loadRecruiterTerms, termKey } from './incentive-term.js';
 import { coveredByEarlier, loadLinkedSeats } from './seat-earner.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
-
-const ROLE_SCOPES = ['RECRUITER', 'TL'] as const;
 
 /** The joining columns that say who a rule pays for it (`recipientOf`, `creatorCovers`) and which rules cover it. */
 const MEMBER_SELECT = {
@@ -67,7 +65,7 @@ export async function slabJoiningIds(
     select: MEMBER_SELECT,
   });
   const members = joinings.flatMap(({ id, joiningDate, submission }) =>
-    ROLE_SCOPES.flatMap((roleScope) => {
+    INCENTIVE_SIDES.flatMap((roleScope) => {
       const person = recipientOf(roleScope, submission.owner);
       if (!person || !readsPayoutOf(caller, person)) return [];
       return [
@@ -140,7 +138,7 @@ export async function slabJoiningIds(
           return (
             term.kind === 'CLOSURE_SLAB' &&
             m.day >= earliest &&
-            !coveredByEarlier(seats, m.id)
+            !coveredByEarlier(seats, m.id, m.roleScope)
           );
         }
         return (

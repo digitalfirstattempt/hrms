@@ -18,6 +18,7 @@ import {
 } from '../vendor-payouts/payout-sync.js';
 import {
   lapseReplacementIncentives,
+  onSide,
   releaseIncentiveHold,
 } from '../incentives/incentive-sync.js';
 import {
@@ -317,9 +318,15 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       where: {
         joiningId: { in: ['j1'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+        ...onSide('RECRUITER'),
       },
     });
-    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
   });
 
   it("lapses the replacement's own when a held or cut original incentive is restored (Zero, Pro rata)", async () => {
@@ -328,7 +335,25 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       liveOriginal: 1,
     });
     await service.link(caller(), 'case1', 'j2', NOW);
-    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
+  });
+
+  it('lapses only the side whose original incentive stands: the Team Lead keeps theirs on the replacement (T-2544)', async () => {
+    const { service, tx } = linkMock({});
+    // Asked for the Recruiter's side, then for the Team Lead's.
+    tx.incentive.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(tx.incentive.count.mock.calls[1][0].where).toMatchObject(
+      onSide('TL'),
+    );
+    expect(vi.mocked(lapseReplacementIncentives).mock.calls).toEqual([
+      [tx, 'j2', 'me', 'RECRUITER'],
+    ]);
   });
 
   it('lapses the third joining of a seat whose first incentive stands: the whole chain is asked (T-2544)', async () => {
@@ -340,7 +365,12 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     expect(tx.incentive.count.mock.calls[0][0].where.joiningId).toEqual({
       in: ['j1', 'j0'],
     });
-    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
   });
 
   it("keeps the replacement's own when the original has no live incentive (lapsed or never raised)", async () => {
@@ -620,9 +650,15 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
       where: {
         joiningId: { in: ['j1'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+        ...onSide('RECRUITER'),
       },
     });
-    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
   });
 });
 

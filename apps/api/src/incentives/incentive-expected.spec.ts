@@ -30,7 +30,18 @@ const OWNER = as('BOSS', 'boss');
 const line = (
   settledPaise = 0,
   { feePaise = 5_000_000, totalPaise = 5_900_000, offsetPaise = 0 } = {},
-) => ({ feePaise, invoice: { totalPaise, settledPaise, offsetPaise } });
+) => ({
+  id: 'line',
+  feePaise,
+  invoice: {
+    totalPaise,
+    settledPaise,
+    offsetPaise,
+    // What a filled seat reads of the line: not credited.
+    creditDebitNotes: [],
+    lines: [],
+  },
+});
 
 /** A joining of 5 Dec with a client billed after 30 days at ₹50,000, not invoiced. */
 const joining = (
@@ -143,6 +154,11 @@ const percentTerm = (extra: Record<string, unknown> = {}) =>
     basisPoints: 300,
     ...extra,
   });
+/** A row `loadLinkedSeats` reads: an open or paid incentive of the Recruiter's side. */
+const standingRow = (
+  joiningId: string,
+  roleScope: 'RECRUITER' | 'TL' = 'RECRUITER',
+) => ({ joiningId, rule: { roleScope }, recipient: { role: roleScope } });
 const held = (extra: Record<string, unknown> = {}) => ({
   joiningId: 'join-1',
   recipientId: 'rec',
@@ -472,7 +488,7 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
         incentives.mockImplementation(
           ({ where }: { where: { status: { in?: string[] } } }) =>
             Promise.resolve(
-              where.status.in ? ids.map((joiningId) => ({ joiningId })) : [],
+              where.status.in ? ids.map((id) => standingRow(id)) : [],
             ),
         );
       chain();
@@ -555,7 +571,7 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
       ]);
       incentives.mockImplementation(
         ({ where }: { where: { status: { in?: string[] } } }) =>
-          Promise.resolve(where.status.in ? [{ joiningId: 'join-1' }] : []),
+          Promise.resolve(where.status.in ? [standingRow('join-1')] : []),
       );
       // The client is billed 80,000 rupees on the replacement's invoice, not on this one's.
       joinings.mockImplementation(
@@ -796,7 +812,11 @@ describe('expectedMoneyOf', () => {
  */
 describe('expectedJoiningsWhere', () => {
   const fields = { totalPaise: 'total' } as never;
-  const NO_SEATS: ExpectedSeats = { linked: [], settled: [], receipts: [] };
+  const NO_SEATS: ExpectedSeats = {
+    linked: [],
+    settled: { RECRUITER: [], TL: [] },
+    receipts: { RECRUITER: [], TL: [] },
+  };
   const where = (
     caller: ReturnType<typeof as>,
     rules: unknown[],
@@ -902,8 +922,8 @@ describe('expectedJoiningsWhere', () => {
   it('leaves the settled joinings of filled seats out per joining, and takes only the earner of a seat on receipts (T-2544)', () => {
     const seats = {
       linked: ['a', 'c', 'd'],
-      settled: ['a', 'c'],
-      receipts: ['a'],
+      settled: { RECRUITER: ['a', 'c'], TL: ['a'] },
+      receipts: { RECRUITER: ['a'], TL: ['d'] },
     };
     for (const perJoining of [
       where(OWNER, [rule()], [], seats),
@@ -915,6 +935,21 @@ describe('expectedJoiningsWhere', () => {
     const receipts = where(OWNER, [percent({ onReceipts: true })], [], seats);
     expect(receipts).toContain('{"id":{"notIn":["a","c","d"]}}');
     expect(receipts).toContain('{"id":{"in":["a"]}}');
+    // The Team Lead's side has its own settled joinings and earner.
+    const tlSide = where(
+      OWNER,
+      [
+        rule({ roleScope: 'TL' }),
+        percent({ roleScope: 'TL', onReceipts: true }),
+      ],
+      [],
+      seats,
+    );
+    expect(tlSide).toContain('{"id":{"notIn":["a"]}}');
+    expect(tlSide).toContain('{"id":{"in":["d"]}}');
+    expect(tlSide).not.toContain('{"id":{"notIn":["a","c"]}}');
+    // A replaced joining is read only as the earner of a side.
+    expect(tlSide).toContain('{"id":{"in":["a","d"]}}');
     // Only a drop whose fee is owed waits for the client.
     expect(receipts).toContain(JSON.stringify(BILLABLE_JOINING));
   });
@@ -944,7 +979,7 @@ describe('expectedJoiningsWhere', () => {
     });
     // a -> c -> d where a's incentive stands; p -> q where none does and q's invoice is paid.
     cases.mockResolvedValue([link('a', 'c'), link('c', 'd'), link('p', 'q')]);
-    incentives.mockResolvedValue([{ joiningId: 'a' }]);
+    incentives.mockResolvedValue([standingRow('a')]);
     const billed = (id: string, invoiceLines: unknown[] = []) => ({
       id,
       invoiceLines,
@@ -982,8 +1017,12 @@ describe('expectedJoiningsWhere', () => {
         [flat] as never,
         {
           linked: ['a', 'c', 'd', 'p', 'q'],
-          settled: ['a', 'c', 'd', 'p'],
-          receipts: ['a'],
+          settled: {
+            RECRUITER: ['a', 'c', 'd', 'p'],
+            // Only the Recruiter's incentive stands on a: the Team Lead still earns on d.
+            TL: ['a', 'c', 'p'],
+          },
+          receipts: { RECRUITER: ['a'], TL: ['d'] },
         },
         '2026-12-16',
         fields,
