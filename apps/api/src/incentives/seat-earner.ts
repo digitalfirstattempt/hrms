@@ -93,6 +93,13 @@ type SeatLine = Prisma.InvoiceLineGetPayload<{
   select: typeof SEAT_LINE.select;
 }>;
 
+/** One incentive per joining that stands: when it was raised, and its rule's id and when that was made (null = a job term). */
+export type StandingRow = {
+  createdAt: Date;
+  ruleId: string | null;
+  ruleCreatedAt: Date | null;
+};
+
 /**
  * A seat filled more than once: its joinings from the first to the one in it now, and per side those whose incentive
  * stands.
@@ -111,9 +118,9 @@ export type LinkedSeat = {
   claim: Readonly<Record<IncentiveRoleScope, string | null>>;
   /** Per side, the joining a monthly slab that stands counted (T-2544a). Set by `loadSlabSeats`. */
   slab: Readonly<Record<IncentiveRoleScope, string | null>>;
-  /** When the first of those incentives was raised, by joining id. */
-  standingSince: Readonly<
-    Record<IncentiveRoleScope, ReadonlyMap<string, Date>>
+  /** Those incentives themselves, by joining id: when each was raised and by which rule (none = a job term). */
+  standingRows: Readonly<
+    Record<IncentiveRoleScope, ReadonlyMap<string, readonly StandingRow[]>>
   >;
 };
 
@@ -191,9 +198,9 @@ export async function loadLinkedSeats(
     RECRUITER: new Map<string, number>(),
     TL: new Map<string, number>(),
   };
-  const standingSince = {
-    RECRUITER: new Map<string, Date>(),
-    TL: new Map<string, Date>(),
+  const standingRows = {
+    RECRUITER: new Map<string, StandingRow[]>(),
+    TL: new Map<string, StandingRow[]>(),
   };
   const live = await db.incentive.findMany({
     where: {
@@ -204,7 +211,8 @@ export async function loadLinkedSeats(
       joiningId: true,
       amountPaise: true,
       createdAt: true,
-      rule: { select: { roleScope: true } },
+      ruleId: true,
+      rule: { select: { roleScope: true, createdAt: true } },
       recipient: { select: { role: true } },
     },
   });
@@ -212,10 +220,14 @@ export async function loadLinkedSeats(
     if (!row.joiningId) continue;
     const side = sideOfIncentive(row);
     standing[side].add(row.joiningId);
-    const since = standingSince[side].get(row.joiningId);
-    if (!since || row.createdAt < since) {
-      standingSince[side].set(row.joiningId, row.createdAt);
-    }
+    standingRows[side].set(row.joiningId, [
+      ...(standingRows[side].get(row.joiningId) ?? []),
+      {
+        createdAt: row.createdAt,
+        ruleId: row.ruleId,
+        ruleCreatedAt: row.rule?.createdAt ?? null,
+      },
+    ]);
     const paise = standingPaise[side];
     paise.set(row.joiningId, (paise.get(row.joiningId) ?? 0) + row.amountPaise);
   }
@@ -227,7 +239,7 @@ export async function loadLinkedSeats(
       standingPaise,
       claim: NOBODY,
       slab: NOBODY,
-      standingSince,
+      standingRows,
     });
   }
   return seats;

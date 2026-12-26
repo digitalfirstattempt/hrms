@@ -40,9 +40,9 @@ export const DROP_HOLD_REASON =
 export const REPLACEMENT_SEAT_REASON =
   'This joining replaces a dropped candidate whose held incentive was restored, so the seat earns one incentive.';
 
-/** Why the incentive of a replacement lapses when a monthly slab counted an earlier joining of its seat (T-2545f, D-22552). */
+/** Why an incentive per joining lapses when a monthly slab counted another joining of its seat (T-2545f, T-2544c, D-22552). */
 export const SLAB_SEAT_REASON =
-  'A monthly slab already pays an earlier joining of this seat, so the seat earns one incentive.';
+  'A monthly slab already pays another joining of this seat, so the seat earns one incentive.';
 
 /** Why the original incentive of a seat ends when a replacement is linked that was already paid the full amount (T-2544, D-22544). */
 export const SEAT_PAID_REASON =

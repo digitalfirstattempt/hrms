@@ -15,10 +15,19 @@ import {
   readsPayoutOf,
   recipientOf,
 } from './incentive-price.js';
-import { INCENTIVE_SIDES } from './incentive-sync.js';
+import { droppedOutsidePeriod, INCENTIVE_SIDES } from './incentive-sync.js';
 import { loadRecruiterTerms, termKey } from './incentive-term.js';
-import { coveredByEarlier, loadLinkedSeats } from './seat-earner.js';
-import { countsInSlab, loadSlabSeats, SLAB_COUNTED } from './slab-seat.js';
+import {
+  coveredByEarlier,
+  heldByLater,
+  loadLinkedSeats,
+} from './seat-earner.js';
+import {
+  countsInSlab,
+  loadSlabSeats,
+  SLAB_COUNTED,
+  type SlabCover,
+} from './slab-seat.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -40,9 +49,11 @@ const MEMBER_SELECT = {
 
 /** What a slab rule covers: whose joinings, of which client, from which day. */
 const COVER_SELECT = {
+  id: true,
   roleScope: true,
   clientId: true,
   activeFrom: true,
+  createdBy: { select: { id: true, role: true, archivedAt: true } },
 } satisfies Prisma.IncentiveRuleSelect;
 
 /**
@@ -99,10 +110,7 @@ export async function slabJoiningIds(
         active: true,
         OR: [{ clientId: null }, { clientId: { in: clientIds } }],
       },
-      select: {
-        ...COVER_SELECT,
-        createdBy: { select: { id: true, role: true, archivedAt: true } },
-      },
+      select: COVER_SELECT,
     }),
     prisma.incentive.findMany({
       where: {
@@ -139,31 +147,37 @@ export async function slabJoiningIds(
   return new Set(
     members
       .filter((m) => {
-        // One seat counts once per side; a replaced joining is in the slab only as the one that counted (T-2544a).
-        const paid = { recipientId: m.person.id };
-        if (!countsInSlab(slabs, m.joining, m.roleScope, paid)) return false;
-        const term = terms.get(termKey(m.requirementId, m.person.id));
+        const { joining, roleScope, person } = m;
+        const term = terms.get(termKey(m.requirementId, person.id));
         // The job's term pays the joining, not a slab rule; a closure-slab term is itself a monthly slab (T-2514).
         if (term) {
-          // A joining after one whose incentive stands earns no term row, however many replacements lie between (T-2544).
+          const seat = slabs.get(m.id);
+          // A joining after one whose incentive stands earns no term row, however many replacements lie between (T-2544);
+          // a replaced one has its own row, and one back at Joined none while a later one has it.
           return (
             term.kind === 'CLOSURE_SLAB' &&
             m.day >= earliest &&
-            !coveredByEarlier(slabs, m.id, m.roleScope)
+            (joining.submission.stage === 'JOINED' ||
+              droppedOutsidePeriod(joining)) &&
+            !coveredByEarlier(slabs, m.id, roleScope) &&
+            (seat?.standing[roleScope].has(m.id) === true ||
+              heldByLater(slabs, m.id, roleScope) === 0)
           );
         }
+        // One seat counts once per side; a replaced joining is in the slab only as the one that counted (T-2544a).
+        const counts = (rule: SlabCover) =>
+          covers(rule, m) && countsInSlab(slabs, joining, rule, person.id);
         return (
           (m.day >= earliest &&
             rules.some(
-              (rule) =>
-                covers(rule, m) && creatorCovers(rule.createdBy, m.person),
+              (rule) => counts(rule) && creatorCovers(rule.createdBy, person),
             )) ||
           raised.some(
             (row) =>
-              row.recipientId === m.person.id &&
+              row.recipientId === person.id &&
               fromDbDate(row.month) === monthStartOf(m.day) &&
               row.rule !== null &&
-              covers(row.rule, m),
+              counts(row.rule),
           )
         );
       })

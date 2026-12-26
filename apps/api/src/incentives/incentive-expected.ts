@@ -386,6 +386,8 @@ type ExpectedLine = {
   joiningId: string;
   scope: RuleRow['roleScope'];
   receipts: boolean;
+  /** When the rule that pays it was made; null for a job term. */
+  since: Date | null;
   line: ExpectedIncentive;
 };
 
@@ -506,7 +508,7 @@ async function linesOf(
         );
   const lines: ExpectedLine[] = [];
   for (const draft of drafts) {
-    const { joining, scope, person, term } = draft;
+    const { joining, scope, person, term, rule } = draft;
     const { client } = joining.submission.requirement;
     const count =
       term?.kind === 'CLOSURE_SLAB'
@@ -532,6 +534,7 @@ async function linesOf(
       joiningId: joining.id,
       scope,
       receipts: byReceipts(draft),
+      since: rule?.createdAt ?? null,
       line,
     });
   }
@@ -551,31 +554,42 @@ export async function claimSeats(
   linked: ReadonlyMap<string, LinkedSeat>,
   today: string,
 ): Promise<SlabSeats> {
-  const seats = await loadSlabSeats(prisma, linked);
   const replaced = [
-    ...new Set([...seats.values()].flatMap((s) => s.joiningIds.slice(0, -1))),
+    ...new Set([...linked.values()].flatMap((s) => s.joiningIds.slice(0, -1))),
   ];
-  if (replaced.length === 0) return seats;
-  const back = await prisma.joining.findMany({
-    where: { AND: [{ id: { in: replaced } }, JOINED_JOINING] },
-    select: { id: true },
-  });
-  if (back.length === 0) return seats;
+  const back =
+    replaced.length === 0
+      ? []
+      : await prisma.joining.findMany({
+          where: { AND: [{ id: { in: replaced } }, JOINED_JOINING] },
+          select: { id: true },
+        });
+  if (back.length === 0) return loadSlabSeats(prisma, linked);
+  // Asked before the slabs: whom a slab row counted depends on who claimed the seat when it was raised (T-2544c).
   const lines = await linesOf(prisma, revisions, agencyId, today, {
     joiningIds: back.map(({ id }) => id),
     reads: () => true,
-    seatsOf: async (ids) =>
-      loadSlabSeats(prisma, await loadLinkedSeats(prisma, ids)),
+    seatsOf: (ids) => loadLinkedSeats(prisma, ids),
     claiming: true,
   });
-  const earns = { RECRUITER: new Set<string>(), TL: new Set<string>() };
-  for (const { joiningId, scope, line } of lines) {
-    if (line.state === 'EXPECTED') earns[scope].add(joiningId);
+  const claims = {
+    RECRUITER: new Map<string, (Date | null)[]>(),
+    TL: new Map<string, (Date | null)[]>(),
+  };
+  for (const { joiningId, scope, line, since } of lines) {
+    if (line.state !== 'EXPECTED') continue;
+    const known = claims[scope].get(joiningId) ?? [];
+    claims[scope].set(joiningId, [...known, since]);
   }
-  const claimed = new Map(seats);
-  for (const [id, seat] of seats) {
+  const claimed = new Map(await loadSlabSeats(prisma, linked, claims));
+  for (const [id, seat] of claimed) {
+    // A slab that counted another joining has the seat already.
     const first = (side: RuleRow['roleScope']) =>
-      seat.joiningIds.find((each) => earns[side].has(each)) ?? null;
+      seat.joiningIds.find(
+        (each) =>
+          claims[side].has(each) &&
+          (seat.slab[side] === null || seat.slab[side] === each),
+      ) ?? null;
     claimed.set(id, {
       ...seat,
       claim: { RECRUITER: first('RECRUITER'), TL: first('TL') },
