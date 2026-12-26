@@ -10,6 +10,7 @@ import {
   replacementPeriodOver,
   replacementPeriodOverFrom,
 } from '../common/replacement-period.js';
+import { seatLineWhere } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 
@@ -172,20 +173,15 @@ export function paidLineWhere(
   };
 }
 
-/** The placement's paid line is a joining line or a selection line on the same submission. */
+/** The seat's paid line: the placement's own, or its linked replacement's (`seatLineWhere`, T-2533). */
 function clientPaidWhere(
   today: string,
   fields: Prisma.InvoiceFieldRefs,
 ): Prisma.VendorPayoutWhereInput {
-  const line = { some: paidLineWhere(today, fields) };
   return {
     OR: [
       { needsClientPaid: false },
-      {
-        joining: {
-          OR: [{ invoiceLines: line }, { submission: { invoiceLines: line } }],
-        },
-      },
+      { joining: seatLineWhere(paidLineWhere(today, fields)) },
     ],
   };
 }

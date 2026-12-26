@@ -57,11 +57,12 @@ import {
   notJoiningConfirmer,
   notStageDecider,
 } from './submission-messages.js';
+import { scheduleRound } from '../interviews/schedule-round.js';
 import {
   clientFormRequired,
-  scheduleRound,
-} from '../interviews/schedule-round.js';
-import { completeInterviewOnMove } from './interview-completed-move.js';
+  takeClientFormForMove,
+} from '../interviews/client-form-check.js';
+import { closeInterviewOnMove } from './interview-completed-move.js';
 import { CUSTOM_STAGE_GONE, CUSTOM_STAGE_OTHER_STAGE } from './stage-move.js';
 import { CUSTOM_STAGE_NOT_FOUND } from '../pipeline-config/custom-stages.service.js';
 import { CLIENT_CUSTOM_FIELD_SELECT } from '../clients/client-custom-field-select.js';
@@ -96,13 +97,21 @@ vi.mock('../interviews/schedule-round.js', async (importOriginal) => ({
   scheduleRound: vi.fn().mockResolvedValue('interview-1'),
 }));
 
+// The rule itself is in interviews/client-form-check.spec.ts; here only the call before the move (T-2535).
+vi.mock('../interviews/client-form-check.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../interviews/client-form-check.js')
+  >()),
+  takeClientFormForMove: vi.fn().mockResolvedValue(undefined),
+}));
+
 // The vendor caps and the reuse notice have their own specs; here only the calls the service makes (r2-16).
 vi.mock('../vendors/vendor-caps.js', () => ({
   assertWithinVendorCaps: vi.fn().mockResolvedValue(undefined),
   assertWithinSeatCap: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./interview-completed-move.js', () => ({
-  completeInterviewOnMove: vi.fn(),
+  closeInterviewOnMove: vi.fn(),
 }));
 vi.mock('./reuse-notice.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./reuse-notice.js')>()),
@@ -149,6 +158,10 @@ describe('SubmissionsService', () => {
       name: 'Deepa',
       currentCompany: null,
       vendor: null as { id: string; code: number; name: string } | null,
+      email: 'deepa@example.com',
+      education: 'B.Com',
+      experienceMonths: 0,
+      dateOfBirth: new Date('2000-03-31T00:00:00Z'),
     },
     requirement: {
       id: REQUIREMENT,
@@ -307,7 +320,9 @@ describe('SubmissionsService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
       },
-      candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
+      candidate: {
+        findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE, vendorId: null }),
+      },
       candidateContact: { findFirst: vi.fn().mockResolvedValue(null) },
       customField: { findMany: vi.fn().mockResolvedValue([]) },
       pipelineStageRule: { findMany: stageRules.mockResolvedValue([]) },
@@ -401,6 +416,7 @@ describe('SubmissionsService', () => {
             canMove: true,
             joiningDate: null,
             clientFieldAnswers: [],
+            missingCandidateDetails: [],
             // A staff submission has no call status and nobody may log one (T-2474).
             callStatus: null,
             callStatusAt: null,
@@ -1222,6 +1238,10 @@ describe('SubmissionsService', () => {
           name: true,
           currentCompany: true,
           vendor: { select: { id: true, code: true, name: true } },
+          email: true,
+          education: true,
+          experienceMonths: true,
+          dateOfBirth: true,
         });
       });
     });
@@ -1271,6 +1291,7 @@ describe('SubmissionsService', () => {
         ],
         activeElsewhereHidden: 0,
         lastContactOutcome: null,
+        needsInterested: true,
       });
     });
 
@@ -1284,6 +1305,22 @@ describe('SubmissionsService', () => {
       });
       expect(res.activeElsewhere).toEqual([]);
       expect(res.activeElsewhereHidden).toBe(2);
+    });
+
+    it('needs no Interested contact for a vendor’s candidate (T-2538, D-22533)', async () => {
+      prisma.candidate.findFirst.mockResolvedValueOnce({
+        id: CANDIDATE,
+        vendorId: OTHER,
+      });
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      prisma.submission.count.mockResolvedValue(0);
+      const res = await service.duplicateCheck(as('RECRUITER'), {
+        candidateId: CANDIDATE,
+      });
+      expect(res).toMatchObject({
+        lastContactOutcome: null,
+        needsInterested: false,
+      });
     });
 
     it('reports joined next to a hidden count: the joined lock stands whatever the scope hides (T-1646, T-1725)', async () => {
@@ -1302,6 +1339,7 @@ describe('SubmissionsService', () => {
         activeElsewhere: [],
         activeElsewhereHidden: 2,
         lastContactOutcome: null,
+        needsInterested: true,
       });
     });
 
@@ -1445,6 +1483,35 @@ describe('SubmissionsService', () => {
       prisma.candidateContact.findFirst.mockClear();
       await service.create(as('RECRUITER'), dto);
       expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('with requireInterested, takes a vendor’s candidate with no contact logged (T-2538, D-22533)', async () => {
+      prisma.candidate.findFirst.mockResolvedValue({
+        id: CANDIDATE,
+        vendorId: OTHER,
+        submittedByVendorUserId: null,
+      });
+      prisma.submission.findFirst.mockResolvedValue(null);
+      prisma.candidateContact.findFirst.mockClear();
+      await expect(
+        service.create(
+          as('RECRUITER'),
+          { candidateId: CANDIDATE, requirementId: REQUIREMENT },
+          // A transaction of its own, so the caps' lock holds until the insert.
+          { ...prisma } as never,
+          null,
+          false,
+          false,
+          true,
+        ),
+      ).resolves.toMatchObject({ stage: 'INTERESTED' });
+      expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
+      // The vendor's caps still hold.
+      expect(assertWithinVendorCaps).toHaveBeenLastCalledWith(
+        expect.anything(),
+        OTHER,
+        REQUIREMENT,
+      );
     });
 
     it('refuses a second application for the same requirement (409)', async () => {
@@ -2587,8 +2654,26 @@ describe('SubmissionsService', () => {
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
     });
 
+    it('asks for the client form before the stage changes, and moves nobody without it (T-2535)', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(row('INTERESTED'));
+      vi.mocked(takeClientFormForMove).mockRejectedValueOnce(
+        new ConflictException('form'),
+      );
+      await expect(
+        service.move(as('MANAGER'), SUBMISSION, {
+          stage: 'INTERVIEW_COMPLETED',
+        }),
+      ).rejects.toThrow('form');
+      expect(takeClientFormForMove).toHaveBeenLastCalledWith(tx, {
+        submissionId: SUBMISSION,
+        from: 'INTERESTED',
+        to: 'INTERVIEW_COMPLETED',
+      });
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    });
+
     it('closes the interview on a move into Interview completed, in the same transaction (T-2521)', async () => {
-      vi.mocked(completeInterviewOnMove).mockClear();
+      vi.mocked(closeInterviewOnMove).mockClear();
       prisma.submission.findFirst.mockResolvedValueOnce(
         row('INTERVIEW_SCHEDULED'),
       );
@@ -2596,8 +2681,9 @@ describe('SubmissionsService', () => {
         stage: 'INTERVIEW_COMPLETED',
         note: 'Went well.',
       });
-      expect(completeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(tx, {
+      expect(closeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(tx, {
         submissionId: SUBMISSION,
+        to: 'INTERVIEW_COMPLETED',
         status: null,
         changedById: ME,
         note: 'Went well.',
@@ -2605,13 +2691,10 @@ describe('SubmissionsService', () => {
       });
     });
 
-    it.each<[Stage, Stage]>([
-      ['INTERVIEW_COMPLETED', 'INTERVIEW_COMPLETED'],
-      ['INTERESTED', 'SCREENING'],
-    ])(
+    it.each<[Stage, Stage]>([['INTERVIEW_COMPLETED', 'INTERVIEW_COMPLETED']])(
       'leaves the interview alone on a move from %s to %s (T-2521)',
       async (from, to) => {
-        vi.mocked(completeInterviewOnMove).mockClear();
+        vi.mocked(closeInterviewOnMove).mockClear();
         prisma.submission.findFirst.mockResolvedValueOnce(row(from));
         await service
           .move(as('MANAGER'), SUBMISSION, {
@@ -2619,7 +2702,7 @@ describe('SubmissionsService', () => {
             ...(from === to && { status: 'SELECTED_HOLD' as const }),
           })
           .catch(() => undefined);
-        expect(completeInterviewOnMove).not.toHaveBeenCalled();
+        expect(closeInterviewOnMove).not.toHaveBeenCalled();
       },
     );
 

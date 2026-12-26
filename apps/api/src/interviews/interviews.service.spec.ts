@@ -1,3 +1,4 @@
+import { CLIENT_FORM_DETAIL_MISSING } from '../submissions/client-tracker.js';
 import { matchesRow } from '../common/vendor-scope-spec.js';
 import {
   BadRequestException,
@@ -607,6 +608,10 @@ function mock(
     } | null;
     /** The PENDING drop request a Recruiter's No show raised (T-2509): its note. */
     noShowRequest?: string | null;
+    /** Client form details of the candidate that differ from a complete one (T-2540). */
+    candidateDetails?: object;
+    /** The stage-log row of the move a result made, read before it is taken back (T-2539). */
+    resultRow?: object | null;
     requestCancelled?: number;
     /** The latest outcome-log row and the latest other completed round, read to undo a round's outcome (T-2509). */
     latestOutcome?: { toStatus: string | null; note: string | null } | null;
@@ -656,6 +661,13 @@ function mock(
                 : { status: over.lockedStatus }),
               // The client form gate of `scheduleRound` (T-2479).
               clientFieldAnswers: over.clientAnswers ?? null,
+              candidate: {
+                email: 'deepa@example.com',
+                education: 'B.Com',
+                experienceMonths: 0,
+                dateOfBirth: T0,
+                ...over.candidateDetails,
+              },
               clientFormFilledAt:
                 over.formFilledAt === undefined ? NOW : over.formFilledAt,
               requirement: {
@@ -760,6 +772,13 @@ function mock(
         .fn()
         .mockResolvedValue(
           over.current === undefined ? interviewRow() : over.current,
+        ),
+    },
+    submissionStageChange: {
+      findFirst: vi
+        .fn()
+        .mockResolvedValue(
+          over.resultRow ? { noteEdits: [], ...over.resultRow } : null,
         ),
     },
     // The read back after a write takes the latest change note (T-2468).
@@ -924,9 +943,27 @@ describe('InterviewsService.create', () => {
         error: 'Conflict',
         code: CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
         fieldIds: ['f1'],
+        details: [],
       });
       expect(tx.interview.create).not.toHaveBeenCalled();
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('is 409 naming the candidate details still blank, at a client that asks nothing too (T-2540)', async () => {
+      const { prisma, tx } = mock({
+        candidateDetails: { email: null, dateOfBirth: null },
+      });
+      const error = await service(prisma)
+        .create(caller(), createDto())
+        .catch((e: unknown) => e);
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        message:
+          "The client form needs the candidate's email and date of birth. Fill it in before the interview.",
+        code: CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
+        fieldIds: [],
+        details: ['email', 'dateOfBirth'],
+      });
+      expect(tx.interview.create).not.toHaveBeenCalled();
     });
 
     it('reads every live field of the client under the row lock', async () => {
@@ -986,6 +1023,7 @@ describe('InterviewsService.create', () => {
         error: 'Conflict',
         code: CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
         fieldIds: ['f1', 'f2'],
+        details: [],
       });
       expect(tx.interview.create).not.toHaveBeenCalled();
       expect(tx.submission.update).not.toHaveBeenCalled();
@@ -4262,6 +4300,164 @@ describe('InterviewsService.update: undoing a completed round (T-2509, D-22509)'
   });
 });
 
+describe('InterviewsService.update: taking back a result that moved the candidate (T-2539, D-22533)', () => {
+  beforeEach(() => {
+    vi.mocked(assertMoveAllowed).mockReset().mockResolvedValue(undefined);
+    vi.mocked(assertOutcomeDecider).mockReset().mockResolvedValue(undefined);
+    vi.mocked(changeStage).mockReset().mockResolvedValue(undefined);
+    vi.mocked(raiseStageRequest).mockReset().mockResolvedValue('request-1');
+  });
+  const completed = (result: string) =>
+    ({
+      ...interviewRow({ status: 'COMPLETED' }),
+      result,
+    }) as unknown as ReturnType<typeof interviewRow>;
+  const rejected = (over: Parameters<typeof mock>[0] = {}) =>
+    mock({
+      current: completed('REJECTED'),
+      lockedStage: 'DROPPED',
+      lockedStatus: 'REJECTED',
+      pipeline: { stage: 'DROPPED', status: 'REJECTED' },
+      resultRow: {
+        fromStage: 'INTERVIEW_SCHEDULED',
+        fromStatus: 'SECOND_ROUND',
+        note: 'Round 2: Rejected. Weak',
+      },
+      ...over,
+    });
+  const selected = (over: Parameters<typeof mock>[0] = {}) =>
+    mock({
+      current: completed('SELECTED'),
+      lockedStage: 'SELECTED',
+      pipeline: { stage: 'SELECTED' },
+      resultRow: {
+        fromStage: 'INTERVIEW_SCHEDULED',
+        fromStatus: null,
+        note: 'Round 2: Selected',
+      },
+      ...over,
+    });
+  const back = (
+    prisma: object,
+    status: 'SCHEDULED' | 'NO_SHOW' | 'CANCELLED',
+    role: Role = 'BOSS',
+  ) =>
+    service(prisma).update(
+      caller(role),
+      INTERVIEW,
+      updateDto({ status, note: 'Wrong row' }),
+    );
+
+  it.each([
+    [
+      'SCHEDULED',
+      'INTERVIEW_SCHEDULED',
+      null,
+      'Round 2: Result Rejected taken back. Wrong row',
+    ],
+    ['NO_SHOW', 'DROPPED', 'NO_SHOW', 'Round 2: Not attended. Wrong row'],
+    [
+      'CANCELLED',
+      'INTERVIEW_SCHEDULED',
+      'SECOND_ROUND',
+      'Round 2: Result Rejected taken back. Wrong row',
+    ],
+  ] as const)(
+    'a Rejected round set to %s puts the candidate at %s / %s',
+    async (status, to, toStatus, note) => {
+      const { prisma, tx } = rejected();
+      await back(prisma, status);
+      expect(changeStage).toHaveBeenCalledExactlyOnceWith(tx, {
+        submissionId: SUBMISSION,
+        from: 'DROPPED',
+        to,
+        status: toStatus,
+        note,
+        changedById: ME,
+      });
+    },
+  );
+
+  it('a Selected round set to Not attended drops the candidate, from beyond the interview stages', async () => {
+    const { prisma, tx } = selected();
+    await back(prisma, 'NO_SHOW');
+    expect(changeStage).toHaveBeenCalledExactlyOnceWith(
+      tx,
+      expect.objectContaining({
+        from: 'SELECTED',
+        to: 'DROPPED',
+        status: 'NO_SHOW',
+      }),
+    );
+  });
+
+  it.each(['SCHEDULED', 'NO_SHOW'] as const)(
+    'a Recruiter who takes a Selected result back to %s asks for the move',
+    async (status) => {
+      const { prisma, tx } = selected();
+      await back(prisma, status, 'RECRUITER');
+      expect(changeStage).not.toHaveBeenCalled();
+      expect(raiseStageRequest).toHaveBeenCalledExactlyOnceWith(
+        tx,
+        expect.objectContaining({
+          from: 'SELECTED',
+          to: status === 'SCHEDULED' ? 'INTERVIEW_SCHEDULED' : 'DROPPED',
+          postInterviewStatus: null,
+        }),
+      );
+    },
+  );
+
+  it('leaves a candidate a person moved since where they are; a drop then stands', async () => {
+    const byHand = {
+      fromStage: 'INTERVIEW_COMPLETED',
+      fromStatus: null,
+      note: 'He said no',
+    };
+    const one = selected({ resultRow: byHand });
+    await back(one.prisma, 'SCHEDULED');
+    expect(changeStage).not.toHaveBeenCalled();
+    const joined = selected({ pipeline: { stage: 'JOINED' } });
+    await back(joined.prisma, 'NO_SHOW');
+    expect(changeStage).not.toHaveBeenCalled();
+    const dropped = rejected({ resultRow: byHand });
+    await expect(back(dropped.prisma, 'SCHEDULED')).rejects.toThrow(
+      new BadRequestException(DROPPED_UPDATE),
+    );
+  });
+
+  it('is a 409 when the candidate is already on the job again', async () => {
+    vi.mocked(changeStage).mockRejectedValueOnce(
+      Object.assign(
+        new Prisma.PrismaClientKnownRequestError('dup', {
+          code: 'P2002',
+          clientVersion: '7',
+        }),
+      ),
+    );
+    await expect(back(rejected().prisma, 'SCHEDULED')).rejects.toThrow(
+      new ConflictException(ALREADY_BACK),
+    );
+  });
+
+  it('cancels the request to take it back once the round is Completed again', async () => {
+    const { prisma, tx } = mock({
+      current: interviewRow({ status: 'SCHEDULED' }),
+      pipeline: { stage: 'SELECTED' },
+      noShowRequest: 'Round 2: Result Selected taken back. Wrong row',
+    });
+    await service(prisma).update(caller('BOSS'), INTERVIEW, {
+      result: 'SELECTED',
+    } as UpdateDto);
+    expect(
+      tx.stageRequestStatusChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({
+      toStatus: 'CANCELLED',
+      note: 'Round 2 is Completed again.',
+    });
+  });
+});
+
 describe("InterviewsService: a result's reason and the client form (T-2509)", () => {
   it("leaves a Recruiter's reason to the request while its outcome waits for approval", async () => {
     vi.mocked(raiseStageRequest).mockReset().mockResolvedValue('request-1');
@@ -4298,11 +4494,16 @@ describe("InterviewsService: a result's reason and the client form (T-2509)", ()
             LIVE_SUBMISSION,
             {
               stage: { not: 'DROPPED' },
-              requirement: {
-                client: {
-                  submissionCustomFields: { some: { archivedAt: null } },
+              OR: [
+                {
+                  requirement: {
+                    client: {
+                      submissionCustomFields: { some: { archivedAt: null } },
+                    },
+                  },
                 },
-              },
+                { candidate: CLIENT_FORM_DETAIL_MISSING },
+              ],
             },
           ],
         },

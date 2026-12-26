@@ -11,6 +11,8 @@ import {
   type Stage,
   type SubmissionStatus,
   type CustomFieldValue,
+  CLIENT_FORM_DETAILS,
+  type ClientFormDetail,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ClientCustomFieldResponse } from '../../clients/dto/client-custom-fields.dto.js';
@@ -261,6 +263,10 @@ export class SubmissionResponse {
    */
   @ApiProperty({ type: [ClientCustomFieldResponse] })
   clientFields: ClientCustomFieldResponse[];
+
+  /** The candidate's own details the client form still needs (T-2540, D-22533); empty when all are given. */
+  @ApiProperty({ enum: CLIENT_FORM_DETAILS, isArray: true })
+  missingCandidateDetails: ClientFormDetail[];
 
   /** Latest call status of a partner application (T-2474, D-22474); null until someone logs a call. */
   @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })

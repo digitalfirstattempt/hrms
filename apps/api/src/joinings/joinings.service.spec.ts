@@ -46,6 +46,7 @@ import {
   invoiceableFrom,
   joiningAmountsOf,
   joiningMoneyTotal,
+  REPLACED_JOINING,
   moneyTotalFields,
   billableJoiningIds,
   FEE_BILLABLE_JOINING,
@@ -3482,8 +3483,8 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
       );
       const fees = revisions();
       await service(prisma, fees).list(caller(role), query);
-      // The page, its fee rows, its billable ids (T-2508) and the filter total (T-2484).
-      expect(prisma.joining.findMany).toHaveBeenCalledTimes(4);
+      // The page, its fee rows, its billable ids (T-2508) and the two reads of the filter total (T-2484, T-2533).
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(5);
       expect(prisma.joining.findMany).toHaveBeenCalledWith({
         where: {
           AND: [{ id: { in: [JOINING, OTHER] } }, FEE_BILLABLE_JOINING],
@@ -3758,10 +3759,12 @@ describe('JoiningsService.list: amounts (T-2464, D-22464a)', () => {
     const { prisma } = mock();
     const fees = revisions();
     await service(prisma, fees).list(caller('BOSS'), query);
-    expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
-    expect(prisma.joining.findMany.mock.calls[1]?.[0]).toMatchObject({
-      take: FEE_TOTAL_CAP + 1,
-    });
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(3);
+    for (const call of [1, 2]) {
+      expect(prisma.joining.findMany.mock.calls[call]?.[0]).toMatchObject({
+        take: FEE_TOTAL_CAP + 1,
+      });
+    }
     expect(prisma.incentive.groupBy).not.toHaveBeenCalled();
     expect(fees.applyInForce).not.toHaveBeenCalled();
   });
@@ -3952,13 +3955,13 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
   );
 
   it.each<Role>(['BOSS', 'MANAGER'])(
-    'a %s gets 0 for a filter with no joining, after one read and no terms read',
+    'a %s gets 0 for a filter with no joining, after its two reads and no terms read',
     async (role) => {
       const { prisma } = mock();
       prisma.joining.findMany.mockResolvedValue([]);
       const f = revisions();
       expect(await total(prisma, f, role)).toEqual(fee(0));
-      expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
       expect(f.applyInForce).not.toHaveBeenCalled();
     },
   );
@@ -3972,10 +3975,16 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
     ]);
     const f = revisions();
     expect(await total(prisma, f)).toEqual(fee(10_000_000));
-    expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
     expect(prisma.joining.findMany).toHaveBeenCalledWith({
       where: { AND: [WHERE, TOTALLED_JOINING] },
       select: TOTAL_FEE_SELECT,
+      orderBy: { id: 'asc' },
+      take: FEE_TOTAL_CAP + 1,
+    });
+    expect(prisma.joining.findMany).toHaveBeenCalledWith({
+      where: { AND: [WHERE, REPLACED_JOINING] },
+      select: { id: true },
       orderBy: { id: 'asc' },
       take: FEE_TOTAL_CAP + 1,
     });
@@ -3990,6 +3999,69 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
       ['cl-2', null],
       ['cl-1', 5_000_000],
     ]);
+  });
+
+  describe('a dropped joining whose seat a replacement filled (T-2533, D-22533)', () => {
+    /** The billable rows, then the replaced ones, as the two reads ask for them. */
+    const reads = (billable: unknown[], replaced: { id: string }[]) => {
+      const m = mock();
+      m.prisma.joining.findMany.mockImplementation(
+        ({ where }: { where: { AND: unknown[] } }) =>
+          Promise.resolve(
+            where.AND.includes(REPLACED_JOINING) ? replaced : billable,
+          ),
+      );
+      return m.prisma;
+    };
+
+    it('counts its payouts and not its fee: the replacement carries the fee', async () => {
+      const prisma = reads(
+        [feeRow('replacement', 'cl-1', 5_000_000)],
+        [{ id: 'original' }],
+      );
+      prisma.vendorPayout.findMany.mockResolvedValue([
+        { joiningId: 'original', amountPaise: 1_000_000, adjustmentPaise: -1 },
+      ]);
+      prisma.incentive.groupBy.mockResolvedValue([
+        { joiningId: 'original', _sum: { amountPaise: 200_000 } },
+      ]);
+      expect(await total(prisma, revisions())).toEqual({
+        clientFeePaise: 5_000_000,
+        vendorPayoutPaise: 999_999,
+        recruiterPayoutPaise: 200_000,
+        capped: false,
+      });
+      expect(
+        prisma.vendorPayout.findMany.mock.calls[0]?.[0].where.AND[0],
+      ).toEqual({ joiningId: { in: ['replacement', 'original'] } });
+    });
+
+    it('counts its payouts when the filter leaves the replacement out', async () => {
+      const prisma = reads([], [{ id: 'original' }]);
+      prisma.vendorPayout.findMany.mockResolvedValue([
+        { joiningId: 'original', amountPaise: 700, adjustmentPaise: 0 },
+      ]);
+      expect(await total(prisma, revisions())).toEqual({
+        ...fee(0),
+        vendorPayoutPaise: 700,
+      });
+    });
+
+    it('reads a billed drop of a Full client once, though it is in both reads', async () => {
+      const prisma = reads([feeRow('both', 'cl-1', 100)], [{ id: 'both' }]);
+      await total(prisma, revisions());
+      expect(
+        prisma.vendorPayout.findMany.mock.calls[0]?.[0].where.AND[0],
+      ).toEqual({ joiningId: { in: ['both'] } });
+    });
+
+    it('is capped on both kinds together', async () => {
+      const prisma = reads(
+        ids(FEE_TOTAL_CAP).map((id) => feeRow(id)),
+        [{ id: 'one-more' }],
+      );
+      expect(await total(prisma, revisions())).toEqual(CAPPED);
+    });
   });
 
   it('totals exactly the cap: FEE_TOTAL_CAP rows are summed, not capped', async () => {
@@ -4009,7 +4081,8 @@ describe('joiningMoneyTotal (T-2471, T-2480, T-2484: the billable money totals o
       );
       const f = revisions();
       expect(await total(prisma, f, role)).toEqual(CAPPED);
-      expect(prisma.joining.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.joining.findMany).toHaveBeenCalledTimes(2);
+      expect(prisma.vendorPayout.findMany).not.toHaveBeenCalled();
       expect(f.applyInForce).not.toHaveBeenCalled();
     },
   );

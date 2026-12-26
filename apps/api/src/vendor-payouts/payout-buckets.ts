@@ -1,4 +1,5 @@
 import type { VendorPayoutBucket } from '@fa/shared';
+import { seatLineWhere } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { EARNINGS_SELECT, earningsPayout } from './payout-earnings-read.js';
 import { payoutStanding } from './payout-earnings.js';
@@ -8,21 +9,15 @@ export const PAYABLE_BATCH = 500;
 
 /** A live client invoice line that has a receipt: only then can a payout that waits for the client be released. */
 const RECEIVED_LINE = {
-  some: {
-    archivedAt: null,
-    invoice: { payments: { some: { archivedAt: null } } },
-  },
-} as const satisfies Prisma.InvoiceLineListRelationFilter;
+  archivedAt: null,
+  invoice: { payments: { some: { archivedAt: null } } },
+} as const satisfies Prisma.InvoiceLineWhereInput;
 
 /** Every payout that can be payable: unpaid, not held, and with a client receipt or no need to wait for one. */
 const MAY_BE_PAYABLE: Prisma.VendorPayoutWhereInput = {
   status: 'DUE',
   heldAt: null,
-  OR: [
-    { needsClientPaid: false },
-    { joining: { invoiceLines: RECEIVED_LINE } },
-    { joining: { submission: { invoiceLines: RECEIVED_LINE } } },
-  ],
+  OR: [{ needsClientPaid: false }, { joining: seatLineWhere(RECEIVED_LINE) }],
 };
 
 /**

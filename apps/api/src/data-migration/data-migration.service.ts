@@ -46,7 +46,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequirementsService } from '../requirements/requirements.service.js';
-import { completeInterviewOnMove } from '../submissions/interview-completed-move.js';
+import { closeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import { moveStage } from '../submissions/stage-move.js';
 import {
   NOT_APPROVED,
@@ -724,8 +724,9 @@ export class DataMigrationService {
               });
               // An attended candidate is on Lineups, so it needs an outcome (T-2521); there is no round to close.
               if (stage === 'INTERVIEW_COMPLETED') {
-                await completeInterviewOnMove(tx, {
+                await closeInterviewOnMove(tx, {
                   submissionId: submission.id,
+                  to: stage,
                   status: null,
                   changedById: caller.id,
                   note: MIGRATION_STAGE_NOTE,

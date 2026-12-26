@@ -21,20 +21,38 @@ import type {
   ExportClientTrackerQuery,
 } from './dto/client-tracker.query.js';
 
+/** A candidate with a detail the client form needs still blank (T-2540, D-22533), as `missingClientFormDetails` says it. */
+export const CLIENT_FORM_DETAIL_MISSING: Prisma.CandidateWhereInput = {
+  OR: [
+    { email: null },
+    { education: null },
+    { education: '' },
+    { experienceMonths: null },
+    { dateOfBirth: null },
+  ],
+};
+
 /**
  * A submission whose client form is filled (T-2503, D-22503): it has stored answers (both writers store database null
  * when there are none), or a filled time without any: an interview was booked at a client that asks nothing (T-2519).
- * The time alone is not enough: rows filled before that column existed have none. Holds no scope builder, so `OR` is safe.
+ * The time alone is not enough: rows filled before that column existed have none. The
+ * candidate's own details must be there too (T-2540, D-22533). Holds no scope builder, so `OR` is safe.
  */
 export const CLIENT_FORM_FILLED: Prisma.SubmissionWhereInput = {
   OR: [
     { clientFieldAnswers: { not: Prisma.DbNull } },
     { clientFormFilledAt: { not: null } },
   ],
+  candidate: { NOT: CLIENT_FORM_DETAIL_MISSING },
 };
 export const CLIENT_FORM_NOT_FILLED: Prisma.SubmissionWhereInput = {
-  clientFieldAnswers: { equals: Prisma.DbNull },
-  clientFormFilledAt: null,
+  OR: [
+    {
+      clientFieldAnswers: { equals: Prisma.DbNull },
+      clientFormFilledAt: null,
+    },
+    { candidate: CLIENT_FORM_DETAIL_MISSING },
+  ],
 };
 
 /**

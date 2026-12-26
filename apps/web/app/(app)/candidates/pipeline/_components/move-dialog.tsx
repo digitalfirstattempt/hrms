@@ -1,11 +1,13 @@
 "use client";
 
 import {
+  DROPPED_CLIENT_FORM_MESSAGE,
   INTERVIEW_MODES,
   INTERVIEW_MODE_LABEL,
   INTERVIEW_STATUS_TRIGGER,
   MAX_PAGE_SIZE,
   moveMustBookRound,
+  moveNeedsClientForm,
   PIPELINE_CHECK_LABEL,
   sentForConfirmationMessage,
   SUBMISSION_STATUS_LABEL,
@@ -31,7 +33,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { inColumn, moveTargets, placeName, targetKey } from "./board-columns";
 import { ClientAnswersDialog } from "./client-answers-dialog";
-import { clientFormGapText, isClientFormRequired, missingClientFields } from "./interested-flow";
+import { clientFormGapText, isClientFormRequired } from "./interested-flow";
 import { useAskStageChange, useMoveSubmission, type Submission } from "./queries";
 
 /** Longest note the API takes (`MoveSubmissionDto`). */
@@ -127,9 +129,16 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const pending = move.isPending || ask.isPending;
   // Booking an interview with required client form answers missing prompts to fill them (T-2465); the API refuses the
   // booking with 409 until they are stored (T-2479, D-22479), and that refusal opens the form.
+  // A move past the interview skips the booking, so it asks for the form itself, also as a request (T-2535, D-22533).
   const [filling, setFilling] = useState(false);
   const [filled, setFilled] = useState(false);
-  const formGaps = booking && !filled ? missingClientFields(submission.clientFields, submission.clientFieldAnswers) : [];
+  const skipsBooking = moveNeedsClientForm(submission.stage, to, { interviewRound: submission.hasInterviewRound, joining: submission.joiningDate !== null });
+  const formGap = (booking || skipsBooking) && !filled ? clientFormGapText(submission) : null;
+  const openFormOn = (e: unknown) => {
+    if (!isClientFormRequired(e)) return;
+    setFilled(false);
+    setFilling(true);
+  };
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -149,6 +158,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
             );
             onDone();
           },
+          onError: openFormOn,
         },
       );
       return;
@@ -166,10 +176,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         },
         onError: (e) => {
           toast.error(errorMessage(e));
-          if (isClientFormRequired(e)) {
-            setFilled(false);
-            setFilling(true);
-          }
+          openFormOn(e);
         },
       },
     );
@@ -258,9 +265,10 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           </Field>
         </div>
       )}
-      {formGaps.length > 0 && (
+      {formGap && submission.stage === "DROPPED" && <ErrorNote tone="warning">{DROPPED_CLIENT_FORM_MESSAGE}</ErrorNote>}
+      {formGap && submission.stage !== "DROPPED" && (
         <ErrorNote tone="warning">
-          {clientFormGapText(formGaps)} Fill it in before the interview can be booked.{" "}
+          {formGap} Fill it in before {booking ? "the interview can be booked" : "this move"}.{" "}
           <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setFilling(true)}>
             Fill client form
           </Button>

@@ -1,20 +1,13 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import {
-  CLIENT_CUSTOM_FIELDS_MAX,
-  CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
-  clientFieldsRequiredForInterviewSentence,
-  isInterviewDayOnly,
-  clientFormGaps,
-  type InterviewMode,
-} from '@fa/shared';
-import {
-  CLIENT_CUSTOM_FIELD_ORDER,
-  CLIENT_CUSTOM_FIELD_SELECT,
-} from '../clients/client-custom-field-select.js';
+import { isInterviewDayOnly, type InterviewMode } from '@fa/shared';
 import { indiaDayStart } from '../common/date-only.js';
-import { clientFieldAnswersOf } from '../submissions/client-field-answers.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { advanceStage } from '../submissions/stage-move.js';
+import {
+  CLIENT_FORM_SELECT,
+  assertClientFormFilled,
+  markClientFormFilled,
+} from './client-form-check.js';
 
 export const DROPPED =
   'This candidate is dropped, so no interview can be scheduled.';
@@ -35,23 +28,6 @@ export function interviewTime(value: string): { at: Date; timeSet: boolean } {
     return { at: indiaDayStart(value), timeSet: false };
   }
   return { at: new Date(value), timeSet: true };
-}
-
-/**
- * The 409 of a booking while the client form has gaps (`clientFormGaps`: a required question with no stored answer, or a
- * form nobody filled; T-2479, T-2519, D-22519), with the missing `fieldIds` so the web opens the client form on them.
- */
-export function clientFormRequired(
-  fields: readonly { id: string; label: string; required: boolean }[],
-  missing: string[],
-): ConflictException {
-  return new ConflictException({
-    statusCode: 409,
-    message: clientFieldsRequiredForInterviewSentence(fields, missing) ?? '',
-    error: 'Conflict',
-    code: CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
-    fieldIds: missing,
-  });
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -113,7 +89,7 @@ export type ScheduleRound = {
  * Books one interview round in the caller's transaction (T-305, D-037), the one write path for a new interview:
  * `POST /interviews` and a move to Proceed for interview (T-2058, D-2281) both call it. Locks the submission row (two
  * schedules at once would read the same last round), refuses a dropped candidate (400), a client form whose required
- * questions are unanswered (409 `CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW` with `fieldIds`, T-2479) and a taken round (409), writes
+ * questions or candidate details are blank (409 `CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW`, `assertClientFormFilled`) and a taken round (409), writes
  * the interview with its first change-log row and moves the stage to Interview scheduled, forward only. The caller has
  * checked scope. Returns the interview id.
  */
@@ -126,43 +102,11 @@ export async function scheduleRound(
   // A drop that committed after the caller's read is seen here.
   const locked = await tx.submission.findUniqueOrThrow({
     where: { id: input.submissionId },
-    select: {
-      stage: true,
-      clientFieldAnswers: true,
-      clientFormFilledAt: true,
-      requirement: {
-        select: {
-          client: {
-            select: {
-              submissionCustomFields: {
-                where: { archivedAt: null },
-                select: CLIENT_CUSTOM_FIELD_SELECT,
-                orderBy: CLIENT_CUSTOM_FIELD_ORDER,
-                take: CLIENT_CUSTOM_FIELDS_MAX,
-              },
-            },
-          },
-        },
-      },
-    },
+    select: { stage: true, ...CLIENT_FORM_SELECT },
   });
   if (locked.stage === 'DROPPED') throw new BadRequestException(DROPPED);
-  // Every candidate with a booked interview has the client form filled (T-2479, T-2519, Book1 REQUIREMENTS): the required
-  // answers, and at least one when every question is optional. Answers recorded earlier in the same transaction (put forward with a round) count.
-  const fields = locked.requirement.client.submissionCustomFields;
-  const missing = clientFormGaps(
-    fields,
-    clientFieldAnswersOf(locked.clientFieldAnswers),
-  );
-  if (missing.length > 0) throw clientFormRequired(fields, missing);
-  // A client that asks nothing has no more to fill than the candidate's own details, so its form counts as filled now
-  // and the client tracker shows the candidate with a time (T-2519).
-  if (fields.length === 0 && !locked.clientFormFilledAt) {
-    await tx.submission.update({
-      where: { id: input.submissionId },
-      data: { clientFormFilledAt: new Date() },
-    });
-  }
+  assertClientFormFilled(locked);
+  await markClientFormFilled(tx, input.submissionId, locked);
   const last = await tx.interview.aggregate({
     where: { submissionId: input.submissionId },
     _max: { round: true },

@@ -146,6 +146,15 @@ describe("missingFieldsSentence", () => {
 });
 
 describe("statusProblems", () => {
+  it("names the client form details an interview needs, beside the client's own fields (T-2540)", () => {
+    const choice = interested({ interviewDay: "2099-12-01" });
+    expect(statusProblems(choice, [], ["email"]).requiredFields).toBe("The client form needs the candidate's email before an interview is booked. Fill it in the earlier steps.");
+    const both = statusProblems(choice, ["currentCtc"], ["email", "education"]).requiredFields;
+    expect(both).toContain("current CTC");
+    expect(both).toContain("email and qualification before an interview is booked. Fill them in the earlier steps.");
+    expect(statusProblems(choice, []).requiredFields).toBeUndefined();
+  });
+
   it("has nothing to say when the status is not asked", () => {
     expect(statusProblems(EMPTY_STATUS_CHOICE, ["currentCtc"])).toEqual({});
   });

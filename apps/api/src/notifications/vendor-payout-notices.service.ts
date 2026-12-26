@@ -15,6 +15,11 @@ import {
 } from '../common/create-vendor-notifications.js';
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, sentenceDay } from '../common/date-only.js';
+import {
+  replacementLines,
+  seatLine,
+  seatLineWhere,
+} from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -318,16 +323,7 @@ export class VendorPayoutNoticesService {
           scope.payout,
           { status: 'DUE', heldAt: null },
           {
-            joining: {
-              OR: [
-                { invoiceLines: { some: { archivedAt: null, invoice } } },
-                {
-                  submission: {
-                    invoiceLines: { some: { archivedAt: null, invoice } },
-                  },
-                },
-              ],
-            },
+            joining: seatLineWhere({ archivedAt: null, invoice }),
           },
         ],
       },
@@ -358,6 +354,7 @@ export class VendorPayoutNoticesService {
                 candidate: { select: { name: true } },
               },
             },
+            replacementCases: replacementLines(lines),
           },
         },
       },
@@ -366,8 +363,7 @@ export class VendorPayoutNoticesService {
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
     const payouts = rows.flatMap((row) => {
-      const line =
-        row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+      const line = seatLine(row.joining);
       if (!line) return [];
       return [
         {

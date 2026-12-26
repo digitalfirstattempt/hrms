@@ -1,5 +1,6 @@
 import { matchesRow } from '../common/vendor-scope-spec.js';
 import { LATEST_ROUND } from '../common/interview-outcome.js';
+import { replacementLines } from '../common/seat-invoice-line.js';
 import {
   BadRequestException,
   ConflictException,
@@ -443,6 +444,7 @@ describe('VendorPortalService', () => {
             submission: {
               select: { candidateId: true, invoiceLines: EARNINGS_LINE },
             },
+            replacementCases: replacementLines(EARNINGS_LINE),
           },
         },
       });

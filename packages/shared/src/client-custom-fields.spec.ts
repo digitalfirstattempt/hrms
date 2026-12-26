@@ -12,11 +12,15 @@ import {
   clientFieldInvalidSentence,
   clientFieldMissingSentence,
   clientFieldsRequiredForInterviewSentence,
+  clientFormDetailList,
   clientFormGaps,
+  missingClientFormDetails,
+  moveNeedsClientForm,
   CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   missingRequiredClientAnswers,
   type ClientCustomFieldRule,
 } from "./client-custom-fields.js";
+import { STAGES, type Stage } from "./stages.js";
 
 const field = (over: Partial<ClientCustomFieldRule> = {}): ClientCustomFieldRule => ({
   id: "f1",
@@ -207,5 +211,57 @@ describe("clientFormGaps (T-2519, D-22519)", () => {
     expect(clientFormGaps([optional("a"), optional("b"), { ...optional("c"), archivedAt: new Date() }], [])).toEqual(["a", "b"]);
     expect(clientFormGaps([optional("a"), optional("b")], [answer("a", "  ")])).toEqual(["a", "b"]);
     expect(clientFormGaps([optional("a"), optional("b")], [answer("b", "x")])).toEqual([]);
+  });
+});
+
+describe("the client form's candidate details (T-2540, D-22533)", () => {
+  const full = { email: "deepa@example.com", education: "B.Com", experienceMonths: 0, dateOfBirth: "2000-03-31" };
+
+  it("lists what the candidate lacks, in form order; a fresher's 0 months is an answer", () => {
+    expect(missingClientFormDetails(full)).toEqual([]);
+    expect(missingClientFormDetails({ ...full, dateOfBirth: new Date() })).toEqual([]);
+    expect(missingClientFormDetails({ email: "", education: "  ", experienceMonths: null, dateOfBirth: null })).toEqual([
+      "email",
+      "education",
+      "experienceMonths",
+      "dateOfBirth",
+    ]);
+  });
+
+  it("words one, two and more details", () => {
+    expect(clientFormDetailList([])).toBe("");
+    expect(clientFormDetailList(["email"])).toBe("email");
+    expect(clientFormDetailList(["email", "education"])).toBe("email and qualification");
+    expect(clientFormDetailList(["email", "experienceMonths", "dateOfBirth"])).toBe("email, experience and date of birth");
+  });
+
+  it("puts a required question before the details, and the details before an empty optional form", () => {
+    const required = [field({ id: "a", label: "Shift", required: true })];
+    const optional = [field({ id: "a", label: "Shift" })];
+    const details = "The client form needs the candidate's email. Fill it in before the interview.";
+    expect(clientFieldsRequiredForInterviewSentence(required, ["a"], ["email"])).toContain('"Shift"');
+    expect(clientFieldsRequiredForInterviewSentence(optional, ["a"], ["email"])).toBe(details);
+    expect(clientFieldsRequiredForInterviewSentence([], [], ["email"])).toBe(details);
+  });
+});
+
+describe("moveNeedsClientForm (T-2535, D-22533)", () => {
+  const none = { interviewRound: false, joining: false };
+  const after: Stage[] = ["INTERVIEW_COMPLETED", "SELECTED", "JOINED"];
+
+  it("asks on a move from before Interview scheduled past the interview, and on no other", () => {
+    for (const from of STAGES.filter((s) => s !== "DROPPED")) {
+      for (const to of STAGES) {
+        const skips = after.includes(to) && STAGES.indexOf(from) < STAGES.indexOf("INTERVIEW_SCHEDULED");
+        expect(moveNeedsClientForm(from, to, none), `${from} to ${to}`).toBe(skips);
+      }
+    }
+  });
+
+  it("asks from Dropped only with no round and no joining", () => {
+    expect(moveNeedsClientForm("DROPPED", "SELECTED", none)).toBe(true);
+    expect(moveNeedsClientForm("DROPPED", "SELECTED", { ...none, interviewRound: true })).toBe(false);
+    expect(moveNeedsClientForm("DROPPED", "JOINED", { ...none, joining: true })).toBe(false);
+    expect(moveNeedsClientForm("DROPPED", "SCREENING", none)).toBe(false);
   });
 });

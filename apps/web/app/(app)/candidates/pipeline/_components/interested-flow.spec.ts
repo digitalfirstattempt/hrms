@@ -16,6 +16,7 @@ import {
   interviewProblem,
   mayAddToRequirement,
   mayFillClientForm,
+  bookingDetails,
   clientFormGapText,
   missingClientFields,
   missingFieldsOf,
@@ -192,7 +193,7 @@ describe("mayAddToRequirement (T-2356a)", () => {
 });
 
 describe("addToRequirementShown (T-2356a)", () => {
-  const base = { role: "RECRUITER" as const, archived: false, lastContactOutcome: "INTERESTED" as const };
+  const base = { role: "RECRUITER" as const, archived: false, gate: { lastContactOutcome: "INTERESTED" as const, needsInterested: true } };
 
   it("shows when the newest contact is Interested and the person may add", () => {
     expect(addToRequirementShown(base)).toBe(true);
@@ -200,12 +201,18 @@ describe("addToRequirementShown (T-2356a)", () => {
   });
 
   it("hides for every other newest outcome", () => {
-    for (const outcome of CONTACT_OUTCOMES.filter((o) => o !== "INTERESTED")) expect(addToRequirementShown({ ...base, lastContactOutcome: outcome })).toBe(false);
+    for (const outcome of CONTACT_OUTCOMES.filter((o) => o !== "INTERESTED")) expect(addToRequirementShown({ ...base, gate: { lastContactOutcome: outcome, needsInterested: true } })).toBe(false);
   });
 
   it("hides when there is no contact yet or the gate is still loading", () => {
-    expect(addToRequirementShown({ ...base, lastContactOutcome: null })).toBe(false);
-    expect(addToRequirementShown({ ...base, lastContactOutcome: undefined })).toBe(false);
+    expect(addToRequirementShown({ ...base, gate: { lastContactOutcome: null, needsInterested: true } })).toBe(false);
+    expect(addToRequirementShown({ ...base, gate: undefined })).toBe(false);
+  });
+
+  it("shows for a vendor's candidate with no contact, who needs no Interested (T-2538, D-22533)", () => {
+    const gate = { lastContactOutcome: null, needsInterested: false };
+    expect(addToRequirementShown({ ...base, gate })).toBe(true);
+    expect(addToRequirementShown({ ...base, gate, role: "ACCOUNTS" })).toBe(false);
   });
 
   it("hides without permission or on an archived candidate, even when Interested", () => {
@@ -393,8 +400,24 @@ describe("client form after the put-forward (T-2465)", () => {
   });
 
   it("names the required gaps, and says an optional form has no answers yet (T-2519)", () => {
-    expect(clientFormGapText([{ label: "Shift", required: true }, { label: "Notice", required: true }])).toBe("The client form is missing Shift, Notice.");
-    expect(clientFormGapText([{ label: "Shift", required: false }])).toBe("The client form has no answers yet.");
+    const form = { clientFields: fields, clientFieldAnswers: [], missingCandidateDetails: [] };
+    expect(clientFormGapText(form)).toBe("The client form is missing A, C.");
+    expect(clientFormGapText({ ...form, clientFields: [field("b", false)] })).toBe("The client form has no answers yet.");
+    expect(clientFormGapText({ ...form, clientFieldAnswers: [answer("a", "x"), answer("c", "y")] })).toBeNull();
+  });
+
+  it("names the details the candidate lacks, also when the client asks nothing (T-2540)", () => {
+    const form = { clientFields: [], clientFieldAnswers: [], missingCandidateDetails: ["email" as const, "dateOfBirth" as const] };
+    expect(clientFormGapText(form)).toBe("The client form needs the candidate's email and date of birth.");
+    expect(clientFormGapText({ ...form, clientFields: fields })).toBe("The client form is missing A, C. The client form needs the candidate's email and date of birth.");
+  });
+
+  it("asks for the details only with a booking, and the date of birth once (T-2540)", () => {
+    const candidate = { email: null, education: "B.Com", experienceMonths: null, dateOfBirth: null };
+    expect(bookingDetails(candidate, [], false)).toEqual([]);
+    expect(bookingDetails(undefined, null, true)).toEqual([]);
+    expect(bookingDetails(candidate, null, true)).toEqual(["email", "experienceMonths", "dateOfBirth"]);
+    expect(bookingDetails(candidate, ["dateOfBirth"], true)).toEqual(["email", "experienceMonths"]);
   });
 
   it("starts the form from the stored answers by field id", () => {
@@ -403,9 +426,11 @@ describe("client form after the put-forward (T-2465)", () => {
   });
 
   it("offers Fill client form while the client asks something and the candidate is not dropped", () => {
-    expect(mayFillClientForm({ stage: "INTERVIEW_SCHEDULED", clientFields: fields })).toBe(true);
-    expect(mayFillClientForm({ stage: "DROPPED", clientFields: fields })).toBe(false);
-    expect(mayFillClientForm({ stage: "INTERESTED", clientFields: [] })).toBe(false);
+    expect(mayFillClientForm({ stage: "INTERVIEW_SCHEDULED", clientFields: fields, missingCandidateDetails: [] })).toBe(true);
+    expect(mayFillClientForm({ stage: "DROPPED", clientFields: fields, missingCandidateDetails: [] })).toBe(false);
+    expect(mayFillClientForm({ stage: "INTERESTED", clientFields: [], missingCandidateDetails: [] })).toBe(false);
+    expect(mayFillClientForm({ stage: "INTERESTED", clientFields: [], missingCandidateDetails: ["email"] })).toBe(true);
+    expect(mayFillClientForm({ stage: "DROPPED", clientFields: [], missingCandidateDetails: ["email"] })).toBe(false);
   });
 });
 

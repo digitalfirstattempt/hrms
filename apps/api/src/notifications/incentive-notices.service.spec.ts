@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { replacementLines } from '../common/seat-invoice-line.js';
 import { incentiveScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -175,6 +176,25 @@ describe('incentiveClientPaid (the earnings read)', () => {
         },
       }),
     ).toBe(true);
+  });
+  it('follows the invoice of the linked replacement when the dropped joiner was never billed (T-2533)', () => {
+    const replacedBy = (settledPaise: number) => ({
+      receiptOn: null,
+      joining: {
+        invoiceLines: [],
+        submission: { invoiceLines: [] },
+        replacementCases: [
+          {
+            replacementJoining: {
+              invoiceLines: [line(settledPaise)],
+              submission: { invoiceLines: [] },
+            },
+          },
+        ],
+      },
+    });
+    expect(incentiveClientPaid(replacedBy(100_000))).toBe(true);
+    expect(incentiveClientPaid(replacedBy(99_999))).toBe(false);
   });
 });
 
@@ -509,7 +529,7 @@ describe('IncentiveNoticesService.raiseDue (T-2435)', () => {
     await service.raiseDue(NOW);
     const select = prisma.incentive.findMany.mock.calls[0]?.[0].select;
     const lineArgs = {
-      where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+      where: { archivedAt: null, invoice: { status: 'ISSUED' as const } },
       select: {
         invoice: {
           select: { totalPaise: true, settledPaise: true, offsetPaise: true },
@@ -522,6 +542,7 @@ describe('IncentiveNoticesService.raiseDue (T-2435)', () => {
       select: {
         invoiceLines: lineArgs,
         submission: { select: { invoiceLines: lineArgs } },
+        replacementCases: replacementLines(lineArgs),
       },
     });
   });

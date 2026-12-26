@@ -60,6 +60,7 @@ function partner(over: Partial<PartnerApplication> = {}): PartnerApplication {
     canMove: false,
     joiningDate: null,
     clientFieldAnswers: [],
+    missingCandidateDetails: [],
     clientFields: [],
     callStatus: null,
     callStatusAt: null,

@@ -634,6 +634,12 @@ describe("CandidateWizardForm candidate status (T-2442)", () => {
     await user.click(screen.getByText("Pick Accountant"));
     expect(screen.queryByText(/This client requires/)).toBeNull();
     await user.type(screen.getByLabelText("Interview date"), "2099-12-01");
+    // The interview needs the details every client form carries (T-2540): the step names them and stays.
+    await user.click(screen.getByRole("button", { name: "Continue to review" }));
+    expect(screen.getByText(/needs the candidate's email, qualification, experience and date of birth before an interview is booked/)).toBeTruthy();
+    for (const [id, value] of [["email", "deepa@example.com"], ["education", "B.Com"], ["expYears", "0"], ["dateOfBirth", "2000-03-31"]] as const) {
+      fireEvent.change(document.getElementById(id)!, { target: { value } });
+    }
     await user.click(screen.getByRole("button", { name: "Continue to review" }));
     const source = screen.getByRole("region", { name: "Source and resume" }).textContent ?? "";
     expect(source).toContain("Interested (Call)");

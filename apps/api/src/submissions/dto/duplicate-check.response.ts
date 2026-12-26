@@ -52,4 +52,8 @@ export class DuplicateCheckResponse {
   /** The candidate's latest contact outcome; adding to a job needs Interested (T-2057). Null = none logged. */
   @ApiProperty({ enum: CONTACT_OUTCOMES, nullable: true })
   lastContactOutcome: ContactOutcome | null;
+
+  /** False for a vendor's candidate: the vendor spoke to them, so no Interested contact is needed (T-2538, D-22533). */
+  @ApiProperty()
+  needsInterested: boolean;
 }

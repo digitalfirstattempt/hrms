@@ -24,6 +24,7 @@ const sub = (extra: Record<string, unknown> = {}) =>
     candidate: { id: "c1", name: "Deepa Rao" },
     requirement: { title: "Telecaller", client: { name: "Deepa Foods" } },
     clientFields: [field("f1", "Qualification", true), field("f2", "Reference by", false)],
+    missingCandidateDetails: [],
     clientFieldAnswers: [{ fieldId: "f2", label: "Reference by", type: "TEXT", value: "Deepa" }],
     ...extra,
   }) as unknown as Submission;
@@ -69,6 +70,21 @@ describe("ClientAnswersDialog (T-2465)", () => {
     fireEvent.change(screen.getByLabelText(/Reference by/), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save client form" }));
     expect(mocks.update.mutate.mock.calls[0][0]).toEqual({ id: "s1", body: { clientFieldAnswers: {} } });
+  });
+
+  it("asks only for the details the candidate lacks, and sends them with the answers (T-2540)", () => {
+    render(<ClientAnswersDialog submission={sub({ clientFields: [], clientFieldAnswers: [], missingCandidateDetails: ["email", "experienceMonths"] })} onOpenChange={vi.fn()} />);
+    expect(screen.queryByLabelText(/Date of birth/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save client form" }));
+    expect(screen.getByText("Enter the email.")).toBeTruthy();
+    expect(mocks.update.mutate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "deepa@example.com" } });
+    fireEvent.change(screen.getByLabelText(/Experience \(years\)/), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save client form" }));
+    expect(mocks.update.mutate.mock.calls[0][0]).toEqual({
+      id: "s1",
+      body: { clientFieldAnswers: {}, candidateDetails: { email: "deepa@example.com", experienceMonths: 12 } },
+    });
   });
 
   it("renders nothing while closed", () => {

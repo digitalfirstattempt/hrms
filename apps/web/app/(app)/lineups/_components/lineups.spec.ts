@@ -267,6 +267,14 @@ describe("row actions", () => {
     }
   });
 
+  it("keeps a Selected or Rejected outcome from a Team Lead and a Recruiter (T-2537, D-22533)", () => {
+    for (const postInterviewStatus of ["SELECTED", "REJECTED"] as const) {
+      const can = (role: "BOSS" | "MANAGER" | "TL" | "RECRUITER") => lineupActions(row({ postInterviewStatus }), { id: ME, role }).setOutcome;
+      expect([can("BOSS"), can("MANAGER"), can("TL"), can("RECRUITER")]).toEqual([true, true, false, false]);
+    }
+    expect(lineupActions(row({ postInterviewStatus: "HR_SELECT" }), { id: ME, role: "TL" }).setOutcome).toBe(true);
+  });
+
   it("lets only the row's owner edit the remark by reference", () => {
     expect(lineupActions(row(), { id: ME, role: "RECRUITER" }).referenceRemark).toBe(true);
     expect(lineupActions(row(), { id: OTHER, role: "RECRUITER" }).referenceRemark).toBe(false);

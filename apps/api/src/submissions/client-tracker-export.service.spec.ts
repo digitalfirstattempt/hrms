@@ -111,7 +111,7 @@ const labels = (clientChosen: boolean) =>
 
 /** One fixed cell of a one-row file with no commas in it. */
 async function cell(key: ClientTrackerColumn, extra: Record<string, unknown>) {
-  const plain = { ...candidate, education: null };
+  const plain = { ...candidate, education: 'LLB' };
   const { run } = setup([row({ candidate: plain, ...extra })]);
   const { lines } = await run();
   return lines[1].split(',')[clientTrackerColumns(false).indexOf(key)];
@@ -292,13 +292,13 @@ describe('ClientTrackerExportService (T-2512)', () => {
     [
       'no vendor',
       'vendor',
-      { candidate: { ...candidate, education: null, vendor: null } },
+      { candidate: { ...candidate, education: 'LLB', vendor: null } },
       '',
     ],
     [
       'no birth date',
       'dob',
-      { candidate: { ...candidate, education: null, dateOfBirth: null } },
+      { candidate: { ...candidate, education: 'LLB', dateOfBirth: null } },
       '',
     ],
   ])('%s: the %s cell', async (_label, key, extra, text) => {
