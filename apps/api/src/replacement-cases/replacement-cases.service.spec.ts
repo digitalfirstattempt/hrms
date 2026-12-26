@@ -241,12 +241,25 @@ describe('ReplacementCasesService.open after T-2365', () => {
   });
 });
 
-/** The case each joining came from, as `earlierSeatJoinings` reads it. */
+/** The case each joining came from, as `earlierSeatJoinings` reads it, and the one it was replaced by (`seatFrom`). */
 function seatOf(replaced: Record<string, string>) {
-  return vi.fn(({ where }: { where: { replacementJoiningId: string } }) => {
-    const originalJoiningId = replaced[where.replacementJoiningId];
-    return Promise.resolve(originalJoiningId ? { originalJoiningId } : null);
-  });
+  return vi.fn(
+    ({
+      where,
+    }: {
+      where: { replacementJoiningId?: string; originalJoiningId?: string };
+    }) => {
+      const link = Object.entries(replaced).find(
+        ([to, from]) =>
+          to === where.replacementJoiningId || from === where.originalJoiningId,
+      );
+      return Promise.resolve(
+        link
+          ? { replacementJoiningId: link[0], originalJoiningId: link[1] }
+          : null,
+      );
+    },
+  );
 }
 
 describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367aa)', () => {
@@ -277,6 +290,8 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: over.updated ?? 1 }),
         findFirst: seatOf(over.seat ?? { j2: 'j1' }),
+        // No monthly slab here: `second-drop-money.spec.ts` links beside one.
+        findMany: vi.fn().mockResolvedValue([]),
       },
       incentive: {
         count: vi.fn().mockResolvedValue(over.liveOriginal ?? 0),
@@ -366,6 +381,30 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     expect(vi.mocked(lapseReplacementIncentives).mock.calls).toEqual([
       [tx, 'j2', 'me', 'RECRUITER'],
     ]);
+  });
+
+  it('asks everyone who took the seat after the replacement too, nearest first (T-2545f)', async () => {
+    const { service, tx } = linkMock({
+      liveOriginal: 1,
+      seat: { j2: 'j1', j3: 'j2', j4: 'j3' },
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(
+      vi
+        .mocked(lapseReplacementIncentives)
+        .mock.calls.map(([, id, , side]) => [id, side]),
+    ).toEqual([
+      ['j2', 'RECRUITER'],
+      ['j2', 'TL'],
+      ['j3', 'RECRUITER'],
+      ['j3', 'TL'],
+      ['j4', 'RECRUITER'],
+      ['j4', 'TL'],
+    ]);
+    // D is asked over the whole chain before it.
+    expect(tx.incentive.count.mock.calls.at(-1)?.[0].where.joiningId).toEqual({
+      in: ['j3', 'j2', 'j1'],
+    });
   });
 
   it('lapses the third joining of a seat whose first incentive stands: the whole chain is asked (T-2544)', async () => {
@@ -666,6 +705,8 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findFirst: seatOf({ j2: 'j1' }),
+        // No monthly slab here: `second-drop-money.spec.ts` links beside one.
+        findMany: vi.fn().mockResolvedValue([]),
       },
       incentive: { count: vi.fn().mockResolvedValue(1) },
     };
@@ -784,6 +825,8 @@ describe('ReplacementCasesService branches (r2-20)', () => {
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findFirst: seatOf({ j2: 'j1' }),
+        // No monthly slab here: `second-drop-money.spec.ts` links beside one.
+        findMany: vi.fn().mockResolvedValue([]),
       },
       incentive: { count: vi.fn().mockResolvedValue(0) },
     };

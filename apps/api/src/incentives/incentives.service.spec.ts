@@ -1016,6 +1016,7 @@ describe('IncentivesService.expected (T-2514, D-22514)', () => {
     expect(m.order).toEqual(['raise', 'read']);
     expect(loadExpectedJoiningsWhere).toHaveBeenCalledWith(
       m.prisma,
+      m.revisions,
       caller,
       now,
     );

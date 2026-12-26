@@ -999,7 +999,7 @@ describe('expectedJoiningsWhere', () => {
       ({ select }: { select: Record<string, unknown> }) =>
         Promise.resolve(
           // `loadSlabSeats` asks for the logs of the seat; no slab was raised here.
-          select.changes
+          select.changes || select.annualCtcPaise
             ? []
             : select.submission
               ? [
@@ -1020,6 +1020,7 @@ describe('expectedJoiningsWhere', () => {
         joining: { findMany: joinings },
         invoice: { fields },
       } as unknown as PrismaService,
+      { applyInForce: vi.fn().mockResolvedValue(new Map()) },
       TL,
       NOW,
     );

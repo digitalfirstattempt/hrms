@@ -18,12 +18,7 @@ import {
 import { INCENTIVE_SIDES } from './incentive-sync.js';
 import { loadRecruiterTerms, termKey } from './incentive-term.js';
 import { coveredByEarlier, loadLinkedSeats } from './seat-earner.js';
-import {
-  countsInSlab,
-  coveredByEarlierSlab,
-  loadSlabSeats,
-  SLAB_COUNTED,
-} from './slab-seat.js';
+import { countsInSlab, loadSlabSeats, SLAB_COUNTED } from './slab-seat.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -154,8 +149,7 @@ export async function slabJoiningIds(
           return (
             term.kind === 'CLOSURE_SLAB' &&
             m.day >= earliest &&
-            !coveredByEarlier(seats, m.id, m.roleScope) &&
-            !coveredByEarlierSlab(slabs, m.id, m.roleScope)
+            !coveredByEarlier(slabs, m.id, m.roleScope)
           );
         }
         return (
