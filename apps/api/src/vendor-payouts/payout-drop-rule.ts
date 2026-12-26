@@ -131,7 +131,7 @@ type RuledDrop = { rule: ClientDropPayoutRule; placement: DroppedPlacement };
  * clause `openReplacementCase` reads, the one source of the period, also when the case was cancelled by hand meanwhile: a
  * case it opens to answer is rolled back.
  */
-async function ruledDropOf(
+export async function ruledDropOf(
   tx: Prisma.TransactionClient,
   joiningId: string,
   by: Decider,

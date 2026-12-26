@@ -2901,3 +2901,82 @@ describe('the same person drops, returns and drops again: every drop ends at wha
     await expect(s.back()).rejects.toThrow(ConflictException);
   });
 });
+
+describe('dropped on the joining day, moved back and dropped again without a return (T-2551a)', () => {
+  it.each([
+    ['PRO_RATA', DAY[45], 1_500_000],
+    ['PRO_RATA', DAY[30], 1_000_000],
+    ['ZERO', DAY[45], 0],
+  ] as const)(
+    "%s: the payout the first drop cancelled comes back and the second drop's day decides",
+    async (rule, day, paise) => {
+      const s = seat({
+        rule,
+        incentives: [inc('c'), inc('c', { id: 'i-tl', recipientId: 'tl' })],
+        payouts: [pay('c')],
+        links: [],
+      });
+      await s.drop(DAY[0]);
+      await s.approveAll();
+      expect(s.payout('p-c').status).toBe('CANCELLED');
+      expect(s.vendorKeeps()).toBe(0);
+      await s.dropAfterLeaving(day);
+      expect(s.payout('p-c')).toMatchObject({
+        status: 'DUE',
+        cancelledReason: null,
+        holdReason: DROP_HOLD_REASON,
+      });
+      expect(s.live('PROPOSED')).toMatchObject([{ amountPaise: FULL - paise }]);
+      await s.approveAll();
+      expect(s.vendorKeeps()).toBe(paise);
+      expect(s.earned()).toBe(paise);
+      expect(s.earned(true)).toBe(paise);
+      expect(s.payouts).toHaveLength(1);
+      await s.back();
+      expect(s.vendorKeeps()).toBe(FULL);
+    },
+  );
+
+  it('the seat’s payout on the first candidate, cancelled by the replacement’s first drop: the second one decides too', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [
+        pay('a'),
+        pay('c', {
+          status: 'CANCELLED',
+          cancelledReason: REPLACEMENT_SEAT_REASON,
+        }),
+      ],
+    });
+    await s.drop(DAY[0]);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(0);
+    await s.dropAfterLeaving(DAY[45]);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(1_500_000);
+  });
+
+  it('stays cancelled once somebody else has the seat', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('c'), pay('d')],
+      links: [],
+    });
+    await s.drop(DAY[0]);
+    await s.approveAll();
+    await s.link('c', 'd', new Date('2027-07-01T00:00:00.000Z'));
+    await s.dropAfterLeaving(DAY[45]);
+    expect(s.payout('p-c').status).toBe('CANCELLED');
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('one a person cancelled with a liability by hand stays cancelled', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('c')], links: [] });
+    await s.byHand('p-c', FULL);
+    await s.approveAll();
+    expect(s.payout('p-c').status).toBe('CANCELLED');
+    await s.dropAfterLeaving(DAY[45]);
+    expect(s.payout('p-c').status).toBe('CANCELLED');
+    expect(s.live('PROPOSED')).toHaveLength(0);
+  });
+});

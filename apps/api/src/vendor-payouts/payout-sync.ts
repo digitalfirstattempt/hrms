@@ -1819,6 +1819,13 @@ async function addBack(
       approvedById: null,
       // The payment columns are set only while it is paid in full (CHECK); the payment rows keep them.
       status: 'DUE',
+      // One that a drop's liability cancelled comes back (T-2551a); a live one has neither.
+      ...(row.status === 'CANCELLED' && {
+        cancelledReason: null,
+        heldAt: null,
+        heldById: null,
+        holdReason: null,
+      }),
       paidOn: null,
       method: null,
       reference: null,
@@ -2276,7 +2283,8 @@ export const LEFT_JOINED_RESTORED_NOTE =
  * (T-2549, D-22549), and stamps money already paid (`flagDropInPeriod`): the drop is then decided as one straight from
  * Joined. The newest one comes back as `DUE` at the amount and days it was raised with, to be approved again; none does
  * while a live payout stands on the joining, or when it was cancelled for another reason. One cancelled at the link, because
- * an earlier payout stood, gets the rest of the seat when a liability cut that one while they were away (T-2545b).
+ * an earlier payout stood, gets the rest of the seat when a liability cut that one while they were away (T-2545b). One that
+ * the approved liability of an earlier drop left nothing of comes back too (`reviveSettledPayout`, T-2551a).
  */
 export async function restoreLeftPayout(
   tx: Prisma.TransactionClient,
@@ -2326,10 +2334,43 @@ export async function restoreLeftPayout(
       },
       select: { id: true },
     });
-  } else {
+  } else if (live || !(await reviveSettledPayout(tx, joining, userId))) {
     await giveRestAfterLeaving(tx, submissionId, userId);
   }
   await flagDropInPeriod(tx, submissionId, await dropDayOf(tx, submissionId));
+}
+
+/**
+ * Brings back the payout that the drop rule's approved liability cancelled, because nothing was left of it (a Zero client,
+ * or Pro rata on the joining day), when the person is dropped again without a return to Joined (T-2551a, D-22551 line 15):
+ * the liability is undone (`undoLiability`), so the new drop is worked out on the full amount and the new day. Not while
+ * somebody else has the seat: the earlier drop stands then. Returns whether one came back.
+ */
+async function reviveSettledPayout(
+  tx: Prisma.TransactionClient,
+  joining: { submissionId: string },
+  userId: string,
+): Promise<boolean> {
+  const settled = await tx.vendorPayoutLiability.findFirst({
+    where: {
+      status: 'APPROVED',
+      note: { in: [...DROP_RULE_NOTES] },
+      payout: { joining, status: 'CANCELLED' },
+    },
+    select: {
+      id: true,
+      payoutId: true,
+      payout: { select: { joiningId: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!settled) return false;
+  const { joiningId } = settled.payout;
+  if ((await laterSeatJoinings(tx, joiningId)).length > 0) return false;
+  await lockVendorsOf(tx, [joiningId]);
+  await lockSeatPayouts(tx, [joiningId]);
+  await undoLiability(tx, settled.id, settled.payoutId, userId);
+  return true;
 }
 
 /**
