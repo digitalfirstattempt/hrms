@@ -11,6 +11,7 @@ import {
   replacementPeriodEnd,
 } from '../common/replacement-period.js';
 import { earlierSeatJoinings } from '../common/seat-chain.js';
+import { everJoined } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   hiddenFromLead,
@@ -46,7 +47,8 @@ import {
 } from './replacement-cases.service.js';
 
 /**
- * A drop after joining (T-2365, D-22365). `MOVE` is the stage move Joined to Dropped; `DROP_DAY` is a later correction
+ * A drop after joining (T-2365, D-22365). `MOVE` is the stage move to Dropped of someone who had joined, straight from Joined or
+ * from an earlier stage they were moved back to (T-2549, D-22549); `DROP_DAY` is a later correction
  * of the drop day on a joining whose candidate dropped after joining (`PATCH /joinings/:id`).
  */
 export type DropAfterJoining = {
@@ -536,7 +538,7 @@ async function notifyDrop(
  * audit: one source of the period): when a case opened, or on a move a case for the joining is still `OPEN` (a drop
  * after a return to Joined), the vendor payout and incentives are held and the client's drop payout rule applied
  * (`applyDropPayoutRule`, T-2367, D-22367); a drop no case can open for holds nothing. A `DROP_DAY` correction acts only
- * on a candidate whose latest move to Dropped came from Joined: into the period it opens the case and holds; inside it
+ * on a candidate who had joined (`everJoined`, T-2549: also one moved back before the drop): into the period it opens the case and holds; inside it
  * with the case open it works the rule out again on the new day (`reapplyDropPayoutRule`); out of it with the case open
  * it cancels the case and lifts the hold (`cancelForDropOutside`). It tells people only when it opened a case. The notice
  * is best effort (the caller holds `lockDropCases`, so whether the case is open is read after a link that ran at the same
@@ -546,13 +548,11 @@ export async function onDropAfterJoining(
   tx: Prisma.TransactionClient,
   drop: DropAfterJoining,
 ): Promise<CaseOpening | null> {
-  if (drop.trigger === 'DROP_DAY') {
-    const lastDrop = await tx.submissionStageChange.findFirst({
-      where: { submissionId: drop.submissionId, toStage: 'DROPPED' },
-      select: { fromStage: true },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (lastDrop?.fromStage !== 'JOINED') return null;
+  if (
+    drop.trigger === 'DROP_DAY' &&
+    !(await everJoined(tx, drop.submissionId))
+  ) {
+    return null;
   }
   const opening = await inSavepoint(
     tx,

@@ -14,11 +14,17 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { lapseIncentives } from '../incentives/incentive-sync.js';
+import {
+  lapseIncentives,
+  restoreLeftIncentives,
+} from '../incentives/incentive-sync.js';
 import { snapshotRate } from '../invoices/rate-snapshot.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 import { applyFilledRule } from '../requirements/filled-rule.js';
-import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
+import {
+  restoreLeftPayout,
+  syncVendorPayout,
+} from '../vendor-payouts/payout-sync.js';
 import {
   assertDroppedOn,
   assertJoiningSet,
@@ -48,10 +54,12 @@ vi.mock('./activity-notices.js', () => ({ notifyStageMoved: vi.fn() }));
 
 vi.mock('./stage-move.js', () => ({ moveStage: vi.fn() }));
 vi.mock('../vendor-payouts/payout-sync.js', () => ({
+  restoreLeftPayout: vi.fn(),
   syncVendorPayout: vi.fn(),
 }));
 vi.mock('../incentives/incentive-sync.js', () => ({
   lapseIncentives: vi.fn(),
+  restoreLeftIncentives: vi.fn(),
 }));
 vi.mock('../invoices/rate-snapshot.js', () => ({ snapshotRate: vi.fn() }));
 vi.mock('./joined-notice.js', () => ({ notifyJoined: vi.fn() }));
@@ -67,6 +75,7 @@ const tx = {
   submission: {
     findUniqueOrThrow: vi.fn().mockResolvedValue({ requirementId: 'r1' }),
   },
+  submissionStageChange: { findFirst: vi.fn().mockResolvedValue(null) },
 } as unknown as Prisma.TransactionClient;
 
 const move = (from: Stage, to: Stage) =>
@@ -92,9 +101,60 @@ describe('changeStage: drop after joining (T-2365)', () => {
     ['DROPPED', 'JOINED'],
     ['JOINED', 'SELECTED'],
     ['DROPPED', 'DROPPED'],
-  ] as const)('does not call it on %s to %s', async (from, to) => {
-    await move(from, to);
-    expect(onDropAfterJoining).not.toHaveBeenCalled();
+  ] as const)(
+    'does not call it on %s to %s for someone who never joined',
+    async (from, to) => {
+      await move(from, to);
+      expect(onDropAfterJoining).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('changeStage: dropped after a step back from Joined (T-2549)', () => {
+  const joinedBefore = tx.submissionStageChange
+    .findFirst as unknown as ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    for (const fn of [
+      lapseIncentives,
+      notifyStageMoved,
+      restoreLeftIncentives,
+      restoreLeftPayout,
+      syncVendorPayout,
+    ])
+      vi.mocked(fn).mockClear();
+  });
+
+  it.each(['SELECTED', 'INTERVIEW_COMPLETED', 'INTERESTED'] as const)(
+    'puts their own money back, then runs the drop hook on %s to Dropped, and tells people once',
+    async (from) => {
+      joinedBefore.mockResolvedValueOnce({ id: 'joined-move' });
+      await move(from, 'DROPPED');
+      expect(joinedBefore).toHaveBeenCalledWith({
+        where: { submissionId: 's1', toStage: 'JOINED' },
+        select: { id: true },
+      });
+      expect(restoreLeftPayout).toHaveBeenCalledWith(tx, 's1', 'mover');
+      expect(restoreLeftIncentives).toHaveBeenCalledWith(tx, 's1', 'mover');
+      expect(onDropAfterJoining).toHaveBeenCalledTimes(1);
+      const order = (fn: unknown) =>
+        (fn as ReturnType<typeof vi.fn>).mock.invocationCallOrder.at(-1) ?? 0;
+      expect(order(tx.$queryRaw)).toBeLessThan(order(restoreLeftPayout));
+      expect(order(restoreLeftPayout)).toBeLessThan(
+        order(restoreLeftIncentives),
+      );
+      expect(order(restoreLeftIncentives)).toBeLessThan(
+        order(onDropAfterJoining),
+      );
+      expect(notifyStageMoved).not.toHaveBeenCalled();
+    },
+  );
+
+  it('puts nothing back for someone who never joined, or on a drop straight from Joined', async () => {
+    await move('SELECTED', 'DROPPED');
+    await move('JOINED', 'DROPPED');
+    expect(restoreLeftPayout).not.toHaveBeenCalled();
+    expect(restoreLeftIncentives).not.toHaveBeenCalled();
+    expect(notifyStageMoved).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -108,6 +168,7 @@ describe('changeStage: the full chain (T-2365, T-887)', () => {
     submission: {
       findUniqueOrThrow: vi.fn(),
     },
+    submissionStageChange: { findFirst: vi.fn().mockResolvedValue(null) },
   } as unknown as Prisma.TransactionClient;
   const findUniqueOrThrow = chainTx.submission
     .findUniqueOrThrow as unknown as ReturnType<typeof vi.fn>;

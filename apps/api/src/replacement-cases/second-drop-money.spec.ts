@@ -8,7 +8,9 @@ import {
   DROP_RULE_KEPT_WHOLE_NOTE as INCENTIVE_KEPT_WHOLE,
   DROP_RULE_LAPSE_REASON,
   lapseIncentives,
+  LEFT_JOINED_REASON,
   releaseIncentiveHold,
+  restoreLeftIncentives,
   SEAT_DROP_RULE_LAPSE_NOTE,
 } from '../incentives/incentive-sync.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -17,6 +19,7 @@ import { PayoutLiabilityService } from '../vendor-payouts/payout-liability.servi
 import {
   DROP_HOLD_REASON,
   releaseDropHold,
+  restoreLeftPayout,
   SEAT_DROP_RULE_NOTE,
   SEAT_SHARE_REASON,
   syncVendorPayout,
@@ -379,6 +382,18 @@ function seat(opts: {
       const move = { submissionId: `s-${who}`, userId: 'u-1', from };
       await syncVendorPayout(db, { ...move, to: 'JOINED' });
       await lapseIncentives(db, { ...move, to: 'JOINED' });
+    },
+    /** The money side of a move from Joined back to Selected (T-2549). */
+    leave: async (who = 'c') => {
+      const move = { submissionId: `s-${who}`, userId: 'u-1' };
+      await syncVendorPayout(db, { ...move, from: 'JOINED', to: 'SELECTED' });
+      await lapseIncentives(db, { ...move, from: 'JOINED', to: 'SELECTED' });
+    },
+    /** The money side of the drop of someone moved back first, in the order `changeStage` runs it (T-2549). */
+    dropAfterLeaving: async (day: string, who = 'c') => {
+      await restoreLeftPayout(db, `s-${who}`, 'u-1');
+      await restoreLeftIncentives(db, `s-${who}`, 'u-1');
+      await applyDropPayoutRule(db, placement(day, who), 'u-1', { hold: true });
     },
     approveAll: async () => {
       for (const l of liabilities.filter((x) => x.status === 'PROPOSED')) {
@@ -1234,5 +1249,129 @@ describe('a part-paid payout of the one who returns (T-2546)', () => {
     await own.approveAll();
     await own.back('a');
     expect(own.vendorKeeps()).toBe(1_500_000);
+  });
+});
+
+describe('Joined, back to Selected, then Dropped: the same money as a drop straight from Joined (T-2549)', () => {
+  const RULES = [
+    ['ZERO', 0],
+    ['PRO_RATA', 1_500_000],
+    ['FULL', FULL],
+  ] as const;
+
+  it.each(RULES)(
+    "%s, the replacement leaves this way: the first candidate's money pays %d paise on every side",
+    async (rule, paise) => {
+      const s = seat({
+        rule,
+        incentives: [inc('a'), inc('a', { id: 'i-tl', recipientId: 'tl' })],
+        payouts: [pay('a')],
+      });
+      await s.leave();
+      await s.dropAfterLeaving(DAY[45]);
+      await s.approveAll();
+      expect(s.earned()).toBe(paise);
+      expect(s.earned(true)).toBe(paise);
+      expect(s.vendorKeeps()).toBe(paise);
+      expect(s.incentives.filter((r) => r.heldAt !== null)).toHaveLength(0);
+    },
+  );
+
+  it.each(RULES)(
+    "%s, the person's own money, cancelled by the step back, comes back first and pays %d paise",
+    async (rule, paise) => {
+      const own = () => ({
+        rule,
+        links: [],
+        incentives: [
+          inc('c', { status: 'APPROVED', approvedAt: BEFORE }),
+          inc('c', { id: 'i-tl', recipientId: 'tl' }),
+        ],
+        payouts: [pay('c', { approvedAt: BEFORE })],
+      });
+      const s = seat(own());
+      await s.leave();
+      expect(s.earned() + s.vendorKeeps()).toBe(0);
+      await s.dropAfterLeaving(DAY[45]);
+      const straight = seat(own());
+      await straight.drop(DAY[45]);
+      for (const each of [s, straight]) {
+        await each.approveAll();
+        expect(each.earned()).toBe(paise);
+        expect(each.earned(true)).toBe(paise);
+        expect(each.vendorKeeps()).toBe(paise);
+      }
+      expect(s.incentive('i-c').approvedAt).toBeNull();
+      expect(s.payout('p-c').approvedAt).toBeNull();
+    },
+  );
+
+  it('gives back one full amount, never two, when the person returns to Joined after such a drop', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      links: [],
+      incentives: [inc('c')],
+      payouts: [pay('c')],
+    });
+    await s.leave();
+    await s.dropAfterLeaving(DAY[45]);
+    await s.back('c');
+    expect(s.earned()).toBe(FULL);
+    expect(s.vendorKeeps()).toBe(FULL);
+    expect(s.held()).toBe(0);
+  });
+
+  it('leaves money already paid as it is and puts back nothing beside it', async () => {
+    const s = seat({
+      rule: 'ZERO',
+      links: [],
+      incentives: [
+        inc('c', { status: 'PAID' }),
+        inc('c', {
+          id: 'i-old',
+          status: 'LAPSED',
+          reason: LEFT_JOINED_REASON,
+        }),
+      ],
+      payouts: [
+        pay('c', { status: 'PAID', paidPaise: FULL }),
+        pay('c', {
+          id: 'p-old',
+          status: 'CANCELLED',
+          cancelledReason: LEFT_JOINED_REASON,
+        }),
+      ],
+    });
+    await s.dropAfterLeaving(DAY[45]);
+    expect(s.incentive('i-c').status).toBe('PAID');
+    expect(s.incentive('i-old').status).toBe('LAPSED');
+    expect(s.payout('p-old').status).toBe('CANCELLED');
+  });
+
+  it('never puts back what was lapsed or cancelled for another reason', async () => {
+    const s = seat({
+      rule: 'FULL',
+      incentives: [lapsed],
+      payouts: [pay('c', { status: 'CANCELLED', cancelledReason: 'By hand.' })],
+    });
+    await s.dropAfterLeaving(DAY[45]);
+    expect(s.earned()).toBe(0);
+    expect(s.vendorKeeps()).toBe(0);
+    expect(s.payoutEvents).toHaveLength(0);
+  });
+
+  it('refuses with 409 when the cancelled payout changed at the same moment', async () => {
+    const db = {
+      vendorPayout: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ id: 'p-c' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+    } as unknown as Prisma.TransactionClient;
+    await expect(restoreLeftPayout(db, 's-c', 'u-1')).rejects.toThrow(
+      ConflictException,
+    );
   });
 });

@@ -220,7 +220,10 @@ describe('SubmissionsService', () => {
       findUniqueOrThrow: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
     };
-    submissionStageChange: { create: ReturnType<typeof vi.fn> };
+    submissionStageChange: {
+      create: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+    };
     stageChangeRequest: { findFirst: ReturnType<typeof vi.fn> };
     joining: {
       findFirst: ReturnType<typeof vi.fn>;
@@ -288,7 +291,10 @@ describe('SubmissionsService', () => {
         findUniqueOrThrow: vi.fn().mockResolvedValue({ name: 'Deepa' }),
         findMany: vi.fn().mockResolvedValue([]),
       },
-      submissionStageChange: { create: vi.fn() },
+      submissionStageChange: {
+        create: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
       // A move closes a pending stage-change request asked from the old stage (T-816).
       stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
       // The vendor payout sync (T-702) looks for the joining of a candidate moved to Joined.

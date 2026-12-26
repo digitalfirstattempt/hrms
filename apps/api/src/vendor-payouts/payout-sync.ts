@@ -139,7 +139,7 @@ export async function syncVendorPayout(
       // The hold is not decided here: it follows the replacement case (`onDropAfterJoining` calls `holdDroppedPayout`
       // only when a case is open for the drop), so a hold always has a case that can lift it.
       const dropDay = await dropDayOf(tx, move.submissionId);
-      await flagDropInPeriod(tx, move, dropDay);
+      await flagDropInPeriod(tx, move.submissionId, dropDay);
     } else {
       await cancelDuePayout(tx, move);
     }
@@ -183,12 +183,12 @@ async function dropDayOf(
  */
 async function flagDropInPeriod(
   tx: Prisma.TransactionClient,
-  move: StageMove,
+  submissionId: string,
   dropDay: string,
 ): Promise<void> {
   await tx.vendorPayout.updateMany({
     where: {
-      joining: { submissionId: move.submissionId },
+      joining: { submissionId },
       status: { not: 'CANCELLED' },
       // Only money already paid out can be owed back; an unpaid payout is held by the drop (T-1720), not flagged.
       paidPaise: { gt: 0 },
@@ -1743,6 +1743,66 @@ async function cancelDuePayout(
       byId: move.userId,
     },
   });
+}
+
+/** The note of a payout put back when someone moved out of Joined is dropped (T-2549). */
+export const LEFT_JOINED_RESTORED_NOTE =
+  "The candidate had joined, was moved back and is now dropped, so this follows the client's drop payout rule like any drop after joining.";
+
+/**
+ * Puts back the payout that a move out of Joined cancelled (`cancelDuePayout`), when that candidate is dropped afterwards
+ * (T-2549, D-22549), and stamps money already paid (`flagDropInPeriod`): the drop is then decided as one straight from
+ * Joined. The newest one comes back as `DUE` at the amount and days it was raised with, to be approved again; none does
+ * while a live payout stands on the joining, or when it was cancelled for another reason.
+ */
+export async function restoreLeftPayout(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  userId: string,
+): Promise<void> {
+  const joining = { submissionId };
+  const live = await tx.vendorPayout.findFirst({
+    where: { joining, status: { not: 'CANCELLED' } },
+    select: { id: true },
+  });
+  const left = live
+    ? null
+    : await tx.vendorPayout.findFirst({
+        where: {
+          joining,
+          status: 'CANCELLED',
+          cancelledReason: LEFT_JOINED_REASON,
+        },
+        select: { id: true },
+        orderBy: { code: 'desc' },
+      });
+  if (left) {
+    const { count } = await tx.vendorPayout.updateMany({
+      where: { id: left.id, status: 'CANCELLED' },
+      data: {
+        status: 'DUE',
+        cancelledReason: null,
+        approvedAt: null,
+        approvedById: null,
+        heldAt: null,
+        heldById: null,
+        holdReason: null,
+      },
+    });
+    if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
+    await tx.vendorPayoutEvent.create({
+      data: {
+        payoutId: left.id,
+        kind: 'RELEASED',
+        fromStatus: 'CANCELLED',
+        toStatus: 'DUE',
+        note: LEFT_JOINED_RESTORED_NOTE,
+        byId: userId,
+      },
+      select: { id: true },
+    });
+  }
+  await flagDropInPeriod(tx, submissionId, await dropDayOf(tx, submissionId));
 }
 
 type JoiningMove = {

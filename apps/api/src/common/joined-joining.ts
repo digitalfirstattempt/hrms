@@ -23,6 +23,18 @@ export const JOINED_MOVES = {
   select: { stageChanges: { where: { toStage: 'JOINED' } } },
 } satisfies Prisma.SubmissionCountOutputTypeDefaultArgs;
 
+/** Whether the candidate of this submission did join (`EVER_JOINED_SUBMISSION`), read in the caller's transaction (T-2549). */
+export async function everJoined(
+  tx: Pick<Prisma.TransactionClient, 'submissionStageChange'>,
+  submissionId: string,
+): Promise<boolean> {
+  const joined = await tx.submissionStageChange.findFirst({
+    where: { submissionId, toStage: 'JOINED' },
+    select: { id: true },
+  });
+  return joined !== null;
+}
+
 /**
  * The one definition of a joining that counts (T-432, D-095): a `joinings` row whose submission is
  * live and at Joined now. Which month it falls in is the row's `joiningDate`, in the India

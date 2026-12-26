@@ -14,8 +14,14 @@ import {
   type SubmissionStatus,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
-import { lapseIncentives } from '../incentives/incentive-sync.js';
-import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
+import {
+  lapseIncentives,
+  restoreLeftIncentives,
+} from '../incentives/incentive-sync.js';
+import {
+  restoreLeftPayout,
+  syncVendorPayout,
+} from '../vendor-payouts/payout-sync.js';
 import { snapshotRate } from '../invoices/rate-snapshot.js';
 import { applyFilledRule } from '../requirements/filled-rule.js';
 import { notifyStageMoved } from './activity-notices.js';
@@ -25,7 +31,7 @@ import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { moveStage } from './stage-move.js';
 import { ONBOARDING_CLIENT, approvalFor } from '../clients/onboarding-owner.js';
 import { lockDropCases } from '../common/seat-chain.js';
-import { JOINED_MOVES } from '../common/joined-joining.js';
+import { everJoined, JOINED_MOVES } from '../common/joined-joining.js';
 import { indiaDay } from '../common/date-only.js';
 import {
   DROP_DATE_IN_FUTURE,
@@ -215,9 +221,21 @@ export async function changeStage(
 ): Promise<void> {
   await moveStage(tx, change);
   if (change.from === change.to) return;
+  // Someone who joined, was moved back (to Selected, say) and is dropped now dropped after joining too (T-2549, D-22549).
+  const steppedBack =
+    change.to === 'DROPPED' &&
+    change.from !== 'JOINED' &&
+    (await everJoined(tx, change.submissionId));
+  const dropAfterJoining =
+    change.to === 'DROPPED' && (change.from === 'JOINED' || steppedBack);
   // Before any payout (the lock order of `lockDropCases`): a replacement linked at the same moment is seen by the money below.
-  if (change.from === 'JOINED' || change.to === 'JOINED') {
+  if (dropAfterJoining || change.from === 'JOINED' || change.to === 'JOINED') {
     await lockDropCases(tx, change.submissionId);
+  }
+  if (steppedBack) {
+    // The step back cancelled their own open money: put it back first, so the drop decides it as one straight from Joined.
+    await restoreLeftPayout(tx, change.submissionId, change.changedById);
+    await restoreLeftIncentives(tx, change.submissionId, change.changedById);
   }
   await syncVendorPayout(tx, {
     submissionId: change.submissionId,
@@ -233,9 +251,10 @@ export async function changeStage(
   });
   await snapshotRate(tx, change);
   await notifyJoined(tx, change);
-  await notifyStageMoved(tx, change);
+  // The drop notice below tells the same people, so a drop after joining is told once.
+  if (!steppedBack) await notifyStageMoved(tx, change);
   // A drop after joining opens the replacement case inside the period and tells the line (T-2365, D-22365).
-  if (change.from === 'JOINED' && change.to === 'DROPPED') {
+  if (dropAfterJoining) {
     await onDropAfterJoining(tx, {
       submissionId: change.submissionId,
       changedById: change.changedById,
