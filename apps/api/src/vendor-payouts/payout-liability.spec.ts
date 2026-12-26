@@ -1,5 +1,8 @@
+import type { Prisma } from '../generated/prisma/client.js';
 import {
-  LIABILITY_TO_RECORD_WHERE,
+  liabilityToRecord,
+  type LiabilityToRecordRow,
+  liabilityToRecordWhere,
   liabilityResponse,
   vendorPayoutCode,
 } from './payout-liability.js';
@@ -117,12 +120,66 @@ describe('vendorPayoutCode', () => {
   });
 });
 
-describe('LIABILITY_TO_RECORD_WHERE', () => {
-  it('matches only dropped, not cancelled payouts with no liability at all (D-926)', () => {
-    expect(LIABILITY_TO_RECORD_WHERE).toEqual({
+describe('"Liability to record": the filter and its row twin (D-926, T-2546b)', () => {
+  const fields = {
+    replacementEndsOn: 'replacementEndsOn',
+  } as unknown as Prisma.VendorPayoutFieldRefs;
+  const client = (dropPayoutRule: string) => ({
+    joining: { submission: { requirement: { client: { dropPayoutRule } } } },
+  });
+
+  it('the filter: dropped, not cancelled, no liability at all, and the client rule leaves something owed', () => {
+    expect(liabilityToRecordWhere(fields)).toEqual({
       droppedInPeriodOn: { not: null },
       status: { not: 'CANCELLED' },
       liabilities: { none: {} },
+      OR: [
+        client('ZERO'),
+        {
+          ...client('PRO_RATA'),
+          droppedInPeriodOn: { lt: 'replacementEndsOn' },
+        },
+      ],
     });
   });
+
+  const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
+  const row = (over: Partial<LiabilityToRecordRow>): LiabilityToRecordRow => ({
+    status: 'PAID',
+    droppedInPeriodOn: day('2026-12-01'),
+    replacementEndsOn: day('2027-01-30'),
+    liabilities: 0,
+    clientRule: 'PRO_RATA',
+    ...over,
+  });
+
+  it.each([
+    ['Pro rata inside the period', {}, true],
+    [
+      'Pro rata the day before the last',
+      { droppedInPeriodOn: day('2027-01-29') },
+      true,
+    ],
+    [
+      'Pro rata on the last day',
+      { droppedInPeriodOn: day('2027-01-30') },
+      false,
+    ],
+    ['Pro rata with no period', { replacementEndsOn: null }, false],
+    [
+      'Zero on the last day still owes everything',
+      { clientRule: 'ZERO', droppedInPeriodOn: day('2027-01-30') },
+      true,
+    ],
+    ['Full owes nothing on any day', { clientRule: 'FULL' }, false],
+    ['a part-paid one', { status: 'DUE' }, true],
+    ['a cancelled one', { status: 'CANCELLED' }, false],
+    ['one with a liability, rejected too', { liabilities: 1 }, false],
+    ['not dropped', { droppedInPeriodOn: null }, false],
+  ] as [string, Partial<LiabilityToRecordRow>, boolean][])(
+    'the row flag: %s',
+    (_name, over, flagged) => {
+      expect(liabilityToRecord(row(over))).toBe(flagged);
+    },
+  );
 });

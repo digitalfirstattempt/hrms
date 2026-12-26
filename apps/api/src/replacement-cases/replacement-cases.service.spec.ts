@@ -14,8 +14,10 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   cancelReplacementPayout,
   capEarlierPayouts,
+  lockLaterSeat,
   originalPayoutStands,
   reduceReplacementPayout,
+  settleLaterPayouts,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
@@ -36,9 +38,11 @@ vi.mock('../vendor-payouts/payout-sync.js', () => ({
   releaseDropHold: vi.fn(),
   cancelReplacementPayout: vi.fn(),
   capEarlierPayouts: vi.fn(),
+  lockLaterSeat: vi.fn(),
   lockReplacementVendor: vi.fn(),
   originalPayoutStands: vi.fn(),
   reduceReplacementPayout: vi.fn(),
+  settleLaterPayouts: vi.fn(),
 }));
 vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -413,6 +417,21 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     expect(capEarlierPayouts).toHaveBeenLastCalledWith(tx, 'j2', 'me');
     expect(
       vi.mocked(cancelReplacementPayout).mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(capEarlierPayouts).mock.invocationCallOrder.at(-1) ?? 0,
+    );
+    // Whoever took the seat after the replacement already (T-2545e): locked before the case, settled before the cap.
+    expect(vi.mocked(lockLaterSeat).mock.lastCall).toEqual([tx, 'j2']);
+    expect(
+      vi.mocked(lockLaterSeat).mock.invocationCallOrder.at(-1),
+    ).toBeLessThan(tx.replacementCase.updateMany.mock.invocationCallOrder[0]);
+    expect(vi.mocked(settleLaterPayouts).mock.lastCall).toEqual([
+      tx,
+      'j2',
+      'me',
+    ]);
+    expect(
+      vi.mocked(settleLaterPayouts).mock.invocationCallOrder.at(-1),
     ).toBeLessThan(
       vi.mocked(capEarlierPayouts).mock.invocationCallOrder.at(-1) ?? 0,
     );

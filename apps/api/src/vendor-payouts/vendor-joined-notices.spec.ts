@@ -322,7 +322,7 @@ describe('vendor payout change notices (the payout audit)', () => {
         toPaise: 2_000_000,
       }),
     ).toBe(
-      'The payout for Deepa is now ₹20,000 (was ₹10,000): the candidate is back, and the earlier candidate of this position keeps less, so the position is paid one full amount.',
+      'The payout for Deepa is now ₹20,000 (was ₹10,000): the earlier candidate of this position keeps less, so the position is paid one full amount.',
     );
   });
 

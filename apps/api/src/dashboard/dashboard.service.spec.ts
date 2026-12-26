@@ -61,7 +61,7 @@ function setup(...denied: PermissionModule[]) {
     payslip: model(),
     task: model(),
     dailyFeedback: model(),
-    vendorPayout: model(),
+    vendorPayout: { ...model(), fields: {} },
     clientEscalation: model(),
     clientAgreement: { ...model(), findMany: vi.fn().mockResolvedValue([]) },
     clientRateEscalation: model(),

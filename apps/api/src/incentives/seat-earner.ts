@@ -4,7 +4,11 @@ import { MAX_SEAT_LINKS, walkSeat } from '../common/seat-chain.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
 import { DROPPED_BILLABLE_JOINING } from '../invoices/billable-page.js';
-import { CREDITABLE_LINE, credited } from '../invoices/replacement-billing.js';
+import {
+  CREDITABLE_LINE,
+  credited,
+  LINE_CREDIT_NOTES,
+} from '../invoices/replacement-billing.js';
 import { STANDING_INCENTIVE, sideOfIncentive } from './incentive-sync.js';
 
 /**
@@ -74,14 +78,7 @@ const SEAT_LINE = {
     invoice: {
       select: {
         ...RECEIPT_LINE.select.invoice.select,
-        creditDebitNotes: {
-          // A cancellation credits every line of the invoice, so it counts as a note that names none.
-          where: {
-            kind: 'CREDIT',
-            reason: { in: ['REPLACEMENT', 'CANCELLATION'] },
-          },
-          select: { subtotalPaise: true, invoiceLineId: true },
-        },
+        creditDebitNotes: LINE_CREDIT_NOTES,
         lines: { where: CREDITABLE_LINE, select: { id: true, feePaise: true } },
       },
     },

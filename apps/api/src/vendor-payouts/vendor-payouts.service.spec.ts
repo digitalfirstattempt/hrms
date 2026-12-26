@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { MAX_PAYOUT_PAISE, type VendorPayoutKind } from '@fa/shared';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import { vendorPayoutScope } from '../common/data-scope.js';
@@ -14,7 +15,7 @@ import {
   eligibilityWhere,
   SEAT_DECIDES_WHERE,
 } from './commission-engine.js';
-import { LIABILITY_TO_RECORD_WHERE } from './payout-liability.js';
+import { liabilityToRecordWhere } from './payout-liability.js';
 import { ApprovePayoutDto } from './dto/approve-payout.dto.js';
 import {
   lockPayout,
@@ -1083,6 +1084,7 @@ function payoutRow(over: Record<string, unknown> = {}) {
       invoiceLines: [] as object[],
       submission: {
         candidate: { id: 'c-1', code: 'CAND-1', name: 'Deepa' },
+        requirement: { client: { dropPayoutRule: 'PRO_RATA' } },
         invoiceLines: [] as object[],
       },
     },
@@ -1120,6 +1122,10 @@ function payoutRow(over: Record<string, unknown> = {}) {
   };
 }
 
+const PAYOUT_FIELDS = {
+  replacementEndsOn: 'replacementEndsOn',
+} as unknown as Prisma.VendorPayoutFieldRefs;
+
 describe('VendorPayoutsService.list', () => {
   const OWNER = { ...ACCOUNTS, role: 'BOSS' as const };
   const QUERY = { page: 1, pageSize: 20 };
@@ -1139,6 +1145,7 @@ describe('VendorPayoutsService.list', () => {
     };
     const prisma = {
       invoice: { fields: {} },
+      vendorPayout: { fields: PAYOUT_FIELDS },
       $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
       vendorPayoutLiability: {
         findMany: vi.fn().mockResolvedValue(liabilities),
@@ -1171,7 +1178,7 @@ describe('VendorPayoutsService.list', () => {
         { joiningId: 'j-1' },
         { joining: { submission: { candidateId: 'c-1' } } },
         { status: 'DUE' },
-        LIABILITY_TO_RECORD_WHERE,
+        liabilityToRecordWhere(PAYOUT_FIELDS),
         {
           OR: [
             { vendor: { name: contains } },
@@ -1289,15 +1296,22 @@ describe('VendorPayoutsService.list', () => {
 
   it('flags liabilityToRecord only for a dropped, not cancelled row with no liability at all', async () => {
     const dropped = new Date('2026-10-05T00:00:00.000Z');
+    const inside = {
+      droppedInPeriodOn: dropped,
+      replacementEndsOn: new Date('2026-10-06T00:00:00.000Z'),
+    };
     const { service: svc } = listSetup([
-      payoutRow({ droppedInPeriodOn: dropped }),
-      payoutRow({ droppedInPeriodOn: dropped, status: 'CANCELLED' }),
-      payoutRow({ droppedInPeriodOn: dropped, _count: { liabilities: 1 } }),
+      payoutRow(inside),
+      payoutRow({ ...inside, status: 'CANCELLED' }),
+      payoutRow({ ...inside, _count: { liabilities: 1 } }),
       payoutRow({ droppedInPeriodOn: null }),
+      // The last day of the period: Pro rata takes nothing off (T-2546b).
+      payoutRow({ ...inside, replacementEndsOn: dropped }),
     ]);
     const page = await svc.list(OWNER, QUERY, NOW);
     expect(page.items.map((i) => i.liabilityToRecord)).toEqual([
       true,
+      false,
       false,
       false,
       false,

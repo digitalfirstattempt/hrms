@@ -346,6 +346,7 @@ describe('VendorPayoutsService approval steps: the re-read after the write', () 
       invoiceLines: [] as object[],
       submission: {
         candidate: { id: 'c-1', code: 'CAND-1', name: 'Deepa' },
+        requirement: { client: { dropPayoutRule: 'PRO_RATA' } },
         invoiceLines: [] as object[],
       },
     },
