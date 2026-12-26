@@ -237,78 +237,26 @@ async function presetOnSeat(
   let own: DropPayoutOutcome = { status: 'NONE' };
   let released = 0;
   for (const seatJoiningId of [undefined, ...earlier]) {
-    const done = await presetOnPayout(
+    const joiningId = seatJoiningId ?? placement.joiningId;
+    const outcome = await presetInSavepoint(
       tx,
       client,
       placement,
-      seatJoiningId,
       moverId,
-      opts,
+      seatJoiningId,
     );
-    released += done.released;
-    if (!seatJoiningId) own = done.outcome;
+    if (outcome.status === 'KEPT_WHOLE') {
+      released += await keepWholePayout(tx, joiningId, moverId, {
+        tellVendor: opts.tellVendor,
+      });
+    } else if (outcome.status === 'PROPOSED' && opts.hold) {
+      await holdDroppedPayout(tx, joiningId, moverId, {
+        ...(seatJoiningId && { earlier: 'PROPOSED' }),
+      });
+    }
+    if (!seatJoiningId) own = outcome;
   }
   return { payout: own, released };
-}
-
-/** `presetOnSeat` for one payout: the dropped person's own, or that of the earlier joining `seatJoiningId`. */
-async function presetOnPayout(
-  tx: Prisma.TransactionClient,
-  client: Awaited<ReturnType<typeof dropClientOf>>,
-  placement: DroppedPlacement,
-  seatJoiningId: string | undefined,
-  moverId: string,
-  opts: { tellVendor: boolean; hold?: boolean },
-): Promise<{ outcome: DropPayoutOutcome; released: number }> {
-  const joiningId = seatJoiningId ?? placement.joiningId;
-  const outcome = await presetInSavepoint(
-    tx,
-    client,
-    placement,
-    moverId,
-    seatJoiningId,
-  );
-  let released = 0;
-  if (outcome.status === 'KEPT_WHOLE') {
-    released = await keepWholePayout(tx, joiningId, moverId, {
-      tellVendor: opts.tellVendor,
-    });
-  } else if (outcome.status === 'PROPOSED' && opts.hold) {
-    await holdDroppedPayout(tx, joiningId, moverId, {
-      ...(seatJoiningId && { earlier: 'PROPOSED' }),
-    });
-  }
-  return { outcome, released };
-}
-
-/**
- * Applies the client's drop payout rule to the payout of an earlier candidate of the seat once a liability recorded by hand
- * on it is rejected (T-2545b, D-22551). The replacement dropped while that liability waited, and the rule adds no second
- * one (D-22546), so without this the whole payout would be paid for a seat the client may owe nothing for. Only while the
- * replacement's own case is `OPEN`: what closes it ends the rule. The caller holds the seat's locks (`lockSeatOf`).
- */
-export async function applyDropRuleAfterRejection(
-  tx: Prisma.TransactionClient,
-  seat: { joiningId: string; droppedJoiningId: string },
-  userId: string,
-  now: Date,
-): Promise<void> {
-  if (!(await hasOpenCase(tx, seat.droppedJoiningId))) return;
-  const opening = await openReplacementCase(
-    tx,
-    { id: seat.droppedJoiningId },
-    userId,
-    now,
-  );
-  if (opening.status !== 'EXISTS') return;
-  await presetOnPayout(
-    tx,
-    await dropClientOf(tx, seat.droppedJoiningId),
-    opening.placement,
-    seat.joiningId,
-    userId,
-    { tellVendor: true, hold: true },
-  );
 }
 
 /** A Pro rata drop on the last day of the period, or later inside it: every day was served, so nothing comes off. */
