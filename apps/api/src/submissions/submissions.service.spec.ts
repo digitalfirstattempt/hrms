@@ -2789,6 +2789,7 @@ describe('SubmissionsService', () => {
       });
       expect(closeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(tx, {
         submissionId: SUBMISSION,
+        from: 'INTERVIEW_SCHEDULED',
         to: 'INTERVIEW_COMPLETED',
         status: null,
         changedById: ME,

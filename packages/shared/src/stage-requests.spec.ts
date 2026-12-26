@@ -18,6 +18,7 @@ import {
   needsStageApproval,
   sentForConfirmationMessage,
   stageApprovalFrom,
+  undoesOutcome,
 } from "./stage-requests.js";
 import { STAGES, type Stage } from "./stages.js";
 
@@ -111,7 +112,7 @@ describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
       for (const to of STAGES) {
         for (const hasJoining of [true, false]) {
           expect(stageApprovalFrom("BOSS", move(from, to, hasJoining), nobody)).toBeNull();
-          if (from === to || (!(APPROVAL_STAGES as readonly Stage[]).includes(to) && !isStepBackMove(from, to))) {
+          if (from === to || (!(APPROVAL_STAGES as readonly Stage[]).includes(to) && !isStepBackMove(from, to, false))) {
             for (const role of ROLES) expect(stageApprovalFrom(role, move(from, to, hasJoining), nobody)).toBeNull();
           }
         }
@@ -160,7 +161,7 @@ describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
   it("sends a step back from Selected or Joined to the client's Manager, the onboarding owner included (T-2526, D-22523)", () => {
     for (const from of ["SELECTED", "JOINED"] as const) {
       for (const to of ["INTERESTED", "CV_SUBMITTED", "SCREENING", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"] as const) {
-        expect(isStepBackMove(from, to)).toBe(true);
+        expect(isStepBackMove(from, to, false)).toBe(true);
         for (const role of ["RECRUITER", "TL", "MANAGER"] as const) expect(stageApprovalFrom(role, move(from, to, true), nobody)).toBe("CLIENT_MANAGER");
         expect(stageApprovalFrom("TL", move(from, to, true), onboarder)).toBe("CLIENT_MANAGER");
         expect(stageApprovalFrom("MANAGER", move(from, to, true), manager)).toBeNull();
@@ -169,11 +170,33 @@ describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
     }
   });
 
-  it("is no step back between the outcomes, or from an earlier stage or Dropped", () => {
-    expect(isStepBackMove("JOINED", "SELECTED")).toBe(false);
-    expect(isStepBackMove("SELECTED", "DROPPED")).toBe(false);
-    expect(isStepBackMove("DROPPED", "SCREENING")).toBe(false);
-    expect(isStepBackMove("INTERVIEW_COMPLETED", "SCREENING")).toBe(false);
+  it("is no step back between the outcomes, or from an earlier stage, joined before or not", () => {
+    for (const hasJoined of [true, false]) {
+      expect(isStepBackMove("JOINED", "SELECTED", hasJoined)).toBe(false);
+      expect(isStepBackMove("SELECTED", "DROPPED", hasJoined)).toBe(false);
+      expect(isStepBackMove("DROPPED", "JOINED", hasJoined)).toBe(false);
+      expect(isStepBackMove("INTERVIEW_COMPLETED", "SCREENING", hasJoined)).toBe(false);
+    }
+  });
+
+  it("sends Dropped back before Selected to the client's Manager after joining only (T-2547, D-22547)", () => {
+    for (const to of ["INTERESTED", "CV_SUBMITTED", "SCREENING", "INTERVIEW_SCHEDULED", "INTERVIEW_COMPLETED"] as const) {
+      const joined = move("DROPPED", to, true, true);
+      for (const role of ["RECRUITER", "TL", "MANAGER", "ACCOUNTS"] as const) {
+        expect(stageApprovalFrom(role, joined, nobody), `${role} to ${to}`).toBe("CLIENT_MANAGER");
+        // A joining date alone is no joining.
+        expect(stageApprovalFrom(role, move("DROPPED", to, true, false), nobody), `${role} to ${to}, never joined`).toBeNull();
+      }
+      expect(stageApprovalFrom("TL", joined, onboarder)).toBe("CLIENT_MANAGER");
+      expect(stageApprovalFrom("MANAGER", joined, manager)).toBeNull();
+      expect(stageApprovalFrom("BOSS", joined, nobody)).toBeNull();
+    }
+    expect(stageApprovalFrom("TL", move("DROPPED", "SELECTED", true, true), onboarder)).toBe("CLIENT_MANAGER");
+  });
+
+  it("undoes the outcome from Selected, Joined and Dropped to a stage before Selected only", () => {
+    const outcomes: readonly Stage[] = APPROVAL_STAGES;
+    for (const from of STAGES) for (const to of STAGES) expect(undoesOutcome(from, to), `${from} to ${to}`).toBe(outcomes.includes(from) && !outcomes.includes(to));
   });
 
   it("says back to in the refusal of a step back only", () => {

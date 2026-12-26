@@ -7,7 +7,11 @@ import {
 import {
   POST_INTERVIEW_NEEDS_APPROVAL,
   POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
+  POST_INTERVIEW_STATUSES,
+  type PostInterviewStatus,
   type Role,
+  type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
@@ -24,7 +28,9 @@ import {
   roundOutcomeNote,
   undoRoundOutcome,
   POST_INTERVIEW_CHANGED,
+  OUTCOME_TAKEN_BACK,
   setPostInterviewStatus,
+  takeBackOutcome,
 } from './post-interview-status.js';
 import { SubmissionsService } from './submissions.service.js';
 
@@ -660,6 +666,7 @@ describe('undoRoundOutcome (T-2509, D-22509)', () => {
     latest: { toStatus: string | null; note: string | null } | null;
     left?: { round: number; result: string | null } | null;
     request?: { status: string } | null;
+    stageAfter?: Stage;
   }) => {
     const base = txMock(state.outcome);
     const tx = {
@@ -678,6 +685,7 @@ describe('undoRoundOutcome (T-2509, D-22509)', () => {
       interviewId: 'iv2',
       round: 2,
       why: 'Undone.',
+      stageAfter: state.stageAfter ?? 'DROPPED',
       changedById: ME,
     });
     return tx;
@@ -745,6 +753,29 @@ describe('undoRoundOutcome (T-2509, D-22509)', () => {
     },
   );
 
+  it.each<[string, Stage, string]>([
+    ['SELECTED', 'INTERVIEW_SCHEDULED', 'FIRST_ROUND_DONE'],
+    ['REJECTED', 'INTERVIEW_COMPLETED', 'FIRST_ROUND_DONE'],
+    ['HOLD', 'INTERVIEW_COMPLETED', 'SHORTLISTED'],
+  ])(
+    'does not restore round 1 with result %s as decided at %s: %s (T-2547)',
+    async (result, stageAfter, to) => {
+      const tx = await run({
+        outcome: 'SECOND_ROUND_DONE',
+        latest: {
+          toStatus: 'SECOND_ROUND_DONE',
+          note: 'Round 2: 2nd round done.',
+        },
+        left: { round: 1, result },
+        stageAfter,
+      });
+      expect(
+        tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data
+          .toStatus,
+      ).toBe(to);
+    },
+  );
+
   it('writes nothing when the round left stands for the same outcome', async () => {
     const tx = await run({
       ...byRound2,
@@ -765,5 +796,119 @@ describe('undoRoundOutcome (T-2509, D-22509)', () => {
       expect(tx.interview.findFirst).not.toHaveBeenCalled();
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('takeBackOutcome (T-2547, D-22547)', () => {
+  const run = async (
+    outcome: PostInterviewStatus | null,
+    over: {
+      from?: Stage;
+      to?: Stage;
+      status?: SubmissionStatus | null;
+      note?: string | null;
+      attended?: number;
+    } = {},
+  ) => {
+    const tx = {
+      ...txMock(outcome),
+      interview: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue(over.attended ? { round: over.attended } : null),
+      },
+    };
+    await takeBackOutcome(tx as never, {
+      submissionId: SUBMISSION,
+      from: over.from ?? 'SELECTED',
+      to: over.to ?? 'SCREENING',
+      status: over.status ?? null,
+      changedById: ME,
+      note: over.note,
+    });
+    return tx;
+  };
+  const written = (tx: Awaited<ReturnType<typeof run>>): unknown =>
+    tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data;
+
+  it.each([
+    [1, 'FIRST_ROUND_DONE', 'Round 1: 1st round done. Reopened.'],
+    [2, 'SECOND_ROUND_DONE', 'Round 2: 2nd round done. Reopened.'],
+    [3, 'INTERVIEW_DONE', 'Round 3: Interview done. Reopened.'],
+  ] as const)(
+    'falls back to round %i, the latest attended one, with one log row',
+    async (attended, toStatus, note) => {
+      const tx = await run('SELECTED', { attended, note: ' Reopened. ' });
+      expect(tx.interview.findFirst).toHaveBeenCalledWith({
+        where: { submissionId: SUBMISSION, status: 'COMPLETED' },
+        orderBy: [{ round: 'desc' }, { id: 'desc' }],
+        select: { round: true },
+      });
+      expect(tx.submission.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { id: SUBMISSION, postInterviewStatus: 'SELECTED' },
+        data: { postInterviewStatus: toStatus },
+      });
+      expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledTimes(1);
+      expect(written(tx)).toEqual({
+        submissionId: SUBMISSION,
+        fromStatus: 'SELECTED',
+        toStatus,
+        changedById: ME,
+        note,
+      });
+      // Setting that round back later finds its own outcome.
+      expect(outcomeSetByRound(attended, { toStatus, note })).toBe(true);
+    },
+  );
+
+  it.each<Stage>(['SELECTED', 'JOINED', 'DROPPED'])(
+    'clears it on a move back from %s with no attended round',
+    async (from) => {
+      for (const outcome of ['SELECTED', 'REJECTED'] as const) {
+        const tx = await run(outcome, { from });
+        expect(written(tx)).toMatchObject({
+          fromStatus: outcome,
+          toStatus: null,
+          note: OUTCOME_TAKEN_BACK,
+        });
+      }
+    },
+  );
+
+  it('keeps a row at Interview completed on Lineups, and a Hold is Shortlisted', async () => {
+    const to = 'INTERVIEW_COMPLETED';
+    expect(written(await run('REJECTED', { to }))).toMatchObject({
+      toStatus: 'INTERVIEW_DONE',
+      note: OUTCOME_TAKEN_BACK,
+    });
+    expect(
+      written(
+        await run('SELECTED', { to, status: 'SELECTED_HOLD', attended: 1 }),
+      ),
+    ).toMatchObject({
+      toStatus: 'SHORTLISTED',
+      note: `Round 1: Shortlisted. ${OUTCOME_TAKEN_BACK}`,
+    });
+  });
+
+  it('leaves every other outcome, and none', async () => {
+    for (const outcome of [null, ...POST_INTERVIEW_STATUSES]) {
+      if (outcome === 'SELECTED' || outcome === 'REJECTED') continue;
+      const tx = await run(outcome, { attended: 1 });
+      expect(tx.interview.findFirst).not.toHaveBeenCalled();
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each<[Stage, Stage]>([
+    ['JOINED', 'SELECTED'],
+    ['SELECTED', 'DROPPED'],
+    ['DROPPED', 'JOINED'],
+    ['INTERVIEW_COMPLETED', 'SCREENING'],
+    ['SELECTED', 'SELECTED'],
+  ])('reads nothing on a move from %s to %s', async (from, to) => {
+    const tx = await run('SELECTED', { from, to });
+    expect(tx.submission.findUniqueOrThrow).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
   });
 });

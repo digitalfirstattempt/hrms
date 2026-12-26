@@ -4035,6 +4035,26 @@ describe('InterviewsService.update: rebooking a No show (T-2509, D-22509)', () =
     },
   );
 
+  it('takes back an earlier Selected outcome with the return, and asks nobody even after joining (T-2547)', async () => {
+    const { prisma, tx } = dropped({
+      outcome: 'SELECTED',
+      leftRound: { round: 1, result: 'SELECTED' },
+      pipeline: { stage: 'DROPPED', status: 'NO_SHOW', joinedMoves: 1 },
+    });
+    await service(prisma).update(caller('RECRUITER'), INTERVIEW, rebook());
+    expect(changeStage).toHaveBeenCalledTimes(1);
+    expect(raiseStageRequest).not.toHaveBeenCalled();
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toEqual({
+      submissionId: SUBMISSION,
+      fromStatus: 'SELECTED',
+      toStatus: 'FIRST_ROUND_DONE',
+      changedById: caller('RECRUITER').id,
+      note: 'Round 1: 1st round done. Now free',
+    });
+  });
+
   it.each([
     ['another reason', { lockedStatus: 'REJECTED' }],
     ['no status', { lockedStatus: null }],
@@ -4463,6 +4483,67 @@ describe('InterviewsService.update: taking back a result that moved the candidat
       made.tx,
       expect.objectContaining({ from: 'DROPPED', to: 'JOINED' }),
     );
+  });
+
+  it('back from the drop for someone who had joined is asked for by a Team Lead and made by the client’s Manager (T-2547, D-22547)', async () => {
+    const wasJoined = () =>
+      rejected({
+        pipeline: { stage: 'DROPPED', status: 'REJECTED', joinedMoves: 1 },
+      });
+    const asked = wasJoined();
+    await back(asked.prisma, 'SCHEDULED', 'TL');
+    expect(changeStage).not.toHaveBeenCalled();
+    expect(asked.tx.interview.updateMany.mock.calls[0]?.[0].data.status).toBe(
+      'SCHEDULED',
+    );
+    expect(raiseStageRequest).toHaveBeenCalledExactlyOnceWith(
+      asked.tx,
+      expect.objectContaining({ from: 'DROPPED', to: 'INTERVIEW_SCHEDULED' }),
+    );
+    const made = wasJoined();
+    await back(made.prisma, 'SCHEDULED', 'BOSS');
+    expect(raiseStageRequest).toHaveBeenCalledTimes(1);
+    expect(changeStage).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes one outcome row: the first round is done, not Selected again, once the candidate is back at the interview (T-2547)', async () => {
+    const { prisma, tx } = rejected({
+      outcome: 'REJECTED',
+      latestOutcome: { toStatus: 'REJECTED', note: 'Round 2: Rejected. Weak' },
+      leftRound: { round: 1, result: 'SELECTED' },
+    });
+    // The outcome read after the write is the one written.
+    tx.submission.updateMany.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => {
+        const read = tx.submission.findUniqueOrThrow.getMockImplementation();
+        tx.submission.findUniqueOrThrow.mockImplementation(async (args) =>
+          args.select.postInterviewStatus
+            ? { postInterviewStatus: data.postInterviewStatus }
+            : read?.(args),
+        );
+        return { count: 1 };
+      },
+    );
+    await back(prisma, 'SCHEDULED');
+    expect(tx.submissionPostInterviewChange.create).toHaveBeenCalledTimes(1);
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({ fromStatus: 'REJECTED', toStatus: 'FIRST_ROUND_DONE' });
+  });
+
+  it('takes back an outcome set by hand since, with the reason typed (T-2547)', async () => {
+    const { prisma, tx } = rejected({
+      outcome: 'REJECTED',
+      latestOutcome: { toStatus: 'REJECTED', note: 'Client called' },
+    });
+    await back(prisma, 'SCHEDULED');
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({
+      fromStatus: 'REJECTED',
+      toStatus: null,
+      note: 'Wrong row',
+    });
   });
 
   it('leaves a candidate a person moved since where they are; a drop then stands', async () => {

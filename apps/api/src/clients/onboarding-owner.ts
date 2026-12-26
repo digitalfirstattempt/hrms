@@ -195,7 +195,8 @@ export const REJOIN_REQUEST = {
 
 /**
  * The requests the client's Manager decides (`CLIENT_MANAGER` of `stageApprovalFrom`), as a `where` (T-2516, D-22516): to
- * Selected or Dropped, except one that records Not joined, or a step back (`isStepBackMove`, T-2526, D-22523).
+ * Selected or Dropped, except one that records Not joined, or a step back (`isStepBackMove`, T-2526, D-22523), from
+ * Dropped only for a candidate who had joined (T-2547, D-22547).
  */
 export const MANAGER_DECIDED_REQUEST = {
   OR: [
@@ -203,6 +204,11 @@ export const MANAGER_DECIDED_REQUEST = {
     {
       fromStage: { in: [...STEP_BACK_FROM] },
       toStage: { in: [...STEP_BACK_TO] },
+    },
+    {
+      fromStage: { in: ['DROPPED'] },
+      toStage: { in: [...STEP_BACK_TO] },
+      submission: EVER_JOINED_SUBMISSION,
     },
   ],
   NOT: NOT_JOINED_REQUEST,

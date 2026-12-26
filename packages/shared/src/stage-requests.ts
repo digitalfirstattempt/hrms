@@ -56,18 +56,27 @@ export function isRejoinMove(from: Stage, to: Stage, hasJoined: boolean): boolea
   return hasJoined && from === "DROPPED" && to === "JOINED";
 }
 
-/** The stages a candidate leaves backwards only with approval (T-2526, D-22523). */
+/** The stages a candidate always leaves backwards with approval (T-2526, D-22523); Dropped is one only after joining (`isStepBackMove`). */
 export const STEP_BACK_FROM = ["SELECTED", "JOINED"] as const satisfies readonly Stage[];
 
-/** The stages before Selected: a move to one of them from `STEP_BACK_FROM` takes the outcome back (T-2526, D-22523). */
+/** The stages before Selected: a move to one of them from an outcome stage takes the outcome back (`undoesOutcome`). */
 export const STEP_BACK_TO: readonly Stage[] = STAGES.slice(0, STAGES.indexOf("SELECTED"));
 
 /**
- * Whether a move takes a candidate back from Selected or Joined to a stage before Selected (T-2526, D-22523). Leaving
- * Joined cancels unpaid incentives and vendor payouts, so the client's Manager or the Owner decides it.
+ * Whether a move leaves an outcome stage (Selected, Joined or Dropped) for a stage before Selected (T-2547, D-22547): the
+ * candidate is in play again, so an after-interview outcome of Selected or Rejected no longer holds.
  */
-export function isStepBackMove(from: Stage, to: Stage): boolean {
-  return (STEP_BACK_FROM as readonly Stage[]).includes(from) && STEP_BACK_TO.includes(to);
+export function undoesOutcome(from: Stage, to: Stage): boolean {
+  return (APPROVAL_STAGES as readonly Stage[]).includes(from) && STEP_BACK_TO.includes(to);
+}
+
+/**
+ * Whether a move is a step back the client's Manager or the Owner decides: from Selected or Joined to a stage before
+ * Selected (T-2526, D-22523), and from Dropped for a candidate who had joined (`hasJoined`, T-2547, D-22547). It cancels
+ * unpaid money or clears the drop day behind the fee. Someone dropped who never joined moves freely.
+ */
+export function isStepBackMove(from: Stage, to: Stage, hasJoined: boolean): boolean {
+  return undoesOutcome(from, to) && (hasJoined || (STEP_BACK_FROM as readonly Stage[]).includes(from));
 }
 
 /**
@@ -91,7 +100,7 @@ export function stageApprovalFrom(
     return isOwner(role) || person.confirmsJoined || person.decidesStage ? null : "JOINING_DECIDERS";
   }
   if (move.to === "JOINED") return joinedNeedsConfirmation(role, person.confirmsJoined) ? "ONBOARDING_OWNER" : null;
-  if (isStepBackMove(move.from, move.to)) return isOwner(role) || person.decidesStage ? null : "CLIENT_MANAGER";
+  if (isStepBackMove(move.from, move.to, move.hasJoined)) return isOwner(role) || person.decidesStage ? null : "CLIENT_MANAGER";
   if (!needsStageApproval(role, move.to, person.decidesStage)) return null;
   if (!isNotJoinedMove(move.from, move.to, move.hasJoining)) return "CLIENT_MANAGER";
   return person.confirmsJoined ? null : "JOINING_DECIDERS";

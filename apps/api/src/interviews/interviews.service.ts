@@ -82,6 +82,7 @@ import {
   postInterviewStatusWhere,
   roundOutcomeNote,
   setPostInterviewStatus,
+  takeBackOutcome,
   undoRoundOutcome,
 } from '../submissions/post-interview-status.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
@@ -1325,8 +1326,7 @@ export class InterviewsService {
         resultMove,
         undoesDrop:
           wrongMove !== null &&
-          resultMove?.kind === 'MOVE' &&
-          resultMove.from === 'DROPPED' &&
+          resultMove?.from === 'DROPPED' &&
           resultMove.to !== 'DROPPED',
       });
     } catch (error) {
@@ -1361,7 +1361,7 @@ export class InterviewsService {
       resultChanged: boolean;
       nextResult: InterviewResult | null;
       resultMove: ResultMove | null;
-      /** The update takes back the result that dropped the candidate, so the drop does not stand (T-2539). */
+      /** The update takes back the result that dropped the candidate, or asks to (T-2547), so the drop does not stand (T-2539). */
       undoesDrop: boolean;
     },
   ): Promise<void> {
@@ -1475,6 +1475,10 @@ export class InterviewsService {
           interviewId: id,
           round: current.round,
           why: `Round ${current.round} was changed from Completed to ${label}.${reason ? ` ${reason}` : ''}`,
+          stageAfter:
+            resultMove?.kind === 'MOVE'
+              ? resultMove.to
+              : current.submission.stage,
           changedById: caller.id,
         });
       }
@@ -1526,6 +1530,14 @@ export class InterviewsService {
           }
           throw error;
         }
+        await takeBackOutcome(tx, {
+          submissionId: current.submission.id,
+          from: 'DROPPED',
+          to: 'INTERVIEW_SCHEDULED',
+          status: null,
+          note: reason,
+          changedById: caller.id,
+        });
         return;
       }
       // The post-interview outcome (T-2469, D-22469): from the result, or the round done when completed with none.
@@ -1590,6 +1602,15 @@ export class InterviewsService {
           }
           throw error;
         }
+        // Only what the result or the undo above has not set already (T-2547).
+        await takeBackOutcome(tx, {
+          submissionId: resultMove.submissionId,
+          from: resultMove.from,
+          to: resultMove.to,
+          status: resultMove.status,
+          note: reason,
+          changedById: caller.id,
+        });
         return;
       }
       if (result || (!moved && !statusChanged)) return;

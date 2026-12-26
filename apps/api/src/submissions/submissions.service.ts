@@ -1788,7 +1788,7 @@ export class SubmissionsService {
    * date, so Joined needs one). 404 outside `submissionMoveScope`: the write scope, plus a joining's outcome for the
    * Team Lead who owns the client's onboarding (D-22486a). A move racing another one gets
    * 409: the update only applies while the stage is still the one this request read. A move to
-   * Selected or Dropped is 403 `NOT_STAGE_DECIDER` for anyone but the client's Manager and the Owner: it goes through a
+   * Selected or Dropped, or a step back (`isStepBackMove`), is 403 `NOT_STAGE_DECIDER` for anyone but the client's Manager and the Owner: it goes through a
    * stage-change request (T-800, D-133, T-2516, D-22516). A move to Joined is 403
    * `NOT_JOINING_CONFIRMER` for anyone but the Owner and the client's onboarding owner, who are asked by request instead
    * (T-2363, D-22363); confirming Not joined from Pending is 403 `NOT_OUTCOME_DECIDER` for anyone who does not decide the joining (T-2240).
@@ -1895,6 +1895,7 @@ export class SubmissionsService {
       if (!sameStage) {
         await closeInterviewOnMove(tx, {
           submissionId: id,
+          from: current.stage,
           to: dto.stage,
           status,
           changedById: caller.id,

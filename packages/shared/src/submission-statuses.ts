@@ -259,8 +259,8 @@ export const REJECTION_OVERTAKEN_STAGES = ["SELECTED", "JOINED"] as const satisf
 
 /**
  * True when a Rejected outcome no longer holds because the candidate is at Selected or Joined (T-2507). The outcome stays
- * stored, since the stage never clears it (D-22469), but no list shows it and the Rejected filter leaves it out. A
- * reopened candidate, back before Selected, keeps it.
+ * stored, since a move forward never clears it (D-22469), but no list shows it and the Rejected filter leaves it out. A
+ * move back before Selected takes it back (`undoesOutcome`, T-2547, D-22547).
  */
 export function isRejectionOvertaken(row: Pick<LineupOutcomeRow, "stage" | "postInterviewStatus">): boolean {
   return row.postInterviewStatus === "REJECTED" && REJECTION_OVERTAKEN_STAGES.some((s) => s === row.stage);

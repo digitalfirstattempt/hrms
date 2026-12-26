@@ -1171,6 +1171,7 @@ describe('DataMigrationService.run: candidates', () => {
     );
     expect(closeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(h.prisma, {
       submissionId: 'sub1',
+      from: 'INTERESTED',
       to: 'INTERVIEW_COMPLETED',
       status: null,
       changedById: owner.id,

@@ -394,6 +394,12 @@ describe('requestApproverIds (T-2363, T-2513, T-2516)', () => {
     );
   });
 
+  it('asks the client’s Manager alone for a move back from Dropped after joining (T-2547)', async () => {
+    await expect(
+      ask(ONBOARDED, 'DROPPED', 'SCREENING', joining, RECRUITER, 1),
+    ).resolves.toEqual([MANAGER]);
+  });
+
   it('asks the onboarding owner and the client’s Manager for Not joined, once when they are the same', async () => {
     await expect(
       ask(ONBOARDED, 'SELECTED', 'DROPPED', joining),
@@ -1045,6 +1051,40 @@ describe('StageRequestsService', () => {
       });
     });
 
+    describe('back from Dropped (T-2547, D-22547)', () => {
+      const dropped = (joinedMoves: number) => ({
+        ...submission,
+        stage: 'DROPPED',
+        _count: { stageChanges: joinedMoves },
+      });
+      const ask = { submissionId: SUBMISSION, stage: 'SCREENING' as const };
+
+      it.each<Role>(['RECRUITER', 'TL'])(
+        'takes a %s’s request for someone who had joined, and sends them to move anyone else',
+        async (role) => {
+          const caller = { ...as(role), id: RECRUITER, reportsToId: ME };
+          prisma.submission.findFirst.mockResolvedValueOnce(dropped(1));
+          prisma.stageChangeRequest.findFirst.mockResolvedValueOnce({
+            id: REQUEST,
+          });
+          await expect(service.create(caller, ask)).rejects.toThrow(
+            new ConflictException(ALREADY_PENDING),
+          );
+          prisma.submission.findFirst.mockResolvedValueOnce(dropped(0));
+          await expect(service.create(caller, ask)).rejects.toThrow(
+            new BadRequestException(DECIDE_YOURSELF),
+          );
+        },
+      );
+
+      it('refuses the client’s Manager, who moves them (400)', async () => {
+        prisma.submission.findFirst.mockResolvedValueOnce(dropped(1));
+        await expect(service.create(DECIDER, ask)).rejects.toThrow(
+          new BadRequestException(DECIDE_YOURSELF),
+        );
+      });
+    });
+
     describe('Joined is sent to the onboarding owner (T-2363, D-22363)', () => {
       const joinedSubmission = (client = ONBOARDED) => ({
         ...submission,
@@ -1490,7 +1530,7 @@ describe('StageRequestsService', () => {
         );
         expect(closeInterviewOnMove).toHaveBeenCalledWith(
           tx,
-          expect.objectContaining({ to: 'SCREENING' }),
+          expect.objectContaining({ from: 'SELECTED', to: 'SCREENING' }),
         );
         expect(takeClientFormForMove).toHaveBeenCalledWith(tx, {
           submissionId: SUBMISSION,

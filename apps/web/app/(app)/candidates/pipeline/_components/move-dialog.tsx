@@ -54,7 +54,7 @@ export type MoveRequest = { submission: Submission; to: Stage; customStageId?: s
 
 /**
  * Confirms a stage move with an optional note. The API writes the move to the stage log. A move to
- * Selected or Dropped, or back from Selected or Joined (T-2526, D-22523), by anyone but the client's Manager and the Owner is a request to that Manager instead, and the
+ * Selected or Dropped, or back from Selected or Joined (T-2526, D-22523) or, after joining, from Dropped (T-2547, D-22547), by anyone but the client's Manager and the Owner is a request to that Manager instead, and the
  * stage stays until they approve (T-2516, D-22516). A move to Joined by anyone but the Owner and the client's onboarding owner is a request to that
  * onboarding owner, who confirms it (T-2363, D-22363); from Dropped, for someone who had joined, also to the client's Manager, who may make it
  * directly (T-2541, D-22541). A request to drop someone who joined or has a joining date asks the

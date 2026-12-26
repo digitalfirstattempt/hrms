@@ -726,6 +726,7 @@ export class DataMigrationService {
               if (stage === 'INTERVIEW_COMPLETED') {
                 await closeInterviewOnMove(tx, {
                   submissionId: submission.id,
+                  from: 'INTERESTED',
                   to: stage,
                   status: null,
                   changedById: caller.id,

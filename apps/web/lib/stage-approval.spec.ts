@@ -48,6 +48,15 @@ describe("moveAsks (T-800, T-2363, T-2516)", () => {
     expect(moveAsks("MANAGER", at("DROPPED", { ...row, hasJoined: false, decidesStage: true }), "JOINED")).toBe("ONBOARDING_OWNER");
   });
 
+  it("sends a dropped joiner's move back before Selected to the client's Manager, and nobody else's (T-2547)", () => {
+    const row = { joiningDate: "2026-12-01", hasJoined: true };
+    for (const role of ["RECRUITER", "TL"] as const) {
+      expect(moveAsks(role, at("DROPPED", { ...row, confirmsJoined: true }), "SCREENING"), role).toBe("CLIENT_MANAGER");
+      expect(moveAsks(role, at("DROPPED", { ...row, hasJoined: false }), "SCREENING"), role).toBeNull();
+    }
+    expect(moveAsks("MANAGER", at("DROPPED", { ...row, decidesStage: true }), "SCREENING")).toBeNull();
+  });
+
   it("asks nothing for a status change within the same stage", () => {
     for (const stage of STAGES) expect(moveAsks("RECRUITER", at(stage), stage)).toBeNull();
   });
