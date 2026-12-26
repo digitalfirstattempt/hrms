@@ -1,8 +1,8 @@
 import { fromDbDate } from '../common/date-only.js';
 import {
   owedSeatLine,
-  replacementLines,
   seatLine,
+  seatLines,
 } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { linePaid, SEAT_DECIDES_WHERE } from './commission-engine.js';
@@ -71,7 +71,7 @@ export const EARNINGS_SELECT = {
     select: {
       invoiceLines: EARNINGS_LINE,
       submission: { select: { invoiceLines: EARNINGS_LINE } },
-      replacementCases: replacementLines(EARNINGS_LINE),
+      ...seatLines(EARNINGS_LINE),
     },
   },
 } satisfies Prisma.VendorPayoutSelect;

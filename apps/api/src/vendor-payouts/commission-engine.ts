@@ -208,20 +208,21 @@ export function linePaid({
  * (`BILLABLE_JOINING`): a Pro rata or Zero client's drop inside the period that nobody replaced (T-2545, D-22545, the
  * user's rule of 2026-12-26). With no owed client line on the seat either (`owedSeatLine`), the client will never pay for
  * it, so what the vendor keeps is released without client payment. Derived on every read, never stored: a replacement who
- * is billable or billed makes the payout wait for the client again. `links` is `seatLinksOf` the longest seat asked about.
+ * is billable or billed makes the payout wait for the client again. `links` and `earlier` are `seatLinksOf` and `earlierLinksOf` the longest seats asked about.
  */
 export function clientOwesNothingWhere(
   links: number,
+  earlier = 0,
 ): Prisma.VendorPayoutWhereInput {
   return {
     liabilities: { some: { status: 'APPROVED' } },
-    joining: { NOT: anyOfSeatWhere(BILLABLE_JOINING, links) },
+    joining: { NOT: anyOfSeatWhere(BILLABLE_JOINING, links, earlier) },
   };
 }
 
 /**
  * A payout whose own client line cannot say whether the client has paid for the seat (T-2545, D-22545): the candidate was
- * replaced, an approved liability settled a drop, or a replacement credit note is on the invoice. There are few, so their
+ * replaced or is a replacement, an approved liability settled a drop, or a replacement credit note is on the invoice. There are few, so their
  * seats are read as rows (`seatPaidPayoutIds`) and never written as a `where`: six joinings deep, twice over, that is one
  * query of 130 KB per tile.
  */
@@ -231,6 +232,7 @@ export const SEAT_DECIDES_WHERE: Prisma.VendorPayoutWhereInput = {
   OR: [
     { liabilities: { some: { status: 'APPROVED' } } },
     { joining: { replacementCases: { some: FILLED_SEAT } } },
+    { joining: { replacementFor: FILLED_SEAT } },
     {
       joining: lineOfJoiningWhere({
         archivedAt: null,

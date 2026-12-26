@@ -15,16 +15,17 @@ import {
 } from '../common/create-vendor-notifications.js';
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, sentenceDay } from '../common/date-only.js';
-import {
-  anyOfSeatWhere,
-  lineOfJoiningWhere,
-  replacementLines,
-  seatLine,
-} from '../common/seat-invoice-line.js';
+import { seatLine, seatLines } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { vendorPayoutCode } from '../vendor-payouts/payout-liability.js';
+import { MAY_BE_PAYABLE } from '../vendor-payouts/payout-buckets.js';
+import {
+  EARNINGS_LINE,
+  EARNINGS_SELECT,
+  earningsPayout,
+} from '../vendor-payouts/payout-earnings-read.js';
 import {
   laterDay,
   payoutBlockedBy,
@@ -32,7 +33,7 @@ import {
   type PayoutOwnDays,
 } from '../vendor-payouts/payout-earnings.js';
 import { releaseSchedule } from '../vendor-payouts/payout-release.js';
-import { creditedSeatLines } from '../vendor-payouts/payout-seat-facts.js';
+import { seatFacts } from '../vendor-payouts/payout-seat-facts.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
@@ -42,6 +43,25 @@ export const PAYOUT_NOTICE_PAGE = 200;
 const CHECK_EVERY_MS = 60 * 1000;
 /** People read per page when the runner walks the staff. */
 const USER_PAGE = 100;
+
+const NOTICE_SELECT = {
+  ...EARNINGS_SELECT,
+  code: true,
+  vendorId: true,
+  vendor: { select: { name: true } },
+  joining: {
+    select: {
+      invoiceLines: EARNINGS_LINE,
+      submission: {
+        select: {
+          invoiceLines: EARNINGS_LINE,
+          candidate: { select: { name: true } },
+        },
+      },
+      ...seatLines(EARNINGS_LINE),
+    },
+  },
+} satisfies Prisma.VendorPayoutSelect;
 
 /** What a due notice reads of a payout: its money, its rate and the receipts on the placement's invoice. */
 export type NoticePayout = PayoutOwnDays & {
@@ -56,11 +76,14 @@ export type NoticePayout = PayoutOwnDays & {
   amountPaise: number;
   adjustmentPaise: number;
   paidPaise: number;
+  /** False too when the client owes nothing for the seat (`seatFacts`, T-2545). */
+  needsClientPaid: boolean;
+  /** The seat's client invoice; null when none counts, so the payout falls due by its own day or waits for one. */
   invoice: {
     totalPaise: number;
     offsetPaise: number;
-    receipts: { receivedOn: string; paise: number }[];
-  };
+    receipts: readonly { receivedOn: string; paise: number }[];
+  } | null;
 };
 
 export type PayoutNotice = {
@@ -68,6 +91,9 @@ export type PayoutNotice = {
   key: string;
   message: string;
 };
+
+/** Stands for the receipt day in the keys of a payout that no client receipt releases: it is told once. */
+export const OWN_DAY = 'own-day';
 
 /** The notice key of one receipt's release of one payout (`notifications.documentKey`, unique with the person). */
 export function payoutDueKey(payoutId: string, receivedOn: string): string {
@@ -91,11 +117,22 @@ export function vendorPayoutDueKey(
  * The parts of a payout, one per client receipt day, that are more than nothing and still unpaid, each due on the later
  * of 7 days after its receipt and the payout's own day (`payoutOwnDay`, the due day every page shows). None while the
  * replacement period runs or a liability is undecided: the payout is only Expected then (`payoutBlockedBy`, T-2508).
+ * A payout with no client invoice that does not wait for the client (T-2545, D-22545) is one part, all it still owes, from
+ * its own due day on (`receivedOn` null).
  */
-function unpaidParts(payout: NoticePayout, today: string) {
+function unpaidParts(
+  payout: NoticePayout,
+  today: string,
+): { receivedOn: string | null; releasedPaise: number; dueOn: string }[] {
   if (payoutBlockedBy(payout, today)) return [];
   const ownDay = payoutOwnDay(payout);
   const owed = payout.amountPaise + payout.adjustmentPaise;
+  if (!payout.invoice) {
+    const open = owed - Math.max(0, payout.paidPaise);
+    return payout.needsClientPaid || open <= 0 || ownDay > today
+      ? []
+      : [{ receivedOn: null, releasedPaise: open, dueOn: ownDay }];
+  }
   return releaseSchedule(owed, payout.invoice, payout.invoice.receipts, payout)
     .filter(
       (row) => row.releasedPaise > 0 && row.cumulativePaise > payout.paidPaise,
@@ -119,14 +156,15 @@ export function vendorPayoutNotices(
     .map((row) => ({
       vendorId: payout.vendorId,
       kind: 'VENDOR_PORTAL_PAYOUT_DUE' as const,
-      documentKey: vendorPayoutDueKey(payout.id, row.receivedOn),
+      documentKey: vendorPayoutDueKey(payout.id, row.receivedOn ?? OWN_DAY),
       message: `A payout of ${formatRupees(row.releasedPaise)} for ${payout.candidateName} (${vendorPayoutCode(payout.code)}) is due: its due day is ${sentenceDay(row.dueOn)}.`,
     }));
 }
 
 /**
  * The notices a payout gives on `today`, one per client receipt day whose part of the payout (`releaseSchedule`) is more
- * than nothing and still unpaid (what is paid has not reached the release up to that receipt): `VENDOR_PAYOUT_DUE`
+ * than nothing and still unpaid (what is paid has not reached the release up to that receipt), or one in all when it
+ * waits for no client payment (T-2545): `VENDOR_PAYOUT_DUE`
  * while the part falls due today or later (`unpaidParts`; T-1711, D-2222), `VENDOR_PAYOUT_OVERDUE` once that day has
  * passed (T-2064, D-2223). Pure; the service filters out what the person was told.
  */
@@ -137,18 +175,21 @@ export function payoutNotices(
   const who = `${vendorPayoutCode(payout.code)} to ${payout.vendorName}`;
   return unpaidParts(payout, today).map((row) => {
     const part = formatRupees(row.releasedPaise);
-    const paidOn = sentenceDay(row.receivedOn);
+    const why = row.receivedOn
+      ? `the client paid on ${sentenceDay(row.receivedOn)}`
+      : 'it does not wait for the client';
+    const day = row.receivedOn ?? OWN_DAY;
     if (row.dueOn >= today) {
       return {
         kind: 'VENDOR_PAYOUT_DUE' as const,
-        key: payoutDueKey(payout.id, row.receivedOn),
-        message: `${part} of ${who} falls due on ${sentenceDay(row.dueOn)}: the client paid on ${paidOn}.`,
+        key: payoutDueKey(payout.id, day),
+        message: `${part} of ${who} falls due on ${sentenceDay(row.dueOn)}: ${why}.`,
       };
     }
     return {
       kind: 'VENDOR_PAYOUT_OVERDUE' as const,
-      key: payoutOverdueKey(payout.id, row.receivedOn),
-      message: `${part} of ${who} is overdue: it fell due on ${sentenceDay(row.dueOn)} (the client paid on ${paidOn}).`,
+      key: payoutOverdueKey(payout.id, day),
+      message: `${part} of ${who} is overdue: it fell due on ${sentenceDay(row.dueOn)} (${why}).`,
     };
   });
 }
@@ -215,9 +256,9 @@ export class VendorPayoutNoticesService {
   }
 
   /**
-   * The vendors' own reminders (T-2342, D-22342): every due, unheld payout with a live client receipt, in every agency
+   * The vendors' own reminders (T-2342, D-22342): every due, unheld payout that may be payable, in every agency
    * (`vendorIds` narrows it, for a spec over its own vendors), gives its vendor one `VENDOR_PORTAL_PAYOUT_DUE` per
-   * unpaid receipt part whose due day is today or earlier. Returns notices written.
+   * unpaid part (`unpaidParts`) whose due day is today or earlier. Returns notices written.
    */
   async raiseVendors(
     now: Date = new Date(),
@@ -226,7 +267,7 @@ export class VendorPayoutNoticesService {
     const today = indiaDay(now);
     const scope = {
       payout: vendorIds ? { vendorId: { in: [...vendorIds] } } : {},
-      invoice: {},
+      invoice: null,
     };
     let written = 0;
     let after: string | undefined;
@@ -290,121 +331,72 @@ export class VendorPayoutNoticesService {
 
   /**
    * One page of the due, unheld payouts in `scope` (a person's `vendorPayoutScope` and `invoiceScope`, or the runner's
-   * vendor sweep) with a live client receipt, soonest due first, after the payout `after` (cursor). `last` is the page's
-   * last payout id while another page may follow.
+   * vendor sweep) that may be payable (`MAY_BE_PAYABLE`), read as every list reads them (`earningsPayout`), soonest due
+   * first, after the payout `after` (cursor). `last` is the page's last payout id while another page may follow.
    */
   private async openPayouts(
     scope: {
       payout: Prisma.VendorPayoutWhereInput;
-      invoice: Prisma.InvoiceWhereInput;
+      invoice: Prisma.InvoiceWhereInput | null;
     },
     after: string | undefined,
   ): Promise<{ payouts: NoticePayout[]; last: string | undefined }> {
-    const invoice = {
-      AND: [scope.invoice, { payments: { some: { archivedAt: null } } }],
-    } satisfies Prisma.InvoiceWhereInput;
-    const lines = {
-      where: { archivedAt: null, invoice: scope.invoice },
-      select: {
-        id: true,
-        invoice: {
-          select: {
-            totalPaise: true,
-            offsetPaise: true,
-            payments: {
-              where: { archivedAt: null },
-              select: { receivedOn: true, amountPaise: true, tdsPaise: true },
-            },
-          },
-        },
-      },
-      take: 1,
-    } satisfies Prisma.Joining$invoiceLinesArgs;
     const rows = await this.prisma.vendorPayout.findMany({
-      where: {
-        AND: [
-          scope.payout,
-          { status: 'DUE', heldAt: null },
-          {
-            // A first cut: `seatLine` below picks the seat's one line (T-2545).
-            joining: anyOfSeatWhere(
-              lineOfJoiningWhere({ archivedAt: null, invoice }),
-            ),
-          },
-        ],
-      },
-      select: {
-        id: true,
-        code: true,
-        vendorId: true,
-        vendor: { select: { name: true } },
-        kind: true,
-        basisPoints: true,
-        amountPaise: true,
-        adjustmentPaise: true,
-        paidPaise: true,
-        dueOn: true,
-        seatEligibleOn: true,
-        replacementEndsOn: true,
-        liabilities: {
-          where: { status: 'PROPOSED' },
-          take: 1,
-          select: { id: true },
-        },
-        joining: {
-          select: {
-            invoiceLines: lines,
-            submission: {
-              select: {
-                invoiceLines: lines,
-                candidate: { select: { name: true } },
-              },
-            },
-            replacementCases: replacementLines(lines),
-          },
-        },
-      },
+      where: { AND: [scope.payout, MAY_BE_PAYABLE] },
+      select: NOTICE_SELECT,
       orderBy: [{ dueOn: 'asc' }, { id: 'asc' }],
       take: PAYOUT_NOTICE_PAGE,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
-    const credited = await creditedSeatLines(
-      this.prisma,
-      rows.map((row) => row.joining),
+    const facts = await seatFacts(this.prisma, rows);
+    const read = rows.map((row) => ({
+      row,
+      payout: earningsPayout(row, facts),
+      line: facts.waived.has(row.id)
+        ? undefined
+        : seatLine(row.joining, facts.credited),
+    }));
+    const hidden = await this.hiddenLines(
+      scope.invoice,
+      read.flatMap(({ line }) => (line ? [line.id] : [])),
     );
-    const payouts = rows.flatMap((row) => {
-      const line = seatLine(row.joining, credited);
-      if (!line) return [];
-      return [
-        {
-          id: row.id,
-          code: row.code,
-          vendorId: row.vendorId,
-          vendorName: row.vendor.name,
-          candidateName: row.joining.submission.candidate.name,
-          kind: row.kind,
-          basisPoints: row.basisPoints,
-          amountPaise: row.amountPaise,
-          adjustmentPaise: row.adjustmentPaise,
-          paidPaise: row.paidPaise,
-          dueOn: fromDbDate(row.dueOn),
-          seatEligibleOn: fromDbDate(row.seatEligibleOn),
-          replacementEndsOn: fromDbDate(row.replacementEndsOn),
-          liabilityOpen: row.liabilities.length > 0,
-          invoice: {
-            totalPaise: line.invoice.totalPaise,
-            offsetPaise: line.invoice.offsetPaise,
-            receipts: line.invoice.payments.map((p) => ({
-              receivedOn: fromDbDate(p.receivedOn) as string,
-              paise: p.amountPaise + p.tdsPaise,
-            })),
-          },
-        },
-      ];
-    });
+    const payouts = read.flatMap(({ row, payout, line }) =>
+      line && hidden.has(line.id)
+        ? []
+        : [
+            {
+              ...payout,
+              id: row.id,
+              code: row.code,
+              vendorId: row.vendorId,
+              vendorName: row.vendor.name,
+              candidateName: row.joining.submission.candidate.name,
+            },
+          ],
+    );
     const last =
       rows.length < PAYOUT_NOTICE_PAGE ? undefined : rows[rows.length - 1]?.id;
     return { payouts, last };
+  }
+
+  /**
+   * Of these client lines, those the person may not see: a staff notice names the day the client paid. Which line the seat
+   * follows is a fact of the payout, so it is worked out first, whoever asks (T-995, T-2545). `null` hides nothing.
+   */
+  private async hiddenLines(
+    invoice: Prisma.InvoiceWhereInput | null,
+    lineIds: string[],
+  ): Promise<Set<string>> {
+    const hidden = new Set(lineIds);
+    if (invoice === null) return new Set();
+    if (hidden.size === 0) return hidden;
+    const seen = await this.prisma.invoiceLine.findMany({
+      where: { id: { in: [...hidden] }, invoice },
+      select: { id: true },
+      take: hidden.size,
+    });
+    for (const line of seen) hidden.delete(line.id);
+    return hidden;
   }
 }
 

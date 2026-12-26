@@ -687,6 +687,38 @@ describe('VendorPayoutsService.markPaid after a replacement (T-2533, D-22533)', 
     expect(tx.vendorPayoutPayment.create).toHaveBeenCalled();
   });
 
+  describe('a payout on a replacement who is not billed (T-2545)', () => {
+    const replacing = (before: Line, own: Line | null = null) => ({
+      ...seat(own),
+      replacementFor: { originalJoining: seat(before) },
+    });
+
+    it('is paid once the client paid for the candidate it replaced', async () => {
+      const paid = await outcome(factsOf(replacing(clientLine('line-a'))));
+      expect(paid.tx.vendorPayoutPayment.create).toHaveBeenCalled();
+      const unpaid = await outcome(factsOf(replacing(clientLine('line-a', 0))));
+      expect(unpaid.error).toContain('client invoice not paid in full');
+    });
+
+    it('waits for its own invoice once it is billed', async () => {
+      const { error } = await outcome(
+        factsOf(replacing(clientLine('line-a'), clientLine('line-c', 0))),
+      );
+      expect(error).toContain('client invoice not paid in full');
+    });
+
+    it('still waits after it dropped and was settled, while the first invoice is in force and unpaid', async () => {
+      const { error, tx } = await outcome(
+        factsOf(replacing(clientLine('line-a', 0)), {
+          liabilities: [{ status: 'APPROVED' }],
+        }),
+        { waived: true },
+      );
+      expect(error).toContain('client invoice not paid in full');
+      expect(tx.vendorPayout.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   it("never releases on the other candidates' payments of a shared invoice whose note credits this one (T-2545)", async () => {
     // ₹2,000 for two; ₹1,000 of it credited for this candidate, the rest paid by the client for the other one.
     const own = clientLine('line-own', 200_000, 100_000);
@@ -726,6 +758,19 @@ describe('VendorPayoutsService.markPaid after a replacement (T-2533, D-22533)', 
           data: expect.objectContaining({ amountPaise: 4_998_000 }),
         }),
       );
+    });
+
+    it('is not capped by its fully credited invoice when its terms do not wait for the client', async () => {
+      const facts = factsOf(seat(clientLine('line-a', 200_000, 200_000)), {
+        ...settled,
+        needsClientPaid: false,
+      });
+      const free = await outcome(facts, { waived: true });
+      expect(free.tx.vendorPayoutPayment.create).toHaveBeenCalled();
+      // With a fee still owed for the seat it keeps the invoice's cap.
+      const owed = await outcome(facts);
+      expect(owed.error).toContain('ConflictException');
+      expect(owed.tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
     });
 
     it('waits again once a fee is owed for the seat, or a replacement is billed', async () => {

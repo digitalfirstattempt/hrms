@@ -22,8 +22,8 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import {
   owedSeatLine,
-  replacementLines,
   seatLine,
+  seatLines,
 } from '../common/seat-invoice-line.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -330,7 +330,7 @@ function payoutSelect(caller: Caller) {
             invoiceLines: lines,
           },
         },
-        replacementCases: replacementLines(lines),
+        ...seatLines(lines),
       },
     },
     agreement: { select: { version: true } },

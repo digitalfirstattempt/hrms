@@ -24,7 +24,6 @@ const joining = (
 const row = (id: string, over: Partial<SeatFactsRow> = {}): SeatFactsRow => ({
   id,
   status: 'DUE',
-  needsClientPaid: true,
   liabilities: [{ status: 'APPROVED' }],
   joining: joining(null),
   ...over,
@@ -54,10 +53,16 @@ describe('seatFacts', () => {
     const facts = await seatFacts(tx, [
       row('no-liability', { liabilities: [] }),
       row('proposed', { liabilities: [{ status: 'PROPOSED' }] }),
-      row('terms', { needsClientPaid: false }),
       row('paid', { status: 'PAID' }),
       row('billed', { joining: joining(billed('l-1')) }),
       row('later-billed', { joining: joining(null, joining(billed('l-2'))) }),
+      // Its share is not released while the invoice of the candidate it replaced is in force (T-2545).
+      row('earlier-billed', {
+        joining: {
+          ...joining(null),
+          replacementFor: { originalJoining: joining(billed('l-3')) },
+        },
+      }),
     ]);
     expect(facts.waived.size).toBe(0);
     expect(read.vendorPayout.findMany).not.toHaveBeenCalled();
@@ -69,12 +74,18 @@ describe('seatFacts', () => {
     const facts = await seatFacts(tx, [
       row('a'),
       row('b', { joining: joining(null, joining(null)) }),
+      row('c', {
+        joining: {
+          ...joining(null),
+          replacementFor: { originalJoining: joining(billed('l-1', 100)) },
+        },
+      }),
     ]);
     expect([...facts.waived]).toEqual(['a']);
     expect(read.vendorPayout.findMany).toHaveBeenCalledTimes(1);
     expect(read.vendorPayout.findMany.mock.calls[0][0]).toMatchObject({
-      where: { AND: [{ id: { in: ['a', 'b'] } }, clientOwesNothingWhere(1)] },
-      take: 2,
+      where: { AND: [{ id: { in: ['a', 'b', 'c'] } }, clientOwesNothingWhere(1, 1)] },
+      take: 3,
     });
   });
 

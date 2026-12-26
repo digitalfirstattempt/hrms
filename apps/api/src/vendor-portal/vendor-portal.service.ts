@@ -85,7 +85,7 @@ import { gateProblem } from './submission-gates.js';
 import { submissionCheck } from './submit-for-approval.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import { LATEST_ROUND } from '../common/interview-outcome.js';
-import { replacementLines } from '../common/seat-invoice-line.js';
+import { seatLines } from '../common/seat-invoice-line.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { agreementOn } from '../vendors/commercial-terms.js';
 import {
@@ -251,7 +251,7 @@ const SUBMISSION_PAYOUT_SELECT = {
       submission: {
         select: { candidateId: true, invoiceLines: EARNINGS_LINE },
       },
-      replacementCases: replacementLines(EARNINGS_LINE),
+      ...seatLines(EARNINGS_LINE),
     },
   },
 } satisfies Prisma.VendorPayoutSelect;

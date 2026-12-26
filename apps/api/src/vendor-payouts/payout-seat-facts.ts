@@ -1,4 +1,5 @@
 import {
+  earlierLinksOf,
   owedSeatLine,
   partlyCreditedLineIds,
   seatLinksOf,
@@ -41,11 +42,10 @@ export async function creditedSeatLines(
   );
 }
 
-/** A payout row as `seatFacts` reads it; `joining` has the seat's client lines (`replacementLines`), with their ids. */
+/** A payout row as `seatFacts` reads it; `joining` has the whole seat's client lines (`seatLines`), with their ids. */
 export type SeatFactsRow = {
   id: string;
   status: string;
-  needsClientPaid: boolean;
   liabilities: readonly { status: string }[];
   joining: SeatJoining<OwedLine>;
 };
@@ -53,7 +53,8 @@ export type SeatFactsRow = {
 /**
  * The seat facts of payouts already read in the caller's scope, by one page or batch (T-2545): the one source for the
  * lists, approve, pay, the figures and the vendor's portal, the row side of `eligibilityWhere`. It reads nothing while no
- * row has a part-credited invoice or an approved liability on a seat with no owed client line.
+ * row has a part-credited invoice or an approved liability on a seat with no owed client line. A payout whose terms do not
+ * wait for the client is asked about too: a credited invoice must not cap it.
  */
 export async function seatFacts(
   db: SeatFactsDb,
@@ -65,7 +66,6 @@ export async function seatFacts(
   );
   const settled = rows.filter(
     (row) =>
-      row.needsClientPaid &&
       row.status === 'DUE' &&
       row.liabilities.some((l) => l.status === 'APPROVED') &&
       !owedSeatLine(row.joining, credited),
@@ -77,6 +77,7 @@ export async function seatFacts(
         { id: { in: settled.map((row) => row.id) } },
         clientOwesNothingWhere(
           Math.max(...settled.map((row) => seatLinksOf(row.joining))),
+          Math.max(...settled.map((row) => earlierLinksOf(row.joining))),
         ),
       ],
     },

@@ -18,9 +18,9 @@ const RECEIVED_LINE = {
 
 /**
  * Every payout that can be payable: unpaid, not held, and with a client receipt, no need to wait for one, or a seat that
- * decides it (T-2545). Only a first cut: `payoutStanding` decides.
+ * decides it (T-2545). Only a first cut: `payoutStanding` decides. The due notices read it too.
  */
-const MAY_BE_PAYABLE: Prisma.VendorPayoutWhereInput = {
+export const MAY_BE_PAYABLE: Prisma.VendorPayoutWhereInput = {
   status: 'DUE',
   heldAt: null,
   OR: [

@@ -145,6 +145,59 @@ describe('payablePayoutIds (T-2507c)', () => {
     });
   });
 
+  /** An approved liability, on a seat whose only invoice (₹10,000) has these figures and no receipt. */
+  const dropped = { liabilities: [{ status: 'APPROVED', clawbackPaise: 0 }] };
+  const invoiceOf = (
+    id: string,
+    over: object,
+    receipts: [string, number][] = [],
+  ) => {
+    const [line] = row(id, {}, receipts).joining.invoiceLines;
+    return [{ ...line, invoice: { ...line.invoice, ...over } }];
+  };
+  const own = (invoiceLines: object[], before?: object[]) => ({
+    joining: {
+      invoiceLines,
+      submission: { invoiceLines: [] },
+      ...(before && {
+        replacementFor: {
+          originalJoining: {
+            invoiceLines: before,
+            submission: { invoiceLines: [] },
+          },
+        },
+      }),
+    },
+  });
+
+  it('is not capped by a fully credited invoice on terms that do not wait for the client either (T-2545)', async () => {
+    const credited = own(invoiceOf('x', { offsetPaise: 1_000_000 }));
+    const read = db(
+      [
+        row('easy', { ...dropped, ...credited, needsClientPaid: false }),
+        row('standard', { ...dropped, ...credited }),
+      ],
+      [{ id: 'easy' }, { id: 'standard' }],
+    );
+    await expect(
+      payablePayoutIds(read as never, SCOPE, TODAY),
+    ).resolves.toEqual({ DUE: [], OVERDUE: ['easy', 'standard'] });
+  });
+
+  it('releases a free replacement by the invoice of the candidate it replaced, and only when paid (T-2545)', async () => {
+    const paid = invoiceOf('a', {}, [['2026-12-01', 1_000_000]]);
+    const read = db([
+      row('c-paid', own([], paid)),
+      row('c-unpaid', own([], invoiceOf('b', {}))),
+      // It dropped too and is settled, but the seat is billed: no waiver is asked for.
+      row('c-dropped', { ...dropped, ...own([], invoiceOf('d', {})) }),
+    ]);
+    await expect(
+      payablePayoutIds(read as never, SCOPE, TODAY),
+    ).resolves.toEqual({ DUE: [], OVERDUE: ['c-paid'] });
+    expect(read.vendorPayout.findMany).toHaveBeenCalledTimes(1);
+  });
+
   it("reads every batch under the caller's scope, only unpaid payouts that are not held", async () => {
     const full = Array.from({ length: PAYABLE_BATCH }, (_, i) =>
       row(`p${i}`, { needsClientPaid: false }),
@@ -243,12 +296,25 @@ describe('seatPaidPayoutIds (T-2545, D-22545)', () => {
         row('later-unpaid', replaced([line('l-2', 100)], [line('l-3', 99)])),
         row('waived', { liabilities: [{ status: 'APPROVED' }] }),
         row('nobody-billed', replaced([], [])),
+        row('earlier-paid', {
+          joining: {
+            invoiceLines: [],
+            submission: { invoiceLines: [] },
+            replacementFor: {
+              originalJoining: {
+                invoiceLines: [line('l-4', 100)],
+                submission: { invoiceLines: [] },
+              },
+            },
+          },
+        }),
       ],
       [{ id: 'waived' }],
     );
     await expect(seatPaidPayoutIds(read as never, SCOPE)).resolves.toEqual([
       'later-paid',
       'waived',
+      'earlier-paid',
     ]);
     expect(read.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
       AND: [SCOPE, SEAT_DECIDES_WHERE],

@@ -156,6 +156,9 @@ describe('a payout whose client owes nothing for the seat (T-2545, D-22545)', ()
       liabilities: { some: { status: 'APPROVED' } },
       joining: { NOT: anyOfSeatWhere(BILLABLE_JOINING, 1) },
     });
+    expect(clientOwesNothingWhere(1, 2).joining).toEqual({
+      NOT: anyOfSeatWhere(BILLABLE_JOINING, 1, 2),
+    });
   });
 
   it('is released by id among the payouts whose seat decides, and the other terms stay', () => {
@@ -184,13 +187,14 @@ describe('a payout whose client owes nothing for the seat (T-2545, D-22545)', ()
     });
   });
 
-  it('leaves to the seat a replaced joining, an approved liability and a replacement credit note', () => {
+  it('leaves to the seat a replaced joining, a replacement, an approved liability and a replacement credit note', () => {
     expect(SEAT_DECIDES_WHERE).toEqual({
       status: 'DUE',
       needsClientPaid: true,
       OR: [
         { liabilities: { some: { status: 'APPROVED' } } },
         { joining: { replacementCases: { some: { status: 'FULFILLED' } } } },
+        { joining: { replacementFor: { status: 'FULFILLED' } } },
         {
           joining: lineOfJoiningWhere({
             archivedAt: null,

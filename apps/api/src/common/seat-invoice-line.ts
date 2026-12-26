@@ -1,5 +1,4 @@
 import type { Prisma } from '../generated/prisma/client.js';
-import { MAX_SEAT_LINKS } from './seat-chain.js';
 
 /** The case that put a replacement in a dropped joining's seat; a joining has at most one that is not cancelled. */
 export const FILLED_SEAT = {
@@ -35,10 +34,49 @@ export function replacementLines<L extends Prisma.Joining$invoiceLinesArgs>(
   return filledBy({ ...own, replacementCases: second });
 }
 
-/** A joining read with its own lines and, through `replacementLines`, those of the joinings that followed it. */
-export type SeatJoining<T> = {
+/** The dropped joining this one replaced, read with `select`: one link back. Only a FULFILLED case names a replacement. */
+function replacedBefore<S extends Prisma.JoiningSelect>(select: S) {
+  return { select: { originalJoining: { select } } } as const;
+}
+
+/**
+ * The client invoice lines of everybody who held the seat before a replacement (T-2545, D-22545): the client may have
+ * been billed on the dropped joining and never again. The mirror of `replacementLines`, as deep.
+ */
+function replacedLines<L extends Prisma.Joining$invoiceLinesArgs>(line: L) {
+  const own = {
+    invoiceLines: line,
+    submission: { select: { invoiceLines: line } },
+  };
+  const fifth = replacedBefore(own);
+  const fourth = replacedBefore({ ...own, replacementFor: fifth });
+  const third = replacedBefore({ ...own, replacementFor: fourth });
+  const second = replacedBefore({ ...own, replacementFor: third });
+  return replacedBefore({ ...own, replacementFor: second });
+}
+
+/**
+ * The client invoice lines of the other joinings of a seat, before and after this one: spread it in a payout's `joining`
+ * select, next to the joining's own lines. A payout may stand on any joining of the seat (T-2545).
+ */
+export function seatLines<L extends Prisma.Joining$invoiceLinesArgs>(line: L) {
+  return {
+    replacementCases: replacementLines(line),
+    replacementFor: replacedLines(line),
+  };
+}
+
+type OwnLines<T> = {
   invoiceLines: T[];
   submission: { invoiceLines: T[] };
+};
+
+type EarlierJoining<T> = OwnLines<T> & {
+  replacementFor?: { originalJoining: EarlierJoining<T> } | null;
+};
+
+/** A joining read with its own lines and, through `seatLines` (or `replacementLines`), those of the rest of its seat. */
+export type SeatJoining<T> = EarlierJoining<T> & {
   replacementCases?: { replacementJoining: SeatJoining<T> | null }[];
 };
 
@@ -47,16 +85,32 @@ type SeatLineRow = {
   invoice: { totalPaise: number; offsetPaise: number };
 };
 
-/** The one line of each billed joining of the seat (a joining line, else a selection line), the latest joining last. */
-function linesOfSeat<T>(joining: SeatJoining<T>): T[] {
-  const lines: T[] = [];
-  let at: SeatJoining<T> | null | undefined = joining;
-  while (at) {
-    const line = at.invoiceLines[0] ?? at.submission.invoiceLines[0];
-    if (line) lines.push(line);
-    at = at.replacementCases?.[0]?.replacementJoining;
-  }
-  return lines;
+/** A joining's one line: a joining line, else a selection line. */
+const ownLine = <T>(joining: OwnLines<T>): T[] =>
+  [...joining.invoiceLines, ...joining.submission.invoiceLines].slice(0, 1);
+
+/** The line of each billed joining from this one on, the latest joining last. */
+function linesFrom<T>(joining: SeatJoining<T>): T[] {
+  const next = joining.replacementCases?.[0]?.replacementJoining;
+  return [...ownLine(joining), ...(next ? linesFrom(next) : [])];
+}
+
+/** The line of each billed joining before this one, the earliest first. */
+function linesBefore<T>(joining: EarlierJoining<T>): T[] {
+  const before = joining.replacementFor?.originalJoining;
+  return before ? [...linesBefore(before), ...ownLine(before)] : [];
+}
+
+/** The line of each billed joining of the whole seat, the latest joining last. */
+const linesOfSeat = <T>(joining: SeatJoining<T>): T[] => [
+  ...linesBefore(joining),
+  ...linesFrom(joining),
+];
+
+/** How many held the seat before `joining`, as far as `seatLines` reads. */
+export function earlierLinksOf(joining: EarlierJoining<unknown>): number {
+  const before = joining.replacementFor?.originalJoining;
+  return before ? 1 + earlierLinksOf(before) : 0;
 }
 
 /** How many took the seat after `joining`, as far as `replacementLines` reads: the depth a `where` over it needs. */
@@ -88,7 +142,8 @@ export function owedSeatLine<T extends SeatLineRow>(
 
 /**
  * The one client invoice line a seat's payout follows (T-2533, T-2545): the line still owed (`owedSeatLine`), else the
- * latest one whose invoice was cleared in full, on which no more money comes in. A line credited by name on a shared
+ * latest one from this joining on whose invoice was cleared in full, on which no more money comes in: an earlier joining's
+ * cleared invoice says nothing of a replacement not billed yet. A line credited by name on a shared
  * invoice is never the answer: that invoice's payments are for its other candidates.
  */
 export function seatLine<T extends SeatLineRow>(
@@ -97,7 +152,7 @@ export function seatLine<T extends SeatLineRow>(
 ): T | undefined {
   return (
     owedSeatLine(joining, credited) ??
-    linesOfSeat(joining).findLast(creditedInFull)
+    linesFrom(joining).findLast(creditedInFull)
   );
 }
 
@@ -117,11 +172,26 @@ export function partlyCreditedLineIds(
   );
 }
 
-/** A joining whose seat has a joining matching `match`: itself, or anyone who took the seat after it. */
+/**
+ * A joining whose seat has a joining matching `match`: itself, anyone up to `links` after it, or up to `earlier` before.
+ */
 export function anyOfSeatWhere(
   match: Prisma.JoiningWhereInput,
-  links: number = MAX_SEAT_LINKS,
+  links: number,
+  earlier = 0,
 ): Prisma.JoiningWhereInput {
+  if (earlier > 0) {
+    return {
+      OR: [
+        anyOfSeatWhere(match, links),
+        {
+          replacementFor: {
+            originalJoining: anyOfSeatWhere(match, 0, earlier - 1),
+          },
+        },
+      ],
+    };
+  }
   if (links === 0) return match;
   return {
     OR: [
