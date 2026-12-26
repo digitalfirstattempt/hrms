@@ -11,7 +11,6 @@ import {
   monthStartOf,
   toDbDate,
 } from '../common/date-only.js';
-import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -28,8 +27,12 @@ import {
 } from './incentive-amount.js';
 import {
   coveredByOriginal,
-  coveredByOriginalTerm,
-  DROPPED_PAYABLE_JOINING,
+  droppedOutsidePeriod,
+  PER_JOINING_RAISABLE,
+  sideOfIncentive,
+  sideOfRole,
+  SLAB_RAISABLE,
+  STANDING_INCENTIVE,
 } from './incentive-sync.js';
 import {
   creatorCovers,
@@ -59,6 +62,17 @@ import {
   termKey,
   termReceiptPaise,
 } from './incentive-term.js';
+import {
+  coveredByEarlier,
+  LINKED_JOINING,
+  linkedJoiningsOnInvoices,
+  loadLinkedSeats,
+  loadReceiptSeats,
+  RECEIPT_LINE,
+  type ReceiptLine,
+  type ReceiptSeat,
+  RECEIPTS_JOINING,
+} from './seat-earner.js';
 import type { InvoiceReceipt } from '../vendor-payouts/payout-release.js';
 import type { EarningsBuckets } from '../vendor-payouts/payout-earnings.js';
 import { addIncentive, receiptsForecastPaise } from './incentive-earnings.js';
@@ -106,32 +120,6 @@ const HELD_SLAB_SELECT = {
 
 type HeldRow = Prisma.IncentiveGetPayload<{ select: typeof HELD_SLAB_SELECT }>;
 
-/** The joinings a per-joining rule or term raises for: Joined, or dropped inside the period under a paying rule (T-2367a). */
-const PER_JOINING_RAISABLE: Prisma.JoiningWhereInput = {
-  OR: [JOINED_JOINING, DROPPED_PAYABLE_JOINING],
-};
-
-/** The placement's live invoice line with what its invoice collected and every live receipt on it (T-2155, T-2333). */
-const RECEIPT_LINE = {
-  where: { archivedAt: null, invoice: { status: 'ISSUED' } },
-  select: {
-    feePaise: true,
-    invoice: {
-      select: {
-        totalPaise: true,
-        settledPaise: true,
-        offsetPaise: true,
-        payments: {
-          where: { archivedAt: null },
-          orderBy: { receivedOn: 'asc' },
-          select: { receivedOn: true, amountPaise: true, tdsPaise: true },
-        },
-      },
-    },
-  },
-  take: 1,
-} as const satisfies Prisma.Joining$invoiceLinesArgs;
-
 /**
  * An invoice line of an issued invoice that has money received on it and something really owed after credits and
  * write-offs (T-2333, FLOW-046): a receipts incentive releases on each receipt, not only when the invoice is paid in full.
@@ -151,6 +139,60 @@ function receivedLineWhere(
   };
 }
 
+/** A payment `raiseOnPayment` follows: its invoices, and every joining of the filled seats billed on one of them. */
+type OnPayment = { invoiceIds: string[]; linkedIds: string[] };
+
+/**
+ * The joinings with a matching client invoice line (their own, or their selection's), and those of a filled seat, which
+ * may be billed on another joining of the seat (T-2544): `loadReceiptSeats` picks its line. After a payment only the
+ * seats billed on its invoices.
+ */
+function billedOrLinked(
+  line: Prisma.InvoiceLineWhereInput,
+  payment?: OnPayment,
+): Prisma.JoiningWhereInput {
+  return {
+    OR: [
+      { invoiceLines: { some: line } },
+      { submission: { invoiceLines: { some: line } } },
+      payment ? { id: { in: payment.linkedIds } } : LINKED_JOINING,
+    ],
+  };
+}
+
+/**
+ * The client invoice line a joining's receipts are priced on: the seat's for the earner of a filled seat, the joining's
+ * own (else its selection's) for one never replaced. None for a joining of a filled seat that another one earns on for
+ * this side.
+ */
+function receiptLineOf(
+  joining: {
+    id: string;
+    invoiceLines: ReceiptLine[];
+    submission: { invoiceLines: ReceiptLine[] };
+  },
+  seat: ReceiptSeat | undefined,
+  side: RuleRow['roleScope'],
+): ReceiptLine | undefined {
+  if (!seat) {
+    return joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+  }
+  const { earner, line } = seat.receipts[side];
+  return earner === joining.id ? line : undefined;
+}
+
+/** These joinings and every other of their seats: a receipt one joining was paid for is never raised for another. */
+function withSeats(
+  joinings: { id: string }[],
+  seats: ReadonlyMap<string, ReceiptSeat>,
+): string[] {
+  return [
+    ...new Set(
+      joinings.flatMap(({ id }) => [id, ...(seats.get(id)?.joiningIds ?? [])]),
+    ),
+  ];
+}
+
 /** The line's live receipts as the release schedule reads them: cash and TDS per receipt. */
 function receiptsOf(line: {
   invoice: {
@@ -165,7 +207,51 @@ function receiptsOf(line: {
 
 /** What a person already holds on a joining: a whole-joining row (no receipt day) or the receipt rows raised. */
 type HeldReceipts = { whole: boolean; rows: HeldReceiptRow[] };
-type RaisedReceipts = Map<string, HeldReceipts>;
+/** The live rows of a joining, by joining id, with who gets each. */
+type RaisedReceipts = Map<
+  string,
+  {
+    recipientId: string;
+    side: RuleRow['roleScope'];
+    ruleId: string | null;
+    /** Open or paid (`STANDING_INCENTIVE`): a rejected or cancelled row blocks only its own joining. */
+    stands: boolean;
+    /** Null on a row that covers the whole joining. */
+    receipt: HeldReceiptRow | null;
+  }[]
+>;
+
+/**
+ * What stands against a person's receipts on a joining (T-2333): their own rows on it, and on a filled seat (T-2544) the
+ * standing rows another joining of the seat has under the same rule (or a job term, for a term) for the same side, so a
+ * receipt is paid once whoever got it first. A rejected or cancelled row of another joining paid nobody and takes nothing off.
+ */
+function heldReceipts(
+  held: RaisedReceipts,
+  joiningId: string,
+  person: { id: string; role: Role },
+  ruleId: string | null,
+  seat: ReceiptSeat | undefined,
+): HeldReceipts {
+  const own = (held.get(joiningId) ?? []).filter(
+    (row) => row.recipientId === person.id,
+  );
+  const others = (seat?.joiningIds ?? []).flatMap((id) =>
+    id === joiningId
+      ? []
+      : (held.get(id) ?? []).filter(
+          (row) =>
+            row.stands &&
+            row.ruleId === ruleId &&
+            row.side === sideOfRole(person.role),
+        ),
+  );
+  const rows = [...own, ...others];
+  return {
+    whole: rows.some((row) => row.receipt === null),
+    rows: rows.flatMap((row) => row.receipt ?? []),
+  };
+}
 
 /** What a sweep did. */
 export type RaiseResult = { raised: number; noFee: number };
@@ -286,13 +372,13 @@ export class IncentiveRaiseService {
   private async raiseRule(
     rule: RuleRow,
     today: string,
-    invoiceIds?: string[],
+    payment?: OnPayment,
     options: RaiseOptions = {},
   ) {
-    if (invoiceIds) {
+    if (payment) {
       // A payment only matters to a receipts rule; the term sweep reads the same invoices separately.
       return onReceipts(rule)
-        ? [await this.raiseOnReceipts(rule, today, invoiceIds)]
+        ? [await this.raiseOnReceipts(rule, today, payment)]
         : [];
     }
     // A limited sweep skips, unread, a rule that can never name its recipient (T-2497).
@@ -332,9 +418,11 @@ export class IncentiveRaiseService {
   }
 
   /**
-   * What the joinings already hold, by `joiningId|recipientId` (T-2333): a row with no receipt day covers the whole
+   * The live rows of the joinings (T-2333), as `heldReceipts` reads them: a row with no receipt day covers the whole
    * joining (a flat row, or a receipts row from before the per-receipt release), a row with one is a receipt row with
-   * what it pays (the amount before a drop cut, so a cut is never raised again). `ruleId` limits it to one rule's rows (a rule's sweep); none reads every live row (the term sweep).
+   * what it pays (the amount before a drop cut, so a cut is never raised again). The fee of a top-up row is the one its
+   * first row already counts (`raiseDropRest`, T-2544), so it adds none. `ruleId` limits it to one rule's rows (a rule's
+   * sweep); none reads every live row (the term sweep).
    */
   private async raisedReceipts(
     joiningIds: string[],
@@ -351,23 +439,31 @@ export class IncentiveRaiseService {
       select: {
         joiningId: true,
         recipientId: true,
+        recipient: { select: { role: true } },
+        rule: { select: { roleScope: true } },
+        status: true,
+        ruleId: true,
         receiptOn: true,
         amountPaise: true,
         amountBeforeDropPaise: true,
         feePaise: true,
+        topUpSeq: true,
       },
     });
     for (const row of rows) {
-      const key = `${row.joiningId}|${row.recipientId}`;
-      const entry = held.get(key) ?? { whole: false, rows: [] };
-      if (row.receiptOn) {
-        entry.rows.push({
-          receiptOn: fromDbDate(row.receiptOn) as string,
+      if (!row.joiningId) continue;
+      const entry = {
+        recipientId: row.recipientId,
+        side: sideOfIncentive(row),
+        ruleId: row.ruleId,
+        stands: STANDING_INCENTIVE.status.in.some((s) => s === row.status),
+        receipt: row.receiptOn && {
+          receiptOn: fromDbDate(row.receiptOn),
           amountPaise: row.amountBeforeDropPaise ?? row.amountPaise,
-          feePaise: row.feePaise ?? 0,
-        });
-      } else entry.whole = true;
-      held.set(key, entry);
+          feePaise: row.topUpSeq > 0 ? 0 : (row.feePaise ?? 0),
+        },
+      };
+      held.set(row.joiningId, [...(held.get(row.joiningId) ?? []), entry]);
     }
     return held;
   }
@@ -379,11 +475,11 @@ export class IncentiveRaiseService {
   private addUnraised(
     buckets: EarningsBuckets,
     parts: ReceiptShare[],
-    mine: HeldReceipts | undefined,
+    mine: HeldReceipts,
     today: string,
   ): void {
-    if (mine?.whole) return;
-    for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
+    if (mine.whole) return;
+    for (const part of unraisedReceiptShares(parts, mine.rows)) {
       if (part.feePaise < 1 || part.amountPaise < 1) continue;
       addIncentive(
         buckets,
@@ -427,8 +523,8 @@ export class IncentiveRaiseService {
 
   /**
    * Raises the receipts-basis incentives (D-22155b) a payment just earned (T-2222a, D-22222a): for each live receipts rule
-   * of the agency, the joinings whose paid line is on one of `invoiceIds`, the way the sweep would raise them. Called by
-   * the payment and receipt writes after their transaction commits, so a paid invoice has its incentive row without
+   * of the agency, the joinings whose paid line is on one of `invoiceIds` (or whose seat is billed there, T-2544), the way
+   * the sweep would raise them. Called by the payment and receipt writes after their transaction commits, so a paid invoice has its incentive row without
    * anyone opening Incentives. The same partial unique index and `skipDuplicates` as the sweep mean a later sweep, a
    * second payment or two at once raise nothing twice. It never fails the payment: an error is logged and the next sweep
    * (an approver's incentives read or refresh) raises what this missed.
@@ -442,6 +538,10 @@ export class IncentiveRaiseService {
     if (invoiceIds.length === 0) return result;
     const today = indiaDay(now);
     try {
+      const payment: OnPayment = {
+        invoiceIds,
+        linkedIds: await linkedJoiningsOnInvoices(this.prisma, invoiceIds),
+      };
       const rules = await this.prisma.incentiveRule.findMany({
         where: {
           agencyId,
@@ -453,12 +553,12 @@ export class IncentiveRaiseService {
         orderBy: { id: 'asc' },
       });
       for (const rule of rules) {
-        for (const one of await this.raiseRule(rule, today, invoiceIds)) {
+        for (const one of await this.raiseRule(rule, today, payment)) {
           result.raised += one.raised;
           result.noFee += one.noFee;
         }
       }
-      for (const one of await this.raiseTerms(today, agencyId, invoiceIds)) {
+      for (const one of await this.raiseTerms(today, agencyId, payment)) {
         result.raised += one.raised;
         result.noFee += one.noFee;
       }
@@ -483,7 +583,7 @@ export class IncentiveRaiseService {
       const joinings = await this.prisma.joining.findMany({
         where: {
           AND: [
-            // Joined, or dropped inside the replacement period under a Pro rata or Full client rule (T-2367a).
+            // Joined, or dropped with the incentive still owed (T-2367a, T-2544).
             PER_JOINING_RAISABLE,
             { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
             // A rule counts only the joinings of its own agency's clients (T-1500, D-780), also when it names no client.
@@ -503,7 +603,7 @@ export class IncentiveRaiseService {
               },
             },
             // The replacement of a dropped placement whose incentive stands earns none (T-1747, FLOW-048).
-            coveredByOriginal(rule.id),
+            coveredByOriginal(rule.roleScope),
           ],
         },
         select: PER_JOINING_SELECT,
@@ -526,9 +626,15 @@ export class IncentiveRaiseService {
         this.prisma,
         termPairs(joinings),
       );
+      const seats = await loadLinkedSeats(
+        this.prisma,
+        joinings.map((j) => j.id),
+      );
       const data: Prisma.IncentiveCreateManyInput[] = [];
       for (const joining of joinings) {
         const { owner, requirement } = joining.submission;
+        // An earlier joining of the seat has its incentive, however many replacements lie between (T-2544).
+        if (coveredByEarlier(seats, joining.id, rule.roleScope)) continue;
         const recipient = recipientOf(rule.roleScope, owner);
         if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
         if (leftOut(options, recipient.id)) continue;
@@ -584,15 +690,19 @@ export class IncentiveRaiseService {
    * whole), due seven days after that receipt. A partial receipt releases its share at once; what the live rows already
    * pay is never raised again and a day that grew after its row was raised gets the rest on a free day key
    * (`unraisedReceiptShares`), so the rows always total what the money received pays, once. The maturity of the joining is not needed.
-   * `invoiceIds` limits it to the lines of those invoices (`raiseOnPayment`).
+   * A drop does not stop it while the client owes the fee (`RECEIPTS_JOINING`), and a filled seat has one earner, on the
+   * seat's own invoice line (`loadReceiptSeats`, T-2544). `payment` limits it to those invoices (`raiseOnPayment`).
    */
   private async raiseOnReceipts(
     rule: RuleRow,
     today: string,
-    invoiceIds: string[] | undefined,
+    payment: OnPayment | undefined,
     options: RaiseOptions = {},
   ): Promise<RaiseResult> {
-    const paidLine = receivedLineWhere(this.prisma.invoice.fields, invoiceIds);
+    const paidLine = receivedLineWhere(
+      this.prisma.invoice.fields,
+      payment?.invoiceIds,
+    );
     let raised = 0;
     let noFee = 0;
     let cursor: string | undefined;
@@ -601,7 +711,7 @@ export class IncentiveRaiseService {
       const joinings = await this.prisma.joining.findMany({
         where: {
           AND: [
-            JOINED_JOINING,
+            RECEIPTS_JOINING,
             { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
             {
               submission: {
@@ -612,12 +722,7 @@ export class IncentiveRaiseService {
               ? [{ submission: { requirement: { clientId: rule.clientId } } }]
               : []),
             ...recipientJoinings(options),
-            {
-              OR: [
-                { invoiceLines: { some: paidLine } },
-                { submission: { invoiceLines: { some: paidLine } } },
-              ],
-            },
+            billedOrLinked(paidLine, payment),
             {
               incentives: {
                 none: {
@@ -627,7 +732,7 @@ export class IncentiveRaiseService {
                 },
               },
             },
-            coveredByOriginal(rule.id),
+            coveredByOriginal(rule.roleScope),
           ],
         },
         select: {
@@ -650,8 +755,12 @@ export class IncentiveRaiseService {
         this.prisma,
         termPairs(joinings),
       );
-      const held = await this.raisedReceipts(
+      const seats = await loadReceiptSeats(
+        this.prisma,
         joinings.map((j) => j.id),
+      );
+      const held = await this.raisedReceipts(
+        withSeats(joinings, seats),
         rule.id,
       );
       const data: Prisma.IncentiveCreateManyInput[] = [];
@@ -667,19 +776,19 @@ export class IncentiveRaiseService {
         ) {
           continue;
         }
-        const line =
-          joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+        const seat = seats.get(joining.id);
+        const line = receiptLineOf(joining, seat, rule.roleScope);
         const basisPoints = rule.basisPoints;
         if (!line || basisPoints === null) continue;
-        const mine = held.get(`${joining.id}|${recipient.id}`);
-        if (mine?.whole) continue;
+        const mine = heldReceipts(held, joining.id, recipient, rule.id, seat);
+        if (mine.whole) continue;
         const parts = receiptsReleaseSchedule(
           line.feePaise,
           line.invoice,
           receiptsOf(line),
           (fee) => percentOfFeePaise(fee, basisPoints),
         );
-        for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
+        for (const part of unraisedReceiptShares(parts, mine.rows)) {
           if (part.feePaise < 1 || part.amountPaise < 1) {
             noFee += 1;
             continue;
@@ -713,14 +822,14 @@ export class IncentiveRaiseService {
    * rules match). The holders are the submission's Recruiter and their Team Lead where the job holds a term for them
    * (`termHolders`). A flat term prices a matured joining; a closure-slab term waits for the joining's month to end,
    * as a slab rule does; a percent-of-revenue term is raised only on client money received. The replacement of a
-   * dropped placement whose incentive stands earns none (`coveredByOriginalTerm`). Joinings of the last
-   * `INCENTIVE_LOOKBACK_MONTHS` months are read, in id pages. `invoiceIds` limits the receipts pass to those invoices
+   * dropped placement whose incentive stands earns none (`coveredByEarlier`). Joinings of the last
+   * `INCENTIVE_LOOKBACK_MONTHS` months are read, in id pages. `payment` limits the receipts pass to those invoices
    * (`raiseOnPayment`) and skips the per-joining one.
    */
   private async raiseTerms(
     today: string,
     agencyId?: string,
-    invoiceIds?: string[],
+    payment?: OnPayment,
     options: RaiseOptions = {},
   ): Promise<RaiseResult[]> {
     const thisMonth = monthStartOf(today);
@@ -732,10 +841,9 @@ export class IncentiveRaiseService {
         : []),
       // A limited sweep reads only the joinings of jobs with a term its recipient holds and can be paid on (T-2497).
       ...recipientJoinings(options),
-      coveredByOriginalTerm(),
     ];
     const results: RaiseResult[] = [];
-    if (!invoiceIds) {
+    if (!payment) {
       const data: Prisma.IncentiveCreateManyInput[] = [];
       const slabCounts = new Map<string, number>();
       let cursor: string | undefined;
@@ -743,7 +851,7 @@ export class IncentiveRaiseService {
         const joinings = await this.prisma.joining.findMany({
           where: {
             AND: [
-              // Joined, or dropped inside the replacement period under a Pro rata or Full client rule (T-2367a).
+              // Joined, or dropped with the incentive still owed (T-2367a, T-2544).
               PER_JOINING_RAISABLE,
               ...base,
               {
@@ -762,7 +870,9 @@ export class IncentiveRaiseService {
           this.prisma,
           termPairs(joinings),
         );
-        const paid = await this.paidPairs(joinings.map((j) => j.id));
+        const ids = joinings.map((j) => j.id);
+        const paid = await this.paidPairs(ids);
+        const seats = await loadLinkedSeats(this.prisma, ids);
         for (const joining of joinings) {
           const { owner, requirementId } = joining.submission;
           const joiningDay = fromDbDate(joining.joiningDate);
@@ -774,6 +884,9 @@ export class IncentiveRaiseService {
             terms,
           )) {
             if (isReceiptTerm(term) || leftOut(options, person.id)) continue;
+            if (coveredByEarlier(seats, joining.id, sideOfRole(person.role))) {
+              continue;
+            }
             const mine = paid.get(`${joining.id}|${person.id}`);
             // Already paid: only a closure slab can owe more, below.
             if (mine && term.kind !== 'CLOSURE_SLAB') continue;
@@ -795,8 +908,8 @@ export class IncentiveRaiseService {
             if (mine) {
               // The month's count grew (a joining recorded late): this joining is paid at the tier the month now
               // reaches, the difference raised as a top-up row (D-22464). Only the term's own rows count; a
-              // rule's row or a dropped joining (its drop rule priced it) is left alone.
-              const top = termTopUp(mine, joining.submission.stage, price);
+              // rule's row or a joining dropped inside the period (its drop rule priced it) is left alone.
+              const top = termTopUp(mine, joining, price);
               if (top) {
                 data.push({
                   ruleId: null,
@@ -837,7 +950,10 @@ export class IncentiveRaiseService {
       }
       results.push({ raised: await this.insert(data), noFee: 0 });
     }
-    const paidLine = receivedLineWhere(this.prisma.invoice.fields, invoiceIds);
+    const paidLine = receivedLineWhere(
+      this.prisma.invoice.fields,
+      payment?.invoiceIds,
+    );
     const receiptData: Prisma.IncentiveCreateManyInput[] = [];
     let noFee = 0;
     let cursor: string | undefined;
@@ -845,15 +961,10 @@ export class IncentiveRaiseService {
       const joinings = await this.prisma.joining.findMany({
         where: {
           AND: [
-            JOINED_JOINING,
+            RECEIPTS_JOINING,
             ...base,
             { submission: { requirement: termHeldBy(RECEIPT_TERM, options) } },
-            {
-              OR: [
-                { invoiceLines: { some: paidLine } },
-                { submission: { invoiceLines: { some: paidLine } } },
-              ],
-            },
+            billedOrLinked(paidLine, payment),
           ],
         },
         select: {
@@ -873,11 +984,13 @@ export class IncentiveRaiseService {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       const terms = await loadRecruiterTerms(this.prisma, termPairs(joinings));
-      const held = await this.raisedReceipts(joinings.map((j) => j.id));
+      const seats = await loadReceiptSeats(
+        this.prisma,
+        joinings.map((j) => j.id),
+      );
+      const held = await this.raisedReceipts(withSeats(joinings, seats));
       for (const joining of joinings) {
-        const line =
-          joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
-        if (!line) continue;
+        const seat = seats.get(joining.id);
         for (const { person, term } of termHolders(
           joining.submission.requirementId,
           joining.submission.owner,
@@ -885,15 +998,17 @@ export class IncentiveRaiseService {
         )) {
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
           if (leftOut(options, person.id)) continue;
-          const mine = held.get(`${joining.id}|${person.id}`);
-          if (mine?.whole) continue;
+          const line = receiptLineOf(joining, seat, sideOfRole(person.role));
+          if (!line) continue;
+          const mine = heldReceipts(held, joining.id, person, null, seat);
+          if (mine.whole) continue;
           const parts = receiptsReleaseSchedule(
             line.feePaise,
             line.invoice,
             receiptsOf(line),
             (fee) => termReceiptPaise(term, fee),
           );
-          for (const part of unraisedReceiptShares(parts, mine?.rows ?? [])) {
+          for (const part of unraisedReceiptShares(parts, mine.rows)) {
             if (part.feePaise < 1 || part.amountPaise < 1) {
               noFee += 1;
               continue;
@@ -923,7 +1038,7 @@ export class IncentiveRaiseService {
 
   /**
    * What the live receipts-basis rules will pay a person on joinings they have not raised yet (T-2222, D-22222), added to
-   * their `buckets`: per rule, each Joined joining the rule's raise would pay this person (`recipientOf`, `creatorCovers`,
+   * their `buckets`: per rule, each joining the rule's raise would pay this person (`recipientOf`, `creatorCovers`,
    * the same date, agency, client and replacement filters as `raiseOnReceipts`) with a live invoice line on an issued
    * invoice that really owed something after credits and write-offs. While the invoice is owed it is expected, at the
    * rule's share of the line's fee (`receiptsForecastPaise`). Once the client has paid in full it is what the sweep will
@@ -963,7 +1078,7 @@ export class IncentiveRaiseService {
         const joinings = await this.prisma.joining.findMany({
           where: {
             AND: [
-              JOINED_JOINING,
+              RECEIPTS_JOINING,
               { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
               {
                 submission: {
@@ -977,12 +1092,7 @@ export class IncentiveRaiseService {
               ...(rule.clientId
                 ? [{ submission: { requirement: { clientId: rule.clientId } } }]
                 : []),
-              {
-                OR: [
-                  { invoiceLines: { some: owingLine } },
-                  { submission: { invoiceLines: { some: owingLine } } },
-                ],
-              },
+              billedOrLinked(owingLine),
               {
                 incentives: {
                   none: {
@@ -992,7 +1102,7 @@ export class IncentiveRaiseService {
                   },
                 },
               },
-              coveredByOriginal(rule.id),
+              coveredByOriginal(rule.roleScope),
             ],
           },
           select: {
@@ -1014,8 +1124,12 @@ export class IncentiveRaiseService {
           this.prisma,
           termPairs(joinings),
         );
-        const held = await this.raisedReceipts(
+        const seats = await loadReceiptSeats(
+          this.prisma,
           joinings.map((j) => j.id),
+        );
+        const held = await this.raisedReceipts(
+          withSeats(joinings, seats),
           rule.id,
         );
         for (const joining of joinings) {
@@ -1034,10 +1148,12 @@ export class IncentiveRaiseService {
             continue;
           }
           const basisPoints = rule.basisPoints;
-          // The line the raise would read: the joining's own, else the selection's.
-          const line =
-            joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+          // The line the raise would read: the seat's, else the joining's own or its selection's.
+          const seat = seats.get(joining.id);
+          const line = receiptLineOf(joining, seat, rule.roleScope);
           if (!line) continue;
+          const mine = heldReceipts(held, joining.id, recipient, rule.id, seat);
+          if (mine.whole) continue;
           // What is still to be collected is expected; each receipt day not raised yet is what `raiseOnReceipts` will
           // raise for it, due 7 days after it (T-2333).
           buckets.expectedPaise += receiptsForecastPaise(
@@ -1053,7 +1169,7 @@ export class IncentiveRaiseService {
               receiptsOf(line),
               (fee) => percentOfFeePaise(fee, basisPoints),
             ),
-            held.get(`${joining.id}|${person.id}`),
+            mine,
             today,
           );
         }
@@ -1082,7 +1198,7 @@ export class IncentiveRaiseService {
       const joinings = await this.prisma.joining.findMany({
         where: {
           AND: [
-            JOINED_JOINING,
+            RECEIPTS_JOINING,
             { joiningDate: { gte: toDbDate(from), lte: toDbDate(today) } },
             {
               submission: {
@@ -1091,13 +1207,7 @@ export class IncentiveRaiseService {
               },
             },
             { submission: { requirement: RECEIPT_TERM } },
-            {
-              OR: [
-                { invoiceLines: { some: owingLine } },
-                { submission: { invoiceLines: { some: owingLine } } },
-              ],
-            },
-            coveredByOriginalTerm(),
+            billedOrLinked(owingLine),
           ],
         },
         select: {
@@ -1116,11 +1226,13 @@ export class IncentiveRaiseService {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       const terms = await loadRecruiterTerms(this.prisma, termPairs(joinings));
-      const held = await this.raisedReceipts(joinings.map((j) => j.id));
+      const seats = await loadReceiptSeats(
+        this.prisma,
+        joinings.map((j) => j.id),
+      );
+      const held = await this.raisedReceipts(withSeats(joinings, seats));
       for (const joining of joinings) {
-        const line =
-          joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
-        if (!line) continue;
+        const seat = seats.get(joining.id);
         for (const holder of termHolders(
           joining.submission.requirementId,
           joining.submission.owner,
@@ -1129,8 +1241,20 @@ export class IncentiveRaiseService {
           const { term } = holder;
           if (holder.person.id !== person.id) continue;
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
-          const mine = held.get(`${joining.id}|${person.id}`);
-          if (mine?.whole) continue;
+          const line = receiptLineOf(
+            joining,
+            seat,
+            sideOfRole(holder.person.role),
+          );
+          if (!line) continue;
+          const mine = heldReceipts(
+            held,
+            joining.id,
+            holder.person,
+            null,
+            seat,
+          );
+          if (mine.whole) continue;
           buckets.expectedPaise += receiptsForecastPaise(
             line.feePaise,
             line.invoice,
@@ -1171,7 +1295,8 @@ export class IncentiveRaiseService {
       const page = await this.prisma.joining.findMany({
         where: {
           AND: [
-            JOINED_JOINING,
+            // A drop outside the replacement period still counts: the client owes its fee (T-2544).
+            SLAB_RAISABLE,
             { joiningDate: { gte: toDbDate(from), lt: toDbDate(thisMonth) } },
             {
               submission: {
@@ -1322,15 +1447,17 @@ function heldSlabRow(row: HeldRow): HeldSlabRow {
 
 /**
  * The top-up a closure-slab term joining already paid owes at its month's tier (D-22464): only when every live
- * row of the person on it is the term's own whole-joining row and the joining is still Joined (a dropped one was priced
- * by its client's drop rule). `slabTopUp` keeps it from lowering or paying twice.
+ * row of the person on it is the term's own whole-joining row and the joining is still Joined, or dropped outside the
+ * replacement period (T-2544). One dropped inside it was priced by its client's drop rule. `slabTopUp` keeps it from
+ * lowering or paying twice.
  */
 function termTopUp(
   rows: HeldRow[],
-  stage: string,
+  joining: Parameters<typeof droppedOutsidePeriod>[0],
   price: { amountPaise: number },
 ): { amountPaise: number; topUpSeq: number } | null {
-  if (stage === 'DROPPED') return null;
+  if (joining.submission.stage === 'DROPPED' && !droppedOutsidePeriod(joining))
+    return null;
   if (rows.some((r) => r.ruleId !== null || r.receiptOn !== null)) return null;
   return slabTopUp(price.amountPaise, rows.map(heldSlabRow));
 }

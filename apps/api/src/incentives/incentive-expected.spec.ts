@@ -1,7 +1,7 @@
 import type { Role } from '@fa/shared';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { peopleScope } from '../common/data-scope.js';
-import { JOINED_JOINING, JOINED_SUBMISSION } from '../common/joined-joining.js';
+import { BILLABLE_JOINING } from '../invoices/billable-page.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   EXPECTED_READ_MAX,
@@ -11,7 +11,10 @@ import {
   loadExpectedJoiningsWhere,
   NOTHING_EXPECTED,
   type ExpectedIncentive,
+  type ExpectedSeats,
 } from './incentive-expected.js';
+import { PER_JOINING_RAISABLE } from './incentive-sync.js';
+import { RECEIPTS_JOINING } from './seat-earner.js';
 import { readsIncentiveOf } from './incentive-price.js';
 import { IncentiveRaiseService } from './incentive-raise.service.js';
 
@@ -27,7 +30,18 @@ const OWNER = as('BOSS', 'boss');
 const line = (
   settledPaise = 0,
   { feePaise = 5_000_000, totalPaise = 5_900_000, offsetPaise = 0 } = {},
-) => ({ feePaise, invoice: { totalPaise, settledPaise, offsetPaise } });
+) => ({
+  id: 'line',
+  feePaise,
+  invoice: {
+    totalPaise,
+    settledPaise,
+    offsetPaise,
+    // What a filled seat reads of the line: not credited.
+    creditDebitNotes: [],
+    lines: [],
+  },
+});
 
 /** A joining of 5 Dec with a client billed after 30 days at ₹50,000, not invoiced. */
 const joining = (
@@ -36,14 +50,16 @@ const joining = (
     joiningDate?: string;
     owner?: Record<string, unknown>;
     client?: Record<string, unknown>;
-    replacementFor?: unknown;
+    droppedOn?: string;
+    replacementCases?: unknown[];
     invoiceLines?: unknown[];
     selectionLines?: unknown[];
   } = {},
 ) => ({
   id: over.id ?? 'join-1',
   joiningDate: day(over.joiningDate ?? '2026-12-05'),
-  droppedOn: null,
+  droppedOn: over.droppedOn ? day(over.droppedOn) : null,
+  replacementCases: over.replacementCases ?? [],
   annualCtcPaise: null,
   monthlyTakeHomePaise: null,
   rateSnapshotAt: null,
@@ -54,11 +70,10 @@ const joining = (
   rateMonthlyTakeHomePaise: null,
   rateFeeSlabs: null,
   ratePaymentTermsDays: null,
-  replacementFor: over.replacementFor ?? null,
   invoiceLines: over.invoiceLines ?? [],
   submission: {
     requirementId: 'req-1',
-    stage: 'JOINED',
+    stage: over.droppedOn ? 'DROPPED' : 'JOINED',
     invoiceLines: over.selectionLines ?? [],
     owner: {
       id: 'rec',
@@ -139,6 +154,11 @@ const percentTerm = (extra: Record<string, unknown> = {}) =>
     basisPoints: 300,
     ...extra,
   });
+/** A row `loadLinkedSeats` reads: an open or paid incentive of the Recruiter's side. */
+const standingRow = (
+  joiningId: string,
+  roleScope: 'RECRUITER' | 'TL' = 'RECRUITER',
+) => ({ joiningId, rule: { roleScope }, recipient: { role: roleScope } });
 const held = (extra: Record<string, unknown> = {}) => ({
   joiningId: 'join-1',
   recipientId: 'rec',
@@ -146,16 +166,12 @@ const held = (extra: Record<string, unknown> = {}) => ({
   receiptOn: null,
   ...extra,
 });
-const replaces = (ruleIds: (string | null)[], status = 'FULFILLED') => ({
-  status,
-  originalJoining: { incentives: ruleIds.map((ruleId) => ({ ruleId })) },
-});
-
 describe('expectedIncentivesOf (T-2514, D-22514)', () => {
   const joinings = vi.fn();
   const rules = vi.fn();
   const incentives = vi.fn();
   const terms = vi.fn();
+  const cases = vi.fn();
   const write = vi.fn();
   const applyInForce = vi.fn();
   // Any write is a method the mock answers with `write`, which must never be called.
@@ -170,6 +186,7 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
   const prisma = {
     joining: model(joinings),
     incentiveRule: model(rules),
+    replacementCase: model(cases),
     incentive: model(incentives),
     requirementPayoutTerm: model(terms),
     $transaction: write,
@@ -185,6 +202,7 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
     rules.mockReset().mockResolvedValue([rule()]);
     incentives.mockReset().mockResolvedValue([]);
     terms.mockReset().mockResolvedValue([]);
+    cases.mockReset().mockResolvedValue([]);
     applyInForce.mockReset().mockResolvedValue(new Map());
     write.mockReset();
   });
@@ -210,13 +228,13 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
     expect(applyInForce).not.toHaveBeenCalled();
   });
 
-  it('reads only the page’s joinings at Joined in the agency, dated today in India or earlier, so a drop shows nothing', async () => {
+  it('reads only the page’s joinings the raise still pays in the agency, dated today in India or earlier', async () => {
     // 20:00 UTC on the 16th is the 17th in India.
     await expected(OWNER, new Date('2026-12-16T20:00:00Z'));
     expect(joinings.mock.calls[0][0].where).toEqual({
       AND: [
         { id: { in: ['join-1'] } },
-        JOINED_JOINING,
+        { OR: [PER_JOINING_RAISABLE, RECEIPTS_JOINING] },
         { joiningDate: { lte: day('2026-12-17') } },
         { submission: { requirement: { client: { agencyId: AGENCY } } } },
       ],
@@ -456,25 +474,134 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
       }
     });
 
-    it('is nothing for a replacement whose original’s incentive under the same rule stands', async () => {
-      joinings.mockResolvedValue([
-        joining({ replacementFor: replaces(['rule-1']) }),
-      ]);
+    it('is nothing for a joining whose seat has a standing incentive, however far back in the chain (T-2544)', async () => {
+      // join-1 replaced c, which replaced a; a's incentive stands.
+      const chain = () =>
+        cases
+          .mockResolvedValueOnce([
+            { originalJoiningId: 'c', replacementJoiningId: 'join-1' },
+          ])
+          .mockResolvedValueOnce([
+            { originalJoiningId: 'a', replacementJoiningId: 'c' },
+          ]);
+      const standing = (ids: string[]) =>
+        incentives.mockImplementation(
+          ({ where }: { where: { status: { in?: string[] } } }) =>
+            Promise.resolve(
+              where.status.in ? ids.map((id) => standingRow(id)) : [],
+            ),
+        );
+      chain();
+      standing(['a']);
       expect(await expected()).toBeUndefined();
-      joinings.mockResolvedValue([
-        joining({ replacementFor: replaces(['rule-2']) }),
-      ]);
+      chain();
+      standing([]);
       expect(await expected()).toHaveLength(1);
-      joinings.mockResolvedValue([
-        joining({ replacementFor: replaces(['rule-1'], 'OPEN') }),
-      ]);
-      expect(await expected()).toHaveLength(1);
-      // A term row has no rule, so any standing incentive of the original covers it.
       terms.mockResolvedValue([term()]);
-      joinings.mockResolvedValue([
-        joining({ replacementFor: replaces(['rule-2']) }),
-      ]);
+      chain();
+      standing(['a']);
       expect(await expected()).toBeUndefined();
+    });
+  });
+
+  describe('a dropped joining (T-2544)', () => {
+    const dropped = (over: Parameters<typeof joining>[0] = {}) =>
+      joining({ droppedOn: '2026-12-10', ...over });
+
+    it('expects the full incentive for a drop outside the period, whatever the client’s drop payout rule', async () => {
+      for (const dropPayoutRule of ['ZERO', 'PRO_RATA', 'FULL']) {
+        joinings.mockResolvedValue([
+          dropped({ client: { dropPayoutRule }, replacementCases: [] }),
+        ]);
+        expect(await expected()).toEqual([
+          expect.objectContaining({
+            state: 'EXPECTED',
+            amountPaise: 100_000,
+            dueOn: '2027-01-04',
+          }),
+        ]);
+      }
+    });
+
+    it('expects nothing more once it is raised', async () => {
+      joinings.mockResolvedValue([dropped()]);
+      incentives.mockResolvedValue([held()]);
+      expect(await expected()).toBeUndefined();
+    });
+
+    it('expects the cut amount for a Pro rata drop inside the period, and no receipts', async () => {
+      const inside = dropped({
+        client: { dropPayoutRule: 'PRO_RATA' },
+        replacementCases: [{ status: 'OPEN', note: null }],
+      });
+      // Dropped on day 5 of 50 days: a tenth is kept.
+      (
+        inside.submission.requirement as { replacementDays: number | null }
+      ).replacementDays = 50;
+      joinings.mockResolvedValue([inside]);
+      expect(await expected()).toEqual([
+        expect.objectContaining({ amountPaise: 10_000 }),
+      ]);
+      rules.mockResolvedValue([percent({ onReceipts: true })]);
+      expect(await expected()).toBeUndefined();
+    });
+
+    it('still waits for the client’s money on a drop whose fee is owed: outside the period, or inside it at a Full client', async () => {
+      rules.mockResolvedValue([percent({ onReceipts: true })]);
+      for (const over of [
+        { client: { dropPayoutRule: 'ZERO' }, replacementCases: [] },
+        { replacementCases: [{ status: 'OPEN', note: null }] },
+      ]) {
+        joinings.mockResolvedValue([dropped(over)]);
+        expect(await expected()).toEqual([
+          expect.objectContaining({
+            state: 'WAITS_FOR_CLIENT',
+            amountPaise: 250_000,
+          }),
+        ]);
+      }
+    });
+
+    it('a replaced joining whose incentive stands waits on the seat’s invoice, and has no per-joining amount left', async () => {
+      const replaced = dropped({
+        replacementCases: [{ status: 'FULFILLED', note: null }],
+      });
+      cases.mockResolvedValue([
+        { originalJoiningId: 'join-1', replacementJoiningId: 'c' },
+      ]);
+      incentives.mockImplementation(
+        ({ where }: { where: { status: { in?: string[] } } }) =>
+          Promise.resolve(where.status.in ? [standingRow('join-1')] : []),
+      );
+      // The client is billed 80,000 rupees on the replacement's invoice, not on this one's.
+      joinings.mockImplementation(
+        ({ select }: { select: Record<string, unknown> }) =>
+          Promise.resolve(
+            select.joiningDate
+              ? [replaced]
+              : select.submission
+                ? [
+                    {
+                      id: 'join-1',
+                      invoiceLines: [],
+                      submission: { invoiceLines: [] },
+                    },
+                    {
+                      id: 'c',
+                      invoiceLines: [line(0, { feePaise: 8_000_000 })],
+                      submission: { invoiceLines: [] },
+                    },
+                  ]
+                : [{ id: 'c' }],
+          ),
+      );
+      rules.mockResolvedValue([rule(), percent({ onReceipts: true })]);
+      expect(await expected()).toEqual([
+        expect.objectContaining({
+          state: 'WAITS_FOR_CLIENT',
+          amountPaise: 400_000,
+        }),
+      ]);
     });
   });
 
@@ -546,7 +673,14 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
         NOW,
       );
       expect(res.size).toBe(count);
-      for (const read of [joinings, rules, incentives, terms, applyInForce]) {
+      for (const read of [
+        joinings,
+        rules,
+        incentives,
+        terms,
+        cases,
+        applyInForce,
+      ]) {
         expect(read).toHaveBeenCalledTimes(1);
       }
     },
@@ -565,6 +699,7 @@ describe('expectedIncentivesOf (T-2514, D-22514)', () => {
     const raiser = new IncentiveRaiseService(
       {
         incentiveRule: { findMany: vi.fn().mockResolvedValue(live) },
+        replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
         requirementPayoutTerm: {
           findMany: vi.fn().mockResolvedValue(jobTerms),
         },
@@ -677,18 +812,23 @@ describe('expectedMoneyOf', () => {
  */
 describe('expectedJoiningsWhere', () => {
   const fields = { totalPaise: 'total' } as never;
+  const NO_SEATS: ExpectedSeats = {
+    linked: [],
+    settled: { RECRUITER: [], TL: [] },
+    receipts: { RECRUITER: [], TL: [] },
+  };
   const where = (
     caller: ReturnType<typeof as>,
     rules: unknown[],
     terms: unknown[] = [],
-    originals: unknown[] = [],
+    seats: ExpectedSeats = NO_SEATS,
   ) =>
     JSON.stringify(
       expectedJoiningsWhere(
         caller,
         rules as never,
         terms as never,
-        originals as never,
+        seats,
         '2026-12-16',
         fields,
       ),
@@ -712,25 +852,19 @@ describe('expectedJoiningsWhere', () => {
     expect(where(OWNER, [], [{ ...flat, kind: 'CLOSURE_SLAB' }])).toBe(nothing);
   });
 
-  it('is live joinings at Joined dated today or earlier, in the agency, with no row of the rule', () => {
+  it('is the joinings the raise still pays, dated today or earlier, in the agency, with no row of the rule', () => {
     const parts = expectedJoiningsWhere(
       OWNER,
       [rule()] as never,
       [],
-      [],
+      NO_SEATS,
       '2026-12-16',
       fields,
     ).AND as unknown[];
-    expect(parts.slice(0, 2)).toEqual([
+    expect(parts.slice(0, 3)).toEqual([
       { joiningDate: { lte: day('2026-12-16') } },
-      {
-        submission: {
-          AND: [
-            JOINED_SUBMISSION,
-            { requirement: { client: { agencyId: AGENCY } } },
-          ],
-        },
-      },
+      { submission: { requirement: { client: { agencyId: AGENCY } } } },
+      { OR: [PER_JOINING_RAISABLE] },
     ]);
     expect(where(OWNER, [rule()])).toContain(
       '"incentives":{"none":{"ruleId":"rule-1","status":{"not":"LAPSED"}}}',
@@ -785,36 +919,92 @@ describe('expectedJoiningsWhere', () => {
     ).toContain('"settledPaise":{"gte":"total"}');
   });
 
-  it('leaves out a replacement whose original stands: per rule, and any for a term', () => {
-    const originals = [
-      { joiningId: 'j-1', ruleIds: ['rule-1'] },
-      { joiningId: 'j-2', ruleIds: ['rule-2', null] },
-    ];
-    expect(where(OWNER, [rule()], [], originals)).toContain(
-      '{"id":{"notIn":["j-1"]}}',
+  it('leaves the settled joinings of filled seats out per joining, and takes only the earner of a seat on receipts (T-2544)', () => {
+    const seats = {
+      linked: ['a', 'c', 'd'],
+      settled: { RECRUITER: ['a', 'c'], TL: ['a'] },
+      receipts: { RECRUITER: ['a'], TL: ['d'] },
+    };
+    for (const perJoining of [
+      where(OWNER, [rule()], [], seats),
+      where(OWNER, [], [flat], seats),
+    ]) {
+      expect(perJoining).toContain('{"id":{"notIn":["a","c"]}}');
+      expect(perJoining).not.toContain('settledPaise');
+    }
+    const receipts = where(OWNER, [percent({ onReceipts: true })], [], seats);
+    expect(receipts).toContain('{"id":{"notIn":["a","c","d"]}}');
+    expect(receipts).toContain('{"id":{"in":["a"]}}');
+    // The Team Lead's side has its own settled joinings and earner.
+    const tlSide = where(
+      OWNER,
+      [
+        rule({ roleScope: 'TL' }),
+        percent({ roleScope: 'TL', onReceipts: true }),
+      ],
+      [],
+      seats,
     );
-    expect(where(OWNER, [], [flat], originals)).toContain(
-      '{"id":{"notIn":["j-1","j-2"]}}',
-    );
+    expect(tlSide).toContain('{"id":{"notIn":["a"]}}');
+    expect(tlSide).toContain('{"id":{"in":["d"]}}');
+    expect(tlSide).not.toContain('{"id":{"notIn":["a","c"]}}');
+    // A replaced joining is read only as the earner of a side.
+    expect(tlSide).toContain('{"id":{"in":["a","d"]}}');
+    // Only a drop whose fee is owed waits for the client.
+    expect(receipts).toContain(JSON.stringify(BILLABLE_JOINING));
   });
 
-  it('loads rules, terms and replacements in bounded reads of the caller’s agency and people', async () => {
+  it('loads rules, terms and filled seats in bounded reads of the caller’s agency and people', async () => {
     const read = () => vi.fn().mockResolvedValue([]);
-    const [rules, terms, cases] = [read(), read(), read()];
+    const [rules, terms, cases, incentives, joinings] = [
+      read(),
+      read(),
+      read(),
+      read(),
+      read(),
+    ];
     rules.mockResolvedValue([rule()]);
     terms.mockResolvedValue([
       { ...flat, user: { role: 'RECRUITER' } },
       { ...flat, userId: null, user: null },
     ]);
-    cases.mockResolvedValue([
-      { replacementJoiningId: 'j-1', ...replaces(['rule-1']) },
-      { replacementJoiningId: null, ...replaces(['rule-1']) },
-    ]);
+    const link = (
+      original: string,
+      replacement: string,
+      stage = 'DROPPED',
+    ) => ({
+      originalJoiningId: original,
+      replacementJoiningId: replacement,
+      originalJoining: { submission: { stage } },
+    });
+    // a -> c -> d where a's incentive stands; p -> q where none does and q's invoice is paid.
+    cases.mockResolvedValue([link('a', 'c'), link('c', 'd'), link('p', 'q')]);
+    incentives.mockResolvedValue([standingRow('a')]);
+    const billed = (id: string, invoiceLines: unknown[] = []) => ({
+      id,
+      invoiceLines,
+      submission: { invoiceLines: [] },
+    });
+    joinings.mockImplementation(
+      ({ select }: { select: Record<string, unknown> }) =>
+        Promise.resolve(
+          select.submission
+            ? [
+                billed('a'),
+                billed('c'),
+                billed('d', [line(0)]),
+                billed('q', [line(5_900_000)]),
+              ]
+            : [{ id: 'd' }, { id: 'q' }],
+        ),
+    );
     const res = await loadExpectedJoiningsWhere(
       {
         incentiveRule: { findMany: rules },
         requirementPayoutTerm: { findMany: terms },
         replacementCase: { findMany: cases },
+        incentive: { findMany: incentives },
+        joining: { findMany: joinings },
         invoice: { fields },
       } as unknown as PrismaService,
       TL,
@@ -825,7 +1015,15 @@ describe('expectedJoiningsWhere', () => {
         TL,
         [rule()] as never,
         [flat] as never,
-        [{ joiningId: 'j-1', ruleIds: ['rule-1'] }],
+        {
+          linked: ['a', 'c', 'd', 'p', 'q'],
+          settled: {
+            RECRUITER: ['a', 'c', 'd', 'p'],
+            // Only the Recruiter's incentive stands on a: the Team Lead still earns on d.
+            TL: ['a', 'c', 'p'],
+          },
+          receipts: { RECRUITER: ['a'], TL: ['d'] },
+        },
         '2026-12-16',
         fields,
       ),

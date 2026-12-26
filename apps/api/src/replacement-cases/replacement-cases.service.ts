@@ -29,6 +29,7 @@ import {
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
+  INCENTIVE_SIDES,
   lapseReplacementIncentives,
   originalIncentiveStands,
   releaseIncentiveHold,
@@ -529,9 +530,17 @@ export class ReplacementCasesService {
           caller.id,
         );
         // The replacement's own lapses whenever the original's stands: restored just now, or never held because a Full
-        // drop payout rule made it payable at once (T-2367aa), so the seat is never paid twice.
-        if (await originalIncentiveStands(tx, found.originalJoiningId)) {
-          await lapseReplacementIncentives(tx, replacement.id, caller.id);
+        // drop payout rule made it payable at once (T-2367aa), or any earlier joining's of the seat (T-2544): never paid twice.
+        // Per side: the Recruiter's standing incentive never takes the Team Lead's.
+        for (const side of INCENTIVE_SIDES) {
+          if (await originalIncentiveStands(tx, replacement.id, side)) {
+            await lapseReplacementIncentives(
+              tx,
+              replacement.id,
+              caller.id,
+              side,
+            );
+          }
         }
       });
     } catch (error) {

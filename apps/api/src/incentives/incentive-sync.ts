@@ -1,7 +1,9 @@
 import {
   CLIENT_DROP_PAYOUT_RULE_LABEL,
   droppedIncentiveKeptPaise,
+  isTeamLead,
   type ClientDropPayoutRule,
+  type Role,
   type Stage,
 } from '@fa/shared';
 import { daysBetween } from '../common/date-only.js';
@@ -10,7 +12,9 @@ import {
   JOINED_JOINING,
 } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { earlierSeatJoinings } from '../common/seat-chain.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
 import { formatRupees } from '../payments/rupees.js';
 
 /**
@@ -424,10 +428,10 @@ export const DROP_RULE_RESTORED_NOTE =
  * liability the rule proposed: a row the rule lapsed (reason `DROP_RULE_LAPSE_REASON`) goes back to `PENDING`, and an
  * open row it cut gets `amountBeforeDropPaise` back and goes to `PENDING` (an approval of the cut amount ends, so it is
  * approved again at the full one). A hold that is not the drop's stays. A row the cut amount was already paid on stays
- * (recovery is outside the system, D-119). A lapsed row is skipped when a live row already takes its place (the partial
+ * paid, and the rest of its full amount is raised as a new row (`raiseDropRest`, T-2544). A lapsed row is skipped when a live row already takes its place (the partial
  * unique indexes). Each write is guarded on the status and amount read; one `RELEASED` event per restored row, with
- * `note`. `unapprovedOnly` leaves an approved cut row as it is (a drop-day correction, `recutDropRuleIncentives`). Returns
- * how many were restored.
+ * `note`. `unapprovedOnly` leaves an approved or paid cut row as it is (a drop-day correction, `recutDropRuleIncentives`).
+ * Returns how many were restored or completed.
  */
 async function restoreDropRuleIncentives(
   tx: Prisma.TransactionClient,
@@ -442,7 +446,9 @@ async function restoreDropRuleIncentives(
         { status: 'LAPSED', reason: DROP_RULE_LAPSE_REASON },
         {
           status: {
-            in: opts.unapprovedOnly ? ['PENDING'] : ['PENDING', 'APPROVED'],
+            in: opts.unapprovedOnly
+              ? ['PENDING']
+              : ['PENDING', 'APPROVED', 'PAID'],
           },
           amountBeforeDropPaise: { not: null },
         },
@@ -457,16 +463,29 @@ async function restoreDropRuleIncentives(
       recipientId: true,
       joiningId: true,
       receiptOn: true,
+      topUpSeq: true,
+      month: true,
+      ruleName: true,
+      kind: true,
+      basisPoints: true,
+      ratePaise: true,
+      feePaise: true,
+      dueOn: true,
     },
   });
   let restored = 0;
   for (const row of rows) {
+    if (row.status === 'PAID') {
+      if (await raiseDropRest(tx, row, userId)) restored += 1;
+      continue;
+    }
     if (row.status === 'LAPSED') {
       const live = await tx.incentive.findFirst({
         where: {
           id: { not: row.id },
           joiningId: row.joiningId,
           receiptOn: row.receiptOn,
+          topUpSeq: row.topUpSeq,
           status: { not: 'LAPSED' },
           ...(row.ruleId === null
             ? { ruleId: null, recipientId: row.recipientId }
@@ -504,6 +523,94 @@ async function restoreDropRuleIncentives(
   return restored;
 }
 
+/** The note of the RAISED event of the rest of an incentive paid at its cut amount (T-2544, D-22544). */
+export function dropRestNote(paidPaise: number, fullPaise: number): string {
+  return `The rest of the full incentive: ${formatRupees(paidPaise)} of ${formatRupees(fullPaise)} was paid after the drop, and the cut no longer applies because a replacement joined, the candidate is back at Joined, or the drop day was corrected.`;
+}
+
+/**
+ * One seat pays one full amount (T-2544, D-22544): an incentive the client's drop payout rule cut and that was paid at
+ * the cut amount stays paid, and what is missing to the full amount is raised as its own `PENDING` row on the same
+ * person, joining, rule and receipt day, on the next free `topUpSeq`. The guarded update clears `amountBeforeDropPaise`
+ * on the paid row first; only the caller that cleared it writes the rest, so a second call or a lost race raises
+ * nothing, and reversing the payment later leaves the paid row at its cut amount beside the rest.
+ */
+async function raiseDropRest(
+  tx: Prisma.TransactionClient,
+  row: Pick<
+    Prisma.IncentiveGetPayload<object>,
+    | 'id'
+    | 'amountPaise'
+    | 'amountBeforeDropPaise'
+    | 'ruleId'
+    | 'recipientId'
+    | 'joiningId'
+    | 'receiptOn'
+    | 'month'
+    | 'ruleName'
+    | 'kind'
+    | 'basisPoints'
+    | 'ratePaise'
+    | 'feePaise'
+    | 'dueOn'
+  >,
+  userId: string,
+): Promise<boolean> {
+  const full = row.amountBeforeDropPaise;
+  if (full === null) return false;
+  const { count } = await tx.incentive.updateMany({
+    where: {
+      id: row.id,
+      status: 'PAID',
+      amountPaise: row.amountPaise,
+      amountBeforeDropPaise: full,
+    },
+    data: { amountBeforeDropPaise: null },
+  });
+  const rest = full - row.amountPaise;
+  if (count === 0 || rest < 1) return false;
+  const last = await tx.incentive.aggregate({
+    where: {
+      ruleId: row.ruleId,
+      recipientId: row.recipientId,
+      joiningId: row.joiningId,
+      receiptOn: row.receiptOn,
+      status: { not: 'LAPSED' },
+    },
+    _max: { topUpSeq: true },
+  });
+  const raised = await tx.incentive.create({
+    data: {
+      ruleId: row.ruleId,
+      recipientId: row.recipientId,
+      joiningId: row.joiningId,
+      receiptOn: row.receiptOn,
+      topUpSeq: (last._max.topUpSeq ?? 0) + 1,
+      month: row.month,
+      ruleName: row.ruleName,
+      kind: row.kind,
+      basisPoints: row.basisPoints,
+      ratePaise: row.ratePaise,
+      feePaise: row.feePaise,
+      dueOn: row.dueOn,
+      amountPaise: rest,
+    },
+    select: { id: true },
+  });
+  await tx.incentiveEvent.create({
+    data: {
+      incentiveId: raised.id,
+      kind: 'RAISED',
+      fromStatus: null,
+      toStatus: 'PENDING',
+      note: dropRestNote(row.amountPaise, full),
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  return true;
+}
+
 /** The note of the events of a drop-day correction that works the client's drop payout rule out again (the payout audit). */
 export const DROP_DAY_CORRECTED_NOTE =
   "The drop day was corrected, so the client's drop payout rule is worked out again on the new day.";
@@ -529,18 +636,56 @@ export async function recutDropRuleIncentives(
 }
 
 /**
- * Lapses the open incentives of the joining that replaced a dropped candidate (T-1747, FLOW-048): the seat's original
- * incentive was restored "under original terms", so the seat earns one. A paid one stays. Returns how many lapsed.
+ * The two people a seat pays (D-119): its Recruiter and their Team Lead. One incentive per seat holds per side (T-2544):
+ * the Recruiter's row never takes the Team Lead's, whose rule can fall due on another day or basis.
+ */
+export const INCENTIVE_SIDES = [
+  'RECRUITER',
+  'TL',
+] as const satisfies readonly IncentiveRoleScope[];
+
+/** The side a person is paid on. */
+export function sideOfRole(role: Role): IncentiveRoleScope {
+  return isTeamLead(role) ? 'TL' : 'RECRUITER';
+}
+
+/** The side an incentive pays: its rule's, or for a job term (no rule) its recipient's role. `onSide` is the `where` twin. */
+export function sideOfIncentive(row: {
+  rule: { roleScope: IncentiveRoleScope } | null;
+  recipient: { role: Role };
+}): IncentiveRoleScope {
+  return row.rule?.roleScope ?? sideOfRole(row.recipient.role);
+}
+
+/** The incentives that pay one side of a seat. */
+export function onSide(side: IncentiveRoleScope): Prisma.IncentiveWhereInput {
+  return {
+    OR: [
+      { rule: { is: { roleScope: side } } },
+      {
+        ruleId: null,
+        recipient: { role: side === 'TL' ? 'TL' : { not: 'TL' } },
+      },
+    ],
+  };
+}
+
+/**
+ * Lapses the open incentives of the joining that replaced a dropped candidate (T-1747, FLOW-048) on one side of the seat
+ * (T-2544): the seat's original incentive was restored "under original terms", so the seat earns one. A paid one stays.
+ * Returns how many lapsed.
  */
 export async function lapseReplacementIncentives(
   tx: Prisma.TransactionClient,
   replacementJoiningId: string,
   userId: string,
+  side: IncentiveRoleScope,
 ): Promise<number> {
   const open = await tx.incentive.findMany({
     where: {
       joiningId: replacementJoiningId,
       status: { in: ['PENDING', 'APPROVED'] },
+      ...onSide(side),
     },
     select: { id: true, status: true },
   });
@@ -572,105 +717,58 @@ export async function lapseReplacementIncentives(
   return lapsed;
 }
 
+/** The statuses an incentive stands in: open or paid (a rejected, cancelled or lapsed one does not hold its seat). */
+export const STANDING_INCENTIVE = {
+  status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+} satisfies Prisma.IncentiveWhereInput;
+
 /**
- * Whether the seat's original incentive stands (T-1747, T-2367aa): the dropped joining has an incentive still open or
- * paid, under any rule or term. Asked after `releaseIncentiveHold` when a replacement is linked: a row it restored
- * counts, and so does one that was never held or cut (a Full drop payout rule makes it payable at once, D-22367a, or
- * it was paid before the drop). The same test as the raise sweep's `coveredByOriginalTerm`, so linking a replacement
- * and raising one agree: one seat, one incentive.
+ * Whether the seat a replacement takes already has its incentive for one side (T-1747, T-2367aa): a joining that held the
+ * seat before it has one still open or paid, under any rule or term that pays that side. Asked after `releaseIncentiveHold` when a replacement is
+ * linked: a row it restored counts, and so does one that was never held or cut (a Full drop payout rule makes it payable
+ * at once, D-22367a, or it was paid before the drop). The whole chain counts (T-2544): the original, the one it replaced,
+ * and so on. The same test as the raise sweep's `coveredByEarlier`, so linking a replacement and raising one agree: one
+ * seat, one incentive.
  */
 export async function originalIncentiveStands(
   tx: Prisma.TransactionClient,
-  originalJoiningId: string,
+  replacementJoiningId: string,
+  side: IncentiveRoleScope,
 ): Promise<boolean> {
+  const earlier = await earlierSeatJoinings(tx, replacementJoiningId);
+  if (earlier.length === 0) return false;
   const live = await tx.incentive.count({
     where: {
-      joiningId: originalJoiningId,
-      status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+      joiningId: { in: earlier },
+      ...STANDING_INCENTIVE,
+      ...onSide(side),
     },
   });
   return live > 0;
 }
 
 /**
- * The raise sweep's filter (T-1747): a joining that replaces a dropped one whose own incentive under the same rule is
- * still live (open or paid) earns none, so the seat has one incentive. A joining that replaces a seat whose incentive
- * lapsed or was never raised earns its own.
+ * The rule sweep's prefilter (T-1747, T-2317): a joining that replaces a dropped one whose own incentive for the rule's
+ * side stands (open or paid, whichever rule or term raised it) earns that side none, so the seat has one incentive. A joining that replaces a seat whose
+ * incentive lapsed or was never raised earns its own. It sees one link only: a `where` cannot walk a chain, so every pass
+ * also checks `coveredByEarlier` (`seat-earner.ts`) on the page it read. The term passes pay both sides, so they only do
+ * the latter.
  */
-export function coveredByOriginal(ruleId: string): Prisma.JoiningWhereInput {
+export function coveredByOriginal(
+  side: IncentiveRoleScope,
+): Prisma.JoiningWhereInput {
   return {
     NOT: {
       replacementFor: {
         is: {
           status: 'FULFILLED',
           originalJoining: {
-            incentives: {
-              some: {
-                ruleId,
-                status: { in: ['PENDING', 'APPROVED', 'PAID'] },
-              },
-            },
+            incentives: { some: { ...STANDING_INCENTIVE, ...onSide(side) } },
           },
         },
       },
     },
   };
-}
-
-/**
- * The replacement guard for a term row (T-2317, D-22317): a term row has no rule, so the original's incentive stands
- * whichever rule (or term) raised it. A joining that replaces a dropped one whose own incentive is still live (open or
- * paid) earns no term row; a replacement of a seat whose incentive lapsed or was never raised earns its own.
- */
-export function coveredByOriginalTerm(): Prisma.JoiningWhereInput {
-  return {
-    NOT: {
-      replacementFor: {
-        is: {
-          status: 'FULFILLED',
-          originalJoining: {
-            incentives: {
-              some: { status: { in: ['PENDING', 'APPROVED', 'PAID'] } },
-            },
-          },
-        },
-      },
-    },
-  };
-}
-
-/** What `originalStands` reads of a joining: the live incentives of the dropped joining it replaces. */
-export const ORIGINAL_STANDS_SELECT = {
-  select: {
-    status: true,
-    originalJoining: {
-      select: {
-        incentives: {
-          where: { status: { in: ['PENDING', 'APPROVED', 'PAID'] } },
-          select: { ruleId: true },
-        },
-      },
-    },
-  },
-} satisfies Prisma.Joining$replacementForArgs;
-
-/**
- * The in-memory twin of `coveredByOriginal(ruleId)` and, with no `ruleId`, of `coveredByOriginalTerm()` for a page of
- * joinings already read (T-2514): true when the joining replaces a dropped one whose incentive stands, so it earns none.
- * Change each pair together.
- */
-export function originalStands(
-  replacementFor:
-    | Prisma.ReplacementCaseGetPayload<typeof ORIGINAL_STANDS_SELECT>
-    | null
-    | undefined,
-  ruleId?: string,
-): boolean {
-  if (replacementFor?.status !== 'FULFILLED') return false;
-  const { incentives } = replacementFor.originalJoining;
-  return ruleId === undefined
-    ? incentives.length > 0
-    : incentives.some((i) => i.ruleId === ruleId);
 }
 
 /**
@@ -707,7 +805,8 @@ export const DROPPED_PAYABLE_JOINING: Prisma.JoiningWhereInput = {
 /**
  * A joining dropped after joining with no replacement case (or only one cancelled because the drop day was corrected out
  * of the period, `DROP_DAY_OUTSIDE_NOTE`): no case could open (after the period, no approved replacement days, or no
- * deadline days), so no replacement is owed and nothing held its incentives; they stay payable. Only an open case
+ * deadline days), so no replacement is owed and nothing held its incentives; they stay payable, and one not
+ * raised yet is raised in full when it matures (`PER_JOINING_RAISABLE`, T-2544). Only an open case
  * holds (`holdDroppedIncentives`). The candidate did join (`EVER_JOINED_SUBMISSION`, T-2508, D-22508a): a drop from
  * Selected has a drop day too, but nobody joined, so no fee and no incentive is owed. Billing adds a Full client's drop
  * inside the period on top (`DROPPED_BILLABLE_JOINING`, `invoices/billable-page.ts`, T-2523); this one stays as it is.
@@ -721,6 +820,51 @@ export const DROPPED_OUTSIDE_PERIOD_JOINING: Prisma.JoiningWhereInput = {
   replacementCases: {
     every: { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
   },
+};
+
+/**
+ * The in-memory twin of `DROPPED_OUTSIDE_PERIOD_JOINING` for a joining already read as raisable: dropped, with no
+ * replacement case but one a drop-day correction cancelled. Change the two together.
+ */
+export function droppedOutsidePeriod(joining: {
+  droppedOn: Date | null;
+  submission: { stage: Stage };
+  replacementCases: readonly { status: string; note: string | null }[];
+}): boolean {
+  return (
+    joining.submission.stage === 'DROPPED' &&
+    joining.droppedOn !== null &&
+    joining.replacementCases.every(
+      (c) => c.status === 'CANCELLED' && c.note === DROP_DAY_OUTSIDE_NOTE,
+    )
+  );
+}
+
+/**
+ * The joinings a monthly slab rule counts (T-2544): Joined, or dropped outside the replacement period, whose fee the
+ * client owes. A drop inside the period is not one: a slab pays every joining in full.
+ */
+export const SLAB_RAISABLE: Prisma.JoiningWhereInput = {
+  OR: [JOINED_JOINING, DROPPED_OUTSIDE_PERIOD_JOINING],
+};
+
+/**
+ * The joinings a per-joining rule or term raises for (T-2367a, T-2544, D-22544): Joined, dropped outside the replacement
+ * period (in full, whatever the client's drop payout rule: the client is billed), or dropped inside it under a rule that
+ * pays and not replaced (a replaced one is the replacement's path). Each is in `COUNTED_JOINING`, so what is raised can be
+ * approved and paid.
+ */
+export const PER_JOINING_RAISABLE: Prisma.JoiningWhereInput = {
+  OR: [
+    JOINED_JOINING,
+    DROPPED_OUTSIDE_PERIOD_JOINING,
+    {
+      AND: [
+        DROPPED_PAYABLE_JOINING,
+        { replacementCases: { none: { status: 'FULFILLED' } } },
+      ],
+    },
+  ],
 };
 
 /**

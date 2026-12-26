@@ -7511,7 +7511,8 @@ model Incentive {
   /// Integer paise, always > 0 (CHECK).
   amountPaise           Int
   /// The amount before the client's drop payout rule cut it to the days served (T-2367, D-22367): set with the REDUCED
-  /// event, put back and cleared when a replacement joins or the candidate is back at Joined. Null otherwise.
+  /// event, put back and cleared when a replacement joins or the candidate is back at Joined; on a row already PAID only
+  /// cleared, and the rest is raised as its own row (T-2544). Null otherwise.
   amountBeforeDropPaise Int?
   /// Joining date + the client's billing days (SLAB: the latest of the month's joinings).
   dueOn                 DateTime          @db.Date
@@ -7520,6 +7521,8 @@ model Incentive {
   receiptOn             DateTime?         @db.Date
   /// 0 on a first row; 1, 2, ... on each slab top-up (D-22464): when a slab month's count grows (a joining
   /// recorded late), the difference to the tier the full count reaches is raised as its own row, keyed one past the last.
+  /// Also on the rest of an incentive paid at its cut amount once the cut no longer applies (T-2544, D-22544). In every
+  /// unique key below.
   topUpSeq              Int               @default(0)
   status                IncentiveStatus   @default(PENDING)
   approvedById          String?
@@ -7550,11 +7553,11 @@ model Incentive {
   payslip    Payslip?         @relation(fields: [payslipId], references: [id])
   events     IncentiveEvent[]
 
-  @@unique([ruleId, joiningId], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
-  @@unique([ruleId, joiningId, receiptOn], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([ruleId, joiningId, topUpSeq], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([ruleId, joiningId, receiptOn, topUpSeq], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@unique([ruleId, recipientId, month, topUpSeq], where: raw("\"joiningId\" IS NULL AND \"status\" <> 'LAPSED'"))
   @@unique([joiningId, recipientId, topUpSeq], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
-  @@unique([joiningId, recipientId, receiptOn], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([joiningId, recipientId, receiptOn, topUpSeq], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@index([recipientId, month])
   @@index([status, month])
   @@index([ruleId])

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PayoutTermValues } from '@fa/shared';
-import { JOINED_JOINING } from '../common/joined-joining.js';
-import { DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
+import { PER_JOINING_RAISABLE } from './incentive-sync.js';
 import {
   isReceiptTerm,
   loadRecruiterTerms,
@@ -115,8 +114,8 @@ describe('loadRecruiterTerms', () => {
 });
 
 describe('termHolders (T-2317)', () => {
-  const rec = { id: 'rec', role: 'RECRUITER', archivedAt: null };
-  const lead = { id: 'tl', role: 'TL', archivedAt: null };
+  const rec = { id: 'rec', role: 'RECRUITER' as const, archivedAt: null };
+  const lead = { id: 'tl', role: 'TL' as const, archivedAt: null };
   const owner = { ...rec, reportsTo: lead };
   const terms = new Map<string, PayoutTermValues>([
     [termKey('r1', 'rec'), flat],
@@ -149,10 +148,10 @@ describe('termHolders (T-2317)', () => {
 });
 
 describe('slabJoiningsWhere (T-2317, T-2367a)', () => {
-  it("counts Joined and dropped-payable joinings of the person or their team on the job, in the joining's India month", () => {
+  it("counts the joinings the term pass raises for (Joined, outside-period and payable drops) of the person or their team on the job, in the joining's India month", () => {
     expect(slabJoiningsWhere('req', 'rec', '2026-01-31')).toEqual({
       AND: [
-        { OR: [JOINED_JOINING, DROPPED_PAYABLE_JOINING] },
+        PER_JOINING_RAISABLE,
         {
           submission: {
             requirementId: 'req',
