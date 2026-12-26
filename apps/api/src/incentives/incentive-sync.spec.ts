@@ -39,6 +39,7 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     incentive: { findMany: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
     joining: { findUnique: vi.fn() },
+    replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = (from: string, to: string) =>
@@ -265,6 +266,7 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
   const tx = {
     incentive: { findMany: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
+    replacementCase: { findMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   /** Joined 1 Nov 2026, dropped 1 Dec 2026: day 30 of a 90-day period. */
@@ -291,17 +293,27 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
+    tx.replacementCase.findMany.mockResolvedValue([]);
   });
 
-  it('reads only the open incentives of the joining (a PAID one stays: recovery is outside the system)', async () => {
-    tx.incentive.findMany.mockResolvedValue([]);
+  it('writes only the open incentives of the joining (a PAID one is read for what is paid and stays: recovery is outside the system)', async () => {
+    tx.incentive.findMany.mockResolvedValue([
+      held({ status: 'PAID', holdReason: null }),
+    ]);
     await applyDropIncentiveRule(db, input('ZERO'));
     expect(tx.incentive.findMany.mock.calls[0][0].where).toEqual({
       joiningId: 'j-1',
-      status: { in: ['PENDING', 'APPROVED'] },
-      // A row the rule already cut is never cut again (a re-drop, a drop-day correction).
-      amountBeforeDropPaise: null,
+      OR: [
+        {
+          status: { in: ['PENDING', 'APPROVED'] },
+          // A row the rule already cut is never cut again (a re-drop, a drop-day correction).
+          amountBeforeDropPaise: null,
+        },
+        { status: 'PAID' },
+      ],
     });
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
   });
 
   it('Zero lapses a held incentive with the reason, clearing the hold, and one LAPSED event', async () => {
@@ -541,6 +553,8 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
       create: vi.fn(),
     },
     incentiveEvent: { create: vi.fn() },
+    joining: { findUnique: vi.fn().mockResolvedValue(null) },
+    replacementCase: { findMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = (from: string, to: string) =>
@@ -583,6 +597,7 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
     vi.resetAllMocks();
     tx.incentive.findMany.mockResolvedValue([]);
     tx.incentive.findFirst.mockResolvedValue(null);
+    tx.replacementCase.findMany.mockResolvedValue([]);
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
     tx.incentive.aggregate.mockResolvedValue({ _max: { topUpSeq: 0 } });
     tx.incentive.create.mockResolvedValue({ id: 'i-rest' });
@@ -843,6 +858,7 @@ describe('a drop-day correction works the rule out again (the payout audit)', ()
   const tx = {
     incentive: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
+    replacementCase: { findMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const input = (
@@ -861,6 +877,7 @@ describe('a drop-day correction works the rule out again (the payout audit)', ()
     vi.resetAllMocks();
     tx.incentive.findMany.mockResolvedValue([]);
     tx.incentive.findFirst.mockResolvedValue(null);
+    tx.replacementCase.findMany.mockResolvedValue([]);
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
   });
 

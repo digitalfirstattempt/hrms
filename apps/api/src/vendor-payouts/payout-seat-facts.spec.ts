@@ -48,7 +48,7 @@ const creditedLine = (id: string) => ({
 });
 
 describe('seatFacts', () => {
-  it('reads nothing for payouts that need no more than their own row', async () => {
+  it('asks no fee of payouts that need no more than their own row, and reads the credit notes once', async () => {
     const { read, db: tx } = db();
     const facts = await seatFacts(tx, [
       row('no-liability', { liabilities: [] }),
@@ -66,7 +66,22 @@ describe('seatFacts', () => {
     ]);
     expect(facts.waived.size).toBe(0);
     expect(read.vendorPayout.findMany).not.toHaveBeenCalled();
+    expect(read.invoiceLine.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads no credit notes when nobody of the seats is billed', async () => {
+    const { read, db: tx } = db();
+    await seatFacts(tx, [row('unbilled', { liabilities: [] })]);
     expect(read.invoiceLine.findMany).not.toHaveBeenCalled();
+  });
+
+  it('sees the credit on an invoice paid in full, whose offset stays 0 as the money is held or refunded', async () => {
+    const { db: tx } = db(['a'], [creditedLine('l-1')]);
+    const facts = await seatFacts(tx, [
+      row('a', { joining: joining(billed('l-1', 0)) }),
+    ]);
+    expect([...facts.credited]).toEqual(['l-1']);
+    expect([...facts.waived]).toEqual(['a']);
   });
 
   it('asks the database once which seats have no client fee owed, as deep as the longest of them', async () => {
@@ -84,7 +99,9 @@ describe('seatFacts', () => {
     expect([...facts.waived]).toEqual(['a']);
     expect(read.vendorPayout.findMany).toHaveBeenCalledTimes(1);
     expect(read.vendorPayout.findMany.mock.calls[0][0]).toMatchObject({
-      where: { AND: [{ id: { in: ['a', 'b', 'c'] } }, clientOwesNothingWhere(1, 1)] },
+      where: {
+        AND: [{ id: { in: ['a', 'b', 'c'] } }, clientOwesNothingWhere(1, 1)],
+      },
       take: 3,
     });
   });
@@ -100,7 +117,7 @@ describe('seatFacts', () => {
 });
 
 describe('creditedSeatLines', () => {
-  it('reads only the lines of invoices credited in part, each once', async () => {
+  it('reads only the lines of invoices not credited in full, each once', async () => {
     const { read, db: tx } = db([], [creditedLine('part')]);
     const seat = joining(billed('part', 1), joining(billed('all', 100)));
     expect([...(await creditedSeatLines(tx, [seat, seat]))]).toEqual(['part']);

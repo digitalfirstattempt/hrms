@@ -979,7 +979,11 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
       expect(await service.raiseVendors(new Date('2026-11-20T06:00:00Z'))).toBe(
         1,
       );
-      expect(prisma.invoiceLine.findMany).not.toHaveBeenCalled();
+      // Only the seat's credit notes are read (T-2545).
+      expect(prisma.invoiceLine.findMany).toHaveBeenCalledTimes(1);
+      expect(
+        prisma.invoiceLine.findMany.mock.calls[0]![0].where,
+      ).not.toHaveProperty('invoice');
     });
 
     it('orders soonest due first and reads one page at a time', async () => {

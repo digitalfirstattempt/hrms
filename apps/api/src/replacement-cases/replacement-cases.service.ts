@@ -25,6 +25,8 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   cancelReplacementPayout,
+  capEarlierPayouts,
+  lockReplacementVendor,
   originalPayoutStands,
   reduceReplacementPayout,
   releaseDropHold,
@@ -512,6 +514,8 @@ export class ReplacementCasesService {
             'This replacement case is already closed.',
           );
         }
+        // The vendor row before any payout row, the order a raise takes (T-2545).
+        await lockReplacementVendor(tx, replacement.id);
         // The replacement joined: the dropped placement's held payout goes back to due under its original terms (T-1720).
         await releaseDropHold(
           tx,
@@ -527,6 +531,8 @@ export class ReplacementCasesService {
         } else {
           await reduceReplacementPayout(tx, replacement.id, caller.id);
         }
+        // What the replacement was paid before it was linked stays paid, so the earlier payouts give it up (T-2545).
+        await capEarlierPayouts(tx, replacement.id, caller.id);
         // The same for the recruiter incentive, held by the drop (T-1748).
         await releaseIncentiveHold(
           tx,

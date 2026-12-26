@@ -196,6 +196,7 @@ describe('VendorPayoutsService.markPaid', () => {
       notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
       notificationEmail: { createMany: vi.fn() },
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       vendorPayout: {
         update: vi.fn(),
         updateMany: vi.fn(),
@@ -442,6 +443,7 @@ describe('VendorPayoutsService.reverse', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([locked]),
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       vendorPayout: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         update: vi.fn(),
@@ -596,6 +598,7 @@ describe('VendorPayoutsService.markPaid eligibility', () => {
           .mockResolvedValue({ verificationStatus: 'APPROVED' }),
       },
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       vendorPayout: {
         findUniqueOrThrow: vi.fn().mockResolvedValue(NOT_BILLED),
       },
@@ -672,6 +675,32 @@ describe('VendorPayoutsService.markPaid after a replacement (T-2533, D-22533)', 
       expect(error).toContain('client invoice not paid in full');
       expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
     }
+  });
+
+  it('refuses while the paid fee was given back by a replacement credit note, held or refunded, so the offset stays 0 (T-2545)', async () => {
+    const noted = (id: string, feePaise: number) => ({
+      id,
+      feePaise,
+      invoice: {
+        creditDebitNotes: [
+          { invoiceLineId: 'line-own', subtotalPaise: 100_000 },
+        ],
+        lines: [{ id: 'line-own', feePaise: 100_000 }],
+      },
+    });
+    const own = seat(clientLine('line-own'));
+    const paid = await outcome(factsOf(own));
+    expect(paid.error).not.toContain('client invoice not paid in full');
+    const back = await outcome(factsOf(own), {
+      creditedLines: [noted('line-own', 100_000)],
+    });
+    expect(back.error).toContain('client invoice not paid in full');
+    expect(back.tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
+    // The note names another line of the same paid invoice: this one is still paid for.
+    const shared = await outcome(factsOf(seat(clientLine('line-b'))), {
+      creditedLines: [noted('line-b', 100_000)],
+    });
+    expect(shared.error).not.toContain('client invoice not paid in full');
   });
 
   it('follows the line of the third joiner of the seat (T-2545)', async () => {
@@ -1099,6 +1128,7 @@ describe('VendorPayoutsService.list', () => {
     liabilities: object[] = [],
   ) {
     const tx = {
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       vendorPayout: {
         // The payouts their seat decides are read first (`seatPaidPayoutIds`); none unless a test says so.
         findMany: vi.fn().mockResolvedValueOnce([]).mockResolvedValue(rows),
@@ -1492,6 +1522,7 @@ function payTx(locked: object, facts: object = ELIGIBLE_FACTS) {
     notificationEventSetting: { findMany: vi.fn().mockResolvedValue([]) },
     notificationEmail: { createMany: vi.fn() },
     invoice: { fields: {} },
+    invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
     vendorPayout: {
       update: vi.fn(),
       findUniqueOrThrow: vi.fn().mockResolvedValue(facts),
@@ -1830,6 +1861,7 @@ describe('VendorPayoutsService.approve (override and cap)', () => {
     const tx = {
       $queryRaw: vi.fn().mockResolvedValue([locked]),
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       vendorPayout: {
         update: vi.fn(),
         findUniqueOrThrow: vi.fn().mockResolvedValue(facts),

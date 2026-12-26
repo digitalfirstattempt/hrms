@@ -157,18 +157,15 @@ export function seatLine<T extends SeatLineRow>(
 }
 
 /**
- * The lines of the seat a replacement credit note may cover while their invoice still owes something: only these need
- * `creditedLineIds`, so a seat with no credit note costs no read.
+ * The lines of the seat a replacement credit note may cover, for `creditedLineIds`: every one whose invoice is not cleared
+ * in full. `offsetPaise` cannot narrow it: a credit on an invoice already paid is held or refunded, so its offset stays 0
+ * while the client's money went back (T-2545).
  */
-export function partlyCreditedLineIds(
+export function maybeCreditedLineIds(
   joining: SeatJoining<SeatLineRow>,
 ): string[] {
   return linesOfSeat(joining).flatMap((line) =>
-    line.id !== undefined &&
-    line.invoice.offsetPaise > 0 &&
-    !creditedInFull(line)
-      ? [line.id]
-      : [],
+    line.id !== undefined && !creditedInFull(line) ? [line.id] : [],
   );
 }
 

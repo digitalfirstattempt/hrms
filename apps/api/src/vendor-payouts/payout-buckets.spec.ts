@@ -57,7 +57,9 @@ function row(id: string, over: object = {}, receipts?: [string, number][]) {
 const db = (...pages: object[][]) => {
   const findMany = vi.fn();
   for (const page of pages) findMany.mockResolvedValueOnce(page);
-  return { vendorPayout: { findMany } };
+  // No replacement credit notes unless a case says so.
+  const invoiceLine = { findMany: vi.fn().mockResolvedValue([]) };
+  return { vendorPayout: { findMany }, invoiceLine };
 };
 
 describe('payablePayoutIds (T-2507c)', () => {
@@ -319,6 +321,34 @@ describe('seatPaidPayoutIds (T-2545, D-22545)', () => {
     expect(read.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
       AND: [SCOPE, SEAT_DECIDES_WHERE],
     });
+  });
+
+  it('leaves out a payout whose paid fee was credited back, in the filters and the tiles alike', async () => {
+    const [line] = row('back', {}, [['2026-12-01', 1_000_000]]).joining
+      .invoiceLines;
+    const paid = {
+      id: 'back',
+      invoice: { ...line.invoice, settledPaise: 1_000_000 },
+    };
+    const joining = { invoiceLines: [paid], submission: { invoiceLines: [] } };
+    const payableOf = async (
+      ...[read, scope]: Parameters<typeof seatPaidPayoutIds>
+    ) => (await payablePayoutIds(read, scope, TODAY)).OVERDUE;
+    const note = {
+      id: 'back',
+      feePaise: 50,
+      invoice: {
+        creditDebitNotes: [{ invoiceLineId: null, subtotalPaise: 50 }],
+        lines: [{ id: 'back', feePaise: 50 }],
+      },
+    };
+    for (const read of [seatPaidPayoutIds, payableOf]) {
+      const plain = db([row('p-1', { joining })]);
+      await expect(read(plain as never, SCOPE)).resolves.toEqual(['p-1']);
+      const credited = db([row('p-1', { joining })]);
+      credited.invoiceLine.findMany.mockResolvedValue([note]);
+      await expect(read(credited as never, SCOPE)).resolves.toEqual([]);
+    }
   });
 
   it('reads every batch by cursor', async () => {

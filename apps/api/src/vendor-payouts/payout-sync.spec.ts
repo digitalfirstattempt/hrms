@@ -795,7 +795,11 @@ describe('originalPayoutStands (T-1747)', () => {
 
 describe('cancelReplacementPayout (T-1747, FLOW-048)', () => {
   const tx = {
-    vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
+    vendorPayout: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      updateMany: vi.fn(),
+    },
     vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
@@ -825,7 +829,7 @@ describe('cancelReplacementPayout (T-1747, FLOW-048)', () => {
     });
   });
 
-  it('leaves a paid or part-paid payout (not matched) and writes nothing', async () => {
+  it('leaves a payout paid in full (not matched) and writes nothing', async () => {
     tx.vendorPayout.findMany.mockResolvedValue([]);
     expect(await cancelReplacementPayout(db, 'j-2', 'u-1')).toBe(0);
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
@@ -1367,6 +1371,7 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
 describe('reduceReplacementPayout (T-2545, D-22545): one seat pays one full amount', () => {
   const tx = {
     $queryRaw: vi.fn(),
+    joining: { findFirst: vi.fn() },
     replacementCase: { findFirst: vi.fn() },
     vendorPayout: {
       findFirst: vi.fn(),
@@ -2022,6 +2027,7 @@ describe('vendor notices of a released hold and a replacement cancel (the payout
     const tx = {
       vendorPayout: {
         findMany: vi.fn().mockResolvedValue([{ id: 'p-r' }]),
+        findFirst: vi.fn().mockResolvedValue(null),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-9' }) },

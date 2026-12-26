@@ -13,6 +13,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   cancelReplacementPayout,
+  capEarlierPayouts,
   originalPayoutStands,
   reduceReplacementPayout,
   releaseDropHold,
@@ -33,6 +34,8 @@ import {
 vi.mock('../vendor-payouts/payout-sync.js', () => ({
   releaseDropHold: vi.fn(),
   cancelReplacementPayout: vi.fn(),
+  capEarlierPayouts: vi.fn(),
+  lockReplacementVendor: vi.fn(),
   originalPayoutStands: vi.fn(),
   reduceReplacementPayout: vi.fn(),
 }));
@@ -404,6 +407,13 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     );
     expect(originalPayoutStands).toHaveBeenCalledWith(tx, 'j1');
     expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+    // Asked last: what the replacement keeps is known only then (T-2545).
+    expect(capEarlierPayouts).toHaveBeenLastCalledWith(tx, 'j2', 'me');
+    expect(
+      vi.mocked(cancelReplacementPayout).mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(capEarlierPayouts).mock.invocationCallOrder.at(-1) ?? 0,
+    );
   });
 
   it('cancels the replacement payout when the original was paid before the drop: nothing restored, yet it stands (no double pay)', async () => {

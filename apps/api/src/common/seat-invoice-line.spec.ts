@@ -5,7 +5,7 @@ import {
   earlierLinksOf,
   lineOfJoiningWhere,
   owedSeatLine,
-  partlyCreditedLineIds,
+  maybeCreditedLineIds,
   replacementLines,
   seatLine,
   seatLines,
@@ -138,7 +138,7 @@ describe('seatLine of a replacement (T-2545)', () => {
 
   it('asks about the credit notes of the earlier lines too, and counts who held the seat before', () => {
     const joining = after([line('a', 1), null], line('d', 2));
-    expect(partlyCreditedLineIds(joining)).toEqual(['a', 'd']);
+    expect(maybeCreditedLineIds(joining)).toEqual(['a', 'd']);
     expect(earlierLinksOf(joining)).toBe(2);
     expect(earlierLinksOf(seat(null, null))).toBe(0);
     expect(seatLinksOf(joining)).toBe(0);
@@ -154,10 +154,10 @@ describe('seatLinksOf', () => {
   });
 });
 
-describe('partlyCreditedLineIds', () => {
-  it('names only the lines whose invoice is credited in part', () => {
+describe('maybeCreditedLineIds', () => {
+  it('names every line not credited in full: a credit on a paid invoice leaves its offset at 0 (T-2545)', () => {
     expect(
-      partlyCreditedLineIds(
+      maybeCreditedLineIds(
         seat(
           line('none', 0),
           line('part', 1),
@@ -165,8 +165,8 @@ describe('partlyCreditedLineIds', () => {
           line('p2', 99),
         ),
       ),
-    ).toEqual(['part', 'p2']);
-    expect(partlyCreditedLineIds(seat(null))).toEqual([]);
+    ).toEqual(['none', 'part', 'p2']);
+    expect(maybeCreditedLineIds(seat(null))).toEqual([]);
   });
 });
 

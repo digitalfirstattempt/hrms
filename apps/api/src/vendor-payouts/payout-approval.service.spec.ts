@@ -62,6 +62,7 @@ function setup(
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([locked]),
     invoice: { fields: {} },
+    invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
     vendorPayout: {
       update: vi.fn(),
       findUniqueOrThrow: vi
@@ -299,6 +300,7 @@ describe('VendorPayoutsService.markPaid approval gate', () => {
     const prisma = {
       vendorPayout: { findFirst: vi.fn().mockResolvedValue(read) },
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
     };
     const service = new VendorPayoutsService(
@@ -387,6 +389,7 @@ describe('VendorPayoutsService approval steps: the re-read after the write', () 
       vendorPayout: { findFirst, findMany: vi.fn().mockResolvedValue([]) },
       vendorPayoutLiability: { findMany: vi.fn().mockResolvedValue([]) },
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
     };
     const service = new VendorPayoutsService(

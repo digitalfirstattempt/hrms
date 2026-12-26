@@ -1,7 +1,7 @@
 import {
   earlierLinksOf,
   owedSeatLine,
-  partlyCreditedLineIds,
+  maybeCreditedLineIds,
   seatLinksOf,
   type SeatJoining,
 } from '../common/seat-invoice-line.js';
@@ -29,14 +29,14 @@ type OwedLine = {
 };
 
 /**
- * The client lines of these seats that a replacement credit note covers (`creditedLineIds`, T-2545). It reads nothing
- * while no invoice of theirs is credited in part.
+ * The client lines of these seats that a replacement credit note covers (`creditedLineIds`, T-2545), on an
+ * invoice paid in full too. One read, which only invoices with such a note answer; none while nobody is billed.
  */
 export async function creditedSeatLines(
   db: Pick<SeatFactsDb, 'invoiceLine'>,
   joinings: readonly SeatJoining<OwedLine>[],
 ): Promise<Set<string>> {
-  const ids = [...new Set(joinings.flatMap(partlyCreditedLineIds))];
+  const ids = [...new Set(joinings.flatMap(maybeCreditedLineIds))];
   return new Set(
     ids.length > 0 ? await creditedLineIds(db, { id: { in: ids } }) : [],
   );
@@ -52,8 +52,9 @@ export type SeatFactsRow = {
 
 /**
  * The seat facts of payouts already read in the caller's scope, by one page or batch (T-2545): the one source for the
- * lists, approve, pay, the figures and the vendor's portal, the row side of `eligibilityWhere`. It reads nothing while no
- * row has a part-credited invoice or an approved liability on a seat with no owed client line. A payout whose terms do not
+ * lists, approve, pay, the figures and the vendor's portal, the row side of `eligibilityWhere`. It reads the credit
+ * notes of the billed seats once, and asks for owed fees only when a row has an approved liability on a seat with no owed
+ * client line. A payout whose terms do not
  * wait for the client is asked about too: a credited invoice must not cap it.
  */
 export async function seatFacts(

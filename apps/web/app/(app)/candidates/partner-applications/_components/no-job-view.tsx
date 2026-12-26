@@ -104,7 +104,7 @@ function NoJobRow({ row, fields, open, onToggle }: { row: PartnerCandidate; fiel
   return (
     <>
       <TableRow>
-        <TableCell className="whitespace-normal sm:whitespace-nowrap">
+        <TableCell className="w-full max-w-0 whitespace-normal sm:w-auto sm:max-w-none sm:whitespace-nowrap">
           <EntityCell
             name={row.name}
             // Someone who only calls the candidate may not open it in Candidates.

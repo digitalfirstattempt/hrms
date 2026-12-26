@@ -140,14 +140,15 @@ export async function notifyVendorJoined(
  * (`SLAB_TIER`) or moved with its joining into another month (`SLAB_MONTH`), it was repriced on a new invoice line
  * (`REPRICED`; the vendor hears only its own amount, never the fee), the drop hold started (`HELD`) or ended
  * (`RELEASED`), or it replaces a candidate whose payout keeps part of the seat's amount (`SEAT_SHARE`,
- * T-2545), or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
+ * T-2545), or its replacement was already paid part (`SEAT_PAID`) or all (`CANCELLED_SEAT_PAID`) of it, or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
  * the correction of the joined notice's amount), or its joining moved into a month below the slab's first tier
  * (`CANCELLED_SLAB`), or a payment the vendor was told of was reversed (`PAYMENT_REVERSED`, T-2508; `cancelled` when the
  * payout went with it). `eventId` is the payout event the change wrote: one notice per event.
  */
 export type VendorPayoutChange =
   | {
-      kind: 'SLAB_TIER' | 'SLAB_MONTH' | 'REPRICED' | 'SEAT_SHARE';
+      kind:
+        'SLAB_TIER' | 'SLAB_MONTH' | 'REPRICED' | 'SEAT_SHARE' | 'SEAT_PAID';
       eventId: string;
       fromPaise: number;
       toPaise: number;
@@ -159,7 +160,12 @@ export type VendorPayoutChange =
       cancelled: boolean;
     }
   | {
-      kind: 'HELD' | 'RELEASED' | 'CANCELLED_REPLACEMENT' | 'CANCELLED_SLAB';
+      kind:
+        | 'HELD'
+        | 'RELEASED'
+        | 'CANCELLED_REPLACEMENT'
+        | 'CANCELLED_SEAT_PAID'
+        | 'CANCELLED_SLAB';
       eventId: string;
     };
 
@@ -184,6 +190,10 @@ export function vendorPayoutChangeMessage(
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}).`;
     case 'SEAT_SHARE':
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): it replaces an earlier candidate whose payout keeps the rest, so the position is paid one full amount.`;
+    case 'SEAT_PAID':
+      return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): a replacement for this position was already paid the rest, so the position is paid one full amount.`;
+    case 'CANCELLED_SEAT_PAID':
+      return `${payout} is cancelled: a replacement for this position was already paid, so nothing is left to pay for this joining.`;
     case 'PAYMENT_REVERSED':
       return `The payment of ${formatRupees(change.amountPaise)} for ${facts.candidateName}${job} was reversed, so it no longer counts as paid. ${
         change.cancelled
