@@ -1505,13 +1505,99 @@ describe('SubmissionsService', () => {
           true,
         ),
       ).resolves.toMatchObject({ stage: 'INTERESTED' });
-      expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
+      // Only the call to carry is looked for (T-2543), never the gate's newest contact.
+      expect(prisma.candidateContact.findFirst).toHaveBeenCalledTimes(1);
+      expect(
+        prisma.candidateContact.findFirst.mock.calls[0]?.[0].where,
+      ).toHaveProperty('outcome');
       // The vendor's caps still hold.
       expect(assertWithinVendorCaps).toHaveBeenLastCalledWith(
         expect.anything(),
         OTHER,
         REQUIREMENT,
       );
+    });
+
+    describe('a vendor’s candidate called while it had no job (T-2543, D-22543)', () => {
+      const CALLED = new Date('2026-12-20T06:00:00Z');
+      const setup = (vendorId: string | null) => {
+        prisma.candidate.findFirst.mockResolvedValue({
+          id: CANDIDATE,
+          vendorId,
+          submittedByVendorUserId: null,
+        });
+        prisma.submission.findFirst.mockResolvedValue(null);
+        prisma.candidateContact.findFirst.mockResolvedValue({
+          outcome: 'INTERESTED',
+          note: 'Keen',
+          createdAt: CALLED,
+          contactedById: OTHER,
+        });
+        const called = {
+          ...row('INTERESTED', [CREATED]),
+          callStatus: 'INTERESTED',
+          callStatusAt: CALLED,
+          pickedAt: CALLED,
+        };
+        const own = {
+          ...prisma,
+          $executeRaw: vi.fn().mockResolvedValue(1),
+          submissionCallChange: { create: vi.fn() },
+          submission: {
+            ...prisma.submission,
+            // Earlier pipelines, then the people of the called row, then `canMove`.
+            findMany: vi.fn(({ select }: { select?: object }) =>
+              Promise.resolve(
+                select && 'pickedBy' in select
+                  ? [
+                      {
+                        id: SUBMISSION,
+                        callStatusBy: { id: OTHER, name: 'Deepa TL' },
+                        pickedBy: { id: OTHER, name: 'Deepa TL' },
+                      },
+                    ]
+                  : [],
+              ),
+            ),
+            update: vi.fn(),
+            findUniqueOrThrow: vi
+              .fn()
+              .mockResolvedValueOnce({ callStatus: null, pickedById: null })
+              .mockResolvedValue(called),
+          },
+        };
+        return {
+          own,
+          create: () =>
+            service.create(
+              as('RECRUITER'),
+              { candidateId: CANDIDATE, requirementId: REQUIREMENT },
+              own as never,
+            ),
+        };
+      };
+
+      it('keeps the call on the new submission and answers with it', async () => {
+        const { own, create } = setup(OTHER);
+        expect(await create()).toMatchObject({
+          callStatus: 'INTERESTED',
+          callStatusAt: CALLED.toISOString(),
+          callStatusBy: { id: OTHER, name: 'Deepa TL' },
+          pickedBy: { id: OTHER, name: 'Deepa TL' },
+        });
+        expect(own.submissionCallChange.create).toHaveBeenCalledTimes(1);
+        // After the insert, so a call logged at the same moment is seen.
+        expect(own.submission.create.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.candidateContact.findFirst.mock.invocationCallOrder[0] ?? 0,
+        );
+      });
+
+      it('carries nothing for a staff candidate', async () => {
+        const { own, create } = setup(null);
+        expect(await create()).toMatchObject({ callStatus: null });
+        expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
+        expect(own.submissionCallChange.create).not.toHaveBeenCalled();
+      });
     });
 
     it('refuses a second application for the same requirement (409)', async () => {

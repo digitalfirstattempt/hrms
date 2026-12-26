@@ -4516,6 +4516,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/partner-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PartnerCandidatesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-candidates/{id}/call-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PartnerCandidatesController_callLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/partner-candidates/{id}/call-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PartnerCandidatesController_setCallStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations": {
         parameters: {
             query?: never;
@@ -18713,6 +18761,75 @@ export interface components {
             /** @example Candidate asked to hear from us again. */
             reason: string;
         };
+        SubmissionVendorSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        PartnerCandidateDetails: {
+            /** @example 9876543210 */
+            phone: string;
+            location: string | null;
+            qualification: string | null;
+            industry: string | null;
+            experienceMonths: number | null;
+            currentCompany: string | null;
+            currentCtcPaise: number | null;
+            customFields: {
+                [key: string]: string | number | boolean | string[];
+            };
+        };
+        PartnerCandidateResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @example 12 */
+            code: number;
+            name: string;
+            vendor: components["schemas"]["SubmissionVendorSummary"] | null;
+            partnerCandidate: components["schemas"]["PartnerCandidateDetails"];
+            /** Format: date-time */
+            createdAt: string;
+            /** @enum {string|null} */
+            callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** Format: date-time */
+            callStatusAt: string | null;
+            callStatusBy: components["schemas"]["SubmissionPerson"] | null;
+            pickedBy: components["schemas"]["SubmissionPerson"] | null;
+            /** Format: date-time */
+            pickedAt: string | null;
+            canLogCall: boolean;
+            canAddToRequirement: boolean;
+        };
+        PartnerCandidatePage: {
+            items: components["schemas"]["PartnerCandidateResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SubmissionCallChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
+            /** @enum {string} */
+            toStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note: string | null;
+            changedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SubmissionCallChangePage: {
+            items: components["schemas"]["SubmissionCallChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SetPartnerCallStatusDto: {
+            /** @enum {string} */
+            status: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
+            note?: string | null;
+        };
         IntegrationResponse: {
             /** Format: uuid */
             id: string;
@@ -18920,12 +19037,6 @@ export interface components {
             id: string;
             label: string;
         };
-        SubmissionVendorSummary: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            name: string;
-        };
         SubmissionCandidate: {
             /** Format: uuid */
             id: string;
@@ -18963,19 +19074,6 @@ export interface components {
             label: string;
             type: components["schemas"]["ClientCustomFieldType"];
             value: string;
-        };
-        PartnerCandidateDetails: {
-            /** @example 9876543210 */
-            phone: string;
-            location: string | null;
-            qualification: string | null;
-            industry: string | null;
-            experienceMonths: number | null;
-            currentCompany: string | null;
-            currentCtcPaise: number | null;
-            customFields: {
-                [key: string]: string | number | boolean | string[];
-            };
         };
         SubmissionResponse: {
             /** Format: uuid */
@@ -19208,29 +19306,6 @@ export interface components {
             pageSize: number;
             clientFeeTotalPaise?: number;
             clientFeeTotalCapped?: boolean;
-        };
-        SubmissionCallChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string|null} */
-            fromStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
-            /** @enum {string} */
-            toStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
-            note: string | null;
-            changedBy: components["schemas"]["SubmissionPerson"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        SubmissionCallChangePage: {
-            items: components["schemas"]["SubmissionCallChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        SetPartnerCallStatusDto: {
-            /** @enum {string} */
-            status: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED";
-            note?: string | null;
         };
         StageChangeResponse: {
             /** Format: uuid */
@@ -41001,6 +41076,118 @@ export interface operations {
                 content?: never;
             };
             /** @description Already reversed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PartnerCandidatesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description Only candidates whose latest call status is this one; `none` keeps the ones nobody has called yet, without the ones marked do not contact. */
+                callStatus?: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | "none";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerCandidatePage"];
+                };
+            };
+            /** @description Your role cannot see candidates. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PartnerCandidatesController_callLog: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionCallChangePage"];
+                };
+            };
+            /** @description Not found, outside your scope, archived or on a job. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PartnerCandidatesController_setCallStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPartnerCallStatusDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerCandidateResponse"];
+                };
+            };
+            /** @description Not one of the call statuses. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, outside your scope or archived. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description On a job already, or marked do not contact. */
             409: {
                 headers: {
                     [name: string]: unknown;

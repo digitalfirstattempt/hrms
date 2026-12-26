@@ -3073,6 +3073,8 @@ model Candidate {
   noteLog               CandidateNote[]
   /// Re-engagement contact log (T-843, D-183).
   contacts              CandidateContact[]
+  /// The latest call status in `contacts`, for filtering only (T-2543); a view.
+  latestCall            CandidateLatestCall?
   /// Duplicates merged into this record, and the merge that made this record a duplicate (T-841, D-291).
   mergesIn              CandidateMerge[]       @relation("MergeSurvivor")
   mergedInto            CandidateMerge[]       @relation("MergeLoser")
@@ -3518,6 +3520,17 @@ model Interview {
 /// One row per submission with the date of its latest round that was not cancelled, null without one (T-2512, D-22512):
 /// the same rule as `LATEST_ROUND` (`src/common/interview-outcome.ts`; change both). A database view, computed on read,
 /// so it is never stale. It carries no agency: read it only through the submission, never on its own.
+/// The latest of the four call statuses in each candidate's contact log (T-2543, D-22543), null without one. For
+/// filtering Partner applications with no job; read it through the candidate, it has no agency column.
+view CandidateLatestCall {
+  candidateId String          @unique
+  outcome     ContactOutcome?
+
+  candidate Candidate @relation(fields: [candidateId], references: [id])
+
+  @@map("candidate_latest_calls")
+}
+
 view SubmissionLatestInterview {
   submissionId String    @unique
   scheduledAt  DateTime?

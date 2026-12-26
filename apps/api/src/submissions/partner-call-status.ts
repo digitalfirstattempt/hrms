@@ -1,12 +1,15 @@
 import {
+  APPLICATION_CALL_STATUSES,
   isApplicationCallStatus,
   type ApplicationCallStatus,
   type Role,
 } from '@fa/shared';
 import { recordCallOutcome } from '../candidates/call-outcome-contact.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { notCovering } from '../common/vendor-row-lead.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SubmissionCallChangePage } from './dto/submission.response.js';
 
@@ -108,7 +111,7 @@ export const NO_CALL_EXTRAS: PartnerCallExtras = { canLogCall: false };
  * rows already read in scope, none when no row was called.
  */
 export async function partnerCallPeople(
-  db: PrismaService,
+  db: Pick<Prisma.TransactionClient, 'submission'>,
   rows: { id: string; callStatusAt: Date | null; pickedAt: Date | null }[],
 ): Promise<Map<string, PartnerCallPeople>> {
   const ids = rows
@@ -131,12 +134,66 @@ export async function partnerCallPeople(
   );
 }
 
+/** One call to write on a partner application: the status, who made the call, when and the note. */
+type PartnerCall = {
+  submissionId: string;
+  to: ApplicationCallStatus;
+  changedById: string;
+  note: string | null;
+  /** When the call happened, for one logged before the submission existed (T-2543); left out = now. */
+  at?: Date;
+};
+
+type Picked = { byId: string; at: Date };
+
 /**
- * The one writer of a partner application's call status (T-2474, D-22472 pattern): under a row lock it sets the status
- * with who and when and logs a `submission_call_changes` row. The same status again changes nothing and logs nothing,
- * whatever the note (returns false). The first call also sets Picked by. A real change is also copied to the
+ * The one writer of `submissions.callStatus` and Picked by (T-2474, D-22472 pattern), inside the caller's transaction:
+ * under a row lock it sets the status with who and when and logs a `submission_call_changes` row. The same status again
+ * changes nothing and logs nothing, whatever the note (returns false). The first call also sets Picked by: its caller,
+ * or `picked` when an earlier call already picked the candidate (T-2543).
+ */
+async function writePartnerCall(
+  tx: Prisma.TransactionClient,
+  call: PartnerCall,
+  picked?: Picked,
+): Promise<boolean> {
+  // Row lock so two calls logged at once each read the `from` the other wrote.
+  await tx.$executeRaw`SELECT 1 FROM "submissions" WHERE "id" = ${call.submissionId} FOR UPDATE`;
+  const before = await tx.submission.findUniqueOrThrow({
+    where: { id: call.submissionId },
+    select: { callStatus: true, pickedById: true },
+  });
+  if (before.callStatus === call.to) return false;
+  const at = call.at ?? new Date();
+  await tx.submission.update({
+    where: { id: call.submissionId },
+    data: {
+      callStatus: call.to,
+      callStatusAt: at,
+      callStatusById: call.changedById,
+      ...(before.pickedById === null && {
+        pickedById: picked?.byId ?? call.changedById,
+        pickedAt: picked?.at ?? at,
+      }),
+    },
+  });
+  await tx.submissionCallChange.create({
+    data: {
+      submissionId: call.submissionId,
+      fromStatus: before.callStatus,
+      toStatus: call.to,
+      note: call.note,
+      changedById: call.changedById,
+      ...(call.at && { createdAt: call.at }),
+    },
+  });
+  return true;
+}
+
+/**
+ * Logs a call on a partner application (T-2474) through `writePartnerCall`. A real change is also copied to the
  * candidate's contact log in the same transaction (T-2494, D-22494, `recordCallOutcome`; submission locked first, then
- * the candidate), so Candidates shows it as the last outcome.
+ * the candidate), so Candidates shows it as the last outcome. Returns whether the status changed.
  */
 export async function setPartnerCallStatus(
   db: PrismaService,
@@ -150,35 +207,13 @@ export async function setPartnerCallStatus(
   },
 ): Promise<boolean> {
   return db.$transaction(async (tx) => {
-    // Row lock so two calls logged at once each read the `from` the other wrote.
-    await tx.$executeRaw`SELECT 1 FROM "submissions" WHERE "id" = ${change.submissionId} FOR UPDATE`;
-    const before = await tx.submission.findUniqueOrThrow({
-      where: { id: change.submissionId },
-      select: { callStatus: true, pickedById: true },
+    const changed = await writePartnerCall(tx, {
+      submissionId: change.submissionId,
+      to: change.to,
+      changedById: change.changedById,
+      note: change.note,
     });
-    if (before.callStatus === change.to) return false;
-    const now = new Date();
-    await tx.submission.update({
-      where: { id: change.submissionId },
-      data: {
-        callStatus: change.to,
-        callStatusAt: now,
-        callStatusById: change.changedById,
-        ...(before.pickedById === null && {
-          pickedById: change.changedById,
-          pickedAt: now,
-        }),
-      },
-    });
-    await tx.submissionCallChange.create({
-      data: {
-        submissionId: change.submissionId,
-        fromStatus: before.callStatus,
-        toStatus: change.to,
-        note: change.note,
-        changedById: change.changedById,
-      },
-    });
+    if (!changed) return false;
     await recordCallOutcome(tx, {
       candidateId: change.candidateId,
       agencyId: change.agencyId,
@@ -188,6 +223,53 @@ export async function setPartnerCallStatus(
     });
     return true;
   });
+}
+
+/** The contacts that are a call status (T-2543): the four outcomes a partner application takes. */
+export const CALL_STATUS_CONTACT = {
+  outcome: { in: [...APPLICATION_CALL_STATUSES] },
+} satisfies Prisma.CandidateContactWhereInput;
+
+/**
+ * Carries the call logged while a vendor's candidate was on no job onto its new submission (T-2543, D-22543), so the
+ * partner row does not restart at Not called: the latest call status with its own caller, time and note, and Picked by =
+ * whoever logged the first. Nothing when nobody called, or when another live submission stands: those calls are that
+ * row's. The contact already exists, so none is written. Runs after the insert, whose key lock on the candidate waits for
+ * a call being logged (`PartnerCandidatesService.setCallStatus` locks it), so that call is read here. Returns whether a
+ * status was written.
+ */
+export async function carryPartnerCallStatus(
+  tx: Prisma.TransactionClient,
+  submission: { id: string; candidateId: string },
+): Promise<boolean> {
+  const { id, candidateId } = submission;
+  const other = await tx.submission.findFirst({
+    where: { AND: [LIVE_SUBMISSION, { candidateId, id: { not: id } }] },
+    select: { id: true },
+  });
+  if (other) return false;
+  const last = await tx.candidateContact.findFirst({
+    where: { candidateId, ...CALL_STATUS_CONTACT },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { outcome: true, note: true, createdAt: true, contactedById: true },
+  });
+  if (!last || !isApplicationCallStatus(last.outcome)) return false;
+  const first = await tx.candidateContact.findFirst({
+    where: { candidateId, ...CALL_STATUS_CONTACT },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { createdAt: true, contactedById: true },
+  });
+  return writePartnerCall(
+    tx,
+    {
+      submissionId: id,
+      to: last.outcome,
+      changedById: last.contactedById,
+      at: last.createdAt,
+      note: last.note,
+    },
+    first ? { byId: first.contactedById, at: first.createdAt } : undefined,
+  );
 }
 
 /** The calls logged on one partner application the caller reads (T-2474), newest first, paged. */

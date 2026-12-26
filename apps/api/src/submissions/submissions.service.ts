@@ -187,6 +187,7 @@ import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
 import type { SetPartnerCallStatusDto } from './dto/set-partner-call-status.dto.js';
 import {
   NO_CALL_EXTRAS,
+  carryPartnerCallStatus,
   PARTNER_CALL_FORBIDDEN,
   partnerCallLog,
   partnerCallPeople,
@@ -1690,7 +1691,7 @@ export class SubmissionsService {
     const earlier = await earlierPipelines(db, candidate.id, requirement.id);
     const reuseNote = reuseLogNote(earlier, requirement.code, candidate);
     try {
-      const row = await db.submission.create({
+      let row = await db.submission.create({
         data: {
           candidateId: candidate.id,
           requirementId: requirement.id,
@@ -1707,6 +1708,21 @@ export class SubmissionsService {
         },
         select: SUBMISSION_SELECT,
       });
+      let people: PartnerCallExtras['people'];
+      // A vendor's candidate called while it had no job keeps that call on its first row (T-2543, D-22543).
+      if (
+        candidate.vendorId &&
+        (await carryPartnerCallStatus(db, {
+          id: row.id,
+          candidateId: candidate.id,
+        }))
+      ) {
+        row = await db.submission.findUniqueOrThrow({
+          where: { id: row.id },
+          select: SUBMISSION_SELECT,
+        });
+        people = (await partnerCallPeople(db, [row])).get(row.id);
+      }
       if (earlier.length > 0) {
         const me = await db.user.findFirst({
           where: { id: caller.id, ...inAgency(caller) },
@@ -1748,7 +1764,10 @@ export class SubmissionsService {
       }
       // A new submission has no post-interview outcome yet, so no note.
       const movable = await movableIds(db, caller, [row]);
-      return toResponse(caller, row, null, movable.has(row.id));
+      return toResponse(caller, row, null, movable.has(row.id), {
+        canLogCall: false,
+        people,
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SUBMITTED);
