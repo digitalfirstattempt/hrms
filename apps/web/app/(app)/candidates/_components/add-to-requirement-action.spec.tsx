@@ -16,7 +16,7 @@ vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: mocks
 vi.mock("../pipeline/_components/queries", () => ({
   useDuplicateCheck: (candidateId: string | null, requirementId: string | null) => {
     mocks.duplicateCheck(candidateId, requirementId);
-    return { data: candidateId && mocks.outcome !== undefined ? { lastContactOutcome: mocks.outcome } : undefined };
+    return { data: candidateId && mocks.outcome !== undefined ? { lastContactOutcome: mocks.outcome, needsInterested: true } : undefined };
   },
 }));
 // The sheet itself is tested in add-submission-sheet.spec.tsx; here only whether it opens and for whom.

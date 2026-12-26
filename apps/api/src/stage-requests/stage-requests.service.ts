@@ -49,7 +49,11 @@ import {
   type StageNamer,
 } from '../pipeline-config/pipeline-rules.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
-import { completeInterviewOnMove } from '../submissions/interview-completed-move.js';
+import {
+  assertClientFormForMove,
+  takeClientFormForMove,
+} from '../interviews/client-form-check.js';
+import { closeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
 import { STANDING_ROUND } from '../common/interview-outcome.js';
 import {
@@ -414,6 +418,12 @@ export class StageRequestsService {
       dto.stage,
       dto.rejectionReasonId,
     );
+    // Told now, not to the approver later (T-2535, D-22533).
+    await assertClientFormForMove(this.prisma, {
+      submissionId: submission.id,
+      from: submission.stage,
+      to: dto.stage,
+    });
     const pending = await this.prisma.stageChangeRequest.findFirst({
       where: { submissionId: submission.id, status: 'PENDING' },
       select: { id: true },
@@ -505,6 +515,12 @@ export class StageRequestsService {
           to: request.toStage,
           note: request.statusChanges[0]?.note ?? null,
         });
+        // The client form is due before a move past the interview, asked for or made directly (T-2535, D-22533).
+        await takeClientFormForMove(tx, {
+          submissionId: request.submission.id,
+          from: request.fromStage,
+          to: request.toStage,
+        });
         await changeStage(tx, {
           submissionId: request.submission.id,
           from: request.fromStage,
@@ -519,14 +535,12 @@ export class StageRequestsService {
             request.statusChanges[0]?.note ?? null,
           ),
         });
-        // Back to Interview completed by hand closes a round that is due, as the direct move does (T-2521). One an
-        // interview result asked for brings its own outcome below.
-        if (
-          request.toStage === 'INTERVIEW_COMPLETED' &&
-          !request.postInterviewStatus
-        ) {
-          await completeInterviewOnMove(tx, {
+        // A move by hand closes a round that is due, as the direct move does (T-2521, T-2536). One an interview result
+        // asked for brings its own outcome below.
+        if (!request.postInterviewStatus) {
+          await closeInterviewOnMove(tx, {
             submissionId: request.submission.id,
+            to: request.toStage,
             status: request.toStatus,
             changedById: caller.id,
             note: request.statusChanges[0]?.note ?? null,

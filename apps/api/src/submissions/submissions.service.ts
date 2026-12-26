@@ -12,6 +12,9 @@ import {
   APPLICATION_CALL_STATUS_NONE,
   clientFieldAnswerProblems,
   isApplicationCallStatus,
+  clientFormDetailList,
+  missingClientFormDetails,
+  type ClientFormDetail,
   missingSubmissionFields,
   missingSubmissionFieldSentence,
   POST_INTERVIEW_NEEDS_APPROVAL,
@@ -79,8 +82,13 @@ import {
   assertStatusFits,
   changeStage,
 } from './change-stage.js';
+import { EMAIL_TAKEN, birthColumn } from '../candidates/candidates.service.js';
 import {
+  CLIENT_FORM_CANDIDATE,
   clientFormRequired,
+  takeClientFormForMove,
+} from '../interviews/client-form-check.js';
+import {
   interviewStart,
   interviewTime,
   scheduleRound,
@@ -123,7 +131,10 @@ import type {
   ClientTrackerPage,
   ClientTrackerRow,
 } from './dto/client-tracker.response.js';
-import type { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
+import type {
+  ClientFormDetailsDto,
+  UpdateClientAnswersDto,
+} from './dto/update-client-answers.dto.js';
 import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import type { SetPostInterviewStatusDto } from './dto/set-post-interview-status.dto.js';
@@ -184,7 +195,7 @@ import {
   type PartnerCallExtras,
 } from './partner-call-status.js';
 import { partnerCandidateDetails } from './partner-candidate-details.js';
-import { completeInterviewOnMove } from './interview-completed-move.js';
+import { closeInterviewOnMove } from './interview-completed-move.js';
 import {
   latestPostInterviewChanges,
   latestPostInterviewNotes,
@@ -279,6 +290,8 @@ const SUBMISSION_SELECT = {
     select: {
       ...SUBMISSION_BRIEF_SELECT.candidate.select,
       vendor: { select: { id: true, code: true, name: true } },
+      // Read for `missingCandidateDetails` only; `toResponse` leaves them out.
+      ...CLIENT_FORM_CANDIDATE,
     },
   },
   // The brief requirement, plus who confirms Joined at its client (T-2363, D-22363); `toResponse` keeps the brief.
@@ -381,6 +394,13 @@ function toResponse(
     callStatusAt,
     pickedAt,
     joining,
+    candidate: {
+      email,
+      education,
+      experienceMonths,
+      dateOfBirth,
+      ...candidate
+    },
     ...fields
   } = row;
   const { client } = requirement;
@@ -389,6 +409,7 @@ function toResponse(
   const since = stageChanges[0]?.createdAt ?? createdAt;
   return {
     ...fields,
+    candidate,
     postInterviewNote,
     requirement: {
       id: requirement.id,
@@ -404,6 +425,12 @@ function toResponse(
     joiningDate: fromDbDate(joining?.joiningDate ?? null),
     clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
     clientFields: client.submissionCustomFields,
+    missingCandidateDetails: missingClientFormDetails({
+      email,
+      education,
+      experienceMonths,
+      dateOfBirth,
+    }),
     stageSince: since.toISOString(),
     createdAt: createdAt.toISOString(),
     hasInterviewRound: interviews.length > 0,
@@ -476,7 +503,8 @@ export function toTrackerRow(row: TrackerRow, now: Date): ClientTrackerRow {
     postInterviewStatus: row.postInterviewStatus,
     createdAt: row.createdAt.toISOString(),
     clientFormFilled:
-      row.clientFieldAnswers !== null || row.clientFormFilledAt !== null,
+      (row.clientFieldAnswers !== null || row.clientFormFilledAt !== null) &&
+      missingClientFormDetails(row.candidate).length === 0,
     clientFormFilledAt: row.clientFormFilledAt?.toISOString() ?? null,
     candidate: { ...candidate, dateOfBirth: fromDbDate(dateOfBirth) },
     requirement: row.requirement,
@@ -1122,7 +1150,7 @@ export class SubmissionsService {
   /**
    * `PATCH /submissions/:id/client-answers` (T-2465): fills or corrects the client form after the candidate was put
    * forward. Held to `submissionWriteScope` (404 outside it); a dropped candidate (400) and a client with no live fields
-   * (400) are refused. The answers are checked like `POST /submissions` (400 `CLIENT_FIELDS_MISSING` /
+   * and no blank candidate detail (400) are refused. The candidate details it sends fill blank ones only (T-2540). The answers are checked like `POST /submissions` (400 `CLIENT_FIELDS_MISSING` /
    * `CLIENT_FIELDS_INVALID`) and replace the stored ones, keeping answers to fields archived since; the candidate's note
    * log gets who changed which answer from what to what, in the same transaction. The same answers again are a 400.
    */
@@ -1135,37 +1163,118 @@ export class SubmissionsService {
     if (current.stage === 'DROPPED') {
       throw new BadRequestException(CLIENT_FORM_DROPPED);
     }
-    await this.prisma.$transaction(async (tx) => {
-      const fields = await this.clientFields(tx, current.requirement.id);
-      if (fields.length === 0) throw new BadRequestException(NO_CLIENT_FORM);
-      // Re-read under the transaction so a change made meanwhile is the one compared and kept.
-      const row = await tx.submission.findUniqueOrThrow({
-        where: { id },
-        select: { clientFieldAnswers: true },
-      });
-      const before = clientFieldAnswersOf(row.clientFieldAnswers);
-      const fresh = clientFieldAnswerSnapshots(fields, dto.clientFieldAnswers);
-      const after = mergedClientFieldAnswers(fields, fresh ?? [], before);
-      const job = `${padded('REQ', current.requirement.code)} ${current.requirement.title}`;
-      const note = clientFormChangeNote(job, before, after);
-      if (!note) throw new BadRequestException(CLIENT_FORM_UNCHANGED);
-      await tx.submission.update({
-        where: { id },
-        data: {
-          clientFieldAnswers:
-            after.length > 0 ? after.map((a) => ({ ...a })) : Prisma.DbNull,
-          clientFormFilledAt: after.length > 0 ? new Date() : null,
-        },
-      });
-      await tx.candidateNote.create({
-        data: {
-          candidateId: current.candidate.id,
-          authorId: caller.id,
-          body: note,
-        },
-      });
-    });
+    try {
+      await this.prisma.$transaction((tx) =>
+        this.writeClientForm(tx, caller, current, dto),
+      );
+    } catch (error) {
+      // Two people gave two candidates the same email at once: the unique index holds one back.
+      if (isUniqueViolation(error)) throw new ConflictException(EMAIL_TAKEN);
+      throw error;
+    }
     return this.findOne(caller, id);
+  }
+
+  /** The write of `updateClientAnswers`, in its transaction. */
+  private async writeClientForm(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    current: Pick<SubmissionRow, 'id' | 'candidate' | 'requirement'>,
+    dto: UpdateClientAnswersDto,
+  ): Promise<void> {
+    const { id } = current;
+    // Row lock, so a detail someone else gives meanwhile is seen as given and kept.
+    await tx.$queryRaw`
+      SELECT "id" FROM "candidates" WHERE "id" = ${current.candidate.id} FOR UPDATE`;
+    const fields = await this.clientFields(tx, current.requirement.id);
+    // Re-read under the transaction so a change made meanwhile is the one compared and kept.
+    const row = await tx.submission.findUniqueOrThrow({
+      where: { id },
+      select: {
+        clientFieldAnswers: true,
+        candidate: { select: CLIENT_FORM_CANDIDATE },
+      },
+    });
+    const missing = missingClientFormDetails(row.candidate);
+    if (fields.length === 0 && missing.length === 0) {
+      throw new BadRequestException(NO_CLIENT_FORM);
+    }
+    const given = await this.fillCandidateDetails(
+      tx,
+      caller.agencyId,
+      current.candidate.id,
+      missing,
+      dto.candidateDetails ?? {},
+    );
+    const before = clientFieldAnswersOf(row.clientFieldAnswers);
+    const fresh = clientFieldAnswerSnapshots(fields, dto.clientFieldAnswers);
+    const after = mergedClientFieldAnswers(fields, fresh ?? [], before);
+    const job = `${padded('REQ', current.requirement.code)} ${current.requirement.title}`;
+    const note = [
+      clientFormChangeNote(job, before, after),
+      given.length > 0
+        ? `Added from the client form for ${job}: ${clientFormDetailList(given)}.`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (!note) throw new BadRequestException(CLIENT_FORM_UNCHANGED);
+    // With no question to answer the form is filled once the candidate's details are all there.
+    const filled =
+      after.length > 0 ||
+      (fields.length === 0 && given.length === missing.length);
+    await tx.submission.update({
+      where: { id },
+      data: {
+        clientFieldAnswers:
+          after.length > 0 ? after.map((a) => ({ ...a })) : Prisma.DbNull,
+        clientFormFilledAt: filled ? new Date() : null,
+      },
+    });
+    await tx.candidateNote.create({
+      data: {
+        candidateId: current.candidate.id,
+        authorId: caller.id,
+        body: note,
+      },
+    });
+  }
+
+  /**
+   * Puts the client form's details on the candidate (T-2540, D-22533): only those in `missing`, so whoever may fill the
+   * form, a recruiter without write access to the candidate included, adds a blank detail and never changes one. An email
+   * another candidate of the agency has is a 409. Returns the details written; what is written is in the note, not its value.
+   */
+  private async fillCandidateDetails(
+    tx: Prisma.TransactionClient,
+    agencyId: string,
+    candidateId: string,
+    missing: readonly ClientFormDetail[],
+    details: ClientFormDetailsDto,
+  ): Promise<ClientFormDetail[]> {
+    const given = missing.filter(
+      (detail) => (details[detail] ?? null) !== null,
+    );
+    if (given.length === 0) return [];
+    const { email, education, experienceMonths, dateOfBirth } = details;
+    const has = (detail: ClientFormDetail) => given.includes(detail);
+    if (has('email') && email) {
+      const taken = await tx.candidate.findFirst({
+        where: { agencyId, email, id: { not: candidateId } },
+        select: { id: true },
+      });
+      if (taken) throw new ConflictException(EMAIL_TAKEN);
+    }
+    await tx.candidate.update({
+      where: { id: candidateId },
+      data: {
+        ...(has('email') ? { email } : {}),
+        ...(has('education') ? { education } : {}),
+        ...(has('experienceMonths') ? { experienceMonths } : {}),
+        ...(has('dateOfBirth') ? birthColumn(dateOfBirth) : {}),
+      },
+    });
+    return given;
   }
 
   /**
@@ -1186,7 +1295,7 @@ export class SubmissionsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true },
+      select: { id: true, vendorId: true },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
     const othersWhere: Prisma.SubmissionWhereInput = {
@@ -1251,6 +1360,7 @@ export class SubmissionsService {
       activeElsewhere: others,
       activeElsewhereHidden: Math.max(0, allCount - visibleCount),
       lastContactOutcome: lastContact,
+      needsInterested: candidate.vendorId === null,
     };
   }
 
@@ -1434,7 +1544,7 @@ export class SubmissionsService {
    * `'scope'` skips the scope but not the required fields (a vendor's assigned job under its recruiter, T-2338).
    * `candidateChecked` skips the candidate scope for the vendor portal's own candidate only (T-2338, D-22338).
    * `requireInterested` (staff `POST /submissions` only) needs the candidate's latest contact to be Interested, 409
-   * otherwise (T-2057, D-2241); it is checked after the scope, so a candidate outside it still gets the 400.
+   * otherwise (T-2057, D-2241), except for a vendor's candidate (T-2538); it is checked after the scope, so a candidate outside it still gets the 400.
    */
   async create(
     caller: Caller,
@@ -1472,7 +1582,10 @@ export class SubmissionsService {
       },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
-    if (requireInterested) await assertInterestedContact(db, candidate.id);
+    // The vendor is the one who spoke to its candidate (D-2241), and staff log no contact on one (T-2538, D-22533).
+    if (requireInterested && !candidate.vendorId) {
+      await assertInterestedContact(db, candidate.id);
+    }
     // A vendor's caps are checked under a row lock that must last until the insert commits (D-247).
     if (candidate.vendorId && db === this.prisma) {
       return this.prisma.$transaction((tx) =>
@@ -1737,6 +1850,12 @@ export class SubmissionsService {
     });
     const interviewAt = dto.interviewAt;
     await this.prisma.$transaction(async (tx) => {
+      // The booking this move skips asks for the client form, so the move does too (T-2535, D-22533).
+      await takeClientFormForMove(tx, {
+        submissionId: id,
+        from: current.stage,
+        to: dto.stage,
+      });
       await changeStage(tx, {
         submissionId: id,
         from: current.stage,
@@ -1748,10 +1867,11 @@ export class SubmissionsService {
         status,
         customStageId: dto.customStageId,
       });
-      // The interview happened: its round closes and the candidate goes on Lineups (T-2521, D-22521).
-      if (!sameStage && dto.stage === 'INTERVIEW_COMPLETED') {
-        await completeInterviewOnMove(tx, {
+      // What the move says of a round that is due: it closes, and an attended candidate goes on Lineups (T-2521, T-2536).
+      if (!sameStage) {
+        await closeInterviewOnMove(tx, {
           submissionId: id,
+          to: dto.stage,
           status,
           changedById: caller.id,
           note: dto.note,
@@ -1783,7 +1903,7 @@ export class SubmissionsService {
    * Sets the post-interview outcome by hand (T-2469, D-22469): HR select, Shortlisted, Shared with client, or any
    * other outcome as a correction. Held to `submissionWriteScope` (404 outside it); the same outcome again is a 400, read under a row lock (T-2484).
    * Never moves the stage or the status within it; `setPostInterviewStatus` logs from, to, who and the note. Selected and
-   * Rejected are set only by the client's Manager and the Owner, who move to Selected without approval: anyone else gets
+   * Rejected are set, and replaced once set (T-2537), only by the client's Manager and the Owner, who move to Selected without approval: anyone else gets
    * 403 `POST_INTERVIEW_NEEDS_APPROVAL` (T-2479, D-22479, T-2516, D-22516a).
    */
   async setPostInterview(
@@ -1792,21 +1912,26 @@ export class SubmissionsService {
     dto: SetPostInterviewStatusDto,
   ): Promise<SubmissionResponse> {
     const current = await this.visible(caller, id, true);
-    // Selected and Rejected stand for the stage move, which only the client's Manager and the Owner make (T-2516).
-    if (
-      !canSetPostInterviewStatus(
-        caller.role,
-        dto.status,
-        decidesStage(caller, current.requirement.client),
-      )
-    ) {
+    // Selected and Rejected stand for the stage move, which only the client's Manager and the Owner make (T-2516): nobody
+    // else sets one or replaces one that is there (T-2537, D-22533).
+    const assertMaySet = (status: PostInterviewStatus) => {
+      if (
+        canSetPostInterviewStatus(
+          caller.role,
+          status,
+          decidesStage(caller, current.requirement.client),
+        )
+      ) {
+        return;
+      }
       throw new ForbiddenException({
         statusCode: 403,
         message: POST_INTERVIEW_NEEDS_APPROVAL_MESSAGE,
         error: 'Forbidden',
         code: POST_INTERVIEW_NEEDS_APPROVAL,
       });
-    }
+    };
+    assertMaySet(dto.status);
     await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. The same-outcome check reads under it, so two people setting the
       // same outcome at once get one write and one 400, never two log rows (T-2484).
@@ -1814,6 +1939,7 @@ export class SubmissionsService {
         { postInterviewStatus: PostInterviewStatus | null }[]
       >`SELECT "postInterviewStatus" FROM "submissions" WHERE "id" = ${id} AND "archivedAt" IS NULL FOR UPDATE`;
       if (!locked) throw new NotFoundException(NO_SUBMISSION);
+      if (locked.postInterviewStatus) assertMaySet(locked.postInterviewStatus);
       if (locked.postInterviewStatus === dto.status) {
         throw new BadRequestException(
           `This candidate is already at ${POST_INTERVIEW_STATUS_LABEL[dto.status]}.`,

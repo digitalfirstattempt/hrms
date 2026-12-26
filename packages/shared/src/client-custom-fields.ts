@@ -1,3 +1,5 @@
+import { STAGES, type Stage } from "./stages.js";
+
 /**
  * Per-client submission fields (T-2457, D-22457, CH-27): extra questions the Owner or the client's Manager define for one
  * client (text, number, date or choice; required or not). Staff answer them when they put a candidate forward to one of that
@@ -167,12 +169,70 @@ export function clientFormGaps(
   return fields.filter((f) => !f.archivedAt).map((f) => f.id);
 }
 
-/** The 409 sentence of `clientFormGaps`: the first required field still unanswered, or the form nobody filled; null with no gap. */
+/**
+ * The candidate's own details every client form carries (T-2540, D-22533, Book1 REQUIREMENTS): the client tracker shows
+ * them beside the client's own questions. Keyed by the candidate's column, with the word a sentence uses.
+ */
+export const CLIENT_FORM_DETAIL_LABEL = {
+  email: "email",
+  education: "qualification",
+  experienceMonths: "experience",
+  dateOfBirth: "date of birth",
+} as const;
+export type ClientFormDetail = keyof typeof CLIENT_FORM_DETAIL_LABEL;
+export const CLIENT_FORM_DETAILS = Object.keys(CLIENT_FORM_DETAIL_LABEL) as ClientFormDetail[];
+
+/** The candidate columns `missingClientFormDetails` reads. */
+export interface ClientFormCandidate {
+  email: string | null;
+  education: string | null;
+  experienceMonths: number | null;
+  dateOfBirth: Date | string | null;
+}
+
+/** The details the candidate does not have yet, in list order. 0 months of experience (a fresher) is an answer. */
+export function missingClientFormDetails(candidate: ClientFormCandidate): ClientFormDetail[] {
+  return CLIENT_FORM_DETAILS.filter((detail) => {
+    const value = candidate[detail];
+    return value === null || (typeof value === "string" && value.trim() === "");
+  });
+}
+
+/** "email, qualification and date of birth". */
+export function clientFormDetailList(details: readonly ClientFormDetail[]): string {
+  const labels = details.map((d) => CLIENT_FORM_DETAIL_LABEL[d]);
+  return labels.length < 2 ? (labels[0] ?? "") : `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
+}
+
+/** The stages that say an interview took place, so the client form is due (T-2535, D-22533). */
+const AFTER_INTERVIEW_STAGES: readonly Stage[] = ["INTERVIEW_COMPLETED", "SELECTED", "JOINED"];
+
+/**
+ * Whether a move by hand skips the booking that asks for the client form (T-2535, D-22533), so the move asks for it: from
+ * before Interview scheduled past the interview, or from Dropped with no interview round and no joining. A dropped
+ * candidate with either had the form asked for already.
+ */
+export function moveNeedsClientForm(from: Stage, to: Stage, has: { interviewRound: boolean; joining: boolean }): boolean {
+  if (!AFTER_INTERVIEW_STAGES.includes(to)) return false;
+  if (from === "DROPPED") return !has.interviewRound && !has.joining;
+  return STAGES.indexOf(from) < STAGES.indexOf("INTERVIEW_SCHEDULED");
+}
+
+/** The 409 of `moveNeedsClientForm` for a dropped candidate: the form cannot be filled while they are dropped. */
+export const DROPPED_CLIENT_FORM_MESSAGE =
+  "The client form is not filled. Move the candidate back to an earlier stage, fill it in, then make this move.";
+
+/**
+ * The 409 sentence of `clientFormGaps` and `missingClientFormDetails`: the first required field still unanswered, the
+ * candidate's missing details, or the form nobody filled; null with no gap.
+ */
 export function clientFieldsRequiredForInterviewSentence(
   fields: readonly Pick<ClientCustomFieldRule, "id" | "label" | "required">[],
   missing: readonly string[],
+  details: readonly ClientFormDetail[] = [],
 ): string | null {
   const first = fields.find((f) => f.id === missing[0]);
-  if (first && !first.required) return "The client form has no answers yet. Fill it in before an interview can be booked.";
-  return first ? `This client needs "${first.label}" before an interview can be booked. Fill in the client form.` : null;
+  if (first?.required) return `This client needs "${first.label}" before an interview can be booked. Fill in the client form.`;
+  if (details.length > 0) return `The client form needs the candidate's ${clientFormDetailList(details)}. Fill it in before the interview.`;
+  return first ? "The client form has no answers yet. Fill it in before an interview can be booked." : null;
 }

@@ -56,7 +56,11 @@ describe('earningsIncentive (T-2155, T-2333, T-2508)', () => {
     amountPaise: 5_000,
     dueOn: new Date('2026-11-20T00:00:00Z'),
     receiptOn: null,
-    joining: { invoiceLines: [], submission: { invoiceLines: [] } },
+    joining: {
+      invoiceLines: [],
+      submission: { invoiceLines: [] },
+      replacementCases: [],
+    },
     ...over,
   });
   const paid = (over: Partial<Row>) => earningsIncentive(row(over)).clientPaid;
@@ -69,12 +73,32 @@ describe('earningsIncentive (T-2155, T-2333, T-2508)', () => {
         submission: {
           invoiceLines: selection === null ? [] : invoice(selection),
         },
+        replacementCases: [],
       },
     });
     expect(paid(lines(99, null))).toBe(false);
     expect(paid(lines(100, null))).toBe(true);
     expect(paid(lines(null, 100))).toBe(true);
     expect(paid(lines(99, 100))).toBe(false);
+  });
+
+  it('is paid by the client once the invoice of the linked replacement is settled (T-2533)', () => {
+    const replacedBy = (settled: number) => ({
+      joining: {
+        invoiceLines: [],
+        submission: { invoiceLines: [] },
+        replacementCases: [
+          {
+            replacementJoining: {
+              invoiceLines: invoice(settled),
+              submission: { invoiceLines: [] },
+            },
+          },
+        ],
+      },
+    });
+    expect(paid(replacedBy(100))).toBe(true);
+    expect(paid(replacedBy(99))).toBe(false);
   });
 
   it('counts a receipt row as paid, and one with no joining as not waiting', () => {

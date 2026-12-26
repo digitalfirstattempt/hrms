@@ -19007,6 +19007,7 @@ export interface components {
             joiningDate: string | null;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
             clientFields: components["schemas"]["ClientCustomFieldResponse"][];
+            missingCandidateDetails: ("email" | "education" | "experienceMonths" | "dateOfBirth")[];
             /** @enum {string|null} */
             callStatus: "NOT_CONNECTED" | "CONTACTED" | "INTERESTED" | "NOT_INTERESTED" | null;
             /** Format: date-time */
@@ -19044,6 +19045,7 @@ export interface components {
             activeElsewhereHidden: number;
             /** @enum {string|null} */
             lastContactOutcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED" | null;
+            needsInterested: boolean;
         };
         ClientTrackerCandidate: {
             /** Format: uuid */
@@ -19322,11 +19324,24 @@ export interface components {
             note: string | null;
             reason: string;
         };
+        ClientFormDetailsDto: {
+            /** @example deepa@example.test */
+            email?: string | null;
+            experienceMonths?: number | null;
+            /** @example B.Com */
+            education?: string | null;
+            /**
+             * Format: date
+             * @example 1995-03-10
+             */
+            dateOfBirth?: string | null;
+        };
         UpdateClientAnswersDto: {
             /** @description Field id to answer text. */
             clientFieldAnswers: {
                 [key: string]: string;
             };
+            candidateDetails?: components["schemas"]["ClientFormDetailsDto"];
         };
         PrescreenAnswerResponse: {
             /** Format: uuid */
@@ -41821,7 +41836,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer. */
+            /** @description The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested (a vendor’s candidate needs none); or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds, details) when the client form is not filled. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -42622,7 +42637,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer. */
+            /** @description Someone else moved it meanwhile, or (Proceed for interview, or a move past the interview that skips the booking) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds and details when the client form is not filled. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47175,7 +47190,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them). */
+            /** @description That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form is not filled (fieldIds lists the questions, details the candidate’s blank ones). */
             409: {
                 headers: {
                     [name: string]: unknown;

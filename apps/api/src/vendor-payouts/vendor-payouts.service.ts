@@ -20,6 +20,7 @@ import {
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { replacementLines, seatLine } from '../common/seat-invoice-line.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -129,6 +130,21 @@ export async function lockPayout(
   return row;
 }
 
+type PaidCount = { _count: { invoiceLines: number } };
+type PaidLines = PaidCount & { submission: PaidCount };
+
+/** Whether the client has paid for the seat: a paid line of the placement or of its linked replacement (T-2533). */
+function seatPaid(
+  joining: PaidLines & {
+    replacementCases?: { replacementJoining: PaidLines | null }[];
+  },
+): boolean {
+  const replacement = joining.replacementCases?.[0]?.replacementJoining;
+  return [joining, ...(replacement ? [replacement] : [])].some(
+    (j) => j._count.invoiceLines + j.submission._count.invoiceLines > 0,
+  );
+}
+
 /** The facts `eligibilityOf` reads, as one `select`, the same for the list rows and the re-check under a lock (T-995). */
 function commissionFactsSelect(today: string, fields: Prisma.InvoiceFieldRefs) {
   const paid = {
@@ -146,7 +162,22 @@ function commissionFactsSelect(today: string, fields: Prisma.InvoiceFieldRefs) {
       take: 1,
     },
     joining: {
-      select: { _count: paid, submission: { select: { _count: paid } } },
+      select: {
+        _count: paid,
+        submission: { select: { _count: paid } },
+        replacementCases: {
+          where: { status: 'FULFILLED' },
+          select: {
+            replacementJoining: {
+              select: {
+                _count: paid,
+                submission: { select: { _count: paid } },
+              },
+            },
+          },
+          take: 1,
+        },
+      },
     },
   } satisfies Prisma.VendorPayoutSelect;
 }
@@ -171,10 +202,7 @@ async function eligibilityNow(
       replacementEndsOn: fromDbDate(row.replacementEndsOn),
       seatEligibleOn: fromDbDate(row.seatEligibleOn),
       clientPaidRequired: row.needsClientPaid,
-      clientPaid:
-        row.joining._count.invoiceLines +
-          row.joining.submission._count.invoiceLines >
-        0,
+      clientPaid: seatPaid(row.joining),
       liabilityOpen: row.liabilities.length > 0,
     },
     today,
@@ -246,12 +274,12 @@ async function releasedNow(
         select: {
           invoiceLines: COLLECTION_LINE,
           submission: { select: { invoiceLines: COLLECTION_LINE } },
+          replacementCases: replacementLines(COLLECTION_LINE),
         },
       },
     },
   });
-  const line =
-    row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+  const line = seatLine(row.joining);
   if (!line) return null;
   return releasedOf(
     { ...locked, kind: row.kind, basisPoints: row.basisPoints },
@@ -378,6 +406,19 @@ function payoutSelect(
             _count: paid,
           },
         },
+        replacementCases: {
+          where: { status: 'FULFILLED' },
+          select: {
+            replacementJoining: {
+              select: {
+                invoiceLines: lines,
+                _count: paid,
+                submission: { select: { invoiceLines: lines, _count: paid } },
+              },
+            },
+          },
+          take: 1,
+        },
       },
     },
     agreement: { select: { version: true } },
@@ -477,8 +518,7 @@ function toResponse(
   const joiningDate = fromDbDate(joining.joiningDate);
   const dueDay = fromDbDate(dueOn);
   const replacementEnd = fromDbDate(replacementEndsOn);
-  const clientPaid =
-    joining._count.invoiceLines + joining.submission._count.invoiceLines > 0;
+  const clientPaid = seatPaid(joining);
   const liabilityOpen = liabilities[0]?.status === 'PROPOSED';
   const commission = eligibilityOf(
     {
@@ -492,7 +532,7 @@ function toResponse(
     },
     today,
   );
-  const line = joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
+  const line = seatLine(joining);
   let invoice: VendorPayoutInvoice | null = null;
   if (line) {
     const { id, number, dueDate } = line.invoice;

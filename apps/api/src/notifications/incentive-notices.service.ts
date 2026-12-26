@@ -18,6 +18,7 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { replacementLines, seatLine } from '../common/seat-invoice-line.js';
 import { addIncentive, invoicePaid } from '../incentives/incentive-earnings.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -97,7 +98,7 @@ type ClientLine = {
 
 /**
  * `clientPaid` of an incentive as `IncentivesService.earnings` reads it: a receipt row is client money in hand (T-2333),
- * a slab row (no joining) is null, a joining row is whether its live invoice line (the joining's, else its submission's)
+ * a slab row (no joining) is null, a joining row is whether its live invoice line (`seatLine`: its own, else its replacement's)
  * is paid (`invoicePaid`); not invoiced yet is false.
  */
 export function incentiveClientPaid(row: {
@@ -105,12 +106,17 @@ export function incentiveClientPaid(row: {
   joining: {
     invoiceLines: ClientLine[];
     submission: { invoiceLines: ClientLine[] };
+    replacementCases?: {
+      replacementJoining: {
+        invoiceLines: ClientLine[];
+        submission: { invoiceLines: ClientLine[] };
+      } | null;
+    }[];
   } | null;
 }): boolean | null {
   if (row.receiptOn) return true;
   if (!row.joining) return null;
-  const line =
-    row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+  const line = seatLine(row.joining);
   return line !== undefined && invoicePaid(line.invoice);
 }
 
@@ -342,6 +348,7 @@ export class IncentiveNoticesService {
           select: {
             invoiceLines: CLIENT_LINE,
             submission: { select: { invoiceLines: CLIENT_LINE } },
+            replacementCases: replacementLines(CLIENT_LINE),
           },
         },
       },

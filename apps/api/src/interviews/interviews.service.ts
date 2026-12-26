@@ -97,7 +97,13 @@ import {
   raiseStageRequest,
 } from '../stage-requests/raise-stage-request.js';
 
-import { cancelRoundRequest, droppedByNoShow } from './no-show-return.js';
+import { CLIENT_FORM_DETAIL_MISSING } from '../submissions/client-tracker.js';
+import {
+  cancelRoundRequest,
+  droppedByNoShow,
+  resultMoveOf,
+  takenBackLabel,
+} from './no-show-return.js';
 
 export { DROPPED, nextRound, roundTaken } from './schedule-round.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
@@ -1097,7 +1103,8 @@ export class InterviewsService {
 
   /**
    * The submissions of these whose client form the caller may fill (T-2509): what
-   * `PATCH /submissions/:id/client-answers` accepts (`submissionWriteScope`, not dropped, a client with live questions).
+   * `PATCH /submissions/:id/client-answers` accepts (`submissionWriteScope`, not dropped, a client with live questions or a
+   * candidate detail still blank, T-2540).
    * One read, bounded by the page's ids.
    */
   private async fillableForms(
@@ -1113,11 +1120,16 @@ export class InterviewsService {
           LIVE_SUBMISSION,
           {
             stage: { not: 'DROPPED' },
-            requirement: {
-              client: {
-                submissionCustomFields: { some: { archivedAt: null } },
+            OR: [
+              {
+                requirement: {
+                  client: {
+                    submissionCustomFields: { some: { archivedAt: null } },
+                  },
+                },
               },
-            },
+              { candidate: CLIENT_FORM_DETAIL_MISSING },
+            ],
           },
         ],
       },
@@ -1257,6 +1269,16 @@ export class InterviewsService {
     const resultChanged = result !== undefined && result !== current.result;
     const nextResult =
       result ?? (status === 'COMPLETED' ? current.result : null);
+    // The stage move a result made is undone with the result (T-2539, D-22533).
+    const wrongMove =
+      current.status === 'COMPLETED' && current.result && status !== 'COMPLETED'
+        ? await resultMoveOf(
+            this.prisma,
+            current.submission.id,
+            current.round,
+            current.result,
+          )
+        : null;
     // A result, or a No show (T-2357, D-22357), moves the candidate like a person's move.
     const resultMove = result
       ? await this.resultMove(caller, current, {
@@ -1269,9 +1291,19 @@ export class InterviewsService {
             target: NO_SHOW_MOVE,
             label: SUBMISSION_STATUS_LABEL[NO_SHOW_MOVE.status],
             note: dto.note,
-            onlyFrom: NO_SHOW_DROPS_FROM,
+            // From wherever the wrong result put them (T-2539), else from the interview stages only.
+            onlyFrom: wrongMove ? undefined : NO_SHOW_DROPS_FROM,
           })
-        : null;
+        : wrongMove
+          ? await this.resultMove(caller, current, {
+              target:
+                status === 'SCHEDULED'
+                  ? { stage: 'INTERVIEW_SCHEDULED', status: null }
+                  : wrongMove.before,
+              label: takenBackLabel(current.result!),
+              note: dto.note,
+            })
+          : null;
 
     try {
       await this.writeUpdate(caller, id, dto, {
@@ -1287,6 +1319,11 @@ export class InterviewsService {
         resultChanged,
         nextResult,
         resultMove,
+        undoesDrop:
+          wrongMove !== null &&
+          resultMove?.kind === 'MOVE' &&
+          resultMove.from === 'DROPPED' &&
+          resultMove.to !== 'DROPPED',
       });
     } catch (error) {
       // Two requests for one candidate at once trip the partial unique index (T-2128).
@@ -1296,7 +1333,7 @@ export class InterviewsService {
     }
     // A Selected result that moved the candidate emails the line once (T-2364, D-22364); an ask mails on
     // approval instead. Best effort: the service logs and never throws.
-    if (resultMove?.kind === 'MOVE' && resultMove.to === 'SELECTED') {
+    if (result && resultMove?.kind === 'MOVE' && resultMove.to === 'SELECTED') {
       await this.selectedMail.send(resultMove.submissionId);
     }
     return this.findOne(caller, id);
@@ -1320,6 +1357,8 @@ export class InterviewsService {
       resultChanged: boolean;
       nextResult: InterviewResult | null;
       resultMove: ResultMove | null;
+      /** The update takes back the result that dropped the candidate, so the drop does not stand (T-2539). */
+      undoesDrop: boolean;
     },
   ): Promise<void> {
     const {
@@ -1335,6 +1374,7 @@ export class InterviewsService {
       resultChanged,
       nextResult,
       resultMove,
+      undoesDrop,
     } = plan;
     const reason = dto.note?.trim() || null;
     const revives = revivesInterview(moved, statusChanged, status);
@@ -1348,7 +1388,7 @@ export class InterviewsService {
           where: { id: current.submission.id },
           select: { stage: true, status: true },
         });
-        if (locked.stage === 'DROPPED') {
+        if (locked.stage === 'DROPPED' && !undoesDrop) {
           // A new date for the No show that dropped the candidate brings them back (T-2509); any other drop stands.
           comesBack =
             moved &&
@@ -1446,6 +1486,16 @@ export class InterviewsService {
           note: `${resultGone ? `Round ${current.round} is no longer Completed.` : `The result of round ${current.round} was changed.`}${reason ? ` ${reason}` : ''}`,
         });
       }
+      if (status === 'COMPLETED' && statusChanged) {
+        // Completed again: a request to undo the result that was taken back must not move the candidate later (T-2539).
+        await cancelRoundRequest(tx, {
+          submissionId: current.submission.id,
+          round: current.round,
+          raisedBy: 'TAKEN_BACK',
+          changedById: caller.id,
+          note: `Round ${current.round} is Completed again.${reason ? ` ${reason}` : ''}`,
+        });
+      }
       if (current.status === 'NO_SHOW' && status !== 'NO_SHOW' && revives) {
         await cancelRoundRequest(tx, {
           submissionId: current.submission.id,
@@ -1520,14 +1570,22 @@ export class InterviewsService {
       }
       if (resultMove) {
         // A result is a person's move (T-2059): the same `changeStage` as `POST /submissions/:id/move`.
-        await changeStage(tx, {
-          submissionId: resultMove.submissionId,
-          from: resultMove.from,
-          to: resultMove.to,
-          status: resultMove.status,
-          note: resultMove.note,
-          changedById: caller.id,
-        });
+        try {
+          await changeStage(tx, {
+            submissionId: resultMove.submissionId,
+            from: resultMove.from,
+            to: resultMove.to,
+            status: resultMove.status,
+            note: resultMove.note,
+            changedById: caller.id,
+          });
+        } catch (error) {
+          // One live submission per candidate and job, as for a No show brought back.
+          if (undoesDrop && isUniqueViolation(error)) {
+            throw new ConflictException(ALREADY_BACK);
+          }
+          throw error;
+        }
         return;
       }
       if (result || (!moved && !statusChanged)) return;

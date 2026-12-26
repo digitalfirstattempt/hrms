@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { vi } from 'vitest';
 import { Prisma } from '../generated/prisma/client.js';
-import { completeInterviewOnMove } from '../submissions/interview-completed-move.js';
+import { closeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import { moveStage } from '../submissions/stage-move.js';
 import {
   NOT_APPROVED,
@@ -50,7 +50,7 @@ import {
 } from './data-migration-rows.js';
 
 vi.mock('../submissions/interview-completed-move.js', () => ({
-  completeInterviewOnMove: vi.fn().mockResolvedValue(undefined),
+  closeInterviewOnMove: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../submissions/stage-move.js', () => ({
   moveStage: vi.fn().mockResolvedValue(undefined),
@@ -1158,7 +1158,7 @@ describe('DataMigrationService.run: candidates', () => {
       changedById: owner.id,
       note: MIGRATION_STAGE_NOTE,
     });
-    expect(completeInterviewOnMove).not.toHaveBeenCalled();
+    expect(closeInterviewOnMove).not.toHaveBeenCalled();
     expect(result.rows[0].outcome).toBe('CREATED');
   });
 
@@ -1169,8 +1169,9 @@ describe('DataMigrationService.run: candidates', () => {
       csv('K1,Deepa,9876543210,J1,Interview completed,,'),
       candDto(FULL),
     );
-    expect(completeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(h.prisma, {
+    expect(closeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(h.prisma, {
       submissionId: 'sub1',
+      to: 'INTERVIEW_COMPLETED',
       status: null,
       changedById: owner.id,
       note: MIGRATION_STAGE_NOTE,

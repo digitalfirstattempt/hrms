@@ -1,5 +1,6 @@
 import type { VendorEarningsBucket } from '@fa/shared';
 import { fromDbDate } from '../common/date-only.js';
+import { replacementLines, seatLine } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   emptyBuckets,
@@ -78,6 +79,7 @@ export const INCENTIVE_EARNINGS_SELECT = {
     select: {
       invoiceLines: EARNINGS_LINE,
       submission: { select: { invoiceLines: EARNINGS_LINE } },
+      replacementCases: replacementLines(EARNINGS_LINE),
     },
   },
 } satisfies Prisma.IncentiveSelect;
@@ -86,9 +88,7 @@ export const INCENTIVE_EARNINGS_SELECT = {
 export function earningsIncentive(
   row: Prisma.IncentiveGetPayload<{ select: typeof INCENTIVE_EARNINGS_SELECT }>,
 ): IncentiveForEarnings {
-  const line = row.joining
-    ? (row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0])
-    : undefined;
+  const line = row.joining ? seatLine(row.joining) : undefined;
   return {
     status: row.status,
     heldAt: row.heldAt,

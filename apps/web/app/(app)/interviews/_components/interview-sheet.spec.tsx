@@ -47,6 +47,7 @@ const sub = (extra: Record<string, unknown> = {}) => ({
   requirement: { title: "Cook", client: { name: "Deepa Foods" } },
   clientFields: fields,
   clientFieldAnswers: [],
+  missingCandidateDetails: [],
   ...extra,
 });
 

@@ -11,15 +11,15 @@ import { useDuplicateCheck } from "../pipeline/_components/queries";
 /**
  * Add to requirement on the candidate detail (T-2356a): once the sheet opened by an Interested contact is dismissed, this
  * opens the same guided flow again with the candidate fixed. It shows only while the candidate's newest contact is
- * Interested and the person may add submissions; the API checks both again on save.
+ * Interested, or for a vendor's candidate (T-2538), and the person may add submissions; the API checks both again on save.
  */
 export function AddToRequirementAction({ candidate, archived }: { candidate: { id: string; name: string }; archived: boolean }) {
   const me = useCurrentUser();
   const [open, setOpen] = useState(false);
   const may = mayAddToRequirement(me.role, archived);
-  // The candidate-only duplicate check carries the newest contact outcome; it is not asked for when the person may not add.
+  // The candidate-only duplicate check carries the pipeline gate; it is not asked for when the person may not add.
   const gate = useDuplicateCheck(may ? candidate.id : null, null).data;
-  if (!addToRequirementShown({ role: me.role, archived, lastContactOutcome: gate?.lastContactOutcome })) return null;
+  if (!addToRequirementShown({ role: me.role, archived, gate })) return null;
   return (
     <>
       <Button type="button" size="sm" className="w-fit" onClick={() => setOpen(true)}>

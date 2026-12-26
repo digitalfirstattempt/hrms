@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { STAGES, STAGE_LABEL, defaultStageRule, type PipelineStageRule, type Stage } from "@fa/shared";
+import { DROPPED_CLIENT_FORM_MESSAGE, STAGES, STAGE_LABEL, defaultStageRule, type PipelineStageRule, type Stage } from "@fa/shared";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -47,6 +47,9 @@ const sub = (stage: Stage, extra: Record<string, unknown> = {}) =>
     stageApprover: { id: "u8", name: "Deepa Manager" },
     hasInterviewRound: true,
     joiningDate: null,
+    clientFields: [],
+    clientFieldAnswers: [],
+    missingCandidateDetails: [],
     pendingRequest: null,
     joiningConfirmer: { id: "u9", name: "Deepa" },
     candidate: { id: "c", name: "Deepa Rao" },
@@ -288,6 +291,36 @@ describe("MoveDialog client form prompt (T-2465)", () => {
   it("does not prompt on a move that books no interview", () => {
     open({ submission: sub("INTERESTED", { clientFields: fields, clientFieldAnswers: [] }), to: "SCREENING" });
     expect(screen.queryByText(/The client form is missing/)).toBeNull();
+  });
+
+  it("prompts on a move that skips the booking, from before Interview scheduled past the interview (T-2535)", () => {
+    const gap = { clientFields: fields, clientFieldAnswers: [], missingCandidateDetails: ["email"] };
+    open({ submission: sub("INTERESTED", gap), to: "INTERVIEW_COMPLETED" });
+    expect(screen.getByText(/missing Qualification, DOB\. The client form needs the candidate's email\. Fill it in before this move\./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fill client form" })).toBeTruthy();
+    cleanup();
+    open({ submission: sub("INTERVIEW_SCHEDULED", gap), to: "INTERVIEW_COMPLETED" });
+    expect(screen.queryByRole("button", { name: "Fill client form" })).toBeNull();
+  });
+
+  it("tells to move a dropped candidate with no interview back first, with no form to open (T-2535)", () => {
+    const dropped = { hasInterviewRound: false, clientFields: fields };
+    open({ submission: sub("DROPPED", dropped), to: "SELECTED" });
+    expect(screen.getByText(DROPPED_CLIENT_FORM_MESSAGE)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Fill client form" })).toBeNull();
+    cleanup();
+    open({ submission: sub("DROPPED", { ...dropped, hasInterviewRound: true }), to: "SELECTED" });
+    expect(screen.queryByText(DROPPED_CLIENT_FORM_MESSAGE)).toBeNull();
+  });
+
+  it("opens the client form when a request is refused for it (T-2535)", () => {
+    mocks.role = "RECRUITER";
+    open({ submission: sub("INTERESTED", { clientFields: fields }), to: "SELECTED" });
+    expect(screen.getByText(/Fill it in before this move/)).toBeTruthy();
+    submit("Ask for approval");
+    const { onError } = mocks.ask.mutate.mock.calls[0][1] as { onError: (e: unknown) => void };
+    act(() => onError(new ApiError(409, ["Fill in the client form."], "CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW")));
+    expect(screen.getByRole("heading", { name: "Fill client form" })).toBeTruthy();
   });
 });
 

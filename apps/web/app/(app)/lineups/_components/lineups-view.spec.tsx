@@ -89,6 +89,14 @@ describe("LineupsView replacement and small screens (T-2515)", () => {
     expect(show(row({ vendor: null, vendorRemark: null }))).not.toContain("Vendor remark");
   });
 
+  it("shows no action menu when the outcome is the Manager's and the row is not the caller's (T-2537)", () => {
+    show(row({ postInterviewStatus: "SELECTED", owner: { id: "someone-else", name: "Deepa" } }), "TL");
+    expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
+    cleanup();
+    show(row({ postInterviewStatus: "HR_SELECT", owner: { id: "someone-else", name: "Deepa" } }), "TL");
+    expect(screen.getByRole("button", { name: /Actions for/ })).toBeTruthy();
+  });
+
   it("opens the shared remark dialog on the row's manager remark and saves it to the submission", async () => {
     show(row(MONEY));
     const user = userEvent.setup();

@@ -2,7 +2,7 @@
 
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
-import { clientFormGapText, mayFillClientForm, missingClientFields } from "@/app/(app)/candidates/pipeline/_components/interested-flow";
+import { clientFormGapText, mayFillClientForm } from "@/app/(app)/candidates/pipeline/_components/interested-flow";
 import { useSubmission, type Submission } from "@/app/(app)/candidates/pipeline/_components/queries";
 
 /**
@@ -15,11 +15,11 @@ import { useSubmission, type Submission } from "@/app/(app)/candidates/pipeline/
 export function ClientFormPrompt({ submissionId, onFill, refused = false }: { submissionId: string; onFill: (submission: Submission) => void; refused?: boolean }) {
   const { data: submission } = useSubmission(submissionId);
   if (!submission || !mayFillClientForm(submission)) return null;
-  const gaps = missingClientFields(submission.clientFields, submission.clientFieldAnswers);
-  if (gaps.length === 0 && !refused) return null;
+  const gap = clientFormGapText(submission);
+  if (gap === null && !refused) return null;
   return (
     <ErrorNote tone={refused ? "danger" : "warning"}>
-      {gaps.length > 0 ? clientFormGapText(gaps) : "The client form has required questions with no answer."} Fill it in
+      {gap ?? "The client form has required questions with no answer."} Fill it in
       before the interview can be booked.{" "}
       <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onFill(submission)}>
         Fill client form

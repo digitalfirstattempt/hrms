@@ -43,7 +43,7 @@ import {
 import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { customFieldsBody, type CustomTexts } from "@/lib/custom-fields";
 import { duplicateWarning } from "./duplicate-warning";
-import { experienceFromResume, RESUME_ACCEPT, resumeProblem } from "./format";
+import { experienceFromResume, experienceToMonths, RESUME_ACCEPT, resumeProblem } from "./format";
 import { useCreateSubmission } from "../pipeline/_components/queries";
 import { CandidateStatusFields } from "./candidate-status-fields";
 import {
@@ -58,6 +58,7 @@ import {
   type StatusChoice,
   type StatusProgress,
 } from "./candidate-status";
+import { bookingDetails } from "../pipeline/_components/interested-flow";
 import { useCheckDuplicates, useCreateCandidate, useLogCandidateContact, useParseResume, useUploadResume, type Candidate } from "./queries";
 
 const STEP_ICON = { candidate: UserRound, profile: Briefcase, source: FileText, review: ClipboardCheck } as const;
@@ -175,7 +176,13 @@ export function CandidateWizardForm({
     };
     const custom = customFieldsBody(live, texts);
     const missing = choice.requirement ? wizardMissingFields(text, resume?.name ?? null, choice.requirement.requiredFields ?? []) : [];
-    const status = canPutForward ? statusProblems(choice, missing) : {};
+    // An interview needs the details every client form carries (T-2540); a figure the step checks refuse counts as empty.
+    const details = bookingDetails(
+      { email: text("email"), education: text("education"), experienceMonths: experienceToMonths(text("expYears"), text("expMonths")) ?? null, dateOfBirth: text("dateOfBirth") },
+      missing,
+      choice.interviewDay !== "",
+    );
+    const status = canPutForward ? statusProblems(choice, missing, details) : {};
     const checks: CandidateWizardValues = { text, customErrors: custom.errors ?? {}, resumeProblem: resume ? resumeProblem(resume) : null, today: todayInIndia(), status };
     return { text, custom, checks };
   };

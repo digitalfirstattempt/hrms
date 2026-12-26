@@ -1,4 +1,5 @@
 import { fromDbDate } from '../common/date-only.js';
+import { replacementLines, seatLine } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   payoutStanding,
@@ -55,6 +56,7 @@ export const EARNINGS_SELECT = {
     select: {
       invoiceLines: EARNINGS_LINE,
       submission: { select: { invoiceLines: EARNINGS_LINE } },
+      replacementCases: replacementLines(EARNINGS_LINE),
     },
   },
 } satisfies Prisma.VendorPayoutSelect;
@@ -63,10 +65,9 @@ export type EarningsRow = Prisma.VendorPayoutGetPayload<{
   select: typeof EARNINGS_SELECT;
 }>;
 
-/** One `EARNINGS_SELECT` row as `addPayout` and `payoutStanding` read it: days as `YYYY-MM-DD`, the joining's invoice else the submission's. */
+/** One `EARNINGS_SELECT` row as `addPayout` and `payoutStanding` read it: days as `YYYY-MM-DD`, the seat's one invoice (`seatLine`). */
 export function earningsPayout(row: EarningsRow): PayoutForEarnings {
-  const line =
-    row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
+  const line = seatLine(row.joining);
   const liability = row.liabilities[0];
   return {
     ...row,

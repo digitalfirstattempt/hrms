@@ -188,6 +188,16 @@ export const TOTALLED_JOINING: Prisma.JoiningWhereInput = {
 };
 
 /**
+ * A dropped joining whose seat a linked replacement filled (T-2533, D-22533): its restored vendor payout and incentive are
+ * the seat's (D-1796), so the payout totals count them even when its fee is not owed any more.
+ */
+export const REPLACED_JOINING: Prisma.JoiningWhereInput = {
+  droppedOn: { not: null },
+  submission: { AND: [LIVE_SUBMISSION, { stage: 'DROPPED' }] },
+  replacementCases: { some: { status: 'FULFILLED' } },
+};
+
+/**
  * The client fee of one joining (T-2464, T-2505a, T-2507), whose client's fee and terms in force are already applied. A
  * billed joining keeps the fee on its invoice line (T-2522, D-22522): a later fee or CTC change never moves it. Else a
  * client billed per selection pays the selection invoice's own price (`requirementFee`), as on Lineups, any other client
@@ -366,7 +376,8 @@ const CAPPED_TOTAL: MoneyTotal = {
  * The money totals of every billable joining matching `where` (T-2471 and T-2480: the Lineups total; T-2484: billable
  * only, plus the vendor payout and recruiter payout, also on Joinings), for `canSeeAllJoiningPayouts` only (null
  * otherwise). Only `BILLABLE_JOINING` rows count, so a Zero or Pro rata client's drop inside the replacement period and
- * a joining not joined yet add nothing. The fee of a client billed per selection follows its own rule instead (`selectionBillable`, T-2505a,
+ * a joining not joined yet add nothing. The payouts also count a dropped joining whose seat was filled (`REPLACED_JOINING`,
+ * T-2533): the replacement carries the seat's fee, and the dropped one its payouts. The fee of a client billed per selection follows its own rule instead (`selectionBillable`, T-2505a,
  * T-2507), as billing and Lineups do: Selected and Joined count, any drop does not. The fee is priced as `joiningAmountsOf` prices one row; the vendor payout is the latest not cancelled
  * per joining and the recruiter payout the live incentives, each in the caller's payout scope. One read of at most
  * `FEE_TOTAL_CAP + 1` joinings (T-2480): over the cap it answers `capped` with no sums, never a partial one; the payout
@@ -379,14 +390,23 @@ export async function joiningMoneyTotal(
   where: Prisma.JoiningWhereInput,
 ): Promise<MoneyTotal | null> {
   if (!canSeeAllJoiningPayouts(caller.role)) return null;
-  const rows = await prisma.joining.findMany({
-    where: { AND: [where, TOTALLED_JOINING] },
-    select: TOTAL_FEE_SELECT,
-    orderBy: { id: 'asc' },
-    take: FEE_TOTAL_CAP + 1,
-  });
-  if (rows.length > FEE_TOTAL_CAP) return CAPPED_TOTAL;
-  if (rows.length === 0) {
+  const page = { orderBy: { id: 'asc' }, take: FEE_TOTAL_CAP + 1 } as const;
+  const [rows, replaced] = await Promise.all([
+    prisma.joining.findMany({
+      where: { AND: [where, TOTALLED_JOINING] },
+      select: TOTAL_FEE_SELECT,
+      ...page,
+    }),
+    prisma.joining.findMany({
+      where: { AND: [where, REPLACED_JOINING] },
+      select: { id: true },
+      ...page,
+    }),
+  ]);
+  // A Full client's billed drop that was replaced is in both reads; it counts once.
+  const ids = [...new Set([...rows, ...replaced].map((row) => row.id))];
+  if (ids.length > FEE_TOTAL_CAP) return CAPPED_TOTAL;
+  if (ids.length === 0) {
     return {
       clientFeePaise: 0,
       vendorPayoutPaise: 0,
@@ -394,7 +414,6 @@ export async function joiningMoneyTotal(
       capped: false,
     };
   }
-  const ids = rows.map((row) => row.id);
   // `applyInForce` sets each row's client fee in force today, like `joiningAmountsOf`.
   const [terms, { vendorPayouts, incentives }] = await Promise.all([
     revisions.applyInForce(

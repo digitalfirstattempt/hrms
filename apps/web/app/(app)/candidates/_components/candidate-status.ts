@@ -4,7 +4,9 @@ import {
   CONTACT_OUTCOME_LABEL,
   CONTACT_WIZARD_OUTCOMES,
   PIPELINE_GATE_OUTCOME,
+  clientFormDetailList,
   missingSubmissionFields,
+  type ClientFormDetail,
   type ClientSubmissionField,
   type ContactChannel,
   type InterviewMode,
@@ -100,10 +102,10 @@ export function missingFieldsSentence(missing: readonly ClientSubmissionField[])
 
 /**
  * What is wrong with the status part, by input id: nothing for `unset`; a reason for Not interested; for Interested a
- * requirement, the client's required fields (`missing`, from `wizardMissingFields`) and a whole interview. The API checks
- * all of it again.
+ * requirement, the client's required fields (`missing`, from `wizardMissingFields`), a whole interview and, with an interview
+ * day, the client form's own details (`details`, from `bookingDetails`, T-2540). The API checks all of it again.
  */
-export function statusProblems(choice: StatusChoice, missing: readonly ClientSubmissionField[]): Record<string, string> {
+export function statusProblems(choice: StatusChoice, missing: readonly ClientSubmissionField[], details: readonly ClientFormDetail[] = []): Record<string, string> {
   const problems: Record<string, string> = {};
   if (statusNeedsReason(choice.status) && choice.reason.trim() === "") problems.statusReason = `Give a reason for ${CANDIDATE_STATUS_LABEL[choice.status]}.`;
   if (choice.status !== "INTERESTED") return problems;
@@ -112,7 +114,8 @@ export function statusProblems(choice: StatusChoice, missing: readonly ClientSub
     return problems;
   }
   const fields = missingFieldsSentence(missing);
-  if (fields) problems.requiredFields = fields;
+  const form = details.length > 0 ? `The client form needs the candidate's ${clientFormDetailList(details)} before an interview is booked. Fill ${details.length === 1 ? "it" : "them"} in the earlier steps.` : null;
+  if (fields || form) problems.requiredFields = [fields, form].filter(Boolean).join(" ");
   // The client's own fields (T-2457): a required one unanswered or an answer of the wrong kind, under `clientFields.<id>`.
   for (const [id, problem] of Object.entries(clientFieldErrors(clientFieldsOf(choice.requirement), choice.clientAnswers, choice.interviewDay !== ""))) {
     problems[`${CLIENT_FIELD_PROBLEM}${id}`] = problem;

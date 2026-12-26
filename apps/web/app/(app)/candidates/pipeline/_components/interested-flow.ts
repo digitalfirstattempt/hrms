@@ -2,8 +2,11 @@ import {
   CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW,
   CLIENT_SUBMISSION_FIELD_LABEL,
   clientFieldAnswerProblems,
+  clientFormDetailList,
   clientFormGaps,
+  missingClientFormDetails,
   type ClientCustomFieldRule,
+  type ClientFormDetail,
   PIPELINE_GATE_OUTCOME,
   RECRUITING_ROLES,
   missingSubmissionFields,
@@ -73,12 +76,23 @@ export function mayAddToRequirement(role: Role, archived: boolean): boolean {
   return !archived && RECRUITING_ROLES.some((r) => r === role);
 }
 
+/** The part of the duplicate check that says whether the candidate can be put forward; `undefined` while it loads. */
+export type PipelineGate = { lastContactOutcome: ContactOutcome | null; needsInterested: boolean } | undefined;
+
 /**
- * Whether the candidate detail offers Add to requirement (T-2356a): the person may add submissions and the candidate's
- * newest contact is Interested (the same gate as the board's Add to pipeline). `undefined` while the gate is loading.
+ * Whether the pipeline gate is open: the newest contact is Interested, or the candidate came from a vendor, who spoke to
+ * them (`needsInterested` is false, T-2538, D-22533).
  */
-export function addToRequirementShown(state: { role: Role; archived: boolean; lastContactOutcome: ContactOutcome | null | undefined }): boolean {
-  return mayAddToRequirement(state.role, state.archived) && state.lastContactOutcome === PIPELINE_GATE_OUTCOME;
+export function gateOpen(gate: PipelineGate): boolean {
+  return gate !== undefined && (!gate.needsInterested || gate.lastContactOutcome === PIPELINE_GATE_OUTCOME);
+}
+
+/**
+ * Whether the candidate detail offers Add to requirement (T-2356a): the person may add submissions and the pipeline gate
+ * is open (the same gate as the board's Add to pipeline).
+ */
+export function addToRequirementShown(state: { role: Role; archived: boolean; gate: PipelineGate }): boolean {
+  return mayAddToRequirement(state.role, state.archived) && gateOpen(state.gate);
 }
 
 /** Whether `step` shows while the flow is at `current`: every step up to the current one stays on screen. */
@@ -273,9 +287,32 @@ export function missingClientFields(
   return fields.filter((f) => gaps.includes(f.id));
 }
 
-/** What `missingClientFields` found, in one sentence: the required questions by name, or a form of optional ones nobody filled, where one answer is enough. */
-export function clientFormGapText(gaps: readonly Pick<ClientCustomFieldRule, "label" | "required">[]): string {
-  return gaps.some((f) => f.required) ? `The client form is missing ${gaps.map((f) => f.label).join(", ")}.` : "The client form has no answers yet.";
+/**
+ * Why the client form is not filled, or null when it is: the required questions with no answer by name, or a form of
+ * optional ones nobody filled, where one answer is enough; then the details the candidate lacks (T-2540, D-22533).
+ */
+export function clientFormGapText(
+  submission: Pick<components["schemas"]["SubmissionResponse"], "clientFields" | "clientFieldAnswers" | "missingCandidateDetails">,
+): string | null {
+  const gaps = missingClientFields(submission.clientFields, submission.clientFieldAnswers);
+  const details = submission.missingCandidateDetails;
+  const sentences: string[] = [];
+  if (gaps.length > 0) sentences.push(gaps.some((f) => f.required) ? `The client form is missing ${gaps.map((f) => f.label).join(", ")}.` : "The client form has no answers yet.");
+  if (details.length > 0) sentences.push(`The client form needs the candidate's ${clientFormDetailList(details)}.`);
+  return sentences.join(" ") || null;
+}
+
+/**
+ * The details to ask for when an interview is booked with the put-forward (T-2540): what the candidate lacks, less a date of
+ * birth the client's own required fields ask for already. None without a booking.
+ */
+export function bookingDetails(
+  candidate: Parameters<typeof missingClientFormDetails>[0] | undefined,
+  missing: readonly ClientSubmissionField[] | null,
+  booking: boolean,
+): ClientFormDetail[] {
+  if (!booking || !candidate) return [];
+  return missingClientFormDetails(candidate).filter((d) => d !== "dateOfBirth" || !missing?.includes("dateOfBirth"));
 }
 
 /**
@@ -291,7 +328,7 @@ export function storedAnswerMap(answers: readonly components["schemas"]["Submiss
   return Object.fromEntries(answers.map((a) => [a.fieldId, a.value]));
 }
 
-/** Fill client form is offered while the client asks something and the candidate is not dropped (the API refuses a drop, T-2465). */
-export function mayFillClientForm(submission: Pick<components["schemas"]["SubmissionResponse"], "stage" | "clientFields">): boolean {
-  return submission.clientFields.length > 0 && submission.stage !== "DROPPED";
+/** Fill client form is offered while the client asks something or the candidate lacks a detail of the form (T-2540), and the candidate is not dropped (the API refuses a drop, T-2465). */
+export function mayFillClientForm(submission: Pick<components["schemas"]["SubmissionResponse"], "stage" | "clientFields" | "missingCandidateDetails">): boolean {
+  return (submission.clientFields.length > 0 || submission.missingCandidateDetails.length > 0) && submission.stage !== "DROPPED";
 }

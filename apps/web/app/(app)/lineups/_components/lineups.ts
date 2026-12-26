@@ -4,6 +4,7 @@ import {
   LINEUP_STAGES,
   POST_INTERVIEW_STATUSES,
   canSeeLineupMoney,
+  canSetPostInterviewStatus,
   canWriteManagerRemark,
   isManager,
   postInterviewStatusesFor,
@@ -152,12 +153,12 @@ export function lineupColumns(role: Role): LineupColumn[] {
 
 /**
  * The row actions a caller gets (T-2471, T-2469a): Set outcome for every role that reads the row (the API holds it to
- * the write scope), the remark by reference for the row's owner only, the remark by manager for the Owner and Managers.
+ * the write scope), but over a Selected or Rejected outcome only for who may set one (T-2537, D-22533), the remark by reference for the row's owner only, the remark by manager for the Owner and Managers.
  * The API refuses the rest; these only hide what would be refused.
  */
-export function lineupActions(row: Pick<LineupRow, "owner">, me: { id: string; role: Role }) {
+export function lineupActions(row: Pick<LineupRow, "owner" | "postInterviewStatus">, me: { id: string; role: Role }) {
   return {
-    setOutcome: true,
+    setOutcome: row.postInterviewStatus === null || canSetPostInterviewStatus(me.role, row.postInterviewStatus, isManager(me.role)),
     referenceRemark: row.owner.id === me.id,
     managerRemark: canWriteManagerRemark(me.role),
   };

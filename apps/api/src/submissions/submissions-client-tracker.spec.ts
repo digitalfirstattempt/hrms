@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { recruiterRows } from '../common/vendor-scope-spec.js';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import {
@@ -7,11 +8,13 @@ import {
 } from '@fa/shared';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { submissionScope, submissionWriteScope } from '../common/data-scope.js';
+import { EMAIL_TAKEN } from '../candidates/candidates.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import {
+  CLIENT_FORM_DETAIL_MISSING,
   CLIENT_FORM_FILLED,
   CLIENT_FORM_NOT_FILLED,
   trackerSearch,
@@ -46,6 +49,13 @@ const LATEST = new Date('2026-12-02T06:00:00Z');
 const NOW = new Date('2026-12-10T08:00:00Z');
 const NEXT = new Date('2026-12-20T04:30:00Z');
 const FILLED_AT = new Date('2026-12-03T07:00:00Z');
+/** The candidate's own details of the client form, all given (T-2540). */
+const DETAILS = {
+  email: 'deepa@example.com' as string | null,
+  education: 'B.Com' as string | null,
+  experienceMonths: 0 as number | null,
+  dateOfBirth: new Date('2000-03-31T00:00:00Z') as Date | null,
+};
 /** The order the query DTO defaults to. */
 const NEWEST = { sort: '-createdAt' as const };
 
@@ -122,6 +132,8 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       update: ReturnType<typeof vi.fn>;
     };
     candidateNote: { create: ReturnType<typeof vi.fn> };
+    candidate: Record<'findFirst' | 'update', ReturnType<typeof vi.fn>>;
+    $queryRaw: ReturnType<typeof vi.fn>;
   };
   let service: SubmissionsService;
 
@@ -139,6 +151,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       name: 'Deepa',
       currentCompany: null,
       vendor: null,
+      ...DETAILS,
     },
     requirement: {
       id: REQUIREMENT,
@@ -172,10 +185,15 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       submission: {
         findUniqueOrThrow: vi
           .fn()
-          .mockResolvedValue({ clientFieldAnswers: null }),
+          .mockResolvedValue({ clientFieldAnswers: null, candidate: DETAILS }),
         update: vi.fn().mockResolvedValue({}),
       },
       candidateNote: { create: vi.fn().mockResolvedValue({}) },
+      candidate: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      $queryRaw: vi.fn().mockResolvedValue([]),
     };
     prisma = {
       submission: {
@@ -625,10 +643,25 @@ describe('SubmissionsService client tracker (T-2465)', () => {
             { clientFieldAnswers: { not: Prisma.DbNull } },
             { clientFormFilledAt: { not: null } },
           ],
+          candidate: { NOT: CLIENT_FORM_DETAIL_MISSING },
         });
         expect(CLIENT_FORM_NOT_FILLED).toEqual({
-          clientFieldAnswers: { equals: Prisma.DbNull },
-          clientFormFilledAt: null,
+          OR: [
+            {
+              clientFieldAnswers: { equals: Prisma.DbNull },
+              clientFormFilledAt: null,
+            },
+            { candidate: CLIENT_FORM_DETAIL_MISSING },
+          ],
+        });
+        expect(CLIENT_FORM_DETAIL_MISSING).toEqual({
+          OR: [
+            { email: null },
+            { education: null },
+            { education: '' },
+            { experienceMonths: null },
+            { dateOfBirth: null },
+          ],
         });
       });
 
@@ -843,6 +876,16 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       },
     );
 
+    it.each(['email', 'education', 'experienceMonths', 'dateOfBirth'])(
+      'is not filled while the candidate has no %s, answers or not (T-2540)',
+      (detail) => {
+        const candidate = { ...trackerRow().candidate, [detail]: null };
+        expect(toTrackerRow(asRow({ candidate }), NOW).clientFormFilled).toBe(
+          false,
+        );
+      },
+    );
+
     it('maps the stage, its status, the outcome and the job’s client (T-2492)', () => {
       const row = toTrackerRow(
         asRow({
@@ -1006,6 +1049,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     it('keeps an earlier answer to a field archived since', async () => {
       const old = { fieldId: F_OLD, label: 'Old', type: 'TEXT', value: 'x' };
       tx.submission.findUniqueOrThrow.mockResolvedValue({
+        candidate: DETAILS,
         clientFieldAnswers: [old],
       });
       await service.updateClientAnswers(as('BOSS'), SUBMISSION, dto);
@@ -1027,6 +1071,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
         client: { submissionCustomFields: optional },
       });
       tx.submission.findUniqueOrThrow.mockResolvedValue({
+        candidate: DETAILS,
         clientFieldAnswers: [
           { fieldId: F_DOB, label: 'DOB', type: 'DATE', value: '2000-01-01' },
         ],
@@ -1074,6 +1119,148 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       expect(tx.submission.update).not.toHaveBeenCalled();
     });
 
+    describe('the candidate’s own details (T-2540, D-22533)', () => {
+      const blank = {
+        email: null,
+        education: ' ',
+        experienceMonths: null,
+        dateOfBirth: null,
+      };
+      const given = {
+        email: 'deepa@example.com',
+        education: 'B.Com',
+        experienceMonths: 0,
+        dateOfBirth: '2000-03-31',
+      };
+      const noQuestions = () =>
+        tx.requirement.findFirst.mockResolvedValue({
+          client: { submissionCustomFields: [] },
+        });
+      const at = (candidate: object, answers: unknown = null) =>
+        tx.submission.findUniqueOrThrow.mockResolvedValue({
+          clientFieldAnswers: answers,
+          candidate,
+        });
+
+      it('fills the blank ones under the row lock and notes which, never their values', async () => {
+        noQuestions();
+        at(blank);
+        await service.updateClientAnswers(as('RECRUITER'), SUBMISSION, {
+          clientFieldAnswers: {},
+          candidateDetails: given,
+        });
+        expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(tx.candidate.findFirst).toHaveBeenCalledWith({
+          where: {
+            agencyId: AGENCY,
+            email: 'deepa@example.com',
+            id: { not: CANDIDATE },
+          },
+          select: { id: true },
+        });
+        expect(tx.candidate.update).toHaveBeenCalledWith({
+          where: { id: CANDIDATE },
+          data: { ...given, dateOfBirth: new Date('2000-03-31T00:00:00Z') },
+        });
+        expect(tx.submission.update.mock.calls[0]?.[0].data).toEqual({
+          clientFieldAnswers: Prisma.DbNull,
+          clientFormFilledAt: NOW,
+        });
+        expect(tx.candidateNote.create.mock.calls[0]?.[0].data.body).toBe(
+          'Added from the client form for REQ-0012 Telecaller: email, qualification, experience and date of birth.',
+        );
+      });
+
+      it('never changes a detail the candidate has', async () => {
+        at({ ...DETAILS, dateOfBirth: null });
+        await service.updateClientAnswers(as('BOSS'), SUBMISSION, {
+          ...dto,
+          candidateDetails: { ...given, email: 'other@example.com' },
+        });
+        expect(tx.candidate.findFirst).not.toHaveBeenCalled();
+        expect(tx.candidate.update.mock.calls[0]?.[0].data).toEqual({
+          dateOfBirth: new Date('2000-03-31T00:00:00Z'),
+        });
+      });
+
+      it('leaves the form not filled while a detail is still blank at a client that asks nothing', async () => {
+        noQuestions();
+        at(blank);
+        await service.updateClientAnswers(as('BOSS'), SUBMISSION, {
+          clientFieldAnswers: {},
+          candidateDetails: { education: 'B.Com' },
+        });
+        expect(tx.submission.update.mock.calls[0]?.[0].data).toMatchObject({
+          clientFormFilledAt: null,
+        });
+      });
+
+      it('refuses a save that gives nothing', async () => {
+        noQuestions();
+        at(blank);
+        await expect(
+          service.updateClientAnswers(as('BOSS'), SUBMISSION, {
+            clientFieldAnswers: {},
+            candidateDetails: { email: null },
+          }),
+        ).rejects.toThrow(new BadRequestException(CLIENT_FORM_UNCHANGED));
+        expect(tx.candidate.update).not.toHaveBeenCalled();
+      });
+
+      it('is a 409 for an email another candidate has, also when both save at once', async () => {
+        const save = () =>
+          service.updateClientAnswers(as('BOSS'), SUBMISSION, {
+            ...dto,
+            candidateDetails: given,
+          });
+        at(blank);
+        tx.candidate.findFirst.mockResolvedValueOnce({ id: 'other' });
+        await expect(save()).rejects.toThrow(
+          new ConflictException(EMAIL_TAKEN),
+        );
+        expect(tx.candidate.update).not.toHaveBeenCalled();
+        tx.candidate.update.mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('dup', {
+            code: 'P2002',
+            clientVersion: '7',
+          }),
+        );
+        await expect(save()).rejects.toThrow(
+          new ConflictException(EMAIL_TAKEN),
+        );
+        tx.candidate.update.mockRejectedValueOnce(new Error('db down'));
+        await expect(save()).rejects.toThrow('db down');
+      });
+
+      it('is a 400 for a date of birth in the future', async () => {
+        at({ ...DETAILS, dateOfBirth: null });
+        await expect(
+          service.updateClientAnswers(as('BOSS'), SUBMISSION, {
+            ...dto,
+            candidateDetails: { dateOfBirth: '2027-01-01' },
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(tx.submission.update).not.toHaveBeenCalled();
+      });
+
+      it('names the blank ones on the submission and keeps the values out of it', async () => {
+        const row = visibleRow();
+        prisma.submission.findFirst.mockResolvedValue({
+          ...row,
+          candidate: { ...row.candidate, ...blank },
+        });
+        const res = await service.findOne(as('BOSS'), SUBMISSION);
+        expect(res.missingCandidateDetails).toEqual([
+          'email',
+          'education',
+          'experienceMonths',
+          'dateOfBirth',
+        ]);
+        expect(res.candidate).not.toHaveProperty('email');
+        expect(res.candidate).not.toHaveProperty('dateOfBirth');
+      });
+    });
+
     it('refuses a dropped candidate before any write', async () => {
       prisma.submission.findFirst.mockResolvedValue(visibleRow('DROPPED'));
       await expect(
@@ -1094,6 +1281,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
 
     it('refuses the same answers again', async () => {
       tx.submission.findUniqueOrThrow.mockResolvedValue({
+        candidate: DETAILS,
         clientFieldAnswers: [
           {
             fieldId: F_QUAL,

@@ -68,6 +68,7 @@ const submission = (canMove: boolean, stage: string) => ({
   requirement: { id: "q", code: 3, title: "Cook", client: { id: "cl", name: "Deepa Foods" } },
   clientFields: [{ id: "f1", label: "DOB", type: "TEXT", options: [], required: true, position: 0 }],
   clientFieldAnswers: [],
+  missingCandidateDetails: [],
 });
 
 const show = (canMove: boolean, stage = "INTERESTED") => {

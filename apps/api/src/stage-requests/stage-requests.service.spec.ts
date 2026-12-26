@@ -14,7 +14,11 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { changeStage } from '../submissions/change-stage.js';
-import { completeInterviewOnMove } from '../submissions/interview-completed-move.js';
+import {
+  assertClientFormForMove,
+  takeClientFormForMove,
+} from '../interviews/client-form-check.js';
+import { closeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import {
   DROP_DATE_IN_FUTURE,
   DROP_DATE_NOT_DROPPED,
@@ -73,8 +77,13 @@ vi.mock('../pipeline-config/pipeline-rules.js', async (importOriginal) => ({
 }));
 
 // The move itself (stage log, payouts, the Joined notice) is tested in submissions; here only that approval makes it.
+// The form rule has its own spec; here only when it is asked (T-2535).
+vi.mock('../interviews/client-form-check.js', () => ({
+  assertClientFormForMove: vi.fn().mockResolvedValue(null),
+  takeClientFormForMove: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('../submissions/interview-completed-move.js', () => ({
-  completeInterviewOnMove: vi.fn(),
+  closeInterviewOnMove: vi.fn(),
 }));
 vi.mock('../submissions/change-stage.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../submissions/change-stage.js')>()),
@@ -876,6 +885,20 @@ describe('StageRequestsService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
+    it('raises nothing while the client form the move needs is not filled (T-2535)', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(submission);
+      vi.mocked(assertClientFormForMove).mockRejectedValueOnce(
+        new ConflictException('form'),
+      );
+      await expect(
+        service.create(
+          { ...as('RECRUITER'), id: RECRUITER, reportsToId: ME },
+          { submissionId: SUBMISSION, stage: 'SELECTED' },
+        ),
+      ).rejects.toThrow('form');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('refuses a second open request (409)', async () => {
       prisma.submission.findFirst.mockResolvedValueOnce(submission);
       prisma.stageChangeRequest.findFirst.mockResolvedValueOnce({
@@ -1340,7 +1363,7 @@ describe('StageRequestsService', () => {
         });
       beforeEach(() => {
         vi.mocked(changeStage).mockClear();
-        vi.mocked(completeInterviewOnMove).mockClear();
+        vi.mocked(closeInterviewOnMove).mockClear();
       });
 
       it('is a 403 for a Team Lead and changes nothing', async () => {
@@ -1353,7 +1376,7 @@ describe('StageRequestsService', () => {
         expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 
-      it('is made when the client’s Manager approves, closing no interview for another stage', async () => {
+      it('is made when the client’s Manager approves, telling the round what stage it went to', async () => {
         approveFrom();
         prisma.stageChangeRequest.findFirst.mockResolvedValue(
           stepBack('SCREENING'),
@@ -1363,7 +1386,15 @@ describe('StageRequestsService', () => {
           tx,
           expect.objectContaining({ from: 'SELECTED', to: 'SCREENING' }),
         );
-        expect(completeInterviewOnMove).not.toHaveBeenCalled();
+        expect(closeInterviewOnMove).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({ to: 'SCREENING' }),
+        );
+        expect(takeClientFormForMove).toHaveBeenCalledWith(tx, {
+          submissionId: SUBMISSION,
+          from: 'SELECTED',
+          to: 'SCREENING',
+        });
       });
 
       it('closes a due round when approved back to Interview completed, unless an interview result asked', async () => {
@@ -1372,7 +1403,7 @@ describe('StageRequestsService', () => {
           stepBack('INTERVIEW_COMPLETED'),
         );
         await service.decide(DECIDER, REQUEST, 'APPROVED', null);
-        expect(completeInterviewOnMove).toHaveBeenCalledWith(
+        expect(closeInterviewOnMove).toHaveBeenCalledWith(
           tx,
           expect.objectContaining({
             submissionId: SUBMISSION,
@@ -1380,7 +1411,7 @@ describe('StageRequestsService', () => {
             note: 'Offer accepted.',
           }),
         );
-        vi.mocked(completeInterviewOnMove).mockClear();
+        vi.mocked(closeInterviewOnMove).mockClear();
         Object.assign(tx.submission, {
           updateMany: fn().mockResolvedValue({ count: 1 }),
         });
@@ -1393,7 +1424,22 @@ describe('StageRequestsService', () => {
           }),
         );
         await service.decide(DECIDER, REQUEST, 'APPROVED', null);
-        expect(completeInterviewOnMove).not.toHaveBeenCalled();
+        expect(closeInterviewOnMove).not.toHaveBeenCalled();
+      });
+
+      it('moves nobody while the client form is not filled (T-2535)', async () => {
+        approveFrom();
+        vi.mocked(changeStage).mockClear();
+        vi.mocked(takeClientFormForMove).mockRejectedValueOnce(
+          new ConflictException('form'),
+        );
+        prisma.stageChangeRequest.findFirst.mockResolvedValue(
+          stepBack('SCREENING'),
+        );
+        await expect(
+          service.decide(DECIDER, REQUEST, 'APPROVED', null),
+        ).rejects.toThrow('form');
+        expect(changeStage).not.toHaveBeenCalled();
       });
 
       it('is refused on approval when the round it relied on was cancelled meanwhile', async () => {

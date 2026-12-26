@@ -116,7 +116,7 @@ export class InterviewsController {
   })
   @ApiConflictResponse({
     description:
-      'That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them).',
+      'That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form is not filled (fieldIds lists the questions, details the candidate’s blank ones).',
   })
   create(
     @CurrentUser() user: SessionUser,

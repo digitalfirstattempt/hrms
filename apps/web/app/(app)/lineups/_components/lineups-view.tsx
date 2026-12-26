@@ -365,30 +365,32 @@ function LineupTable({ data, isFetching, onPage, onAction }: { data: LineupPage;
                 )}
                 {columns.has("vendorPayout") && <TableCell className="hidden whitespace-nowrap tabular md:table-cell">{cells.vendorPayout}</TableCell>}
                 <TableCell className={`text-right ${STICKY_ACTION}`}>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.candidate.name}`}>
-                        <MoreVertical />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-auto min-w-48">
-                      {actions.setOutcome && (
-                        <DropdownMenuItem onSelect={() => onAction({ kind: "outcome", row })}>
-                          <Target /> Set outcome
-                        </DropdownMenuItem>
-                      )}
-                      {actions.referenceRemark && (
-                        <DropdownMenuItem onSelect={() => onAction({ kind: "reference", row })}>
-                          <MessageSquare /> Edit reference remark
-                        </DropdownMenuItem>
-                      )}
-                      {actions.managerRemark && (
-                        <DropdownMenuItem onSelect={() => onAction({ kind: "manager", row })}>
-                          <MessageSquare /> Edit manager remark
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {Object.values(actions).some(Boolean) && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.candidate.name}`}>
+                          <MoreVertical />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-auto min-w-48">
+                        {actions.setOutcome && (
+                          <DropdownMenuItem onSelect={() => onAction({ kind: "outcome", row })}>
+                            <Target /> Set outcome
+                          </DropdownMenuItem>
+                        )}
+                        {actions.referenceRemark && (
+                          <DropdownMenuItem onSelect={() => onAction({ kind: "reference", row })}>
+                            <MessageSquare /> Edit reference remark
+                          </DropdownMenuItem>
+                        )}
+                        {actions.managerRemark && (
+                          <DropdownMenuItem onSelect={() => onAction({ kind: "manager", row })}>
+                            <MessageSquare /> Edit manager remark
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </TableCell>
               </TableRow>
             );

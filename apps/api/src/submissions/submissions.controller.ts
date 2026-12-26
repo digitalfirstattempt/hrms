@@ -346,7 +346,7 @@ export class SubmissionsController {
   })
   @ApiConflictResponse({
     description:
-      'The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer.',
+      'The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested (a vendor’s candidate needs none); or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds, details) when the client form is not filled.',
   })
   create(
     @CurrentUser() user: SessionUser,
@@ -418,7 +418,7 @@ export class SubmissionsController {
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({
     description:
-      'Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer.',
+      'Someone else moved it meanwhile, or (Proceed for interview, or a move past the interview that skips the booking) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds and details when the client form is not filled.',
   })
   async move(
     @CurrentUser() user: SessionUser,

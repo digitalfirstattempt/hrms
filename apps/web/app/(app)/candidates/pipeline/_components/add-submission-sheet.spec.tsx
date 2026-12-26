@@ -23,6 +23,9 @@ const EMPTY_CANDIDATE = {
   resume: null,
 };
 
+/** What every client form carries (T-2540), so a booking asks for nothing more. */
+const FORM_DETAILS = { email: "deepa@example.com", education: "B.Com", experienceMonths: 0, dateOfBirth: "2000-03-31" };
+
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   update: vi.fn(),
@@ -30,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   required: [] as string[],
   clientFields: [] as unknown[],
   outcome: "INTERESTED" as string,
+  fromVendor: false,
   candidate: undefined as Record<string, unknown> | undefined,
   fieldsFor: [] as (string | null)[],
   clientIds: [] as (string | undefined)[],
@@ -60,7 +64,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./queries", () => ({
   useCreateSubmission: () => ({ mutate: mocks.mutate, isPending: false }),
   useDuplicateCheck: (candidateId: string | null) => ({
-    data: candidateId ? { lastContactOutcome: mocks.outcome, joined: false, alreadyOnThisJob: false, activeElsewhere: [], activeElsewhereHidden: 0 } : undefined,
+    data: candidateId ? { lastContactOutcome: mocks.outcome, needsInterested: !mocks.fromVendor, joined: false, alreadyOnThisJob: false, activeElsewhere: [], activeElsewhereHidden: 0 } : undefined,
   }),
   useCandidateOptions: () => ({ data: { items: [{ id: "cand1", name: "Deepa", code: 1, currentCompany: null }, { id: "cand2", name: "Kept by a colleague", code: 2, currentCompany: null, canEdit: false }] }, error: null, isPending: false }),
   useCandidateFields: (id: string | null) => {
@@ -436,7 +440,33 @@ describe("AddSubmissionSheet guided Interested flow (T-2356)", () => {
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
+  it("asks for the client form's missing details once an interview day is given, and saves them first (T-2540)", async () => {
+    const user = userEvent.setup();
+    mocks.candidate = { ...EMPTY_CANDIDATE, ...FORM_DETAILS, email: null };
+    showFor();
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.click(screen.getByRole("button", { name: "Pick requirement" }));
+    expect(screen.queryByText("Missing on the candidate")).toBeNull();
+    await user.type(screen.getByLabelText("Interview date"), "2099-12-01");
+    await user.click(screen.getByRole("button", { name: "Add to requirement" }));
+    expect(screen.getByText("Enter the email.")).toBeTruthy();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/^Email/), "deepa@example.com");
+    await user.click(screen.getByRole("button", { name: "Add to requirement" }));
+    expect(mocks.update).toHaveBeenCalledWith({ id: "cand9", body: { email: "deepa@example.com" } });
+    expect(mocks.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the client step for a vendor's candidate with no contact (T-2538)", () => {
+    mocks.outcome = "";
+    mocks.fromVendor = true;
+    showFor();
+    expect(screen.getByRole("button", { name: "Pick client" })).toBeTruthy();
+    mocks.fromVendor = false;
+  });
+
   it("sends the interview time only when a date is given", async () => {
+    mocks.candidate = { ...EMPTY_CANDIDATE, ...FORM_DETAILS };
     const user = userEvent.setup();
     showFor();
     await user.click(screen.getByRole("button", { name: "Pick client" }));
@@ -451,6 +481,7 @@ describe("AddSubmissionSheet guided Interested flow (T-2356)", () => {
   });
 
   it("sends a day-only interview when the time is left empty", async () => {
+    mocks.candidate = { ...EMPTY_CANDIDATE, ...FORM_DETAILS };
     const user = userEvent.setup();
     showFor();
     await user.click(screen.getByRole("button", { name: "Pick client" }));
@@ -472,6 +503,7 @@ describe("AddSubmissionSheet guided Interested flow (T-2356)", () => {
   });
 
   it("sends the interviewer with the date, and no place unless the round is in person (T-2458)", async () => {
+    mocks.candidate = { ...EMPTY_CANDIDATE, ...FORM_DETAILS };
     const user = userEvent.setup();
     showFor();
     await user.click(screen.getByRole("button", { name: "Pick client" }));

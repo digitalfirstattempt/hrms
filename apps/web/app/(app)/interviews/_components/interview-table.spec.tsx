@@ -294,6 +294,7 @@ describe("InterviewTable client form (T-2509)", () => {
         requirement: { title: "Driver", client: { name: "Deepa Logistics" } },
         clientFields: [{ id: "f1", label: "Qualification", type: "TEXT", options: [], required: true, position: 0 }],
         clientFieldAnswers: [],
+        missingCandidateDetails: [],
       },
       error: null,
     });

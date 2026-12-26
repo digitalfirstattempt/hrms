@@ -1,7 +1,9 @@
-import type { SubmissionStatus } from '@fa/shared';
+import type { Stage, SubmissionStatus } from '@fa/shared';
 import {
   COMPLETED_BY_MOVE,
-  completeInterviewOnMove,
+  NOT_ATTENDED_BY_MOVE,
+  SELECTED_BY_MOVE,
+  closeInterviewOnMove,
 } from './interview-completed-move.js';
 import { setPostInterviewStatus } from './post-interview-status.js';
 
@@ -43,10 +45,11 @@ const scheduled = (over: object = {}) => ({
 });
 const run = (
   tx: ReturnType<typeof mock>,
-  over: { status?: SubmissionStatus | null; note?: string } = {},
+  over: { to?: Stage; status?: SubmissionStatus | null; note?: string } = {},
 ) =>
-  completeInterviewOnMove(tx as never, {
+  closeInterviewOnMove(tx as never, {
     submissionId: 'sub-1',
+    to: over.to ?? 'INTERVIEW_COMPLETED',
     status: over.status ?? null,
     changedById: 'deepa',
     note: over.note,
@@ -59,7 +62,7 @@ const outcome = (to: string, note: string) => ({
   note,
 });
 
-describe('completeInterviewOnMove (T-2521, D-22521)', () => {
+describe('closeInterviewOnMove (T-2521, D-22521)', () => {
   beforeEach(() => vi.mocked(setPostInterviewStatus).mockReset());
 
   it('completes the latest round that has come, logs it and sets the outcome of its round', async () => {
@@ -73,7 +76,7 @@ describe('completeInterviewOnMove (T-2521, D-22521)', () => {
     );
     expect(tx.interview.updateMany).toHaveBeenCalledWith({
       where: { id: 'int-1', status: 'SCHEDULED', scheduledAt: PAST },
-      data: { status: 'COMPLETED' },
+      data: { status: 'COMPLETED', result: null },
     });
     expect(tx.interviewChange.create).toHaveBeenCalledWith({
       data: {
@@ -84,6 +87,7 @@ describe('completeInterviewOnMove (T-2521, D-22521)', () => {
         toTimeSet: true,
         fromStatus: 'SCHEDULED',
         toStatus: 'COMPLETED',
+        result: null,
         changedById: 'deepa',
         note: 'Went well.',
       },
@@ -163,5 +167,78 @@ describe('completeInterviewOnMove (T-2521, D-22521)', () => {
       tx,
       outcome('SHORTLISTED', note),
     );
+  });
+
+  describe('a move past the interview, or a drop (T-2536, D-22533)', () => {
+    it.each<Stage>(['SELECTED', 'JOINED'])(
+      'completes the due round as Selected on a move to %s, and sets that outcome',
+      async (to) => {
+        const tx = mock({
+          round: scheduled({ round: 2 }),
+          outcome: 'FIRST_ROUND_DONE',
+        });
+        await run(tx, { to });
+        expect(tx.interview.updateMany.mock.calls[0]?.[0].data).toEqual({
+          status: 'COMPLETED',
+          result: 'SELECTED',
+        });
+        expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject(
+          {
+            toStatus: 'COMPLETED',
+            result: 'SELECTED',
+            note: SELECTED_BY_MOVE,
+          },
+        );
+        expect(setPostInterviewStatus).toHaveBeenCalledExactlyOnceWith(
+          tx,
+          outcome('SELECTED', 'Round 2: Selected.'),
+        );
+      },
+    );
+
+    it.each([
+      ['no round', null, 1],
+      [
+        'a round still to come',
+        scheduled({ scheduledAt: new Date(+NOW + 1) }),
+        1,
+      ],
+      ['a round already completed', scheduled({ status: 'COMPLETED' }), 1],
+      ['a round someone changed meanwhile', scheduled(), 0],
+    ])(
+      'sets no outcome on a move to Selected with %s',
+      async (_name, round, updated) => {
+        const tx = mock({ round, updated });
+        await run(tx, { to: 'SELECTED' });
+        expect(tx.interviewChange.create).not.toHaveBeenCalled();
+        expect(setPostInterviewStatus).not.toHaveBeenCalled();
+      },
+    );
+
+    it('marks the due round Not attended on a drop with that status, with no outcome', async () => {
+      const tx = mock({ round: scheduled() });
+      await run(tx, { to: 'DROPPED', status: 'NO_SHOW' });
+      expect(tx.interview.updateMany.mock.calls[0]?.[0].data).toEqual({
+        status: 'NO_SHOW',
+        result: null,
+      });
+      expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+        toStatus: 'NO_SHOW',
+        note: NOT_ATTENDED_BY_MOVE,
+      });
+      expect(setPostInterviewStatus).not.toHaveBeenCalled();
+    });
+
+    it.each<[Stage, SubmissionStatus | null]>([
+      ['DROPPED', 'REJECTED'],
+      ['DROPPED', null],
+      ['SCREENING', null],
+      ['INTERVIEW_SCHEDULED', null],
+    ])('leaves the round alone on a move to %s / %s', async (to, status) => {
+      const tx = mock({ round: scheduled() });
+      await run(tx, { to, status });
+      expect(tx.interview.findFirst).not.toHaveBeenCalled();
+      expect(setPostInterviewStatus).not.toHaveBeenCalled();
+    });
   });
 });

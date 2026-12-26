@@ -5,8 +5,8 @@ import {
   CANDIDATE_SKILLS_MAX,
   CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
   CLIENT_SUBMISSION_FIELD_LABEL,
-  PIPELINE_GATE_OUTCOME,
   notInterestedMessage,
+  type ClientFormDetail,
   type ClientSubmissionField,
   type InterviewMode,
 } from "@fa/shared";
@@ -31,7 +31,10 @@ import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
 import { AddClientQuestionButton } from "@/app/(app)/clients/_components/client-questions-inline";
 import { InlineClientForm } from "./inline-client-form";
 import { InlineRequirementForm } from "./inline-requirement-form";
+import { ClientFormDetailInputs } from "./client-form-detail-inputs";
+import { detailInputsBody, type DetailInputs } from "./client-form-details";
 import {
+  bookingDetails,
   clientAnswersBody,
   clientFieldErrors,
   clientFieldsAnswered,
@@ -40,6 +43,7 @@ import {
   clientSource,
   fieldInputsBody,
   flowStep,
+  gateOpen,
   interviewBookingBody,
   interviewProblem,
   missingFieldsOf,
@@ -133,6 +137,9 @@ function AddForm({
   // What is typed for the client's fields the candidate lacks (T-2356), and the sentence per field that is not right.
   const [inputs, setInputs] = useState<FieldInputs>({});
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ClientSubmissionField, string>>>({});
+  // The details of the client form the candidate lacks, asked once an interview day is given (T-2540).
+  const [details, setDetails] = useState<DetailInputs>({});
+  const [detailErrors, setDetailErrors] = useState<Partial<Record<ClientFormDetail, string>>>({});
   // Answers to the client's own submission fields (T-2457), by field id, and the sentence per field that blocks.
   const [clientAnswers, setClientAnswers] = useState<Record<string, string>>({});
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
@@ -152,13 +159,14 @@ function AddForm({
   const duplicates = useDuplicateCheck(candidate?.id ?? null, requirement?.id ?? null).data;
   // The candidate-only check decides whether the next steps show; it does not reload when a requirement is chosen.
   const gate = useDuplicateCheck(candidate?.id ?? null, null).data;
-  const interested = gate?.lastContactOutcome === PIPELINE_GATE_OUTCOME;
+  const interested = gateOpen(gate);
   const step = flowStep({ candidateId: candidate?.id ?? null, interested, clientId: client?.id ?? null, requirementId: requirement?.id ?? null });
   const candidateFields = useCandidateFields(requirement ? (candidate?.id ?? null) : null);
   const missing = requirement ? missingFieldsOf(candidateFields.data, requirement.requiredFields ?? []) : [];
   const clientFields = clientFieldsOf(requirement);
-  // T-2057: only a candidate whose latest contact is Interested can be put forward; the API refuses the rest too.
-  const notInterested = duplicates !== undefined && duplicates.lastContactOutcome !== PIPELINE_GATE_OUTCOME;
+  const missingDetails = bookingDetails(candidateFields.data, missing, interviewDay !== "");
+  // T-2057: only a candidate whose latest contact is Interested, or a vendor's (T-2538), can be put forward; the API refuses the rest too.
+  const notInterested = duplicates !== undefined && !gateOpen(duplicates);
   const blocked = duplicates?.joined || notInterested || (requirement !== null && duplicates?.alreadyOnThisJob);
   const pending = saving || create.isPending;
 
@@ -181,6 +189,7 @@ function AddForm({
     setClientErrors({});
     setInputs({});
     setFieldErrors({});
+    setDetailErrors({});
     setTried(false);
   };
 
@@ -201,12 +210,15 @@ function AddForm({
     setFieldErrors(fields.errors);
     const clientProblems = clientFieldErrors(clientFields, clientAnswers, interviewDay !== "");
     setClientErrors(clientProblems);
-    if (Object.keys(fields.errors).length > 0 || Object.keys(clientProblems).length > 0) return;
+    const detail = detailInputsBody(missingDetails, details, todayInIndia());
+    setDetailErrors(detail.errors);
+    if ([fields.errors, clientProblems, detail.errors].some((e) => Object.keys(e).length > 0)) return;
     setRefused(null);
     setSaving(true);
     try {
       // The client's fields go on the candidate first; the submission is checked against the saved candidate.
-      if (fields.body) await update.mutateAsync({ id: candidate.id, body: fields.body });
+      const body = { ...fields.body, ...detail.body };
+      if (Object.keys(body).length > 0) await update.mutateAsync({ id: candidate.id, body });
       if (missing.includes("resume") && inputs.resume) await upload.mutateAsync({ id: candidate.id, file: inputs.resume });
     } catch (e) {
       setRefused(errorMessage(e));
@@ -255,6 +267,8 @@ function AddForm({
               setRefused(null);
               setInputs({});
               setFieldErrors({});
+              setDetails({});
+              setDetailErrors({});
             }}
             error={errors.candidate}
           />
@@ -348,6 +362,18 @@ function AddForm({
               if (next.location !== undefined) setInterviewLocation(next.location);
             }}
             error={errors.interview}
+          />
+        )}
+        {stepShown(step, "details") && (
+          <ClientFormDetailInputs
+            idPrefix="add"
+            missing={missingDetails}
+            inputs={details}
+            errors={detailErrors}
+            onChange={(next) => {
+              setDetails((prev) => ({ ...prev, ...next }));
+              setDetailErrors({});
+            }}
           />
         )}
         {refused && <ErrorNote>{refused}</ErrorNote>}

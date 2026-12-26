@@ -84,6 +84,7 @@ function setup(
     submissionPostInterviewChange: { create: vi.fn().mockResolvedValue({}) },
     interview: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     interviewChange: { create: vi.fn().mockResolvedValue({}) },
+    stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
   };
   const prisma = {
     interview: { findFirst: vi.fn().mockResolvedValue(row) },

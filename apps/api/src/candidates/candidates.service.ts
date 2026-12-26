@@ -193,7 +193,7 @@ const MATCH_SELECT = {
 } satisfies Prisma.CandidateSelect;
 
 /** The `dateOfBirth` column from the request's `YYYY-MM-DD`; nothing when the body left it out. 400 for a day in the future (T-1647). */
-function birthColumn(dateOfBirth: string | null | undefined) {
+export function birthColumn(dateOfBirth: string | null | undefined) {
   if (dateOfBirth === undefined) return {};
   if (dateOfBirth !== null && dateOfBirth > indiaDay(new Date())) {
     throw new BadRequestException('The date of birth cannot be in the future.');

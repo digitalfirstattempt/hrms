@@ -134,7 +134,7 @@ const AUDITED: Record<string, number> = {
   'submissions/client-tracker-options.service.ts': 6,
   'submissions/joined-notice.ts': 2,
   'submissions/reuse-notice.ts': 1,
-  'submissions/submissions.service.ts': 3,
+  'submissions/submissions.service.ts': 5,
   'subscriptions/subscription-notices.service.ts': 1,
   'support-requests/platform-support.service.ts': 2,
   'support-requests/support-notices.ts': 2,

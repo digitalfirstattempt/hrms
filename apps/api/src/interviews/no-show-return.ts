@@ -3,6 +3,9 @@ import {
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
   NO_SHOW_MOVE,
+  type InterviewResult,
+  type Stage,
+  type SubmissionStatus,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -34,7 +37,12 @@ export async function droppedByNoShow(
     where: {
       submissionId,
       toStage: 'DROPPED',
-      fromStage: { not: 'DROPPED' },
+      OR: [
+        { fromStage: { not: 'DROPPED' } },
+        // A wrong result corrected to Not attended keeps the stage and changes the status (T-2539).
+        { toStatus: 'NO_SHOW', fromStatus: null },
+        { toStatus: 'NO_SHOW', fromStatus: { not: 'NO_SHOW' } },
+      ],
     },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: {
@@ -63,6 +71,72 @@ export function isResultNote(round: number, note: string | null): boolean {
   });
 }
 
+/** How the note of a move that takes a result back starts, after `Round N: ` (T-2539, D-22533). */
+export function takenBackLabel(result: InterviewResult): string {
+  return `Result ${INTERVIEW_RESULT_LABEL[result]} taken back`;
+}
+
+/** Whether a request's first note is the one taking back a result of round `round` wrote (T-2539). */
+function isTakenBackNote(round: number, note: string | null): boolean {
+  return INTERVIEW_RESULTS.some(
+    (result) =>
+      note?.startsWith(`Round ${round}: ${takenBackLabel(result)}`) === true,
+  );
+}
+
+/**
+ * The stage move `result` of round `round` made, when the candidate is still where it put them (T-2539, D-22533): where
+ * they were `before` it. Null when a person or another round has moved them since, when the result only asked for the
+ * move, or when it moved nobody. A move between the columns of the stage is no move. The log has no link to the round, so
+ * the note is read as written first, by hand or in an approved request, as `droppedByNoShow` does.
+ */
+export async function resultMoveOf(
+  db: Pick<Prisma.TransactionClient, 'submission' | 'submissionStageChange'>,
+  submissionId: string,
+  round: number,
+  result: InterviewResult,
+): Promise<{
+  before: { stage: Stage; status: SubmissionStatus | null };
+} | null> {
+  const { stage, status } = await db.submission.findUniqueOrThrow({
+    where: { id: submissionId },
+    select: { stage: true, status: true },
+  });
+  const target = INTERVIEW_RESULT_MOVE[result];
+  if (stage !== target.stage || status !== target.status) return null;
+  const move = await db.submissionStageChange.findFirst({
+    where: {
+      submissionId,
+      toStage: stage,
+      toStatus: status,
+      OR: [
+        { fromStage: { not: stage } },
+        ...(status === null
+          ? [{ fromStatus: { not: null } }]
+          : [{ fromStatus: null }, { fromStatus: { not: status } }]),
+      ],
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: {
+      fromStage: true,
+      fromStatus: true,
+      note: true,
+      noteEdits: {
+        select: { previousNote: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 1,
+      },
+    },
+  });
+  if (!move?.fromStage) return null;
+  const [firstEdit] = move.noteEdits;
+  const note = firstEdit ? firstEdit.previousNote : move.note;
+  const written = note?.replace(/^Approved request from .+?: (?=Round )/, '');
+  const start = `Round ${round}: ${INTERVIEW_RESULT_LABEL[result]}`;
+  if (written !== start && !written?.startsWith(`${start}. `)) return null;
+  return { before: { stage: move.fromStage, status: move.fromStatus } };
+}
+
 /** What a request asked for, and how its first note names the round that raised it. */
 const ROUND_REQUESTS = {
   NO_SHOW: { moves: [NO_SHOW_MOVE], isNote: isNoShowNote },
@@ -70,6 +144,8 @@ const ROUND_REQUESTS = {
     moves: INTERVIEW_RESULTS.map((result) => INTERVIEW_RESULT_MOVE[result]),
     isNote: isResultNote,
   },
+  // Back to where the candidate was, which may be any stage: the note says it.
+  TAKEN_BACK: { moves: null, isNote: isTakenBackNote },
 };
 
 /**
@@ -93,10 +169,12 @@ export async function cancelRoundRequest(
     where: {
       submissionId: input.submissionId,
       status: 'PENDING',
-      OR: moves.map(({ stage, status }) => ({
-        toStage: stage,
-        toStatus: status,
-      })),
+      ...(moves && {
+        OR: moves.map(({ stage, status }) => ({
+          toStage: stage,
+          toStatus: status,
+        })),
+      }),
     },
     select: {
       id: true,

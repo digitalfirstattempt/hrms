@@ -437,6 +437,34 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
       },
     );
 
+    it.each(['SELECTED', 'REJECTED'] as const)(
+      'keeps a %s outcome from a Recruiter, a Team Lead and another Manager (T-2537, D-22533)',
+      async (current) => {
+        for (const role of ['RECRUITER', 'TL', 'MANAGER'] as const) {
+          const { tx, service } = setup(current);
+          const error = await service
+            .setPostInterview(as(role), SUBMISSION, { status: 'HR_SELECT' })
+            .catch((e: unknown) => e);
+          expect((error as ForbiddenException).getResponse()).toMatchObject({
+            statusCode: 403,
+            code: POST_INTERVIEW_NEEDS_APPROVAL,
+          });
+          expect(tx.submission.updateMany).not.toHaveBeenCalled();
+        }
+      },
+    );
+
+    it.each(['SELECTED', 'REJECTED'] as const)(
+      'lets the Owner replace a %s outcome (T-2537)',
+      async (current) => {
+        const { tx, service } = setup(current);
+        await service.setPostInterview(as('BOSS'), SUBMISSION, {
+          status: 'HR_SELECT',
+        });
+        expect(tx.submission.updateMany).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it('is a 403 even when the Recruiter sends the outcome it already has', async () => {
       const { service } = setup('SELECTED');
       await expect(

@@ -597,6 +597,57 @@ describe('VendorPayoutsService.markPaid eligibility', () => {
   });
 });
 
+describe('VendorPayoutsService.markPaid after a replacement (T-2533, D-22533)', () => {
+  const paidBy = (own: number, replacement: number | null) => {
+    const count = (n: number) => ({
+      _count: { invoiceLines: n },
+      invoiceLines: [] as object[],
+      submission: { _count: { invoiceLines: 0 }, invoiceLines: [] },
+    });
+    return {
+      ...ELIGIBLE_FACTS,
+      joining: {
+        ...count(own),
+        replacementCases:
+          replacement === null
+            ? []
+            : [{ replacementJoining: count(replacement) }],
+      },
+    };
+  };
+  const outcome = async (facts: object) => {
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([LOCKED]),
+      vendor: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ verificationStatus: 'APPROVED' }),
+      },
+      invoice: { fields: {} },
+      vendorPayout: { findUniqueOrThrow: vi.fn().mockResolvedValue(facts) },
+      vendorPayoutPayment: { create: vi.fn() },
+    };
+    const error: unknown = await service(prismaWith(DUE, tx))
+      .markPaid(ACCOUNTS, PAYOUT, dto, NOW)
+      .catch((e: unknown) => e);
+    return { error: String(error), tx };
+  };
+
+  it('pays once the replacement invoice is paid, though the dropped joiner was never billed', async () => {
+    const { error, tx } = await outcome(paidBy(0, 1));
+    expect(error).not.toContain('client invoice not paid in full');
+    expect(tx.vendorPayoutPayment.create).toHaveBeenCalled();
+  });
+
+  it('still waits while neither is paid, or no replacement is linked', async () => {
+    for (const facts of [paidBy(0, 0), paidBy(0, null)]) {
+      const { error, tx } = await outcome(facts);
+      expect(error).toContain('client invoice not paid in full');
+      expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('VendorPayoutsService.adjust', () => {
   const adjustTx = (locked: object) => ({
     $queryRaw: vi.fn().mockResolvedValue([locked]),

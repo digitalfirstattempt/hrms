@@ -18261,7 +18261,7 @@
             "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, a knockout is not met, or a client field answer is missing (`CLIENT_FIELDS_MISSING`) or does not fit (`CLIENT_FIELDS_INVALID`), with its `fieldIds`."
           },
           "409": {
-            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested; or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds) when the client form has required questions with no answer."
+            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested (a vendor’s candidate needs none); or, with interviewAt, CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW (fieldIds, details) when the client form is not filled."
           }
         },
         "tags": [
@@ -19855,7 +19855,7 @@
             "description": "Not found or outside your scope."
           },
           "409": {
-            "description": "Someone else moved it meanwhile, or (Proceed for interview) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds when the client form has required questions with no answer."
+            "description": "Someone else moved it meanwhile, or (Proceed for interview, or a move past the interview that skips the booking) CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW with fieldIds and details when the client form is not filled."
           }
         },
         "tags": [
@@ -26409,7 +26409,7 @@
             "description": "The candidate is not found or outside your scope."
           },
           "409": {
-            "description": "That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form has required questions with no answer (fieldIds lists them)."
+            "description": "That round already exists, or CLIENT_FIELDS_REQUIRED_FOR_INTERVIEW: the client form is not filled (fieldIds lists the questions, details the candidate’s blank ones)."
           }
         },
         "tags": [
@@ -71410,6 +71410,18 @@
               "$ref": "#/components/schemas/ClientCustomFieldResponse"
             }
           },
+          "missingCandidateDetails": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "email",
+                "education",
+                "experienceMonths",
+                "dateOfBirth"
+              ]
+            }
+          },
           "callStatus": {
             "type": "string",
             "enum": [
@@ -71484,6 +71496,7 @@
           "joiningDate",
           "clientFieldAnswers",
           "clientFields",
+          "missingCandidateDetails",
           "callStatus",
           "callStatusAt",
           "callStatusBy",
@@ -71598,6 +71611,9 @@
               "CONTACTED"
             ],
             "nullable": true
+          },
+          "needsInterested": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -71605,7 +71621,8 @@
           "joined",
           "activeElsewhere",
           "activeElsewhereHidden",
-          "lastContactOutcome"
+          "lastContactOutcome",
+          "needsInterested"
         ]
       },
       "ClientTrackerCandidate": {
@@ -72804,6 +72821,33 @@
           "reason"
         ]
       },
+      "ClientFormDetailsDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 600
+          },
+          "education": {
+            "type": "string",
+            "nullable": true,
+            "example": "B.Com"
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "1995-03-10"
+          }
+        }
+      },
       "UpdateClientAnswersDto": {
         "type": "object",
         "properties": {
@@ -72814,6 +72858,9 @@
               "maxLength": 500
             },
             "description": "Field id to answer text."
+          },
+          "candidateDetails": {
+            "$ref": "#/components/schemas/ClientFormDetailsDto"
           }
         },
         "required": [
