@@ -322,7 +322,17 @@ describe('vendor payout change notices (the payout audit)', () => {
         toPaise: 2_000_000,
       }),
     ).toBe(
-      'The payout for Deepa is now ₹20,000 (was ₹10,000): the candidate is back, and the earlier candidate of this position keeps less, so the position is paid one full amount.',
+      'The payout for Deepa is now ₹20,000 (was ₹10,000): the earlier candidate of this position keeps less, so the position is paid one full amount.',
+    );
+    expect(
+      vendorPayoutChangeMessage(who, {
+        kind: 'BACK_AT_JOINED',
+        eventId: 'e',
+        fromPaise: 1_500_000,
+        toPaise: 3_000_000,
+      }),
+    ).toBe(
+      'The payout for Deepa is now ₹30,000 (was ₹15,000): the candidate for this position is back, so what was taken back for the earlier drop is paid again.',
     );
   });
 

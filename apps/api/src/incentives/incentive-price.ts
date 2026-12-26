@@ -204,6 +204,7 @@ export const RULE_SELECT = {
   clientId: true,
   agencyId: true,
   activeFrom: true,
+  createdAt: true,
   createdBy: { select: { id: true, role: true, archivedAt: true } },
   slabs: { select: { fromJoinings: true, amountPaise: true } },
 } satisfies Prisma.IncentiveRuleSelect;

@@ -23,6 +23,7 @@ import {
 import {
   DROP_HOLD_REASON,
   DROP_RULE_NOTE,
+  DROP_UNDONE_REASON,
   PAYOUT_CHANGED,
 } from './payout-sync.js';
 
@@ -90,7 +91,10 @@ function fakeTx(
         .fn()
         .mockResolvedValue({ _sum: { amountPaise: liabilityAdjustedPaise } }),
     },
+    // Nobody replaced the candidate, so the seat has nobody else to give the rest to (T-2545b).
+    replacementCase: { findFirst: vi.fn().mockResolvedValue(null) },
     vendorPayout: {
+      findUniqueOrThrow: vi.fn().mockResolvedValue({ joiningId: 'j1' }),
       update: vi.fn().mockResolvedValue({ id: 'p1' }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
@@ -216,6 +220,7 @@ describe('recordLiability (T-2367: the one writer)', () => {
             { liability: { isNot: null } },
             { nettedLiability: { isNot: null } },
             { offset: { isNot: null } },
+            { reason: DROP_UNDONE_REASON },
           ],
         },
         _sum: { amountPaise: true },

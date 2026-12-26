@@ -1,3 +1,4 @@
+import type { ClientDropPayoutRule, VendorPayoutStatus } from '@fa/shared';
 import { fromDbDate } from '../common/date-only.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -78,14 +79,63 @@ export function liabilityResponse(
 
 /**
  * A drop inside the replacement period nobody has answered yet (T-1081, D-926): the payout was stamped when its candidate
- * left Joined for Dropped inside the period, it still stands, and no liability (decided or not) is on it. The one filter
- * behind the list's `liabilityToRecord`, the row flag and the dashboard alert, so the three counts agree.
+ * left Joined for Dropped inside the period, it still stands, no liability (decided or not) is on it, and the client's drop
+ * rule leaves the vendor owing something (T-2546b, D-22551): nothing at a Full client, nor at a Pro rata client on the last
+ * day of the payout's stored period, and recording a dropout is refused there (`PayoutLiabilityService.record`). The one
+ * filter behind the list's `liabilityToRecord` and the dashboard alert; `liabilityToRecord` is its row twin, so change both
+ * together. Read on every call, never stored, so a corrected drop day or a changed client rule is followed at once.
  */
-export const LIABILITY_TO_RECORD_WHERE: Prisma.VendorPayoutWhereInput = {
-  droppedInPeriodOn: { not: null },
-  status: { not: 'CANCELLED' },
-  liabilities: { none: {} },
+export function liabilityToRecordWhere(
+  fields: Prisma.VendorPayoutFieldRefs,
+): Prisma.VendorPayoutWhereInput {
+  const clientRule = (dropPayoutRule: ClientDropPayoutRule) =>
+    ({
+      joining: { submission: { requirement: { client: { dropPayoutRule } } } },
+    }) satisfies Prisma.VendorPayoutWhereInput;
+  return {
+    droppedInPeriodOn: { not: null },
+    status: { not: 'CANCELLED' },
+    liabilities: { none: {} },
+    OR: [
+      clientRule('ZERO'),
+      {
+        ...clientRule('PRO_RATA'),
+        droppedInPeriodOn: { lt: fields.replacementEndsOn },
+      },
+    ],
+  };
+}
+
+/** What `liabilityToRecord` reads of a payout. */
+export type LiabilityToRecordRow = {
+  status: VendorPayoutStatus;
+  droppedInPeriodOn: Date | null;
+  replacementEndsOn: Date | null;
+  liabilities: number;
+  clientRule: ClientDropPayoutRule;
 };
+
+/** The "Liability to record" flag of one row: the twin of `liabilityToRecordWhere`. */
+export function liabilityToRecord(row: LiabilityToRecordRow): boolean {
+  if (
+    row.droppedInPeriodOn === null ||
+    row.status === 'CANCELLED' ||
+    row.liabilities > 0
+  ) {
+    return false;
+  }
+  switch (row.clientRule) {
+    case 'ZERO':
+      return true;
+    case 'PRO_RATA':
+      return (
+        row.replacementEndsOn !== null &&
+        row.droppedInPeriodOn < row.replacementEndsOn
+      );
+    case 'FULL':
+      return false;
+  }
+}
 
 /** A payout's human code for a sentence (`VPY-0001`). */
 export function vendorPayoutCode(code: number): string {

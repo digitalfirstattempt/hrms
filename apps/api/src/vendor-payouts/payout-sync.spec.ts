@@ -7,6 +7,7 @@ import {
   DROP_RULE_REJECTED_NOTE,
   LEFT_JOINED_REASON,
   cancelReplacementPayout,
+  giveSeatRest,
   DROP_DAY_CORRECTED_NOTE,
   DROP_HOLD_RELEASED_NOTE,
   holdDroppedPayout,
@@ -759,11 +760,20 @@ describe('releaseDropHold', () => {
 describe('originalPayoutStands (T-1747)', () => {
   const tx = {
     replacementCase: { findFirst: vi.fn() },
-    vendorPayout: { count: vi.fn() },
+    vendorPayout: { count: vi.fn(), findMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
+  /** One live payout of the seat, ₹30,000 unless said. */
+  const live = (over: object = {}) => ({
+    amountPaise: 3_000_000,
+    adjustmentPaise: 0,
+    liabilities: [],
+    adjustments: [],
+    ...over,
+  });
 
   beforeEach(() => {
+    tx.vendorPayout.findMany.mockReset().mockResolvedValue([live()]);
     tx.replacementCase.findFirst.mockReset().mockResolvedValue(null);
   });
 
@@ -793,6 +803,26 @@ describe('originalPayoutStands (T-1747)', () => {
   it('is false when none stands: cancelled, taken back by an approved liability, or never raised', async () => {
     tx.vendorPayout.count.mockResolvedValue(0);
     expect(await originalPayoutStands(db, 'j-1')).toBe(false);
+  });
+
+  it('is false while the seat pays less than one full amount: ₹10,000 paid to C stands, and a liability left A ₹5,000 (T-2545b)', async () => {
+    tx.vendorPayout.count.mockResolvedValue(1);
+    const settled = (keeps: number) =>
+      live({
+        adjustmentPaise: keeps - 3_000_000,
+        liabilities: [{ amountPaise: 3_000_000 - keeps }],
+        adjustments: [{ amountPaise: keeps - 3_000_000, reason: 'Held back.' }],
+      });
+    const partPaid = live({
+      adjustmentPaise: -2_000_000,
+      adjustments: [{ amountPaise: -2_000_000, reason: SEAT_SHARE_REASON }],
+    });
+    tx.vendorPayout.findMany.mockResolvedValue([settled(500_000), partPaid]);
+    expect(await originalPayoutStands(db, 'j-1')).toBe(false);
+    tx.vendorPayout.findMany.mockResolvedValue([settled(1_999_999), partPaid]);
+    expect(await originalPayoutStands(db, 'j-1')).toBe(false);
+    tx.vendorPayout.findMany.mockResolvedValue([settled(2_000_000), partPaid]);
+    expect(await originalPayoutStands(db, 'j-1')).toBe(true);
   });
 });
 
@@ -858,7 +888,11 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
     $queryRaw: vi.fn(),
     vendorCommercialAgreement: { findMany: vi.fn() },
     requirementPayoutTerm: { findUnique: vi.fn() },
-    replacementCase: { findFirst: vi.fn().mockResolvedValue(null) },
+    replacementCase: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      // Nobody on a new invoice was replaced unless a case says so (`repriceReplacements`).
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     vendorPayout: {
       count: vi.fn(),
       findMany: vi.fn(),
@@ -923,6 +957,7 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       _sum: { amountPaise: null },
     });
     tx.vendorPayoutLiability.findFirst.mockResolvedValue(null);
+    tx.replacementCase.findMany.mockResolvedValue([]);
     // No hold or stamp of an earlier drop to lift at Joined (T-2546).
     tx.vendorPayout.findMany.mockResolvedValue([]);
     tx.vendorPayoutLiability.findMany.mockResolvedValue([]);
@@ -1066,6 +1101,26 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       fromPaise: 95_000,
       toPaise: 295_000,
     });
+  });
+
+  it('the rest of a seat is priced at the slab tier the month had with a replacement who has dropped since (T-2545b)', async () => {
+    tx.joining.findFirst.mockResolvedValue(row(noTerms));
+    tx.requirementPayoutTerm.findUnique.mockResolvedValue(
+      term({
+        kind: 'CLOSURE_SLAB',
+        slabs: [{ fromJoinings: 2, amountPaise: 500_000 }],
+      }),
+    );
+    // One other joining is at Joined: with the one who dropped the month reached the tier of two.
+    tx.joining.count.mockResolvedValue(1);
+    await giveSeatRest(db, 'j-1', 'u-1', { dropped: true });
+    expect(tx.vendorPayout.create.mock.calls[0][0].data.amountPaise).toBe(
+      500_000,
+    );
+    expect(tx.joining.findMany).not.toHaveBeenCalled();
+    tx.vendorPayout.create.mockClear();
+    await giveSeatRest(db, 'j-1', 'u-1');
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
   });
 
   it('a percent of revenue waits for the invoice, then takes its share of the line', async () => {
@@ -1427,7 +1482,7 @@ describe('reduceReplacementPayout (T-2545, D-22545): one seat pays one full amou
     tx.replacementCase.findFirst
       .mockResolvedValueOnce({ originalJoiningId: 'j-a' })
       .mockResolvedValue(null);
-    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-c' });
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-c', liabilities: [] });
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
     tx.vendorPayoutEvent.create.mockResolvedValue({ id: 'e-1' });
     tx.vendorPayoutAdjustment.aggregate.mockResolvedValue({
@@ -1459,11 +1514,10 @@ describe('reduceReplacementPayout (T-2545, D-22545): one seat pays one full amou
       fromPaise: 3_000_000,
       toPaise: 2_000_000,
     });
-    // Only settled payouts of the seat are read, whichever vendor they belong to, and they are locked first.
+    // Every payout of the seat that is not cancelled is read (T-2545b), whichever vendor they belong to, and they are locked first.
     expect(tx.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
       joiningId: { in: ['j-a'] },
       status: { not: 'CANCELLED' },
-      liabilities: { some: { status: 'APPROVED' } },
     });
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.vendorPayout.findMany.mock.invocationCallOrder[0],
@@ -1577,6 +1631,8 @@ describe('syncVendorPayout with a vendor payout kind and no days (invariant guar
   it('is a plain Error naming the vendor, writing no payout and sending no notice', async () => {
     const tx = {
       joining: {
+        // Nobody back from an earlier drop.
+        findUnique: vi.fn().mockResolvedValue(null),
         findFirst: vi.fn().mockResolvedValue(
           joining({
             vendor: {

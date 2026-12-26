@@ -1,10 +1,18 @@
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
-import { MAX_SEAT_LINKS, walkSeat } from '../common/seat-chain.js';
+import {
+  earlierSeatJoinings,
+  MAX_SEAT_LINKS,
+  walkSeat,
+} from '../common/seat-chain.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
 import { DROPPED_BILLABLE_JOINING } from '../invoices/billable-page.js';
-import { CREDITABLE_LINE, credited } from '../invoices/replacement-billing.js';
+import {
+  CREDITABLE_LINE,
+  credited,
+  LINE_CREDIT_NOTES,
+} from '../invoices/replacement-billing.js';
 import { STANDING_INCENTIVE, sideOfIncentive } from './incentive-sync.js';
 
 /**
@@ -21,7 +29,7 @@ type SeatDb = Pick<
 const FULFILLED = { status: 'FULFILLED' } as const;
 
 /** A dropped joining whose seat a replacement took. */
-const REPLACED_JOINING: Prisma.JoiningWhereInput = {
+export const REPLACED_JOINING: Prisma.JoiningWhereInput = {
   submission: LIVE_SUBMISSION,
   replacementCases: { some: FULFILLED },
 };
@@ -74,14 +82,7 @@ const SEAT_LINE = {
     invoice: {
       select: {
         ...RECEIPT_LINE.select.invoice.select,
-        creditDebitNotes: {
-          // A cancellation credits every line of the invoice, so it counts as a note that names none.
-          where: {
-            kind: 'CREDIT',
-            reason: { in: ['REPLACEMENT', 'CANCELLATION'] },
-          },
-          select: { subtotalPaise: true, invoiceLineId: true },
-        },
+        creditDebitNotes: LINE_CREDIT_NOTES,
         lines: { where: CREDITABLE_LINE, select: { id: true, feePaise: true } },
       },
     },
@@ -92,6 +93,13 @@ type SeatLine = Prisma.InvoiceLineGetPayload<{
   select: typeof SEAT_LINE.select;
 }>;
 
+/** One incentive per joining that stands: when it was raised, and its rule's id and when that was made (null = a job term). */
+export type StandingRow = {
+  createdAt: Date;
+  ruleId: string | null;
+  ruleCreatedAt: Date | null;
+};
+
 /**
  * A seat filled more than once: its joinings from the first to the one in it now, and per side those whose incentive
  * stands.
@@ -99,7 +107,25 @@ type SeatLine = Prisma.InvoiceLineGetPayload<{
 export type LinkedSeat = {
   joiningIds: readonly string[];
   standing: Readonly<Record<IncentiveRoleScope, ReadonlySet<string>>>;
+  /** What those incentives pay together, by joining id. */
+  standingPaise: Readonly<
+    Record<IncentiveRoleScope, ReadonlyMap<string, number>>
+  >;
+  /**
+   * Per side, the earliest joining that may still earn per joining while a later one is on the seat too (T-2544b: the
+   * dropped candidate is back at Joined): the seat's incentive is its own although it is not raised yet. Set by `claimSeats`.
+   */
+  claim: Readonly<Record<IncentiveRoleScope, string | null>>;
+  /** Per side, the joining a monthly slab that stands counted (T-2544a). Set by `loadSlabSeats`. */
+  slab: Readonly<Record<IncentiveRoleScope, string | null>>;
+  /** Those incentives themselves, by joining id: when each was raised and by which rule (none = a job term). */
+  standingRows: Readonly<
+    Record<IncentiveRoleScope, ReadonlyMap<string, readonly StandingRow[]>>
+  >;
 };
+
+/** `loadLinkedSeats` alone knows only the incentives raised per joining. */
+const NOBODY = { RECRUITER: null, TL: null } as const;
 
 /** Who earns the receipts of a seat on one side, and the client invoice line they are priced on. */
 export type SeatReceipts = {
@@ -112,6 +138,36 @@ export type ReceiptSeat = LinkedSeat & {
   receipts: Readonly<Record<IncentiveRoleScope, SeatReceipts>>;
 };
 
+/** Ids in one read of the links: each is bound twice, and Postgres takes 65,535 values in a query (T-2545f). */
+const LINK_BATCH = 10_000;
+
+/** The replacement links that touch one of these joinings. */
+async function linksOf(
+  db: Pick<SeatDb, 'replacementCase'>,
+  joiningIds: readonly string[],
+) {
+  const links: {
+    originalJoiningId: string;
+    replacementJoiningId: string | null;
+  }[] = [];
+  for (let from = 0; from < joiningIds.length; from += LINK_BATCH) {
+    const ids = joiningIds.slice(from, from + LINK_BATCH);
+    links.push(
+      ...(await db.replacementCase.findMany({
+        where: {
+          ...FULFILLED,
+          OR: [
+            { replacementJoiningId: { in: ids } },
+            { originalJoiningId: { in: ids } },
+          ],
+        },
+        select: { originalJoiningId: true, replacementJoiningId: true },
+      })),
+    );
+  }
+  return links;
+}
+
 /** The linked seats of these joinings, by joining id. Ids come from rows the caller already read in scope. */
 export async function loadLinkedSeats(
   db: Pick<SeatDb, 'replacementCase' | 'incentive'>,
@@ -122,16 +178,7 @@ export async function loadLinkedSeats(
   const known = new Set(joiningIds);
   let frontier = [...known];
   for (let link = 0; link < MAX_SEAT_LINKS && frontier.length > 0; link += 1) {
-    const cases = await db.replacementCase.findMany({
-      where: {
-        ...FULFILLED,
-        OR: [
-          { replacementJoiningId: { in: frontier } },
-          { originalJoiningId: { in: frontier } },
-        ],
-      },
-      select: { originalJoiningId: true, replacementJoiningId: true },
-    });
+    const cases = await linksOf(db, frontier);
     const reached = new Set<string>();
     for (const { originalJoiningId, replacementJoiningId } of cases) {
       if (!replacementJoiningId) continue;
@@ -147,6 +194,14 @@ export async function loadLinkedSeats(
   const seats = new Map<string, LinkedSeat>();
   if (earlierOf.size === 0) return seats;
   const standing = { RECRUITER: new Set<string>(), TL: new Set<string>() };
+  const standingPaise = {
+    RECRUITER: new Map<string, number>(),
+    TL: new Map<string, number>(),
+  };
+  const standingRows = {
+    RECRUITER: new Map<string, StandingRow[]>(),
+    TL: new Map<string, StandingRow[]>(),
+  };
   const live = await db.incentive.findMany({
     where: {
       joiningId: { in: [...new Set([...earlierOf.keys(), ...laterOf.keys()])] },
@@ -154,18 +209,37 @@ export async function loadLinkedSeats(
     },
     select: {
       joiningId: true,
-      rule: { select: { roleScope: true } },
+      amountPaise: true,
+      createdAt: true,
+      ruleId: true,
+      rule: { select: { roleScope: true, createdAt: true } },
       recipient: { select: { role: true } },
     },
   });
   for (const row of live) {
-    if (row.joiningId) standing[sideOfIncentive(row)].add(row.joiningId);
+    if (!row.joiningId) continue;
+    const side = sideOfIncentive(row);
+    standing[side].add(row.joiningId);
+    standingRows[side].set(row.joiningId, [
+      ...(standingRows[side].get(row.joiningId) ?? []),
+      {
+        createdAt: row.createdAt,
+        ruleId: row.ruleId,
+        ruleCreatedAt: row.rule?.createdAt ?? null,
+      },
+    ]);
+    const paise = standingPaise[side];
+    paise.set(row.joiningId, (paise.get(row.joiningId) ?? 0) + row.amountPaise);
   }
   for (const id of new Set(joiningIds)) {
     if (!earlierOf.has(id) && !laterOf.has(id)) continue;
     seats.set(id, {
       joiningIds: await seatOrder(id, earlierOf, laterOf),
       standing,
+      standingPaise,
+      claim: NOBODY,
+      slab: NOBODY,
+      standingRows,
     });
   }
   return seats;
@@ -191,8 +265,29 @@ async function seatOrder(
 }
 
 /**
+ * The joining just linked and everyone who took the seat after it, nearest first (T-2545f): C to D can be linked before A
+ * to C. Without anyone who held the seat before it too, so a cycle of links settles nobody twice.
+ */
+export async function seatFrom(
+  tx: Pick<Prisma.TransactionClient, 'replacementCase'>,
+  joiningId: string,
+): Promise<string[]> {
+  const later = await walkSeat(joiningId, async (originalJoiningId) => {
+    const link = await tx.replacementCase.findFirst({
+      where: { originalJoiningId, status: 'FULFILLED' },
+      select: { replacementJoiningId: true },
+    });
+    return link?.replacementJoiningId ?? null;
+  });
+  if (later.length === 0) return [joiningId];
+  const earlier = new Set(await earlierSeatJoinings(tx, joiningId));
+  return [joiningId, ...later.filter((id) => !earlier.has(id))];
+}
+
+/**
  * Whether an earlier joining of the seat has an incentive that stands (open or paid, under any rule or term) for this
- * side, so this one earns that side none (T-1747, T-2544). The whole chain, where `coveredByOriginal` sees one link.
+ * side, a monthly slab that counted it (T-2544a), or will have one (`claim`, T-2544b), so this one earns that side none (T-1747, T-2544). The whole chain, where
+ * `coveredByOriginal` sees one link.
  */
 export function coveredByEarlier(
   seats: ReadonlyMap<string, LinkedSeat>,
@@ -204,20 +299,50 @@ export function coveredByEarlier(
     seat !== undefined &&
     seat.joiningIds
       .slice(0, seat.joiningIds.indexOf(joiningId))
-      .some((id) => seat.standing[side].has(id))
+      .some(
+        (id) =>
+          seat.standing[side].has(id) ||
+          seat.slab[side] === id ||
+          seat.claim[side] === id,
+      )
+  );
+}
+
+/**
+ * What later joinings of the seat already have for this side, open or paid (T-2544b): the dropped candidate is back at
+ * Joined with no incentive of its own while its replacement has one, so it is raised only what that leaves of its price.
+ * A monthly slab that counted a later one leaves nothing.
+ */
+export function heldByLater(
+  seats: ReadonlyMap<string, LinkedSeat>,
+  joiningId: string,
+  side: IncentiveRoleScope,
+): number {
+  const seat = seats.get(joiningId);
+  if (!seat) return 0;
+  const later = seat.joiningIds.slice(seat.joiningIds.indexOf(joiningId) + 1);
+  const holder = seat.slab[side];
+  if (holder !== null && later.includes(holder)) return Infinity;
+  return later.reduce(
+    (sum, id) => sum + (seat.standingPaise[side].get(id) ?? 0),
+    0,
   );
 }
 
 /**
  * Who earns the client's receipts on each linked seat, per side (T-2544, D-22544): the earliest joining whose incentive stands,
- * else the one in the seat now; nobody while the one in the seat now is neither Joined nor owed its fee. So exactly one
+ * its own or in a monthly slab (`slab`: a receipts rule beside the slab pays it, one set later pays nobody), else the one who will have it (`claim`), else the one in the seat now; nobody while the one in the seat now is neither Joined nor owed its fee. So exactly one
  * joining earns a receipt for a side, whichever joining the client was billed on.
  */
 export async function loadReceiptSeats(
   db: SeatDb,
   joiningIds: readonly string[],
+  settle?: (
+    seats: ReadonlyMap<string, LinkedSeat>,
+  ) => Promise<ReadonlyMap<string, LinkedSeat>>,
 ): Promise<Map<string, ReceiptSeat>> {
-  const linked = await loadLinkedSeats(db, joiningIds);
+  const raised = await loadLinkedSeats(db, joiningIds);
+  const linked = settle ? await settle(raised) : raised;
   const seats = new Map<string, ReceiptSeat>();
   if (linked.size === 0) return seats;
   const members = [...linked.values()].flatMap((seat) => seat.joiningIds);
@@ -253,7 +378,11 @@ export async function loadReceiptSeats(
     const receiptsOf = (side: IncentiveRoleScope): SeatReceipts => {
       if (!filled.has(now)) return { earner: null, line: undefined };
       const earner =
-        seat.joiningIds.find((each) => seat.standing[side].has(each)) ?? now;
+        seat.joiningIds.find(
+          (each) => seat.standing[side].has(each) || seat.slab[side] === each,
+        ) ??
+        seat.claim[side] ??
+        now;
       return { earner, line: seatReceiptLine(seat, earner, lineOf) };
     };
     seats.set(id, {

@@ -9,6 +9,7 @@ import {
   monthStartOf,
   toDbDate,
 } from '../common/date-only.js';
+import { JOINED_JOINING } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   PERSON_SELECT,
@@ -51,12 +52,22 @@ import {
   termReceiptPaise,
   type RecruiterTerms,
 } from './incentive-term.js';
+import { closureCountOf, closureMonth } from './closure-slab-count.js';
 import {
   coveredByEarlier,
+  heldByLater,
+  type LinkedSeat,
+  loadLinkedSeats,
   loadReceiptSeats,
+  type ReceiptSeat,
   RECEIPTS_JOINING,
   type SeatReceipts,
 } from './seat-earner.js';
+import {
+  loadSlabSeats,
+  type SettleSeats,
+  type SlabSeats,
+} from './slab-seat.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -190,6 +201,7 @@ type Source =
 type Draft = {
   joining: ExpectedJoining;
   person: PersonSummary;
+  scope: RuleRow['roleScope'];
   seat: SeatReceipts | undefined;
 } & Source;
 
@@ -274,11 +286,21 @@ function waitingPaise(
   return feePaise === null || feePaise < 1 ? null : amountOf(feePaise);
 }
 
-/** Prices one draft by the raise's own functions; null when it would pay nothing. */
+/** Whether a draft is paid on the client's receipts, not once per joining. */
+function byReceipts({ rule, term }: Draft): boolean {
+  return term ? isReceiptTerm(term) : onReceipts(rule);
+}
+
+/**
+ * Prices one draft by the raise's own functions; null when it would pay nothing. `held` is what a later joining of the
+ * seat has already (`heldByLater`), `count` the month's joinings of a closure-slab term.
+ */
 function price(
   draft: Draft,
   terms: CommercialTerms | null,
   today: string,
+  held: number,
+  count: number,
 ): ExpectedIncentive | null {
   const { joining, person, rule, term } = draft;
   const base = {
@@ -293,7 +315,7 @@ function price(
     amountPaise: null,
   };
   const basisPoints = term ? term.basisPoints : rule.basisPoints;
-  if (term ? isReceiptTerm(term) : onReceipts(rule)) {
+  if (byReceipts(draft)) {
     if (basisPoints === null) return null;
     const amountPaise = waitingPaise(draft, terms, basisPoints, (fee) =>
       term ? termReceiptPaise(term, fee) : percentOfFeePaise(fee, basisPoints),
@@ -304,12 +326,13 @@ function price(
       : { ...base, ...undated, state: 'WAITS_FOR_CLIENT', amountPaise };
   }
   const priced = term
-    ? termJoiningPrice(term, 1)
+    ? termJoiningPrice(term, count)
     : ruleJoiningPrice(rule, joining, terms);
   if (!priced) return null;
   if (priced === 'NO_FEE') return noFee;
   // A dropped joining is raised at what its client's drop payout rule keeps, or in full outside the period (T-2544).
-  const kept = dropRaise(joining, priced.amountPaise);
+  if (held >= priced.amountPaise) return null;
+  const kept = dropRaise(joining, priced.amountPaise - held);
   if (!kept) return null;
   const dueOn = joiningDueOn(joining);
   return {
@@ -342,16 +365,59 @@ export async function expectedIncentivesOf(
     person: Person,
   ) => boolean = readsPayoutOf,
 ): Promise<Map<string, ExpectedIncentive[]>> {
-  const result = new Map<string, ExpectedIncentive[]>();
-  if (joiningIds.length === 0) return result;
   const today = indiaDay(now);
+  const lines = await linesOf(prisma, revisions, caller.agencyId, today, {
+    joiningIds,
+    reads: (person) => reads(caller, person),
+    seatsOf: (ids) =>
+      loadReceiptSeats(prisma, ids, (seats) =>
+        claimSeats(prisma, revisions, caller.agencyId, seats, today),
+      ),
+  });
+  const result = new Map<string, ExpectedIncentive[]>();
+  for (const { joiningId, line } of lines) {
+    result.set(joiningId, [...(result.get(joiningId) ?? []), line]);
+  }
+  return result;
+}
+
+/** One expected incentive with whose joining and side it is, and whether the client's receipts pay it. */
+type ExpectedLine = {
+  joiningId: string;
+  scope: RuleRow['roleScope'];
+  receipts: boolean;
+  /** When the rule that pays it was made; null for a job term. */
+  since: Date | null;
+  line: ExpectedIncentive;
+};
+
+/**
+ * What `expectedIncentivesOf` shows, before it is put by joining. `claiming` asks who may still earn per joining, for
+ * `claimSeats`: receipts are left out, and a closure-slab term is priced at its month's count so far.
+ */
+async function linesOf(
+  prisma: PrismaService,
+  revisions: Pick<FeeRevisionsService, 'applyInForce'>,
+  agencyId: string,
+  today: string,
+  ask: {
+    joiningIds: readonly string[];
+    reads: (person: Person) => boolean;
+    seatsOf: (
+      ids: string[],
+    ) => Promise<ReadonlyMap<string, LinkedSeat | ReceiptSeat>>;
+    claiming?: boolean;
+  },
+): Promise<ExpectedLine[]> {
+  const { joiningIds, claiming = false } = ask;
+  if (joiningIds.length === 0) return [];
   const joinings = await prisma.joining.findMany({
     where: {
       AND: [
         { id: { in: [...joiningIds] } },
         { OR: [PER_JOINING_RAISABLE, RECEIPTS_JOINING] },
         { joiningDate: { lte: toDbDate(today) } },
-        { submission: { requirement: { client: inAgency(caller) } } },
+        { submission: { requirement: { client: inAgency({ agencyId }) } } },
       ],
     },
     select: EXPECTED_SELECT,
@@ -360,7 +426,7 @@ export async function expectedIncentivesOf(
     const { owner } = joining.submission;
     return INCENTIVE_SIDES.flatMap((scope) => {
       const person = recipientOf(scope, owner);
-      if (!person || !reads(caller, person)) return [];
+      if (!person || !ask.reads(person)) return [];
       const named = scope === 'TL' && owner.reportsTo ? owner.reportsTo : owner;
       return [
         {
@@ -372,10 +438,10 @@ export async function expectedIncentivesOf(
       ];
     });
   });
-  if (members.length === 0) return result;
+  if (members.length === 0) return [];
   const ids = [...new Set(members.map((m) => m.joining.id))];
   const [rules, terms, held, seats] = await Promise.all([
-    liveRules(prisma, caller.agencyId, today),
+    liveRules(prisma, agencyId, today),
     loadRecruiterTerms(prisma, termPairs(members.map((m) => m.joining))),
     prisma.incentive.findMany({
       where: {
@@ -389,27 +455,33 @@ export async function expectedIncentivesOf(
         receiptOn: true,
       },
     }),
-    loadReceiptSeats(prisma, ids),
+    ask.seatsOf(ids),
   ]);
   const earliest = lookbackStart(monthStartOf(today));
   const drafts = members.flatMap(({ joining, scope, person, named }) => {
     const { requirementId, requirement } = joining.submission;
     const day = fromDbDate(joining.joiningDate);
-    const seat = seats.get(joining.id)?.receipts[scope];
+    const linked = seats.get(joining.id);
+    const seat =
+      linked && 'receipts' in linked ? linked.receipts[scope] : undefined;
     /** Whether the raise pays this joining at all, on the day it falls due or on the client's receipts. */
     const pays = (receipts: boolean) =>
       receipts
-        ? earnsReceipts(joining, seat)
+        ? !claiming && earnsReceipts(joining, seat)
         : holdsSeat(joining) && !coveredByEarlier(seats, joining.id, scope);
     const onJoining = held.filter((row) => row.joiningId === joining.id);
     const term = terms.get(termKey(requirementId, person.id));
     if (term) {
-      if (term.kind === 'CLOSURE_SLAB' || day < earliest) return [];
+      if (day < earliest || (term.kind === 'CLOSURE_SLAB' && !claiming)) {
+        return [];
+      }
       if (!pays(isReceiptTerm(term))) return [];
+      // A term takes a joining out of the slab, so a seat a slab paid is not paid again under one (T-2545f).
+      if (isReceiptTerm(term) && linked?.slab[scope]) return [];
       const mine = onJoining.filter((row) => row.recipientId === person.id);
       return blocks(mine, isReceiptTerm(term))
         ? []
-        : [{ joining, person: named, seat, term }];
+        : [{ joining, person: named, scope, seat, term }];
     }
     return rules.flatMap((rule): Draft[] => {
       const covers =
@@ -423,7 +495,7 @@ export async function expectedIncentivesOf(
       const ofRule = onJoining.filter((row) => row.ruleId === rule.id);
       return blocks(ofRule, onReceipts(rule))
         ? []
-        : [{ joining, person: named, seat, rule }];
+        : [{ joining, person: named, scope, seat, rule }];
     });
   });
   const unpriced = drafts.filter(needsTerms);
@@ -434,14 +506,96 @@ export async function expectedIncentivesOf(
           unpriced.map((d) => d.joining.submission.requirement.client),
           today,
         );
+  const lines: ExpectedLine[] = [];
   for (const draft of drafts) {
-    const { client } = draft.joining.submission.requirement;
-    const line = price(draft, inForce?.get(client.id) ?? null, today);
+    const { joining, scope, person, term, rule } = draft;
+    const { client } = joining.submission.requirement;
+    const count =
+      term?.kind === 'CLOSURE_SLAB'
+        ? closureCountOf(
+            await closureMonth(
+              prisma,
+              joining.submission.requirementId,
+              person,
+              fromDbDate(joining.joiningDate),
+            ),
+            joining.id,
+          )
+        : 1;
+    const line = price(
+      draft,
+      inForce?.get(client.id) ?? null,
+      today,
+      heldByLater(seats, joining.id, scope),
+      count,
+    );
     if (!line) continue;
-    const { id } = draft.joining;
-    result.set(id, [...(result.get(id) ?? []), line]);
+    lines.push({
+      joiningId: joining.id,
+      scope,
+      receipts: byReceipts(draft),
+      since: rule?.createdAt ?? null,
+      line,
+    });
   }
-  return result;
+  return lines;
+}
+
+/**
+ * Finds who claims each linked seat (T-2544b, D-22552): with the dropped candidate back at Joined beside the replacement
+ * and nothing raised yet, the earliest joining that may earn per joining (a flat or percent rule, a flat or closure-slab
+ * job term) has the seat's incentive for that side, due already or not, and the later ones none (`coveredByEarlier`). A
+ * percent with no fee yet and a closure slab below its first tier claim nothing. The slabs are read too (`loadSlabSeats`), as every reader needs both.
+ */
+export async function claimSeats(
+  prisma: PrismaService,
+  revisions: Pick<FeeRevisionsService, 'applyInForce'>,
+  agencyId: string,
+  linked: ReadonlyMap<string, LinkedSeat>,
+  today: string,
+): Promise<SlabSeats> {
+  const replaced = [
+    ...new Set([...linked.values()].flatMap((s) => s.joiningIds.slice(0, -1))),
+  ];
+  const back =
+    replaced.length === 0
+      ? []
+      : await prisma.joining.findMany({
+          where: { AND: [{ id: { in: replaced } }, JOINED_JOINING] },
+          select: { id: true },
+        });
+  if (back.length === 0) return loadSlabSeats(prisma, linked);
+  // Asked before the slabs: whom a slab row counted depends on who claimed the seat when it was raised (T-2544c).
+  const lines = await linesOf(prisma, revisions, agencyId, today, {
+    joiningIds: back.map(({ id }) => id),
+    reads: () => true,
+    seatsOf: (ids) => loadLinkedSeats(prisma, ids),
+    claiming: true,
+  });
+  const claims = {
+    RECRUITER: new Map<string, (Date | null)[]>(),
+    TL: new Map<string, (Date | null)[]>(),
+  };
+  for (const { joiningId, scope, line, since } of lines) {
+    if (line.state !== 'EXPECTED') continue;
+    const known = claims[scope].get(joiningId) ?? [];
+    claims[scope].set(joiningId, [...known, since]);
+  }
+  const claimed = new Map(await loadSlabSeats(prisma, linked, claims));
+  for (const [id, seat] of claimed) {
+    // A slab that counted another joining has the seat already.
+    const first = (side: RuleRow['roleScope']) =>
+      seat.joiningIds.find(
+        (each) =>
+          claims[side].has(each) &&
+          (seat.slab[side] === null || seat.slab[side] === each),
+      ) ?? null;
+    claimed.set(id, {
+      ...seat,
+      claim: { RECRUITER: first('RECRUITER'), TL: first('TL') },
+    });
+  }
+  return claimed;
 }
 
 /**
@@ -470,7 +624,7 @@ export type ExpectedTermPair = {
 export type ExpectedSeats = {
   /** Every joining of a filled seat: its receipts follow the seat, not the joining. */
   linked: readonly string[];
-  /** Per side, those with no per-joining incentive to come: replaced, or after one whose incentive stands. */
+  /** Per side, those with no per-joining incentive to come: replaced, or after one whose incentive stands or that a slab counted. */
   settled: Readonly<Record<RuleRow['roleScope'], readonly string[]>>;
   /** Per side, the one of each seat the client's receipts pay while the seat's invoice is owed (or not raised yet). */
   receipts: Readonly<Record<RuleRow['roleScope'], readonly string[]>>;
@@ -704,6 +858,7 @@ export function expectedJoiningsWhere(
 /** Reads the rules, job terms and filled seats `expectedJoiningsWhere` needs for this caller, and builds it. */
 export async function loadExpectedJoiningsWhere(
   prisma: PrismaService,
+  revisions: Pick<FeeRevisionsService, 'applyInForce'>,
   caller: Caller,
   now: Date,
 ): Promise<Prisma.JoiningWhereInput> {
@@ -736,7 +891,7 @@ export async function loadExpectedJoiningsWhere(
       orderBy: { updatedAt: 'desc' },
       take: EXPECTED_READ_MAX,
     }),
-    loadExpectedSeats(prisma, caller),
+    loadExpectedSeats(prisma, revisions, caller, today),
   ]);
   return expectedJoiningsWhere(
     caller,
@@ -753,7 +908,9 @@ export async function loadExpectedJoiningsWhere(
 /** Sorts the joinings of the agency's filled seats by what is still to come on them, as `expectedIncentivesOf` does. */
 async function loadExpectedSeats(
   prisma: PrismaService,
+  revisions: Pick<FeeRevisionsService, 'applyInForce'>,
   caller: Caller,
+  today: string,
 ): Promise<ExpectedSeats> {
   const cases = await prisma.replacementCase.findMany({
     where: {
@@ -789,10 +946,32 @@ async function loadExpectedSeats(
       ]),
     ),
   ];
-  const seats = await loadReceiptSeats(prisma, linked);
+  const { agencyId } = caller;
+  const claim: SettleSeats = (each) =>
+    claimSeats(prisma, revisions, agencyId, each, today);
+  const seats = await loadReceiptSeats(prisma, linked, claim);
+  // Back at Joined while a later one has an incentive: only the price says whether anything is left (T-2544b).
+  const besideLater = linked.filter(
+    (id) =>
+      !replaced.has(id) &&
+      INCENTIVE_SIDES.some((side) => heldByLater(seats, id, side) > 0),
+  );
+  const rest = await linesOf(prisma, revisions, agencyId, today, {
+    joiningIds: besideLater,
+    reads: () => true,
+    seatsOf: () => Promise.resolve(seats),
+  });
+  const nothingLeft = (id: string, side: RuleRow['roleScope']) =>
+    heldByLater(seats, id, side) > 0 &&
+    !rest.some(
+      (line) => line.joiningId === id && line.scope === side && !line.receipts,
+    );
   const settled = (side: RuleRow['roleScope']) =>
     linked.filter(
-      (id) => replaced.has(id) || coveredByEarlier(seats, id, side),
+      (id) =>
+        replaced.has(id) ||
+        coveredByEarlier(seats, id, side) ||
+        nothingLeft(id, side),
     );
   const receipts = (side: RuleRow['roleScope']) =>
     linked.filter((id) => {

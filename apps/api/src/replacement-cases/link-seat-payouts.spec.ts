@@ -170,6 +170,8 @@ function setUp(opts: {
       findFirst: vi.fn(({ where }: { where: Row }) =>
         Promise.resolve(cases.find((c) => matches(c, where)) ?? null),
       ),
+      // Nobody on the new invoice was replaced, unless a test says so.
+      findMany: vi.fn().mockResolvedValue([]),
     },
     incentive: { count: vi.fn().mockResolvedValue(0) },
     joining: {
@@ -379,7 +381,11 @@ describe('a replacement on a percent-of-revenue term with no client line of its 
           feePaise: 30_000_000,
           invoice: {
             creditDebitNotes: [
-              { invoiceLineId: 'l-a', subtotalPaise: 30_000_000 },
+              {
+                reason: 'REPLACEMENT',
+                invoiceLineId: 'l-a',
+                subtotalPaise: 30_000_000,
+              },
             ],
             lines: [{ id: 'l-a', feePaise: 30_000_000 }],
           },

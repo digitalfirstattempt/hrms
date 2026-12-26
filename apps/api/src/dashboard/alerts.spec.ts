@@ -21,7 +21,7 @@ function setup(total = 3) {
     dailyFeedback: { count: count() },
     joining: { count: count() },
     interview: { count: count() },
-    vendorPayout: { count: count() },
+    vendorPayout: { count: count(), fields: {} },
     clientAgreement: { count: count() },
     client: { count: vi.fn().mockResolvedValue(0) },
     clientRateEscalation: { count: count() },

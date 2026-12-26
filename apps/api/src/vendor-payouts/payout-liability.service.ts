@@ -45,6 +45,10 @@ import {
   offsetRoomPaise,
   remainingClawbackPaise,
 } from './payout-clawback-offset.js';
+import {
+  applyRuleAfterRejection,
+  settleRestAfterDrop,
+} from './payout-drop-rule.js';
 import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
 import {
   liabilitySplit,
@@ -53,6 +57,9 @@ import {
 import {
   DROP_HOLD_REASON,
   DROP_RULE_NOTES,
+  DROP_UNDONE_REASON,
+  giveSeatRest,
+  lockSeatOf,
   PAYOUT_CHANGED,
 } from './payout-sync.js';
 import { paidInFullData } from './payout-settled.js';
@@ -177,7 +184,10 @@ export class PayoutLiabilityService {
    * (a negative adjustment; the payout's approval is taken back as for any adjustment), the rest is the open
    * claw-back. When that leaves nothing owed, a payout with no payment is cancelled and one with payments is paid in
    * full, so the payout invariants (owed above paid while due) always hold. Nobody but the Owner decides what they
-   * recorded themselves.
+   * recorded themselves. When a replacement at Joined has the seat, it gets the rest of the seat's one full amount
+   * (`giveSeatRest`, T-2545b, D-22551): its own payout was cancelled when it was linked, because this one stood. When it
+   * dropped before the approval the seat pays the same as when it dropped after (`settleRestAfterDrop`); a liability the
+   * drop rule proposed settles that drop itself, so it leaves no rest.
    */
   async approve(
     caller: Caller,
@@ -187,6 +197,7 @@ export class PayoutLiabilityService {
   ): Promise<VendorPayoutLiabilityResponse> {
     const found = await this.find(caller, id);
     await this.prisma.$transaction(async (tx) => {
+      const seat = await lockSeatOf(tx, found.payoutId);
       const locked = await lockPayout(tx, found.payoutId);
       const liability = await tx.vendorPayoutLiability.findUnique({
         where: { id },
@@ -325,11 +336,28 @@ export class PayoutLiabilityService {
         },
         select: { id: true },
       });
+      const byHand = !DROP_RULE_NOTES.some((note) => note === liability.note);
+      if (seat.latest?.stage === 'JOINED') {
+        await giveSeatRest(tx, seat.latest.joiningId, caller.id);
+      } else if (byHand && seat.latest?.stage === 'DROPPED') {
+        await settleRestAfterDrop(
+          tx,
+          {
+            payoutId: found.payoutId,
+            droppedJoiningId: seat.latest.joiningId,
+          },
+          { id: caller.id, agencyId: caller.agencyId, now },
+        );
+      }
     });
     return this.read(id);
   }
 
-  /** Rejects a waiting liability; the reason is kept. The payout is not touched. */
+  /**
+   * Rejects a waiting liability; the reason is kept. The payout is not touched, except when the replacement in the seat
+   * dropped while a liability recorded by hand waited here: the client's drop rule stepped aside for it, so it is applied
+   * now (`applyRuleAfterRejection`, T-2545b, D-22551).
+   */
   async reject(
     caller: Caller,
     id: string,
@@ -338,7 +366,12 @@ export class PayoutLiabilityService {
   ): Promise<VendorPayoutLiabilityResponse> {
     const found = await this.find(caller, id);
     await this.prisma.$transaction(async (tx) => {
+      const seat = await lockSeatOf(tx, found.payoutId);
       const locked = await lockPayout(tx, found.payoutId);
+      const rejected = await tx.vendorPayoutLiability.findUnique({
+        where: { id },
+        select: { note: true },
+      });
       const decided = await tx.vendorPayoutLiability.updateMany({
         where: { id, status: 'PROPOSED' },
         data: {
@@ -360,6 +393,17 @@ export class PayoutLiabilityService {
         },
         select: { id: true },
       });
+      const byHand = !DROP_RULE_NOTES.some((note) => note === rejected?.note);
+      if (byHand && seat.latest?.stage === 'DROPPED') {
+        await applyRuleAfterRejection(
+          tx,
+          {
+            joiningId: seat.joiningId,
+            droppedJoiningId: seat.latest.joiningId,
+          },
+          { id: caller.id, agencyId: caller.agencyId, now },
+        );
+      }
     });
     return this.read(id);
   }
@@ -637,6 +681,8 @@ export async function recordLiability(
         { liability: { isNot: null } },
         { nettedLiability: { isNot: null } },
         { offset: { isNot: null } },
+        // What a return to Joined gave back of an earlier liability (T-2545b).
+        { reason: DROP_UNDONE_REASON },
       ],
     },
     _sum: { amountPaise: true },

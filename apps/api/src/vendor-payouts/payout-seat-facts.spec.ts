@@ -70,6 +70,25 @@ describe('seatFacts', () => {
     expect(read.invoiceLine.findMany).toHaveBeenCalledTimes(1);
   });
 
+  it('a cancellation credit ends the line too, as it does for the billing guard and the incentive receipts (T-2545d)', async () => {
+    const cancelled = {
+      ...creditedLine('l-1'),
+      invoice: {
+        // Whole invoice, no candidate named; the amount is not what decides.
+        creditDebitNotes: [
+          { reason: 'CANCELLATION', invoiceLineId: null, subtotalPaise: 1 },
+        ],
+        lines: [],
+      },
+    };
+    const { db: tx } = db(['p-1'], [cancelled]);
+    const facts = await seatFacts(tx, [
+      row('p-1', { joining: joining(billed('l-1')) }),
+    ]);
+    expect(facts.credited).toEqual(new Set(['l-1']));
+    expect(facts.waived).toEqual(new Set(['p-1']));
+  });
+
   it('reads no credit notes when nobody of the seats is billed', async () => {
     const { read, db: tx } = db();
     await seatFacts(tx, [row('unbilled', { liabilities: [] })]);

@@ -12,6 +12,13 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  closureCountOf,
+  type ClosureMonth,
+  closureMonth,
+} from './closure-slab-count.js';
+import { formatRupees } from '../payments/rupees.js';
+import { claimSeats } from './incentive-expected.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -31,7 +38,6 @@ import {
   PER_JOINING_RAISABLE,
   sideOfIncentive,
   sideOfRole,
-  SLAB_RAISABLE,
   STANDING_INCENTIVE,
 } from './incentive-sync.js';
 import {
@@ -55,7 +61,6 @@ import {
 import {
   isReceiptTerm,
   loadRecruiterTerms,
-  slabJoiningsWhere,
   TERM_RULE_NAME,
   termHolders,
   termJoiningPrice,
@@ -64,6 +69,7 @@ import {
 } from './incentive-term.js';
 import {
   coveredByEarlier,
+  heldByLater,
   LINKED_JOINING,
   linkedJoiningsOnInvoices,
   loadLinkedSeats,
@@ -73,6 +79,7 @@ import {
   type ReceiptSeat,
   RECEIPTS_JOINING,
 } from './seat-earner.js';
+import { countsInSlab, type SettleSeats, SLAB_COUNTED } from './slab-seat.js';
 import type { InvoiceReceipt } from '../vendor-payouts/payout-release.js';
 import type { EarningsBuckets } from '../vendor-payouts/payout-earnings.js';
 import { addIncentive, receiptsForecastPaise } from './incentive-earnings.js';
@@ -103,6 +110,17 @@ const RECEIPT_TERM = {
 /** The note on the RAISED event of a slab top-up row (D-22464). */
 export const SLAB_TOP_UP_NOTE =
   'Slab top-up: the month reached a higher count.';
+
+/** What the RAISED event of a row says when it is less than its price, by joining and person. */
+type RaiseNotes = Map<string, string>;
+
+const noteKey = (row: { joiningId: string | null; recipientId: string }) =>
+  `${row.joiningId}|${row.recipientId}`;
+
+/** The note of an incentive raised for the rest of a seat (T-2544b). */
+export function seatHeldNote(pricePaise: number, heldPaise: number): string {
+  return `${formatRupees(heldPaise)} of this ${formatRupees(pricePaise)} stands on the replacement, so ${formatRupees(pricePaise - heldPaise)} is left: one seat pays one full amount.`;
+}
 
 /** A live row of a slab month or a term joining, as `slabTopUp` and the term pass read it. */
 const HELD_SLAB_SELECT = {
@@ -495,28 +513,40 @@ export class IncentiveRaiseService {
     }
   }
 
+  /** What the slabs and the claims say of the seats of one agency's sweep or forecast (`claimSeats`, T-2544b). */
+  private claims(agencyId: string, today: string): SettleSeats {
+    return (seats) =>
+      claimSeats(this.prisma, this.revisions, agencyId, seats, today);
+  }
+
   /**
    * One joining's per-joining price under a flat or slab term; the closure slab counts the person's joinings on the job
-   * in the joining's month (`cache` keeps one count per person, job and month).
+   * in the joining's month (`closureMonth`; `cache` keeps one per person, job and month).
    */
   private async termPrice(
     term: PayoutTermValues,
     requirementId: string,
-    personId: string,
-    joiningDay: string,
-    cache: Map<string, number>,
+    person: { id: string; role: Role },
+    joining: { id: string; joiningDay: string },
+    cache: Map<string, ClosureMonth>,
+    claim: SettleSeats,
   ) {
+    const { joiningDay } = joining;
     let count = 1;
     if (term.kind === 'CLOSURE_SLAB') {
-      const key = `${requirementId}|${personId}|${monthStartOf(joiningDay)}`;
+      const key = `${requirementId}|${person.id}|${monthStartOf(joiningDay)}`;
       let counted = cache.get(key);
       if (counted === undefined) {
-        counted = await this.prisma.joining.count({
-          where: slabJoiningsWhere(requirementId, personId, joiningDay),
-        });
+        counted = await closureMonth(
+          this.prisma,
+          requirementId,
+          person,
+          joiningDay,
+          claim,
+        );
         cache.set(key, counted);
       }
-      count = counted;
+      count = closureCountOf(counted, joining.id);
     }
     return termJoiningPrice(term, count);
   }
@@ -626,14 +656,21 @@ export class IncentiveRaiseService {
         this.prisma,
         termPairs(joinings),
       );
-      const seats = await loadLinkedSeats(
-        this.prisma,
-        joinings.map((j) => j.id),
+      const seats = await this.claims(
+        rule.agencyId,
+        today,
+      )(
+        await loadLinkedSeats(
+          this.prisma,
+          joinings.map((j) => j.id),
+        ),
       );
+      const notes: RaiseNotes = new Map();
       const data: Prisma.IncentiveCreateManyInput[] = [];
       for (const joining of joinings) {
         const { owner, requirement } = joining.submission;
-        // An earlier joining of the seat has its incentive, however many replacements lie between (T-2544).
+        // An earlier joining of the seat has its incentive, however many replacements lie between (T-2544), its own or
+        // its share of a monthly slab (T-2544a).
         if (coveredByEarlier(seats, joining.id, rule.roleScope)) continue;
         const recipient = recipientOf(rule.roleScope, owner);
         if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
@@ -660,8 +697,16 @@ export class IncentiveRaiseService {
         }
         if (!price) continue;
         // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
-        const kept = dropRaise(joining, price.amountPaise);
+        const held = heldByLater(seats, joining.id, rule.roleScope);
+        if (held >= price.amountPaise) continue;
+        const kept = dropRaise(joining, price.amountPaise - held);
         if (!kept) continue;
+        if (held > 0) {
+          notes.set(
+            noteKey({ joiningId: joining.id, recipientId: recipient.id }),
+            seatHeldNote(price.amountPaise, held),
+          );
+        }
         data.push({
           ruleId: rule.id,
           recipientId: recipient.id,
@@ -676,7 +721,7 @@ export class IncentiveRaiseService {
           ...kept,
         });
       }
-      raised += await this.insert(data);
+      raised += await this.insert(data, notes);
       if (joinings.length < RAISE_BATCH) break;
       cursor = joinings[joinings.length - 1]?.id;
     }
@@ -758,6 +803,7 @@ export class IncentiveRaiseService {
       const seats = await loadReceiptSeats(
         this.prisma,
         joinings.map((j) => j.id),
+        this.claims(rule.agencyId, today),
       );
       const held = await this.raisedReceipts(
         withSeats(joinings, seats),
@@ -828,7 +874,7 @@ export class IncentiveRaiseService {
    */
   private async raiseTerms(
     today: string,
-    agencyId?: string,
+    agencyId: string,
     payment?: OnPayment,
     options: RaiseOptions = {},
   ): Promise<RaiseResult[]> {
@@ -836,16 +882,16 @@ export class IncentiveRaiseService {
     const from = lookbackStart(thisMonth);
     const base: Prisma.JoiningWhereInput[] = [
       { joiningDate: { gte: toDbDate(from), lte: toDbDate(today) } },
-      ...(agencyId
-        ? [{ submission: { requirement: { client: { agencyId } } } }]
-        : []),
+      { submission: { requirement: { client: { agencyId } } } },
       // A limited sweep reads only the joinings of jobs with a term its recipient holds and can be paid on (T-2497).
       ...recipientJoinings(options),
     ];
     const results: RaiseResult[] = [];
+    const claim = this.claims(agencyId, today);
     if (!payment) {
       const data: Prisma.IncentiveCreateManyInput[] = [];
-      const slabCounts = new Map<string, number>();
+      const notes: RaiseNotes = new Map();
+      const slabCounts = new Map<string, ClosureMonth>();
       let cursor: string | undefined;
       for (;;) {
         const joinings = await this.prisma.joining.findMany({
@@ -872,7 +918,7 @@ export class IncentiveRaiseService {
         );
         const ids = joinings.map((j) => j.id);
         const paid = await this.paidPairs(ids);
-        const seats = await loadLinkedSeats(this.prisma, ids);
+        const seats = await claim(await loadLinkedSeats(this.prisma, ids));
         for (const joining of joinings) {
           const { owner, requirementId } = joining.submission;
           const joiningDay = fromDbDate(joining.joiningDate);
@@ -884,9 +930,8 @@ export class IncentiveRaiseService {
             terms,
           )) {
             if (isReceiptTerm(term) || leftOut(options, person.id)) continue;
-            if (coveredByEarlier(seats, joining.id, sideOfRole(person.role))) {
-              continue;
-            }
+            const side = sideOfRole(person.role);
+            if (coveredByEarlier(seats, joining.id, side)) continue;
             const mine = paid.get(`${joining.id}|${person.id}`);
             // Already paid: only a closure slab can owe more, below.
             if (mine && term.kind !== 'CLOSURE_SLAB') continue;
@@ -897,14 +942,22 @@ export class IncentiveRaiseService {
             ) {
               continue;
             }
-            const price = await this.termPrice(
+            const priced = await this.termPrice(
               term,
               requirementId,
-              person.id,
-              joiningDay,
+              person,
+              { id: joining.id, joiningDay },
               slabCounts,
+              claim,
             );
-            if (!price) continue;
+            if (!priced) continue;
+            // Less what the replacement of someone back at Joined already has (T-2544b).
+            const held = heldByLater(seats, joining.id, side);
+            if (held >= priced.amountPaise) continue;
+            const price = {
+              ...priced,
+              amountPaise: priced.amountPaise - held,
+            };
             if (mine) {
               // The month's count grew (a joining recorded late): this joining is paid at the tier the month now
               // reaches, the difference raised as a top-up row (D-22464). Only the term's own rows count; a
@@ -930,6 +983,12 @@ export class IncentiveRaiseService {
             // A dropped joining gets what its client's drop payout rule keeps (T-2367a).
             const kept = dropRaise(joining, price.amountPaise);
             if (!kept) continue;
+            if (held > 0) {
+              notes.set(
+                noteKey({ joiningId: joining.id, recipientId: person.id }),
+                seatHeldNote(priced.amountPaise, held),
+              );
+            }
             data.push({
               ruleId: null,
               recipientId: person.id,
@@ -948,7 +1007,7 @@ export class IncentiveRaiseService {
         if (joinings.length < RAISE_BATCH) break;
         cursor = joinings[joinings.length - 1]?.id;
       }
-      results.push({ raised: await this.insert(data), noFee: 0 });
+      results.push({ raised: await this.insert(data, notes), noFee: 0 });
     }
     const paidLine = receivedLineWhere(
       this.prisma.invoice.fields,
@@ -987,6 +1046,7 @@ export class IncentiveRaiseService {
       const seats = await loadReceiptSeats(
         this.prisma,
         joinings.map((j) => j.id),
+        claim,
       );
       const held = await this.raisedReceipts(withSeats(joinings, seats));
       for (const joining of joinings) {
@@ -998,7 +1058,10 @@ export class IncentiveRaiseService {
         )) {
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
           if (leftOut(options, person.id)) continue;
-          const line = receiptLineOf(joining, seat, sideOfRole(person.role));
+          const side = sideOfRole(person.role);
+          // A term takes a joining out of the slab, so a seat a slab paid is not paid again under one (T-2545f).
+          if (seat?.slab[side]) continue;
+          const line = receiptLineOf(joining, seat, side);
           if (!line) continue;
           const mine = heldReceipts(held, joining.id, person, null, seat);
           if (mine.whole) continue;
@@ -1127,6 +1190,7 @@ export class IncentiveRaiseService {
         const seats = await loadReceiptSeats(
           this.prisma,
           joinings.map((j) => j.id),
+          this.claims(rule.agencyId, today),
         );
         const held = await this.raisedReceipts(
           withSeats(joinings, seats),
@@ -1229,6 +1293,7 @@ export class IncentiveRaiseService {
       const seats = await loadReceiptSeats(
         this.prisma,
         joinings.map((j) => j.id),
+        this.claims(person.agencyId, today),
       );
       const held = await this.raisedReceipts(withSeats(joinings, seats));
       for (const joining of joinings) {
@@ -1241,11 +1306,9 @@ export class IncentiveRaiseService {
           const { term } = holder;
           if (holder.person.id !== person.id) continue;
           if (!isReceiptTerm(term) || term.basisPoints === null) continue;
-          const line = receiptLineOf(
-            joining,
-            seat,
-            sideOfRole(holder.person.role),
-          );
+          const side = sideOfRole(holder.person.role);
+          if (seat?.slab[side]) continue;
+          const line = receiptLineOf(joining, seat, side);
           if (!line) continue;
           const mine = heldReceipts(
             held,
@@ -1295,8 +1358,9 @@ export class IncentiveRaiseService {
       const page = await this.prisma.joining.findMany({
         where: {
           AND: [
-            // A drop outside the replacement period still counts: the client owes its fee (T-2544).
-            SLAB_RAISABLE,
+            // A drop outside the replacement period still counts: the client owes its fee (T-2544). A replaced joining is
+            // read too: the month that counted it keeps it (T-2544a).
+            SLAB_COUNTED,
             { joiningDate: { gte: toDbDate(from), lt: toDbDate(thisMonth) } },
             {
               submission: {
@@ -1319,23 +1383,27 @@ export class IncentiveRaiseService {
       if (page.length < RAISE_BATCH) break;
       cursor = page[page.length - 1]?.id;
     }
-    /** A person's joinings in a month; the month waits until every one of them has matured. */
-    const groups = new Map<
-      string,
-      { recipient: Person; month: string; count: number; dueOn: string }
-    >();
     const recruiterTerms = await loadRecruiterTerms(
       this.prisma,
       termPairs(joinings),
     );
+    // One seat counts once per side, whichever rule or month counted it (T-2544a, D-22550), and not when another joining of
+    // it has an incentive per joining (T-2545f).
+    const slabs = await this.claims(
+      rule.agencyId,
+      today,
+    )(
+      await loadLinkedSeats(
+        this.prisma,
+        joinings.map((j) => j.id),
+      ),
+    );
+    const counted: SlabMember[] = [];
     for (const joining of joinings) {
       const { owner } = joining.submission;
       const recipient = recipientOf(rule.roleScope, owner);
       if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
       if (leftOut(options, recipient.id)) continue;
-      const joiningDay = fromDbDate(joining.joiningDate);
-      const month = monthStartOf(joiningDay);
-      const dueOn = joiningDueOn(joining);
       // The job's term for this person prices the joining, as its own row (`raiseTerms`, T-2317): not counted in the slab.
       if (
         recruiterTerms.has(
@@ -1344,18 +1412,18 @@ export class IncentiveRaiseService {
       ) {
         continue;
       }
-      const key = `${recipient.id}|${month}`;
-      const group = groups.get(key);
-      if (group) {
-        group.count += 1;
-        if (dueOn > group.dueOn) group.dueOn = dueOn;
-      } else {
-        groups.set(key, { recipient, month, count: 1, dueOn });
-      }
+      if (!countsInSlab(slabs, joining, rule, recipient.id)) continue;
+      counted.push({
+        id: joining.id,
+        seat: slabs.get(joining.id)?.joiningIds ?? [joining.id],
+        recipient,
+        month: monthStartOf(fromDbDate(joining.joiningDate)),
+        dueOn: joiningDueOn(joining),
+      });
     }
     // The months already raised, recounted every sweep (D-22464): a month whose count grew is topped up.
     const held = new Map<string, HeldRow[]>();
-    if (groups.size > 0) {
+    if (counted.length > 0) {
       const rows = await this.prisma.incentive.findMany({
         where: {
           ruleId: rule.id,
@@ -1372,49 +1440,76 @@ export class IncentiveRaiseService {
       }
     }
     const data: Prisma.IncentiveCreateManyInput[] = [];
-    for (const [key, group] of groups) {
-      if (group.dueOn > today) continue;
-      const ratePaise = slabRatePaise(rule.slabs, group.count);
-      if (ratePaise === null) continue;
-      const target = slabAmountPaise(ratePaise, group.count);
-      if (target === null) {
-        this.logger.warn(`Slab incentive of rule ${rule.id} is too large.`);
-        continue;
-      }
-      const row = {
-        ruleId: rule.id,
-        recipientId: group.recipient.id,
-        joiningId: null,
-        month: toDbDate(group.month),
-        ruleName: rule.name,
-        kind: 'SLAB' as const,
-        ratePaise,
-        joiningCount: group.count,
-        amountPaise: target,
-        dueOn: toDbDate(group.dueOn),
-      };
-      const mine = held.get(key);
-      if (!mine?.length) {
+    // Oldest month first: of a seat with two people at Joined (the dropped one came back) and no slab yet, the month
+    // raised first takes the seat, and a month that pays nothing leaves it to the next (T-2544a).
+    const taken = new Set<string>();
+    const months = [...new Set(counted.map((m) => m.month))].sort();
+    for (const month of months) {
+      const groups = slabGroups(
+        counted.filter((m) => m.month === month),
+        taken,
+      );
+      for (const [key, group] of groups) {
+        const row = this.slabRow(rule, group, month, held.get(key), today);
+        if (!row) continue;
         data.push(row);
-        continue;
+        for (const id of group.members.flatMap((m) => m.seat)) taken.add(id);
       }
-      // Raised before at a lower count: the difference to the tier the full count reaches, never a cut (D-22464).
-      const top = slabTopUp(target, mine.map(heldSlabRow));
-      if (top) data.push({ ...row, ...top });
     }
     return { raised: await this.insert(data), noFee: 0 };
+  }
+
+  /** The row a person's slab month owes now: its first one, the top-up of a grown count, or none. */
+  private slabRow(
+    rule: RuleRow,
+    group: SlabGroup,
+    month: string,
+    held: HeldRow[] | undefined,
+    today: string,
+  ): Prisma.IncentiveCreateManyInput | null {
+    if (group.dueOn > today) return null;
+    const count = group.members.length;
+    const ratePaise = slabRatePaise(rule.slabs, count);
+    if (ratePaise === null) return null;
+    const target = slabAmountPaise(ratePaise, count);
+    if (target === null) {
+      this.logger.warn(`Slab incentive of rule ${rule.id} is too large.`);
+      return null;
+    }
+    const row = {
+      ruleId: rule.id,
+      recipientId: group.recipient.id,
+      joiningId: null,
+      month: toDbDate(month),
+      ruleName: rule.name,
+      kind: 'SLAB' as const,
+      ratePaise,
+      joiningCount: count,
+      amountPaise: target,
+      dueOn: toDbDate(group.dueOn),
+    };
+    if (!held?.length) return row;
+    // Raised before at a lower count: the difference to the tier the full count reaches, never a cut (D-22464).
+    const top = slabTopUp(target, held.map(heldSlabRow));
+    return top ? { ...row, ...top } : null;
   }
 
   /** Writes new rows and their RAISED events together; a row that already exists is skipped and gets no event. */
   private async insert(
     data: Prisma.IncentiveCreateManyInput[],
+    notes: RaiseNotes = new Map(),
   ): Promise<number> {
     if (data.length === 0) return 0;
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.incentive.createManyAndReturn({
         data,
         skipDuplicates: true,
-        select: { id: true, topUpSeq: true },
+        select: {
+          id: true,
+          topUpSeq: true,
+          joiningId: true,
+          recipientId: true,
+        },
       });
       if (rows.length > 0) {
         await tx.incentiveEvent.createMany({
@@ -1424,14 +1519,61 @@ export class IncentiveRaiseService {
             fromStatus: null,
             toStatus: 'PENDING' as const,
             byId: null,
-            // A slab top-up says why a second row of the month was raised (D-22464).
-            ...(row.topUpSeq > 0 ? { note: SLAB_TOP_UP_NOTE } : {}),
+            // A slab top-up says why a second row of the month was raised (D-22464), the rest of a seat why it is less.
+            ...(row.topUpSeq > 0
+              ? { note: SLAB_TOP_UP_NOTE }
+              : notes.has(noteKey(row))
+                ? { note: notes.get(noteKey(row)) }
+                : {}),
           })),
         });
       }
       return rows.length;
     });
   }
+}
+
+/** A joining a slab rule counts, with its seat from first to last (itself alone when nobody was replaced). */
+type SlabMember = {
+  id: string;
+  seat: readonly string[];
+  recipient: Person;
+  month: string;
+  dueOn: string;
+};
+
+/** A person's joinings in a month; the month waits until every one of them has matured. */
+type SlabGroup = {
+  recipient: Person;
+  dueOn: string;
+  members: SlabMember[];
+};
+
+/**
+ * One month's joinings by `person|month`, without one whose seat an earlier month of this sweep took. Of two of a seat in
+ * the same month `countsInSlab` lets one through.
+ */
+function slabGroups(
+  members: readonly SlabMember[],
+  taken: ReadonlySet<string>,
+): Map<string, SlabGroup> {
+  const groups = new Map<string, SlabGroup>();
+  for (const member of members) {
+    if (taken.has(member.id)) continue;
+    const key = `${member.recipient.id}|${member.month}`;
+    const group = groups.get(key);
+    if (group) {
+      group.members.push(member);
+      if (member.dueOn > group.dueOn) group.dueOn = member.dueOn;
+    } else {
+      groups.set(key, {
+        recipient: member.recipient,
+        dueOn: member.dueOn,
+        members: [member],
+      });
+    }
+  }
+  return groups;
 }
 
 /** A held row as `slabTopUp` reads it. */

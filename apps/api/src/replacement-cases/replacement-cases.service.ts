@@ -26,17 +26,15 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   cancelReplacementPayout,
   capEarlierPayouts,
+  lockLaterSeat,
   lockReplacementVendor,
   originalPayoutStands,
   reduceReplacementPayout,
+  settleLaterPayouts,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
-import {
-  INCENTIVE_SIDES,
-  lapseReplacementIncentives,
-  originalIncentiveStands,
-  releaseIncentiveHold,
-} from '../incentives/incentive-sync.js';
+import { releaseIncentiveHold } from '../incentives/incentive-sync.js';
+import { settleSeatIncentives } from '../incentives/slab-seat.js';
 import { staffMailError } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CancelReplacementCaseDto } from './dto/cancel-replacement-case.dto.js';
@@ -512,6 +510,8 @@ export class ReplacementCasesService {
         if (locked?.stage !== 'JOINED') {
           throw new ConflictException(REPLACEMENT_LEFT);
         }
+        // Somebody who replaced this replacement already (T-2545e): their payout is settled below, so they stay put too.
+        await lockLaterSeat(tx, replacement.id);
         const { count } = await tx.replacementCase.updateMany({
           where: { id, status: 'OPEN' },
           data: {
@@ -543,6 +543,8 @@ export class ReplacementCasesService {
         } else {
           await reduceReplacementPayout(tx, replacement.id, caller.id);
         }
+        // Linked in reverse order (C to D, then this A to C): the later payouts are weighed against the whole seat (T-2545e).
+        await settleLaterPayouts(tx, replacement.id, caller.id);
         // What the replacement was paid before it was linked stays paid, so the earlier payouts give it up (T-2545).
         await capEarlierPayouts(tx, replacement.id, caller.id);
         // The same for the recruiter incentive, held by the drop (T-1748).
@@ -551,19 +553,9 @@ export class ReplacementCasesService {
           { joiningId: found.originalJoiningId },
           caller.id,
         );
-        // The replacement's own lapses whenever the original's stands: restored just now, or never held because a Full
-        // drop payout rule made it payable at once (T-2367aa), or any earlier joining's of the seat (T-2544): never paid twice.
-        // Per side: the Recruiter's standing incentive never takes the Team Lead's.
-        for (const side of INCENTIVE_SIDES) {
-          if (await originalIncentiveStands(tx, replacement.id, side)) {
-            await lapseReplacementIncentives(
-              tx,
-              replacement.id,
-              caller.id,
-              side,
-            );
-          }
-        }
+        // One seat, one incentive per side: the replacement's own lapses whenever the original's stands, restored just now or
+        // never held because a Full drop payout rule made it payable at once (T-2367aa), over the whole seat (T-2545f).
+        await settleSeatIncentives(tx, replacement.id, caller.id);
       });
     } catch (error) {
       // Only the one-case-per-replacement-joining index means "already replaces"; any other violation is a real fault.

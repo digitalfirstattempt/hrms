@@ -3,6 +3,7 @@ import type { PayoutTermValues } from '@fa/shared';
 import { PER_JOINING_RAISABLE } from './incentive-sync.js';
 import {
   isReceiptTerm,
+  linkedSlabJoiningsWhere,
   loadRecruiterTerms,
   slabJoiningsWhere,
   termHolders,
@@ -10,6 +11,7 @@ import {
   termKey,
   termReceiptPaise,
 } from './incentive-term.js';
+import { LINKED_JOINING } from './seat-earner.js';
 
 const flat: PayoutTermValues = {
   kind: 'FLAT_PER_JOINING',
@@ -176,5 +178,25 @@ describe('slabJoiningsWhere (T-2317, T-2367a)', () => {
         lt: new Date('2027-01-01T00:00:00.000Z'),
       },
     });
+  });
+
+  it('counts one seat once: a replaced joining that was paid is kept, a later one of the seat is left out (T-2544a)', () => {
+    const plain = slabJoiningsWhere('req', 'rec', '2026-01-31')
+      .AND as unknown[];
+    expect(
+      slabJoiningsWhere('req', 'rec', '2026-01-31', {
+        kept: ['a'],
+        left: ['c'],
+      }).AND,
+    ).toEqual([
+      { OR: [PER_JOINING_RAISABLE, { id: { in: ['a'] } }] },
+      { id: { notIn: ['c'] } },
+      ...plain.slice(1),
+    ]);
+    // The seats of the same person, job and month are asked about.
+    expect(linkedSlabJoiningsWhere('req', 'rec', '2026-01-31').AND).toEqual([
+      LINKED_JOINING,
+      ...plain.slice(1),
+    ]);
   });
 });
