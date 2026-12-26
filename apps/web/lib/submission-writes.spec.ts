@@ -16,6 +16,7 @@ const SUBMISSION_WRITES = [
   /^\/candidates\/import$/,
   /^\/candidates\/\{candidateId\}\/(contacts|merge|merges|reassign)(\/|$)/,
   /^\/candidate-contacts\/bulk$/,
+  /^\/partner-candidates\/\{id\}\/call-status$/,
   /^\/job-applications\/\{id\}\/(call-status|convert|convert-and-submit)$/,
   /^\/leads\/\{id\}\/(assign|convert)$/,
   /^\/requirements$/,

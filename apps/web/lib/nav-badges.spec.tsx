@@ -27,7 +27,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
   mocks.get.mockReset();
-  mocks.totals = { "/chat/unread": 0, "/job-applications": 0, "/submissions": 0 };
+  mocks.totals = { "/chat/unread": 0, "/job-applications": 0, "/submissions": 0, "/partner-candidates": 0 };
   mocks.get.mockImplementation(async (path: string) => ({ data: { total: mocks.totals[path], items: [] }, error: undefined, response: { ok: true, status: 200 } }));
 });
 afterEach(cleanup);
@@ -76,24 +76,25 @@ describe("badgeTotal", () => {
 describe("useNavBadges", () => {
   const calls = () => mocks.get.mock.calls.map(([path, init]) => [path, init?.params?.query]);
 
-  it("asks for a one-row page of unviewed applications and of vendor submissions nobody has called yet (T-2530)", async () => {
-    mocks.totals = { "/chat/unread": 2, "/job-applications": 7, "/submissions": 3 };
+  it("asks for a one-row page of unviewed applications and of vendor submissions and candidates with no job nobody has called yet, summed (T-2530, T-2543)", async () => {
+    mocks.totals = { "/chat/unread": 2, "/job-applications": 7, "/submissions": 3, "/partner-candidates": 2 };
     const { result } = renderHook(() => useNavBadges(itemsFor("RECRUITER")), { wrapper });
-    await waitFor(() => expect(result.current).toEqual({ chat: 2, "candidates/applications": 7, "candidates/partner-applications": 3 }));
+    await waitFor(() => expect(result.current).toEqual({ chat: 2, "candidates/applications": 7, "candidates/partner-applications": 5 }));
     expect(calls()).toEqual(expect.arrayContaining([
       ["/chat/unread", undefined],
       ["/job-applications", { unviewed: true, pageSize: 1 }],
       ["/submissions", { origin: "VENDOR", callStatus: "none", pageSize: 1 }],
+      ["/partner-candidates", { callStatus: "none", pageSize: 1 }],
     ]));
   });
 
-  it.each(["BOSS", "MANAGER", "TL", "RECRUITER"] as const)("reads all three counts for %s", async (role) => {
+  it.each(["BOSS", "MANAGER", "TL", "RECRUITER"] as const)("reads every count for %s", async (role) => {
     renderHook(() => useNavBadges(itemsFor(role)), { wrapper });
-    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(4));
   });
 
   it("never asks for the inbox counts for Accounts, whose nav has no Applications", async () => {
-    mocks.totals = { "/chat/unread": 1, "/job-applications": 9, "/submissions": 9 };
+    mocks.totals = { "/chat/unread": 1, "/job-applications": 9, "/submissions": 9, "/partner-candidates": 9 };
     const { result } = renderHook(() => useNavBadges(itemsFor("ACCOUNTS")), { wrapper });
     await waitFor(() => expect(result.current).toEqual({ chat: 1 }));
     expect(calls().map(([path]) => path)).toEqual(["/chat/unread"]);
@@ -106,6 +107,12 @@ describe("useNavBadges", () => {
     await waitFor(() => expect(result.current).toEqual({ "candidates/partner-applications": 4 }));
   });
 
+  it("counts the candidates with no job when no submission waits (T-2543)", async () => {
+    mocks.totals = { "/chat/unread": 0, "/job-applications": 0, "/submissions": 0, "/partner-candidates": 6 };
+    const { result } = renderHook(() => useNavBadges(itemsFor("MANAGER")), { wrapper });
+    await waitFor(() => expect(result.current).toEqual({ "candidates/partner-applications": 6 }));
+  });
+
   it("shows no count for a request the API refuses", async () => {
     mocks.get.mockImplementation(async (path: string) =>
       path === "/job-applications"
@@ -113,6 +120,6 @@ describe("useNavBadges", () => {
         : { data: { total: 5, items: [] }, error: undefined, response: { ok: true, status: 200 } },
     );
     const { result } = renderHook(() => useNavBadges(itemsFor("TL")), { wrapper });
-    await waitFor(() => expect(result.current).toEqual({ chat: 5, "candidates/partner-applications": 5 }));
+    await waitFor(() => expect(result.current).toEqual({ chat: 5, "candidates/partner-applications": 10 }));
   });
 });

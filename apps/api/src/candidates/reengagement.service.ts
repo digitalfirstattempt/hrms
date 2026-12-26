@@ -414,6 +414,29 @@ async function hardBlock(
   return answerBlock(db, candidateId, now, callerId);
 }
 
+const ANSWER_SELECT = {
+  createdAt: true,
+  contactedBy: { select: { id: true, name: true } },
+} satisfies Prisma.CandidateContactSelect;
+
+/**
+ * The refusal while the candidate is marked do not contact and the Owner has not reversed it, or null. It stops everyone,
+ * also a call on a partner candidate with no job (T-2543), which has no cool-down.
+ */
+export async function doNotContactBlock(
+  db: Pick<Db, 'candidateContact'>,
+  candidateId: string,
+): Promise<string | null> {
+  const row = await db.candidateContact.findFirst({
+    where: { candidateId, ...ACTIVE_DO_NOT_CONTACT },
+    orderBy: { createdAt: 'desc' },
+    select: ANSWER_SELECT,
+  });
+  return row
+    ? `This candidate was marked do not contact by ${row.contactedBy.name} on ${DAY_FORMAT.format(row.createdAt)}. Only the Owner can reverse it.`
+    : null;
+}
+
 /**
  * The part of `blockReason` that rests on what the candidate last answered: marked do not contact and not reversed (stops
  * everyone), or an answer inside the cool-down that someone else logged. Lead convert asks only this (T-2527, D-22523
@@ -426,22 +449,12 @@ export async function answerBlock(
   now: Date,
   callerId: string | null,
 ): Promise<string | null> {
-  const select = {
-    createdAt: true,
-    contactedBy: { select: { id: true, name: true } },
-  } as const;
-  const doNotContact = await db.candidateContact.findFirst({
-    where: { candidateId, ...ACTIVE_DO_NOT_CONTACT },
-    orderBy: { createdAt: 'desc' },
-    select,
-  });
-  if (doNotContact) {
-    return `This candidate was marked do not contact by ${doNotContact.contactedBy.name} on ${DAY_FORMAT.format(doNotContact.createdAt)}. Only the Owner can reverse it.`;
-  }
+  const doNotContact = await doNotContactBlock(db, candidateId);
+  if (doNotContact) return doNotContact;
   const answered = await db.candidateContact.findFirst({
     where: { candidateId, ...coolingDown(now) },
     orderBy: { createdAt: 'desc' },
-    select,
+    select: ANSWER_SELECT,
   });
   return answered && answered.contactedBy.id !== callerId
     ? `${answered.contactedBy.name} contacted this candidate on ${DAY_FORMAT.format(answered.createdAt)}. Wait ${REENGAGE_COOLDOWN_DAYS} days after an interested or not interested contact.`

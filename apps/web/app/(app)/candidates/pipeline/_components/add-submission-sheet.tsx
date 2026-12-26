@@ -25,6 +25,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { todayInIndia } from "@/lib/datetime";
+import { mutateThen } from "@/lib/mutate-then";
 import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
@@ -228,7 +229,9 @@ function AddForm({
     }
     const ids = new Set(questions.data.items.map((q) => q.id));
     const booking = interviewDay !== "";
-    create.mutate(
+    // The refresh can take the row this sheet was opened from off the list (T-2543), so the callbacks must outlive it.
+    void mutateThen(
+      create,
       {
         candidateId: candidate.id,
         requirementId: requirement.id,

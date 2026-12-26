@@ -32,6 +32,7 @@ vi.mock("./queries", () => ({
   useSetPartnerCallStatus: () => ({ mutate: mocks.setCall, isPending: false, error: null }),
   usePartnerCallLog: () => mocks.log,
 }));
+vi.mock("./no-job-view", () => ({ NoJobView: () => <p>No job rows</p> }));
 
 import { PartnerApplicationsView, PartnerCallForm } from "./partner-applications-view";
 
@@ -299,5 +300,29 @@ describe("custom columns (T-2511)", () => {
     showList([partner({ partnerCandidate: { phone: "9876543210", location: null, qualification: null, industry: null, experienceMonths: null, currentCompany: null, currentCtcPaise: null, customFields: { p: "Home loans", n: "Speaks Marathi" } } })]);
     expect(screen.queryByRole("columnheader", { name: "Product" })).toBeNull();
     expect(screen.queryByText(/Home loans/)).toBeNull();
+  });
+});
+
+describe("the two views (T-2543)", () => {
+  it("shows the candidates on a job by default and never the other list", () => {
+    showList([partner()]);
+    const nav = screen.getByRole("navigation", { name: "Partner applications views" });
+    expect(within(nav).getByRole("link", { name: "On a job" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "No job yet" }).getAttribute("href")).toBe("/candidates/partner-applications?view=no-job");
+    expect(screen.queryByText("No job rows")).toBeNull();
+  });
+
+  it("?view=no-job shows the candidates with no job and asks for no submissions", () => {
+    mocks.params = { view: "no-job" };
+    showList([partner()]);
+    expect(screen.getByText("No job rows")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "No job yet" }).getAttribute("aria-current")).toBe("page");
+    expect(mocks.usePartnerApplications).not.toHaveBeenCalled();
+  });
+
+  it("an unknown view is the first one", () => {
+    mocks.params = { view: "other" };
+    showList([partner()]);
+    expect(mocks.usePartnerApplications).toHaveBeenCalled();
   });
 });

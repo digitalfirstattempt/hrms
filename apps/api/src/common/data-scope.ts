@@ -491,6 +491,38 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
   }
 }
 
+/**
+ * A vendor's candidates while they are on no job (T-2543, D-22543), the twin of `partnerSubmissionScope` for a candidate
+ * without a submission: the Owner, the vendor's Manager, and whoever owns the candidate or is credited for it
+ * (`vendorRecruiterId`). A TL's team and a wider record scope do not reach it; Accounts gets nothing. The caller adds "not
+ * archived" and "no live submission" itself. It opens the list and the call log only, never an edit: that stays with
+ * `candidateWriteScope`.
+ */
+export function partnerCandidateScope(
+  user: Caller,
+): Prisma.CandidateWhereInput {
+  const held: Prisma.CandidateWhereInput[] = [
+    { ownerId: user.id },
+    { vendorRecruiterId: user.id },
+  ];
+  const bound = [inAgency(user), FROM_VENDOR];
+  switch (user.role) {
+    case 'BOSS':
+      return { AND: bound };
+    case 'MANAGER':
+      return {
+        AND: [...bound, { OR: [...held, { vendor: { ownerId: user.id } }] }],
+      };
+    case 'TL':
+    case 'RECRUITER':
+      return { AND: [...bound, { OR: held }] };
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** A TL's or Recruiter's staff candidates by owner and the vendor candidates of D-22486a. */
 function heldCandidateTerms(user: Caller): Prisma.CandidateWhereInput[] {
   return [

@@ -1,9 +1,6 @@
 "use client";
 
 import {
-  APPLICATION_CALL_STATUSES,
-  APPLICATION_CALL_STATUS_LABEL,
-  APPLICATION_CALL_STATUS_NONE,
   DEFAULT_PAGE_SIZE,
   ROLE_LABEL,
   STAGES,
@@ -11,7 +8,7 @@ import {
   canAccess,
   findNavItem,
 } from "@fa/shared";
-import { Handshake, Lock, Phone } from "lucide-react";
+import { BriefcaseBusiness, Handshake, Lock, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { EntityCell } from "@/components/patterns/entity-cell";
@@ -19,33 +16,40 @@ import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
+import { ViewSwitch } from "@/components/patterns/view-switch";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCandidateFields, type CandidateField } from "@/lib/candidate-fields";
 import { candidateCode, requirementCode } from "@/lib/codes";
-import { formatDateTimeWithYear } from "@/lib/datetime";
-import { formatExperience } from "@/lib/experience";
 import { useListParams } from "@/lib/list-params";
-import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { CallCell, CallHistoryList, LogCallForm, callFilterFromParam } from "../../_components/call-status";
 import { listCustomColumns } from "../../_components/custom-columns";
-import { CustomColumnCells, CustomColumnHeads, CustomColumnLines, CustomValueDetails } from "../../_components/custom-value-columns";
+import { CustomColumnCells, CustomColumnHeads, CustomColumnLines } from "../../_components/custom-value-columns";
 import { stageAndStatus, submittedOn, vendorLabel } from "../../_components/submission-format";
+import { NoJobView } from "./no-job-view";
+import { CallStatusFilter, PartnerProfile, PhoneLink, PickedText, ProfileText, profileLines } from "./partner-row-parts";
 import { usePartnerApplications, usePartnerCallLog, useSetPartnerCallStatus, type PartnerApplication } from "./queries";
 
 const ALL = "all";
+const PATH = "/candidates/partner-applications";
+/** `?view=no-job`: the vendor candidates sent without a job (T-2543). */
+const NO_JOB = "no-job";
+const VIEWS = [
+  { key: "job", label: "On a job", href: PATH, icon: BriefcaseBusiness },
+  { key: NO_JOB, label: "No job yet", href: `${PATH}?view=${NO_JOB}`, icon: UserPlus },
+] as const;
 
 /**
  * Partner applications inside Candidates (T-2359, D-22359): the candidates vendors put forward (`origin=VENDOR`), with the
  * vendor, the requirement and client, the day it came in and its stage. Search and the stage filter live in the URL; rows
  * follow the caller's scope (API), where a Manager also reads their own vendors' rows. T-2474 (D-22474) adds the call
  * status (filter `?call=`, column, Log call and Call history in an opened row when the API's `canLogCall` allows),
- * Picked by and the aligned client.
+ * Picked by and the aligned client. T-2543 (D-22543) adds the "No job yet" view for candidates a vendor sent without a job.
  */
 export function PartnerApplicationsView() {
   const me = useCurrentUser();
@@ -54,10 +58,25 @@ export function PartnerApplicationsView() {
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
-  return <PartnerApplicationsBody />;
+  return <PartnerApplicationsPage />;
 }
 
-/** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
+/** The header with its two views, rendered only for roles that may open the page, so a refused role never calls the API. */
+function PartnerApplicationsPage() {
+  const noJob = useListParams().get("view") === NO_JOB;
+  return (
+    <>
+      <PageHeader
+        title={SUBMISSION_ORIGIN_LABEL.VENDOR}
+        description={noJob ? "Candidates your vendors sent without a job, newest first. Call them, then add them to a requirement." : "Candidates your vendors put forward for a requirement, newest change first."}
+        actions={<ViewSwitch label="Partner applications views" views={VIEWS} current={noJob ? NO_JOB : "job"} />}
+      />
+      {noJob ? <NoJobView /> : <PartnerApplicationsBody />}
+    </>
+  );
+}
+
+/** The candidates put forward for a job. */
 function PartnerApplicationsBody() {
   const { get, page, setParams } = useListParams();
   const stageName = useStageName();
@@ -73,134 +92,71 @@ function PartnerApplicationsBody() {
   const onPage = (p: number) => setParams({ page: p > 1 ? String(p) : null });
 
   return (
-    <>
-      <PageHeader
-        title={SUBMISSION_ORIGIN_LABEL.VENDOR}
-        description="Candidates your vendors put forward for a requirement, newest change first."
-      />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Select value={stage ?? ALL} onValueChange={(v) => setParams({ stage: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-44" aria-label="Filter by stage">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All stages</SelectItem>
-              {STAGES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {stageName(s)}
-                </SelectItem>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select value={stage ?? ALL} onValueChange={(v) => setParams({ stage: v === ALL ? null : v, page: null })}>
+          <SelectTrigger className="w-44" aria-label="Filter by stage">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All stages</SelectItem>
+            {STAGES.map((s) => (
+              <SelectItem key={s} value={s}>
+                {stageName(s)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <CallStatusFilter value={callStatus} onChange={(value) => setParams({ call: value, page: null })} />
+        <div className="min-w-48 flex-1">
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search partner applications" />
+        </div>
+      </div>
+      {error ? (
+        <LoadError error={error} />
+      ) : isPending ? (
+        <div className="grid gap-2 rounded-xl border bg-card p-4">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-10" />
+          ))}
+        </div>
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          icon={Handshake}
+          title={filtered ? "No matches" : "No partner applications yet"}
+          hint={filtered ? "Nothing matches. Clear the search or the filters." : "Candidates your vendors put forward from the vendor portal show up here."}
+        />
+      ) : (
+        <div className="rounded-xl border bg-card">
+          <Table aria-busy={isFetching}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-overline uppercase">Candidate</TableHead>
+                <TableHead className="hidden text-overline uppercase sm:table-cell">Vendor</TableHead>
+                <TableHead className="hidden text-overline uppercase lg:table-cell">Profile</TableHead>
+                <CustomColumnHeads columns={listCustomColumns(fields)} />
+                <TableHead className="hidden text-overline uppercase md:table-cell">Requirement</TableHead>
+                <TableHead className="hidden text-overline uppercase lg:table-cell">Aligned client</TableHead>
+                <TableHead className="hidden text-overline uppercase sm:table-cell">Stage</TableHead>
+                <TableHead className="hidden text-overline uppercase md:table-cell">Call status</TableHead>
+                <TableHead className="hidden text-overline uppercase lg:table-cell">Picked by</TableHead>
+                <TableHead className="w-0 text-right text-overline uppercase">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((row) => (
+                <PartnerRow key={row.id} row={row} fields={fields} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} />
               ))}
-            </SelectContent>
-          </Select>
-          <Select value={callStatus ?? ALL} onValueChange={(v) => setParams({ call: v === ALL ? null : v, page: null })}>
-            <SelectTrigger className="w-44" aria-label="Filter by call status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Any call status</SelectItem>
-              {APPLICATION_CALL_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {APPLICATION_CALL_STATUS_LABEL[s]}
-                </SelectItem>
-              ))}
-              <SelectItem value={APPLICATION_CALL_STATUS_NONE}>Not called yet</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="min-w-48 flex-1">
-            <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search candidate, requirement or client" label="Search partner applications" />
+            </TableBody>
+          </Table>
+          <div className="border-t px-4 py-3">
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={onPage} />
           </div>
         </div>
-        {error ? (
-          <LoadError error={error} />
-        ) : isPending ? (
-          <div className="grid gap-2 rounded-xl border bg-card p-4">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-10" />
-            ))}
-          </div>
-        ) : data.items.length === 0 ? (
-          <EmptyState
-            icon={Handshake}
-            title={filtered ? "No matches" : "No partner applications yet"}
-            hint={filtered ? "Nothing matches. Clear the search or the filters." : "Candidates your vendors put forward from the vendor portal show up here."}
-          />
-        ) : (
-          <div className="rounded-xl border bg-card">
-            <Table aria-busy={isFetching}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="text-overline uppercase">Candidate</TableHead>
-                  <TableHead className="hidden text-overline uppercase sm:table-cell">Vendor</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">Profile</TableHead>
-                  <CustomColumnHeads columns={listCustomColumns(fields)} />
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Requirement</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">Aligned client</TableHead>
-                  <TableHead className="hidden text-overline uppercase sm:table-cell">Stage</TableHead>
-                  <TableHead className="hidden text-overline uppercase md:table-cell">Call status</TableHead>
-                  <TableHead className="hidden text-overline uppercase lg:table-cell">Picked by</TableHead>
-                  <TableHead className="w-0 text-right text-overline uppercase">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((row) => (
-                  <PartnerRow key={row.id} row={row} fields={fields} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} />
-                ))}
-              </TableBody>
-            </Table>
-            <div className="border-t px-4 py-3">
-              <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={onPage} />
-            </div>
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
-
-/** Who picked the row (the first person to log a call) and when, or "Not picked". */
-function PickedText({ row }: { row: PartnerApplication }) {
-  if (!row.pickedBy) return <span className="text-muted-foreground">Not picked</span>;
-  return (
-    <span className="block">
-      <span className="block">{row.pickedBy.name}</span>
-      {row.pickedAt && <span className="block text-xs text-muted-foreground">{formatDateTimeWithYear(row.pickedAt)}</span>}
-    </span>
-  );
-}
-
-/** The candidate's profile (T-2481, Book1 Partner application sheet): place, qualification, industry and experience, then company and CTC. */
-function profileLines(row: PartnerApplication): string[] {
-  const p = row.partnerCandidate;
-  if (!p) return [];
-  const about = [p.location, p.qualification, p.industry, formatExperience(p.experienceMonths)].filter(Boolean).join(" · ");
-  const work = [p.currentCompany, p.currentCtcPaise === null ? null : `CTC ${formatPaise(p.currentCtcPaise)}`].filter(Boolean).join(" · ");
-  return [about, work].filter((line) => line !== "");
-}
-
-function ProfileText({ row }: { row: PartnerApplication }) {
-  const lines = profileLines(row);
-  if (lines.length === 0) return <span className="text-muted-foreground">—</span>;
-  return (
-    <span className="block">
-      {lines.map((line) => (
-        <span key={line} className="block break-words">
-          {line}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** The candidate's number, tap to call (T-2502): the recruiter put on the job calls the candidate from this row. */
-function PhoneLink({ phone }: { phone: string }) {
-  return (
-    <a href={`tel:${phone}`} className="tabular inline-flex items-center gap-1 hover:underline">
-      <Phone className="size-3.5 text-muted-foreground" aria-hidden />
-      {phone}
-    </a>
+      )}
+    </div>
   );
 }
 
@@ -232,16 +188,16 @@ function PartnerRow({ row, fields, open, onToggle }: { row: PartnerApplication; 
             <CallCell row={row} />
           </div>
           <div className="mt-1 text-xs lg:hidden">Aligned for {requirement.client.name}</div>
-          {profileLines(row).length > 0 && (
+          {profileLines(row.partnerCandidate).length > 0 && (
             <div className="mt-1 text-xs text-muted-foreground lg:hidden">
-              <ProfileText row={row} />
+              <ProfileText profile={row.partnerCandidate} />
             </div>
           )}
           <CustomColumnLines columns={columns} values={values} />
         </TableCell>
         <TableCell className="hidden whitespace-normal sm:table-cell">{vendorLabel(row.candidate.vendor)}</TableCell>
         <TableCell className="hidden whitespace-normal lg:table-cell">
-          <ProfileText row={row} />
+          <ProfileText profile={row.partnerCandidate} />
         </TableCell>
         <CustomColumnCells columns={columns} values={values} />
         <TableCell className="hidden whitespace-normal md:table-cell">
@@ -264,37 +220,13 @@ function PartnerRow({ row, fields, open, onToggle }: { row: PartnerApplication; 
       {open && (
         <TableRow>
           <TableCell colSpan={9 + columns.length} className="whitespace-normal">
-            <PartnerProfile row={row} fields={fields} />
+            <PartnerProfile profile={row.partnerCandidate} fields={fields} />
             {row.canLogCall ? <PartnerCallForm row={row} /> : <p className="text-sm text-muted-foreground">Only the recruiter of this application, the team on its job or a manager can log a call.</p>}
             <PartnerCallHistory id={row.id} />
           </TableCell>
         </TableRow>
       )}
     </>
-  );
-}
-
-/** The candidate's profile with labels, in the open row (T-2481). */
-function PartnerProfile({ row, fields }: { row: PartnerApplication; fields: readonly CandidateField[] }) {
-  const p = row.partnerCandidate;
-  return (
-    <dl className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-      <dt className="text-muted-foreground">Number</dt>
-      <dd>{p ? <PhoneLink phone={p.phone} /> : "—"}</dd>
-      <dt className="text-muted-foreground">Location</dt>
-      <dd className="break-words">{p?.location ?? "—"}</dd>
-      <dt className="text-muted-foreground">Qualification</dt>
-      <dd className="break-words">{p?.qualification ?? "—"}</dd>
-      <dt className="text-muted-foreground">Industry</dt>
-      <dd className="break-words">{p?.industry ?? "—"}</dd>
-      <dt className="text-muted-foreground">Experience</dt>
-      <dd>{formatExperience(p?.experienceMonths ?? null) ?? "—"}</dd>
-      <dt className="text-muted-foreground">Current company</dt>
-      <dd className="break-words">{p?.currentCompany ?? "—"}</dd>
-      <dt className="text-muted-foreground">Current CTC</dt>
-      <dd className="tabular">{p?.currentCtcPaise == null ? "—" : `${formatPaise(p.currentCtcPaise)} a year`}</dd>
-      <CustomValueDetails fields={fields} values={p?.customFields} />
-    </dl>
   );
 }
 

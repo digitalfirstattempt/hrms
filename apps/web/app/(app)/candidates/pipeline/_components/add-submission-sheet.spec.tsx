@@ -62,7 +62,11 @@ vi.mock("@/lib/permissions", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./queries", () => ({
-  useCreateSubmission: () => ({ mutate: mocks.mutate, isPending: false }),
+  // `mutateThen` sends it (T-2543): the callbacks must run though the sheet is gone by then.
+  useCreateSubmission: () => ({
+    mutateAsync: (body: unknown) => new Promise((resolve, reject) => mocks.mutate(body, { onSuccess: resolve, onError: reject })),
+    isPending: false,
+  }),
   useDuplicateCheck: (candidateId: string | null) => ({
     data: candidateId ? { lastContactOutcome: mocks.outcome, needsInterested: !mocks.fromVendor, joined: false, alreadyOnThisJob: false, activeElsewhere: [], activeElsewhereHidden: 0 } : undefined,
   }),

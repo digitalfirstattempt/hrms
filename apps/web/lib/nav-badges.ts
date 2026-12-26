@@ -46,7 +46,8 @@ export function toNavBadges(counts: Record<string, number | undefined>): NavBadg
  * The sidebar counts (T-812, T-2393): unread chat messages, applications nobody has opened yet
  * (`GET /job-applications?unviewed=true`) and partner applications nobody has called yet
  * (`GET /submissions?origin=VENDOR&callStatus=none`, T-2530, D-22523: the "Not called yet" filter of that page, so the
- * two numbers are one; Joined and Dropped rows are left out by the API). Each reads only the `total` of a one-row page, in the caller's
+ * two numbers are one; Joined and Dropped rows are left out by the API), plus the same filter of its "No job yet" view
+ * (`GET /partner-candidates?callStatus=none`, T-2543). Each reads only the `total` of a one-row page, in the caller's
  * scope, and only when the person's nav holds the entry. The keys start with the module's key, so a write there
  * refreshes the count.
  */
@@ -65,9 +66,15 @@ export function useNavBadges(items: NavItem[]): NavBadges {
     enabled: slugs.has(PARTNER_APPLICATIONS_SLUG),
     refetchInterval: INBOX_POLL_MS,
   });
+  const noJob = useQuery({
+    queryKey: ["candidates", "partner-applications", "no-job", "nav-badge"],
+    queryFn: () => unwrap(api.GET("/partner-candidates", { params: { query: { callStatus: APPLICATION_CALL_STATUS_NONE, pageSize: 1 } } })),
+    enabled: slugs.has(PARTNER_APPLICATIONS_SLUG),
+    refetchInterval: INBOX_POLL_MS,
+  });
   return toNavBadges({
     [CHAT_SLUG]: slugs.has(CHAT_SLUG) ? chat.data?.total : undefined,
     [APPLICATIONS_SLUG]: applications.data?.total,
-    [PARTNER_APPLICATIONS_SLUG]: partner.data?.total,
+    [PARTNER_APPLICATIONS_SLUG]: (partner.data?.total ?? 0) + (noJob.data?.total ?? 0),
   });
 }

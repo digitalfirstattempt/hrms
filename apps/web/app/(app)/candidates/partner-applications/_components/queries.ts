@@ -42,3 +42,34 @@ export function usePartnerCallLog(id: string, page = 1) {
     placeholderData: keepPreviousData,
   });
 }
+
+export type PartnerCandidate = components["schemas"]["PartnerCandidateResponse"];
+export type PartnerCandidateParams = NonNullable<operations["PartnerCandidatesController_list"]["parameters"]["query"]>;
+
+/** One page of vendor candidates on no job yet, in the caller's scope (`GET /partner-candidates`, T-2543, D-22543). */
+export function usePartnerCandidates(params: PartnerCandidateParams) {
+  return useQuery({
+    queryKey: ["candidates", "partner-applications", "no-job", params],
+    queryFn: () => unwrap(api.GET("/partner-candidates", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Logs a call on a vendor candidate with no job (`PUT /partner-candidates/:id/call-status`, T-2543). */
+export function useSetPartnerCandidateCallStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: PartnerCallStatusBody }) =>
+      unwrap(api.PUT("/partner-candidates/{id}/call-status", { params: { path: { id } }, body })),
+    onSuccess: () => invalidateStageDependents(queryClient),
+  });
+}
+
+/** The calls logged on one vendor candidate with no job, newest first, one page (T-2543). */
+export function usePartnerCandidateCallLog(id: string, page = 1) {
+  return useQuery({
+    queryKey: ["candidates", "partner-applications", "no-job", "call-log", id, page],
+    queryFn: () => unwrap(api.GET("/partner-candidates/{id}/call-log", { params: { path: { id }, query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
