@@ -1,10 +1,19 @@
 import type { CommissionInput } from './commission-engine.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  anyOfSeatWhere,
+  lineOfJoiningWhere,
+} from '../common/seat-invoice-line.js';
+import { BILLABLE_JOINING } from '../invoices/billable-page.js';
+import {
   approvalOf,
   approvalWhere,
+  clientOwesNothingWhere,
   eligibilityOf,
   eligibilityWhere,
+  linePaid,
+  paidLineWhere,
+  SEAT_DECIDES_WHERE,
   replacementOverFromOf,
 } from './commission-engine.js';
 
@@ -103,10 +112,10 @@ describe('eligibilityWhere', () => {
   const fields = {} as Prisma.InvoiceFieldRefs;
 
   it('matches settled and cancelled by status', () => {
-    expect(eligibilityWhere('SETTLED', '2026-12-03', fields)).toEqual({
+    expect(eligibilityWhere('SETTLED', '2026-12-03', fields, [])).toEqual({
       status: 'PAID',
     });
-    expect(eligibilityWhere('CANCELLED', '2026-12-03', fields)).toEqual({
+    expect(eligibilityWhere('CANCELLED', '2026-12-03', fields, [])).toEqual({
       status: 'CANCELLED',
     });
   });
@@ -116,9 +125,9 @@ describe('eligibilityWhere', () => {
     const period = {
       OR: [{ replacementEndsOn: null }, { replacementEndsOn: { lt: day } }],
     };
-    const eligible = eligibilityWhere('ELIGIBLE', '2027-02-01', fields);
+    const eligible = eligibilityWhere('ELIGIBLE', '2027-02-01', fields, []);
     expect(JSON.stringify(eligible)).toContain(JSON.stringify(period));
-    expect(eligibilityWhere('NOT_YET_DUE', '2027-02-01', fields)).toEqual({
+    expect(eligibilityWhere('NOT_YET_DUE', '2027-02-01', fields, [])).toEqual({
       status: 'DUE',
       NOT: {
         dueOn: { lte: day },
@@ -132,10 +141,95 @@ describe('eligibilityWhere', () => {
 
   it('only ever selects DUE payouts for the three open states', () => {
     for (const state of ['ELIGIBLE', 'NOT_YET_DUE', 'BLOCKED'] as const) {
-      expect(eligibilityWhere(state, '2026-12-03', fields)).toMatchObject({
+      expect(eligibilityWhere(state, '2026-12-03', fields, [])).toMatchObject({
         status: 'DUE',
       });
     }
+  });
+});
+
+describe('a payout whose client owes nothing for the seat (T-2545, D-22545)', () => {
+  const fields = {} as Prisma.InvoiceFieldRefs;
+
+  it('needs an approved liability and no billable joining anywhere on the seat', () => {
+    expect(clientOwesNothingWhere(1)).toEqual({
+      liabilities: { some: { status: 'APPROVED' } },
+      joining: { NOT: anyOfSeatWhere(BILLABLE_JOINING, 1) },
+    });
+  });
+
+  it('is released by id among the payouts whose seat decides, and the other terms stay', () => {
+    const where = eligibilityWhere('ELIGIBLE', '2027-01-10', fields, ['p-1']);
+    const [time, client, liability] = where.AND as [
+      object,
+      { OR: object[] },
+      object,
+    ];
+    expect(client.OR).toEqual([
+      { needsClientPaid: false },
+      { id: { in: ['p-1'] } },
+      {
+        joining: lineOfJoiningWhere(paidLineWhere('2027-01-10', fields)),
+        NOT: SEAT_DECIDES_WHERE,
+      },
+    ]);
+    expect(time).toHaveProperty('dueOn');
+    expect(liability).toEqual({
+      NOT: { liabilities: { some: { status: 'PROPOSED' } } },
+    });
+    // BLOCKED is the same term turned round.
+    const blocked = eligibilityWhere('BLOCKED', '2027-01-10', fields, ['p-1']);
+    expect((blocked.AND as { OR?: object[] }[])[1].OR?.[0]).toEqual({
+      NOT: client,
+    });
+  });
+
+  it('leaves to the seat a replaced joining, an approved liability and a replacement credit note', () => {
+    expect(SEAT_DECIDES_WHERE).toEqual({
+      status: 'DUE',
+      needsClientPaid: true,
+      OR: [
+        { liabilities: { some: { status: 'APPROVED' } } },
+        { joining: { replacementCases: { some: { status: 'FULFILLED' } } } },
+        {
+          joining: lineOfJoiningWhere({
+            archivedAt: null,
+            invoice: {
+              creditDebitNotes: {
+                some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+              },
+            },
+          }),
+        },
+      ],
+    });
+  });
+
+  it('still waits for the due day and an open liability on the row', () => {
+    const waived = { ...ready, clientPaidRequired: false, clientPaid: false };
+    expect(eligibilityOf(waived, '2026-12-02').eligibility).toBe('NOT_YET_DUE');
+    expect(
+      eligibilityOf({ ...waived, liabilityOpen: true }, '2026-12-03').blockedBy,
+    ).toEqual(['LIABILITY_OPEN']);
+    expect(eligibilityOf(waived, '2026-12-03').eligibility).toBe('ELIGIBLE');
+  });
+});
+
+describe('linePaid', () => {
+  const invoice = {
+    status: 'ISSUED',
+    totalPaise: 100,
+    settledPaise: 100,
+    offsetPaise: 0,
+  };
+  it.each([
+    [{}, true],
+    [{ settledPaise: 99 }, false],
+    [{ offsetPaise: 99 }, true],
+    [{ offsetPaise: 100 }, false],
+    [{ status: 'VOID' }, false],
+  ])('%j gives %s', (over, paid) => {
+    expect(linePaid({ invoice: { ...invoice, ...over } })).toBe(paid);
   });
 });
 
@@ -176,14 +270,14 @@ describe('approvalWhere', () => {
   const fields = {} as Prisma.InvoiceFieldRefs;
 
   it('splits the open DUE payouts by the commission eligibility', () => {
-    const eligible = eligibilityWhere('ELIGIBLE', '2026-12-03', fields);
-    expect(approvalWhere('PENDING', '2026-12-03', fields)).toEqual({
+    const eligible = eligibilityWhere('ELIGIBLE', '2026-12-03', fields, []);
+    expect(approvalWhere('PENDING', '2026-12-03', fields, [])).toEqual({
       status: 'DUE',
       approvedAt: null,
       heldAt: null,
       NOT: eligible,
     });
-    expect(approvalWhere('ELIGIBLE', '2026-12-03', fields)).toEqual({
+    expect(approvalWhere('ELIGIBLE', '2026-12-03', fields, [])).toEqual({
       status: 'DUE',
       approvedAt: null,
       heldAt: null,
@@ -192,18 +286,18 @@ describe('approvalWhere', () => {
   });
 
   it('matches approved, held, paid and cancelled', () => {
-    expect(approvalWhere('APPROVED', '2026-12-03', fields)).toEqual({
+    expect(approvalWhere('APPROVED', '2026-12-03', fields, [])).toEqual({
       status: 'DUE',
       approvedAt: { not: null },
     });
-    expect(approvalWhere('HELD', '2026-12-03', fields)).toEqual({
+    expect(approvalWhere('HELD', '2026-12-03', fields, [])).toEqual({
       status: 'DUE',
       heldAt: { not: null },
     });
-    expect(approvalWhere('PAID', '2026-12-03', fields)).toEqual({
+    expect(approvalWhere('PAID', '2026-12-03', fields, [])).toEqual({
       status: 'PAID',
     });
-    expect(approvalWhere('CANCELLED', '2026-12-03', fields)).toEqual({
+    expect(approvalWhere('CANCELLED', '2026-12-03', fields, [])).toEqual({
       status: 'CANCELLED',
     });
   });

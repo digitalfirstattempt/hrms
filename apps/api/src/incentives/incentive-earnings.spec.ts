@@ -92,6 +92,7 @@ describe('earningsIncentive (T-2155, T-2333, T-2508)', () => {
             replacementJoining: {
               invoiceLines: invoice(settled),
               submission: { invoiceLines: [] },
+              replacementCases: [],
             },
           },
         ],

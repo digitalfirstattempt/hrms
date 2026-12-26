@@ -24,7 +24,7 @@ import {
 } from './payout-earnings.js';
 import {
   EARNINGS_SELECT,
-  earningsPayout,
+  earningsPayouts,
   readPayoutStandings,
 } from './payout-earnings-read.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
@@ -196,7 +196,9 @@ export class VendorPortalPayoutsService {
         take: EARNINGS_BATCH,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
-      for (const row of rows) addPayout(buckets, earningsPayout(row), today);
+      for (const payout of await earningsPayouts(this.prisma, rows)) {
+        addPayout(buckets, payout, today);
+      }
       if (rows.length < EARNINGS_BATCH) break;
       cursor = rows[rows.length - 1]?.id;
     }

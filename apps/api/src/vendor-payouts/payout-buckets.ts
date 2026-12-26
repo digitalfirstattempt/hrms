@@ -1,11 +1,14 @@
 import type { VendorPayoutBucket } from '@fa/shared';
-import { seatLineWhere } from '../common/seat-invoice-line.js';
+import { lineOfJoiningWhere } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { EARNINGS_SELECT, earningsPayout } from './payout-earnings-read.js';
+import { SEAT_DECIDES_WHERE } from './commission-engine.js';
+import {
+  EARNINGS_SELECT,
+  earningsPayouts,
+  PAYABLE_BATCH,
+} from './payout-earnings-read.js';
 import { payoutStanding } from './payout-earnings.js';
-
-/** Payouts read per batch while their standings are worked out. */
-export const PAYABLE_BATCH = 500;
+import type { SeatFactsDb } from './payout-seat-facts.js';
 
 /** A live client invoice line that has a receipt: only then can a payout that waits for the client be released. */
 const RECEIVED_LINE = {
@@ -13,11 +16,18 @@ const RECEIVED_LINE = {
   invoice: { payments: { some: { archivedAt: null } } },
 } as const satisfies Prisma.InvoiceLineWhereInput;
 
-/** Every payout that can be payable: unpaid, not held, and with a client receipt or no need to wait for one. */
+/**
+ * Every payout that can be payable: unpaid, not held, and with a client receipt, no need to wait for one, or a seat that
+ * decides it (T-2545). Only a first cut: `payoutStanding` decides.
+ */
 const MAY_BE_PAYABLE: Prisma.VendorPayoutWhereInput = {
   status: 'DUE',
   heldAt: null,
-  OR: [{ needsClientPaid: false }, { joining: seatLineWhere(RECEIVED_LINE) }],
+  OR: [
+    { needsClientPaid: false },
+    { joining: lineOfJoiningWhere(RECEIVED_LINE) },
+    SEAT_DECIDES_WHERE,
+  ],
 };
 
 /**
@@ -26,7 +36,7 @@ const MAY_BE_PAYABLE: Prisma.VendorPayoutWhereInput = {
  * answer never depends on a page.
  */
 export async function payablePayoutIds(
-  db: Pick<Prisma.TransactionClient, 'vendorPayout'>,
+  db: SeatFactsDb,
   scope: Prisma.VendorPayoutWhereInput,
   today: string,
 ): Promise<{ DUE: string[]; OVERDUE: string[] }> {
@@ -40,9 +50,11 @@ export async function payablePayoutIds(
       take: PAYABLE_BATCH,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
-    for (const row of rows) {
-      const { bucket } = payoutStanding(earningsPayout(row), today);
-      if (bucket === 'DUE' || bucket === 'OVERDUE') ids[bucket].push(row.id);
+    const payouts = await earningsPayouts(db, rows);
+    for (const [i, payout] of payouts.entries()) {
+      const { bucket } = payoutStanding(payout, today);
+      if (bucket === 'DUE' || bucket === 'OVERDUE')
+        ids[bucket].push(rows[i].id);
     }
     if (rows.length < PAYABLE_BATCH) return ids;
     cursor = rows[rows.length - 1].id;
@@ -86,7 +98,7 @@ export const RELEASED_WHERE = {
  * `bucket` filter of `GET /vendor-payouts`: the same definitions as the overview counts, so a count opens exactly its rows.
  */
 export async function payoutBucketWhere(
-  db: Pick<Prisma.TransactionClient, 'vendorPayout'>,
+  db: SeatFactsDb,
   scope: Prisma.VendorPayoutWhereInput,
   bucket: VendorPayoutBucket,
   today: string,

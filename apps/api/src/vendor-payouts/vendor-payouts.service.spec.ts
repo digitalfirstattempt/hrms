@@ -8,7 +8,12 @@ import { MAX_PAYOUT_PAISE, type VendorPayoutKind } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import { vendorPayoutScope } from '../common/data-scope.js';
-import { eligibilityWhere, approvalWhere } from './commission-engine.js';
+import {
+  approvalWhere,
+  clientOwesNothingWhere,
+  eligibilityWhere,
+  SEAT_DECIDES_WHERE,
+} from './commission-engine.js';
 import { LIABILITY_TO_RECORD_WHERE } from './payout-liability.js';
 import { ApprovePayoutDto } from './dto/approve-payout.dto.js';
 import {
@@ -46,22 +51,40 @@ const LOCKED = {
   heldAt: null as Date | null,
 };
 
+/** The seat's client line on an invoice of ₹2,000 that collected `settled`. */
+const clientLine = (id: string, settled = 200_000, offset = 0) => ({
+  id,
+  invoice: {
+    status: 'ISSUED',
+    totalPaise: 200_000,
+    settledPaise: settled,
+    offsetPaise: offset,
+    payments: [],
+  },
+});
+
 /** What the eligibility re-read under the lock answers: due, no replacement period, client paid, no open liability. */
 const ELIGIBLE_FACTS = {
+  id: PAYOUT,
   status: 'DUE',
   dueOn: new Date('2026-10-01T00:00:00.000Z'),
   replacementEndsOn: null,
   seatEligibleOn: null,
   needsClientPaid: true,
-  liabilities: [],
-  // The release read (T-1711): no client invoice line, so no pro-rata cap applies.
+  liabilities: [] as { status: string }[],
   kind: 'FLAT',
   basisPoints: null,
   joining: {
-    _count: { invoiceLines: 1 },
-    invoiceLines: [] as object[],
-    submission: { _count: { invoiceLines: 0 }, invoiceLines: [] },
+    // Paid in full, so it releases all of the payout (T-1711).
+    invoiceLines: [clientLine('line-own')],
+    submission: { invoiceLines: [] as object[] },
   },
+};
+
+/** The same payout with no client line on its seat. */
+const NOT_BILLED = {
+  ...ELIGIBLE_FACTS,
+  joining: { invoiceLines: [], submission: { invoiceLines: [] } },
 };
 
 /** A prisma whose `findFirst` answers `payout` and whose transaction runs on `tx`. */
@@ -293,17 +316,11 @@ describe('VendorPayoutsService.markPaid', () => {
   function halfCollected(tx: ReturnType<typeof lockedTx>) {
     tx.vendorPayout.findUniqueOrThrow.mockResolvedValue({
       ...ELIGIBLE_FACTS,
+      // By its terms it does not wait for the whole invoice, but it is still paid as the client pays.
+      needsClientPaid: false,
       joining: {
         ...ELIGIBLE_FACTS.joining,
-        invoiceLines: [
-          {
-            invoice: {
-              totalPaise: 1_000_000,
-              settledPaise: 500_000,
-              offsetPaise: 0,
-            },
-          },
-        ],
+        invoiceLines: [clientLine('line-half', 100_000)],
       },
     });
   }
@@ -580,13 +597,7 @@ describe('VendorPayoutsService.markPaid eligibility', () => {
       },
       invoice: { fields: {} },
       vendorPayout: {
-        findUniqueOrThrow: vi.fn().mockResolvedValue({
-          ...ELIGIBLE_FACTS,
-          joining: {
-            _count: { invoiceLines: 0 },
-            submission: { _count: { invoiceLines: 0 } },
-          },
-        }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(NOT_BILLED),
       },
       vendorPayoutPayment: { create: vi.fn() },
     };
@@ -598,25 +609,29 @@ describe('VendorPayoutsService.markPaid eligibility', () => {
 });
 
 describe('VendorPayoutsService.markPaid after a replacement (T-2533, D-22533)', () => {
-  const paidBy = (own: number, replacement: number | null) => {
-    const count = (n: number) => ({
-      _count: { invoiceLines: n },
-      invoiceLines: [] as object[],
-      submission: { _count: { invoiceLines: 0 }, invoiceLines: [] },
-    });
-    return {
-      ...ELIGIBLE_FACTS,
-      joining: {
-        ...count(own),
-        replacementCases:
-          replacement === null
-            ? []
-            : [{ replacementJoining: count(replacement) }],
-      },
-    };
-  };
-  const outcome = async (facts: object) => {
+  type Line = ReturnType<typeof clientLine>;
+  /** The seat of a dropped joining: the lines of itself and of everyone who followed it, in order. */
+  const seat = (own: Line | null, ...later: (Line | null)[]): object => ({
+    invoiceLines: own ? [own] : [],
+    submission: { invoiceLines: [] },
+    replacementCases:
+      later.length === 0
+        ? []
+        : [{ replacementJoining: seat(later[0], ...later.slice(1)) }],
+  });
+  const factsOf = (joining: object, over: object = {}) => ({
+    ...ELIGIBLE_FACTS,
+    ...over,
+    joining,
+  });
+  const outcome = async (
+    facts: object,
+    over: { creditedLines?: object[]; waived?: boolean } = {},
+  ) => {
     const tx = {
+      invoiceLine: {
+        findMany: vi.fn().mockResolvedValue(over.creditedLines ?? []),
+      },
       $queryRaw: vi.fn().mockResolvedValue([LOCKED]),
       vendor: {
         findUnique: vi
@@ -624,7 +639,12 @@ describe('VendorPayoutsService.markPaid after a replacement (T-2533, D-22533)', 
           .mockResolvedValue({ verificationStatus: 'APPROVED' }),
       },
       invoice: { fields: {} },
-      vendorPayout: { findUniqueOrThrow: vi.fn().mockResolvedValue(facts) },
+      vendorPayout: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue(facts),
+        findMany: vi
+          .fn()
+          .mockResolvedValue(over.waived ? [{ id: PAYOUT }] : []),
+      },
       vendorPayoutPayment: { create: vi.fn() },
     };
     const error: unknown = await service(prismaWith(DUE, tx))
@@ -634,17 +654,98 @@ describe('VendorPayoutsService.markPaid after a replacement (T-2533, D-22533)', 
   };
 
   it('pays once the replacement invoice is paid, though the dropped joiner was never billed', async () => {
-    const { error, tx } = await outcome(paidBy(0, 1));
+    const { error, tx } = await outcome(
+      factsOf(seat(null, clientLine('line-c'))),
+    );
     expect(error).not.toContain('client invoice not paid in full');
     expect(tx.vendorPayoutPayment.create).toHaveBeenCalled();
   });
 
   it('still waits while neither is paid, or no replacement is linked', async () => {
-    for (const facts of [paidBy(0, 0), paidBy(0, null)]) {
+    for (const facts of [
+      factsOf(seat(null, clientLine('line-c', 0))),
+      factsOf(seat(null)),
+      // The latest billed joining decides, however well an earlier one was paid (T-2545).
+      factsOf(seat(clientLine('line-a'), clientLine('line-c', 0))),
+    ]) {
       const { error, tx } = await outcome(facts);
       expect(error).toContain('client invoice not paid in full');
       expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
     }
+  });
+
+  it('follows the line of the third joiner of the seat (T-2545)', async () => {
+    const { tx } = await outcome(
+      factsOf(
+        seat(
+          null,
+          clientLine('line-c', 200_000, 200_000),
+          clientLine('line-d'),
+        ),
+      ),
+    );
+    expect(tx.vendorPayoutPayment.create).toHaveBeenCalled();
+  });
+
+  it("never releases on the other candidates' payments of a shared invoice whose note credits this one (T-2545)", async () => {
+    // ₹2,000 for two; ₹1,000 of it credited for this candidate, the rest paid by the client for the other one.
+    const own = clientLine('line-own', 200_000, 100_000);
+    const creditedLines = [
+      {
+        id: 'line-own',
+        feePaise: 100_000,
+        invoice: {
+          creditDebitNotes: [
+            { invoiceLineId: 'line-own', subtotalPaise: 100_000 },
+          ],
+          lines: [{ id: 'line-own', feePaise: 100_000 }],
+        },
+      },
+    ];
+    const alone = await outcome(factsOf(seat(own)), { creditedLines });
+    expect(alone.error).toContain('client invoice not paid in full');
+    const unpaid = await outcome(factsOf(seat(own, clientLine('line-c', 0))), {
+      creditedLines,
+    });
+    expect(unpaid.error).toContain('client invoice not paid in full');
+    const paid = await outcome(factsOf(seat(own, clientLine('line-c'))), {
+      creditedLines,
+    });
+    expect(paid.tx.vendorPayoutPayment.create).toHaveBeenCalled();
+  });
+
+  describe('a share the client will never pay for (T-2545, D-22545)', () => {
+    const settled = { liabilities: [{ status: 'APPROVED' }] };
+
+    it('is paid in full without the client, once its liability is approved and no fee is owed', async () => {
+      const { tx } = await outcome(factsOf(seat(null), settled), {
+        waived: true,
+      });
+      expect(tx.vendorPayoutPayment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ amountPaise: 4_998_000 }),
+        }),
+      );
+    });
+
+    it('waits again once a fee is owed for the seat, or a replacement is billed', async () => {
+      const owed = await outcome(factsOf(seat(null), settled));
+      expect(owed.error).toContain('client invoice not paid in full');
+      const billed = await outcome(
+        factsOf(seat(null, clientLine('line-c', 0)), settled),
+        { waived: true },
+      );
+      expect(billed.error).toContain('client invoice not paid in full');
+      expect(billed.tx.vendorPayout.findMany).not.toHaveBeenCalled();
+    });
+
+    it('still waits for its due day', async () => {
+      const { error } = await outcome(
+        factsOf(seat(null), { ...settled, dueOn: new Date('2026-10-14') }),
+        { waived: true },
+      );
+      expect(error).toContain('due day or replacement period has not ended');
+    });
   });
 });
 
@@ -905,11 +1006,9 @@ function payoutRow(over: Record<string, unknown> = {}) {
     joining: {
       joiningDate: new Date('2026-09-01T00:00:00.000Z'),
       invoiceLines: [] as object[],
-      _count: { invoiceLines: 1 },
       submission: {
         candidate: { id: 'c-1', code: 'CAND-1', name: 'Deepa' },
         invoiceLines: [] as object[],
-        _count: { invoiceLines: 0 },
       },
     },
     agreement: null as { version: number } | null,
@@ -956,7 +1055,8 @@ describe('VendorPayoutsService.list', () => {
   ) {
     const tx = {
       vendorPayout: {
-        findMany: vi.fn().mockResolvedValue(rows),
+        // The payouts their seat decides are read first (`seatPaidPayoutIds`); none unless a test says so.
+        findMany: vi.fn().mockResolvedValueOnce([]).mockResolvedValue(rows),
         count: vi.fn().mockResolvedValue(total),
       },
     };
@@ -993,8 +1093,6 @@ describe('VendorPayoutsService.list', () => {
         { vendorId: 'vendor-1' },
         { joiningId: 'j-1' },
         { joining: { submission: { candidateId: 'c-1' } } },
-        eligibilityWhere('ELIGIBLE', '2026-10-13', {} as never),
-        approvalWhere('PENDING', '2026-10-13', {} as never),
         { status: 'DUE' },
         LIABILITY_TO_RECORD_WHERE,
         {
@@ -1004,14 +1102,19 @@ describe('VendorPayoutsService.list', () => {
             { payments: { some: { reference: contains, reversedAt: null } } },
           ],
         },
+        eligibilityWhere('ELIGIBLE', '2026-10-13', {} as never, []),
+        approvalWhere('PENDING', '2026-10-13', {} as never, []),
         // The overdue payouts were read first, under the caller's scope; none here.
         { id: { in: [] } },
       ],
     };
-    expect(tx.vendorPayout.findMany.mock.calls[0][0].where.AND[0]).toEqual(
+    expect(tx.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
+      AND: [vendorPayoutScope(OWNER), SEAT_DECIDES_WHERE],
+    });
+    expect(tx.vendorPayout.findMany.mock.calls[1][0].where.AND[0]).toEqual(
       vendorPayoutScope(OWNER),
     );
-    const call = tx.vendorPayout.findMany.mock.calls[1][0];
+    const call = tx.vendorPayout.findMany.mock.calls[2][0];
     expect(call.where).toEqual(expected);
     expect(call.orderBy).toEqual([{ dueOn: 'desc' }, { id: 'asc' }]);
     expect(call.skip).toBe(20);
@@ -1031,7 +1134,7 @@ describe('VendorPayoutsService.list', () => {
   it('adds nothing but the scope when no filter is given', async () => {
     const { tx, service: svc } = listSetup([]);
     await svc.list(OWNER, QUERY, NOW);
-    expect(tx.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
+    expect(tx.vendorPayout.findMany.mock.calls[1][0].where).toEqual({
       AND: [{ vendor: { agencyId: ACCOUNTS.agencyId } }],
     });
   });
@@ -1192,7 +1295,7 @@ describe('VendorPayoutsService.list', () => {
       ['HELD', null],
       [null, null],
     ]);
-    expect(tx.vendorPayout.findMany.mock.calls[1][0].where).toEqual({
+    expect(tx.vendorPayout.findMany.mock.calls[2][0].where).toEqual({
       AND: [
         vendorPayoutScope(OWNER),
         { id: { in: ['p-wait', 'p-held', 'p-gone'] } },
@@ -1227,6 +1330,50 @@ describe('VendorPayoutsService.list', () => {
     expect(item.receiptDueOn).toBeNull();
   });
 
+  it('releases a share the client will never pay for on the row, as the filter does (T-2545, D-22545)', async () => {
+    const approved = {
+      id: 'l-1',
+      reason: 'DROPOUT',
+      status: 'APPROVED',
+      amountPaise: 60_000,
+      clawbackPaise: 0,
+      recoveredAt: null,
+      offsets: [],
+    };
+    const { tx, service: svc } = listSetup([]);
+    const rows = [
+      payoutRow({ id: 'p-free', liabilities: [approved] }),
+      payoutRow({ id: 'p-owed', liabilities: [approved] }),
+    ];
+    const free = [{ id: 'p-free' }];
+    tx.vendorPayout.findMany
+      .mockReset()
+      .mockResolvedValueOnce(rows) // the payouts their seat decides
+      .mockResolvedValueOnce(free) // of them, a seat with no client fee owed
+      .mockResolvedValueOnce(rows) // the page
+      .mockResolvedValueOnce(rows) // its seats
+      .mockResolvedValueOnce(free);
+    const page = await svc.list(
+      OWNER,
+      { ...QUERY, eligibility: 'ELIGIBLE' },
+      NOW,
+    );
+    expect(
+      page.items.map((i) => [i.eligibility, i.blockedBy, i.bucket]),
+    ).toEqual([
+      ['ELIGIBLE', [], 'OVERDUE'],
+      ['BLOCKED', ['CLIENT_NOT_PAID'], 'EXPECTED'],
+    ]);
+    const calls = tx.vendorPayout.findMany.mock.calls.map((c) => c[0].where);
+    expect(calls[1]).toEqual({
+      AND: [{ id: { in: ['p-free', 'p-owed'] } }, clientOwesNothingWhere(0)],
+    });
+    // The filter releases the same one.
+    expect(calls[2].AND).toContainEqual(
+      eligibilityWhere('ELIGIBLE', '2026-10-13', {} as never, ['p-free']),
+    );
+  });
+
   it('derives eligibility, blockers and approval from the row', async () => {
     const proposed = {
       id: 'l-9',
@@ -1237,14 +1384,20 @@ describe('VendorPayoutsService.list', () => {
       recoveredAt: null,
       offsets: [],
     };
-    const { service: svc } = listSetup([
-      payoutRow({ dueOn: new Date('2026-12-01T00:00:00.000Z') }),
-      payoutRow({ liabilities: [proposed] }),
-      payoutRow(),
-      payoutRow({ approvedAt: NOW }),
-      payoutRow({ approvedAt: NOW, heldAt: NOW }),
-      payoutRow({ status: 'PAID' }),
-    ]);
+    const billed = {
+      ...payoutRow().joining,
+      invoiceLines: [clientLine('line-1')],
+    };
+    const { service: svc } = listSetup(
+      [
+        { dueOn: new Date('2026-12-01T00:00:00.000Z') },
+        { liabilities: [proposed] },
+        {},
+        { approvedAt: NOW },
+        { approvedAt: NOW, heldAt: NOW },
+        { status: 'PAID' },
+      ].map((over, i) => payoutRow({ id: `p-${i}`, joining: billed, ...over })),
+    );
     const page = await svc.list(OWNER, QUERY, NOW);
     expect(page.items.map((i) => [i.eligibility, i.approval])).toEqual([
       ['NOT_YET_DUE', 'PENDING'],
@@ -1329,17 +1482,10 @@ async function pay(
 function collected(settled: number) {
   return {
     ...ELIGIBLE_FACTS,
+    needsClientPaid: false,
     joining: {
       ...ELIGIBLE_FACTS.joining,
-      invoiceLines: [
-        {
-          invoice: {
-            totalPaise: 200_000,
-            settledPaise: settled,
-            offsetPaise: 0,
-          },
-        },
-      ],
+      invoiceLines: [clientLine('line-own', settled)],
     },
   };
 }
@@ -1587,7 +1733,7 @@ describe('VendorPayoutsService.markPaid (money and notes)', () => {
   });
 
   it('pays what is owed by default and sets no cap when the placement has no client invoice', async () => {
-    const tx = payTx(OWED);
+    const tx = payTx(OWED, { ...NOT_BILLED, needsClientPaid: false });
     await pay(tx, {});
     expect(tx.vendorPayoutPayment.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1602,10 +1748,7 @@ describe('VendorPayoutsService.markPaid (money and notes)', () => {
   });
 
   it('lets only the Owner pay a payout that is not eligible, with a reason, and records it', async () => {
-    const blocked = {
-      ...ELIGIBLE_FACTS,
-      joining: { ...ELIGIBLE_FACTS.joining, _count: { invoiceLines: 0 } },
-    };
+    const blocked = NOT_BILLED;
     const accounts = payTx(OWED, blocked);
     await expect(
       service(prismaWith(DUE, accounts)).markPaid(
@@ -1636,10 +1779,7 @@ describe('VendorPayoutsService.approve (override and cap)', () => {
   const OWNER = { ...ACCOUNTS, role: 'BOSS' as const };
   const MANAGER = { ...ACCOUNTS, role: 'MANAGER' as const };
   const LOCK = { ...LOCKED, approvedAt: null as Date | null };
-  const NOT_PAID = {
-    ...ELIGIBLE_FACTS,
-    joining: { ...ELIGIBLE_FACTS.joining, _count: { invoiceLines: 0 } },
-  };
+  const NOT_PAID = NOT_BILLED;
 
   function approveSetup(locked: object, facts: object) {
     const tx = {
@@ -1668,7 +1808,7 @@ describe('VendorPayoutsService.approve (override and cap)', () => {
   it('names every blocker when the payout is not eligible and no reason is given', async () => {
     const { tx, service: svc } = approveSetup(LOCK, {
       ...NOT_PAID,
-      liabilities: [{ id: 'l-1' }],
+      liabilities: [{ status: 'PROPOSED' }],
     });
     await expect(svc.approve(OWNER, PAYOUT, NOW)).rejects.toThrow(
       "can't be approved yet: client invoice not paid in full and",

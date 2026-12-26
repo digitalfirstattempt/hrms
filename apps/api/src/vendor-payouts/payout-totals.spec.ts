@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
+import { eligibilityWhere } from './commission-engine.js';
 import { approvalTotals, commissionTotals } from './payout-totals.js';
 
 const fields = {} as Prisma.InvoiceFieldRefs;
@@ -29,7 +30,7 @@ describe('approvalTotals', () => {
       [3, 15_000_000, 0, 0],
       [4, 20_000_000, 100_000, 0],
     ]);
-    const totals = await approvalTotals(db, {}, '2026-11-05', fields);
+    const totals = await approvalTotals(db, {}, '2026-11-05', fields, []);
     expect(totals).toEqual({
       pendingCount: 1,
       pendingPaise: 5_000_000,
@@ -51,7 +52,7 @@ describe('approvalTotals', () => {
     const empty = { _count: { _all: 0 }, _sum: {} };
     const aggregate = vi.fn().mockResolvedValue(empty);
     const db = { vendorPayout: { aggregate } } as unknown as Db;
-    expect(await approvalTotals(db, {}, '2026-11-05', fields)).toEqual({
+    expect(await approvalTotals(db, {}, '2026-11-05', fields, [])).toEqual({
       pendingCount: 0,
       pendingPaise: 0,
       eligibleCount: 0,
@@ -71,7 +72,7 @@ describe('commissionTotals', () => {
       [1, 5_000_000, 0, 2_000_000],
       [3, 9_000_000, -1_000_000, 0],
     ]);
-    expect(await commissionTotals(db, {}, '2026-11-05', fields)).toEqual({
+    expect(await commissionTotals(db, {}, '2026-11-05', fields, [])).toEqual({
       eligibleCount: 2,
       eligiblePaise: 10_000_000,
       upcomingCount: 1,
@@ -80,5 +81,17 @@ describe('commissionTotals', () => {
       blockedPaise: 8_000_000,
     });
     expect(aggregate).toHaveBeenCalledTimes(3);
+  });
+
+  it('passes the payouts their seat releases to the same where as the list filter (T-2545)', async () => {
+    const { db, aggregate } = dbWith([
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ]);
+    await commissionTotals(db, {}, '2026-11-05', fields, ['p-1']);
+    expect(aggregate.mock.calls[0][0].where.AND[1]).toEqual(
+      eligibilityWhere('ELIGIBLE', '2026-11-05', fields, ['p-1']),
+    );
   });
 });

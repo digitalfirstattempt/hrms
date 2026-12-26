@@ -139,14 +139,15 @@ export async function notifyVendorJoined(
  * A change to a vendor payout the vendor must hear of (the payout audit): its amount went up by a closure-slab top-up
  * (`SLAB_TIER`) or moved with its joining into another month (`SLAB_MONTH`), it was repriced on a new invoice line
  * (`REPRICED`; the vendor hears only its own amount, never the fee), the drop hold started (`HELD`) or ended
- * (`RELEASED`), or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
+ * (`RELEASED`), or it replaces a candidate whose payout keeps part of the seat's amount (`SEAT_SHARE`,
+ * T-2545), or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
  * the correction of the joined notice's amount), or its joining moved into a month below the slab's first tier
  * (`CANCELLED_SLAB`), or a payment the vendor was told of was reversed (`PAYMENT_REVERSED`, T-2508; `cancelled` when the
  * payout went with it). `eventId` is the payout event the change wrote: one notice per event.
  */
 export type VendorPayoutChange =
   | {
-      kind: 'SLAB_TIER' | 'SLAB_MONTH' | 'REPRICED';
+      kind: 'SLAB_TIER' | 'SLAB_MONTH' | 'REPRICED' | 'SEAT_SHARE';
       eventId: string;
       fromPaise: number;
       toPaise: number;
@@ -181,6 +182,8 @@ export function vendorPayoutChangeMessage(
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): the joining date moved to another month, so it is paid at that month's slab tier.`;
     case 'REPRICED':
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}).`;
+    case 'SEAT_SHARE':
+      return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): it replaces an earlier candidate whose payout keeps the rest, so the position is paid one full amount.`;
     case 'PAYMENT_REVERSED':
       return `The payment of ${formatRupees(change.amountPaise)} for ${facts.candidateName}${job} was reversed, so it no longer counts as paid. ${
         change.cancelled

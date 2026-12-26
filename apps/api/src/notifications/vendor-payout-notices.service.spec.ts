@@ -755,6 +755,31 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
         'payout-due:p0001:2026-11-08',
       ]);
     });
+    it('follows the line of the latest billed joiner of the seat (T-2545)', async () => {
+      const own = line([{ amount: 1_000_000, on: '2026-11-08' }]);
+      const later = line([{ amount: 1_000_000, on: '2026-11-10' }]);
+      const first = row(1, { own: [own] });
+      const { prisma, service } = build([
+        {
+          ...first,
+          joining: {
+            ...first.joining,
+            replacementCases: [
+              {
+                replacementJoining: {
+                  invoiceLines: [later],
+                  submission: { invoiceLines: [] },
+                },
+              },
+            ],
+          },
+        } as typeof first,
+      ]);
+      await service.raiseFor(OWNER, T1);
+      expect(staff(prisma).map((n) => n.documentKey)).toEqual([
+        'payout-due:p0001:2026-11-10',
+      ]);
+    });
     it('drops a payout with no live invoice line, and writes nothing', async () => {
       const { prisma, service } = build([row(1, {})]);
       await service.raiseFor(OWNER, T1);

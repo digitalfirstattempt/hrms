@@ -73,7 +73,7 @@ type BilledLine = Prisma.InvoiceLineGetPayload<{
  * credited only when they reach what the named notes left uncredited of every line they could be for (`CREDITABLE_LINE`);
  * anything less leaves the warning on, and the raiser confirms.
  */
-function credited(line: BilledLine): boolean {
+export function credited(line: BilledLine): boolean {
   const { creditDebitNotes: notes, lines } = line.invoice;
   const notedFor = (lineId: string | null) =>
     notes
@@ -86,6 +86,49 @@ function credited(line: BilledLine): boolean {
   return (
     unnamed > 0 && unnamed >= lines.reduce((sum, each) => sum + left(each), 0)
   );
+}
+
+/** Lines read per batch by `creditedLineIds`. */
+const CREDITED_BATCH = 500;
+
+/**
+ * The ids of the lines under `where` that a replacement credit note covers (`credited`, T-2545, D-22545): what the client
+ * no longer owes on an invoice that may still bill other candidates. Prisma cannot compare a sum of notes in a `where`, so
+ * the seat's reads and filters (`common/seat-invoice-line.ts`) take these ids. Only a line a note could be for counts
+ * (`CREDITABLE_LINE`), so an unnamed note never clears a candidate who stayed. The caller bounds `where` to its agency, or
+ * to the ids of lines it has read. Read in batches: few invoices have such a note.
+ */
+export async function creditedLineIds(
+  db: Pick<Prisma.TransactionClient, 'invoiceLine'>,
+  where: Prisma.InvoiceLineWhereInput,
+): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const lines = await db.invoiceLine.findMany({
+      where: {
+        AND: [
+          where,
+          IN_FORCE_INVOICE_LINE,
+          CREDITABLE_LINE,
+          {
+            invoice: {
+              creditDebitNotes: {
+                some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+              },
+            },
+          },
+        ],
+      },
+      select: BILLED_LINE_SELECT.select,
+      orderBy: { id: 'asc' },
+      take: CREDITED_BATCH,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    ids.push(...lines.filter(credited).map((line) => line.id));
+    if (lines.length < CREDITED_BATCH) return ids;
+    cursor = lines[lines.length - 1].id;
+  }
 }
 
 /**

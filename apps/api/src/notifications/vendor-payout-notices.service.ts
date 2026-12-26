@@ -16,9 +16,10 @@ import {
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, sentenceDay } from '../common/date-only.js';
 import {
+  anyOfSeatWhere,
+  lineOfJoiningWhere,
   replacementLines,
   seatLine,
-  seatLineWhere,
 } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -31,6 +32,7 @@ import {
   type PayoutOwnDays,
 } from '../vendor-payouts/payout-earnings.js';
 import { releaseSchedule } from '../vendor-payouts/payout-release.js';
+import { creditedSeatLines } from '../vendor-payouts/payout-seat-facts.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
@@ -304,6 +306,7 @@ export class VendorPayoutNoticesService {
     const lines = {
       where: { archivedAt: null, invoice: scope.invoice },
       select: {
+        id: true,
         invoice: {
           select: {
             totalPaise: true,
@@ -323,7 +326,10 @@ export class VendorPayoutNoticesService {
           scope.payout,
           { status: 'DUE', heldAt: null },
           {
-            joining: seatLineWhere({ archivedAt: null, invoice }),
+            // A first cut: `seatLine` below picks the seat's one line (T-2545).
+            joining: anyOfSeatWhere(
+              lineOfJoiningWhere({ archivedAt: null, invoice }),
+            ),
           },
         ],
       },
@@ -362,8 +368,12 @@ export class VendorPayoutNoticesService {
       take: PAYOUT_NOTICE_PAGE,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
+    const credited = await creditedSeatLines(
+      this.prisma,
+      rows.map((row) => row.joining),
+    );
     const payouts = rows.flatMap((row) => {
-      const line = seatLine(row.joining);
+      const line = seatLine(row.joining, credited);
       if (!line) return [];
       return [
         {
