@@ -28,6 +28,7 @@ import {
   NEVER_JOINED,
   NOT_DROPPED,
   openReplacementCase,
+  REPLACEMENT_LEFT,
   ReplacementCasesService,
 } from './replacement-cases.service.js';
 
@@ -268,6 +269,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
   ) {
     const { prisma, service } = mock();
     const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ stage: 'JOINED' }]),
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: over.updated ?? 1 }),
         findFirst: seatOf(over.seat ?? { j2: 'j1' }),
@@ -641,6 +643,7 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
   it('a replacement linked to the new case follows the one-seat rule: the original still stands, so the replacement lapses', async () => {
     const { prisma, service } = mock();
     const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ stage: 'JOINED' }]),
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findFirst: seatOf({ j2: 'j1' }),
@@ -758,6 +761,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
 
   function setup() {
     const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([{ stage: 'JOINED' }]),
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findFirst: seatOf({ j2: 'j1' }),
@@ -1251,6 +1255,23 @@ describe('ReplacementCasesService branches (r2-20)', () => {
         ],
       });
     });
+
+    it.each([[[{ stage: 'DROPPED' }]], [[]]])(
+      'is 409 when the replacement left Joined or was archived before the lock: %j (T-2546)',
+      async (locked) => {
+        const { prisma, service, tx } = setup();
+        prisma.joining.findFirst.mockResolvedValue({
+          ...joined,
+          submissionId: 's2',
+        });
+        tx.$queryRaw.mockResolvedValue(locked);
+        await expect(
+          service.link(caller(), 'case1', 'j2', NOW),
+        ).rejects.toThrow(new ConflictException(REPLACEMENT_LEFT));
+        expect(tx.$queryRaw.mock.calls[0]?.[1]).toBe('s2');
+        expect(tx.replacementCase.updateMany).not.toHaveBeenCalled();
+      },
+    );
 
     it('is 409 for a closed case before any joining lookup', async () => {
       const { prisma, service } = setup();

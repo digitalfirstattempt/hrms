@@ -148,6 +148,8 @@ function setUp(opts: {
       (sql: TemplateStringsArray, first: string | string[]): Promise<Row[]> => {
         const text = sql.join('?');
         locks.push(text);
+        if (text.includes('"submissions"'))
+          return Promise.resolve([{ stage: 'JOINED' }]);
         if (text.includes('"vendors"')) return Promise.resolve([]);
         return Promise.resolve(
           Array.isArray(first)
@@ -584,9 +586,11 @@ describe('the locks of a link', () => {
   it('takes the vendor row before any payout, in a mode a notice insert of a running payment does not wait for', async () => {
     const seat = setUp({ payouts: [payout('a', held), payout('c', paid())] });
     await seat.link();
-    expect(seat.locks[0]).toContain('FROM "vendors"');
-    expect(seat.locks[0]).toContain('FOR NO KEY UPDATE');
-    expect(seat.tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+    // The replacement's submission first, as a stage move takes it (T-2546).
+    expect(seat.locks[0]).toContain('FROM "submissions"');
+    expect(seat.locks[1]).toContain('FROM "vendors"');
+    expect(seat.locks[1]).toContain('FOR NO KEY UPDATE');
+    expect(seat.tx.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(
       seat.tx.vendorPayout.updateMany.mock.invocationCallOrder[0],
     );
   });

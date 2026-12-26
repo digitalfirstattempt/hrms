@@ -23,6 +23,7 @@ import {
   DROP_DAY_OUTSIDE_NOTE,
   holdDroppedIncentives,
   recutDropRuleIncentives,
+  undoDropRuleCuts,
   releaseIncentiveHold,
   type DropIncentiveOutcome,
 } from '../incentives/incentive-sync.js';
@@ -294,6 +295,16 @@ export async function applyDropPayoutRule(
   const tellVendor =
     !full && !(client.dropPayoutRule === 'PRO_RATA' && servedInFull(placement));
   if (opts.hold) {
+    // The rule may have run on this drop already: its case was cancelled by hand and a corrected day opened a new one
+    // (T-2546). What nobody approved yet is undone first, so it is never held or cut twice; an approved part stands.
+    const joiningIds = [placement.joiningId, ...earlier];
+    await rejectDropRuleLiabilities(
+      tx,
+      { id: { in: joiningIds } },
+      moverId,
+      DROP_DAY_CORRECTED_NOTE,
+    );
+    await undoDropRuleCuts(tx, joiningIds, moverId);
     await holdDroppedPayout(tx, placement.joiningId, moverId, { tellVendor });
     for (const joiningId of earlier) {
       await holdDroppedPayout(tx, joiningId, moverId, {
@@ -528,7 +539,8 @@ async function notifyDrop(
  * on a candidate whose latest move to Dropped came from Joined: into the period it opens the case and holds; inside it
  * with the case open it works the rule out again on the new day (`reapplyDropPayoutRule`); out of it with the case open
  * it cancels the case and lifts the hold (`cancelForDropOutside`). It tells people only when it opened a case. The notice
- * is best effort: it runs in its own savepoint and a failure is logged, never fails the drop.
+ * is best effort (the caller holds `lockDropCases`, so whether the case is open is read after a link that ran at the same
+ * moment, T-2546): it runs in its own savepoint and a failure is logged, never fails the drop.
  */
 export async function onDropAfterJoining(
   tx: Prisma.TransactionClient,

@@ -194,6 +194,8 @@ function toResponse(
   };
 }
 
+export const REPLACEMENT_LEFT =
+  'The replacement is no longer at Joined. Reload and pick another joining.';
 const CASE_EXISTS = 'A replacement case is already open for this joining.';
 export const NEVER_JOINED =
   'No replacement is owed: the candidate never joined.';
@@ -475,6 +477,7 @@ export class ReplacementCasesService {
       },
       select: {
         id: true,
+        submissionId: true,
         submission: {
           select: {
             candidateId: true,
@@ -500,6 +503,15 @@ export class ReplacementCasesService {
     }
     try {
       await this.prisma.$transaction(async (tx) => {
+        // A stage move updates this row first, so the replacement cannot drop between this check and the link (T-2546).
+        // Prisma can't express the lock. It comes before the case row, the order of `lockDropCases`.
+        const [locked] = await tx.$queryRaw<{ stage: string }[]>`
+          SELECT "stage"::text AS "stage" FROM "submissions"
+          WHERE "id" = ${replacement.submissionId} AND "archivedAt" IS NULL
+          FOR NO KEY UPDATE`;
+        if (locked?.stage !== 'JOINED') {
+          throw new ConflictException(REPLACEMENT_LEFT);
+        }
         const { count } = await tx.replacementCase.updateMany({
           where: { id, status: 'OPEN' },
           data: {

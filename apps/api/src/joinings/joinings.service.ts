@@ -123,6 +123,7 @@ import {
   replacementDaysOf,
   replacementForOf,
 } from './replacement-terms.js';
+import { lockDropCases } from '../common/seat-chain.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'reportsToId'>;
@@ -1574,6 +1575,11 @@ export class JoiningsService {
           },
         });
       }
+      const dropDayChanged =
+        !!droppedOn && droppedOn.getTime() !== current.droppedOn?.getTime();
+      const dropMoved = !!droppedOn && (dropDayChanged || dateMoved);
+      // Before any payout (T-2546): a link that closes the case at the same moment is seen by `onDropAfterJoining`.
+      if (dropMoved) await lockDropCases(tx, current.submission.id);
       // The joining date first: the payout's stored period (`replacementEndsOn`) moves with it, so a drop day corrected in
       // the same PATCH is weighed against the current period, never the old one (the payout audit).
       if (dateMoved && dto.joiningDate) {
@@ -1593,8 +1599,6 @@ export class JoiningsService {
           userId: caller.id,
         });
       }
-      const dropDayChanged =
-        !!droppedOn && droppedOn.getTime() !== current.droppedOn?.getTime();
       if (dropDayChanged) {
         await tx.joiningDropChange.create({
           data: {
@@ -1608,7 +1612,7 @@ export class JoiningsService {
       // A corrected drop day, or a moved joining date of a dropped candidate, moves the drop against the period (T-2365,
       // D-22365): the hook opens the case and holds, works the drop rule out again, or cancels the case when the drop is
       // now outside; a candidate who dropped before joining is left alone.
-      if (droppedOn && (dropDayChanged || dateMoved)) {
+      if (dropMoved) {
         // The paid payout's "Liability to record" stamp follows the corrected day and the moved period (the payout audit).
         await reflagDropInPeriod(tx, id, fromDbDate(droppedOn));
         await onDropAfterJoining(tx, {

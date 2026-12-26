@@ -144,8 +144,9 @@ export async function syncVendorPayout(
       await cancelDuePayout(tx, move);
     }
   }
-  if (move.to === 'JOINED' && move.from === 'DROPPED') {
-    // Back at Joined: the earlier drop no longer stands (T-1081, D-926), nor the hold it put on the payout (T-1720).
+  if (move.to === 'JOINED' && move.from !== 'JOINED') {
+    // At Joined, straight from Dropped or back through the earlier stages (T-2546, T-2547): an earlier drop no longer
+    // stands (T-1081, D-926), nor the hold it put on the payout (T-1720). A first joining has neither.
     await releaseDropHold(tx, { submissionId: move.submissionId }, move.userId);
     await tx.vendorPayout.updateMany({
       where: {
@@ -154,6 +155,7 @@ export async function syncVendorPayout(
       },
       data: { droppedInPeriodOn: null },
     });
+    await returnSeatShare(tx, move.submissionId, move.userId);
   }
 }
 
@@ -905,9 +907,12 @@ export async function holdDroppedPayout(
       status: 'DUE',
       paidPaise: 0,
       heldAt: null,
-      ...(opts.earlier === 'OPEN' && {
-        liabilities: { none: { status: { not: 'REJECTED' } } },
-      }),
+      // What is left under an approved liability is settled, so no later drop holds it (T-2546).
+      liabilities: {
+        none: {
+          status: opts.earlier === 'OPEN' ? { not: 'REJECTED' } : 'APPROVED',
+        },
+      },
     },
     select: { id: true },
   });
@@ -1530,6 +1535,103 @@ async function reduceForSeat(
   await takeOff(tx, locked, wanted, SHARE_CUT, userId, {
     ...opts,
     detail: `Kept on ${kept.codes.join(', ')}: ${formatRupees(kept.paise)}.`,
+  });
+}
+
+/**
+ * Gives back what was taken off the payout of a replacement who is back at Joined (T-2546), when the payout of the seat it
+ * was taken off for no longer stands: an approved liability cut it while they were away. Their own payout is live (it was
+ * paid in part before the link), so no new one is raised; it goes up to one full amount less what the others keep, never by
+ * more than was taken off. A `PAID` one is due again for the rest; its payments stay.
+ */
+async function returnSeatShare(
+  tx: Prisma.TransactionClient,
+  submissionId: string,
+  userId: string,
+): Promise<void> {
+  const own = await tx.vendorPayout.findFirst({
+    where: {
+      joining: { submissionId },
+      status: { in: ['DUE', 'PAID'] },
+      adjustments: { some: { reason: SEAT_SHARE_REASON } },
+    },
+    select: { id: true, joiningId: true },
+  });
+  if (!own) return;
+  const others = [
+    ...(await earlierSeatJoinings(tx, own.joiningId)),
+    ...(await laterSeatJoinings(tx, own.joiningId)),
+  ];
+  if (others.length === 0) return;
+  await lockSeatPayouts(tx, [own.joiningId, ...others]);
+  if (await seatPayoutStands(tx, others)) return;
+  const kept = await keptOnSeat(tx, others);
+  const row = await tx.vendorPayout.findUniqueOrThrow({
+    where: { id: own.id },
+    select: SEAT_MONEY_SELECT,
+  });
+  const { keptPaise, fullPaise } = seatMoney(row);
+  const back = Math.min(
+    -(await seatShareOf(tx, own.id, [SEAT_SHARE_REASON])),
+    fullPaise - kept.paise - keptPaise,
+  );
+  if (back <= 0) return;
+  await tx.vendorPayoutAdjustment.create({
+    data: {
+      payoutId: own.id,
+      amountPaise: back,
+      reason: SEAT_SHARE_REASON,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  await tx.vendorPayout.update({
+    where: { id: own.id },
+    data: {
+      adjustmentPaise: row.adjustmentPaise + back,
+      approvedAt: null,
+      approvedById: null,
+      // The payment columns are set only while it is paid in full (CHECK); the payment rows keep them.
+      status: 'DUE',
+      paidOn: null,
+      method: null,
+      reference: null,
+      tdsPaise: null,
+      vendorInvoiceNo: null,
+      paidById: null,
+    },
+    select: { id: true },
+  });
+  if (row.approvedAt) {
+    await tx.vendorPayoutEvent.create({
+      data: {
+        payoutId: own.id,
+        kind: 'APPROVAL_REVOKED',
+        fromStatus: row.status,
+        toStatus: 'DUE',
+        note: 'The amount owed changed by an adjustment.',
+        byId: userId,
+      },
+      select: { id: true },
+    });
+  }
+  const event = await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId: own.id,
+      kind: 'ADJUSTED',
+      fromStatus: row.status,
+      toStatus: 'DUE',
+      note: `+${formatRupees(back)}: ${SEAT_SHARE_REASON}`,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  const owed = row.amountPaise + row.adjustmentPaise;
+  await notifyVendorPayoutChange(tx, own.id, {
+    kind: 'SEAT_REST',
+    eventId: event.id,
+    fromPaise: owed,
+    toPaise: owed + back,
   });
 }
 

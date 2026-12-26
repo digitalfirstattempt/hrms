@@ -848,7 +848,12 @@ describe('cancelReplacementPayout (T-1747, FLOW-048)', () => {
 
 describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
   const tx = {
-    joining: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    joining: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      count: vi.fn(),
+    },
     invoiceLine: { findFirst: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
     vendorCommercialAgreement: { findMany: vi.fn() },
@@ -863,7 +868,10 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       updateMany: vi.fn(),
     },
     vendorPayoutAdjustment: { aggregate: vi.fn(), create: vi.fn() },
-    vendorPayoutLiability: { findFirst: vi.fn() },
+    vendorPayoutLiability: {
+      findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
@@ -915,6 +923,9 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       _sum: { amountPaise: null },
     });
     tx.vendorPayoutLiability.findFirst.mockResolvedValue(null);
+    // No hold or stamp of an earlier drop to lift at Joined (T-2546).
+    tx.vendorPayout.findMany.mockResolvedValue([]);
+    tx.vendorPayoutLiability.findMany.mockResolvedValue([]);
   });
 
   it('a flat term prices the payout over the vendor percent, and says so on the CREATED row', async () => {
@@ -1623,6 +1634,7 @@ describe('holdDroppedPayout (the hold follows the replacement case, the payout a
       status: 'DUE',
       paidPaise: 0,
       heldAt: null,
+      liabilities: { none: { status: 'APPROVED' } },
     });
     const hold = tx.vendorPayout.updateMany.mock.calls[0][0];
     expect(hold.where).toEqual({

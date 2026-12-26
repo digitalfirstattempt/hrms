@@ -24,6 +24,7 @@ import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { moveStage } from './stage-move.js';
 import { ONBOARDING_CLIENT, approvalFor } from '../clients/onboarding-owner.js';
+import { lockDropCases } from '../common/seat-chain.js';
 import { JOINED_MOVES } from '../common/joined-joining.js';
 import { indiaDay } from '../common/date-only.js';
 import {
@@ -214,6 +215,10 @@ export async function changeStage(
 ): Promise<void> {
   await moveStage(tx, change);
   if (change.from === change.to) return;
+  // Before any payout (the lock order of `lockDropCases`): a replacement linked at the same moment is seen by the money below.
+  if (change.from === 'JOINED' || change.to === 'JOINED') {
+    await lockDropCases(tx, change.submissionId);
+  }
   await syncVendorPayout(tx, {
     submissionId: change.submissionId,
     from: change.from,

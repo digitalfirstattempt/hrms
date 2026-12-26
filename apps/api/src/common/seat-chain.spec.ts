@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { earlierSeatJoinings, MAX_SEAT_LINKS, walkSeat } from './seat-chain.js';
+import {
+  earlierSeatJoinings,
+  lockDropCases,
+  MAX_SEAT_LINKS,
+  walkSeat,
+} from './seat-chain.js';
 
 const follow = (links: Record<string, string>) =>
   vi.fn((id: string) => Promise.resolve(links[id] ?? null));
@@ -49,5 +54,15 @@ describe('earlierSeatJoinings', () => {
         status: 'FULFILLED',
       })),
     );
+  });
+});
+
+describe('lockDropCases (T-2546)', () => {
+  it('locks only the case rows of the submission, in a mode a reminder history row does not wait for', async () => {
+    const tx = { $queryRaw: vi.fn().mockResolvedValue([]) };
+    await lockDropCases(tx as never, 's-1');
+    const [sql, id] = tx.$queryRaw.mock.calls[0] as [string[], string];
+    expect(sql.join('?')).toContain('FOR NO KEY UPDATE OF rc');
+    expect(id).toBe('s-1');
   });
 });

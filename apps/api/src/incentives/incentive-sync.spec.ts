@@ -75,6 +75,8 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
       joiningId: 'j-1',
       status: { in: ['PENDING', 'APPROVED'] },
       heldAt: null,
+      // A cut row is payable at the cut, never held again (T-2546).
+      amountBeforeDropPaise: null,
     });
     expect(tx.incentive.updateMany.mock.calls[0][0].where).toEqual({
       id: 'i-1',
@@ -138,8 +140,16 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     );
   });
 
-  it('does nothing for any other move', async () => {
+  it('does the same on a move to Joined through the earlier stages (T-2546), and writes nothing on a first joining', async () => {
     await lapseIncentives(db, move('SELECTED', 'JOINED'));
+    expect(tx.incentive.findMany.mock.calls[0][0].where.holdReason).toBe(
+      DROP_HOLD_REASON,
+    );
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for any other move', async () => {
+    await lapseIncentives(db, move('JOINED', 'JOINED'));
     await lapseIncentives(db, move('OFFERED', 'DROPPED'));
     expect(tx.incentive.findMany).not.toHaveBeenCalled();
   });

@@ -63,6 +63,7 @@ vi.mock('../replacement-cases/drop-after-joining.js', () => ({
 }));
 
 const tx = {
+  $queryRaw: vi.fn().mockResolvedValue([]),
   submission: {
     findUniqueOrThrow: vi.fn().mockResolvedValue({ requirementId: 'r1' }),
   },
@@ -100,6 +101,10 @@ describe('changeStage: drop after joining (T-2365)', () => {
 describe('changeStage: the full chain (T-2365, T-887)', () => {
   const calls: string[] = [];
   const chainTx = {
+    $queryRaw: vi.fn(async () => {
+      calls.push('lockDropCases');
+      return [];
+    }),
     submission: {
       findUniqueOrThrow: vi.fn(),
     },
@@ -172,6 +177,23 @@ describe('changeStage: the full chain (T-2365, T-887)', () => {
     expect(moveStage).toHaveBeenCalledWith(chainTx, move);
     expect(calls).toContain('syncVendorPayout');
   });
+
+  it.each([
+    ['DROPPED', 'JOINED'],
+    ['SELECTED', 'JOINED'],
+    ['JOINED', 'DROPPED'],
+  ] as const)(
+    'locks the replacement cases after the move and before any payout on %s to %s (T-2546)',
+    async (from, to) => {
+      findUniqueOrThrow.mockResolvedValue({ requirementId: 'r1' });
+      await changeStage(chainTx, change(from, to));
+      expect(calls.slice(0, 3)).toEqual([
+        'moveStage',
+        'lockDropCases',
+        'syncVendorPayout',
+      ]);
+    },
+  );
 
   it('runs the side effects in order for an ordinary stage move, without the drop or filled rule', async () => {
     const move = change('INTERVIEW_SCHEDULED', 'SELECTED');

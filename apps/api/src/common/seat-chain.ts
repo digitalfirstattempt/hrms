@@ -26,6 +26,23 @@ export async function walkSeat(
 }
 
 /**
+ * Locks the replacement cases of a dropped joining (T-2546), so a link, a cancel, a stage move and a drop-day correction
+ * of the same seat run one after the other: read whether a case is open only after it. Lock order: submission, joining,
+ * these cases, vendor, payouts, incentives; take it before any payout. `NO KEY`, so the history row of a reminder
+ * email does not wait for it.
+ */
+export async function lockDropCases(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  submissionId: string,
+): Promise<void> {
+  await tx.$queryRaw`
+    SELECT rc."id" FROM "replacement_cases" rc
+    JOIN "joinings" j ON j."id" = rc."originalJoiningId"
+    WHERE j."submissionId" = ${submissionId}
+    ORDER BY rc."id" FOR NO KEY UPDATE OF rc`;
+}
+
+/**
  * The joinings that held the seat before this one: the dropped joining it replaced (its FULFILLED case), the one that
  * replaced, and so on, nearest first. Empty when it replaces nobody.
  */

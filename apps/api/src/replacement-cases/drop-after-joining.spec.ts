@@ -45,6 +45,7 @@ vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
     .fn()
     .mockResolvedValue({ lapsed: 0, reduced: 0, released: 0 }),
   releaseIncentiveHold: vi.fn().mockResolvedValue(0),
+  undoDropRuleCuts: vi.fn().mockResolvedValue(undefined),
 }));
 // The hold, release and rejection writers have their own specs (payout-sync.spec.ts); here only the wiring.
 vi.mock('../vendor-payouts/payout-sync.js', async (importOriginal) => ({
@@ -915,7 +916,11 @@ describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
     await onDropAfterJoining(b.tx, move({ trigger: 'DROP_DAY' }));
     expect(holdDroppedPayout).toHaveBeenCalledTimes(1);
     expect(presetDropLiability).toHaveBeenCalledTimes(1);
-    expect(rejectDropRuleLiabilities).not.toHaveBeenCalled();
+    // An earlier run on this drop is undone first: its case may have been cancelled by hand (T-2546).
+    expect(rejectDropRuleLiabilities).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(rejectDropRuleLiabilities).mock.invocationCallOrder[0],
+    ).toBeLessThan(vi.mocked(holdDroppedPayout).mock.invocationCallOrder[0]);
   });
 
   it('never touches the client fee or an invoice', async () => {
