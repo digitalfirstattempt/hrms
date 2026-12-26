@@ -354,7 +354,8 @@ export class LeadsService {
    * submission for the same pair is 409. Any refusal rolls everything back, so a failed assign
    * never leaves the lead converted. A phone or email match the caller may work on is linked as
    * in `convert` (T-2488a, D-22504), after the re-engagement check (`blockReason`, 409): someone
-   * marked do not contact, cooling down or in a live pipeline is not put forward this way. A
+   * marked do not contact, cooling down or in a live pipeline (called or not: assign logs no
+   * contact, T-2548) is not put forward this way. A
    * lead converted earlier is not checked again.
    */
   async assign(
@@ -613,6 +614,8 @@ export class LeadsService {
         ? await blockReason(tx, existingId, now, {
             callerId: caller.id,
             outcome: 'INTERESTED',
+            // Assign writes no contact, so a candidate on a job is never put on a second one this way (T-2548).
+            logged: false,
           })
         : await answerBlock(tx, existingId, now, caller.id);
       if (reason) throw new ConflictException(reason);

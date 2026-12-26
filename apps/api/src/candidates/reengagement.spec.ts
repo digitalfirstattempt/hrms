@@ -1,10 +1,11 @@
 import { REENGAGE_COOLDOWN_DAYS } from '@fa/shared';
-import { ACTIVE_DO_NOT_CONTACT } from './reengagement.js';
+import { ACTIVE_DO_NOT_CONTACT } from './contact-rule.js';
 import {
   candidateScope,
   reengagementCandidateScope,
 } from '../common/data-scope.js';
-import { contactBlock, daysAgo, reengagementWhere } from './reengagement.js';
+import { daysAgo } from './contact-rule.js';
+import { contactBlock, reengagementWhere } from './reengagement.js';
 import { ListReengagementQuery } from './dto/list-reengagement.query.js';
 
 const NOW = new Date('2026-11-03T06:00:00Z');

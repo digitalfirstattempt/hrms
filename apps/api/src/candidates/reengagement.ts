@@ -10,30 +10,15 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { reengagementCandidateScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { candidateSearch } from './candidates.service.js';
+import {
+  ACTIVE_DO_NOT_CONTACT,
+  coolingDown,
+  daysAgo,
+  LIVE_PIPELINE,
+} from './contact-rule.js';
 import type { ListReengagementQuery } from './dto/list-reengagement.query.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
-
-const DAY_MS = 86_400_000;
-
-/** The moment `days` days before `now`. */
-export function daysAgo(now: Date, days: number): Date {
-  return new Date(now.getTime() - days * DAY_MS);
-}
-
-/** A do-not-contact row the Owner has not reversed. */
-export const ACTIVE_DO_NOT_CONTACT = {
-  outcome: 'DO_NOT_CONTACT',
-  reversal: null,
-} as const satisfies Prisma.CandidateContactWhereInput;
-
-/** An answer inside the cool-down: an outcome that does not invite a retry (interested, not interested). */
-export function coolingDown(now: Date) {
-  return {
-    createdAt: { gte: daysAgo(now, REENGAGE_COOLDOWN_DAYS) },
-    outcome: { notIn: [...CONTACT_RETRY_OUTCOMES, 'DO_NOT_CONTACT'] },
-  } satisfies Prisma.CandidateContactWhereInput;
-}
 
 /**
  * The contacts that take a candidate off the re-engagement list (D-185): a do-not-contact not reversed, or an answer
@@ -85,9 +70,7 @@ export function reengagementWhere(
     reengagementCandidateScope(caller),
     { archivedAt: null, vendorId: null },
     {
-      submissions: {
-        none: { AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }] },
-      },
+      submissions: { none: LIVE_PIPELINE },
     },
     { contacts: { none: ACTIVE_DO_NOT_CONTACT } },
   ];

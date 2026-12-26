@@ -185,3 +185,26 @@ describe("a candidate the caller only reads (T-2529)", () => {
     expect(markInterestedShown("RECRUITER", { ...row, canEdit: true })).toBe(true);
   });
 });
+
+describe("a candidate already on a job (T-2548)", () => {
+  it("is offered while the API allows a contact, and not when it refuses every one", () => {
+    expect(markInterestedShown("RECRUITER", { ...deepa, canContact: true })).toBe(true);
+    expect(markInterestedShown("RECRUITER", { ...deepa, canContact: false })).toBe(false);
+    const { container } = render(<MarkInterestedAction candidate={{ ...deepa, canContact: false }} />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("keeps Add to requirement open after Interested, when the row can no longer be contacted", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<MarkInterestedAction candidate={{ ...deepa, canContact: true }} />);
+    await user.click(screen.getByRole("button", { name: "Mark Deepa interested" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "How you reached them" }), "CALL");
+    await user.click(screen.getByRole("button", { name: "Mark interested" }));
+    // The list refreshes: they are on a job and Interested now, so the button goes and the sheet stays.
+    rerender(<MarkInterestedAction candidate={{ ...deepa, canContact: false }} />);
+    expect(screen.queryByRole("button", { name: "Mark Deepa interested" })).toBeNull();
+    expect(screen.getByText("Add to requirement for Deepa (cand1)")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save sheet" }));
+    expect(container.innerHTML).toBe("");
+  });
+});

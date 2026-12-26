@@ -17001,7 +17001,7 @@
             "description": "Not found, outside your scope, or archived."
           },
           "409": {
-            "description": "An earlier contact blocks this one: inside the cool-down, or marked do not contact."
+            "description": "An earlier contact blocks this one: inside the cool-down, marked do not contact, or already Interested and in a live pipeline."
           }
         },
         "tags": [
@@ -68727,6 +68727,9 @@
             "type": "boolean"
           },
           "canEdit": {
+            "type": "boolean"
+          },
+          "canContact": {
             "type": "boolean"
           }
         },

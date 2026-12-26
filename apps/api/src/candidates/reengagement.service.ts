@@ -11,7 +11,6 @@ import {
   type ContactOutcome,
   isApplicationCallStatus,
 } from '@fa/shared';
-import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -22,6 +21,7 @@ import {
   writeCallStatus,
 } from '../job-applications/application-call-status.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { lastContactOutcome } from '../submissions/interested-gate.js';
 import { assertCandidateVisible, NO_CANDIDATE } from './candidate-visible.js';
 import type {
   CandidateContactPage,
@@ -38,9 +38,13 @@ import type { ReengagementPage } from './dto/reengagement.response.js';
 import type { ReverseCandidateContactDto } from './dto/reverse-candidate-contact.dto.js';
 import {
   ACTIVE_DO_NOT_CONTACT,
+  coolingDown,
+  LIVE_PIPELINE,
+  pipelineStopsContact,
+} from './contact-rule.js';
+import {
   cappedCandidateIds,
   contactBlock,
-  coolingDown,
   reengagementWhere,
 } from './reengagement.js';
 
@@ -115,8 +119,8 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-IN', {
  * candidate's log `candidateScope`, so out of scope is 404 and Accounts never gets here (the
  * controller refuses the role). Nothing is sent from the app.
  * A log row is who, when, how and what came of it; it is never edited or deleted. A new row is
- * refused (409, `blockReason`) for a partner agency's candidate, one in a live pipeline, one an
- * earlier contact of someone else blocks or one tried too often without an answer, checked under a
+ * refused (409, `blockReason`) for a partner agency's candidate, one in a live pipeline whose last
+ * contact is Interested, one an earlier contact of someone else blocks or one tried too often without an answer, checked under a
  * lock on the candidate so two people cannot both slip through. The Owner can reverse a
  * do-not-contact with a reversal row of its own; the contact row stays as it was.
  */
@@ -211,7 +215,7 @@ export class ReengagementService {
         ...pageArgs(query),
       }),
       this.prisma.candidateContact.count({ where }),
-      hardBlock(this.prisma, candidateId, now, caller.id),
+      hardBlock(this.prisma, candidateId, now, { callerId: caller.id }),
       capReason(this.prisma, candidateId, now),
     ]);
     return {
@@ -362,11 +366,14 @@ function isRetryOutcome(outcome: ContactOutcome): boolean {
 export type NewContact = {
   callerId: string | null;
   outcome: ContactOutcome | null;
+  /** False when the caller only asks and writes no contact (lead assign): a live pipeline then always stops it (T-2548). */
+  logged?: false;
 };
 
 /**
  * Why this contact is refused now, or null when it is allowed (D-184, D-185, amended by T-2520, D-22520): the candidate is
- * archived, belongs to a partner agency, has a live submission outside Dropped, was marked do not contact, was contacted
+ * archived, belongs to a partner agency, has a live submission outside Dropped and Interested as the last contact (T-2548,
+ * D-22548: with any other last contact, or none, the calls on that job are still open), was marked do not contact, was contacted
  * by someone else inside the cool-down with an outcome that does not invite a retry, or was tried
  * `REENGAGE_MAX_RETRIES` times without an answer inside it and this is one more such try. The person who logged the
  * latest answer may log another, to correct it or because the candidate changed their mind; an answer (`FINAL_OUTCOMES`)
@@ -379,7 +386,7 @@ export async function blockReason(
   contact: NewContact,
 ): Promise<string | null> {
   return (
-    (await hardBlock(db, candidateId, now, contact.callerId)) ??
+    (await hardBlock(db, candidateId, now, contact)) ??
     (contact.outcome !== null && !isRetryOutcome(contact.outcome)
       ? null
       : await capReason(db, candidateId, now))
@@ -391,7 +398,7 @@ async function hardBlock(
   db: Db,
   candidateId: string,
   now: Date,
-  callerId: string | null,
+  { callerId, logged }: Pick<NewContact, 'callerId' | 'logged'>,
 ): Promise<string | null> {
   const candidate = await db.candidate.findUnique({
     where: { id: candidateId },
@@ -402,13 +409,14 @@ async function hardBlock(
     return 'This candidate belongs to a partner agency. Approach them through the vendor.';
   }
   const inPipeline = await db.submission.findFirst({
-    where: {
-      candidateId,
-      AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }],
-    },
+    where: { candidateId, ...LIVE_PIPELINE },
     select: { id: true },
   });
-  if (inPipeline) {
+  if (
+    inPipeline &&
+    (logged === false ||
+      pipelineStopsContact(await lastContactOutcome(db, candidateId)))
+  ) {
     return 'This candidate is in a live pipeline. Work them through their requirement.';
   }
   return answerBlock(db, candidateId, now, callerId);

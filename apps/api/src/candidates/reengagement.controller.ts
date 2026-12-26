@@ -74,7 +74,7 @@ export class ReengagementController {
   })
   @ApiConflictResponse({
     description:
-      'An earlier contact blocks this one: inside the cool-down, or marked do not contact.',
+      'An earlier contact blocks this one: inside the cool-down, marked do not contact, or already Interested and in a live pipeline.',
   })
   log(
     @CurrentUser() user: SessionUser,
