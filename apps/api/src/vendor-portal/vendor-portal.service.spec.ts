@@ -321,6 +321,7 @@ describe('VendorPortalService', () => {
       replacementEndsOn: null as Date | null,
       needsClientPaid: true,
       paidOn: null,
+      events: [],
       liabilities: [],
       ...extra,
       joining: {
@@ -3161,6 +3162,7 @@ describe('VendorPortalService', () => {
       seatEligibleOn: null,
       replacementEndsOn: null as Date | null,
       needsClientPaid: false,
+      events: [],
       liabilities: [],
       joining: { invoiceLines: [], submission: { invoiceLines: [] } },
       ...over,

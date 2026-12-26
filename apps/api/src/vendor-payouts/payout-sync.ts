@@ -28,6 +28,10 @@ import {
   effectiveTerms,
   LIVE_AGREEMENTS_SELECT,
 } from '../vendors/commercial-terms.js';
+import {
+  DROP_RULE_KEPT_WHOLE_NOTE,
+  KEPT_WHOLE_EVENTS,
+} from './commission-engine.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
 import { payoutOwnDay } from './payout-earnings.js';
 import { vendorPayoutCode } from './payout-liability.js';
@@ -58,6 +62,16 @@ export const DROP_HOLD_REASON =
  */
 export const DROP_RULE_NOTE =
   "Proposed by the client's drop payout rule when the candidate dropped inside the replacement period.";
+
+/**
+ * The same, on the payout of an earlier candidate of the seat (T-2546, D-22546): the seat's money stands there, and the
+ * candidate who replaced them dropped. The liability's days are those of the one who dropped.
+ */
+export const SEAT_DROP_RULE_NOTE =
+  "Proposed by the client's drop payout rule when the replacement for this candidate dropped inside their own replacement period. The days are the replacement's.";
+
+/** The notes that mark a liability as the drop rule's. */
+export const DROP_RULE_NOTES = [DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE] as const;
 
 /** Why a waiting drop-rule liability is rejected when the drop hold is lifted (T-2367, D-22367). */
 export const DROP_RULE_REJECTED_NOTE =
@@ -875,16 +889,26 @@ export async function priceRevenuePayouts(
  * only by `onDropAfterJoining` when a replacement case is open for the drop (the payout audit: the case and the hold have
  * one source of the period, `openReplacementCase`'s clause), so a hold always has a case whose link lifts it; a drop no
  * case can open for leaves the payout payable. `tellVendor` (default on) writes the vendor's hold notice; the Full drop
- * rule, which lifts the hold in the same transaction, passes false. Returns the held payout's id, or null.
+ * rule, which lifts the hold in the same transaction, passes false. `earlier` holds the payout of an earlier joining of the
+ * seat when its replacement dropped (T-2546): `OPEN` leaves one with a live liability alone (it is settled, or being
+ * decided), `PROPOSED` holds one the rule has just proposed its liability on. Returns the held payout's id, or null.
  */
 export async function holdDroppedPayout(
   tx: Prisma.TransactionClient,
   joiningId: string,
   userId: string,
-  opts: { tellVendor?: boolean } = {},
+  opts: { tellVendor?: boolean; earlier?: 'OPEN' | 'PROPOSED' } = {},
 ): Promise<string | null> {
   const payout = await tx.vendorPayout.findFirst({
-    where: { joiningId, status: 'DUE', paidPaise: 0, heldAt: null },
+    where: {
+      joiningId,
+      status: 'DUE',
+      paidPaise: 0,
+      heldAt: null,
+      ...(opts.earlier === 'OPEN' && {
+        liabilities: { none: { status: { not: 'REJECTED' } } },
+      }),
+    },
     select: { id: true },
   });
   if (!payout) return null;
@@ -912,11 +936,65 @@ export async function holdDroppedPayout(
   });
   if (opts.tellVendor !== false) {
     await notifyVendorPayoutChange(tx, payout.id, {
-      kind: 'HELD',
+      kind: opts.earlier ? 'HELD_SEAT' : 'HELD',
       eventId: event.id,
     });
   }
   return payout.id;
+}
+
+/**
+ * Settles a drop whose rule took nothing off the payout (T-2546, D-22546; `presetDropLiability` `KEPT_WHOLE`): the drop's
+ * hold is lifted with a RELEASED event and, unless `tellVendor` is false, the vendor's notice. A payout the drop did not
+ * hold (part paid or paid, or on a manager's own hold, which stays) gets the same note on an ADJUSTED event, once. The note
+ * is what lets the payout go without the client's payment when no fee is owed (`clientOwesNothingWhere`). Returns how many
+ * holds were lifted.
+ */
+export async function keepWholePayout(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  userId: string,
+  opts: { tellVendor?: boolean } = {},
+): Promise<number> {
+  const payout = await tx.vendorPayout.findFirst({
+    where: { joiningId, status: { not: 'CANCELLED' } },
+    select: {
+      id: true,
+      status: true,
+      holdReason: true,
+      events: KEPT_WHOLE_EVENTS,
+    },
+  });
+  if (!payout) return 0;
+  const held = payout.holdReason === DROP_HOLD_REASON;
+  if (held) {
+    const { count } = await tx.vendorPayout.updateMany({
+      where: { id: payout.id, status: 'DUE', holdReason: DROP_HOLD_REASON },
+      data: { heldAt: null, heldById: null, holdReason: null },
+    });
+    if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
+  } else if (payout.events.length > 0) {
+    return 0;
+  }
+  const event = await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId: payout.id,
+      kind: held ? 'RELEASED' : 'ADJUSTED',
+      fromStatus: payout.status,
+      toStatus: payout.status,
+      note: DROP_RULE_KEPT_WHOLE_NOTE,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  if (!held) return 0;
+  if (opts.tellVendor !== false) {
+    await notifyVendorPayoutChange(tx, payout.id, {
+      kind: 'RELEASED',
+      eventId: event.id,
+    });
+  }
+  return 1;
 }
 
 /** The RELEASED event's note when a replacement joined or the candidate is back at Joined. */
@@ -937,7 +1015,9 @@ export const DROP_DAY_CORRECTED_NOTE =
  * paid under the terms it was raised on. Only a hold with the drop's reason is lifted; a manager's own hold stays. The
  * drop payout rule's waiting liabilities on the joining's payouts are rejected too, held or not (T-2367). `where` names
  * the payout's joining by id or by submission; `note` replaces the events' default wording; `tellVendor` (default on)
- * writes the vendor's release notice. Returns how many holds were lifted.
+ * writes the vendor's release notice. The payouts of the earlier joinings of the seat follow (T-2546): the drop held the
+ * one the seat's money stands on (`applyDropPayoutRule`), so what ends the drop puts it back. Returns how many holds were
+ * lifted.
  */
 export async function releaseDropHold(
   tx: Prisma.TransactionClient,
@@ -945,10 +1025,22 @@ export async function releaseDropHold(
   userId: string,
   opts: { note?: string; tellVendor?: boolean } = {},
 ): Promise<number> {
-  const joining =
+  const own =
     'joiningId' in where
       ? { id: where.joiningId }
       : { submissionId: where.submissionId };
+  const joiningId =
+    'joiningId' in where
+      ? where.joiningId
+      : (
+          await tx.joining.findUnique({
+            where: { submissionId: where.submissionId },
+            select: { id: true },
+          })
+        )?.id;
+  const earlier = joiningId ? await earlierSeatJoinings(tx, joiningId) : [];
+  const joining: Prisma.JoiningWhereInput =
+    earlier.length > 0 ? { OR: [own, { id: { in: earlier } }] } : own;
   const held = await tx.vendorPayout.findMany({
     where: {
       joining,
@@ -1009,7 +1101,11 @@ export async function rejectDropRuleLiabilities(
 ): Promise<number> {
   let rejected = 0;
   const waiting = await tx.vendorPayoutLiability.findMany({
-    where: { status: 'PROPOSED', note: DROP_RULE_NOTE, payout: { joining } },
+    where: {
+      status: 'PROPOSED',
+      note: { in: [...DROP_RULE_NOTES] },
+      payout: { joining },
+    },
     select: { id: true, payout: { select: { id: true, status: true } } },
   });
   for (const { id, payout } of waiting) {

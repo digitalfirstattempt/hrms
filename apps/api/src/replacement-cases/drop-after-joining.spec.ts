@@ -836,6 +836,7 @@ describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
         rule,
         ...PLACEMENT,
         userId: 'mover',
+        earlier: [],
       });
     },
   );
@@ -900,7 +901,7 @@ describe('onDropAfterJoining: the client drop payout rule (T-2367)', () => {
     expect(holdDroppedPayout).toHaveBeenCalledWith(tx, 'j1', 'mover', {
       tellVendor: true,
     });
-    expect(holdDroppedIncentives).toHaveBeenCalledWith(tx, 'j1', 'mover');
+    expect(holdDroppedIncentives).toHaveBeenCalledWith(tx, 'j1', 'mover', []);
     expect(presetDropLiability).toHaveBeenCalledTimes(1);
     expect(applyDropIncentiveRule).toHaveBeenCalledTimes(1);
   });
@@ -1067,6 +1068,7 @@ describe('onDropAfterJoining: a drop-day correction with the case open (the payo
       rule: 'PRO_RATA',
       ...placement,
       userId: 'mover',
+      earlier: [],
     });
     expect(sql).toContain('SAVEPOINT drop_payout');
     expect(holdDroppedPayout).not.toHaveBeenCalled();

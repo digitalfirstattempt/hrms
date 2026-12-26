@@ -13,6 +13,7 @@ import {
   raisedDropAmountPaise,
   DROP_HOLD_REASON,
   DROP_RULE_FULL_RELEASED_NOTE,
+  DROP_RULE_KEPT_WHOLE_NOTE,
   DROP_RULE_LAPSE_REASON,
   DROP_RULE_RESTORED_NOTE,
   LEFT_JOINED_REASON,
@@ -403,15 +404,45 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
     ).toEqual({ lapsed: 1, reduced: 0, released: 0 });
   });
 
-  it('Pro rata on the last day of the period keeps all of it: nothing written', async () => {
+  it('Pro rata on the last day of the period keeps all of it and lifts the drop hold, which nothing else would (T-2546)', async () => {
     tx.incentive.findMany.mockResolvedValue([held()]);
     expect(
       await applyDropIncentiveRule(
         db,
         input('PRO_RATA', { dropDay: '2027-01-30' }),
       ),
-    ).toEqual({ lapsed: 0, reduced: 0, released: 0 });
+    ).toEqual({ lapsed: 0, reduced: 0, released: 1 });
+    expect(tx.incentive.updateMany.mock.calls).toEqual([
+      [
+        {
+          where: {
+            id: 'i-1',
+            status: 'PENDING',
+            holdReason: DROP_HOLD_REASON,
+          },
+          data: { heldAt: null, holdReason: null },
+        },
+      ],
+    ]);
+    expect(tx.incentiveEvent.create.mock.calls[0][0].data).toEqual({
+      incentiveId: 'i-1',
+      kind: 'RELEASED',
+      fromStatus: 'PENDING',
+      toStatus: 'PENDING',
+      note: DROP_RULE_KEPT_WHOLE_NOTE,
+      byId: 'u-1',
+    });
+  });
+
+  it('Pro rata on the last day writes nothing for a row that is not held, or was changed meanwhile', async () => {
+    tx.incentive.findMany.mockResolvedValue([held({ holdReason: null })]);
+    const last = input('PRO_RATA', { dropDay: '2027-01-30' });
+    const none = { lapsed: 0, reduced: 0, released: 0 };
+    expect(await applyDropIncentiveRule(db, last)).toEqual(none);
     expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    tx.incentive.findMany.mockResolvedValue([held()]);
+    tx.incentive.updateMany.mockResolvedValue({ count: 0 });
+    expect(await applyDropIncentiveRule(db, last)).toEqual(none);
     expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
   });
 

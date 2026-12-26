@@ -15,6 +15,7 @@ import {
   DROP_RULE_RELEASE_NOTE,
   FULL_RULE_OWES_NOTHING,
   NOTHING_LEFT,
+  NothingOwedBack,
   PayoutLiabilityService,
   manualLiabilityRule,
   recordLiability,
@@ -260,6 +261,14 @@ describe('recordLiability (T-2367: the one writer)', () => {
       await recordLiability(b.tx, { ...INPUT, rule: 'FULL' });
       expect(amountOf(b.raw)).toBe(1_800_000);
     });
+  });
+
+  it('says so when the rule itself takes nothing off a payout that stands (T-2546)', async () => {
+    const whole = fakeTx(locked());
+    await expect(
+      recordLiability(whole.tx, { ...INPUT, daysServed: 90 }),
+    ).rejects.toBeInstanceOf(NothingOwedBack);
+    expect(whole.raw.vendorPayoutLiability.create).not.toHaveBeenCalled();
   });
 
   it('refuses a liability of nothing (400) and a cancelled payout (409), writing nothing', async () => {
