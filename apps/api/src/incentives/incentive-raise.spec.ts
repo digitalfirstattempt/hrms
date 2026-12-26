@@ -3618,12 +3618,23 @@ describe('IncentiveRaiseService on a filled seat and after a drop (T-2544, D-225
       droppedOn: each.stage === 'DROPPED' ? AT('2026-10-20') : null,
       replacementCases: each.cases ?? [],
       invoiceLines: each.lines ?? [],
+      changes: [],
       submission: {
         requirementId: 'req',
         stage: each.stage ?? 'JOINED',
-        owner: { ...recruiter(), id: each.owner ?? 'rec', reportsTo: tl },
+        stageChanges: [],
+        owner: {
+          ...recruiter(),
+          id: each.owner ?? 'rec',
+          reportsTo: tl,
+          userChanges: [],
+        },
         invoiceLines: [],
-        requirement: { client: { id: 'client', billingDays: 0 } },
+        requirement: {
+          client: { id: 'client', billingDays: 0 },
+          payoutTerms: [],
+          payoutTermChanges: [],
+        },
       },
     }));
     const rows: Record<string, unknown>[] = (over.held ?? []).map((row) => ({

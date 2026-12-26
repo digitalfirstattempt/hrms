@@ -1,7 +1,7 @@
 import type { Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { SLAB_RAISABLE } from './incentive-sync.js';
 import { slabJoiningIds } from './slab-membership.js';
+import { SLAB_COUNTED } from './slab-seat.js';
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
 const day = (value: string) => new Date(`${value}T00:00:00Z`);
@@ -18,15 +18,25 @@ const joining = (
 ) => ({
   id: 'join-1',
   joiningDate: day(joiningDate),
+  droppedOn: null,
+  replacementCases: [],
+  changes: [],
   submission: {
+    stage: 'JOINED',
+    stageChanges: [],
     requirementId: 'req-1',
-    requirement: { clientId: 'client-1' },
+    requirement: {
+      clientId: 'client-1',
+      payoutTerms: [],
+      payoutTermChanges: [],
+    },
     owner: {
       id: 'rec',
       role: 'RECRUITER',
       archivedAt: null,
       reportsToId: 'tl',
       reportsTo: { id: 'tl', role: 'TL', archivedAt: null, reportsToId: 'mgr' },
+      userChanges: [],
       ...owner,
     },
   },
@@ -79,10 +89,10 @@ describe('slabJoiningIds (T-2505, D-22505)', () => {
     expect(rules).not.toHaveBeenCalled();
   });
 
-  it('reads the page’s Joined joinings and drops outside the period, and the agency’s live slab rules for their clients', async () => {
+  it('reads the page’s Joined joinings, drops outside the period and replaced ones, and the agency’s live slab rules for their clients', async () => {
     expect(await inSlab(RECRUITER)).toBe(true);
     expect(joinings.mock.calls[0][0].where).toEqual({
-      AND: [{ id: { in: ['join-1'] } }, SLAB_RAISABLE],
+      AND: [{ id: { in: ['join-1'] } }, SLAB_COUNTED],
     });
     expect(rules.mock.calls[0][0].where).toEqual({
       agencyId: AGENCY,

@@ -15,9 +15,15 @@ import {
   readsPayoutOf,
   recipientOf,
 } from './incentive-price.js';
-import { INCENTIVE_SIDES, SLAB_RAISABLE } from './incentive-sync.js';
+import { INCENTIVE_SIDES } from './incentive-sync.js';
 import { loadRecruiterTerms, termKey } from './incentive-term.js';
 import { coveredByEarlier, loadLinkedSeats } from './seat-earner.js';
+import {
+  countsInSlab,
+  coveredByEarlierSlab,
+  loadSlabSeats,
+  SLAB_COUNTED,
+} from './slab-seat.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -25,8 +31,11 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 const MEMBER_SELECT = {
   id: true,
   joiningDate: true,
+  droppedOn: true,
+  replacementCases: { select: { status: true, note: true } },
   submission: {
     select: {
+      stage: true,
       requirementId: true,
       requirement: { select: { clientId: true } },
       owner: { select: PERSON_CHAIN },
@@ -45,7 +54,8 @@ const COVER_SELECT = {
  * The joinings that count in a monthly slab of someone whose payout the caller reads (T-2505, D-22505). A slab incentive
  * is one row per person and month with no `joiningId`, so Lineups names it instead of showing no payout; it never
  * splits the slab into a per-candidate amount. A joining counts when it is Joined, or
- * dropped outside the replacement period (`SLAB_RAISABLE`, T-2544), and the job holds a closure-slab term for
+ * dropped outside the replacement period (`SLAB_RAISABLE`, T-2544), or replaced after a slab that stands counted it, and its
+ * seat counts once per side (`countsInSlab`, T-2544a), and the job holds a closure-slab term for
  * that person (T-2514: its rate depends on the month's count, so it waits for the month to end), or no job term prices it
  * for them (`raiseSlab` leaves it to the term, T-2317) and either
  * - a live SLAB rule covers its client, day and person (`recipientOf`, `creatorCovers`: the raise's own rules), or
@@ -61,16 +71,18 @@ export async function slabJoiningIds(
 ): Promise<Set<string>> {
   if (joiningIds.length === 0) return new Set();
   const joinings = await prisma.joining.findMany({
-    where: { AND: [{ id: { in: [...joiningIds] } }, SLAB_RAISABLE] },
+    where: { AND: [{ id: { in: [...joiningIds] } }, SLAB_COUNTED] },
     select: MEMBER_SELECT,
   });
-  const members = joinings.flatMap(({ id, joiningDate, submission }) =>
-    INCENTIVE_SIDES.flatMap((roleScope) => {
+  const members = joinings.flatMap((joining) => {
+    const { id, joiningDate, submission } = joining;
+    return INCENTIVE_SIDES.flatMap((roleScope) => {
       const person = recipientOf(roleScope, submission.owner);
       if (!person || !readsPayoutOf(caller, person)) return [];
       return [
         {
           id,
+          joining,
           roleScope,
           person,
           day: fromDbDate(joiningDate),
@@ -78,8 +90,8 @@ export async function slabJoiningIds(
           clientId: submission.requirement.clientId,
         },
       ];
-    }),
-  );
+    });
+  });
   if (members.length === 0) return new Set();
   const clientIds = [...new Set(members.map((m) => m.clientId))];
   const months = [...new Set(members.map((m) => monthStartOf(m.day)))];
@@ -120,6 +132,7 @@ export async function slabJoiningIds(
     ),
     loadLinkedSeats(prisma, [...new Set(members.map((m) => m.id))]),
   ]);
+  const slabs = await loadSlabSeats(prisma, seats);
   const earliest = lookbackStart(monthStartOf(indiaDay(now)));
   const covers = (
     rule: Pick<(typeof rules)[number], 'roleScope' | 'clientId' | 'activeFrom'>,
@@ -131,6 +144,9 @@ export async function slabJoiningIds(
   return new Set(
     members
       .filter((m) => {
+        // One seat counts once per side; a replaced joining is in the slab only as the one that counted (T-2544a).
+        const paid = { recipientId: m.person.id };
+        if (!countsInSlab(slabs, m.joining, m.roleScope, paid)) return false;
         const term = terms.get(termKey(m.requirementId, m.person.id));
         // The job's term pays the joining, not a slab rule; a closure-slab term is itself a monthly slab (T-2514).
         if (term) {
@@ -138,7 +154,8 @@ export async function slabJoiningIds(
           return (
             term.kind === 'CLOSURE_SLAB' &&
             m.day >= earliest &&
-            !coveredByEarlier(seats, m.id, m.roleScope)
+            !coveredByEarlier(seats, m.id, m.roleScope) &&
+            !coveredByEarlierSlab(slabs, m.id, m.roleScope)
           );
         }
         return (

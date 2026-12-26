@@ -21,7 +21,7 @@ type SeatDb = Pick<
 const FULFILLED = { status: 'FULFILLED' } as const;
 
 /** A dropped joining whose seat a replacement took. */
-const REPLACED_JOINING: Prisma.JoiningWhereInput = {
+export const REPLACED_JOINING: Prisma.JoiningWhereInput = {
   submission: LIVE_SUBMISSION,
   replacementCases: { some: FULFILLED },
 };

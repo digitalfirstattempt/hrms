@@ -57,6 +57,7 @@ import {
   RECEIPTS_JOINING,
   type SeatReceipts,
 } from './seat-earner.js';
+import { coveredByEarlierSlab, loadSlabSeats } from './slab-seat.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -391,6 +392,7 @@ export async function expectedIncentivesOf(
     }),
     loadReceiptSeats(prisma, ids),
   ]);
+  const slabs = await loadSlabSeats(prisma, seats);
   const earliest = lookbackStart(monthStartOf(today));
   const drafts = members.flatMap(({ joining, scope, person, named }) => {
     const { requirementId, requirement } = joining.submission;
@@ -400,7 +402,9 @@ export async function expectedIncentivesOf(
     const pays = (receipts: boolean) =>
       receipts
         ? earnsReceipts(joining, seat)
-        : holdsSeat(joining) && !coveredByEarlier(seats, joining.id, scope);
+        : holdsSeat(joining) &&
+          !coveredByEarlier(seats, joining.id, scope) &&
+          !coveredByEarlierSlab(slabs, joining.id, scope);
     const onJoining = held.filter((row) => row.joiningId === joining.id);
     const term = terms.get(termKey(requirementId, person.id));
     if (term) {
@@ -470,7 +474,7 @@ export type ExpectedTermPair = {
 export type ExpectedSeats = {
   /** Every joining of a filled seat: its receipts follow the seat, not the joining. */
   linked: readonly string[];
-  /** Per side, those with no per-joining incentive to come: replaced, or after one whose incentive stands. */
+  /** Per side, those with no per-joining incentive to come: replaced, or after one whose incentive stands or that a slab counted. */
   settled: Readonly<Record<RuleRow['roleScope'], readonly string[]>>;
   /** Per side, the one of each seat the client's receipts pay while the seat's invoice is owed (or not raised yet). */
   receipts: Readonly<Record<RuleRow['roleScope'], readonly string[]>>;
@@ -790,9 +794,13 @@ async function loadExpectedSeats(
     ),
   ];
   const seats = await loadReceiptSeats(prisma, linked);
+  const slabs = await loadSlabSeats(prisma, seats);
   const settled = (side: RuleRow['roleScope']) =>
     linked.filter(
-      (id) => replaced.has(id) || coveredByEarlier(seats, id, side),
+      (id) =>
+        replaced.has(id) ||
+        coveredByEarlier(seats, id, side) ||
+        coveredByEarlierSlab(slabs, id, side),
     );
   const receipts = (side: RuleRow['roleScope']) =>
     linked.filter((id) => {

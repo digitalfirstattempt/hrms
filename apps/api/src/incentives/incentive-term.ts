@@ -8,6 +8,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
 import { jdTermAmountPaise } from '../vendor-payouts/jd-payout-term.js';
 import { PER_JOINING_RAISABLE } from './incentive-sync.js';
+import { LINKED_JOINING } from './seat-earner.js';
 
 /**
  * Recruiter terms on a job (T-2307, T-2317, D-22307, D-22317, FLOW-014): a term the job holds for a person pays that
@@ -118,32 +119,65 @@ export function isReceiptTerm(term: PayoutTermValues | undefined): boolean {
   return term?.kind === 'PERCENT_OF_REVENUE';
 }
 
-/**
- * The joinings a closure-slab term counts for one person on one job in the month of `joiningDay`: `PER_JOINING_RAISABLE`
- * (Joined, dropped outside the replacement period, or inside it under a paying client drop rule; T-2367a, T-2544: the same
- * set the term pass raises for, so a dropped joining is priced at a count that includes itself), owned by them (or by
- * someone who reports to them, a Team Lead's team), joining date in that India month.
- */
-export function slabJoiningsWhere(
+/** The joinings of one person (or their team) on one job in the month of `joiningDay`, at any stage. */
+function termMonthWhere(
+  requirementId: string,
+  personId: string,
+  joiningDay: string,
+): Prisma.JoiningWhereInput[] {
+  return [
+    {
+      submission: {
+        requirementId,
+        owner: { OR: [{ id: personId }, { reportsToId: personId }] },
+      },
+    },
+    {
+      joiningDate: {
+        gte: toDbDate(monthStartOf(joiningDay)),
+        lt: toDbDate(nextMonthStartOf(joiningDay)),
+      },
+    },
+  ];
+}
+
+/** Those of a term's month that belong to a filled seat (T-2544a): `slabJoiningsWhere` counts one seat once. */
+export function linkedSlabJoiningsWhere(
   requirementId: string,
   personId: string,
   joiningDay: string,
 ): Prisma.JoiningWhereInput {
   return {
     AND: [
-      PER_JOINING_RAISABLE,
-      {
-        submission: {
-          requirementId,
-          owner: { OR: [{ id: personId }, { reportsToId: personId }] },
-        },
-      },
-      {
-        joiningDate: {
-          gte: toDbDate(monthStartOf(joiningDay)),
-          lt: toDbDate(nextMonthStartOf(joiningDay)),
-        },
-      },
+      LINKED_JOINING,
+      ...termMonthWhere(requirementId, personId, joiningDay),
+    ],
+  };
+}
+
+/** The joinings of filled seats that a term's month counts although they were replaced, or leaves out (T-2544a). */
+export type SeatCount = { kept: readonly string[]; left: readonly string[] };
+
+/**
+ * The joinings a closure-slab term counts for one person on one job in the month of `joiningDay`: `PER_JOINING_RAISABLE`
+ * (Joined, dropped outside the replacement period, or inside it under a paying client drop rule; T-2367a, T-2544: the same
+ * set the term pass raises for, so a dropped joining is priced at a count that includes itself), owned by them (or by
+ * someone who reports to them, a Team Lead's team), joining date in that India month. `seats` makes one seat count
+ * once (T-2544a, D-22550): a replaced joining whose own incentive stands stays, the one that earns none for it is left out.
+ */
+export function slabJoiningsWhere(
+  requirementId: string,
+  personId: string,
+  joiningDay: string,
+  seats: SeatCount = { kept: [], left: [] },
+): Prisma.JoiningWhereInput {
+  return {
+    AND: [
+      seats.kept.length > 0
+        ? { OR: [PER_JOINING_RAISABLE, { id: { in: [...seats.kept] } }] }
+        : PER_JOINING_RAISABLE,
+      ...(seats.left.length > 0 ? [{ id: { notIn: [...seats.left] } }] : []),
+      ...termMonthWhere(requirementId, personId, joiningDay),
     ],
   };
 }

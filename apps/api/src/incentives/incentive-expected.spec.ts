@@ -71,8 +71,10 @@ const joining = (
   rateFeeSlabs: null,
   ratePaymentTermsDays: null,
   invoiceLines: over.invoiceLines ?? [],
+  changes: [],
   submission: {
     requirementId: 'req-1',
+    stageChanges: [],
     stage: over.droppedOn ? 'DROPPED' : 'JOINED',
     invoiceLines: over.selectionLines ?? [],
     owner: {
@@ -88,9 +90,12 @@ const joining = (
         archivedAt: null,
         reportsToId: 'mgr',
       },
+      userChanges: [],
       ...over.owner,
     },
     requirement: {
+      payoutTerms: [],
+      payoutTermChanges: [],
       approvalStatus: 'APPROVED',
       commercialStatus: 'APPROVED',
       feePaise: null,
@@ -158,7 +163,12 @@ const percentTerm = (extra: Record<string, unknown> = {}) =>
 const standingRow = (
   joiningId: string,
   roleScope: 'RECRUITER' | 'TL' = 'RECRUITER',
-) => ({ joiningId, rule: { roleScope }, recipient: { role: roleScope } });
+) => ({
+  joiningId,
+  rule: { roleScope },
+  recipient: { role: roleScope },
+  createdAt: day('2026-12-01'),
+});
 const held = (extra: Record<string, unknown> = {}) => ({
   joiningId: 'join-1',
   recipientId: 'rec',
@@ -988,14 +998,17 @@ describe('expectedJoiningsWhere', () => {
     joinings.mockImplementation(
       ({ select }: { select: Record<string, unknown> }) =>
         Promise.resolve(
-          select.submission
-            ? [
-                billed('a'),
-                billed('c'),
-                billed('d', [line(0)]),
-                billed('q', [line(5_900_000)]),
-              ]
-            : [{ id: 'd' }, { id: 'q' }],
+          // `loadSlabSeats` asks for the logs of the seat; no slab was raised here.
+          select.changes
+            ? []
+            : select.submission
+              ? [
+                  billed('a'),
+                  billed('c'),
+                  billed('d', [line(0)]),
+                  billed('q', [line(5_900_000)]),
+                ]
+              : [{ id: 'd' }, { id: 'q' }],
         ),
     );
     const res = await loadExpectedJoiningsWhere(
