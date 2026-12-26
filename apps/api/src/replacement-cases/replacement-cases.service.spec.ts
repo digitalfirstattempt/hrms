@@ -230,6 +230,14 @@ describe('ReplacementCasesService.open after T-2365', () => {
   });
 });
 
+/** The case each joining came from, as `earlierSeatJoinings` reads it. */
+function seatOf(replaced: Record<string, string>) {
+  return vi.fn(({ where }: { where: { replacementJoiningId: string } }) => {
+    const originalJoiningId = replaced[where.replacementJoiningId];
+    return Promise.resolve(originalJoiningId ? { originalJoiningId } : null);
+  });
+}
+
 describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367aa)', () => {
   const caseRow = (status = 'OPEN') => ({
     status,
@@ -248,12 +256,15 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       payoutsRestored?: number;
       originalPayout?: boolean;
       incentivesRestored?: number;
+      /** Who each joining replaced, as the linked cases say. */
+      seat?: Record<string, string>;
     } = {},
   ) {
     const { prisma, service } = mock();
     const tx = {
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: over.updated ?? 1 }),
+        findFirst: seatOf(over.seat ?? { j2: 'j1' }),
       },
       incentive: {
         count: vi.fn().mockResolvedValue(over.liveOriginal ?? 0),
@@ -304,7 +315,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     );
     expect(tx.incentive.count).toHaveBeenCalledWith({
       where: {
-        joiningId: 'j1',
+        joiningId: { in: ['j1'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
       },
     });
@@ -317,6 +328,18 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       liveOriginal: 1,
     });
     await service.link(caller(), 'case1', 'j2', NOW);
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+  });
+
+  it('lapses the third joining of a seat whose first incentive stands: the whole chain is asked (T-2544)', async () => {
+    const { service, tx } = linkMock({
+      liveOriginal: 1,
+      seat: { j2: 'j1', j1: 'j0' },
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(tx.incentive.count.mock.calls[0][0].where.joiningId).toEqual({
+      in: ['j1', 'j0'],
+    });
     expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
   });
 
@@ -569,6 +592,7 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     const tx = {
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findFirst: seatOf({ j2: 'j1' }),
       },
       incentive: { count: vi.fn().mockResolvedValue(1) },
     };
@@ -594,7 +618,7 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     );
     expect(tx.incentive.count).toHaveBeenCalledWith({
       where: {
-        joiningId: 'j1',
+        joiningId: { in: ['j1'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
       },
     });
@@ -676,7 +700,10 @@ describe('ReplacementCasesService branches (r2-20)', () => {
 
   function setup() {
     const tx = {
-      replacementCase: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      replacementCase: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findFirst: seatOf({ j2: 'j1' }),
+      },
       incentive: { count: vi.fn().mockResolvedValue(0) },
     };
     const prisma = {

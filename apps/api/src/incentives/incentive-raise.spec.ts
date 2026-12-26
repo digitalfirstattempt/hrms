@@ -10,7 +10,15 @@ import {
   dropRaise,
   recipientOf,
 } from './incentive-raise.service.js';
-import { DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
+import type { ReplacementCaseStatus } from '../generated/prisma/enums.js';
+import { DROPPED_BILLABLE_JOINING } from '../invoices/billable-page.js';
+import {
+  DROP_DAY_OUTSIDE_NOTE,
+  DROPPED_OUTSIDE_PERIOD_JOINING,
+  DROPPED_PAYABLE_JOINING,
+  PER_JOINING_RAISABLE,
+  SLAB_RAISABLE,
+} from './incentive-sync.js';
 
 const AGENCY_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -186,6 +194,7 @@ describe('IncentiveRaiseService fee', () => {
       },
     ]);
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: vi.fn().mockResolvedValue(rules) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
       incentive: { findMany: vi.fn().mockResolvedValue(held) },
@@ -304,6 +313,7 @@ describe('IncentiveRaiseService fee', () => {
       },
     };
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: vi.fn().mockResolvedValue([]) },
       incentive: { findMany: vi.fn().mockResolvedValue([]) },
       requirementPayoutTerm: {
@@ -333,7 +343,14 @@ describe('IncentiveRaiseService fee', () => {
       {},
       {},
       [termRow({ amountPaise: 250_000 })],
-      [{ joiningId: 'joining', recipientId: 'rec' }],
+      [
+        {
+          joiningId: 'joining',
+          recipientId: 'rec',
+          recipient: { role: 'RECRUITER' },
+          topUpSeq: 0,
+        },
+      ],
     );
     expect(data).toHaveLength(0);
   });
@@ -361,6 +378,7 @@ describe('IncentiveRaiseService fee', () => {
       },
     };
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
       incentive: { findMany: vi.fn().mockResolvedValue([]) },
       requirementPayoutTerm: {
@@ -495,6 +513,7 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
   ) {
     const findJoinings = vi.fn().mockResolvedValue(joinings);
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: vi.fn().mockResolvedValue([rule]) },
       joining: { findMany: findJoinings },
       incentive: { findMany: vi.fn().mockResolvedValue(held) },
@@ -604,6 +623,8 @@ describe('IncentiveRaiseService.forecastOnReceipts (T-2222, D-22222)', () => {
     const heldRow = (amountPaise: number) => ({
       joiningId: 'a',
       recipientId: 'rec',
+      recipient: { role: 'RECRUITER' },
+      topUpSeq: 0,
       receiptOn: new Date('2026-11-18T00:00:00.000Z'),
       amountPaise,
       amountBeforeDropPaise: null,
@@ -719,6 +740,7 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
     const created = vi.fn().mockResolvedValue([{ id: 'inc' }]);
     const events = vi.fn();
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: findRules },
       incentive: { findMany: vi.fn().mockResolvedValue(existing) },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
@@ -809,6 +831,8 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
   ) => ({
     joiningId: 'joining',
     recipientId: 'rec',
+    recipient: { role: 'RECRUITER' },
+    topUpSeq: 0,
     receiptOn: day ? new Date(`${day}T00:00:00.000Z`) : null,
     amountPaise,
     amountBeforeDropPaise: null,
@@ -1138,6 +1162,8 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     stage?: 'JOINED' | 'DROPPED';
     joiningDate?: string;
     droppedOn?: string | null;
+    /** The replacement cases of the joining; an open one by default. */
+    cases?: { status: ReplacementCaseStatus; note: string | null }[];
     billingDays?: number;
     replacementDays?: number | null;
     snapshotDays?: number | null;
@@ -1164,6 +1190,7 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
           over.droppedOn === null
             ? null
             : new Date(`${over.droppedOn ?? '2026-02-04'}T00:00:00.000Z`),
+        replacementCases: over.cases ?? [{ status: 'OPEN', note: null }],
         annualCtcPaise: null,
         monthlyTakeHomePaise: null,
         rateSnapshotAt:
@@ -1207,6 +1234,7 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
       },
     ]);
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: {
         findMany: vi
           .fn()
@@ -1411,7 +1439,7 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     expect(rows[0]).not.toHaveProperty('heldAt');
   });
 
-  it('cuts a flat job term the same way, and the receipts pass still reads Joined joinings only', async () => {
+  it('cuts a flat job term the same way, and the receipts pass reads a drop only while its fee is owed (T-2544)', async () => {
     const { rows, wheres } = await sweep({
       rules: [],
       terms: [
@@ -1437,8 +1465,53 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
     expect(term).toContain(JSON.stringify(DROPPED_PAYABLE_JOINING));
     const receipts = wheres.find((w) => w.includes('PERCENT_OF_REVENUE'));
     expect(receipts).toContain(JSON.stringify(JOINED_JOINING));
-    expect(receipts).not.toContain('"OPEN"');
+    expect(receipts).toContain(JSON.stringify(DROPPED_BILLABLE_JOINING));
+    // A Pro rata or Zero client's drop inside the period is not billable, so its receipts pay nothing more.
+    expect(receipts).not.toContain(JSON.stringify(DROPPED_PAYABLE_JOINING));
+    expect(receipts).not.toContain('PRO_RATA');
   });
+
+  it.each(['ZERO', 'PRO_RATA', 'FULL'] as const)(
+    'raises the full amount for a drop outside the period under %s, with no approved replacement days (T-2544)',
+    async (dropRule) => {
+      const { rows, wheres } = await sweep({
+        dropRule,
+        cases: [],
+        replacementDays: null,
+        approvalStatus: 'PENDING',
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ ruleId: 'rule', amountPaise: 100_000 });
+      expect(rows[0]).not.toHaveProperty('amountBeforeDropPaise');
+      expect(wheres[0]).toContain(
+        JSON.stringify(DROPPED_OUTSIDE_PERIOD_JOINING),
+      );
+    },
+  );
+
+  it('waits for a drop outside the period to mature too (T-2544)', async () => {
+    const { created } = await sweep({
+      joiningDate: '2026-10-20',
+      droppedOn: '2026-11-01',
+      billingDays: 90,
+      cases: [],
+    });
+    expect(created).not.toHaveBeenCalled();
+  });
+
+  it('never asks for a joining nobody joined, nor for a replaced one (T-2544)', () => {
+    const dropped = (PER_JOINING_RAISABLE.OR as unknown[]).slice(1);
+    expect(dropped).toHaveLength(2);
+    for (const branch of dropped) {
+      expect(JSON.stringify(branch)).toContain(
+        '"stageChanges":{"some":{"toStage":"JOINED"}}',
+      );
+    }
+    expect(JSON.stringify(dropped[1])).toContain(
+      '{"replacementCases":{"none":{"status":"FULFILLED"}}}',
+    );
+  });
+
   it('prices a closure-slab term on a dropped joining alone in its month at a count that includes itself (T-2367a)', async () => {
     // The month holds only this dropped joining: the count includes it (1), not a Joined-only count of 0.
     const count = vi.fn(({ where }: { where: unknown }) =>
@@ -1541,13 +1614,18 @@ describe('IncentiveRaiseService on a joining dropped before it was raised (T-236
 describe('dropRaise (T-2367a)', () => {
   const row = (
     rule: 'ZERO' | 'PRO_RATA' | 'FULL',
-    over: { stage?: 'JOINED' | 'DROPPED'; droppedOn?: Date | null } = {},
+    over: {
+      stage?: 'JOINED' | 'DROPPED';
+      droppedOn?: Date | null;
+      cases?: { status: ReplacementCaseStatus; note: string | null }[];
+    } = {},
   ) => ({
     joiningDate: new Date('2026-01-05T00:00:00.000Z'),
     droppedOn:
       over.droppedOn === undefined
         ? new Date('2026-02-04T00:00:00.000Z')
         : over.droppedOn,
+    replacementCases: over.cases ?? [{ status: 'OPEN', note: null }],
     rateSnapshotAt: null,
     rateFeePaise: null,
     rateFeePercentBp: null,
@@ -1571,6 +1649,31 @@ describe('dropRaise (T-2367a)', () => {
       amountBeforeDropPaise: 100_000,
     });
     expect(dropRaise(row('FULL'), 100_000)).toEqual({ amountPaise: 100_000 });
+  });
+
+  it('pays a drop outside the replacement period in full under every rule, with no approved replacement days (T-2544)', () => {
+    for (const rule of ['ZERO', 'PRO_RATA', 'FULL'] as const) {
+      for (const cases of [
+        [],
+        [{ status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE }],
+      ] as Parameters<typeof dropRaise>[0]['replacementCases'][]) {
+        const dropped = row(rule, { cases });
+        dropped.submission.requirement.replacementDays = null as never;
+        expect(dropRaise(dropped, 100_000)).toEqual({ amountPaise: 100_000 });
+      }
+      // Cancelled by hand, or cancelled and opened again: the drop was inside the period.
+      expect(
+        dropRaise(
+          row(rule, {
+            cases: [
+              { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE },
+              { status: 'CANCELLED', note: 'Client closed the job' },
+            ],
+          }),
+          100_000,
+        ),
+      ).toEqual(dropRaise(row(rule), 100_000));
+    }
   });
 
   it('passes a Joined joining, or a Dropped one with no drop day, through at its amount', () => {
@@ -1700,6 +1803,7 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
       }),
     );
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: findRules },
       incentive: { findMany: vi.fn().mockResolvedValue(opts.held ?? []) },
       requirementPayoutTerm: {
@@ -2325,6 +2429,9 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
           {
             joiningId: 'j1',
             recipientId: 'rec',
+            ruleId: 'rule',
+            recipient: { role: 'RECRUITER' },
+            topUpSeq: 0,
             receiptOn: new Date('2026-11-02T00:00:00.000Z'),
             amountPaise: 50_000,
             amountBeforeDropPaise: null,
@@ -2342,7 +2449,16 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
       const h = harness({
         rules: [receiptsRule],
         pages: [[joinedWith(two)]],
-        held: [{ joiningId: 'j1', recipientId: 'rec', receiptOn: null }],
+        held: [
+          {
+            joiningId: 'j1',
+            recipientId: 'rec',
+            ruleId: 'rule',
+            recipient: { role: 'RECRUITER' },
+            topUpSeq: 0,
+            receiptOn: null,
+          },
+        ],
       });
       expect(await h.service.raise(AGENCY_ID, NOW)).toEqual({
         raised: 0,
@@ -2567,6 +2683,7 @@ describe('IncentiveRaiseService slab top-up and invoiced fee (D-22464, D-22465)'
       Promise.resolve(new Map(clients.map((c) => [c.id, null]))),
     );
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: vi.fn().mockResolvedValue(opts.rules ?? []) },
       requirementPayoutTerm: {
         findMany: vi.fn().mockResolvedValue(opts.terms ?? []),
@@ -3004,6 +3121,7 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
     const findRules = vi.fn().mockResolvedValue(opts.rules ?? []);
     const findHeld = vi.fn().mockResolvedValue(opts.held ?? []);
     const prisma = {
+      replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: findRules },
       incentive: { findMany: findHeld },
       requirementPayoutTerm: {
@@ -3397,5 +3515,498 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
     const slabHeld = slabHeldRead(h);
     expect(slabHeld?.[0].where).toMatchObject({ ruleId: 'rule' });
     expect(slabHeld?.[0].where).not.toHaveProperty('recipientId');
+  });
+});
+
+describe('IncentiveRaiseService on a filled seat and after a drop (T-2544, D-22544)', () => {
+  const NOW = new Date('2026-11-25T06:00:00.000Z');
+  const AT = (day: string) => new Date(`${day}T00:00:00.000Z`);
+  const receiptsRule = {
+    id: 'rule',
+    name: 'Deepa receipts rule',
+    roleScope: 'RECRUITER',
+    kind: 'PERCENT_OF_FEE',
+    amountPaise: null,
+    basisPoints: 1000,
+    onReceipts: true,
+    clientId: null,
+    agencyId: AGENCY_ID,
+    activeFrom: AT('2026-01-01'),
+    createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+    slabs: [],
+  };
+  const slabRule = {
+    ...receiptsRule,
+    kind: 'SLAB',
+    basisPoints: null,
+    onReceipts: false,
+    slabs: [
+      { fromJoinings: 1, amountPaise: 100_000 },
+      { fromJoinings: 2, amountPaise: 200_000 },
+    ],
+  };
+  const percentTerm = (userId: string) => ({
+    requirementId: 'req',
+    userId,
+    kind: 'PERCENT_OF_REVENUE',
+    amountPaise: null,
+    basisPoints: 1000,
+    slabs: null,
+  });
+  /** An invoice of 11,800 rupees for a fee of 10,000, half of it paid on each day. */
+  const line = (days: string[], offsetPaise = 0) => ({
+    feePaise: 1_000_000,
+    invoice: {
+      totalPaise: 1_180_000,
+      settledPaise: days.length * 590_000 + offsetPaise,
+      offsetPaise,
+      payments: days.map((day) => ({
+        receivedOn: AT(day),
+        amountPaise: 590_000,
+        tdsPaise: 0,
+      })),
+    },
+  });
+  type Person = 'rec' | 'rec-2';
+  type Seated = {
+    owner?: Person;
+    stage?: 'JOINED' | 'DROPPED';
+    lines?: ReturnType<typeof line>[];
+    cases?: { status: string; note: string | null }[];
+  };
+  type Held = {
+    joiningId: string;
+    recipientId?: Person;
+    receiptOn?: string | null;
+    amountPaise?: number;
+    feePaise?: number;
+    topUpSeq?: number;
+    ruleId?: string | null;
+    status?: string;
+  };
+
+  /**
+   * A small database: the joinings with their seats (`links`, original to replacement), the live rows, and an insert that
+   * keeps every row written, so a second sweep reads what the first wrote.
+   */
+  function world(over: {
+    joinings: Record<string, Seated>;
+    links?: Record<string, string>;
+    held?: Held[];
+    rules?: unknown[];
+    terms?: unknown[];
+    /** The last joinings of a seat that are neither Joined nor owed their fee. */
+    notOwed?: string[];
+  }) {
+    const links = Object.entries(over.links ?? {}).map(
+      ([originalJoiningId, replacementJoiningId]) => ({
+        originalJoiningId,
+        replacementJoiningId,
+      }),
+    );
+    const joinings = Object.entries(over.joinings).map(([id, each]) => ({
+      id,
+      joiningDate: AT('2026-10-05'),
+      droppedOn: each.stage === 'DROPPED' ? AT('2026-10-20') : null,
+      replacementCases: each.cases ?? [],
+      invoiceLines: each.lines ?? [],
+      submission: {
+        requirementId: 'req',
+        stage: each.stage ?? 'JOINED',
+        owner: { ...recruiter(), id: each.owner ?? 'rec', reportsTo: tl },
+        invoiceLines: [],
+        requirement: { client: { id: 'client', billingDays: 0 } },
+      },
+    }));
+    const rows: Record<string, unknown>[] = (over.held ?? []).map((row) => ({
+      ruleId: 'rule',
+      recipientId: 'rec',
+      recipient: { role: 'RECRUITER' },
+      amountPaise: 50_000,
+      amountBeforeDropPaise: null,
+      feePaise: (row.amountPaise ?? 50_000) * 10,
+      topUpSeq: 0,
+      status: 'PAID',
+      heldAt: null,
+      month: AT('2026-10-01'),
+      ...row,
+      receiptOn: row.receiptOn ? AT(row.receiptOn) : null,
+    }));
+    type Where = Record<string, { in?: string[] } | string | undefined>;
+    const findJoinings = vi.fn(
+      ({ where, select }: { where: unknown; select: object }) => {
+        // `loadReceiptSeats` asks which of the last joinings still count, then for the lines of the seat.
+        if (!('joiningDate' in select) && 'AND' in (where as object)) {
+          const [first] = (where as { AND: { id?: { in: string[] } }[] }).AND;
+          if (first?.id && !('invoiceLines' in select)) {
+            return Promise.resolve(
+              first.id.in
+                .filter((id) => !over.notOwed?.includes(id))
+                .map((id) => ({ id })),
+            );
+          }
+        }
+        const ids = (where as { id?: { in: string[] } }).id?.in;
+        return Promise.resolve(
+          ids ? joinings.filter((j) => ids.includes(j.id)) : joinings,
+        );
+      },
+    );
+    const prisma = {
+      incentiveRule: {
+        findMany: vi.fn().mockResolvedValue(over.rules ?? [receiptsRule]),
+      },
+      requirementPayoutTerm: {
+        findMany: vi.fn().mockResolvedValue(over.terms ?? []),
+      },
+      replacementCase: { findMany: vi.fn().mockResolvedValue(links) },
+      incentive: {
+        findMany: vi.fn(({ where }: { where: Where }) => {
+          const ids = (where.joiningId as { in?: string[] } | null)?.in;
+          return Promise.resolve(
+            rows.filter(
+              (row) =>
+                (!ids || ids.includes(row.joiningId as string)) &&
+                (typeof where.ruleId !== 'string' ||
+                  row.ruleId === where.ruleId) &&
+                (!(where.status as { in?: string[] }).in ||
+                  ['PENDING', 'APPROVED', 'PAID'].includes(
+                    row.status as string,
+                  )),
+            ),
+          );
+        }),
+      },
+      invoice: { fields: { totalPaise: 'totalPaise' } },
+      joining: { findMany: findJoinings, count: vi.fn() },
+      $transaction: (fn: (tx: unknown) => unknown) =>
+        fn({
+          incentive: {
+            createManyAndReturn: ({
+              data,
+            }: {
+              data: Record<string, unknown>[];
+            }) => {
+              rows.push(
+                ...data.map((row) => ({
+                  topUpSeq: 0,
+                  amountBeforeDropPaise: null,
+                  recipient: { role: 'RECRUITER' },
+                  status: 'PENDING',
+                  heldAt: null,
+                  ...row,
+                })),
+              );
+              return Promise.resolve(
+                data.map(() => ({ id: 'x', topUpSeq: 0 })),
+              );
+            },
+          },
+          incentiveEvent: { createMany: vi.fn() },
+        }),
+    };
+    const service = new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      {} as FeeRevisionsService,
+    );
+    const start = rows.length;
+    /** What was written: joining, person, receipt day and amount. */
+    const written = () =>
+      rows
+        .slice(start)
+        .map((row) => [
+          row.joiningId,
+          row.recipientId,
+          (row.receiptOn as Date).toISOString().slice(0, 10),
+          row.amountPaise,
+        ]);
+    return { service, written, rows, start, findJoinings, prisma };
+  }
+
+  it('keeps raising a share for a later receipt after a billable drop, once each', async () => {
+    const { service, written } = world({
+      joinings: {
+        a: { stage: 'DROPPED', lines: [line(['2026-10-10', '2026-11-10'])] },
+      },
+      held: [{ joiningId: 'a', receiptOn: '2026-10-10' }],
+    });
+    await service.raise(AGENCY_ID, NOW);
+    expect(written()).toEqual([['a', 'rec', '2026-11-10', 50_000]]);
+    // A second sweep and a payment that raises again write nothing twice.
+    await service.raise(AGENCY_ID, NOW);
+    await service.raiseOnPayment(AGENCY_ID, ['inv'], NOW);
+    expect(written()).toHaveLength(1);
+  });
+
+  it('asks for drops only while the fee is owed, and for the joinings of filled seats', async () => {
+    const { service, findJoinings } = world({ joinings: {} });
+    await service.raise(AGENCY_ID, NOW);
+    const [sweep] = findJoinings.mock.calls.map(([args]) =>
+      JSON.stringify(args.where),
+    );
+    expect(sweep).toContain(
+      JSON.stringify({
+        OR: [
+          JOINED_JOINING,
+          DROPPED_BILLABLE_JOINING,
+          {
+            submission: {
+              archivedAt: null,
+              candidate: { archivedAt: null },
+              requirement: { archivedAt: null },
+            },
+            replacementCases: { some: { status: 'FULFILLED' } },
+          },
+        ],
+      }),
+    );
+  });
+
+  it.each([
+    ['the replacement’s invoice', { a: [], c: [line(['2026-11-10'])] }],
+    ['the original’s invoice', { a: [line(['2026-11-10'])], c: [] }],
+  ])(
+    'a receipt on %s pays the original whose incentive stands, and nobody else',
+    async (_name, lines) => {
+      const over = {
+        joinings: {
+          a: { stage: 'DROPPED' as const, lines: lines.a },
+          c: { owner: 'rec-2' as const, lines: lines.c },
+        },
+        links: { a: 'c' },
+        held: [
+          {
+            joiningId: 'a',
+            receiptOn: '2026-10-01',
+            amountPaise: 1,
+            topUpSeq: 0,
+          },
+        ],
+      };
+      for (const run of ['raise', 'raiseOnPayment'] as const) {
+        const { service, written } = world(over);
+        await (run === 'raise'
+          ? service.raise(AGENCY_ID, NOW)
+          : service.raiseOnPayment(AGENCY_ID, ['inv'], NOW));
+        // One paisa of the share is held already.
+        expect(written()).toEqual([['a', 'rec', '2026-11-10', 49_999]]);
+      }
+    },
+  );
+
+  it('pays the replacement when the original never had an incentive, on whichever invoice', async () => {
+    for (const lines of [
+      { a: [line(['2026-11-10'])], c: [] },
+      { a: [], c: [line(['2026-11-10'])] },
+    ]) {
+      const { service, written } = world({
+        joinings: {
+          a: { stage: 'DROPPED', lines: lines.a },
+          c: { owner: 'rec-2', lines: lines.c },
+        },
+        links: { a: 'c' },
+      });
+      await service.raise(AGENCY_ID, NOW);
+      expect(written()).toEqual([['c', 'rec-2', '2026-11-10', 50_000]]);
+    }
+  });
+
+  it('pays the first of three joinings of a seat only, and a job term the same way', async () => {
+    const joinings: Record<string, Seated> = {
+      a: { stage: 'DROPPED' },
+      c: { stage: 'DROPPED', owner: 'rec-2' },
+      d: { owner: 'rec-2', lines: [line(['2026-11-10'])] },
+    };
+    const links = { a: 'c', c: 'd' };
+    const ruled = world({
+      joinings,
+      links,
+      held: [{ joiningId: 'a', receiptOn: '2026-10-01', amountPaise: 1 }],
+    });
+    await ruled.service.raise(AGENCY_ID, NOW);
+    expect(ruled.written()).toEqual([['a', 'rec', '2026-11-10', 49_999]]);
+    const termed = world({
+      joinings,
+      links,
+      rules: [],
+      terms: [percentTerm('rec'), percentTerm('rec-2')],
+      held: [
+        {
+          joiningId: 'a',
+          receiptOn: '2026-10-01',
+          amountPaise: 1,
+          ruleId: null,
+        },
+      ],
+    });
+    await termed.service.raise(AGENCY_ID, NOW);
+    expect(termed.written()).toHaveLength(1);
+    expect(termed.written()[0]?.slice(0, 3)).toEqual([
+      'a',
+      'rec',
+      '2026-11-10',
+    ]);
+  });
+
+  it('never raises a receipt a replacement was already paid for before the seat was linked', async () => {
+    const { service, written } = world({
+      joinings: {
+        a: { stage: 'DROPPED' },
+        c: { owner: 'rec-2', lines: [line(['2026-11-10', '2026-11-20'])] },
+      },
+      links: { a: 'c' },
+      held: [
+        { joiningId: 'a', receiptOn: '2026-10-01', amountPaise: 1 },
+        { joiningId: 'c', recipientId: 'rec-2', receiptOn: '2026-11-10' },
+      ],
+    });
+    await service.raise(AGENCY_ID, NOW);
+    expect(written()).toEqual([['a', 'rec', '2026-11-20', 49_999]]);
+  });
+
+  it('pays nobody while the last joining of the seat dropped and its fee is not owed', async () => {
+    const { service, written } = world({
+      joinings: {
+        a: { stage: 'DROPPED', lines: [line(['2026-11-10'])] },
+        c: { stage: 'DROPPED', owner: 'rec-2' },
+      },
+      links: { a: 'c' },
+      held: [{ joiningId: 'a', receiptOn: '2026-10-01', amountPaise: 1 }],
+      notOwed: ['c'],
+    });
+    await service.raise(AGENCY_ID, NOW);
+    expect(written()).toEqual([]);
+  });
+
+  it('counts the rest of a paid cut receipt row once: its fee is the one its first row holds', async () => {
+    const { service, rows, start } = world({
+      joinings: { a: { lines: [line(['2026-11-10', '2026-11-20'])] } },
+      held: [
+        {
+          joiningId: 'a',
+          receiptOn: '2026-11-10',
+          amountPaise: 10_000,
+          feePaise: 500_000,
+        },
+        {
+          joiningId: 'a',
+          receiptOn: '2026-11-10',
+          amountPaise: 40_000,
+          feePaise: 500_000,
+          topUpSeq: 1,
+          status: 'PENDING',
+        },
+      ],
+    });
+    await service.raise(AGENCY_ID, NOW);
+    expect(rows.slice(start)).toEqual([
+      expect.objectContaining({ amountPaise: 50_000, feePaise: 500_000 }),
+    ]);
+  });
+
+  it('forecasts the seat’s receipts for the one who earns them, not for the replacement', async () => {
+    const over = {
+      joinings: {
+        a: { stage: 'DROPPED' as const },
+        c: { owner: 'rec-2' as const, lines: [line(['2026-11-20'])] },
+      },
+      links: { a: 'c' },
+      held: [{ joiningId: 'a', receiptOn: '2026-10-01', amountPaise: 1 }],
+    };
+    const figures = async (id: Person, extra: object = {}) => {
+      const buckets = {
+        expectedPaise: 0,
+        duePaise: 0,
+        overduePaise: 0,
+        heldPaise: 0,
+        receivedPaise: 0,
+        adjustedPaise: 0,
+      };
+      await world({ ...over, ...extra }).service.forecastOnReceipts(
+        { id, agencyId: AGENCY_ID },
+        '2026-11-25',
+        buckets,
+      );
+      return [buckets.expectedPaise, buckets.duePaise];
+    };
+    expect(await figures('rec')).toEqual([50_000, 49_999]);
+    expect(await figures('rec-2')).toEqual([0, 0]);
+    const terms = {
+      rules: [],
+      terms: [percentTerm('rec'), percentTerm('rec-2')],
+    };
+    expect((await figures('rec', terms))[0]).toBe(50_000);
+    expect(await figures('rec-2', terms)).toEqual([0, 0]);
+  });
+
+  it('a slab month counts a drop outside the period, and tops up when it is counted late', async () => {
+    const first = world({
+      joinings: { a: {}, b: { stage: 'DROPPED' } },
+      rules: [slabRule],
+    });
+    await first.service.raise(AGENCY_ID, NOW);
+    expect(JSON.stringify(first.findJoinings.mock.calls[0]?.[0])).toContain(
+      JSON.stringify(SLAB_RAISABLE),
+    );
+    expect(first.rows).toEqual([
+      expect.objectContaining({ joiningCount: 2, amountPaise: 400_000 }),
+    ]);
+    const late = world({
+      joinings: { a: {}, b: { stage: 'DROPPED' } },
+      rules: [slabRule],
+      held: [{ joiningId: null as never, amountPaise: 100_000 }],
+    });
+    await late.service.raise(AGENCY_ID, NOW);
+    expect(late.rows.slice(1)).toEqual([
+      expect.objectContaining({ amountPaise: 300_000, topUpSeq: 1 }),
+    ]);
+  });
+
+  it('tops up a closure-slab joining dropped outside the period, not one dropped inside it', async () => {
+    const closure = {
+      ...percentTerm('rec'),
+      kind: 'CLOSURE_SLAB',
+      basisPoints: null,
+      slabs: [
+        { fromJoinings: 1, amountPaise: 100_000 },
+        { fromJoinings: 2, amountPaise: 200_000 },
+      ],
+    };
+    for (const [cases, topped] of [
+      [[], 1],
+      [[{ status: 'OPEN', note: null }], 0],
+    ] as const) {
+      const { service, rows, prisma } = world({
+        joinings: { a: { stage: 'DROPPED', cases: [...cases] } },
+        rules: [],
+        terms: [closure],
+        held: [{ joiningId: 'a', ruleId: null, amountPaise: 100_000 }],
+      });
+      prisma.joining.count.mockResolvedValue(2);
+      await service.raise(AGENCY_ID, NOW);
+      expect(rows.slice(1)).toHaveLength(topped);
+    }
+  });
+
+  it('raises nothing per joining for the third joining of a seat whose first incentive stands', async () => {
+    const flat = {
+      ...receiptsRule,
+      kind: 'PER_JOINING',
+      amountPaise: 100_000,
+      onReceipts: false,
+    };
+    const run = async (status: string) => {
+      const { service, rows } = world({
+        joinings: { d: { owner: 'rec-2' } },
+        links: { a: 'c', c: 'd' },
+        rules: [flat],
+        held: [{ joiningId: 'a', status }],
+      });
+      await service.raise(AGENCY_ID, NOW);
+      return rows.slice(1).map((row) => row.joiningId);
+    };
+    expect(await run('PAID')).toEqual([]);
+    // A rejected one does not hold the seat: the joining in it earns its own.
+    expect(await run('REJECTED')).toEqual(['d']);
   });
 });

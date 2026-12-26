@@ -1,6 +1,6 @@
 import type { Role } from '@fa/shared';
-import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { SLAB_RAISABLE } from './incentive-sync.js';
 import { slabJoiningIds } from './slab-membership.js';
 
 const AGENCY = '00000000-0000-4000-8000-000000000001';
@@ -54,11 +54,13 @@ describe('slabJoiningIds (T-2505, D-22505)', () => {
   const rules = vi.fn();
   const incentives = vi.fn();
   const terms = vi.fn();
+  const cases = vi.fn();
   const prisma = {
     joining: { findMany: joinings },
     incentiveRule: { findMany: rules },
     incentive: { findMany: incentives },
     requirementPayoutTerm: { findMany: terms },
+    replacementCase: { findMany: cases },
   } as unknown as PrismaService;
   const inSlab = async (caller: ReturnType<typeof as>) =>
     (await slabJoiningIds(prisma, caller, ['join-1'], NOW)).has('join-1');
@@ -68,6 +70,7 @@ describe('slabJoiningIds (T-2505, D-22505)', () => {
     rules.mockReset().mockResolvedValue([rule()]);
     incentives.mockReset().mockResolvedValue([]);
     terms.mockReset().mockResolvedValue([]);
+    cases.mockReset().mockResolvedValue([]);
   });
 
   it('reads nothing for an empty page', async () => {
@@ -76,10 +79,10 @@ describe('slabJoiningIds (T-2505, D-22505)', () => {
     expect(rules).not.toHaveBeenCalled();
   });
 
-  it('reads the page’s Joined joinings and the agency’s live slab rules for their clients', async () => {
+  it('reads the page’s Joined joinings and drops outside the period, and the agency’s live slab rules for their clients', async () => {
     expect(await inSlab(RECRUITER)).toBe(true);
     expect(joinings.mock.calls[0][0].where).toEqual({
-      AND: [{ id: { in: ['join-1'] } }, JOINED_JOINING],
+      AND: [{ id: { in: ['join-1'] } }, SLAB_RAISABLE],
     });
     expect(rules.mock.calls[0][0].where).toEqual({
       agencyId: AGENCY,
@@ -145,17 +148,25 @@ describe('slabJoiningIds (T-2505, D-22505)', () => {
       expect(await inSlab(RECRUITER)).toBe(false);
     });
 
-    it('is not one for a replacement whose original’s incentive stands', async () => {
-      joinings.mockResolvedValue([
-        {
-          ...joining(),
-          replacementFor: {
-            status: 'FULFILLED',
-            originalJoining: { incentives: [{ ruleId: null }] },
-          },
-        },
-      ]);
+    it('is not one for a replacement whose seat has a standing incentive, however far back in the chain (T-2544)', async () => {
+      cases
+        .mockResolvedValueOnce([
+          { originalJoiningId: 'join-c', replacementJoiningId: 'join-1' },
+        ])
+        .mockResolvedValueOnce([
+          { originalJoiningId: 'join-a', replacementJoiningId: 'join-c' },
+        ]);
+      incentives.mockImplementation(({ where }: { where: { kind?: string } }) =>
+        Promise.resolve(where.kind ? [] : [{ joiningId: 'join-a' }]),
+      );
       expect(await inSlab(RECRUITER)).toBe(false);
+    });
+
+    it('is one for a replacement whose seat has no standing incentive', async () => {
+      cases.mockResolvedValueOnce([
+        { originalJoiningId: 'join-a', replacementJoiningId: 'join-1' },
+      ]);
+      expect(await inSlab(RECRUITER)).toBe(true);
     });
   });
 

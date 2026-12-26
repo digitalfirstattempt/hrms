@@ -16,7 +16,10 @@ import {
 } from '../invoices/expected-invoice.js';
 import { commercialFor } from '../invoices/rate-snapshot.js';
 import { incentiveDueOn, percentOfFeePaise } from './incentive-amount.js';
-import { raisedDropAmountPaise } from './incentive-sync.js';
+import {
+  droppedOutsidePeriod,
+  raisedDropAmountPaise,
+} from './incentive-sync.js';
 
 /**
  * Who a joining earns an incentive for and what it pays (T-783, D-119), in pure functions and selects shared by the raise
@@ -58,6 +61,8 @@ export const JOINING_SELECT = {
   joiningDate: true,
   // A dropped joining is priced by its client's drop payout rule (T-2367a).
   droppedOn: true,
+  // Whether it dropped outside the replacement period: then it is paid in full (T-2544).
+  replacementCases: { select: { status: true, note: true } },
   // The fee a percent rule is a share of is the one the joining is invoiced at (T-2151): the same columns the raise reads.
   ...JOINING_FEE_SELECT,
   submission: {
@@ -120,7 +125,8 @@ export type DropRaise = Pick<
 >;
 
 /**
- * What a per-joining raise writes for a joining (T-2367a, D-22367, D-22367a): a Joined one its full amount. A joining
+ * What a per-joining raise writes for a joining (T-2367a, D-22367, D-22367a): a Joined one its full amount, and so does
+ * one dropped outside the replacement period, whatever the client's drop payout rule (T-2544, D-22544). A joining
  * dropped inside the replacement period (`DROPPED_PAYABLE_JOINING`, its case open or cancelled, T-2367aaa) before its
  * incentive was raised gets what the client's
  * drop payout rule keeps (`raisedDropAmountPaise`, the one pro-rata formula), over the replacement days the case was
@@ -134,6 +140,7 @@ export function dropRaise(
     JoiningRow,
     | 'joiningDate'
     | 'droppedOn'
+    | 'replacementCases'
     | 'rateSnapshotAt'
     | 'rateFeePaise'
     | 'rateFeePercentBp'
@@ -156,6 +163,7 @@ export function dropRaise(
 ): DropRaise | null {
   const { droppedOn, submission } = joining;
   if (submission.stage !== 'DROPPED' || !droppedOn) return { amountPaise };
+  if (droppedOutsidePeriod(joining)) return { amountPaise };
   const rule = submission.requirement.client.dropPayoutRule;
   const { replacementDays, jdApproved } = commercialFor(joining, {
     approvalStatus: submission.requirement.approvalStatus,

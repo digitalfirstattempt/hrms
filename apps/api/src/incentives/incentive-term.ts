@@ -4,11 +4,10 @@ import {
   nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
-import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
 import { jdTermAmountPaise } from '../vendor-payouts/jd-payout-term.js';
-import { DROPPED_PAYABLE_JOINING } from './incentive-sync.js';
+import { PER_JOINING_RAISABLE } from './incentive-sync.js';
 
 /**
  * Recruiter terms on a job (T-2307, T-2317, D-22307, D-22317, FLOW-014): a term the job holds for a person pays that
@@ -120,9 +119,8 @@ export function isReceiptTerm(term: PayoutTermValues | undefined): boolean {
 }
 
 /**
- * The joinings a closure-slab term counts for one person on one job in the month of `joiningDay`: Joined now, or dropped
- * inside the replacement period under a paying client drop rule (`DROPPED_PAYABLE_JOINING`, T-2367a, D-22367a, its case
- * open or cancelled, T-2367aaa: the same
+ * The joinings a closure-slab term counts for one person on one job in the month of `joiningDay`: `PER_JOINING_RAISABLE`
+ * (Joined, dropped outside the replacement period, or inside it under a paying client drop rule; T-2367a, T-2544: the same
  * set the term pass raises for, so a dropped joining is priced at a count that includes itself), owned by them (or by
  * someone who reports to them, a Team Lead's team), joining date in that India month.
  */
@@ -133,7 +131,7 @@ export function slabJoiningsWhere(
 ): Prisma.JoiningWhereInput {
   return {
     AND: [
-      { OR: [JOINED_JOINING, DROPPED_PAYABLE_JOINING] },
+      PER_JOINING_RAISABLE,
       {
         submission: {
           requirementId,
