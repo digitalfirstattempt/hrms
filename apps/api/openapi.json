@@ -17106,6 +17106,191 @@
         ]
       }
     },
+    "/partner-candidates": {
+      "get": {
+        "operationId": "PartnerCandidatesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callStatus",
+            "required": false,
+            "in": "query",
+            "description": "Only candidates whose latest call status is this one; `none` keeps the ones nobody has called yet, without the ones marked do not contact.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_CONNECTED",
+                "CONTACTED",
+                "INTERESTED",
+                "NOT_INTERESTED",
+                "none"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerCandidatePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role cannot see candidates."
+          }
+        },
+        "tags": [
+          "PartnerCandidates"
+        ]
+      }
+    },
+    "/partner-candidates/{id}/call-log": {
+      "get": {
+        "operationId": "PartnerCandidatesController_callLog",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionCallChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, outside your scope, archived or on a job."
+          }
+        },
+        "tags": [
+          "PartnerCandidates"
+        ]
+      }
+    },
+    "/partner-candidates/{id}/call-status": {
+      "put": {
+        "operationId": "PartnerCandidatesController_setCallStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPartnerCallStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerCandidateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one of the call statuses."
+          },
+          "404": {
+            "description": "Not found, outside your scope or archived."
+          },
+          "409": {
+            "description": "On a job already, or marked do not contact."
+          }
+        },
+        "tags": [
+          "PartnerCandidates"
+        ]
+      }
+    },
     "/integrations": {
       "get": {
         "operationId": "IntegrationsController_list",
@@ -70278,6 +70463,303 @@
           "reason"
         ]
       },
+      "SubmissionVendorSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "PartnerCandidateDetails": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "phone",
+          "location",
+          "qualification",
+          "industry",
+          "experienceMonths",
+          "currentCompany",
+          "currentCtcPaise",
+          "customFields"
+        ]
+      },
+      "PartnerCandidateResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number",
+            "example": 12
+          },
+          "name": {
+            "type": "string"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionVendorSummary"
+              }
+            ]
+          },
+          "partnerCandidate": {
+            "$ref": "#/components/schemas/PartnerCandidateDetails"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "callStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "callStatusAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "callStatusBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "pickedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPerson"
+              }
+            ]
+          },
+          "pickedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canLogCall": {
+            "type": "boolean"
+          },
+          "canAddToRequirement": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "vendor",
+          "partnerCandidate",
+          "createdAt",
+          "callStatus",
+          "callStatusAt",
+          "callStatusBy",
+          "pickedBy",
+          "pickedAt",
+          "canLogCall",
+          "canAddToRequirement"
+        ]
+      },
+      "PartnerCandidatePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerCandidateResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SubmissionCallChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "SubmissionCallChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionCallChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SetPartnerCallStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "CONTACTED",
+              "INTERESTED",
+              "NOT_INTERESTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "IntegrationResponse": {
         "type": "object",
         "properties": {
@@ -71035,26 +71517,6 @@
           "label"
         ]
       },
-      "SubmissionVendorSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "name"
-        ]
-      },
       "SubmissionCandidate": {
         "type": "object",
         "properties": {
@@ -71208,71 +71670,6 @@
           "value"
         ]
       },
-      "PartnerCandidateDetails": {
-        "type": "object",
-        "properties": {
-          "phone": {
-            "type": "string",
-            "example": "9876543210"
-          },
-          "location": {
-            "type": "string",
-            "nullable": true
-          },
-          "qualification": {
-            "type": "string",
-            "nullable": true
-          },
-          "industry": {
-            "type": "string",
-            "nullable": true
-          },
-          "experienceMonths": {
-            "type": "number",
-            "nullable": true
-          },
-          "currentCompany": {
-            "type": "string",
-            "nullable": true
-          },
-          "currentCtcPaise": {
-            "type": "number",
-            "nullable": true
-          },
-          "customFields": {
-            "type": "object",
-            "additionalProperties": {
-              "oneOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              ]
-            }
-          }
-        },
-        "required": [
-          "phone",
-          "location",
-          "qualification",
-          "industry",
-          "experienceMonths",
-          "currentCompany",
-          "currentCtcPaise",
-          "customFields"
-        ]
-      },
       "SubmissionResponse": {
         "type": "object",
         "properties": {
@@ -71398,6 +71795,9 @@
             "format": "date",
             "nullable": true
           },
+          "hasJoined": {
+            "type": "boolean"
+          },
           "clientFieldAnswers": {
             "type": "array",
             "items": {
@@ -71494,6 +71894,7 @@
           "decidesStage",
           "canMove",
           "joiningDate",
+          "hasJoined",
           "clientFieldAnswers",
           "clientFields",
           "missingCandidateDetails",
@@ -72293,101 +72694,6 @@
           "total",
           "page",
           "pageSize"
-        ]
-      },
-      "SubmissionCallChangeResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "fromStatus": {
-            "type": "string",
-            "enum": [
-              "NOT_CONNECTED",
-              "CONTACTED",
-              "INTERESTED",
-              "NOT_INTERESTED"
-            ],
-            "nullable": true
-          },
-          "toStatus": {
-            "type": "string",
-            "enum": [
-              "NOT_CONNECTED",
-              "CONTACTED",
-              "INTERESTED",
-              "NOT_INTERESTED"
-            ]
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "changedBy": {
-            "$ref": "#/components/schemas/SubmissionPerson"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "fromStatus",
-          "toStatus",
-          "note",
-          "changedBy",
-          "createdAt"
-        ]
-      },
-      "SubmissionCallChangePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SubmissionCallChangeResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "SetPartnerCallStatusDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "NOT_CONNECTED",
-              "CONTACTED",
-              "INTERESTED",
-              "NOT_INTERESTED"
-            ]
-          },
-          "note": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "status"
         ]
       },
       "StageChangeResponse": {
@@ -80119,6 +80425,9 @@
             "type": "string",
             "format": "date",
             "nullable": true
+          },
+          "hasJoined": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -80133,7 +80442,8 @@
           "confirmsJoined",
           "stageApprover",
           "decidesStage",
-          "joiningDate"
+          "joiningDate",
+          "hasJoined"
         ]
       },
       "InterviewResponse": {

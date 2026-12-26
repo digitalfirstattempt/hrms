@@ -13,11 +13,14 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   cancelReplacementPayout,
+  capEarlierPayouts,
   originalPayoutStands,
+  reduceReplacementPayout,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
   lapseReplacementIncentives,
+  onSide,
   releaseIncentiveHold,
 } from '../incentives/incentive-sync.js';
 import {
@@ -31,7 +34,10 @@ import {
 vi.mock('../vendor-payouts/payout-sync.js', () => ({
   releaseDropHold: vi.fn(),
   cancelReplacementPayout: vi.fn(),
+  capEarlierPayouts: vi.fn(),
+  lockReplacementVendor: vi.fn(),
   originalPayoutStands: vi.fn(),
+  reduceReplacementPayout: vi.fn(),
 }));
 vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -230,6 +236,14 @@ describe('ReplacementCasesService.open after T-2365', () => {
   });
 });
 
+/** The case each joining came from, as `earlierSeatJoinings` reads it. */
+function seatOf(replaced: Record<string, string>) {
+  return vi.fn(({ where }: { where: { replacementJoiningId: string } }) => {
+    const originalJoiningId = replaced[where.replacementJoiningId];
+    return Promise.resolve(originalJoiningId ? { originalJoiningId } : null);
+  });
+}
+
 describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367aa)', () => {
   const caseRow = (status = 'OPEN') => ({
     status,
@@ -248,12 +262,15 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       payoutsRestored?: number;
       originalPayout?: boolean;
       incentivesRestored?: number;
+      /** Who each joining replaced, as the linked cases say. */
+      seat?: Record<string, string>;
     } = {},
   ) {
     const { prisma, service } = mock();
     const tx = {
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: over.updated ?? 1 }),
+        findFirst: seatOf(over.seat ?? { j2: 'j1' }),
       },
       incentive: {
         count: vi.fn().mockResolvedValue(over.liveOriginal ?? 0),
@@ -263,6 +280,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       .mockReset()
       .mockResolvedValue(over.payoutsRestored ?? 0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(reduceReplacementPayout).mockReset();
     vi.mocked(originalPayoutStands)
       .mockReset()
       .mockResolvedValue(over.originalPayout ?? false);
@@ -304,11 +322,17 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     );
     expect(tx.incentive.count).toHaveBeenCalledWith({
       where: {
-        joiningId: 'j1',
+        joiningId: { in: ['j1'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+        ...onSide('RECRUITER'),
       },
     });
-    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
   });
 
   it("lapses the replacement's own when a held or cut original incentive is restored (Zero, Pro rata)", async () => {
@@ -317,7 +341,42 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       liveOriginal: 1,
     });
     await service.link(caller(), 'case1', 'j2', NOW);
-    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
+  });
+
+  it('lapses only the side whose original incentive stands: the Team Lead keeps theirs on the replacement (T-2544)', async () => {
+    const { service, tx } = linkMock({});
+    // Asked for the Recruiter's side, then for the Team Lead's.
+    tx.incentive.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(tx.incentive.count.mock.calls[1][0].where).toMatchObject(
+      onSide('TL'),
+    );
+    expect(vi.mocked(lapseReplacementIncentives).mock.calls).toEqual([
+      [tx, 'j2', 'me', 'RECRUITER'],
+    ]);
+  });
+
+  it('lapses the third joining of a seat whose first incentive stands: the whole chain is asked (T-2544)', async () => {
+    const { service, tx } = linkMock({
+      liveOriginal: 1,
+      seat: { j2: 'j1', j1: 'j0' },
+    });
+    await service.link(caller(), 'case1', 'j2', NOW);
+    expect(tx.incentive.count.mock.calls[0][0].where.joiningId).toEqual({
+      in: ['j1', 'j0'],
+    });
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
   });
 
   it("keeps the replacement's own when the original has no live incentive (lapsed or never raised)", async () => {
@@ -348,6 +407,13 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     );
     expect(originalPayoutStands).toHaveBeenCalledWith(tx, 'j1');
     expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+    // Asked last: what the replacement keeps is known only then (T-2545).
+    expect(capEarlierPayouts).toHaveBeenLastCalledWith(tx, 'j2', 'me');
+    expect(
+      vi.mocked(cancelReplacementPayout).mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(capEarlierPayouts).mock.invocationCallOrder.at(-1) ?? 0,
+    );
   });
 
   it('cancels the replacement payout when the original was paid before the drop: nothing restored, yet it stands (no double pay)', async () => {
@@ -357,16 +423,24 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     });
     await service.link(caller(), 'case1', 'j2', NOW);
     expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(reduceReplacementPayout).not.toHaveBeenCalled();
   });
 
   it('keeps the replacement payout when the original does not stand (cancelled, or taken back by an approved liability, or none)', async () => {
-    const { service } = linkMock({
+    const { service, tx } = linkMock({
       payoutsRestored: 0,
       originalPayout: false,
     });
     await service.link(caller(), 'case1', 'j2', NOW);
     expect(originalPayoutStands).toHaveBeenCalled();
     expect(cancelReplacementPayout).not.toHaveBeenCalled();
+    // Less what an approved liability left the original, after the link is written (T-2545).
+    expect(reduceReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(
+      tx.replacementCase.updateMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(reduceReplacementPayout).mock.invocationCallOrder[0],
+    );
   });
 
   it('is 404 for a case outside the write scope, and touches nothing', async () => {
@@ -569,11 +643,13 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     const tx = {
       replacementCase: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findFirst: seatOf({ j2: 'j1' }),
       },
       incentive: { count: vi.fn().mockResolvedValue(1) },
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(reduceReplacementPayout).mockReset();
     vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
@@ -594,11 +670,17 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     );
     expect(tx.incentive.count).toHaveBeenCalledWith({
       where: {
-        joiningId: 'j1',
+        joiningId: { in: ['j1'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+        ...onSide('RECRUITER'),
       },
     });
-    expect(lapseReplacementIncentives).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(lapseReplacementIncentives).toHaveBeenCalledWith(
+      tx,
+      'j2',
+      'me',
+      'RECRUITER',
+    );
   });
 });
 
@@ -676,7 +758,10 @@ describe('ReplacementCasesService branches (r2-20)', () => {
 
   function setup() {
     const tx = {
-      replacementCase: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      replacementCase: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findFirst: seatOf({ j2: 'j1' }),
+      },
       incentive: { count: vi.fn().mockResolvedValue(0) },
     };
     const prisma = {
@@ -700,6 +785,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(reduceReplacementPayout).mockReset();
     vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);

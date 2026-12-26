@@ -20,7 +20,11 @@ import {
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
-import { replacementLines, seatLine } from '../common/seat-invoice-line.js';
+import {
+  owedSeatLine,
+  seatLine,
+  seatLines,
+} from '../common/seat-invoice-line.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -49,7 +53,7 @@ import {
   type CommissionResult,
   eligibilityOf,
   eligibilityWhere,
-  paidLineWhere,
+  linePaid,
   replacementOverFromOf,
 } from './commission-engine.js';
 import {
@@ -76,8 +80,14 @@ import {
   payoutTotals,
 } from './payout-totals.js';
 import { payoutBucketWhere } from './payout-buckets.js';
-import { NO_STANDING, type PayoutStanding } from './payout-earnings.js';
-import { readPayoutStandings } from './payout-earnings-read.js';
+import { NO_STANDING } from './payout-earnings.js';
+import {
+  EARNINGS_SELECT,
+  readPayoutSeats,
+  seatPaidPayoutIds,
+  type PayoutSeat,
+} from './payout-earnings-read.js';
+import { seatFacts } from './payout-seat-facts.js';
 import type { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -130,83 +140,47 @@ export async function lockPayout(
   return row;
 }
 
-type PaidCount = { _count: { invoiceLines: number } };
-type PaidLines = PaidCount & { submission: PaidCount };
-
-/** Whether the client has paid for the seat: a paid line of the placement or of its linked replacement (T-2533). */
-function seatPaid(
-  joining: PaidLines & {
-    replacementCases?: { replacementJoining: PaidLines | null }[];
-  },
-): boolean {
-  const replacement = joining.replacementCases?.[0]?.replacementJoining;
-  return [joining, ...(replacement ? [replacement] : [])].some(
-    (j) => j._count.invoiceLines + j.submission._count.invoiceLines > 0,
-  );
-}
-
-/** The facts `eligibilityOf` reads, as one `select`, the same for the list rows and the re-check under a lock (T-995). */
-function commissionFactsSelect(today: string, fields: Prisma.InvoiceFieldRefs) {
-  const paid = {
-    select: { invoiceLines: { where: paidLineWhere(today, fields) } },
-  } as const;
-  return {
-    status: true,
-    dueOn: true,
-    replacementEndsOn: true,
-    seatEligibleOn: true,
-    needsClientPaid: true,
-    liabilities: {
-      where: { status: 'PROPOSED' },
-      select: { id: true },
-      take: 1,
-    },
-    joining: {
-      select: {
-        _count: paid,
-        submission: { select: { _count: paid } },
-        replacementCases: {
-          where: { status: 'FULFILLED' },
-          select: {
-            replacementJoining: {
-              select: {
-                _count: paid,
-                submission: { select: { _count: paid } },
-              },
-            },
-          },
-          take: 1,
-        },
-      },
-    },
-  } satisfies Prisma.VendorPayoutSelect;
-}
-
 /**
- * Where a payout stands on `today`, read fresh inside the caller's transaction: approving and paying call it under the
- * payout lock so a liability proposed or an invoice voided a moment ago is seen (T-995, D-391).
+ * Where a payout stands on `today` and what the client's receipts release of it, read fresh inside the caller's
+ * transaction: approving and paying call it under the payout lock, so a liability proposed, an invoice voided or a
+ * replacement billed a moment ago is seen (T-995, D-391, T-2545). It reads the seat as every list does
+ * (`EARNINGS_SELECT`, `seatFacts`). `releasedPaise` (T-1711, D-2221) is null when no client invoice counts for the seat,
+ * so there is nothing to pro-rate against: a payout that waits for the client is not eligible then anyway.
  */
-async function eligibilityNow(
+async function commissionNow(
   tx: Prisma.TransactionClient,
   id: string,
+  locked: LockedPayout,
   today: string,
-): Promise<CommissionResult> {
+): Promise<{ standing: CommissionResult; releasedPaise: number | null }> {
   const row = await tx.vendorPayout.findUniqueOrThrow({
     where: { id },
-    select: commissionFactsSelect(today, tx.invoice.fields),
+    select: EARNINGS_SELECT,
   });
-  return eligibilityOf(
-    {
-      status: row.status,
-      dueOn: fromDbDate(row.dueOn),
-      replacementEndsOn: fromDbDate(row.replacementEndsOn),
-      seatEligibleOn: fromDbDate(row.seatEligibleOn),
-      clientPaidRequired: row.needsClientPaid,
-      clientPaid: seatPaid(row.joining),
-      liabilityOpen: row.liabilities.length > 0,
-    },
-    today,
-  );
+  const { credited, waived } = await seatFacts(tx, [row]);
+  const free = waived.has(row.id);
+  const owed = owedSeatLine(row.joining, credited);
+  const line = free ? undefined : seatLine(row.joining, credited);
+  return {
+    standing: eligibilityOf(
+      {
+        status: row.status,
+        dueOn: fromDbDate(row.dueOn),
+        replacementEndsOn: fromDbDate(row.replacementEndsOn),
+        seatEligibleOn: fromDbDate(row.seatEligibleOn),
+        clientPaidRequired: row.needsClientPaid && !free,
+        clientPaid: owed !== undefined && linePaid(owed),
+        liabilityOpen: row.liabilities.some((l) => l.status === 'PROPOSED'),
+      },
+      today,
+    ),
+    releasedPaise: line
+      ? releasedOf(
+          { ...locked, kind: row.kind, basisPoints: row.basisPoints },
+          line.invoice,
+        )
+      : null,
+  };
 }
 
 /** The 409 for an action that needs `ELIGIBLE` on a payout that is not (T-995, D-391). */
@@ -242,49 +216,6 @@ function overrideNote(
     );
   }
   return `Eligibility override: ${reason}`;
-}
-
-/** The money of a placement's client invoice, whoever asks: release is a fact of the payout, not of the caller's view. */
-const COLLECTION_LINE = {
-  where: { archivedAt: null },
-  select: {
-    invoice: {
-      select: { totalPaise: true, settledPaise: true, offsetPaise: true },
-    },
-  },
-  take: 1,
-} as const satisfies Prisma.Joining$invoiceLinesArgs;
-
-/**
- * What the client's receipts release of a payout now, read inside the caller's transaction after `lockPayout`
- * (T-1711, D-2221): `releasedOf` over the placement's client invoice in force. Null when the placement has no client
- * invoice, so there is nothing to pro-rate against (a payout that waits on the client is not eligible then anyway).
- */
-async function releasedNow(
-  tx: Prisma.TransactionClient,
-  id: string,
-  locked: LockedPayout,
-): Promise<number | null> {
-  const row = await tx.vendorPayout.findUniqueOrThrow({
-    where: { id },
-    select: {
-      kind: true,
-      basisPoints: true,
-      joining: {
-        select: {
-          invoiceLines: COLLECTION_LINE,
-          submission: { select: { invoiceLines: COLLECTION_LINE } },
-          replacementCases: replacementLines(COLLECTION_LINE),
-        },
-      },
-    },
-  });
-  const line = seatLine(row.joining);
-  if (!line) return null;
-  return releasedOf(
-    { ...locked, kind: row.kind, basisPoints: row.basisPoints },
-    line.invoice,
-  );
 }
 
 /**
@@ -351,6 +282,7 @@ function invoiceLineSelect(caller: Caller) {
   return {
     where: { archivedAt: null, invoice: invoiceScope(caller) },
     select: {
+      id: true,
       invoice: {
         select: {
           id: true,
@@ -378,15 +310,9 @@ function invoiceLineSelect(caller: Caller) {
  * The fields of `VendorPayoutResponse`. The client invoice is looked up for the caller: a joining
  * line (client billed per joining) or a selection line on the same submission (per selection).
  */
-function payoutSelect(
-  caller: Caller,
-  today: string,
-  fields: Prisma.InvoiceFieldRefs,
-) {
-  // Whether the client has paid does not depend on who asks, so it is counted apart from the caller's invoice view (T-995).
-  const paid = {
-    select: { invoiceLines: { where: paidLineWhere(today, fields) } },
-  } as const;
+function payoutSelect(caller: Caller) {
+  // Whether the client has paid does not depend on who asks, so it is read apart from the caller's invoice view (T-995):
+  // `readPayoutSeats`.
   const lines = invoiceLineSelect(caller);
   return {
     id: true,
@@ -398,27 +324,13 @@ function payoutSelect(
       select: {
         joiningDate: true,
         invoiceLines: lines,
-        _count: paid,
         submission: {
           select: {
             candidate: { select: { id: true, code: true, name: true } },
             invoiceLines: lines,
-            _count: paid,
           },
         },
-        replacementCases: {
-          where: { status: 'FULFILLED' },
-          select: {
-            replacementJoining: {
-              select: {
-                invoiceLines: lines,
-                _count: paid,
-                submission: { select: { invoiceLines: lines, _count: paid } },
-              },
-            },
-          },
-          take: 1,
-        },
+        ...seatLines(lines),
       },
     },
     agreement: { select: { version: true } },
@@ -496,7 +408,7 @@ function toResponse(
   row: PayoutRow,
   today: string,
   balances: ReadonlyMap<string, VendorLiabilityBalanceRow[]>,
-  standing: PayoutStanding | undefined,
+  seat: PayoutSeat | undefined,
 ): VendorPayoutResponse {
   const {
     joining,
@@ -518,7 +430,6 @@ function toResponse(
   const joiningDate = fromDbDate(joining.joiningDate);
   const dueDay = fromDbDate(dueOn);
   const replacementEnd = fromDbDate(replacementEndsOn);
-  const clientPaid = seatPaid(joining);
   const liabilityOpen = liabilities[0]?.status === 'PROPOSED';
   const commission = eligibilityOf(
     {
@@ -526,13 +437,13 @@ function toResponse(
       dueOn: dueDay,
       replacementEndsOn: replacementEnd,
       seatEligibleOn: fromDbDate(seatEligibleOn),
-      clientPaidRequired: needsClientPaid,
-      clientPaid,
+      clientPaidRequired: seat?.clientPaidRequired ?? needsClientPaid,
+      clientPaid: seat?.clientPaid ?? false,
       liabilityOpen,
     },
     today,
   );
-  const line = seatLine(joining);
+  const line = seat?.waived ? undefined : seatLine(joining, seat?.credited);
   let invoice: VendorPayoutInvoice | null = null;
   if (line) {
     const { id, number, dueDate } = line.invoice;
@@ -552,7 +463,7 @@ function toResponse(
       : { openPaise: 0, liabilityId: null };
   return {
     ...fields,
-    ...(standing ?? NO_STANDING),
+    ...(seat?.standing ?? NO_STANDING),
     vendor,
     vendorOpenClawbackPaise: offered.openPaise > 0 ? offered.openPaise : null,
     openClawbackLiabilityId: offered.openPaise > 0 ? offered.liabilityId : null,
@@ -673,12 +584,6 @@ export class VendorPayoutsService {
         joining: { submission: { candidateId: query.candidateId } },
       });
     }
-    if (query.eligibility) {
-      filters.push(eligibilityWhere(query.eligibility, today, fields));
-    }
-    if (query.approval) {
-      filters.push(approvalWhere(query.approval, today, fields));
-    }
     if (query.status) filters.push({ status: query.status });
     if (query.liabilityToRecord) filters.push(LIABILITY_TO_RECORD_WHERE);
     if (query.q) {
@@ -691,8 +596,17 @@ export class VendorPayoutsService {
         ],
       });
     }
-    const [rows, total, totals, commission, approvals, standings] =
+    const [rows, total, totals, commission, approvals, seats] =
       await this.prisma.$transaction(async (tx) => {
+        const seatPaid = await seatPaidPayoutIds(tx, vendorPayoutScope(caller));
+        if (query.eligibility) {
+          filters.push(
+            eligibilityWhere(query.eligibility, today, fields, seatPaid),
+          );
+        }
+        if (query.approval) {
+          filters.push(approvalWhere(query.approval, today, fields, seatPaid));
+        }
         if (query.bucket) {
           filters.push(
             await payoutBucketWhere(
@@ -707,16 +621,16 @@ export class VendorPayoutsService {
         const [page, ...sums] = await Promise.all([
           tx.vendorPayout.findMany({
             where,
-            select: payoutSelect(caller, today, fields),
+            select: payoutSelect(caller),
             orderBy: [{ dueOn: 'desc' }, { id: 'asc' }],
             ...pageArgs(query),
           }),
           tx.vendorPayout.count({ where }),
           payoutTotals(tx, where),
-          commissionTotals(tx, where, today, fields),
-          approvalTotals(tx, where, today, fields),
+          commissionTotals(tx, where, today, fields, seatPaid),
+          approvalTotals(tx, where, today, fields, seatPaid),
         ]);
-        const read = await readPayoutStandings(
+        const read = await readPayoutSeats(
           tx,
           vendorPayoutScope(caller),
           page.map((row) => row.id),
@@ -727,7 +641,7 @@ export class VendorPayoutsService {
     const balances = await openBalances(this.prisma, caller, rows);
     return {
       items: rows.map((row) =>
-        toResponse(row, today, balances, standings.get(row.id)),
+        toResponse(row, today, balances, seats.get(row.id)),
       ),
       total,
       page: query.page,
@@ -803,7 +717,12 @@ export class VendorPayoutsService {
         );
       }
       // An approval does not outlive its grounds: a liability proposed or an invoice voided since is seen here (D-391).
-      const standing = await eligibilityNow(tx, id, today);
+      const { standing, releasedPaise: released } = await commissionNow(
+        tx,
+        id,
+        locked,
+        today,
+      );
       const override = overrideNote(
         caller,
         'paid',
@@ -815,7 +734,6 @@ export class VendorPayoutsService {
         throw new BadRequestException('Nothing is owed on this payout.');
       }
       // Pro rata (T-1711, D-2221): no more than the client's receipts release, read under the lock.
-      const released = await releasedNow(tx, id, locked);
       const capPaise =
         released === null
           ? owed
@@ -1380,10 +1298,14 @@ export class VendorPayoutsService {
           if (locked.approvedAt) {
             throw new ConflictException('This payout is already approved.');
           }
-          const standing = await eligibilityNow(tx, id, today);
+          const { standing, releasedPaise: released } = await commissionNow(
+            tx,
+            id,
+            locked,
+            today,
+          );
           note = overrideNote(caller, 'approved', standing, overrideReason);
           // Nothing to approve while the receipts release nothing beyond what is paid (T-1711, D-2221).
-          const released = await releasedNow(tx, id, locked);
           note ??= releaseCapNote(
             caller,
             'approved',
@@ -1449,13 +1371,13 @@ export class VendorPayoutsService {
   ): Promise<VendorPayoutResponse> {
     const row = await this.prisma.vendorPayout.findFirst({
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
-      select: payoutSelect(caller, today, this.prisma.invoice.fields),
+      select: payoutSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const [balances, standings] = await Promise.all([
+    const [balances, seats] = await Promise.all([
       openBalances(this.prisma, caller, [row]),
-      readPayoutStandings(this.prisma, vendorPayoutScope(caller), [id], today),
+      readPayoutSeats(this.prisma, vendorPayoutScope(caller), [id], today),
     ]);
-    return toResponse(row, today, balances, standings.get(id));
+    return toResponse(row, today, balances, seats.get(id));
   }
 }

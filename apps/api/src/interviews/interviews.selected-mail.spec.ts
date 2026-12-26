@@ -67,7 +67,12 @@ function setup(
     notes: null,
     result: null,
     changes: [],
-    submission: { id: SUBMISSION, requirement, joining: null },
+    submission: {
+      id: SUBMISSION,
+      requirement,
+      joining: null,
+      _count: { stageChanges: 0 },
+    },
     createdBy: { id: ME, name: 'Deepa' },
     createdAt: T0,
   };
@@ -96,6 +101,7 @@ function setup(
         ...submission,
         candidate: { name: 'Deepa' },
         stageRequests: [],
+        _count: { stageChanges: 0 },
         joining: null,
         requirement,
       }),

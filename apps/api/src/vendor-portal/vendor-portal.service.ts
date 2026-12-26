@@ -62,7 +62,7 @@ import { payoutStanding } from '../vendor-payouts/payout-earnings.js';
 import {
   EARNINGS_LINE,
   EARNINGS_SELECT,
-  earningsPayout,
+  earningsPayouts,
   readPayoutStandings,
 } from '../vendor-payouts/payout-earnings-read.js';
 import { clientNameOf } from '../common/client-name.js';
@@ -85,7 +85,7 @@ import { gateProblem } from './submission-gates.js';
 import { submissionCheck } from './submit-for-approval.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import { LATEST_ROUND } from '../common/interview-outcome.js';
-import { replacementLines } from '../common/seat-invoice-line.js';
+import { seatLines } from '../common/seat-invoice-line.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { agreementOn } from '../vendors/commercial-terms.js';
 import {
@@ -251,7 +251,7 @@ const SUBMISSION_PAYOUT_SELECT = {
       submission: {
         select: { candidateId: true, invoiceLines: EARNINGS_LINE },
       },
-      replacementCases: replacementLines(EARNINGS_LINE),
+      ...seatLines(EARNINGS_LINE),
     },
   },
 } satisfies Prisma.VendorPayoutSelect;
@@ -658,17 +658,15 @@ export class VendorPortalService {
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       take: PAYOUT_READ_MAX,
     });
-    for (const row of rows) {
+    const payouts = await earningsPayouts(this.prisma, rows);
+    for (const [i, row] of rows.entries()) {
       const candidateId = row.joining.submission.candidateId;
       const kept = byCandidate.get(candidateId);
       // Newest first: keep the first row, unless it is cancelled and a live one follows.
       if (kept && (kept.status !== 'CANCELLED' || row.status === 'CANCELLED')) {
         continue;
       }
-      const { payablePaise, waitsFor } = payoutStanding(
-        earningsPayout(row),
-        today,
-      );
+      const { payablePaise, waitsFor } = payoutStanding(payouts[i], today);
       byCandidate.set(candidateId, {
         status: row.status,
         onHold: row.heldAt !== null && row.status === 'DUE',

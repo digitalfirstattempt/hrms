@@ -93,11 +93,14 @@ export async function commissionTotals(
   where: Prisma.VendorPayoutWhereInput,
   today: string,
   fields: Prisma.InvoiceFieldRefs,
+  seatPaid: readonly string[],
 ): Promise<VendorPayoutCommission> {
   const [eligible, upcoming, blocked] = await Promise.all(
     (['ELIGIBLE', 'NOT_YET_DUE', 'BLOCKED'] as const).map((state) =>
       db.vendorPayout.aggregate({
-        where: { AND: [where, eligibilityWhere(state, today, fields)] },
+        where: {
+          AND: [where, eligibilityWhere(state, today, fields, seatPaid)],
+        },
         _count: { _all: true },
         _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
       }),
@@ -122,11 +125,12 @@ export async function approvalTotals(
   where: Prisma.VendorPayoutWhereInput,
   today: string,
   fields: Prisma.InvoiceFieldRefs,
+  seatPaid: readonly string[],
 ): Promise<VendorPayoutApprovals> {
   const [pending, eligible, approved, held] = await Promise.all(
     (['PENDING', 'ELIGIBLE', 'APPROVED', 'HELD'] as const).map((state) =>
       db.vendorPayout.aggregate({
-        where: { AND: [where, approvalWhere(state, today, fields)] },
+        where: { AND: [where, approvalWhere(state, today, fields, seatPaid)] },
         _count: { _all: true },
         _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
       }),

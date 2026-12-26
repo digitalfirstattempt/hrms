@@ -178,6 +178,7 @@ describe('SubmissionsService', () => {
       },
     },
     owner: { id: ME, name: 'Deepa' },
+    _count: { stageChanges: 0 },
     stageChanges: moved.map((createdAt) => ({ createdAt })),
     stageRequests: [] as unknown[],
     interviews: [] as { id: string }[],
@@ -415,6 +416,7 @@ describe('SubmissionsService', () => {
             decidesStage: false,
             canMove: true,
             joiningDate: null,
+            hasJoined: false,
             clientFieldAnswers: [],
             missingCandidateDetails: [],
             // A staff submission has no call status and nobody may log one (T-2474).
@@ -583,6 +585,24 @@ describe('SubmissionsService', () => {
         ).items;
         expect(item?.joiningDate).toBe('2026-11-30');
         expect(item).not.toHaveProperty('joining');
+      });
+
+      it('says whether the candidate joined before, from the stage log, and not the count (T-2541)', async () => {
+        prisma.submission.findMany.mockResolvedValueOnce([
+          row(),
+          { ...row(), _count: { stageChanges: 2 } },
+        ]);
+        const { items } = await service.list(as('BOSS'), {
+          page: 1,
+          pageSize: 20,
+        });
+        expect(items.map((i) => i.hasJoined)).toEqual([false, true]);
+        expect(items[1]).not.toHaveProperty('_count');
+        expect(
+          prisma.submission.findMany.mock.calls[0]?.[0].select._count,
+        ).toEqual({
+          select: { stageChanges: { where: { toStage: 'JOINED' } } },
+        });
       });
     });
 
@@ -1505,13 +1525,99 @@ describe('SubmissionsService', () => {
           true,
         ),
       ).resolves.toMatchObject({ stage: 'INTERESTED' });
-      expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
+      // Only the call to carry is looked for (T-2543), never the gate's newest contact.
+      expect(prisma.candidateContact.findFirst).toHaveBeenCalledTimes(1);
+      expect(
+        prisma.candidateContact.findFirst.mock.calls[0]?.[0].where,
+      ).toHaveProperty('outcome');
       // The vendor's caps still hold.
       expect(assertWithinVendorCaps).toHaveBeenLastCalledWith(
         expect.anything(),
         OTHER,
         REQUIREMENT,
       );
+    });
+
+    describe('a vendor’s candidate called while it had no job (T-2543, D-22543)', () => {
+      const CALLED = new Date('2026-12-20T06:00:00Z');
+      const setup = (vendorId: string | null) => {
+        prisma.candidate.findFirst.mockResolvedValue({
+          id: CANDIDATE,
+          vendorId,
+          submittedByVendorUserId: null,
+        });
+        prisma.submission.findFirst.mockResolvedValue(null);
+        prisma.candidateContact.findFirst.mockResolvedValue({
+          outcome: 'INTERESTED',
+          note: 'Keen',
+          createdAt: CALLED,
+          contactedById: OTHER,
+        });
+        const called = {
+          ...row('INTERESTED', [CREATED]),
+          callStatus: 'INTERESTED',
+          callStatusAt: CALLED,
+          pickedAt: CALLED,
+        };
+        const own = {
+          ...prisma,
+          $executeRaw: vi.fn().mockResolvedValue(1),
+          submissionCallChange: { create: vi.fn() },
+          submission: {
+            ...prisma.submission,
+            // Earlier pipelines, then the people of the called row, then `canMove`.
+            findMany: vi.fn(({ select }: { select?: object }) =>
+              Promise.resolve(
+                select && 'pickedBy' in select
+                  ? [
+                      {
+                        id: SUBMISSION,
+                        callStatusBy: { id: OTHER, name: 'Deepa TL' },
+                        pickedBy: { id: OTHER, name: 'Deepa TL' },
+                      },
+                    ]
+                  : [],
+              ),
+            ),
+            update: vi.fn(),
+            findUniqueOrThrow: vi
+              .fn()
+              .mockResolvedValueOnce({ callStatus: null, pickedById: null })
+              .mockResolvedValue(called),
+          },
+        };
+        return {
+          own,
+          create: () =>
+            service.create(
+              as('RECRUITER'),
+              { candidateId: CANDIDATE, requirementId: REQUIREMENT },
+              own as never,
+            ),
+        };
+      };
+
+      it('keeps the call on the new submission and answers with it', async () => {
+        const { own, create } = setup(OTHER);
+        expect(await create()).toMatchObject({
+          callStatus: 'INTERESTED',
+          callStatusAt: CALLED.toISOString(),
+          callStatusBy: { id: OTHER, name: 'Deepa TL' },
+          pickedBy: { id: OTHER, name: 'Deepa TL' },
+        });
+        expect(own.submissionCallChange.create).toHaveBeenCalledTimes(1);
+        // After the insert, so a call logged at the same moment is seen.
+        expect(own.submission.create.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.candidateContact.findFirst.mock.invocationCallOrder[0] ?? 0,
+        );
+      });
+
+      it('carries nothing for a staff candidate', async () => {
+        const { own, create } = setup(null);
+        expect(await create()).toMatchObject({ callStatus: null });
+        expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
+        expect(own.submissionCallChange.create).not.toHaveBeenCalled();
+      });
     });
 
     it('refuses a second application for the same requirement (409)', async () => {
@@ -2909,42 +3015,49 @@ describe('SubmissionsService', () => {
         expect(prisma.$transaction).not.toHaveBeenCalled();
       });
 
-      it('leaves the correction of a drop after joining back to Joined to every writer but a Recruiter', async () => {
-        prisma.submission.findUnique.mockResolvedValue(
-          submissionAt(clientOf('m', null), 1),
-        );
-        await expect(
-          assertOutcomeDecider(prisma as never, as('TL'), {
-            submissionId: SUBMISSION,
-            from: 'DROPPED',
-            to: 'JOINED',
-          }),
-        ).resolves.toBeUndefined();
-      });
+      it.each<Role>(['TL', 'RECRUITER'])(
+        'is 403 NOT_OUTCOME_DECIDER for a %s moving a dropped joiner back to Joined, and writes nothing (T-2541)',
+        async (role) => {
+          prisma.submission.findFirst.mockResolvedValueOnce(row('DROPPED'));
+          prisma.submission.findUnique.mockResolvedValue(
+            submissionAt(clientOf('m', tlUnder('m', OTHER)), 1),
+          );
+          await expect(
+            service.move(as(role), SUBMISSION, { stage: 'JOINED' }),
+          ).rejects.toMatchObject({
+            status: 403,
+            response: notOutcomeDecider(true).getResponse(),
+          });
+          expect(prisma.$transaction).not.toHaveBeenCalled();
+        },
+      );
 
-      it('is 403 NOT_JOINING_CONFIRMER for a Recruiter moving a dropped joiner back to Joined, and writes nothing (T-2363)', async () => {
-        prisma.submission.findFirst.mockResolvedValueOnce(row('DROPPED'));
-        prisma.submission.findUnique.mockResolvedValue(
-          submissionAt(clientOf('m', null), 1),
-        );
-        await expect(
-          service.move(as('RECRUITER'), SUBMISSION, { stage: 'JOINED' }),
-        ).rejects.toThrow(NOT_CONFIRMER);
-        expect(prisma.$transaction).not.toHaveBeenCalled();
-      });
-
-      it('refuses a Recruiter the correction of a drop after joining in the shared check too', async () => {
-        prisma.submission.findUnique.mockResolvedValue(
-          submissionAt(clientOf('m', null), 2),
-        );
-        await expect(
-          assertOutcomeDecider(prisma as never, as('RECRUITER'), {
-            submissionId: SUBMISSION,
-            from: 'DROPPED',
-            to: 'JOINED',
-          }),
-        ).rejects.toThrow(NOT_CONFIRMER);
-      });
+      it.each<[string, Role, ReturnType<typeof clientOf>]>([
+        ['the onboarding owner', 'TL', clientOf('m', tlUnder('m'))],
+        [
+          'the client’s Manager while a TL owns onboarding',
+          'MANAGER',
+          clientOf(ME, tlUnder(ME, OTHER)),
+        ],
+        ['the Owner', 'BOSS', clientOf('m', null)],
+      ])(
+        'lets %s move a dropped joiner back to Joined (T-2541)',
+        async (_, role, client) => {
+          prisma.submission.findFirst
+            .mockResolvedValueOnce(row('DROPPED'))
+            .mockResolvedValueOnce(row('JOINED'));
+          prisma.submission.findUnique.mockResolvedValue(
+            submissionAt(client, 1),
+          );
+          // What the move releases is tested with `changeStage`; here only who gets to it.
+          prisma.$transaction.mockResolvedValueOnce(undefined);
+          const res = await service.move(as(role), SUBMISSION, {
+            stage: 'JOINED',
+          });
+          expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+          expect(res.stage).toBe('JOINED');
+        },
+      );
 
       it('refuses Joined when the submission is gone (read like a stranger’s)', async () => {
         prisma.submission.findUnique.mockResolvedValue(null);

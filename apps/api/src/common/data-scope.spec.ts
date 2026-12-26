@@ -65,6 +65,7 @@ import {
   leadScope,
   leaveScope,
   meetingScope,
+  partnerCandidateScope,
   partnerSubmissionScope,
   paymentScope,
   policyAudienceScope,
@@ -988,6 +989,62 @@ describe('data scope', () => {
           expect(empty(scope(user))).toBe(false);
         }
       }
+    });
+  });
+
+  describe('partnerCandidateScope (T-2543, D-22543)', () => {
+    const vendorRow = (over: object = {}) => ({
+      agencyId: AGENCY,
+      vendorId: 'v1',
+      vendor: { ownerId: 'vendor-manager' },
+      ownerId: 'someone',
+      owner: { id: 'someone', reportsToId: ME, branch: 'Pune' },
+      vendorRecruiterId: null as string | null,
+      ...over,
+    });
+    const reads = (role: Role, over: object = {}, caller: object = {}) =>
+      matchesRow(
+        partnerCandidateScope({ ...as(role), ...caller }),
+        vendorRow(over),
+      );
+
+    it('gives the Owner every vendor candidate of the agency, and no staff one', () => {
+      expect(reads('BOSS')).toBe(true);
+      expect(reads('BOSS', { vendorId: null })).toBe(false);
+      expect(reads('BOSS', { agencyId: 'other' })).toBe(false);
+    });
+
+    it('gives a Manager those of their own vendors only', () => {
+      expect(reads('MANAGER', { vendor: { ownerId: ME } })).toBe(true);
+      expect(reads('MANAGER')).toBe(false);
+      expect(
+        reads('MANAGER', { vendor: { ownerId: ME }, agencyId: 'other' }),
+      ).toBe(false);
+    });
+
+    it.each<Role>(['MANAGER', 'TL', 'RECRUITER'])(
+      'gives a %s the ones they own or are credited for',
+      (role) => {
+        expect(reads(role, { ownerId: ME })).toBe(true);
+        expect(reads(role, { vendorRecruiterId: ME })).toBe(true);
+        expect(reads(role, { vendorRecruiterId: ME, vendorId: null })).toBe(
+          false,
+        );
+      },
+    );
+
+    it.each<Role>(['TL', 'RECRUITER'])(
+      'gives a %s none of a report’s or colleague’s, whatever their record scope or vendor',
+      (role) => {
+        for (const recordScope of ['TEAM', 'BRANCH', 'AGENCY']) {
+          expect(reads(role, {}, { recordScope, branch: 'Pune' })).toBe(false);
+        }
+        expect(reads(role, { vendor: { ownerId: ME } })).toBe(false);
+      },
+    );
+
+    it('gives Accounts nothing', () => {
+      expect(partnerCandidateScope(as('ACCOUNTS'))).toEqual(NOTHING);
     });
   });
 

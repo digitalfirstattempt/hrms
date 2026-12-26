@@ -47,6 +47,7 @@ const sub = (stage: Stage, extra: Record<string, unknown> = {}) =>
     stageApprover: { id: "u8", name: "Deepa Manager" },
     hasInterviewRound: true,
     joiningDate: null,
+    hasJoined: false,
     clientFields: [],
     clientFieldAnswers: [],
     missingCandidateDetails: [],
@@ -366,6 +367,41 @@ describe("MoveDialog into Interview scheduled with no round booked (T-2509)", ()
     cleanup();
     open({ submission: unbooked("INTERESTED"), to: "SCREENING" });
     expect(statusBox().textContent).toBe("No status");
+  });
+});
+
+describe("MoveDialog back to Joined after a drop (T-2541, D-22541)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.rules = undefined;
+    mocks.custom = [];
+  });
+  afterEach(cleanup);
+  const dropped = (extra: Record<string, unknown> = {}) => sub("DROPPED", { joiningDate: "2026-11-01", hasJoined: true, ...extra });
+
+  it("a Team Lead asks the onboarding owner or the client's Manager, with no drop day", () => {
+    mocks.role = "TL";
+    open({ submission: dropped(), to: "JOINED" });
+    expect(screen.getByRole("heading", { name: /^Ask to move/ })).toBeTruthy();
+    expect(screen.getByText(/The move to Joined needs approval from Deepa, the onboarding owner, or the client's Manager\./)).toBeTruthy();
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+    submit("Ask for approval");
+    expect(mocks.ask.mutate.mock.calls[0][0]).toMatchObject({ submissionId: "s1", stage: "JOINED" });
+    expect(mocks.move.mutate).not.toHaveBeenCalled();
+  });
+
+  it("the client's Manager and a Team Lead who owns the onboarding move directly", () => {
+    mocks.role = "MANAGER";
+    open({ submission: dropped(), to: "JOINED" });
+    submit("Move");
+    expect(sentBody()).toMatchObject({ stage: "JOINED" });
+    cleanup();
+    mocks.role = "TL";
+    open({ submission: dropped({ confirmsJoined: true }), to: "JOINED" });
+    submit("Move");
+    expect(mocks.move.mutate).toHaveBeenCalledTimes(2);
+    expect(mocks.ask.mutate).not.toHaveBeenCalled();
   });
 });
 

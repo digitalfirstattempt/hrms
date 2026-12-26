@@ -67,6 +67,7 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { JOINED_MOVES } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SelectedConfirmationService } from '../mail/selected-confirmation.service.js';
@@ -204,6 +205,8 @@ export const INTERVIEW_SUBMISSION_SELECT = {
     },
   },
   joining: { select: { joiningDate: true } },
+  // Whether Dropped back to Joined corrects a drop after joining (T-2541).
+  _count: JOINED_MOVES,
   owner: PERSON,
   // The post-interview outcome (T-2469): the Lineups badge and filter.
   postInterviewStatus: true,
@@ -292,7 +295,7 @@ function toResponse(
   canFillClientForm: boolean,
 ): InterviewResponse {
   const { changes: _first, ...rest } = row;
-  const { requirement, joining, ...submission } = row.submission;
+  const { requirement, joining, _count, ...submission } = row.submission;
   const { client } = requirement;
   return {
     ...rest,
@@ -310,6 +313,7 @@ function toResponse(
       stageApprover: stageApproverOf(client),
       decidesStage: decidesStage(caller, client),
       joiningDate: fromDbDate(joining?.joiningDate ?? null),
+      hasJoined: _count.stageChanges > 0,
     },
     canFillClientForm,
     lastNote,
@@ -1628,6 +1632,7 @@ export class InterviewsService {
         candidate: { select: { name: true } },
         stageRequests: { where: { status: 'PENDING' }, select: { id: true } },
         joining: { select: { id: true } },
+        _count: JOINED_MOVES,
         requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
       },
     });
@@ -1643,6 +1648,7 @@ export class InterviewsService {
         from: submission.stage,
         to: target.stage,
         hasJoining: submission.joining !== null,
+        hasJoined: submission._count.stageChanges > 0,
       }) !== null;
     if (asks && submission.stageRequests.length > 0) {
       throw new ConflictException(ALREADY_PENDING);

@@ -320,6 +320,7 @@ describe('SubmissionsService post-interview status (T-2469, D-22469)', () => {
     },
     owner: { id: ME, name: 'Deepa' },
     clientFieldAnswers: null,
+    _count: { stageChanges: 0 },
     stageChanges: [],
     stageRequests: [],
     interviews: [] as { id: string }[],

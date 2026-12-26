@@ -25,10 +25,14 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   cancelReplacementPayout,
+  capEarlierPayouts,
+  lockReplacementVendor,
   originalPayoutStands,
+  reduceReplacementPayout,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
+  INCENTIVE_SIDES,
   lapseReplacementIncentives,
   originalIncentiveStands,
   releaseIncentiveHold,
@@ -510,6 +514,8 @@ export class ReplacementCasesService {
             'This replacement case is already closed.',
           );
         }
+        // The vendor row before any payout row, the order a raise takes (T-2545).
+        await lockReplacementVendor(tx, replacement.id);
         // The replacement joined: the dropped placement's held payout goes back to due under its original terms (T-1720).
         await releaseDropHold(
           tx,
@@ -518,10 +524,15 @@ export class ReplacementCasesService {
         );
         // One seat, one payout (T-1747, Excel FLOW-048): the replacement's own is cancelled whenever the original stands,
         // restored just now or never held because it was paid before the drop, never on the release count, so the vendor
-        // is not paid twice. An original an approved liability took back does not stand: the replacement earns its own.
+        // is not paid twice. An original an approved liability took back does not stand: the replacement earns its own,
+        // less what that liability left the original (T-2545: one seat pays one full amount).
         if (await originalPayoutStands(tx, found.originalJoiningId)) {
           await cancelReplacementPayout(tx, replacement.id, caller.id);
+        } else {
+          await reduceReplacementPayout(tx, replacement.id, caller.id);
         }
+        // What the replacement was paid before it was linked stays paid, so the earlier payouts give it up (T-2545).
+        await capEarlierPayouts(tx, replacement.id, caller.id);
         // The same for the recruiter incentive, held by the drop (T-1748).
         await releaseIncentiveHold(
           tx,
@@ -529,9 +540,17 @@ export class ReplacementCasesService {
           caller.id,
         );
         // The replacement's own lapses whenever the original's stands: restored just now, or never held because a Full
-        // drop payout rule made it payable at once (T-2367aa), so the seat is never paid twice.
-        if (await originalIncentiveStands(tx, found.originalJoiningId)) {
-          await lapseReplacementIncentives(tx, replacement.id, caller.id);
+        // drop payout rule made it payable at once (T-2367aa), or any earlier joining's of the seat (T-2544): never paid twice.
+        // Per side: the Recruiter's standing incentive never takes the Team Lead's.
+        for (const side of INCENTIVE_SIDES) {
+          if (await originalIncentiveStands(tx, replacement.id, side)) {
+            await lapseReplacementIncentives(
+              tx,
+              replacement.id,
+              caller.id,
+              side,
+            );
+          }
         }
       });
     } catch (error) {

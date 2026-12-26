@@ -273,6 +273,44 @@ describe('vendor payout change notices (the payout audit)', () => {
     );
   });
 
+  it('says a replacement is paid the rest of one full amount, naming nobody else (T-2545)', () => {
+    expect(
+      vendorPayoutChangeMessage(
+        { candidateName: 'Deepa', jobTitle: null },
+        {
+          kind: 'SEAT_SHARE',
+          eventId: 'e',
+          fromPaise: 3_000_000,
+          toPaise: 2_000_000,
+        },
+      ),
+    ).toBe(
+      'The payout for Deepa is now ₹20,000 (was ₹30,000): it replaces an earlier candidate whose payout keeps the rest, so the position is paid one full amount.',
+    );
+  });
+
+  it('says an earlier payout is cut or cancelled because the replacement was already paid (T-2545)', () => {
+    const who = { candidateName: 'Deepa', jobTitle: null };
+    expect(
+      vendorPayoutChangeMessage(who, {
+        kind: 'SEAT_PAID',
+        eventId: 'e',
+        fromPaise: 3_000_000,
+        toPaise: 2_000_000,
+      }),
+    ).toBe(
+      'The payout for Deepa is now ₹20,000 (was ₹30,000): a replacement for this position was already paid the rest, so the position is paid one full amount.',
+    );
+    expect(
+      vendorPayoutChangeMessage(who, {
+        kind: 'CANCELLED_SEAT_PAID',
+        eventId: 'e',
+      }),
+    ).toBe(
+      'The payout for Deepa is cancelled: a replacement for this position was already paid, so nothing is left to pay for this joining.',
+    );
+  });
+
   describe('notifyVendorPayoutChange', () => {
     const db = {
       vendorPayout: { findUnique: vi.fn() },

@@ -170,6 +170,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
     owner: { id: ME, name: 'Deepa' },
     rejectionReason: null,
     clientFieldAnswers: answers,
+    _count: { stageChanges: 0 },
     stageChanges: [],
     stageRequests: [],
     interviews: [] as { id: string }[],

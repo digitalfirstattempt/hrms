@@ -20,16 +20,18 @@ import {
   droppedIncentiveNote,
   REPLACEMENT_SEAT_REASON,
   coveredByOriginal,
-  coveredByOriginalTerm,
+  dropRestNote,
+  droppedOutsidePeriod,
   DROP_DAY_CORRECTED_NOTE,
   DROP_DAY_OUTSIDE_NOTE,
   holdDroppedIncentives,
   recutDropRuleIncentives,
   lapseIncentives,
   lapseReplacementIncentives,
+  onSide,
   originalIncentiveStands,
+  sideOfIncentive,
   releaseIncentiveHold,
-  originalStands,
 } from './incentive-sync.js';
 
 describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
@@ -37,6 +39,7 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     incentive: { findMany: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
     joining: { findUnique: vi.fn() },
+    replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = (from: string, to: string) =>
@@ -155,10 +158,11 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
 
   it("lapses the replacement's own open incentives with the seat reason; a paid one is not matched", async () => {
     tx.incentive.findMany.mockResolvedValue([{ id: 'i-9', status: 'PENDING' }]);
-    expect(await lapseReplacementIncentives(db, 'j-2', 'u-1')).toBe(1);
+    expect(await lapseReplacementIncentives(db, 'j-2', 'u-1', 'TL')).toBe(1);
     expect(tx.incentive.findMany.mock.calls[0][0].where).toEqual({
       joiningId: 'j-2',
       status: { in: ['PENDING', 'APPROVED'] },
+      ...onSide('TL'),
     });
     expect(tx.incentive.updateMany.mock.calls[0][0].data).toMatchObject({
       status: 'LAPSED',
@@ -166,33 +170,71 @@ describe('incentive hold on a drop (T-1748, FLOW-048)', () => {
     });
   });
 
-  it('the original incentive stands when the dropped joining has an open or paid one, any rule or term (T-2367aa)', async () => {
+  it('the seat has its incentive when any earlier joining of it has an open or paid one, any rule or term (T-2367aa, T-2544)', async () => {
     const count = vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0);
-    const db2 = { incentive: { count } } as unknown as Prisma.TransactionClient;
-    expect(await originalIncentiveStands(db2, 'j-1')).toBe(true);
-    expect(await originalIncentiveStands(db2, 'j-1')).toBe(false);
+    // d replaced c, which replaced a.
+    const links: Record<string, string> = { d: 'c', c: 'a' };
+    const findFirst = vi.fn(
+      ({ where }: { where: { replacementJoiningId: string } }) => {
+        const originalJoiningId = links[where.replacementJoiningId];
+        return Promise.resolve(
+          originalJoiningId ? { originalJoiningId } : null,
+        );
+      },
+    );
+    const db2 = {
+      incentive: { count },
+      replacementCase: { findFirst },
+    } as unknown as Prisma.TransactionClient;
+    expect(await originalIncentiveStands(db2, 'd', 'RECRUITER')).toBe(true);
+    expect(await originalIncentiveStands(db2, 'd', 'RECRUITER')).toBe(false);
     expect(count.mock.calls[0][0]).toEqual({
       where: {
-        joiningId: 'j-1',
+        joiningId: { in: ['c', 'a'] },
         status: { in: ['PENDING', 'APPROVED', 'PAID'] },
+        ...onSide('RECRUITER'),
       },
     });
+    // A joining that replaces nobody has no earlier incentive, and none is read.
+    expect(await originalIncentiveStands(db2, 'a', 'RECRUITER')).toBe(false);
+    expect(count).toHaveBeenCalledTimes(2);
   });
 
-  it('the raise filter covers a replacement of a seat whose incentive stands, under the same rule', () => {
-    const where = JSON.stringify(coveredByOriginal('r-1'));
+  it('the raise prefilter leaves out a replacement of a joining whose incentive stands, whichever rule or term raised it', () => {
+    const where = JSON.stringify(coveredByOriginal('TL'));
     expect(where).toContain('"replacementFor"');
     expect(where).toContain('"status":"FULFILLED"');
-    expect(where).toContain('"ruleId":"r-1"');
     expect(where).toContain('"PAID"');
+    expect(where).toContain(JSON.stringify(onSide('TL').OR));
+    expect(where).not.toContain('"RECRUITER"');
   });
 
-  it('the term raise filter covers a replacement of a seat whose incentive stands, whichever rule raised it (T-2317)', () => {
-    const where = JSON.stringify(coveredByOriginalTerm());
-    expect(where).toContain('"replacementFor"');
-    expect(where).toContain('"status":"FULFILLED"');
-    expect(where).not.toContain('ruleId');
-    expect(where).toContain('"PAID"');
+  it.each([
+    ['a rule by its scope', { roleScope: 'TL' }, 'RECRUITER', 'TL'],
+    ['a rule by its scope', { roleScope: 'RECRUITER' }, 'TL', 'RECRUITER'],
+    ['a job term by its recipient', null, 'TL', 'TL'],
+    ['a job term by its recipient', null, 'RECRUITER', 'RECRUITER'],
+    ['a job term of someone promoted since', null, 'MANAGER', 'RECRUITER'],
+  ] as const)(
+    'puts an incentive on one side of the seat: %s (T-2544)',
+    (_name, rule, role, side) => {
+      expect(sideOfIncentive({ rule, recipient: { role } })).toBe(side);
+    },
+  );
+
+  it('asks for a side as sideOfIncentive reads it (T-2544)', () => {
+    expect(onSide('RECRUITER')).toEqual({
+      OR: [
+        { rule: { is: { roleScope: 'RECRUITER' } } },
+        { ruleId: null, recipient: { role: { not: 'TL' } } },
+      ],
+    });
+    expect(onSide('TL')).toEqual({
+      OR: [
+        { rule: { is: { roleScope: 'TL' } } },
+        { ruleId: null, recipient: { role: 'TL' } },
+      ],
+    });
   });
 
   it('holds and releases a term row, which has no rule, the same way (T-2317)', async () => {
@@ -224,6 +266,7 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
   const tx = {
     incentive: { findMany: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
+    replacementCase: { findMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   /** Joined 1 Nov 2026, dropped 1 Dec 2026: day 30 of a 90-day period. */
@@ -250,17 +293,27 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
+    tx.replacementCase.findMany.mockResolvedValue([]);
   });
 
-  it('reads only the open incentives of the joining (a PAID one stays: recovery is outside the system)', async () => {
-    tx.incentive.findMany.mockResolvedValue([]);
+  it('writes only the open incentives of the joining (a PAID one is read for what is paid and stays: recovery is outside the system)', async () => {
+    tx.incentive.findMany.mockResolvedValue([
+      held({ status: 'PAID', holdReason: null }),
+    ]);
     await applyDropIncentiveRule(db, input('ZERO'));
     expect(tx.incentive.findMany.mock.calls[0][0].where).toEqual({
       joiningId: 'j-1',
-      status: { in: ['PENDING', 'APPROVED'] },
-      // A row the rule already cut is never cut again (a re-drop, a drop-day correction).
-      amountBeforeDropPaise: null,
+      OR: [
+        {
+          status: { in: ['PENDING', 'APPROVED'] },
+          // A row the rule already cut is never cut again (a re-drop, a drop-day correction).
+          amountBeforeDropPaise: null,
+        },
+        { status: 'PAID' },
+      ],
     });
+    expect(tx.incentive.updateMany).not.toHaveBeenCalled();
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
   });
 
   it('Zero lapses a held incentive with the reason, clearing the hold, and one LAPSED event', async () => {
@@ -492,8 +545,16 @@ describe('applyDropIncentiveRule (T-2367, D-22367)', () => {
 
 describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
   const tx = {
-    incentive: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    incentive: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      updateMany: vi.fn(),
+      aggregate: vi.fn(),
+      create: vi.fn(),
+    },
     incentiveEvent: { create: vi.fn() },
+    joining: { findUnique: vi.fn().mockResolvedValue(null) },
+    replacementCase: { findMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const move = (from: string, to: string) =>
@@ -510,6 +571,14 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
     recipientId: 'rec-1',
     joiningId: 'j-1',
     receiptOn: null,
+    topUpSeq: 0,
+    month: new Date('2026-10-01T00:00:00.000Z'),
+    ruleName: 'Deepa rule',
+    kind: 'PER_JOINING',
+    basisPoints: null,
+    ratePaise: 300_000,
+    feePaise: null,
+    dueOn: new Date('2026-11-01T00:00:00.000Z'),
     ...over,
   });
   /** No drop hold to lift (Zero lapsed it, Pro rata lifted it), then the rule's rows. */
@@ -528,10 +597,13 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
     vi.resetAllMocks();
     tx.incentive.findMany.mockResolvedValue([]);
     tx.incentive.findFirst.mockResolvedValue(null);
+    tx.replacementCase.findMany.mockResolvedValue([]);
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
+    tx.incentive.aggregate.mockResolvedValue({ _max: { topUpSeq: 0 } });
+    tx.incentive.create.mockResolvedValue({ id: 'i-rest' });
   });
 
-  it('reads only what the rule did on the joining: a row it lapsed, or an open row it cut', async () => {
+  it('reads only what the rule did on the joining: a row it lapsed, or an open or paid row it cut', async () => {
     ruleRows();
     expect(await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(0);
     expect(tx.incentive.findMany.mock.calls[1][0].where).toEqual({
@@ -539,7 +611,7 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
       OR: [
         { status: 'LAPSED', reason: DROP_RULE_LAPSE_REASON },
         {
-          status: { in: ['PENDING', 'APPROVED'] },
+          status: { in: ['PENDING', 'APPROVED', 'PAID'] },
           amountBeforeDropPaise: { not: null },
         },
       ],
@@ -558,6 +630,7 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
       id: { not: 'i-1' },
       joiningId: 'j-1',
       receiptOn: null,
+      topUpSeq: 0,
       status: { not: 'LAPSED' },
       ruleId: 'r-1',
     });
@@ -652,10 +725,120 @@ describe('undoing the drop payout rule on a restore (T-2367, D-22367)', () => {
       id: { not: 'i-1' },
       joiningId: 'j-1',
       receiptOn: new Date('2026-12-01T00:00:00.000Z'),
+      topUpSeq: 0,
       status: { not: 'LAPSED' },
       ruleId: null,
       recipientId: 'rec-1',
     });
+  });
+
+  /** 10,000 of 30,000 rupees was paid after the drop. */
+  const paidCut = (over: Record<string, unknown> = {}) =>
+    row({
+      status: 'PAID',
+      amountPaise: 1_000_000,
+      amountBeforeDropPaise: 3_000_000,
+      ratePaise: 3_000_000,
+      ...over,
+    });
+
+  it('a cut amount already PAID stays paid and the rest is raised once, on the same person, with its reason (T-2544)', async () => {
+    ruleRows(paidCut());
+    expect(await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(1);
+    expect(tx.incentive.updateMany).toHaveBeenCalledOnce();
+    expect(tx.incentive.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'i-1',
+        status: 'PAID',
+        amountPaise: 1_000_000,
+        amountBeforeDropPaise: 3_000_000,
+      },
+      data: { amountBeforeDropPaise: null },
+    });
+    expect(tx.incentive.create).toHaveBeenCalledOnce();
+    expect(tx.incentive.create.mock.calls[0][0].data).toEqual({
+      ruleId: 'r-1',
+      recipientId: 'rec-1',
+      joiningId: 'j-1',
+      receiptOn: null,
+      topUpSeq: 1,
+      month: new Date('2026-10-01T00:00:00.000Z'),
+      ruleName: 'Deepa rule',
+      kind: 'PER_JOINING',
+      basisPoints: null,
+      ratePaise: 3_000_000,
+      feePaise: null,
+      dueOn: new Date('2026-11-01T00:00:00.000Z'),
+      amountPaise: 2_000_000,
+    });
+    expect(tx.incentiveEvent.create).toHaveBeenCalledOnce();
+    expect(tx.incentiveEvent.create.mock.calls[0][0].data).toEqual({
+      incentiveId: 'i-rest',
+      kind: 'RAISED',
+      fromStatus: null,
+      toStatus: 'PENDING',
+      note: dropRestNote(1_000_000, 3_000_000),
+      byId: 'u-1',
+    });
+  });
+
+  it('the rest of a paid cut names both amounts and why', () => {
+    const note = dropRestNote(1_000_000, 3_000_000);
+    expect(note).toContain('10,000');
+    expect(note).toContain('30,000');
+    expect(note).toContain('a replacement joined');
+  });
+
+  it('raises the rest of each paid receipt row on its own day, past the last key in use (T-2544)', async () => {
+    const receiptOn = new Date('2026-12-01T00:00:00.000Z');
+    ruleRows(
+      paidCut({
+        ruleId: null,
+        receiptOn,
+        kind: 'PERCENT_OF_FEE',
+        basisPoints: 500,
+        ratePaise: null,
+        feePaise: 60_000_000,
+      }),
+    );
+    tx.incentive.aggregate.mockResolvedValue({ _max: { topUpSeq: 2 } });
+    await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1');
+    expect(tx.incentive.aggregate.mock.calls[0][0].where).toEqual({
+      ruleId: null,
+      recipientId: 'rec-1',
+      joiningId: 'j-1',
+      receiptOn,
+      status: { not: 'LAPSED' },
+    });
+    expect(tx.incentive.create.mock.calls[0][0].data).toMatchObject({
+      receiptOn,
+      topUpSeq: 3,
+      basisPoints: 500,
+      amountPaise: 2_000_000,
+    });
+  });
+
+  it('raises no rest on a second call or a lost race: only the caller that cleared the cut writes it (T-2544)', async () => {
+    ruleRows(paidCut());
+    tx.incentive.updateMany.mockResolvedValue({ count: 0 });
+    expect(await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(0);
+    expect(tx.incentive.create).not.toHaveBeenCalled();
+    expect(tx.incentiveEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('raises no rest when nothing is missing (T-2544)', async () => {
+    ruleRows(paidCut({ amountPaise: 3_000_000 }));
+    expect(await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(0);
+    expect(tx.incentive.create).not.toHaveBeenCalled();
+  });
+
+  it('restores an unpaid cut in place, with no rest row', async () => {
+    ruleRows(paidCut({ status: 'APPROVED' }));
+    expect(await releaseIncentiveHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(1);
+    expect(tx.incentive.create).not.toHaveBeenCalled();
+    expect(tx.incentive.updateMany.mock.calls[0][0].data.amountPaise).toBe(
+      3_000_000,
+    );
   });
 
   it('a row changed meanwhile (guarded update hits nothing) is not counted and writes no event', async () => {
@@ -675,6 +858,7 @@ describe('a drop-day correction works the rule out again (the payout audit)', ()
   const tx = {
     incentive: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
     incentiveEvent: { create: vi.fn() },
+    replacementCase: { findMany: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
   const input = (
@@ -693,6 +877,7 @@ describe('a drop-day correction works the rule out again (the payout audit)', ()
     vi.resetAllMocks();
     tx.incentive.findMany.mockResolvedValue([]);
     tx.incentive.findFirst.mockResolvedValue(null);
+    tx.replacementCase.findMany.mockResolvedValue([]);
     tx.incentive.updateMany.mockResolvedValue({ count: 1 });
   });
 
@@ -941,23 +1126,29 @@ describe('a joining dropped before its incentive was raised (T-2367a, D-22367a)'
   });
 });
 
-describe('originalStands (T-2514)', () => {
-  const replaced = (ruleIds: (string | null)[], status = 'FULFILLED') =>
-    ({
-      status,
-      originalJoining: { incentives: ruleIds.map((ruleId) => ({ ruleId })) },
-    }) as never;
+describe('droppedOutsidePeriod (T-2544)', () => {
+  const dropped = (
+    replacementCases: { status: string; note: string | null }[],
+    stage: 'DROPPED' | 'JOINED' = 'DROPPED',
+    droppedOn: Date | null = new Date('2026-02-04T00:00:00.000Z'),
+  ) =>
+    droppedOutsidePeriod({
+      droppedOn,
+      submission: { stage },
+      replacementCases,
+    });
 
-  it('is false for a joining that replaces nobody or whose case is not fulfilled', () => {
-    expect(originalStands(null)).toBe(false);
-    expect(originalStands(undefined, 'r')).toBe(false);
-    expect(originalStands(replaced(['r'], 'CANCELLED'), 'r')).toBe(false);
+  it('is a dropped joining with no case, or only ones a drop-day correction cancelled', () => {
+    const corrected = { status: 'CANCELLED', note: DROP_DAY_OUTSIDE_NOTE };
+    expect(dropped([])).toBe(true);
+    expect(dropped([corrected])).toBe(true);
+    expect(dropped([corrected, { status: 'OPEN', note: null }])).toBe(false);
+    expect(dropped([{ status: 'CANCELLED', note: 'By hand' }])).toBe(false);
+    expect(dropped([{ status: 'FULFILLED', note: null }])).toBe(false);
   });
 
-  it('asks for the same rule, or for any incentive when it is a job term', () => {
-    expect(originalStands(replaced(['r']), 'r')).toBe(true);
-    expect(originalStands(replaced(['other', null]), 'r')).toBe(false);
-    expect(originalStands(replaced([null]))).toBe(true);
-    expect(originalStands(replaced([]))).toBe(false);
+  it('is never a Joined joining or one with no drop day', () => {
+    expect(dropped([], 'JOINED')).toBe(false);
+    expect(dropped([], 'DROPPED', null)).toBe(false);
   });
 });

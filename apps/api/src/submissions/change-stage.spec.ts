@@ -3,6 +3,7 @@ import {
   INTERVIEW_STATUS_TRIGGER,
   NOT_OUTCOME_DECIDER,
   NOT_OUTCOME_DECIDER_MESSAGE,
+  NOT_REJOIN_DECIDER_MESSAGE,
   NOT_STAGE_DECIDER,
   STAGE_LABEL,
   STAGES,
@@ -469,21 +470,50 @@ describe('assertOutcomeDecider', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it.each<Role>(['ACCOUNTS', 'TL', 'MANAGER'])(
-    'lets a %s correct a drop after joining back to Joined',
+  it.each<Role>(['ACCOUNTS', 'TL', 'RECRUITER', 'MANAGER'])(
+    'refuses a %s who does not decide the joining moving a dropped joiner back to Joined (403, T-2541)',
     async (role) => {
       joinedRead(1);
+      const refusal = await run(
+        { id: 'someone', role },
+        'DROPPED',
+        'JOINED',
+      ).catch((e: unknown) => e);
+      expect(refusal).toBeInstanceOf(ForbiddenException);
+      expect((refusal as ForbiddenException).getResponse()).toEqual({
+        statusCode: 403,
+        error: 'Forbidden',
+        code: NOT_OUTCOME_DECIDER,
+        message: NOT_REJOIN_DECIDER_MESSAGE,
+      });
+    },
+  );
+
+  it.each<[string, string, Role]>([
+    ['the client’s Manager', MANAGER_ID, 'MANAGER'],
+    ['the onboarding owner', OWNER_ID, 'TL'],
+    ['the Owner', 'boss', 'BOSS'],
+  ])(
+    'lets %s move a dropped joiner back to Joined (T-2541)',
+    async (_label, id, role) => {
+      joinedRead(1);
       await expect(
-        run({ id: 'someone', role }, 'DROPPED', 'JOINED'),
+        run({ id, role }, 'DROPPED', 'JOINED'),
       ).resolves.toBeUndefined();
     },
   );
 
-  it('refuses a Recruiter that correction and falls through to the confirmer check', async () => {
-    joinedRead(1);
-    await expect(
-      run({ id: 'rec', role: 'RECRUITER' }, 'DROPPED', 'JOINED'),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+  it('keeps the first Joined and Not joined back to Joined from the client’s Manager who does not own onboarding (D-22363)', async () => {
+    for (const [from, logs] of [
+      ['SELECTED', 0],
+      ['SELECTED', 1],
+      ['DROPPED', 0],
+    ] as const) {
+      joinedRead(logs);
+      await expect(
+        run({ id: MANAGER_ID, role: 'MANAGER' }, from, 'JOINED'),
+      ).rejects.toThrow(notJoiningConfirmer());
+    }
   });
 
   it('refuses Dropped to Joined with no earlier Joined log unless the caller is the confirmer', async () => {

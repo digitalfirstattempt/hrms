@@ -2,11 +2,12 @@ import { ROLES, STAGES, type Stage } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import { approverText, moveAsks } from "./stage-approval";
 
-const at = (stage: Stage, over: { confirmsJoined?: boolean; decidesStage?: boolean; joiningDate?: string } = {}) => ({
+const at = (stage: Stage, over: { confirmsJoined?: boolean; decidesStage?: boolean; joiningDate?: string; hasJoined?: boolean } = {}) => ({
   stage,
   confirmsJoined: false,
   decidesStage: false,
   joiningDate: null as string | null,
+  hasJoined: false,
   ...over,
 });
 
@@ -36,6 +37,15 @@ describe("moveAsks (T-800, T-2363, T-2516)", () => {
     // After joining, and Selected with a joining date, are the client's Manager's.
     expect(moveAsks("TL", at("JOINED", { joiningDate, confirmsJoined: true }), "DROPPED")).toBe("CLIENT_MANAGER");
     expect(moveAsks("RECRUITER", at("SCREENING", { joiningDate }), "SELECTED")).toBe("CLIENT_MANAGER");
+  });
+
+  it("sends a dropped joiner's return to Joined to the people who decide the joining (T-2541)", () => {
+    const row = { joiningDate: "2026-12-01", hasJoined: true };
+    for (const role of ["RECRUITER", "TL"] as const) expect(moveAsks(role, at("DROPPED", row), "JOINED"), role).toBe("JOINING_DECIDERS");
+    expect(moveAsks("TL", at("DROPPED", { ...row, confirmsJoined: true }), "JOINED")).toBeNull();
+    expect(moveAsks("MANAGER", at("DROPPED", { ...row, decidesStage: true }), "JOINED")).toBeNull();
+    // Not joined back to Joined is still a first confirmation.
+    expect(moveAsks("MANAGER", at("DROPPED", { ...row, hasJoined: false, decidesStage: true }), "JOINED")).toBe("ONBOARDING_OWNER");
   });
 
   it("asks nothing for a status change within the same stage", () => {

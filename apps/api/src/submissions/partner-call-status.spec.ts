@@ -12,6 +12,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import {
+  carryPartnerCallStatus,
   mayLogPartnerCall,
   PARTNER_CALL_FORBIDDEN,
   partnerCallLog,
@@ -457,6 +458,123 @@ describe('setPartnerCallStatus (T-2474, D-22472 pattern)', () => {
   });
 });
 
+describe('carryPartnerCallStatus (T-2543, D-22543)', () => {
+  const FIRST = new Date('2026-12-10T06:00:00Z');
+  const LAST = new Date('2026-12-12T06:00:00Z');
+  const FOUR = {
+    in: ['NOT_CONNECTED', 'CONTACTED', 'INTERESTED', 'NOT_INTERESTED'],
+  };
+  const setup = (
+    calls: { outcome: string; createdAt: Date; contactedById: string }[],
+    other: { id: string } | null = null,
+  ) => {
+    const base = txMock(null);
+    const tx = {
+      ...base,
+      submission: {
+        ...base.submission,
+        findFirst: vi.fn().mockResolvedValue(other),
+      },
+      candidateContact: {
+        findFirst: vi.fn(
+          ({ orderBy }: { orderBy: { createdAt?: string }[] }) => {
+            const call =
+              orderBy[0]?.createdAt === 'desc' ? calls.at(-1) : calls[0];
+            return Promise.resolve(
+              call ? { note: `note of ${call.contactedById}`, ...call } : null,
+            );
+          },
+        ),
+        create: vi.fn(),
+      },
+    };
+    return {
+      tx,
+      carry: () =>
+        carryPartnerCallStatus(tx as never, {
+          id: SUBMISSION,
+          candidateId: CANDIDATE,
+        }),
+    };
+  };
+
+  it('writes the last call with its own caller and time, and the first caller as Picked by', async () => {
+    const { tx, carry } = setup([
+      { outcome: 'NOT_CONNECTED', createdAt: FIRST, contactedById: OTHER },
+      { outcome: 'INTERESTED', createdAt: LAST, contactedById: ME },
+    ]);
+    expect(await carry()).toBe(true);
+    expect(tx.candidateContact.findFirst.mock.calls[0]?.[0]).toMatchObject({
+      where: { candidateId: CANDIDATE, outcome: FOUR },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    expect(tx.candidateContact.findFirst.mock.calls[1]?.[0]).toMatchObject({
+      where: { candidateId: CANDIDATE, outcome: FOUR },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    expect(tx.submission.update).toHaveBeenCalledWith({
+      where: { id: SUBMISSION },
+      data: {
+        callStatus: 'INTERESTED',
+        callStatusAt: LAST,
+        callStatusById: ME,
+        pickedById: OTHER,
+        pickedAt: FIRST,
+      },
+    });
+    expect(tx.submissionCallChange.create).toHaveBeenCalledTimes(1);
+    expect(tx.submissionCallChange.create).toHaveBeenCalledWith({
+      data: {
+        submissionId: SUBMISSION,
+        fromStatus: null,
+        toStatus: 'INTERESTED',
+        note: `note of ${ME}`,
+        changedById: ME,
+        createdAt: LAST,
+      },
+    });
+    // The contact is where the call came from, so no second one is written.
+    expect(tx.candidateContact.create).not.toHaveBeenCalled();
+  });
+
+  it('one call is both the status and the pick', async () => {
+    const { tx, carry } = setup([
+      { outcome: 'CONTACTED', createdAt: LAST, contactedById: ME },
+    ]);
+    expect(await carry()).toBe(true);
+    expect(tx.submission.update.mock.calls[0]?.[0].data).toMatchObject({
+      callStatusById: ME,
+      pickedById: ME,
+      pickedAt: LAST,
+    });
+  });
+
+  it('writes nothing when nobody called', async () => {
+    const { tx, carry } = setup([]);
+    expect(await carry()).toBe(false);
+    expect(tx.submission.update).not.toHaveBeenCalled();
+    expect(tx.submissionCallChange.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing while another live submission stands: those calls are that row’s', async () => {
+    const { tx, carry } = setup(
+      [{ outcome: 'INTERESTED', createdAt: LAST, contactedById: ME }],
+      { id: 'other' },
+    );
+    expect(await carry()).toBe(false);
+    expect(tx.submission.findFirst).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          LIVE_SUBMISSION,
+          { candidateId: CANDIDATE, id: { not: SUBMISSION } },
+        ],
+      },
+      select: { id: true },
+    });
+    expect(tx.submission.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('partnerCallLog (T-2474)', () => {
   it('pages the calls newest first, one where for rows and count', async () => {
     const findMany = vi.fn().mockResolvedValue([
@@ -579,6 +697,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
     },
     owner: { id: over.ownerId ?? OTHER, name: 'Deepa' },
     clientFieldAnswers: null,
+    _count: { stageChanges: 0 },
     stageChanges: [],
     stageRequests: [],
     interviews: [] as { id: string }[],

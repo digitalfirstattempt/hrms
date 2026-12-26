@@ -65,6 +65,7 @@ import { joinedLockStands, joinedWhere } from './joined-lock.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { staffMailError } from '../mail/mail.service.js';
+import { JOINED_MOVES } from '../common/joined-joining.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrescreeningService } from '../prescreening/prescreening.service.js';
 import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
@@ -187,6 +188,7 @@ import { LIVE_INCENTIVE_STATUSES } from '../joinings/joining-payouts.js';
 import type { SetPartnerCallStatusDto } from './dto/set-partner-call-status.dto.js';
 import {
   NO_CALL_EXTRAS,
+  carryPartnerCallStatus,
   PARTNER_CALL_FORBIDDEN,
   partnerCallLog,
   partnerCallPeople,
@@ -327,6 +329,8 @@ const SUBMISSION_SELECT = {
   clientFieldAnswers: true,
   // Whether a drop is Not joined (T-2513): the move dialog asks the day and names who decides.
   joining: { select: { joiningDate: true } },
+  // Whether Dropped back to Joined corrects a drop after joining (T-2541).
+  _count: JOINED_MOVES,
   stageChanges: {
     select: { createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -394,6 +398,7 @@ function toResponse(
     callStatusAt,
     pickedAt,
     joining,
+    _count,
     candidate: {
       email,
       education,
@@ -423,6 +428,7 @@ function toResponse(
     decidesStage: decidesStage(caller, client),
     canMove,
     joiningDate: fromDbDate(joining?.joiningDate ?? null),
+    hasJoined: _count.stageChanges > 0,
     clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
     clientFields: client.submissionCustomFields,
     missingCandidateDetails: missingClientFormDetails({
@@ -1690,7 +1696,7 @@ export class SubmissionsService {
     const earlier = await earlierPipelines(db, candidate.id, requirement.id);
     const reuseNote = reuseLogNote(earlier, requirement.code, candidate);
     try {
-      const row = await db.submission.create({
+      let row = await db.submission.create({
         data: {
           candidateId: candidate.id,
           requirementId: requirement.id,
@@ -1707,6 +1713,21 @@ export class SubmissionsService {
         },
         select: SUBMISSION_SELECT,
       });
+      let people: PartnerCallExtras['people'];
+      // A vendor's candidate called while it had no job keeps that call on its first row (T-2543, D-22543).
+      if (
+        candidate.vendorId &&
+        (await carryPartnerCallStatus(db, {
+          id: row.id,
+          candidateId: candidate.id,
+        }))
+      ) {
+        row = await db.submission.findUniqueOrThrow({
+          where: { id: row.id },
+          select: SUBMISSION_SELECT,
+        });
+        people = (await partnerCallPeople(db, [row])).get(row.id);
+      }
       if (earlier.length > 0) {
         const me = await db.user.findFirst({
           where: { id: caller.id, ...inAgency(caller) },
@@ -1748,7 +1769,10 @@ export class SubmissionsService {
       }
       // A new submission has no post-interview outcome yet, so no note.
       const movable = await movableIds(db, caller, [row]);
-      return toResponse(caller, row, null, movable.has(row.id));
+      return toResponse(caller, row, null, movable.has(row.id), {
+        canLogCall: false,
+        people,
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(ALREADY_SUBMITTED);

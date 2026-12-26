@@ -5,7 +5,6 @@ import {
   INTERVIEW_ROUND_REQUIRED_MESSAGE,
   INTERVIEW_STATUS_TRIGGER,
   isOwner,
-  isRecruiter,
   isStepBackMove,
   SUBMISSION_STATUS_LABEL,
   SUBMISSION_STATUS_STAGE,
@@ -25,6 +24,7 @@ import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { moveStage } from './stage-move.js';
 import { ONBOARDING_CLIENT, approvalFor } from '../clients/onboarding-owner.js';
+import { JOINED_MOVES } from '../common/joined-joining.js';
 import { indiaDay } from '../common/date-only.js';
 import {
   DROP_DATE_IN_FUTURE,
@@ -58,10 +58,8 @@ export async function assertJoiningSet(
 
 /**
  * 403 unless the caller may make this move themselves (`approvalFor`, T-2516); everyone else sends a stage-change request.
- * - Joined: the Owner and the client's effective onboarding owner (T-2363, D-22363: `NOT_JOINING_CONFIRMER`). The one
- *   exception is Dropped back to Joined for a candidate who had joined (a correction of a drop after joining, D-22240),
- *   which any joining writer but a Recruiter makes.
- * - Not joined (Dropped with a joining, from any stage but Joined and Dropped): the Owner, the client's Manager and its
+ * - Joined: the Owner and the client's effective onboarding owner (T-2363, D-22363: `NOT_JOINING_CONFIRMER`).
+ * - Dropped back to Joined for a candidate who had joined (T-2541, D-22541), and Not joined (Dropped with a joining, from any stage but Joined and Dropped): the Owner, the client's Manager and its
  *   onboarding owner (T-2240, D-22240: `NOT_OUTCOME_DECIDER`).
  * - Any other Selected or Dropped: the Owner and the client's Manager (D-22516: `NOT_STAGE_DECIDER`).
  * - From Selected or Joined back to a stage before Selected: the same two (T-2526, D-22523: `NOT_STAGE_DECIDER`).
@@ -85,26 +83,16 @@ export async function assertOutcomeDecider(
     select: {
       joining: { select: { id: true } },
       requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
-      _count: { select: { stageChanges: { where: { toStage: 'JOINED' } } } },
+      _count: JOINED_MOVES,
     },
   });
-  // Dropped back to Joined after the candidate had joined corrects a drop (D-22240); from Not joined it confirms Joined.
-  // A Recruiter never moves to Joined directly, a correction included: it asks the onboarding owner (T-2363).
-  if (
-    submission &&
-    move.to === 'JOINED' &&
-    move.from === 'DROPPED' &&
-    !isRecruiter(caller.role) &&
-    submission._count.stageChanges > 0
-  ) {
-    return;
-  }
   // The caller read the submission in scope already; a missing one is refused like a stranger's.
   const asks = submission
     ? approvalFor(caller, submission.requirement.client, {
         from: move.from,
         to: move.to,
         hasJoining: submission.joining !== null,
+        hasJoined: submission._count.stageChanges > 0,
       })
     : move.to === 'JOINED'
       ? 'ONBOARDING_OWNER'
@@ -115,7 +103,7 @@ export async function assertOutcomeDecider(
     case 'ONBOARDING_OWNER':
       throw notJoiningConfirmer();
     case 'JOINING_DECIDERS':
-      throw notOutcomeDecider();
+      throw notOutcomeDecider(move.to === 'JOINED');
     case 'CLIENT_MANAGER': {
       const nameOf = await loadStageNames(db, caller.agencyId);
       throw notStageDecider(

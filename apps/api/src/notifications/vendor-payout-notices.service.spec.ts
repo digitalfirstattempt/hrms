@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { invoiceScope, vendorPayoutScope } from '../common/data-scope.js';
 import { releaseSchedule } from '../vendor-payouts/payout-release.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { MAY_BE_PAYABLE } from '../vendor-payouts/payout-buckets.js';
 import {
   PAYOUT_NOTICE_PAGE,
   VendorPayoutNoticesService,
@@ -11,6 +12,19 @@ import {
   vendorPayoutNotices,
   type NoticePayout,
 } from './vendor-payout-notices.service.js';
+
+/** The person sees the invoice of every line asked for, except `hidden`; no credit note is on any. */
+const linesSeen = (...hidden: string[]) => ({
+  findMany: vi
+    .fn()
+    .mockImplementation(({ where }: { where: { id?: { in: string[] } } }) =>
+      Promise.resolve(
+        (where.id?.in ?? [])
+          .filter((id) => !hidden.includes(id))
+          .map((id) => ({ id })),
+      ),
+    ),
+});
 
 const payout = (over: Partial<NoticePayout> = {}): NoticePayout => ({
   id: 'p1',
@@ -27,6 +41,7 @@ const payout = (over: Partial<NoticePayout> = {}): NoticePayout => ({
   seatEligibleOn: null,
   replacementEndsOn: null,
   liabilityOpen: false,
+  needsClientPaid: true,
   invoice: {
     totalPaise: 1_000_000,
     offsetPaise: 0,
@@ -162,6 +177,52 @@ describe('the due day of the pages (T-2508, D-22508c)', () => {
   });
 });
 
+describe('a payout that waits for no client payment (T-2545, D-22545)', () => {
+  const own = payout({ invoice: null, needsClientPaid: false });
+
+  it('is one part, due on its own day and overdue after it, and told to nobody before', () => {
+    expect(payoutNotices(own, '2026-10-31')).toEqual([]);
+    expect(vendorPayoutNotices(own, '2026-10-31')).toEqual([]);
+    expect(payoutNotices(own, '2026-11-01')).toEqual([
+      {
+        kind: 'VENDOR_PAYOUT_DUE',
+        key: 'payout-due:p1:own-day',
+        message:
+          '₹50,000 of VPY-0007 to Deepa Staffing falls due on 1 Nov 2026: it does not wait for the client.',
+      },
+    ]);
+    expect(payoutNotices(own, '2026-11-02')[0]).toMatchObject({
+      kind: 'VENDOR_PAYOUT_OVERDUE',
+      key: 'payout-overdue:p1:own-day',
+    });
+    expect(vendorPayoutNotices(own, '2026-11-01')).toEqual([
+      expect.objectContaining({
+        documentKey: 'vendor-payout-due:p1:own-day',
+        message:
+          'A payout of ₹50,000 for Deepa (VPY-0007) is due: its due day is 1 Nov 2026.',
+      }),
+    ]);
+  });
+
+  it('tells only what is still owed, and nothing once it is paid', () => {
+    expect(
+      payoutNotices({ ...own, paidPaise: 1_000_000 }, '2026-11-02')[0]!.message,
+    ).toContain('₹40,000 of');
+    expect(
+      payoutNotices({ ...own, paidPaise: 5_000_000 }, '2026-11-02'),
+    ).toEqual([]);
+  });
+
+  it('gives nothing while it waits for a client not invoiced yet, or for a decision', () => {
+    expect(
+      payoutNotices({ ...own, needsClientPaid: true }, '2026-11-30'),
+    ).toEqual([]);
+    expect(
+      payoutNotices({ ...own, liabilityOpen: true }, '2026-11-30'),
+    ).toEqual([]);
+  });
+});
+
 describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
   /** A due payout row as the query returns it, with one live receipt of the whole invoice on 10 Nov. */
   const row = (n: number) => ({
@@ -169,6 +230,9 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
     code: n,
     vendorId: 'v1',
     vendor: { name: 'Deepa Staffing' },
+    status: 'DUE',
+    heldAt: null,
+    needsClientPaid: true,
     kind: 'FLAT',
     basisPoints: null,
     amountPaise: 5_000_000,
@@ -177,11 +241,14 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
     dueOn: new Date('2026-11-01T00:00:00Z'),
     seatEligibleOn: null as Date | null,
     replacementEndsOn: null as Date | null,
-    liabilities: [] as { id: string }[],
+    liabilities: [] as { status: string }[],
     joining: {
       invoiceLines: [
         {
+          id: 'line-1',
           invoice: {
+            status: 'ISSUED',
+            settledPaise: 0,
             totalPaise: 1_000_000,
             offsetPaise: 0,
             payments: [
@@ -208,6 +275,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
           .mockResolvedValueOnce(first)
           .mockResolvedValueOnce(second),
       },
+      invoiceLine: linesSeen(),
       notification: {
         findMany: vi.fn().mockResolvedValue([]),
         createManyAndReturn: vi.fn().mockResolvedValue([]),
@@ -247,11 +315,12 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
         ...row(1),
         replacementEndsOn: new Date('2026-12-31T00:00:00Z'),
       },
-      { ...row(2), liabilities: [{ id: 'l1' }] },
+      { ...row(2), liabilities: [{ status: 'PROPOSED' }] },
       { ...row(3), seatEligibleOn: new Date('2026-11-20T00:00:00Z') },
     ]);
     const service = new VendorPayoutNoticesService({
       vendorPayout: { findMany },
+      invoiceLine: linesSeen(),
       notification: {
         findMany: vi.fn().mockResolvedValue([]),
         createManyAndReturn,
@@ -266,7 +335,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
     );
     expect(findMany.mock.calls[0]![0].select).toMatchObject({
       replacementEndsOn: true,
-      liabilities: { where: { status: 'PROPOSED' } },
+      liabilities: { where: { status: { not: 'REJECTED' } } },
     });
     const { data } = createManyAndReturn.mock.calls[0]![0] as {
       data: { kind: string; documentKey: string }[];
@@ -280,6 +349,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
     function build() {
       const prisma = {
         vendorPayout: { findMany: vi.fn().mockResolvedValue([row(1)]) },
+        invoiceLine: linesSeen(),
         notification: {
           findMany: vi.fn().mockResolvedValue([]),
           createManyAndReturn: vi.fn().mockResolvedValue([]),
@@ -361,6 +431,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
           findFirst: vi.fn().mockResolvedValue({ id: 'p0001' }),
           findMany: vi.fn().mockResolvedValue([row(1)]),
         },
+        invoiceLine: linesSeen(),
         notification: {
           findMany: vi.fn().mockResolvedValue([]),
           createManyAndReturn: vi
@@ -528,7 +599,10 @@ describe('payoutNotices and vendorPayoutNotices, boundaries and money (T-1711, T
 
 describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
   const line = (receipts: { amount: number; tds?: number; on?: string }[]) => ({
+    id: 'line-1',
     invoice: {
+      status: 'ISSUED',
+      settledPaise: 0,
       totalPaise: 1_000_000,
       offsetPaise: 0,
       payments: receipts.map((r) => ({
@@ -551,6 +625,9 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
     code: n,
     vendorId: 'v1',
     vendor: { name: 'Deepa Staffing' },
+    status: 'DUE',
+    heldAt: null,
+    needsClientPaid: true,
     kind: 'FLAT',
     basisPoints: null,
     amountPaise: 5_000_000,
@@ -575,6 +652,7 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
         findFirst: vi.fn().mockResolvedValue({ id: 'p0001' }),
         findMany: vi.fn().mockResolvedValue(rows),
       },
+      invoiceLine: linesSeen(),
       notification: {
         findMany: vi.fn().mockResolvedValue([]),
         createManyAndReturn: vi
@@ -702,7 +780,7 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
         AND: unknown[];
       };
       expect(where.AND[0]).toEqual({});
-      expect(where.AND[1]).toEqual({ status: 'DUE', heldAt: null });
+      expect(where.AND[1]).toBe(MAY_BE_PAYABLE);
     });
 
     it('pages until a short page, with the last id as cursor', async () => {
@@ -755,6 +833,31 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
         'payout-due:p0001:2026-11-08',
       ]);
     });
+    it('follows the line of the latest billed joiner of the seat (T-2545)', async () => {
+      const own = line([{ amount: 1_000_000, on: '2026-11-08' }]);
+      const later = line([{ amount: 1_000_000, on: '2026-11-10' }]);
+      const first = row(1, { own: [own] });
+      const { prisma, service } = build([
+        {
+          ...first,
+          joining: {
+            ...first.joining,
+            replacementCases: [
+              {
+                replacementJoining: {
+                  invoiceLines: [later],
+                  submission: { invoiceLines: [] },
+                },
+              },
+            ],
+          },
+        } as typeof first,
+      ]);
+      await service.raiseFor(OWNER, T1);
+      expect(staff(prisma).map((n) => n.documentKey)).toEqual([
+        'payout-due:p0001:2026-11-10',
+      ]);
+    });
     it('drops a payout with no live invoice line, and writes nothing', async () => {
       const { prisma, service } = build([row(1, {})]);
       await service.raiseFor(OWNER, T1);
@@ -781,6 +884,69 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
     });
   });
 
+  describe('a payout released without a client receipt (T-2545, D-22545)', () => {
+    /** An approved cut on a candidate nobody replaced, whose invoice was credited in full; due on 1 Nov. */
+    const cut = (needsClientPaid: boolean) => {
+      const credited = line([]);
+      credited.invoice.offsetPaise = 1_000_000;
+      return {
+        ...row(1, { own: [credited] }),
+        needsClientPaid,
+        adjustmentPaise: -4_000_000,
+        liabilities: [{ status: 'APPROVED', clawbackPaise: 0 }],
+      } as unknown as ReturnType<typeof row>;
+    };
+
+    it.each([true, false])(
+      'tells staff and the vendor once its own day comes (terms wait for the client: %s)',
+      async (needsClientPaid) => {
+        const { prisma, service } = build([cut(needsClientPaid)]);
+        await service.raiseFor(OWNER, T1);
+        expect(staff(prisma)).toEqual([
+          expect.objectContaining({
+            kind: 'VENDOR_PAYOUT_OVERDUE',
+            documentKey: 'payout-overdue:p0001:own-day',
+            message:
+              '₹10,000 of VPY-0001 to Deepa Staffing is overdue: it fell due on 1 Nov 2026 (it does not wait for the client).',
+          }),
+        ]);
+        expect(await service.raiseVendors(T1)).toBe(1);
+      },
+    );
+
+    it('tells nobody while the client still owes a fee for the seat', async () => {
+      const { prisma, service } = build();
+      // The payout page, then no waived id.
+      prisma.vendorPayout.findMany
+        .mockResolvedValueOnce([cut(true)])
+        .mockResolvedValueOnce([]);
+      await service.raiseFor(OWNER, T1);
+      expect(staff(prisma)).toEqual([]);
+    });
+
+    it('tells of a free replacement by the receipt on the invoice of the candidate it replaced', async () => {
+      const free = row(1, {});
+      const { prisma, service } = build([
+        {
+          ...free,
+          joining: {
+            ...free.joining,
+            replacementFor: {
+              originalJoining: {
+                invoiceLines: [line([{ amount: 1_000_000 }])],
+                submission: { invoiceLines: [] },
+              },
+            },
+          },
+        } as typeof free,
+      ]);
+      await service.raiseFor(OWNER, T1);
+      expect(staff(prisma).map((n) => n.documentKey)).toEqual([
+        'payout-due:p0001:2026-11-10',
+      ]);
+    });
+  });
+
   describe('the query', () => {
     it("scopes a Manager's payouts and their receipts through the builders", async () => {
       const manager = { id: 'm1', agencyId: 'a', role: 'MANAGER' } as const;
@@ -788,25 +954,36 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
       await service.raiseFor(manager, T1);
       const arg = prisma.vendorPayout.findMany.mock.calls[0]![0] as {
         where: { AND: unknown[] };
-        select: {
-          joining: {
-            select: {
-              invoiceLines: { where: { invoice: unknown; archivedAt: null } };
-            };
-          };
-        };
       };
-      expect(arg.where.AND[0]).toEqual(vendorPayoutScope(manager));
-      expect(arg.where.AND[1]).toEqual({ status: 'DUE', heldAt: null });
-      expect(arg.select.joining.select.invoiceLines.where).toEqual({
-        archivedAt: null,
-        invoice: invoiceScope(manager),
+      expect(arg.where.AND).toEqual([
+        vendorPayoutScope(manager),
+        MAY_BE_PAYABLE,
+      ]);
+      expect(prisma.invoiceLine.findMany).toHaveBeenCalledWith({
+        where: { id: { in: ['line-1'] }, invoice: invoiceScope(manager) },
+        select: { id: true },
+        take: 1,
       });
-      // Only archived-free lines whose invoice has a live receipt count as a placement's line.
-      expect(JSON.stringify(arg.where.AND[2])).toContain('"archivedAt":null');
-      expect(JSON.stringify(arg.where.AND[2])).toContain(
-        JSON.stringify(invoiceScope(manager)),
+      expect(staff(prisma)).toHaveLength(1);
+    });
+
+    it("tells a Manager nothing of a client's payment on an invoice they may not see", async () => {
+      const { prisma, service } = build([row(1)]);
+      prisma.invoiceLine = linesSeen('line-1');
+      await service.raiseFor({ id: 'm1', agencyId: 'a', role: 'MANAGER' }, T1);
+      expect(staff(prisma)).toEqual([]);
+    });
+
+    it("asks nothing about who may see an invoice in the vendors' own sweep", async () => {
+      const { prisma, service } = build([row(1)]);
+      expect(await service.raiseVendors(new Date('2026-11-20T06:00:00Z'))).toBe(
+        1,
       );
+      // Only the seat's credit notes are read (T-2545).
+      expect(prisma.invoiceLine.findMany).toHaveBeenCalledTimes(1);
+      expect(
+        prisma.invoiceLine.findMany.mock.calls[0]![0].where,
+      ).not.toHaveProperty('invoice');
     });
 
     it('orders soonest due first and reads one page at a time', async () => {
@@ -897,8 +1074,8 @@ describe('payoutNotices money, gaps (r2-11)', () => {
     const percent = payout({ kind: 'PERCENT_OF_CTC', basisPoints: 1000 });
     const expected = releaseSchedule(
       percent.amountPaise,
-      percent.invoice,
-      percent.invoice.receipts,
+      percent.invoice!,
+      percent.invoice!.receipts,
       percent,
     );
     // Half the invoice received releases half the payout; the full collection releases the rest.
@@ -933,7 +1110,7 @@ describe('payoutNotices money, gaps (r2-11)', () => {
     ]);
     // Without the offset the first 400,000 of 1,000,000 releases only 40%.
     const noOffset = payout({
-      invoice: { ...withOffset.invoice, offsetPaise: 0 },
+      invoice: { ...withOffset.invoice!, offsetPaise: 0 },
     });
     expect(payoutNotices(noOffset, '2026-11-17')[0]!.message).toContain(
       '₹20,000 of',
@@ -968,6 +1145,9 @@ describe('VendorPayoutNoticesService, paging and errors (r2-11)', () => {
     code: n,
     vendorId: 'v1',
     vendor: { name: 'Deepa Staffing' },
+    status: 'DUE',
+    heldAt: null,
+    needsClientPaid: true,
     kind: 'FLAT',
     basisPoints: null,
     amountPaise: 5_000_000,
@@ -980,7 +1160,10 @@ describe('VendorPayoutNoticesService, paging and errors (r2-11)', () => {
     joining: {
       invoiceLines: [
         {
+          id: 'line-1',
           invoice: {
+            status: 'ISSUED',
+            settledPaise: 0,
             totalPaise: 1_000_000,
             offsetPaise: 0,
             payments: [
@@ -1006,6 +1189,7 @@ describe('VendorPayoutNoticesService, paging and errors (r2-11)', () => {
         findFirst: vi.fn().mockResolvedValue({ id: 'p0001' }),
         findMany: vi.fn().mockResolvedValue([]),
       },
+      invoiceLine: linesSeen(),
       notification: {
         findMany: vi.fn().mockResolvedValue([]),
         createManyAndReturn: vi

@@ -8,6 +8,7 @@ import {
   type Stage,
   type StageApproval,
 } from '@fa/shared';
+import { EVER_JOINED_SUBMISSION } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** A person as the onboarding-owner rule reads them (T-1715, D-2191). */
@@ -145,12 +146,13 @@ export function decidesStage(
 
 /**
  * Whom `caller` has to ask for this move at this client, null when it is theirs to make or decide (`stageApprovalFrom` in
- * `@fa/shared`, T-2516, D-22516). `hasJoining` = the submission has a joining row now.
+ * `@fa/shared`, T-2516, D-22516). `hasJoining` = the submission has a joining row now,
+ * `hasJoined` = a move to Joined is in its stage log (`JOINED_MOVES`, T-2541).
  */
 export function approvalFor(
   caller: { id: string; role: Role },
   client: OnboardingClient,
-  move: { from: Stage; to: Stage; hasJoining: boolean },
+  move: { from: Stage; to: Stage; hasJoining: boolean; hasJoined: boolean },
 ): StageApproval | null {
   return stageApprovalFrom(caller.role, move, {
     confirmsJoined: confirmsJoined(caller, client),
@@ -179,6 +181,16 @@ export const NOT_JOINED_REQUEST = {
   toStage: 'DROPPED',
   fromStage: { notIn: [...NOT_JOINED_NEVER_FROM] },
   submission: { joining: { isNot: null } },
+} satisfies Prisma.StageChangeRequestWhereInput;
+
+/**
+ * The stage-change requests `isRejoinMove` (`@fa/shared`) is true for, as a `where` (T-2541, D-22541): Dropped back to
+ * Joined for a candidate who had joined.
+ */
+export const REJOIN_REQUEST = {
+  fromStage: 'DROPPED',
+  toStage: 'JOINED',
+  submission: EVER_JOINED_SUBMISSION,
 } satisfies Prisma.StageChangeRequestWhereInput;
 
 /**

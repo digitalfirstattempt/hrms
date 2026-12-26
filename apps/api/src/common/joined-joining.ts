@@ -18,6 +18,11 @@ export const EVER_JOINED_SUBMISSION = {
   stageChanges: { some: { toStage: 'JOINED' } },
 } satisfies Prisma.SubmissionWhereInput;
 
+/** `EVER_JOINED_SUBMISSION` of one submission, as a Prisma select of its `_count`: above 0 = the candidate did join (T-2541). */
+export const JOINED_MOVES = {
+  select: { stageChanges: { where: { toStage: 'JOINED' } } },
+} satisfies Prisma.SubmissionCountOutputTypeDefaultArgs;
+
 /**
  * The one definition of a joining that counts (T-432, D-095): a `joinings` row whose submission is
  * live and at Joined now. Which month it falls in is the row's `joiningDate`, in the India

@@ -38,10 +38,12 @@ const decidesFrom = (status: JoiningStatus) => status === "SCHEDULED" || status 
  * The statuses this caller may set from `status`. Joined from Pending or Not joined is confirmed only by the onboarding
  * owner or the Owner (`confirmsJoined`, T-2363, D-22363); anyone else asks from the pipeline's Move stage. Not joined
  * stays with the onboarding person, the client's Manager and the Owner (`decidesOutcome`, T-2240, D-22240). A drop after
- * joining is the client's Manager's and the Owner's (`decidesStage`, T-2516, D-22516). The API
+ * joining is the client's Manager's and the Owner's (`decidesStage`, T-2516, D-22516), and its correction back to Joined
+ * belongs to the people who decide the joining (`decidesOutcome`, T-2541, D-22541). The API
  * refuses anyone else, so the form offers only what the caller may do; empty = no form.
  */
 export function statusChoices(status: JoiningStatus, joining: Pick<Joining, "confirmsJoined" | "decidesOutcome" | "decidesStage">): JoiningStatus[] {
+  if (status === "DROPPED" && !joining.decidesOutcome) return [];
   if (!decidesFrom(status)) return NEXT_STATUS[status].filter((s) => s !== "DROPPED" || joining.decidesStage);
   if (!joining.decidesOutcome) return [];
   return NEXT_STATUS[status].filter((s) => s !== "JOINED" || joining.confirmsJoined);
@@ -139,6 +141,11 @@ export function JoiningStatusSection({ joining, onDone }: { joining: Joining; on
       )}
       {NEXT_STATUS[status].includes("DROPPED") && !joining.decidesStage && (
         <p className="text-sm text-muted-foreground">The client&apos;s Manager or the Owner drops someone who joined. Use Move stage in the pipeline to ask them.</p>
+      )}
+      {status === "DROPPED" && !joining.decidesOutcome && (
+        <p className="text-sm text-muted-foreground">
+          The onboarding owner, the client&apos;s Manager or the Owner moves someone who dropped back to Joined. Use Move stage in the pipeline to ask them.
+        </p>
       )}
       {mayChange && (
         <Form error={move.error ?? patch.error} className="grid gap-3" onSubmit={onSubmit} aria-describedby={move.isError || patch.isError ? "status-error" : undefined}>

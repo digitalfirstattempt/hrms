@@ -1403,10 +1403,9 @@ describe('T-1712: views, notices, resume and conversion', () => {
           callStatus: 'INTERESTED',
           callStatusAt: expect.any(Date),
           callStatusById: 'u-1',
-          pickedById: 'u-1',
-          pickedAt: expect.any(Date),
         },
       });
+      // The conversion itself picked it (T-2542), so the call writes no second pick.
       expect(tx.jobApplicationCallChange.create.mock.calls).toEqual([
         [
           {
@@ -1453,6 +1452,54 @@ describe('T-1712: views, notices, resume and conversion', () => {
       expect(appUpdate.mock.calls.some((c) => c[0].data.callStatus)).toBe(
         false,
       );
+    });
+  });
+
+  describe('T-2542 a conversion picks the application', () => {
+    const step = {
+      interestedConfirmed: true as const,
+      channel: 'CALL' as const,
+    };
+    const converted = (appUpdate: ReturnType<typeof vi.fn>) =>
+      appUpdate.mock.calls[0]?.[0].data;
+
+    it.each([undefined, step])(
+      'nobody picked it: the converter does, at the same time, with one pick log row (%j)',
+      async (putForward) => {
+        const { service, tx, appUpdate, caller } = convertSetup(app);
+        await service.convert(caller, 'x', putForward);
+        const data = converted(appUpdate);
+        expect(data).toMatchObject({ pickedById: 'u-1', convertedById: 'u-1' });
+        expect(data.pickedAt).toBeInstanceOf(Date);
+        expect(data.pickedAt).toBe(data.convertedAt);
+        expect(tx.jobApplicationPick.create.mock.calls).toEqual([
+          [{ data: { applicationId: 'x', pickedById: 'u-1' } }],
+        ]);
+      },
+    );
+
+    it.each([undefined, step])(
+      'whoever picked it first stays, with no pick log row (%j)',
+      async (putForward) => {
+        const { service, tx, appUpdate, caller } = convertSetup({
+          ...app,
+          pickedById: 'u-9',
+        });
+        await service.convert(caller, 'x', putForward);
+        for (const [args] of appUpdate.mock.calls) {
+          expect(args.data).not.toHaveProperty('pickedById');
+          expect(args.data).not.toHaveProperty('pickedAt');
+        }
+        expect(tx.jobApplicationPick.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a link to an existing candidate picks it too', async () => {
+      const { service, candidates, tx, appUpdate, caller } = convertSetup(app);
+      candidates.linkableDuplicate.mockResolvedValue('c-old');
+      await service.convert(caller, 'x');
+      expect(converted(appUpdate)).toMatchObject({ pickedById: 'u-1' });
+      expect(tx.jobApplicationPick.create).toHaveBeenCalledTimes(1);
     });
   });
 

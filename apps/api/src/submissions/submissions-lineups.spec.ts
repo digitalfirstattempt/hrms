@@ -807,6 +807,7 @@ describe('SubmissionsService lineups and remarks (T-2471)', () => {
     owner: { id: ownerId, name: 'Deepa' },
     rejectionReason: null,
     clientFieldAnswers: null,
+    _count: { stageChanges: 0 },
     stageChanges: [],
     stageRequests: [],
     interviews: [] as { id: string }[],

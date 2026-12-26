@@ -189,7 +189,8 @@ export class JoiningResponse {
 
   /**
    * True when the caller decides this joining's outcome (T-2240, D-22240): the Owner, the client's Manager or its
-   * onboarding owner. Only they confirm Not joined from Pending and write the final remark.
+   * onboarding owner. Only they confirm Not joined from Pending, move someone who joined and dropped
+   * back to Joined (T-2541, D-22541) and write the final remark.
    */
   @ApiProperty()
   decidesOutcome: boolean;

@@ -3073,6 +3073,8 @@ model Candidate {
   noteLog               CandidateNote[]
   /// Re-engagement contact log (T-843, D-183).
   contacts              CandidateContact[]
+  /// The latest call status in `contacts`, for filtering only (T-2543); a view.
+  latestCall            CandidateLatestCall?
   /// Duplicates merged into this record, and the merge that made this record a duplicate (T-841, D-291).
   mergesIn              CandidateMerge[]       @relation("MergeSurvivor")
   mergedInto            CandidateMerge[]       @relation("MergeLoser")
@@ -3513,6 +3515,17 @@ model Interview {
   @@index([status])
   @@index([createdById])
   @@map("interviews")
+}
+
+/// The latest of the four call statuses in each candidate's contact log (T-2543, D-22543), null without one. For
+/// filtering Partner applications with no job; read it through the candidate, it has no agency column.
+view CandidateLatestCall {
+  candidateId String          @unique
+  outcome     ContactOutcome?
+
+  candidate Candidate @relation(fields: [candidateId], references: [id])
+
+  @@map("candidate_latest_calls")
 }
 
 /// One row per submission with the date of its latest round that was not cancelled, null without one (T-2512, D-22512):
@@ -7498,7 +7511,8 @@ model Incentive {
   /// Integer paise, always > 0 (CHECK).
   amountPaise           Int
   /// The amount before the client's drop payout rule cut it to the days served (T-2367, D-22367): set with the REDUCED
-  /// event, put back and cleared when a replacement joins or the candidate is back at Joined. Null otherwise.
+  /// event, put back and cleared when a replacement joins or the candidate is back at Joined; on a row already PAID only
+  /// cleared, and the rest is raised as its own row (T-2544). Null otherwise.
   amountBeforeDropPaise Int?
   /// Joining date + the client's billing days (SLAB: the latest of the month's joinings).
   dueOn                 DateTime          @db.Date
@@ -7507,6 +7521,8 @@ model Incentive {
   receiptOn             DateTime?         @db.Date
   /// 0 on a first row; 1, 2, ... on each slab top-up (D-22464): when a slab month's count grows (a joining
   /// recorded late), the difference to the tier the full count reaches is raised as its own row, keyed one past the last.
+  /// Also on the rest of an incentive paid at its cut amount once the cut no longer applies (T-2544, D-22544). In every
+  /// unique key below.
   topUpSeq              Int               @default(0)
   status                IncentiveStatus   @default(PENDING)
   approvedById          String?
@@ -7537,11 +7553,11 @@ model Incentive {
   payslip    Payslip?         @relation(fields: [payslipId], references: [id])
   events     IncentiveEvent[]
 
-  @@unique([ruleId, joiningId], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
-  @@unique([ruleId, joiningId, receiptOn], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([ruleId, joiningId, topUpSeq], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([ruleId, joiningId, receiptOn, topUpSeq], where: raw("\"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@unique([ruleId, recipientId, month, topUpSeq], where: raw("\"joiningId\" IS NULL AND \"status\" <> 'LAPSED'"))
   @@unique([joiningId, recipientId, topUpSeq], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NULL AND \"status\" <> 'LAPSED'"))
-  @@unique([joiningId, recipientId, receiptOn], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
+  @@unique([joiningId, recipientId, receiptOn, topUpSeq], where: raw("\"ruleId\" IS NULL AND \"joiningId\" IS NOT NULL AND \"receiptOn\" IS NOT NULL AND \"status\" <> 'LAPSED'"))
   @@index([recipientId, month])
   @@index([status, month])
   @@index([ruleId])
@@ -11175,7 +11191,7 @@ model JobApplication {
   callStatus           ContactOutcome?
   callStatusAt         DateTime?
   callStatusById       String?
-  /// The staff member who claimed the application (T-2473, D-22472): set once, by the first call status or the Pick action. Both set or both null (CHECK).
+  /// The staff member who claimed the application (T-2473, D-22472): set once, by the first call status, the Pick action or the conversion (T-2542). Both set or both null (CHECK).
   pickedById           String?
   pickedAt             DateTime?
   /// The job the applicant was put forward to when it is not the one they applied for by a one-step conversion (T-2473). "Aligned for" reads it only when the candidate has no live submission made after the application (T-2510).
@@ -11226,8 +11242,8 @@ model JobApplicationCallChange {
   @@map("job_application_call_changes")
 }
 
-/// Who picked a job application and when (T-2481): one row each time `pickedById` is set (the Pick action or the first
-/// call status), append-only (trigger), shown in the Audit Center as "Application picked".
+/// Who picked a job application and when (T-2481): one row each time `pickedById` is set (the Pick action, the first
+/// call status or the conversion), append-only (trigger), shown in the Audit Center as "Application picked".
 model JobApplicationPick {
   id            String   @id @default(uuid())
   applicationId String

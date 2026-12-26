@@ -27,19 +27,29 @@ const LOCKED = {
 /** What the eligibility re-read under the lock answers, on the locked row's due day. */
 function factsFor(locked: object, clientPaid = true) {
   return {
+    id: PAYOUT,
     status: 'DUE',
     dueOn: (locked as { dueOn: Date }).dueOn,
     replacementEndsOn: null,
     seatEligibleOn: null,
     needsClientPaid: true,
     liabilities: [],
-    // The release read (T-1711): no client invoice line, so no pro-rata cap applies.
     kind: 'FLAT',
     basisPoints: null,
     joining: {
-      _count: { invoiceLines: clientPaid ? 1 : 0 },
-      invoiceLines: [],
-      submission: { _count: { invoiceLines: 0 }, invoiceLines: [] },
+      invoiceLines: [
+        {
+          id: 'line-1',
+          invoice: {
+            status: 'ISSUED',
+            totalPaise: 100_000,
+            settledPaise: clientPaid ? 100_000 : 0,
+            offsetPaise: 0,
+            payments: [],
+          },
+        },
+      ],
+      submission: { invoiceLines: [] },
     },
   };
 }
@@ -52,6 +62,7 @@ function setup(
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([locked]),
     invoice: { fields: {} },
+    invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
     vendorPayout: {
       update: vi.fn(),
       findUniqueOrThrow: vi
@@ -129,7 +140,6 @@ describe('VendorPayoutsService approval steps', () => {
     const { tx, service } = setup({ status: 'DUE' });
     tx.user.findMany.mockResolvedValue([{ id: 'acc-1' }]);
     tx.vendorPayout.findUniqueOrThrow
-      .mockResolvedValueOnce(factsFor(LOCKED))
       .mockResolvedValueOnce(factsFor(LOCKED))
       .mockResolvedValueOnce({ code: 12, vendor: { name: 'Deepa Staffing' } });
     await settle(service.approve(MANAGER, PAYOUT, NOW));
@@ -290,6 +300,7 @@ describe('VendorPayoutsService.markPaid approval gate', () => {
     const prisma = {
       vendorPayout: { findFirst: vi.fn().mockResolvedValue(read) },
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
     };
     const service = new VendorPayoutsService(
@@ -332,11 +343,9 @@ describe('VendorPayoutsService approval steps: the re-read after the write', () 
     joining: {
       joiningDate: new Date('2026-09-01T00:00:00.000Z'),
       invoiceLines: [] as object[],
-      _count: { invoiceLines: 1 },
       submission: {
         candidate: { id: 'c-1', code: 'CAND-1', name: 'Deepa' },
         invoiceLines: [] as object[],
-        _count: { invoiceLines: 0 },
       },
     },
     agreement: null,
@@ -380,6 +389,7 @@ describe('VendorPayoutsService approval steps: the re-read after the write', () 
       vendorPayout: { findFirst, findMany: vi.fn().mockResolvedValue([]) },
       vendorPayoutLiability: { findMany: vi.fn().mockResolvedValue([]) },
       invoice: { fields: {} },
+      invoiceLine: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
     };
     const service = new VendorPayoutsService(

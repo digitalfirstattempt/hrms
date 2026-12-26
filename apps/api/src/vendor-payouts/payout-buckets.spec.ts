@@ -1,11 +1,15 @@
 import {
+  clientOwesNothingWhere,
+  SEAT_DECIDES_WHERE,
+} from './commission-engine.js';
+import {
   HELD_WHERE,
-  PAYABLE_BATCH,
   PENDING_APPROVAL_WHERE,
   RELEASED_WHERE,
   payablePayoutIds,
   payoutBucketWhere,
 } from './payout-buckets.js';
+import { PAYABLE_BATCH, seatPaidPayoutIds } from './payout-earnings-read.js';
 
 const TODAY = '2026-12-22';
 const SCOPE = { vendorId: 'v1' };
@@ -16,7 +20,10 @@ function row(id: string, over: object = {}, receipts?: [string, number][]) {
   const invoiceLines = receipts
     ? [
         {
+          id: `line-${id}`,
           invoice: {
+            status: 'ISSUED',
+            settledPaise: 0,
             totalPaise: 1_000_000,
             offsetPaise: 0,
             payments: receipts.map(([on, paise]) => ({
@@ -50,7 +57,9 @@ function row(id: string, over: object = {}, receipts?: [string, number][]) {
 const db = (...pages: object[][]) => {
   const findMany = vi.fn();
   for (const page of pages) findMany.mockResolvedValueOnce(page);
-  return { vendorPayout: { findMany } };
+  // No replacement credit notes unless a case says so.
+  const invoiceLine = { findMany: vi.fn().mockResolvedValue([]) };
+  return { vendorPayout: { findMany }, invoiceLine };
 };
 
 describe('payablePayoutIds (T-2507c)', () => {
@@ -117,6 +126,80 @@ describe('payablePayoutIds (T-2507c)', () => {
     ).resolves.toEqual({ DUE: ['over'], OVERDUE: ['decided'] });
   });
 
+  it('lets a share the client will never pay for fall due by its own day (T-2545, D-22545)', async () => {
+    const approved = [
+      { status: 'APPROVED', clawbackPaise: 0, recoveredAt: null },
+    ];
+    const read = db(
+      [
+        row('free', { liabilities: approved }),
+        row('fee-owed', { liabilities: approved }),
+      ],
+      [{ id: 'free' }],
+    );
+    await expect(
+      payablePayoutIds(read as never, SCOPE, TODAY),
+    ).resolves.toEqual({ DUE: [], OVERDUE: ['free'] });
+    const [first, second] = read.vendorPayout.findMany.mock.calls;
+    expect(first[0].where.AND[1].OR).toContain(SEAT_DECIDES_WHERE);
+    expect(second[0].where).toEqual({
+      AND: [{ id: { in: ['free', 'fee-owed'] } }, clientOwesNothingWhere(0)],
+    });
+  });
+
+  /** An approved liability, on a seat whose only invoice (₹10,000) has these figures and no receipt. */
+  const dropped = { liabilities: [{ status: 'APPROVED', clawbackPaise: 0 }] };
+  const invoiceOf = (
+    id: string,
+    over: object,
+    receipts: [string, number][] = [],
+  ) => {
+    const [line] = row(id, {}, receipts).joining.invoiceLines;
+    return [{ ...line, invoice: { ...line.invoice, ...over } }];
+  };
+  const own = (invoiceLines: object[], before?: object[]) => ({
+    joining: {
+      invoiceLines,
+      submission: { invoiceLines: [] },
+      ...(before && {
+        replacementFor: {
+          originalJoining: {
+            invoiceLines: before,
+            submission: { invoiceLines: [] },
+          },
+        },
+      }),
+    },
+  });
+
+  it('is not capped by a fully credited invoice on terms that do not wait for the client either (T-2545)', async () => {
+    const credited = own(invoiceOf('x', { offsetPaise: 1_000_000 }));
+    const read = db(
+      [
+        row('easy', { ...dropped, ...credited, needsClientPaid: false }),
+        row('standard', { ...dropped, ...credited }),
+      ],
+      [{ id: 'easy' }, { id: 'standard' }],
+    );
+    await expect(
+      payablePayoutIds(read as never, SCOPE, TODAY),
+    ).resolves.toEqual({ DUE: [], OVERDUE: ['easy', 'standard'] });
+  });
+
+  it('releases a free replacement by the invoice of the candidate it replaced, and only when paid (T-2545)', async () => {
+    const paid = invoiceOf('a', {}, [['2026-12-01', 1_000_000]]);
+    const read = db([
+      row('c-paid', own([], paid)),
+      row('c-unpaid', own([], invoiceOf('b', {}))),
+      // It dropped too and is settled, but the seat is billed: no waiver is asked for.
+      row('c-dropped', { ...dropped, ...own([], invoiceOf('d', {})) }),
+    ]);
+    await expect(
+      payablePayoutIds(read as never, SCOPE, TODAY),
+    ).resolves.toEqual({ DUE: [], OVERDUE: ['c-paid'] });
+    expect(read.vendorPayout.findMany).toHaveBeenCalledTimes(1);
+  });
+
   it("reads every batch under the caller's scope, only unpaid payouts that are not held", async () => {
     const full = Array.from({ length: PAYABLE_BATCH }, (_, i) =>
       row(`p${i}`, { needsClientPaid: false }),
@@ -179,5 +262,102 @@ describe('payoutBucketWhere', () => {
       payoutBucketWhere(read as never, SCOPE, 'HELD', TODAY),
     ).resolves.toEqual(HELD_WHERE);
     expect(read.vendorPayout.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('seatPaidPayoutIds (T-2545, D-22545)', () => {
+  it("gives the payouts whose seat's latest billed line is paid, or whose client owes nothing, and no other", async () => {
+    const line = (id: string, settledPaise: number) => ({
+      id,
+      invoice: {
+        status: 'ISSUED',
+        totalPaise: 100,
+        settledPaise,
+        offsetPaise: 0,
+        payments: [],
+      },
+    });
+    const replaced = (own: object[], later: object[]) => ({
+      joining: {
+        invoiceLines: own,
+        submission: { invoiceLines: [] },
+        replacementCases: [
+          {
+            replacementJoining: {
+              invoiceLines: later,
+              submission: { invoiceLines: [] },
+              replacementCases: [],
+            },
+          },
+        ],
+      },
+    });
+    const read = db(
+      [
+        row('later-paid', replaced([], [line('l-1', 100)])),
+        row('later-unpaid', replaced([line('l-2', 100)], [line('l-3', 99)])),
+        row('waived', { liabilities: [{ status: 'APPROVED' }] }),
+        row('nobody-billed', replaced([], [])),
+        row('earlier-paid', {
+          joining: {
+            invoiceLines: [],
+            submission: { invoiceLines: [] },
+            replacementFor: {
+              originalJoining: {
+                invoiceLines: [line('l-4', 100)],
+                submission: { invoiceLines: [] },
+              },
+            },
+          },
+        }),
+      ],
+      [{ id: 'waived' }],
+    );
+    await expect(seatPaidPayoutIds(read as never, SCOPE)).resolves.toEqual([
+      'later-paid',
+      'waived',
+      'earlier-paid',
+    ]);
+    expect(read.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
+      AND: [SCOPE, SEAT_DECIDES_WHERE],
+    });
+  });
+
+  it('leaves out a payout whose paid fee was credited back, in the filters and the tiles alike', async () => {
+    const [line] = row('back', {}, [['2026-12-01', 1_000_000]]).joining
+      .invoiceLines;
+    const paid = {
+      id: 'back',
+      invoice: { ...line.invoice, settledPaise: 1_000_000 },
+    };
+    const joining = { invoiceLines: [paid], submission: { invoiceLines: [] } };
+    const payableOf = async (
+      ...[read, scope]: Parameters<typeof seatPaidPayoutIds>
+    ) => (await payablePayoutIds(read, scope, TODAY)).OVERDUE;
+    const note = {
+      id: 'back',
+      feePaise: 50,
+      invoice: {
+        creditDebitNotes: [{ invoiceLineId: null, subtotalPaise: 50 }],
+        lines: [{ id: 'back', feePaise: 50 }],
+      },
+    };
+    for (const read of [seatPaidPayoutIds, payableOf]) {
+      const plain = db([row('p-1', { joining })]);
+      await expect(read(plain as never, SCOPE)).resolves.toEqual(['p-1']);
+      const credited = db([row('p-1', { joining })]);
+      credited.invoiceLine.findMany.mockResolvedValue([note]);
+      await expect(read(credited as never, SCOPE)).resolves.toEqual([]);
+    }
+  });
+
+  it('reads every batch by cursor', async () => {
+    const full = Array.from({ length: PAYABLE_BATCH }, (_, i) => row(`p-${i}`));
+    const read = db(full, []);
+    await expect(seatPaidPayoutIds(read as never, SCOPE)).resolves.toEqual([]);
+    expect(read.vendorPayout.findMany.mock.calls[1][0]).toMatchObject({
+      cursor: { id: `p-${PAYABLE_BATCH - 1}` },
+      skip: 1,
+    });
   });
 });
