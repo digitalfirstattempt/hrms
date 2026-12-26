@@ -18,14 +18,14 @@ import {
   recordLiability,
 } from './payout-liability.service.js';
 import {
-  DROP_DAY_CORRECTED_NOTE,
   DROP_RULE_NOTE,
-  DROP_RULE_REJECTED_NOTE,
   giveSeatRest,
   holdDroppedPayout,
   keepWholePayout,
   rejectDropRuleLiabilities,
   SEAT_DROP_RULE_NOTE,
+  SEAT_REST_CHANGED_NOTE,
+  SYSTEM_REJECTIONS,
 } from './payout-sync.js';
 
 /** What the drop payout rule did to the placement's vendor payout. */
@@ -119,10 +119,6 @@ export async function presetDropLiability(
   }
 }
 
-/** Why the rule's waiting liability on a dropped replacement's payout is worked out again (T-2545b). */
-export const SEAT_REST_CHANGED_NOTE =
-  "An earlier candidate of this position keeps less now, so the drop payout rule's liability is worked out again on the new amount.";
-
 /** Who decides, and when: the recorder of what the rule proposes. */
 type Decider = { id: string; agencyId: string; now: Date };
 
@@ -213,9 +209,7 @@ async function answeredByHand(
       status: 'REJECTED',
       note: SEAT_DROP_RULE_NOTE,
       droppedOn: toDbDate(placement.dropDay),
-      decisionNote: {
-        notIn: [DROP_RULE_REJECTED_NOTE, DROP_DAY_CORRECTED_NOTE],
-      },
+      decisionNote: { notIn: SYSTEM_REJECTIONS },
     },
   });
   return answered > 0;

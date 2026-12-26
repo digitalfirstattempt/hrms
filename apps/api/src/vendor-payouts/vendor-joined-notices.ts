@@ -141,7 +141,7 @@ export async function notifyVendorJoined(
  * (`REPRICED`; the vendor hears only its own amount, never the fee), the drop hold started (`HELD`; `HELD_SEAT`
  * when the one who left had replaced this candidate, T-2546) or ended
  * (`RELEASED`), or it replaces a candidate whose payout keeps part of the seat's amount (`SEAT_SHARE`,
- * T-2545) or gets part of it back because that candidate keeps less now (`SEAT_REST`, T-2546, T-2545b), or its replacement was already paid part (`SEAT_PAID`) or all (`CANCELLED_SEAT_PAID`) of it, or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
+ * T-2545) or gets part of it back because that candidate keeps less now (`SEAT_REST`, T-2546, T-2545b), or what a drop took is given back as the candidate returned (`BACK_AT_JOINED`), or its replacement was already paid part (`SEAT_PAID`) or all (`CANCELLED_SEAT_PAID`) of it, or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
  * the correction of the joined notice's amount), or its joining moved into a month below the slab's first tier
  * (`CANCELLED_SLAB`), or a payment the vendor was told of was reversed (`PAYMENT_REVERSED`, T-2508; `cancelled` when the
  * payout went with it). `eventId` is the payout event the change wrote: one notice per event.
@@ -154,7 +154,8 @@ export type VendorPayoutChange =
         | 'REPRICED'
         | 'SEAT_SHARE'
         | 'SEAT_PAID'
-        | 'SEAT_REST';
+        | 'SEAT_REST'
+        | 'BACK_AT_JOINED';
       eventId: string;
       fromPaise: number;
       toPaise: number;
@@ -201,6 +202,8 @@ export function vendorPayoutChangeMessage(
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): a replacement for this position was already paid the rest, so the position is paid one full amount.`;
     case 'SEAT_REST':
       return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): the earlier candidate of this position keeps less, so the position is paid one full amount.`;
+    case 'BACK_AT_JOINED':
+      return `${payout} is now ${formatRupees(change.toPaise)} (was ${formatRupees(change.fromPaise)}): the candidate for this position is back, so what was taken back for the earlier drop is paid again.`;
     case 'CANCELLED_SEAT_PAID':
       return `${payout} is cancelled: a replacement for this position was already paid, so nothing is left to pay for this joining.`;
     case 'PAYMENT_REVERSED':

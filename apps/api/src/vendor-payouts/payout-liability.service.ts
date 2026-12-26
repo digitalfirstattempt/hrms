@@ -57,6 +57,7 @@ import {
 import {
   DROP_HOLD_REASON,
   DROP_RULE_NOTES,
+  DROP_UNDONE_REASON,
   giveSeatRest,
   lockSeatOf,
   PAYOUT_CHANGED,
@@ -680,6 +681,8 @@ export async function recordLiability(
         { liability: { isNot: null } },
         { nettedLiability: { isNot: null } },
         { offset: { isNot: null } },
+        // What a return to Joined gave back of an earlier liability (T-2545b).
+        { reason: DROP_UNDONE_REASON },
       ],
     },
     _sum: { amountPaise: true },

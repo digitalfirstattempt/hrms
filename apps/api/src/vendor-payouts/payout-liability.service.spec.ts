@@ -23,6 +23,7 @@ import {
 import {
   DROP_HOLD_REASON,
   DROP_RULE_NOTE,
+  DROP_UNDONE_REASON,
   PAYOUT_CHANGED,
 } from './payout-sync.js';
 
@@ -219,6 +220,7 @@ describe('recordLiability (T-2367: the one writer)', () => {
             { liability: { isNot: null } },
             { nettedLiability: { isNot: null } },
             { offset: { isNot: null } },
+            { reason: DROP_UNDONE_REASON },
           ],
         },
         _sum: { amountPaise: true },

@@ -25,6 +25,7 @@ import {
 } from '../common/replacement-period.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { BILLABLE_JOINING } from '../invoices/billable-page.js';
+import { DROP_DAY_OUTSIDE_NOTE } from '../incentives/incentive-sync.js';
 import { formatRupees } from '../payments/rupees.js';
 import {
   effectiveTerms,
@@ -36,6 +37,7 @@ import {
 } from './commission-engine.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
 import { payoutOwnDay } from './payout-earnings.js';
+import { openClawbackPaise } from './payout-clawback-offset.js';
 import { vendorPayoutCode } from './payout-liability.js';
 import { creditedSeatLines } from './payout-seat-facts.js';
 import { paidInFullData } from './payout-settled.js';
@@ -78,6 +80,17 @@ export const DROP_RULE_NOTES = [DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE] as const;
 /** Why a waiting drop-rule liability is rejected when the drop hold is lifted (T-2367, D-22367). */
 export const DROP_RULE_REJECTED_NOTE =
   'A replacement joined, or the candidate is back at Joined, so the payout is restored and the drop rule does not apply.';
+
+/** Why an approved liability of an earlier drop ends when the person is back at Joined (T-2545b, D-22551). */
+export const DROP_UNDONE_NOTE =
+  'The candidate is back at Joined, so nothing is owed back for the earlier drop and this liability no longer applies.';
+
+/**
+ * Why a payout goes up again then (the vendor reads it, so it names nobody). Such an adjustment only takes back what a
+ * liability wrote, so like the liability's own it is left out of what the payout is worth (`seatMoney`, `recordLiability`).
+ */
+export const DROP_UNDONE_REASON =
+  'The candidate for this position is back, so what was taken back for the earlier drop is paid again.';
 
 /** Why the own payout of a replacement is cancelled when the dropped placement's payout stands (T-1747, FLOW-048). */
 export const REPLACEMENT_SEAT_REASON =
@@ -135,6 +148,13 @@ export async function syncVendorPayout(
   move: StageMove,
 ): Promise<void> {
   if (move.to === 'JOINED' && move.from !== 'JOINED') {
+    // What an approved liability of their earlier drop took is given back first, so the payout that pays the seat stands again.
+    await undoSettledDrops(
+      tx,
+      { submissionId: move.submissionId },
+      move.userId,
+      { byHand: true },
+    );
     await raisePayout(tx, move);
   } else if (move.from === 'JOINED' && move.to !== 'JOINED') {
     if (move.to === 'DROPPED') {
@@ -1137,6 +1157,19 @@ export const DROP_RULE_FULL_PAYOUT_NOTE =
 export const DROP_DAY_CORRECTED_NOTE =
   "The drop day was corrected, so the drop payout rule's liability is worked out again on the new day.";
 
+/** Why the rule's waiting liability on a dropped replacement's payout is worked out again (T-2545b). */
+export const SEAT_REST_CHANGED_NOTE =
+  "An earlier candidate of this position keeps less now, so the drop payout rule's liability is worked out again on the new amount.";
+
+/** The system's own reasons for ending a liability: none of them is a person's answer to a drop (T-2545b). */
+export const SYSTEM_REJECTIONS: string[] = [
+  DROP_RULE_REJECTED_NOTE,
+  DROP_UNDONE_NOTE,
+  DROP_DAY_CORRECTED_NOTE,
+  DROP_DAY_OUTSIDE_NOTE,
+  SEAT_REST_CHANGED_NOTE,
+];
+
 /**
  * Lifts the hold a drop put on the payout (T-1720): the replacement joining was linked, the candidate is back at Joined,
  * the client's drop rule is Full, or a corrected drop day is outside the period. The row is the original one, so it is
@@ -1480,6 +1513,7 @@ const SEAT_MONEY_SELECT = {
         { liability: { isNot: null } },
         { nettedLiability: { isNot: null } },
         { offset: { isNot: null } },
+        { reason: DROP_UNDONE_REASON },
         { reason: { in: SEAT_REASONS } },
       ],
     },
@@ -1701,12 +1735,6 @@ async function reduceForSeat(
   });
 }
 
-/** An approved liability of the drop rule: it settled a drop of that joining, or of who replaced it. */
-const SETTLED_DROP = {
-  status: 'APPROVED',
-  note: { in: [...DROP_RULE_NOTES] },
-} satisfies Prisma.VendorPayoutLiabilityWhereInput;
-
 /** What the client's drop rule takes of an amount, for the days of the person who dropped. */
 export type DropShare = {
   rule: VendorLiabilityRule;
@@ -1718,8 +1746,7 @@ export type DropShare = {
  * Gives back what was taken off the payout of a replacement at Joined, when the seat no longer pays the full amount
  * (`seatIsFull`): an approved liability cut an earlier payout while they were away (T-2546) or in the seat (T-2545b). Their own payout is live (it was
  * paid in part before the link), so no new one is raised; it goes up to one full amount less what the others keep, never by
- * more than was taken off, except when the drop rule's approved liability settled an earlier drop of theirs: that one
- * stands, and what it took is part of the rest (D-22546 line 5). A `PAID` one is due again for the rest; its payments stay. `settled` is set when that person has
+ * more than was taken off. A `PAID` one is due again for the rest; its payments stay. `settled` is set when that person has
  * dropped and an approved liability settled their payout already (T-2545b): it can carry no second one, so only what the
  * client's rule leaves of the rest is given back.
  */
@@ -1733,16 +1760,9 @@ async function returnSeatShare(
     where: {
       joining,
       status: { in: ['DUE', 'PAID'] },
-      OR: [
-        { adjustments: { some: { reason: SEAT_SHARE_REASON } } },
-        { liabilities: { some: SETTLED_DROP } },
-      ],
+      adjustments: { some: { reason: SEAT_SHARE_REASON } },
     },
-    select: {
-      id: true,
-      joiningId: true,
-      liabilities: { where: SETTLED_DROP, select: { id: true } },
-    },
+    select: { id: true, joiningId: true },
   });
   if (!own) return;
   const earlier = await earlierSeatJoinings(tx, own.joiningId);
@@ -1758,10 +1778,7 @@ async function returnSeatShare(
   });
   const { keptPaise, fullPaise } = seatMoney(row);
   const share = -(await seatShareOf(tx, own.id, [SEAT_SHARE_REASON]));
-  const missing = fullPaise - kept.paise - keptPaise;
-  // Only whoever is in the seat now gets more than their own share back.
-  const whole = own.liabilities.length > 0 && later.length === 0;
-  let back = whole ? missing : Math.min(share, missing);
+  let back = Math.min(share, fullPaise - kept.paise - keptPaise);
   if (settled) {
     const worth = keptPaise + sumPaise(row.liabilities);
     const rest = Math.max(Math.min(share, fullPaise - kept.paise - worth), 0);
@@ -1775,17 +1792,27 @@ async function returnSeatShare(
     back = rest - (taken(worth + rest) - taken(worth));
   }
   if (back <= 0) return;
+  await addBack(tx, row, back, SEAT_SHARE_REASON, 'SEAT_REST', userId);
+}
+
+/**
+ * Adds `back` to a locked payout with an adjustment: it is due again for the rest, its payments stay, an approval ends and
+ * the vendor hears of it.
+ */
+async function addBack(
+  tx: Prisma.TransactionClient,
+  row: LockedMoney,
+  back: number,
+  reason: string,
+  kind: 'SEAT_REST' | 'BACK_AT_JOINED',
+  userId: string,
+): Promise<void> {
   await tx.vendorPayoutAdjustment.create({
-    data: {
-      payoutId: own.id,
-      amountPaise: back,
-      reason: SEAT_SHARE_REASON,
-      byId: userId,
-    },
+    data: { payoutId: row.id, amountPaise: back, reason, byId: userId },
     select: { id: true },
   });
   await tx.vendorPayout.update({
-    where: { id: own.id },
+    where: { id: row.id },
     data: {
       adjustmentPaise: row.adjustmentPaise + back,
       approvedAt: null,
@@ -1804,7 +1831,7 @@ async function returnSeatShare(
   if (row.approvedAt) {
     await tx.vendorPayoutEvent.create({
       data: {
-        payoutId: own.id,
+        payoutId: row.id,
         kind: 'APPROVAL_REVOKED',
         fromStatus: row.status,
         toStatus: 'DUE',
@@ -1816,22 +1843,209 @@ async function returnSeatShare(
   }
   const event = await tx.vendorPayoutEvent.create({
     data: {
-      payoutId: own.id,
+      payoutId: row.id,
       kind: 'ADJUSTED',
       fromStatus: row.status,
       toStatus: 'DUE',
-      note: `+${formatRupees(back)}: ${SEAT_SHARE_REASON}`,
+      note: `+${formatRupees(back)}: ${reason}`,
       byId: userId,
     },
     select: { id: true },
   });
   const owed = row.amountPaise + row.adjustmentPaise;
-  await notifyVendorPayoutChange(tx, own.id, {
-    kind: 'SEAT_REST',
+  await notifyVendorPayoutChange(tx, row.id, {
+    kind,
     eventId: event.id,
     fromPaise: owed,
     toPaise: owed + back,
   });
+}
+
+/** An approved liability that settled a drop, with what it took. */
+const SETTLED_SELECT = {
+  id: true,
+  payoutId: true,
+  note: true,
+  status: true,
+  createdAt: true,
+  amountPaise: true,
+  payout: { select: { joiningId: true } },
+} satisfies Prisma.VendorPayoutLiabilitySelect;
+
+type SettledDrop = Prisma.VendorPayoutLiabilityGetPayload<{
+  select: typeof SETTLED_SELECT;
+}>;
+
+/**
+ * The approved liabilities that settled an earlier drop of this person, on payouts not cancelled (T-2545b): those on their
+ * own payout, and those on an earlier payout of the seat that answered their drop. The latter were recorded after they took
+ * the seat, and are the drop rule's, or by hand after a person rejected the rule's. One by hand for an earlier candidate's
+ * own drop is not theirs. `byHand` false leaves the ones by hand on their own payout out.
+ */
+async function settledDropsOf(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  earlier: string[],
+  byHand: boolean,
+): Promise<SettledDrop[]> {
+  const live = { status: { not: 'CANCELLED' } } as const;
+  const own = await tx.vendorPayoutLiability.findMany({
+    where: {
+      status: 'APPROVED',
+      payout: { joiningId, ...live },
+      ...(byHand ? {} : { note: { in: [...DROP_RULE_NOTES] } }),
+    },
+    select: SETTLED_SELECT,
+    // One live liability per payout, one live payout per joining (partial unique indexes).
+    take: 1,
+  });
+  if (earlier.length === 0) return own;
+  const link = await tx.replacementCase.findFirst({
+    where: { replacementJoiningId: joiningId, status: 'FULFILLED' },
+    select: { closedAt: true },
+  });
+  if (!link?.closedAt) return own;
+  const since = await tx.vendorPayoutLiability.findMany({
+    where: {
+      payout: { joiningId: { in: earlier }, ...live },
+      createdAt: { gte: link.closedAt },
+      OR: [
+        { status: 'APPROVED' },
+        {
+          status: 'REJECTED',
+          note: SEAT_DROP_RULE_NOTE,
+          decisionNote: { notIn: SYSTEM_REJECTIONS },
+        },
+      ],
+    },
+    select: SETTLED_SELECT,
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+  const theirs = since.filter(
+    (row) =>
+      row.status === 'APPROVED' &&
+      (row.note === SEAT_DROP_RULE_NOTE ||
+        since.some(
+          (other) =>
+            other.status === 'REJECTED' &&
+            other.payoutId === row.payoutId &&
+            other.createdAt <= row.createdAt,
+        )),
+  );
+  return [...own, ...theirs];
+}
+
+/**
+ * Undoes the approved liabilities that settled an earlier drop of someone who is back at Joined (T-2545b, D-22551 line 12):
+ * nobody is gone, so nothing is owed back. What was held back is paid again, what the vendor returned already is given back,
+ * and an open claw-back ends. The payout is then worth its full amount, so the next drop is worked out on that and never on
+ * what the last one left. The liability is closed as `REJECTED` (a payout has one live liability, a partial unique index),
+ * which makes room for the next one; its events keep what was approved. Nothing while somebody else has the seat: the drop
+ * stands then.
+ */
+async function undoSettledDrops(
+  tx: Prisma.TransactionClient,
+  joining: { submissionId: string },
+  userId: string,
+  opts: { byHand: boolean },
+): Promise<void> {
+  const own = await tx.joining.findUnique({
+    where: joining,
+    select: { id: true },
+  });
+  if (!own) return;
+  const earlier = await earlierSeatJoinings(tx, own.id);
+  const read = () => settledDropsOf(tx, own.id, earlier, opts.byHand);
+  if ((await read()).length === 0) return;
+  if ((await laterSeatJoinings(tx, own.id)).length > 0) return;
+  // The order of a raise, which follows: the vendor before any payout.
+  await lockVendorsOf(tx, [own.id]);
+  await lockSeatPayouts(tx, [own.id, ...earlier]);
+  for (const { id, payoutId, amountPaise, payout } of await read()) {
+    // One on an earlier payout only while its share is missing from the seat: when it left this person a rest of their own,
+    // the seat is whole without it.
+    const ownPayout = payout.joiningId === own.id;
+    if (
+      !ownPayout &&
+      (await missingOnSeat(tx, [own.id, ...earlier])) < amountPaise
+    ) {
+      continue;
+    }
+    await undoLiability(tx, id, payoutId, userId);
+  }
+}
+
+/** What the live payouts of a seat keep less than one full amount (`seatMoney`); 0 or below when it is paid in full. */
+async function missingOnSeat(
+  tx: Prisma.TransactionClient,
+  joiningIds: string[],
+): Promise<number> {
+  const rows = (
+    await tx.vendorPayout.findMany({
+      where: { joiningId: { in: joiningIds }, status: { not: 'CANCELLED' } },
+      select: SEAT_MONEY_SELECT,
+      // A joining has one payout not cancelled (partial unique index).
+      take: joiningIds.length,
+    })
+  ).map(seatMoney);
+  const full = Math.max(...rows.map((row) => row.fullPaise), 0);
+  return full - rows.reduce((sum, row) => sum + row.keptPaise, 0);
+}
+
+/** `undoSettledDrops` for one liability, its payout locked. */
+async function undoLiability(
+  tx: Prisma.TransactionClient,
+  id: string,
+  payoutId: string,
+  userId: string,
+): Promise<void> {
+  const row = await lockMoney(tx, payoutId);
+  // Netting takes a part of the claw-back under this lock (`lockLiability`).
+  await tx.$queryRaw`SELECT "id" FROM "vendor_payout_liabilities" WHERE "id" = ${id} FOR UPDATE`;
+  const liability = await tx.vendorPayoutLiability.findUnique({
+    where: { id },
+    select: {
+      reducedPaise: true,
+      clawbackPaise: true,
+      recoveredAt: true,
+      offsets: { select: { offsetPaise: true } },
+    },
+  });
+  if (!row || !liability) return;
+  const returned =
+    (liability.clawbackPaise ?? 0) - openClawbackPaise(liability);
+  const { count } = await tx.vendorPayoutLiability.updateMany({
+    where: { id, status: 'APPROVED' },
+    data: {
+      status: 'REJECTED',
+      decidedById: userId,
+      decidedAt: new Date(),
+      decisionNote: DROP_UNDONE_NOTE,
+      // Only an approved one carries a split and a recovery (CHECK); the events keep them.
+      reducedPaise: null,
+      clawbackPaise: null,
+      recoveredAt: null,
+      recoveredById: null,
+      recoveryNote: null,
+    },
+  });
+  if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId,
+      kind: 'LIABILITY_REJECTED',
+      fromStatus: row.status,
+      toStatus: row.status,
+      note: DROP_UNDONE_NOTE,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  const back = (liability.reducedPaise ?? 0) + returned;
+  if (back > 0) {
+    await addBack(tx, row, back, DROP_UNDONE_REASON, 'BACK_AT_JOINED', userId);
+  }
 }
 
 /** The seat a decided liability belongs to, read and locked before its payout (`lockSeatOf`, T-2545b). */
@@ -2070,6 +2284,8 @@ export async function restoreLeftPayout(
   userId: string,
 ): Promise<void> {
   const joining = { submissionId };
+  // Dropped, moved to an earlier stage and dropped again without a return: the rule is worked out afresh (T-2545b).
+  await undoSettledDrops(tx, joining, userId, { byHand: false });
   const live = await tx.vendorPayout.findFirst({
     where: { joining, status: { not: 'CANCELLED' } },
     select: { id: true },

@@ -20,6 +20,7 @@ import { DROP_RULE_KEPT_WHOLE_NOTE } from '../vendor-payouts/commission-engine.j
 import { PayoutLiabilityService } from '../vendor-payouts/payout-liability.service.js';
 import {
   DROP_HOLD_REASON,
+  DROP_UNDONE_NOTE,
   lockSeatOf,
   priceRevenuePayouts,
   releaseDropHold,
@@ -184,6 +185,9 @@ function seat(opts: {
   const incentiveEvents: Row[] = [];
   const payoutEvents: Row[] = [];
   const adjustments: Row[] = [];
+  /** Liabilities are recorded one after another, after every link of the past (T-2545b). */
+  const CLOCK = Date.parse('2027-06-01T00:00:00.000Z');
+  let tick = 0;
   const liabilities: Row[] = [];
   const incentives: Row[] = [];
   const payouts: Row[] = [];
@@ -267,7 +271,13 @@ function seat(opts: {
     return row;
   };
   const addLiability = (data: Row): Row => {
-    const row: Row = { status: 'PROPOSED', adjustmentId: null, ...data };
+    const row: Row = {
+      status: 'PROPOSED',
+      adjustmentId: null,
+      offsets: [],
+      createdAt: new Date(CLOCK + (tick += 1)),
+      ...data,
+    };
     Object.defineProperty(row, 'payout', {
       enumerable: true,
       get: () => payouts.find((p) => p.id === row.payoutId),
@@ -1407,7 +1417,7 @@ describe('a part-paid payout of the one who returns (T-2546)', () => {
     s.payout('p-c').adjustmentPaise = -2_000_000;
   };
 
-  it("A's liability approved: C's payout goes from ₹10,000 to ₹20,000 and is due again, so the seat is ₹30,000", async () => {
+  it("the rule's liability on A approved: C's return undoes it, so A is back at ₹20,000 beside C's paid ₹10,000 (T-2545b)", async () => {
     const s = partPaid();
     await share(s);
     await s.drop(DAY[45]);
@@ -1418,19 +1428,24 @@ describe('a part-paid payout of the one who returns (T-2546)', () => {
     vi.mocked(notifyVendorPayoutChange).mockClear();
     await s.back('c', 'SELECTED');
     expect(s.payout('p-c')).toMatchObject({
-      status: 'DUE',
+      status: 'PAID',
       paidPaise: 1_000_000,
-      adjustmentPaise: -1_000_000,
-      paidOn: null,
+      adjustmentPaise: -2_000_000,
+    });
+    expect(s.payout('p-a')).toMatchObject({
+      status: 'DUE',
+      amountPaise: 2_000_000,
+      adjustmentPaise: 0,
       approvedAt: null,
     });
     expect(s.vendorKeeps()).toBe(FULL);
     expect(
-      vi.mocked(notifyVendorPayoutChange).mock.lastCall?.slice(1),
-    ).toMatchObject([
-      'p-c',
-      { kind: 'SEAT_REST', fromPaise: 1_000_000, toPaise: 2_000_000 },
-    ]);
+      vi.mocked(notifyVendorPayoutChange).mock.calls[0]?.[2],
+    ).toMatchObject({
+      kind: 'BACK_AT_JOINED',
+      fromPaise: 1_000_000,
+      toPaise: 2_000_000,
+    });
     await s.back('c', 'SELECTED');
     expect(s.vendorKeeps()).toBe(FULL);
   });
@@ -1445,8 +1460,10 @@ describe('a part-paid payout of the one who returns (T-2546)', () => {
     const own = seat({ rule: 'PRO_RATA', payouts: [pay('a')], links: [] });
     await own.drop(DAY[45], 'a');
     await own.approveAll();
-    await own.back('a');
     expect(own.vendorKeeps()).toBe(1_500_000);
+    // Back at Joined undoes the approved liability too (T-2545b): nobody is gone, so nothing is owed back.
+    await own.back('a');
+    expect(own.vendorKeeps()).toBe(FULL);
   });
 });
 
@@ -1560,6 +1577,7 @@ describe('Joined, back to Selected, then Dropped: the same money as a drop strai
 
   it('refuses with 409 when the cancelled payout changed at the same moment', async () => {
     const db = {
+      joining: { findUnique: vi.fn().mockResolvedValue(null) },
       vendorPayout: {
         findFirst: vi
           .fn()
@@ -2560,5 +2578,326 @@ describe('a link beside a monthly slab that counted the first candidate (T-2545f
   ])('C keeps its own when the slab row %s', async (_name, slab) => {
     const s = await linkTo(slab, [inc('c')]);
     expect(s.incentive('i-c').status).toBe('PENDING');
+  });
+});
+
+describe('the same person drops, returns and drops again: every drop ends at what the rule gives for that drop (T-2545b)', () => {
+  type Seat = ReturnType<typeof seat>;
+  const paid = (paise: number): Row =>
+    paise === 0
+      ? {}
+      : { paidPaise: paise, status: paise === FULL ? 'PAID' : 'DUE' };
+  /** What the rule keeps of ₹30,000 on each day used below. */
+  const KEEPS = {
+    ZERO: { [DAY[30]]: 0, [DAY[45]]: 0, [DAY_60]: 0 },
+    PRO_RATA: {
+      [DAY[30]]: 1_000_000,
+      [DAY[45]]: 1_500_000,
+      [DAY_60]: 2_000_000,
+    },
+    FULL: { [DAY[30]]: FULL, [DAY[45]]: FULL, [DAY_60]: FULL },
+  } as Record<ClientDropPayoutRule, Record<string, number>>;
+  /** Where the seat's ₹30,000 stands before the first drop. */
+  const SEATS = {
+    'their own first seat': (over: Row) => ({
+      payouts: [pay('c', over)],
+      links: [],
+    }),
+    "a replacement whose own payout has the seat, A's cancelled": (
+      over: Row,
+    ) => ({
+      payouts: [pay('a', { status: 'CANCELLED' }), pay('c', over)],
+    }),
+    "a replacement while the seat's payout stands on A": (over: Row) => ({
+      payouts: [pay('a', over), cancelled],
+    }),
+  } satisfies Record<
+    string,
+    (over: Row) => { payouts: Row[]; links?: [string, string, Date][] }
+  >;
+  /** Settles a drop: held and proposed while the rule takes something, then approved. */
+  const round = async (s: Seat, rule: ClientDropPayoutRule, day: string) => {
+    await s.drop(day);
+    const takes = FULL - (KEEPS[rule][day] as number);
+    expect(
+      s.live('PROPOSED').reduce((sum, l) => sum + (l.amountPaise as number), 0),
+    ).toBe(takes);
+    for (const p of [...s.liveOf('a'), ...s.liveOf('c')]) {
+      // An unpaid one is on the drop's hold until then; one with money paid is stopped by the open liability.
+      expect(p.holdReason).toBe(
+        takes > 0 && p.paidPaise === 0 ? DROP_HOLD_REASON : null,
+      );
+    }
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(KEEPS[rule][day]);
+    // At most one live liability per payout: the partial unique index.
+    for (const p of s.payouts) {
+      expect(
+        s.liabilities.filter(
+          (l) => l.payoutId === p.id && l.status !== 'REJECTED',
+        ).length,
+      ).toBeLessThanOrEqual(1);
+    }
+  };
+  const linkD = async (s: Seat) => {
+    await s.db.vendorPayout.create({ data: pay('d') as never });
+    await s.link('c', 'd');
+  };
+
+  for (const rule of ['ZERO', 'PRO_RATA', 'FULL'] as const) {
+    for (const [name, build] of Object.entries(SEATS)) {
+      it.each([
+        ['unpaid', 0],
+        ['₹10,000 paid', 1_000_000],
+        ['paid', FULL],
+      ])(
+        `${rule}, ${name}, %s: two and three rounds, then D`,
+        async (_n, p) => {
+          for (const days of [
+            [DAY[45], DAY[45]],
+            [DAY[45], DAY_60],
+            [DAY_60, DAY[30]],
+            [DAY[45], DAY_60, DAY[45]],
+            [DAY[30], DAY[45], DAY_60],
+          ]) {
+            const s = seat({ rule, ...build(paid(p)) });
+            for (const [i, day] of days.entries()) {
+              if (i > 0) {
+                await s.back();
+                expect(s.vendorKeeps()).toBe(FULL);
+                expect(s.live('APPROVED')).toHaveLength(
+                  // A cancelled payout keeps the liability that took all of it; a new payout is raised.
+                  s
+                    .live('APPROVED')
+                    .filter(
+                      (l) =>
+                        s.payout(l.payoutId as string).status === 'CANCELLED',
+                    ).length,
+                );
+              }
+              await round(s, rule, day);
+            }
+            await linkD(s);
+            expect(s.vendorKeeps()).toBe(FULL);
+          }
+        },
+      );
+    }
+  }
+
+  it('paid in full after each return: the next drop claws back its own share, never less', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('c')], links: [] });
+    await round(s, 'PRO_RATA', DAY[45]);
+    await s.back();
+    Object.assign(s.payout('p-c'), { status: 'PAID', paidPaise: FULL });
+    await s.drop(DAY_60);
+    await s.approveAll();
+    expect(s.live('APPROVED')).toMatchObject([
+      { amountPaise: 1_000_000, reducedPaise: 0, clawbackPaise: 1_000_000 },
+    ]);
+    expect(s.vendorKeeps()).toBe(2_000_000);
+  });
+
+  it.each([
+    ['received by hand', { recoveredAt: AFTER, recoveredById: 'acc' }],
+    ['netted into another payout', { offsets: [{ offsetPaise: 1_500_000 }] }],
+  ])(
+    'a claw-back %s is given back on the return, and the next drop is still worked out on ₹30,000',
+    async (_name, cleared) => {
+      const s = seat({
+        rule: 'PRO_RATA',
+        payouts: [pay('c', paid(FULL))],
+        links: [],
+      });
+      await s.drop(DAY[45]);
+      await s.approveAll();
+      Object.assign(s.live('APPROVED')[0] as Row, cleared);
+      await s.back();
+      // The vendor gave ₹15,000 back, so it is owed again on top of the ₹30,000 paid.
+      expect(s.payout('p-c')).toMatchObject({
+        status: 'DUE',
+        paidPaise: FULL,
+        adjustmentPaise: 1_500_000,
+      });
+      await s.drop(DAY[45]);
+      expect(s.live('PROPOSED')).toMatchObject([{ amountPaise: 1_500_000 }]);
+      await s.approveAll();
+      // Held back from what was owed again: ₹30,000 paid less the ₹15,000 given back before.
+      expect(s.payout('p-c')).toMatchObject({
+        status: 'PAID',
+        adjustmentPaise: 0,
+      });
+      expect(s.live('APPROVED')).toMatchObject([{ clawbackPaise: 0 }]);
+    },
+  );
+
+  it('a claw-back netted in part: only that part is owed again', async () => {
+    const s = seat({
+      rule: 'ZERO',
+      payouts: [pay('c', paid(FULL))],
+      links: [],
+    });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    Object.assign(s.live('APPROVED')[0] as Row, {
+      offsets: [{ offsetPaise: 400_000 }],
+    });
+    await s.back();
+    expect(s.payout('p-c')).toMatchObject({
+      status: 'DUE',
+      adjustmentPaise: 400_000,
+    });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    expect(s.live('APPROVED')).toMatchObject([
+      { amountPaise: FULL, reducedPaise: 400_000, clawbackPaise: 2_600_000 },
+    ]);
+  });
+
+  it.each([
+    ['ZERO', 1_000_000, 1_000_000],
+    ['PRO_RATA', 2_000_000, 2_333_333],
+    ['FULL', FULL, FULL],
+  ] as const)(
+    "%s, A keeps ₹10,000 by hand, approved before or after C's first drop: day 45 %d paise, then day 60 %d",
+    async (rule, first, second) => {
+      for (const early of [true, false]) {
+        const s = seat({ rule, payouts: [pay('a'), cancelled] });
+        await s.byHand('p-a', 2_000_000);
+        if (early) await s.approveAll();
+        await s.drop(DAY[45]);
+        await s.approveAll();
+        await s.approveAll();
+        expect(s.vendorKeeps()).toBe(first);
+        await s.back();
+        expect(s.vendorKeeps()).toBe(FULL);
+        // A's own settlement is no drop of C's.
+        expect(s.payout('p-a').adjustmentPaise).toBe(-2_000_000);
+        await s.drop(DAY_60);
+        await s.approveAll();
+        expect(s.vendorKeeps()).toBe(second);
+        await s.back();
+        await s.drop(DAY[45]);
+        await s.approveAll();
+        expect(s.vendorKeeps()).toBe(first);
+        await linkD(s);
+        expect(s.vendorKeeps()).toBe(FULL);
+      }
+    },
+  );
+
+  it("a person's own answer to C's first drop, by hand on A, ends with C's return as the rule's does", async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+    await s.drop(DAY[45]);
+    await s.rejectAll();
+    await s.byHand('p-a', 1_800_000);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(1_200_000);
+    await s.back();
+    expect(s.payout('p-a').adjustmentPaise).toBe(0);
+    expect(s.vendorKeeps()).toBe(FULL);
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(1_500_000);
+  });
+
+  it('a liability by hand on A while C is back leaves C a rest of its own: a later return does not undo it beside that rest', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+    await s.drop(DAY[45]);
+    await s.rejectAll();
+    await s.back();
+    // A person cuts A for A's own drop, so C is raised the ₹20,000 rest.
+    await s.byHand('p-a', 2_000_000);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(FULL);
+    for (const day of [DAY[45], DAY_60]) {
+      await s.drop(day);
+      await s.approveAll();
+      expect(s.vendorKeeps()).toBe(day === DAY[45] ? 2_000_000 : 2_333_333);
+      await s.back();
+      expect(s.payout('p-a').adjustmentPaise).toBe(-2_000_000);
+      expect(s.vendorKeeps()).toBe(FULL);
+    }
+  });
+
+  it("C's settled drop stands once D has the seat: only D's own drops are undone by D's return", async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    await s.db.vendorPayout.create({ data: pay('d') as never });
+    // Linked after C's liability was recorded.
+    await s.link('c', 'd', new Date('2027-07-01T00:00:00.000Z'));
+    expect(s.vendorKeeps()).toBe(FULL);
+    await s.drop(DAY[45], 'd');
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(2_250_000);
+    await s.back('d');
+    expect(s.payout('p-a').adjustmentPaise).toBe(-1_500_000);
+    expect(s.vendorKeeps()).toBe(FULL);
+    // C back at Joined while D has the seat changes nothing.
+    await s.back('c');
+    expect(s.vendorKeeps()).toBe(FULL);
+    await s.drop(DAY_60, 'd');
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(2_500_000);
+  });
+
+  it('dropped, moved to Selected and dropped again on another day: that day decides', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('c')], links: [] });
+    await round(s, 'PRO_RATA', DAY[45]);
+    await s.dropAfterLeaving(DAY_60);
+    expect(s.live('PROPOSED')).toMatchObject([{ amountPaise: 1_000_000 }]);
+    expect(s.payout('p-c').holdReason).toBe(DROP_HOLD_REASON);
+    await s.approveAll();
+    expect(s.vendorKeeps()).toBe(2_000_000);
+  });
+
+  it('the next drop is after the period: the client owes the fee, so all ₹30,000 stay', async () => {
+    const s = seat({
+      rule: 'ZERO',
+      payouts: [pay('c', paid(FULL))],
+      links: [],
+    });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    await s.back();
+    s.dropAfterPeriod();
+    expect(s.vendorKeeps()).toBe(FULL);
+    expect(s.live('APPROVED')).toHaveLength(0);
+  });
+
+  it('closes the undone liability with its reason and event, and is a 409 when it changed meanwhile', async () => {
+    const s = seat({
+      rule: 'PRO_RATA',
+      payouts: [pay('c', { approvedAt: BEFORE })],
+      links: [],
+    });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    vi.mocked(notifyVendorPayoutChange).mockClear();
+    await s.back();
+    expect(s.liabilities).toMatchObject([
+      {
+        status: 'REJECTED',
+        decisionNote: DROP_UNDONE_NOTE,
+        reducedPaise: null,
+        clawbackPaise: null,
+        recoveredAt: null,
+      },
+    ]);
+    expect(s.payoutEvents.slice(-2)).toMatchObject([
+      { kind: 'LIABILITY_REJECTED', note: DROP_UNDONE_NOTE },
+      { kind: 'ADJUSTED', toStatus: 'DUE' },
+    ]);
+    expect(
+      vi.mocked(notifyVendorPayoutChange).mock.calls.map((c) => c[2]),
+    ).toMatchObject([
+      { kind: 'BACK_AT_JOINED', fromPaise: 1_500_000, toPaise: FULL },
+    ]);
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    s.db.vendorPayoutLiability.updateMany = (() =>
+      Promise.resolve({ count: 0 })) as never;
+    await expect(s.back()).rejects.toThrow(ConflictException);
   });
 });

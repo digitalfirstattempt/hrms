@@ -1631,6 +1631,8 @@ describe('syncVendorPayout with a vendor payout kind and no days (invariant guar
   it('is a plain Error naming the vendor, writing no payout and sending no notice', async () => {
     const tx = {
       joining: {
+        // Nobody back from an earlier drop.
+        findUnique: vi.fn().mockResolvedValue(null),
         findFirst: vi.fn().mockResolvedValue(
           joining({
             vendor: {
