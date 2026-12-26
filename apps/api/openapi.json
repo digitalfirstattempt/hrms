@@ -71398,6 +71398,9 @@
             "format": "date",
             "nullable": true
           },
+          "hasJoined": {
+            "type": "boolean"
+          },
           "clientFieldAnswers": {
             "type": "array",
             "items": {
@@ -71494,6 +71497,7 @@
           "decidesStage",
           "canMove",
           "joiningDate",
+          "hasJoined",
           "clientFieldAnswers",
           "clientFields",
           "missingCandidateDetails",
@@ -80119,6 +80123,9 @@
             "type": "string",
             "format": "date",
             "nullable": true
+          },
+          "hasJoined": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -80133,7 +80140,8 @@
           "confirmsJoined",
           "stageApprover",
           "decidesStage",
-          "joiningDate"
+          "joiningDate",
+          "hasJoined"
         ]
       },
       "InterviewResponse": {

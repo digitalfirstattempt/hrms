@@ -6,6 +6,7 @@ import { noShowEffect, noShowHint } from "./no-show-hint";
 const at = (stage: Stage, over: Partial<ApprovalRow> = {}): ApprovalRow => ({
   stage,
   confirmsJoined: false,
+  hasJoined: false,
   decidesStage: false,
   joiningDate: null,
   joiningConfirmer: { id: "u9", name: "Deepa Onboarder" },

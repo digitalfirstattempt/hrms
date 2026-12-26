@@ -20,6 +20,7 @@ import {
 const at = (stage: Stage, over: Partial<UpdatableInterview["submission"]> = {}): UpdatableInterview["submission"] => ({
   stage,
   confirmsJoined: false,
+  hasJoined: false,
   decidesStage: false,
   joiningDate: null,
   joiningConfirmer: { id: "u9", name: "Deepa Onboarder" },

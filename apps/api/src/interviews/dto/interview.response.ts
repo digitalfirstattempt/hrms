@@ -86,6 +86,10 @@ export class InterviewSubmissionSummary {
   /** The joining date when one is set, else null: a drop is then Not joined (D-22240). */
   @ApiProperty({ type: String, format: 'date', nullable: true })
   joiningDate: string | null;
+
+  /** The candidate joined on this job before (a move to Joined is in the log): Dropped back to Joined then asks who decides the joining (T-2541, D-22541). */
+  @ApiProperty()
+  hasJoined: boolean;
 }
 
 /** One interview round, and the body of create and update. */

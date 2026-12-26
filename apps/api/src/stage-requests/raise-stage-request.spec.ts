@@ -38,6 +38,7 @@ describe('raiseStageRequest tells someone who can decide (T-2516, D-22516a)', ()
                 agency: { onboardingOwner: null },
               },
             },
+            _count: { stageChanges: 0 },
             joining: null,
           }),
         },

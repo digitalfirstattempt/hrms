@@ -584,7 +584,12 @@ const interviewRow = (
   interviewerName: null,
   notes: over.notes ?? null,
   changes: [],
-  submission: { id: SUBMISSION, requirement: jobOf(), joining: null },
+  submission: {
+    id: SUBMISSION,
+    requirement: jobOf(),
+    joining: null,
+    _count: { stageChanges: 0 },
+  },
   createdBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-01T05:00:00.000Z'),
 });
@@ -628,6 +633,8 @@ function mock(
       /** Who runs the client and owns its onboarding, and whether a joining date is set (T-2516). */
       client?: ReturnType<typeof jobClient>;
       joining?: { id: string } | null;
+      /** Moves to Joined in the stage log (T-2541). */
+      joinedMoves?: number;
     };
     /** The submission's post-interview outcome the write reads (T-2469). */
     outcome?: string | null;
@@ -759,6 +766,7 @@ function mock(
         stage: over.pipeline?.stage ?? 'SCREENING',
         status: over.pipeline?.status ?? null,
         candidate: { name: 'Deepa' },
+        _count: { stageChanges: over.pipeline?.joinedMoves ?? 0 },
         joining: over.pipeline?.joining ?? null,
         requirement: { client: over.pipeline?.client ?? jobClient() },
         stageRequests: Array.from(
@@ -2940,6 +2948,7 @@ describe('InterviewsService: reads', () => {
           vendor,
         },
         requirement: jobOf(),
+        _count: { stageChanges: 0 },
         joining: null as { joiningDate: Date } | null,
         owner: { id: ME, name: 'Deepa Recruiter' },
       },
@@ -2979,6 +2988,9 @@ describe('InterviewsService: reads', () => {
           },
         },
         joining: { select: { joiningDate: true } },
+        _count: {
+          select: { stageChanges: { where: { toStage: 'JOINED' } } },
+        },
         owner: { select: { id: true, name: true } },
         postInterviewStatus: true,
       });
@@ -3007,6 +3019,7 @@ describe('InterviewsService: reads', () => {
         joiningConfirmer: manager,
         confirmsJoined: false,
         joiningDate: '2026-12-01',
+        hasJoined: false,
       });
       for (const role of ['MANAGER', 'BOSS'] as const) {
         expect(await read(role)).toMatchObject({
@@ -3020,6 +3033,10 @@ describe('InterviewsService: reads', () => {
         name: 'Deepa Foods',
       });
       expect(out).not.toHaveProperty('joining');
+      row.submission._count = { stageChanges: 1 };
+      const joined = await read('TL');
+      expect(joined.hasJoined).toBe(true);
+      expect(joined).not.toHaveProperty('_count');
     });
 
     it('reads no notes for an empty page', async () => {
@@ -4407,6 +4424,46 @@ describe('InterviewsService.update: taking back a result that moved the candidat
       );
     },
   );
+
+  it('back to Joined for someone who had joined is asked for by a Team Lead and made by the client’s Manager (T-2541, D-22541)', async () => {
+    // A Team Lead owns the onboarding, so the client's Manager decides this only as a return to Joined.
+    const client = jobClient(ME, {
+      id: 'onboarder',
+      name: 'Deepa Lead',
+      role: 'TL',
+      reportsToId: ME,
+      archivedAt: null,
+    });
+    const wasJoined = () =>
+      rejected({
+        pipeline: {
+          stage: 'DROPPED',
+          status: 'REJECTED',
+          joining: { id: 'j1' },
+          joinedMoves: 1,
+          client,
+        },
+        resultRow: {
+          fromStage: 'JOINED',
+          fromStatus: null,
+          note: 'Round 2: Rejected. Weak',
+        },
+      });
+    const asked = wasJoined();
+    await back(asked.prisma, 'CANCELLED', 'TL');
+    expect(changeStage).not.toHaveBeenCalled();
+    expect(raiseStageRequest).toHaveBeenCalledExactlyOnceWith(
+      asked.tx,
+      expect.objectContaining({ from: 'DROPPED', to: 'JOINED' }),
+    );
+    const made = wasJoined();
+    await back(made.prisma, 'CANCELLED', 'MANAGER');
+    expect(raiseStageRequest).toHaveBeenCalledTimes(1);
+    expect(changeStage).toHaveBeenCalledExactlyOnceWith(
+      made.tx,
+      expect.objectContaining({ from: 'DROPPED', to: 'JOINED' }),
+    );
+  });
 
   it('leaves a candidate a person moved since where they are; a drop then stands', async () => {
     const byHand = {

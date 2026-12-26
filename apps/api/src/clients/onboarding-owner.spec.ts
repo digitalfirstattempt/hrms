@@ -2,6 +2,7 @@ import { STAGES, isNotJoinedMove, type Role, type Stage } from '@fa/shared';
 import {
   MANAGER_DECIDED_REQUEST,
   NOT_JOINED_REQUEST,
+  REJOIN_REQUEST,
   approvalFor,
   confirmsJoined,
   decidesOnboarding,
@@ -292,16 +293,19 @@ describe('who decides Selected and Dropped (T-2516, D-22516)', () => {
       from: 'SCREENING',
       to: 'DROPPED',
       hasJoining: false,
+      hasJoined: false,
     } as const;
     const notJoined = {
       from: 'SELECTED',
       to: 'DROPPED',
       hasJoining: true,
+      hasJoined: false,
     } as const;
     const joined = {
       from: 'SELECTED',
       to: 'JOINED',
       hasJoining: true,
+      hasJoined: false,
     } as const;
     expect(approvalFor(caller('m', 'MANAGER'), ofM, plain)).toBeNull();
     expect(approvalFor(caller('m', 'MANAGER'), ofM, notJoined)).toBeNull();
@@ -317,6 +321,33 @@ describe('who decides Selected and Dropped (T-2516, D-22516)', () => {
     expect(approvalFor(caller('r', 'RECRUITER'), ofM, notJoined)).toBe(
       'JOINING_DECIDERS',
     );
+  });
+
+  it('gives back to Joined after a drop to the onboarding owner and the Manager too, only once they had joined (T-2541, D-22541)', () => {
+    const back = {
+      from: 'DROPPED',
+      to: 'JOINED',
+      hasJoining: true,
+      hasJoined: true,
+    } as const;
+    expect(approvalFor(caller('o', 'BOSS'), ofM, back)).toBeNull();
+    expect(approvalFor(caller('m', 'MANAGER'), ofM, back)).toBeNull();
+    expect(approvalFor(caller('t', 'TL'), ofM, back)).toBeNull();
+    for (const [id, role] of [
+      ['t2', 'TL'],
+      ['m2', 'MANAGER'],
+      ['r', 'RECRUITER'],
+    ] as const) {
+      expect(approvalFor(caller(id, role), ofM, back)).toBe('JOINING_DECIDERS');
+    }
+    expect(
+      approvalFor(caller('m', 'MANAGER'), ofM, { ...back, hasJoined: false }),
+    ).toBe('ONBOARDING_OWNER');
+    expect(REJOIN_REQUEST).toEqual({
+      fromStage: 'DROPPED',
+      toStage: 'JOINED',
+      submission: { stageChanges: { some: { toStage: 'JOINED' } } },
+    });
   });
 
   it('writes the `where` of the same requests the predicate sends to the Manager', () => {
@@ -338,6 +369,7 @@ describe('who decides Selected and Dropped (T-2516, D-22516)', () => {
               from,
               to,
               hasJoining,
+              hasJoined: false,
             }) === 'CLIENT_MANAGER',
             `${from} to ${to}, joining ${hasJoining}`,
           ).toBe(inWhere);

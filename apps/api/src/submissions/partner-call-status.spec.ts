@@ -579,6 +579,7 @@ describe('SubmissionsService partner call status (T-2474, D-22474)', () => {
     },
     owner: { id: over.ownerId ?? OTHER, name: 'Deepa' },
     clientFieldAnswers: null,
+    _count: { stageChanges: 0 },
     stageChanges: [],
     stageRequests: [],
     interviews: [] as { id: string }[],

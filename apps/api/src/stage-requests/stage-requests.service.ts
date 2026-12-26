@@ -8,6 +8,7 @@ import {
 import {
   isNotJoinedMove,
   isOwner,
+  isRejoinMove,
   isRecruiter,
   POST_INTERVIEW_STATUS_LABEL,
   STAGE_REQUEST_STATUS_LABEL,
@@ -22,6 +23,7 @@ import {
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { JOINED_MOVES } from '../common/joined-joining.js';
 import { fromDbDate, indiaDay } from '../common/date-only.js';
 import { ALREADY_PENDING, raiseStageRequest } from './raise-stage-request.js';
 import {
@@ -60,6 +62,7 @@ import {
   JOINING_CONFIRMER_CLIENT,
   MANAGER_DECIDED_REQUEST,
   NOT_JOINED_REQUEST,
+  REJOIN_REQUEST,
   ONBOARDING_CLIENT,
   approvalFor,
   joiningConfirmerOf,
@@ -103,11 +106,15 @@ export const NOT_JOINED_DECIDER =
   "Only the client's onboarding owner or the Owner can confirm Joined.";
 export const NOT_JOINED_OUTCOME_DECIDER =
   "Only the onboarding owner, the client's Manager or the Owner can decide a Not joined request.";
+/** Dropped back to Joined for someone who had joined (T-2541, D-22541). */
+export const NOT_REJOIN_DECIDER =
+  "Only the onboarding owner, the client's Manager or the Owner can decide a request to move back to Joined.";
 
 /** The brief submission of a request, plus who decides at its client (T-2363, T-2516) and whether it has a joining (T-2513). */
 const REQUEST_SUBMISSION_SELECT = {
   ...SUBMISSION_BRIEF_SELECT,
   joining: { select: { id: true } },
+  _count: JOINED_MOVES,
   requirement: {
     select: {
       ...SUBMISSION_BRIEF_SELECT.requirement.select,
@@ -155,6 +162,7 @@ type DecidableRequest = {
   requestedBy: { id: string };
   submission: {
     joining: { id: string } | null;
+    _count: { stageChanges: number };
     requirement: { client: Parameters<typeof approvalFor>[1] };
   };
 };
@@ -175,6 +183,19 @@ function asksNotJoined(
   );
 }
 
+/** Whether the request moves a candidate who had joined from Dropped back to Joined (`isRejoinMove`, T-2541, D-22541). */
+function asksRejoin(
+  request: Pick<DecidableRequest, 'fromStage' | 'toStage'> & {
+    submission: Pick<DecidableRequest['submission'], '_count'>;
+  },
+): boolean {
+  return isRejoinMove(
+    request.fromStage,
+    request.toStage,
+    request.submission._count.stageChanges > 0,
+  );
+}
+
 /** The day a drop request records (T-2513, D-22513): the day given, else (a row before T-2513) the India day it was made. */
 function dropDayOfRequest(
   request: Pick<RequestRow, 'toStage' | 'droppedOn' | 'createdAt'>,
@@ -186,7 +207,8 @@ function dropDayOfRequest(
 /**
  * Who may approve or reject a request, read live from the client, whoever asked: the people `approvalFor` lets make the
  * move themselves. Joined (T-2363, D-22363): the client's effective onboarding owner; Not joined (a drop of a candidate
- * with a joining date who has not joined, T-2513, D-22513): that owner or the client's Manager; any other Selected or
+ * with a joining date who has not joined, T-2513, D-22513) or back to Joined after
+ * a drop (T-2541, D-22541): that owner or the client's Manager; any other Selected or
  * Dropped (T-2516, D-22516) and a step back from Selected or Joined (T-2526, D-22523): the client's Manager. The Owner decides any. Never the requester.
  */
 export function canDecideStageRequest(
@@ -199,6 +221,7 @@ export function canDecideStageRequest(
       from: request.fromStage,
       to: request.toStage,
       hasJoining: request.submission.joining !== null,
+      hasJoined: request.submission._count.stageChanges > 0,
     }) === null
   );
 }
@@ -225,21 +248,22 @@ export function toDecideWhere(
       }),
       ...decidedBy({ toStage: 'JOINED' }, onboardingOwnedClients(caller)),
       ...decidedBy(NOT_JOINED_REQUEST, onboardingDecidedClients(caller)),
+      ...decidedBy(REJOIN_REQUEST, onboardingDecidedClients(caller)),
     ],
   };
 }
 
 /**
  * The one name shown as the person asked (`StageRequestResponse.approver`): the onboarding owner for Joined and Not
- * joined, the client's Manager for the rest, and for Not joined the Manager when the onboarding owner asked. Null = the Owner.
+ * joined, the client's Manager for the rest, and for Not joined and back to Joined (T-2541) the Manager when the onboarding owner asked. Null = the Owner.
  */
 function approverOf(row: RequestRow): { id: string; name: string } | null {
   const { client } = row.submission.requirement;
   const asked =
-    row.toStage === 'JOINED'
-      ? [joiningConfirmerOf(client)]
-      : asksNotJoined(row)
-        ? [joiningConfirmerOf(client), stageApproverOf(client)]
+    asksNotJoined(row) || asksRejoin(row)
+      ? [joiningConfirmerOf(client), stageApproverOf(client)]
+      : row.toStage === 'JOINED'
+        ? [joiningConfirmerOf(client)]
         : [stageApproverOf(client)];
   return asked.find((p) => p !== null && p.id !== row.requestedBy.id) ?? null;
 }
@@ -376,6 +400,7 @@ export class StageRequestsService {
           select: { client: { select: ONBOARDING_CLIENT } },
         },
         joining: { select: { id: true } },
+        _count: JOINED_MOVES,
         interviews: { where: STANDING_ROUND, select: { id: true }, take: 1 },
       },
     });
@@ -390,10 +415,18 @@ export class StageRequestsService {
       from: submission.stage,
       to: dto.stage,
       hasJoining: submission.joining !== null,
+      hasJoined: submission._count.stageChanges > 0,
     });
     if (asks === null) {
       throw new BadRequestException(
-        dto.stage === 'JOINED' ? CONFIRM_JOINED_YOURSELF : DECIDE_YOURSELF,
+        dto.stage === 'JOINED' &&
+          !isRejoinMove(
+            submission.stage,
+            dto.stage,
+            submission._count.stageChanges > 0,
+          )
+          ? CONFIRM_JOINED_YOURSELF
+          : DECIDE_YOURSELF,
       );
     }
     await assertStatusFits(this.prisma, caller.agencyId, dto.stage, dto.status);
@@ -468,11 +501,13 @@ export class StageRequestsService {
       throw new ForbiddenException(
         request.requestedBy.id === caller.id
           ? OWN_REQUEST
-          : request.toStage === 'JOINED'
-            ? NOT_JOINED_DECIDER
-            : asksNotJoined(request)
-              ? NOT_JOINED_OUTCOME_DECIDER
-              : NOT_CLIENT_DECIDER,
+          : asksRejoin(request)
+            ? NOT_REJOIN_DECIDER
+            : request.toStage === 'JOINED'
+              ? NOT_JOINED_DECIDER
+              : asksNotJoined(request)
+                ? NOT_JOINED_OUTCOME_DECIDER
+                : NOT_CLIENT_DECIDER,
       );
     }
     const candidate = request.submission.candidate.name;

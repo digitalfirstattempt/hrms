@@ -19005,6 +19005,7 @@ export interface components {
             canMove: boolean;
             /** Format: date */
             joiningDate: string | null;
+            hasJoined: boolean;
             clientFieldAnswers: components["schemas"]["SubmissionClientFieldAnswer"][];
             clientFields: components["schemas"]["ClientCustomFieldResponse"][];
             missingCandidateDetails: ("email" | "education" | "experienceMonths" | "dateOfBirth")[];
@@ -21254,6 +21255,7 @@ export interface components {
             decidesStage: boolean;
             /** Format: date */
             joiningDate: string | null;
+            hasJoined: boolean;
         };
         InterviewResponse: {
             /** Format: uuid */

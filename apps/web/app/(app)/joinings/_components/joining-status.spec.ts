@@ -23,12 +23,18 @@ describe("statusChoices (T-2240, T-2363)", () => {
     expect(statusChoices("NOT_JOINED", who(false, false))).toEqual([]);
   });
 
-  it("leaves Active and the correction of a drop to every joining writer, and a drop after joining to the client's Manager and the Owner (T-2516)", () => {
+  it("leaves Active to every joining writer, and a drop after joining to the client's Manager and the Owner (T-2516)", () => {
     expect(statusChoices("JOINED", who(true, false, true))).toEqual(["ACTIVE", "DROPPED"]);
     expect(statusChoices("ACTIVE", who(true, false, true))).toEqual(["JOINED", "DROPPED"]);
     // The onboarding owner included: they decide the joining, not a drop after it.
     expect(statusChoices("JOINED", who(true, true))).toEqual(["ACTIVE"]);
     expect(statusChoices("ACTIVE", who(false, false))).toEqual(["JOINED"]);
-    expect(statusChoices("DROPPED", who(false, false))).toEqual(["JOINED"]);
+  });
+
+  it("offers Joined from Dropped only to the people who decide the joining (T-2541)", () => {
+    // The client's Manager who does not own the onboarding, and the onboarding owner.
+    expect(statusChoices("DROPPED", who(true, false, true))).toEqual(["JOINED"]);
+    expect(statusChoices("DROPPED", who(true, true))).toEqual(["JOINED"]);
+    expect(statusChoices("DROPPED", who(false, false))).toEqual([]);
   });
 });

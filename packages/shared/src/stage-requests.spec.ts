@@ -6,10 +6,12 @@ import {
   NOT_JOINING_CONFIRMER_MESSAGE,
   NOT_OUTCOME_DECIDER,
   NOT_OUTCOME_DECIDER_MESSAGE,
+  NOT_REJOIN_DECIDER_MESSAGE,
   NOT_STAGE_DECIDER,
   STAGE_REQUEST_STATUSES,
   STAGE_REQUEST_STATUS_LABEL,
   isNotJoinedMove,
+  isRejoinMove,
   joinedNeedsConfirmation,
   needsApprovalMessage,
   isStepBackMove,
@@ -81,11 +83,28 @@ describe("Not joined (T-2513, D-22240)", () => {
   });
 });
 
+describe("back to Joined after a drop (T-2541, D-22541)", () => {
+  it("is Dropped to Joined only, only for a candidate who had joined", () => {
+    for (const from of STAGES) {
+      for (const to of STAGES) {
+        expect(isRejoinMove(from, to, true), `${from} to ${to}`).toBe(from === "DROPPED" && to === "JOINED");
+        expect(isRejoinMove(from, to, false), `${from} to ${to}, never joined`).toBe(false);
+      }
+    }
+  });
+
+  it("names who moves them back in its refusal", () => {
+    expect(NOT_REJOIN_DECIDER_MESSAGE).toBe(
+      "Only the onboarding owner, the client's Manager or the Owner moves a dropped candidate back to Joined. Send a request instead.",
+    );
+  });
+});
+
 describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
   const nobody = { confirmsJoined: false, decidesStage: false };
   const onboarder = { confirmsJoined: true, decidesStage: false };
   const manager = { confirmsJoined: false, decidesStage: true };
-  const move = (from: Stage, to: Stage, hasJoining = false) => ({ from, to, hasJoining });
+  const move = (from: Stage, to: Stage, hasJoining = false, hasJoined = false) => ({ from, to, hasJoining, hasJoined });
 
   it("asks nobody for the Owner, for the same stage or for a stage that is no outcome", () => {
     for (const from of STAGES) {
@@ -120,6 +139,22 @@ describe("stageApprovalFrom: who is asked for a move (T-2516, D-22516)", () => {
     expect(stageApprovalFrom("TL", move("SELECTED", "DROPPED"), onboarder)).toBe("CLIENT_MANAGER");
     expect(stageApprovalFrom("TL", move("JOINED", "DROPPED", true), onboarder)).toBe("CLIENT_MANAGER");
     expect(stageApprovalFrom("TL", move("SCREENING", "SELECTED", true), onboarder)).toBe("CLIENT_MANAGER");
+  });
+
+  it("lets the Owner, the onboarding owner and the client's Manager move a dropped joiner back to Joined, and sends everyone else to them (T-2541)", () => {
+    const back = move("DROPPED", "JOINED", true, true);
+    expect(stageApprovalFrom("BOSS", back, nobody)).toBeNull();
+    expect(stageApprovalFrom("TL", back, onboarder)).toBeNull();
+    expect(stageApprovalFrom("MANAGER", back, manager)).toBeNull();
+    for (const role of ["RECRUITER", "TL", "MANAGER", "ACCOUNTS"] as const) expect(stageApprovalFrom(role, back, nobody)).toBe("JOINING_DECIDERS");
+  });
+
+  it("keeps Not joined back to Joined, and Joined again from another stage, with the onboarding owner (D-22363)", () => {
+    for (const first of [move("DROPPED", "JOINED", true), move("SELECTED", "JOINED", true, true)]) {
+      expect(stageApprovalFrom("TL", first, onboarder)).toBeNull();
+      expect(stageApprovalFrom("MANAGER", first, manager)).toBe("ONBOARDING_OWNER");
+      expect(stageApprovalFrom("TL", first, nobody)).toBe("ONBOARDING_OWNER");
+    }
   });
 
   it("sends a step back from Selected or Joined to the client's Manager, the onboarding owner included (T-2526, D-22523)", () => {

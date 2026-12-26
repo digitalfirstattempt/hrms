@@ -4,6 +4,7 @@ import {
   NOT_JOINING_CONFIRMER_MESSAGE,
   NOT_OUTCOME_DECIDER,
   NOT_OUTCOME_DECIDER_MESSAGE,
+  NOT_REJOIN_DECIDER_MESSAGE,
   NOT_STAGE_DECIDER,
   needsApprovalMessage,
 } from '@fa/shared';
@@ -14,13 +15,18 @@ export const NO_SUBMISSION = 'This candidate was not found in the pipeline.';
 /** The 400 sentence for a move to Joined before the submission has a joining row (T-432, D-095). */
 export const NO_JOINING_DATE = 'Set the joining date first.';
 
-/** The 403 of confirming Not joined by someone who does not decide the joining (T-2240, D-22240), with its code. */
-export function notOutcomeDecider(): ForbiddenException {
+/**
+ * The 403 of confirming Not joined, or of moving a candidate who had joined from Dropped `backToJoined` (T-2541, D-22541),
+ * by someone who does not decide the joining (T-2240, D-22240), with its code.
+ */
+export function notOutcomeDecider(backToJoined = false): ForbiddenException {
   return new ForbiddenException({
     statusCode: 403,
     error: 'Forbidden',
     code: NOT_OUTCOME_DECIDER,
-    message: NOT_OUTCOME_DECIDER_MESSAGE,
+    message: backToJoined
+      ? NOT_REJOIN_DECIDER_MESSAGE
+      : NOT_OUTCOME_DECIDER_MESSAGE,
   });
 }
 

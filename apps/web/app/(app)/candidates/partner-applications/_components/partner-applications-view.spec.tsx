@@ -55,6 +55,7 @@ function partner(over: Partial<PartnerApplication> = {}): PartnerApplication {
     pendingRequest: null,
     joiningConfirmer: { id: "u2", name: "Deepa Manager" },
     confirmsJoined: false,
+    hasJoined: false,
     stageApprover: { id: "u2", name: "Deepa Manager" },
     decidesStage: false,
     canMove: false,

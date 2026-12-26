@@ -65,6 +65,7 @@ import { joinedLockStands, joinedWhere } from './joined-lock.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { staffMailError } from '../mail/mail.service.js';
+import { JOINED_MOVES } from '../common/joined-joining.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrescreeningService } from '../prescreening/prescreening.service.js';
 import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
@@ -327,6 +328,8 @@ const SUBMISSION_SELECT = {
   clientFieldAnswers: true,
   // Whether a drop is Not joined (T-2513): the move dialog asks the day and names who decides.
   joining: { select: { joiningDate: true } },
+  // Whether Dropped back to Joined corrects a drop after joining (T-2541).
+  _count: JOINED_MOVES,
   stageChanges: {
     select: { createdAt: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -394,6 +397,7 @@ function toResponse(
     callStatusAt,
     pickedAt,
     joining,
+    _count,
     candidate: {
       email,
       education,
@@ -423,6 +427,7 @@ function toResponse(
     decidesStage: decidesStage(caller, client),
     canMove,
     joiningDate: fromDbDate(joining?.joiningDate ?? null),
+    hasJoined: _count.stageChanges > 0,
     clientFieldAnswers: clientFieldAnswersOf(clientFieldAnswers),
     clientFields: client.submissionCustomFields,
     missingCandidateDetails: missingClientFormDetails({

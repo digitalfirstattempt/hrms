@@ -253,6 +253,10 @@ export class SubmissionResponse {
   @ApiProperty({ type: String, format: 'date', nullable: true })
   joiningDate: string | null;
 
+  /** The candidate joined on this job before (a move to Joined is in the log): Dropped back to Joined then asks who decides the joining (T-2541, D-22541). */
+  @ApiProperty()
+  hasJoined: boolean;
+
   /** Answers to the client's own fields given when it was put forward, in form order; empty when none (T-2457). */
   @ApiProperty({ type: [SubmissionClientFieldAnswer] })
   clientFieldAnswers: SubmissionClientFieldAnswer[];

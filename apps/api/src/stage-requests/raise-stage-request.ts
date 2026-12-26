@@ -1,12 +1,14 @@
 import { ConflictException } from '@nestjs/common';
 import {
   isNotJoinedMove,
+  isRejoinMove,
   type PostInterviewStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
 import { createNotifications } from '../common/create-notifications.js';
 import { indiaDay, toDbDate } from '../common/date-only.js';
+import { JOINED_MOVES } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   loadStageNames,
@@ -36,23 +38,29 @@ export function stageRequestAskedMessage(
 /**
  * Who is asked to decide a request, read live from the client, whoever asked: for Joined the client's effective onboarding
  * owner (`onboardingOwnerOf`, T-2363, D-22363); for Not joined (`isNotJoinedMove`: a drop with a joining date before
- * Joined) that onboarding owner and the client's Manager (`onboardingDeciderIds`, T-2513, D-22513); for any other
+ * Joined) and for Dropped back to Joined after joining (`isRejoinMove`, T-2541, D-22541) that onboarding owner and the client's Manager (`onboardingDeciderIds`, T-2513, D-22513); for any other
  * Selected or Dropped the client's Manager (T-2516, D-22516). Never the requester, who cannot decide their own request.
  */
 export async function requestApproverIds(
   tx: Pick<Prisma.TransactionClient, 'submission'>,
   input: Pick<RaiseStageRequest, 'submissionId' | 'requester' | 'from' | 'to'>,
 ): Promise<string[]> {
-  const { requirement, joining } = await tx.submission.findUniqueOrThrow({
-    where: { id: input.submissionId },
-    select: {
-      requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
-      joining: { select: { id: true } },
-    },
-  });
+  const { requirement, joining, _count } =
+    await tx.submission.findUniqueOrThrow({
+      where: { id: input.submissionId },
+      select: {
+        requirement: { select: { client: { select: ONBOARDING_CLIENT } } },
+        joining: { select: { id: true } },
+        _count: JOINED_MOVES,
+      },
+    });
   const { client } = requirement;
-  const deciders =
-    input.to === 'JOINED'
+  const joiningDecides =
+    isNotJoinedMove(input.from, input.to, joining !== null) ||
+    isRejoinMove(input.from, input.to, _count.stageChanges > 0);
+  const deciders = joiningDecides
+    ? onboardingDeciderIds(client)
+    : input.to === 'JOINED'
       ? [
           onboardingOwnerOf(
             client.managerId,
@@ -60,9 +68,7 @@ export async function requestApproverIds(
             client.agency.onboardingOwner,
           ),
         ]
-      : isNotJoinedMove(input.from, input.to, joining !== null)
-        ? onboardingDeciderIds(client)
-        : [client.managerId];
+      : [client.managerId];
   return deciders.filter((id) => id !== input.requester.id);
 }
 

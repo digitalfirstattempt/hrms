@@ -47,6 +47,15 @@ export function isNotJoinedMove(from: Stage, to: Stage, hasJoining: boolean): bo
   return hasJoining && to === "DROPPED" && !(NOT_JOINED_NEVER_FROM as readonly Stage[]).includes(from);
 }
 
+/**
+ * Whether a move corrects a drop after joining (T-2541, D-22541): Dropped back to Joined for a candidate who had joined
+ * (`hasJoined`: a move to Joined is in the stage log). It releases held payouts and incentives, so the people who decide
+ * the joining make it. From Not joined the same move confirms Joined and is the onboarding owner's (D-22363).
+ */
+export function isRejoinMove(from: Stage, to: Stage, hasJoined: boolean): boolean {
+  return hasJoined && from === "DROPPED" && to === "JOINED";
+}
+
 /** The stages a candidate leaves backwards only with approval (T-2526, D-22523). */
 export const STEP_BACK_FROM = ["SELECTED", "JOINED"] as const satisfies readonly Stage[];
 
@@ -63,7 +72,7 @@ export function isStepBackMove(from: Stage, to: Stage): boolean {
 
 /**
  * Who has to be asked for a move: the client's onboarding owner (Joined, D-22363), that owner or the client's Manager (Not
- * joined, D-22513), or the client's Manager (any other Selected or Dropped, D-22516, and a step back, D-22523). The Owner may always decide too.
+ * joined, D-22513, and Dropped back to Joined after joining, D-22541), or the client's Manager (any other Selected or Dropped, D-22516, and a step back, D-22523). The Owner may always decide too.
  */
 export type StageApproval = "ONBOARDING_OWNER" | "JOINING_DECIDERS" | "CLIENT_MANAGER";
 
@@ -74,10 +83,13 @@ export type StageApproval = "ONBOARDING_OWNER" | "JOINING_DECIDERS" | "CLIENT_MA
  */
 export function stageApprovalFrom(
   role: Role,
-  move: { from: Stage; to: Stage; hasJoining: boolean },
+  move: { from: Stage; to: Stage; hasJoining: boolean; hasJoined: boolean },
   person: { confirmsJoined: boolean; decidesStage: boolean },
 ): StageApproval | null {
   if (move.from === move.to) return null;
+  if (isRejoinMove(move.from, move.to, move.hasJoined)) {
+    return isOwner(role) || person.confirmsJoined || person.decidesStage ? null : "JOINING_DECIDERS";
+  }
   if (move.to === "JOINED") return joinedNeedsConfirmation(role, person.confirmsJoined) ? "ONBOARDING_OWNER" : null;
   if (isStepBackMove(move.from, move.to)) return isOwner(role) || person.decidesStage ? null : "CLIENT_MANAGER";
   if (!needsStageApproval(role, move.to, person.decidesStage)) return null;
@@ -92,12 +104,16 @@ export const NOT_JOINING_CONFIRMER = "NOT_JOINING_CONFIRMER";
 export const NOT_JOINING_CONFIRMER_MESSAGE =
   "Only the client's onboarding owner or the Owner confirms Joined. Send a request to the onboarding owner instead.";
 
-/** The error code of a direct Not joined (`isNotJoinedMove`) by someone who does not decide the joining (T-2240, T-2516). */
+/** The error code of a direct Not joined (`isNotJoinedMove`) or return to Joined (`isRejoinMove`) by someone who does not decide the joining (T-2240, T-2516, T-2541). */
 export const NOT_OUTCOME_DECIDER = "NOT_OUTCOME_DECIDER";
 
-/** The 403 sentence that goes with `NOT_OUTCOME_DECIDER`. */
+/** The 403 sentence that goes with `NOT_OUTCOME_DECIDER` for Not joined. */
 export const NOT_OUTCOME_DECIDER_MESSAGE =
   "Only the onboarding owner, the client's Manager or the Owner can confirm Not joined. Send a request instead.";
+
+/** The 403 sentence that goes with `NOT_OUTCOME_DECIDER` for a return to Joined after a drop (`isRejoinMove`, T-2541). */
+export const NOT_REJOIN_DECIDER_MESSAGE =
+  "Only the onboarding owner, the client's Manager or the Owner moves a dropped candidate back to Joined. Send a request instead.";
 
 /** The error code of a direct move to Selected or Dropped, or a step back, by someone who does not decide it (T-2516, T-2526). */
 export const NOT_STAGE_DECIDER = "NOT_STAGE_DECIDER";
