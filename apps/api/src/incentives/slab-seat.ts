@@ -4,7 +4,7 @@ import {
   monthStartOf,
   toDbDate,
 } from '../common/date-only.js';
-import { MAX_SEAT_LINKS } from '../common/seat-chain.js';
+import { lockDropCases, MAX_SEAT_LINKS } from '../common/seat-chain.js';
 import { anyOfSeatWhere } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
@@ -584,7 +584,7 @@ export type RestoredSeat = { latest: string; earlier: string[] };
 
 /**
  * Puts back what a link lapsed on an earlier joining because this slab row counted a later one (`settleSeatIncentives`,
- * T-2544c), once the row is rejected or cancelled (T-2552a, D-22552 line 13): a replaced joining is never raised again by
+ * T-2544c), once the row is rejected or cancelled (T-2552a, D-22552 line 14): a replaced joining is never raised again by
  * the sweep, so without this the seat would earn nothing. Per seat only the earliest such joining gets its rows back, as
  * `PENDING`, and none does while another slab row that does not run beside it, or another joining's own incentive, stands.
  * A lapsed row of the replacement itself is left to the sweep. Returns the seats, for the drop rule of whoever is in them.
@@ -643,7 +643,9 @@ export async function restoreAfterSlab(
   });
   const ids = [...new Set(rows.flatMap((row) => row.joiningId ?? []))];
   if (ids.length === 0) return [];
-  const seats = await loadSlabSeats(tx, await loadLinkedSeats(tx, ids));
+  const read = async () => loadSlabSeats(tx, await loadLinkedSeats(tx, ids));
+  await lockSeats(tx, await read());
+  const seats = await read();
   const restored = new Map<string, RestoredSeat>();
   const placed = ids
     .flatMap((id) => {
@@ -654,12 +656,16 @@ export async function restoreAfterSlab(
   for (const { id, seat } of placed) {
     const latest = seat.joiningIds.at(-1) ?? id;
     if (restored.has(latest)) continue;
+    const own = rows.filter((each) => each.joiningId === id);
+    // A job term takes the joining out of the slab, also a term that is gone since: only its lapsed row still says so.
+    const onTerm = own.some((each) => each.ruleId === null);
     const slabStands = !seat.slabRows[side].every(
-      ({ rule }) => rule && runsBeside(rule, seat, seat.members.get(id)),
+      ({ rule }) =>
+        !onTerm && rule && runsBeside(rule, seat, seat.members.get(id)),
     );
     const otherStands = [...seat.standing[side]].some((each) => each !== id);
     if (slabStands || otherStands) continue;
-    for (const row of rows.filter((each) => each.joiningId === id)) {
+    for (const row of own) {
       if (await liveInPlaceOf(tx, row)) continue;
       const { count } = await tx.incentive.updateMany({
         where: { id: row.id, status: 'LAPSED', reason: SLAB_SEAT_REASON },
@@ -689,4 +695,27 @@ export async function restoreAfterSlab(
     }
   }
   return [...restored.values()];
+}
+
+/**
+ * Locks whoever is in these seats now and their replacement cases, in the order of a drop, a return and a link (D-22546),
+ * so one of those at the same moment is seen by the read that follows, or waits and sees what came back (T-2552a).
+ */
+async function lockSeats(
+  tx: Prisma.TransactionClient,
+  seats: SlabSeats,
+): Promise<void> {
+  const latest = [
+    ...new Set([...seats.values()].flatMap((s) => s.joiningIds.at(-1) ?? [])),
+  ];
+  const held = await tx.joining.findMany({
+    where: { id: { in: latest } },
+    select: { submissionId: true },
+    orderBy: { submissionId: 'asc' },
+  });
+  for (const { submissionId } of held) {
+    // Row lock: Prisma can't express it.
+    await tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${submissionId} FOR NO KEY UPDATE`;
+  }
+  for (const { submissionId } of held) await lockDropCases(tx, submissionId);
 }

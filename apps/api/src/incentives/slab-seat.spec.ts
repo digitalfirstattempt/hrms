@@ -1948,6 +1948,44 @@ describe('the slab row that took a seat is rejected or cancelled (T-2552a)', () 
     expect(own.status).toBe('PENDING');
   });
 
+  it('a job term’s row stays lapsed beside a slab that pays the seat, also when the term is gone since', async () => {
+    const { w, slab, own } = await taken();
+    const { id: _id, ...copy } = slab;
+    w.incentives.push({
+      ...copy,
+      id: 'top-up',
+      topUpSeq: 1,
+      status: 'PENDING',
+    });
+    w.clearTerm('2026-09-08');
+    const topUp = w.incentives.at(-1) as Row;
+    expect(await w.slabGone(topUp, '2026-09-10')).toEqual([]);
+    expect(slab.status).toBe('PENDING');
+    expect(own.status).toBe('LAPSED');
+  });
+
+  it('locks who is in the seat, then the cases, and reads the seat again before it writes', async () => {
+    const { w, slab, own } = await taken();
+    slab.status = 'REJECTED';
+    const tx = w.writer();
+    const locks: string[] = [];
+    tx.$queryRaw = ((sql: TemplateStringsArray) => {
+      const text = sql.join('?');
+      locks.push(text.includes('replacement_cases') ? 'cases' : 'submissions');
+      // A slab row that counted the seat landed while this waited.
+      if (locks.length === 1) slab.status = 'PENDING';
+      return Promise.resolve([]);
+    }) as never;
+    const ask = {
+      recipientId: 'rec-2',
+      month: slab.month as Date,
+      side: 'RECRUITER' as const,
+    };
+    expect(await restoreAfterSlab(tx, ask, 'boss')).toEqual([]);
+    expect(locks).toEqual(['submissions', 'cases']);
+    expect(own.status).toBe('LAPSED');
+  });
+
   it('a row lapsed for another reason stays lapsed', async () => {
     const { w, slab, own } = await taken();
     own.reason = DROP_RULE_LAPSE_REASON;

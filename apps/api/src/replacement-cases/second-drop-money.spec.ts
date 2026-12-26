@@ -109,12 +109,24 @@ function table(rows: Row[], fresh: (data: Row) => Row = (data) => data) {
     for (const r of hit) Object.assign(r, data);
     return hit.length;
   };
-  type Args = { where: Row; data: Row; select?: Row; _sum?: Row; _max?: Row };
+  type Args = {
+    where: Row;
+    data: Row;
+    orderBy?: Row;
+    select?: Row;
+    _sum?: Row;
+    _max?: Row;
+  };
   return {
     findMany: ({ where, select }: Args) =>
       Promise.resolve(find(where).map((r) => copy(r, select))),
-    findFirst: ({ where, select }: Args) =>
-      Promise.resolve(find(where).map((r) => copy(r, select))[0] ?? null),
+    findFirst: ({ where, select, orderBy }: Args) => {
+      const hit = find(where);
+      // The newest first, where a read asks for it.
+      if (orderBy?.code === 'desc')
+        hit.sort((x, y) => Number(y.code) - Number(x.code));
+      return Promise.resolve(hit.map((r) => copy(r, select))[0] ?? null);
+    },
     findUniqueOrThrow: ({ where, select }: Args) =>
       Promise.resolve(find(where).map((r) => copy(r, select))[0]),
     findUnique: ({ where, select }: Args) =>
@@ -2968,6 +2980,34 @@ describe('dropped on the joining day, moved back and dropped again without a ret
     await s.dropAfterLeaving(DAY[45]);
     expect(s.payout('p-c').status).toBe('CANCELLED');
     expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('an old one stays cancelled when a newer payout took its place: linked behind A since, the seat pays once', async () => {
+    const s = seat({ rule: 'ZERO', payouts: [pay('a'), pay('c')], links: [] });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    expect(s.payout('p-c').status).toBe('CANCELLED');
+    await s.back();
+    expect(s.payouts).toHaveLength(3);
+    // C, back at Joined, is linked behind A, whose payout stands: C's new one is cancelled.
+    await s.link('a', 'c');
+    expect(s.vendorKeeps()).toBe(FULL);
+    await restoreLeftPayout(s.db, 's-c', 'u-1');
+    expect(s.payout('p-c').status).toBe('CANCELLED');
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('one a person cancelled by hand after the cut stays cancelled', async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('c')], links: [] });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    Object.assign(s.payout('p-c'), {
+      status: 'CANCELLED',
+      cancelledReason: 'By hand.',
+    });
+    await s.dropAfterLeaving(DAY_60);
+    expect(s.payout('p-c').status).toBe('CANCELLED');
+    expect(s.vendorKeeps()).toBe(0);
   });
 
   it('one a person cancelled with a liability by hand stays cancelled', async () => {

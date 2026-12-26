@@ -96,6 +96,12 @@ export const DROP_UNDONE_REASON =
 export const REPLACEMENT_SEAT_REASON =
   'This joining replaces a dropped candidate whose payout stands, so the seat is paid once, on the original payout.';
 
+/** What an approved liability writes on the payout it holds back (T-851). */
+export const HELD_BACK_REASON = 'Replacement liability';
+
+/** Why the payout is cancelled when an approved liability leaves nothing of it. */
+export const HELD_BACK_WHOLE_REASON = `${HELD_BACK_REASON}: nothing is left to pay.`;
+
 /**
  * Why a replacement's payout is less than its terms (T-2545, D-22545): an earlier candidate of the seat keeps part of its
  * own payout after an approved Pro rata liability, and one seat pays one full amount. The vendor reads it on its statement,
@@ -2344,32 +2350,42 @@ export async function restoreLeftPayout(
  * Brings back the payout that the drop rule's approved liability cancelled, because nothing was left of it (a Zero client,
  * or Pro rata on the joining day), when the person is dropped again without a return to Joined (T-2551a, D-22551 line 15):
  * the liability is undone (`undoLiability`), so the new drop is worked out on the full amount and the new day. Not while
- * somebody else has the seat: the earlier drop stands then. Returns whether one came back.
+ * somebody else has the seat: the earlier drop stands then. Nor when a person cancelled it, or it is not the newest one.
+ * Returns whether one came back.
  */
 async function reviveSettledPayout(
   tx: Prisma.TransactionClient,
   joining: { submissionId: string },
   userId: string,
 ): Promise<boolean> {
-  const settled = await tx.vendorPayoutLiability.findFirst({
-    where: {
-      status: 'APPROVED',
-      note: { in: [...DROP_RULE_NOTES] },
-      payout: { joining, status: 'CANCELLED' },
-    },
+  // Only the newest: one a return, a link or a person put another payout after has had its turn, and that one's end stands.
+  const last = await tx.vendorPayout.findFirst({
+    where: { joining },
     select: {
       id: true,
-      payoutId: true,
-      payout: { select: { joiningId: true } },
+      joiningId: true,
+      status: true,
+      cancelledReason: true,
+      liabilities: {
+        where: { status: 'APPROVED', note: { in: [...DROP_RULE_NOTES] } },
+        select: { id: true },
+      },
     },
-    orderBy: { createdAt: 'desc' },
+    orderBy: { code: 'desc' },
   });
-  if (!settled) return false;
-  const { joiningId } = settled.payout;
-  if ((await laterSeatJoinings(tx, joiningId)).length > 0) return false;
-  await lockVendorsOf(tx, [joiningId]);
-  await lockSeatPayouts(tx, [joiningId]);
-  await undoLiability(tx, settled.id, settled.payoutId, userId);
+  const liability = last?.liabilities[0];
+  if (
+    !last ||
+    !liability ||
+    last.status !== 'CANCELLED' ||
+    last.cancelledReason !== HELD_BACK_WHOLE_REASON
+  ) {
+    return false;
+  }
+  if ((await laterSeatJoinings(tx, last.joiningId)).length > 0) return false;
+  await lockVendorsOf(tx, [last.joiningId]);
+  await lockSeatPayouts(tx, [last.joiningId]);
+  await undoLiability(tx, liability.id, last.id, userId);
   return true;
 }
 
