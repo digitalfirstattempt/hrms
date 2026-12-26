@@ -42,6 +42,7 @@ import {
 } from '../common/sensitive-read.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hasSubmissionWhere } from './candidate-stage.js';
+import { contactBlockedIds } from './contact-rule.js';
 import type {
   CandidateDuplicatesResponse,
   CandidateLastContact,
@@ -613,6 +614,18 @@ export class CandidatesService {
         inPipelineIdsFor(this.prisma, caller, ids),
         editableIdsFor(this.prisma, caller, ids),
       ]);
+    // Only the rows the caller may write to can be called (T-2548); the others need no read.
+    const callable = result.items
+      .filter((c) => editable.has(c.id) && !c.archivedAt && !c.vendor)
+      .map((c) => c.id);
+    const blocked = await contactBlockedIds(
+      this.prisma,
+      caller.id,
+      callable,
+      lastContacts,
+      new Date(),
+    );
+    const contactable = new Set(callable.filter((id) => !blocked.has(id)));
     return {
       ...result,
       items: result.items.map((c) => ({
@@ -621,6 +634,7 @@ export class CandidatesService {
         latestSubmission: latestSubmissions.get(c.id) ?? null,
         inPipeline: inPipeline.has(c.id),
         canEdit: editable.has(c.id),
+        canContact: contactable.has(c.id),
         ...(drops ? { drop: drops.get(c.id) ?? null } : {}),
       })),
     };

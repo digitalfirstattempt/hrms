@@ -10,6 +10,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   roundOutcomeNote,
   setPostInterviewStatus,
+  takeBackOutcome,
 } from './post-interview-status.js';
 
 /** The note of the change log and the outcome log when the person who moved the card typed none. */
@@ -51,12 +52,15 @@ function closeFor(
  * - the after-interview outcome is set, which puts the row on Lineups. On Selected and Joined it is Selected, only when a
  *   round was closed. On Interview completed it is that round's (1st or 2nd round done, else Interview done), or Interview
  *   done when no round was closed and there is no outcome yet; moved with the status Hold, it is Shortlisted, as a Hold
- *   result gives. An outcome already there stays when no round was closed. Not attended sets none.
+ *   result gives. An outcome already there stays when no round was closed. Not attended sets none;
+ * - a move back from Selected, Joined or Dropped to a stage before Selected takes back a Selected or Rejected outcome
+ *   (`takeBackOutcome`, T-2547, D-22547), unless the round it closed has just set its own.
  */
 export async function closeInterviewOnMove(
   tx: Prisma.TransactionClient,
   move: {
     submissionId: string;
+    from: Stage;
     to: Stage;
     status: SubmissionStatus | null;
     changedById: string;
@@ -65,7 +69,7 @@ export async function closeInterviewOnMove(
   },
 ): Promise<void> {
   const close = closeFor(move.to, move.status);
-  if (!close) return;
+  if (!close) return takeBackOutcome(tx, move);
   const reason = move.note?.trim() || null;
   const latest = await tx.interview.findFirst({
     where: { submissionId: move.submissionId, status: { not: 'CANCELLED' } },
@@ -114,7 +118,7 @@ export async function closeInterviewOnMove(
       where: { id: move.submissionId },
       select: { postInterviewStatus: true },
     });
-    if (postInterviewStatus !== null) return;
+    if (postInterviewStatus !== null) return takeBackOutcome(tx, move);
   }
   const result = move.status === 'SELECTED_HOLD' ? 'HOLD' : close.result;
   const to =

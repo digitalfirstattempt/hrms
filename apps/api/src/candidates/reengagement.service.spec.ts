@@ -4,6 +4,7 @@ import {
   CONTACT_RETRY_OUTCOMES,
   REENGAGE_COOLDOWN_DAYS,
   REENGAGE_MAX_RETRIES,
+  type ContactOutcome,
 } from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -20,11 +21,10 @@ import {
   NO_CONTACT,
   ReengagementService,
 } from './reengagement.service.js';
+import { ACTIVE_DO_NOT_CONTACT, coolingDown } from './contact-rule.js';
 import {
-  ACTIVE_DO_NOT_CONTACT,
   cappedCandidateIds,
   contactBlock,
-  coolingDown,
   reengagementWhere,
 } from './reengagement.js';
 
@@ -568,6 +568,7 @@ describe('ReengagementService.log on a converted application (T-2542, D-22542)',
     const { tx, service, applicationLock } = build();
     applicationLock.mockResolvedValue([application]);
     tx.submission.findFirst.mockResolvedValue({ id: 's-1' } as never);
+    tx.candidateContact.findFirst.mockResolvedValue({ outcome: 'INTERESTED' });
     await expect(
       service.log(caller, CAND, { channel: 'CALL', outcome: 'NOT_INTERESTED' }),
     ).rejects.toBeInstanceOf(ConflictException);
@@ -594,6 +595,131 @@ describe('ReengagementService.log on a converted application (T-2542, D-22542)',
       ),
     ).toEqual([`app-of-${CAND}`, `app-of-${C2}`]);
   });
+});
+
+describe('ReengagementService on a candidate already on a job (T-2548, D-22548)', () => {
+  /** On a live job, over an in-memory contact log and a row lock that serves one transaction at a time. */
+  function onAJob(log: ContactOutcome[] = []) {
+    const built = build();
+    const { prisma, tx } = built;
+    tx.submission.findFirst.mockResolvedValue({ id: 's1' } as never);
+    tx.candidateContact.findFirst.mockImplementation((async (args: {
+      where: object;
+    }) => {
+      const last = log.at(-1);
+      // The newest contact; the caller's own answers never cool down, and nothing here is do not contact.
+      return !('outcome' in args.where) && last ? { outcome: last } : null;
+    }) as never);
+    tx.candidateContact.create.mockImplementation((async (args: {
+      data: { outcome: ContactOutcome };
+    }) => {
+      log.push(args.data.outcome);
+      return contactRow({ outcome: args.data.outcome });
+    }) as never);
+    let queue: Promise<unknown> = Promise.resolve();
+    prisma.$transaction.mockImplementation((arg: unknown) => {
+      const run = queue.then(() =>
+        (arg as (t: typeof tx) => Promise<unknown>)(tx),
+      );
+      queue = run.catch(() => undefined);
+      return run as never;
+    });
+    return { ...built, log };
+  }
+  const call = (outcome: ContactOutcome) =>
+    ({ channel: 'CALL', outcome, note: 'Rang' }) as const;
+
+  it.each(['BOSS', 'MANAGER', 'TL', 'RECRUITER'] as const)(
+    '%s logs the first call, a retry and then Interested on a candidate they may write; the next is 409',
+    async (role) => {
+      const { prisma, service, log } = onAJob();
+      const who = { ...caller, role };
+      await service.log(who, CAND, call('NOT_CONNECTED'));
+      await service.log(who, CAND, call('NOT_CONNECTED'));
+      await service.log(who, CAND, call('INTERESTED'));
+      await expect(
+        service.log(who, CAND, call('CONTACTED')),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(log).toEqual(['NOT_CONNECTED', 'NOT_CONNECTED', 'INTERESTED']);
+      expect(prisma.candidate.findFirst).toHaveBeenLastCalledWith({
+        where: {
+          AND: [{ id: CAND }, candidateWriteScope(who), { archivedAt: null }],
+        },
+        select: { id: true },
+      });
+    },
+  );
+
+  it('is 404 for a recruiter outside the write scope, who learns nothing of the job', async () => {
+    const { prisma, tx, service, log } = onAJob();
+    prisma.candidate.findFirst.mockResolvedValue(null as never);
+    await expect(
+      service.log({ ...caller, role: 'RECRUITER' }, CAND, call('INTERESTED')),
+    ).rejects.toThrow(new NotFoundException(NO_CANDIDATE));
+    expect(tx.submission.findFirst).not.toHaveBeenCalled();
+    expect(log).toEqual([]);
+  });
+
+  it('two Interested calls logged at once: one is saved, the other is 409', async () => {
+    const { service, log } = onAJob();
+    const both = await Promise.allSettled([
+      service.log(caller, CAND, call('INTERESTED')),
+      service.log(caller, CAND, call('INTERESTED')),
+    ]);
+    expect(both.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect((both[1] as PromiseRejectedResult).reason).toBeInstanceOf(
+      ConflictException,
+    );
+    expect(log).toEqual(['INTERESTED']);
+  });
+
+  it('two Not connected calls logged at once are two calls', async () => {
+    const { service, log } = onAJob();
+    await Promise.all([
+      service.log(caller, CAND, call('NOT_CONNECTED')),
+      service.log(caller, CAND, call('NOT_CONNECTED')),
+    ]);
+    expect(log).toEqual(['NOT_CONNECTED', 'NOT_CONNECTED']);
+  });
+
+  it('a Not interested call writes the contact and moves no stage', async () => {
+    const { tx, service, log } = onAJob();
+    await service.log(caller, CAND, call('NOT_INTERESTED'));
+    expect(log).toEqual(['NOT_INTERESTED']);
+    // The transaction has no submission write at all: a stage move would throw here.
+    expect(Object.keys(tx.submission)).toEqual(['findFirst']);
+  });
+
+  it('the bulk log follows the same rule', async () => {
+    const body = {
+      candidateIds: [CAND],
+      channel: 'CALL' as const,
+      outcome: 'NOT_CONNECTED' as const,
+      note: 'Rang',
+    };
+    expect((await onAJob().service.logMany(caller, body)).logged).toBe(1);
+    expect(
+      (await onAJob(['INTERESTED']).service.logMany(caller, body)).results,
+    ).toEqual([
+      {
+        candidateId: CAND,
+        error:
+          'This candidate is in a live pipeline. Work them through their requirement.',
+      },
+    ]);
+  });
+
+  it.each([null, ...CONTACT_OUTCOMES])(
+    'the contact page says the same as the write when the last contact is %s',
+    async (last) => {
+      const { service } = onAJob(last ? [last] : []);
+      const out = await service.contacts(caller, CAND, page);
+      const open = last !== 'INTERESTED';
+      expect(out.canContact).toBe(open);
+      expect(out.allowedOutcomes).toEqual(open ? CONTACT_OUTCOMES : []);
+      expect(out.blockedReason === null).toBe(open);
+    },
+  );
 });
 
 describe('ReengagementService.logMany (T-2458, D-22458a)', () => {
@@ -760,18 +886,129 @@ describe('blockReason', () => {
     expect(tx.submission.findFirst).not.toHaveBeenCalled();
   });
 
-  it('refuses a candidate in a live pipeline outside Dropped', async () => {
-    const { tx } = build();
+  const IN_PIPELINE =
+    'This candidate is in a live pipeline. Work them through their requirement.';
+  /** On a live job, with this newest contact (null = nobody ever called), and nothing else that blocks. */
+  const onAJob = (
+    tx: ReturnType<typeof build>['tx'],
+    last: ContactOutcome | null,
+  ) => {
     tx.submission.findFirst.mockResolvedValue({ id: 's1' } as never);
-    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBe(
-      'This candidate is in a live pipeline. Work them through their requirement.',
+    tx.candidateContact.findFirst.mockResolvedValueOnce(
+      last && { outcome: last },
     );
+  };
+
+  it('refuses a candidate in a live pipeline outside Dropped once their last contact is Interested', async () => {
+    const { tx } = build();
+    onAJob(tx, 'INTERESTED');
+    expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBe(IN_PIPELINE);
     expect(tx.submission.findFirst).toHaveBeenCalledWith({
       where: {
         candidateId: CAND,
         AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }],
       },
       select: { id: true },
+    });
+    expect(tx.candidateContact.findFirst.mock.calls).toEqual([
+      [
+        {
+          where: { candidateId: CAND },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { outcome: true },
+        },
+      ],
+    ]);
+  });
+
+  describe('a candidate put on a job without a call (T-2548, D-22548)', () => {
+    it.each(CONTACT_OUTCOMES)(
+      'may log %s as the first call',
+      async (outcome) => {
+        const { tx } = build();
+        onAJob(tx, null);
+        expect(
+          await blockReason(tx as never, CAND, NOW, { callerId: ME, outcome }),
+        ).toBeNull();
+      },
+    );
+
+    it.each(CONTACT_OUTCOMES.filter((o) => o !== 'INTERESTED'))(
+      'may log a call when the last contact is %s',
+      async (last) => {
+        const { tx } = build();
+        onAJob(tx, last);
+        expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBeNull();
+      },
+    );
+
+    it.each(CONTACT_OUTCOMES)(
+      'is refused %s once Interested is logged, also to whoever logged it',
+      async (outcome) => {
+        const { tx } = build();
+        onAJob(tx, 'INTERESTED');
+        expect(
+          await blockReason(tx as never, CAND, NOW, { callerId: ME, outcome }),
+        ).toBe(IN_PIPELINE);
+      },
+    );
+
+    it('still waits out the cool-down after a Not interested someone else logged', async () => {
+      const { tx } = build();
+      onAJob(tx, 'NOT_INTERESTED');
+      contacts(tx, null, { createdAt: NOW, contactedBy: OTHER });
+      expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toContain(
+        'Deepa contacted this candidate on 6 Dec 2026.',
+      );
+    });
+
+    it('still stops at do not contact', async () => {
+      const { tx } = build();
+      onAJob(tx, 'DO_NOT_CONTACT');
+      contacts(tx, { createdAt: NOW, contactedBy: OTHER });
+      expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toContain(
+        'do not contact',
+      );
+    });
+
+    it('still stops one more try at the retry cap, never an answer', async () => {
+      const { tx } = build();
+      tx.candidateContact.groupBy.mockResolvedValue([{ candidateId: CAND }]);
+      onAJob(tx, 'NO_RESPONSE');
+      expect(await blockReason(tx as never, CAND, NOW, TRY)).toContain(
+        'without an answer',
+      );
+      onAJob(tx, 'NO_RESPONSE');
+      expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toBeNull();
+    });
+
+    it("still refuses a partner agency's candidate on a job, whatever the last contact is", async () => {
+      const { tx } = build();
+      tx.candidate.findUnique.mockResolvedValue({
+        archivedAt: null,
+        vendorId: 'v1',
+      });
+      onAJob(tx, null);
+      expect(await blockReason(tx as never, CAND, NOW, ANSWER)).toContain(
+        'partner agency',
+      );
+      expect(tx.candidateContact.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('a put forward that logs no contact is refused whatever the last contact is, without reading it', async () => {
+      const { tx } = build();
+      tx.submission.findFirst.mockResolvedValue({ id: 's1' } as never);
+      expect(
+        await blockReason(tx as never, CAND, NOW, { ...ANSWER, logged: false }),
+      ).toBe(IN_PIPELINE);
+      expect(tx.candidateContact.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('a put forward that logs no contact passes for a candidate on no job', async () => {
+      const { tx } = build();
+      expect(
+        await blockReason(tx as never, CAND, NOW, { ...ANSWER, logged: false }),
+      ).toBeNull();
     });
   });
 

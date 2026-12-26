@@ -48,6 +48,7 @@ function row(id: string, over: object = {}, receipts?: [string, number][]) {
     seatEligibleOn: null,
     replacementEndsOn: null,
     needsClientPaid: true,
+    events: [],
     liabilities: [],
     joining: { invoiceLines, submission: { invoiceLines: [] } },
     ...over,

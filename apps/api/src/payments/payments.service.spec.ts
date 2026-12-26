@@ -744,6 +744,7 @@ describe('PaymentsService.overview', () => {
       seatEligibleOn: null,
       replacementEndsOn: null,
       needsClientPaid: false,
+      events: [],
       liabilities: [],
       joining: { invoiceLines: [], submission: { invoiceLines: [] } },
     }));

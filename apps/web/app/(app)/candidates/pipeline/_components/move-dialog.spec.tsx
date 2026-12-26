@@ -405,6 +405,38 @@ describe("MoveDialog back to Joined after a drop (T-2541, D-22541)", () => {
   });
 });
 
+describe("MoveDialog back from Dropped before Selected (T-2547, D-22547)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.rules = undefined;
+    mocks.custom = [];
+  });
+  afterEach(cleanup);
+  const dropped = (hasJoined: boolean) => sub("DROPPED", { joiningDate: "2026-11-01", hasJoined });
+
+  it.each(["RECRUITER", "TL"])("a %s asks the client's Manager for someone who had joined, and moves anyone else", (role) => {
+    mocks.role = role;
+    const first = open({ submission: dropped(true), to: "SCREENING" });
+    expect(screen.getByText(/needs approval from Deepa Manager, the client's Manager/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Day they/)).toBeNull();
+    submit("Ask for approval");
+    expect(mocks.ask.mutate.mock.calls[0][0]).toMatchObject({ submissionId: "s1", stage: "SCREENING" });
+    expect(mocks.move.mutate).not.toHaveBeenCalled();
+    first.unmount();
+    open({ submission: dropped(false), to: "SCREENING" });
+    submit("Move");
+    expect(sentBody()).toMatchObject({ stage: "SCREENING" });
+  });
+
+  it("the client's Manager moves directly", () => {
+    mocks.role = "MANAGER";
+    open({ submission: dropped(true), to: "SCREENING" });
+    submit("Move");
+    expect(sentBody()).toMatchObject({ stage: "SCREENING" });
+  });
+});
+
 describe("MoveDialog back from Selected or Joined (T-2526, D-22523)", () => {
   beforeEach(() => {
     installDomPolyfills();

@@ -1,4 +1,10 @@
-import { STAGES, isNotJoinedMove, type Role, type Stage } from '@fa/shared';
+import {
+  STAGES,
+  STEP_BACK_TO,
+  isNotJoinedMove,
+  type Role,
+  type Stage,
+} from '@fa/shared';
 import {
   MANAGER_DECIDED_REQUEST,
   NOT_JOINED_REQUEST,
@@ -354,28 +360,41 @@ describe('who decides Selected and Dropped (T-2516, D-22516)', () => {
     for (const from of STAGES) {
       for (const to of STAGES) {
         if (from === to) continue;
-        for (const hasJoining of [true, false]) {
+        for (const [hasJoining, hasJoined] of [
+          [true, true],
+          [true, false],
+          [false, true],
+          [false, false],
+        ] as const) {
           const inWhere =
             MANAGER_DECIDED_REQUEST.OR.some(
               (part: {
                 fromStage?: { in: Stage[] };
                 toStage: { in: Stage[] };
+                submission?: object;
               }) =>
                 part.toStage.in.includes(to) &&
-                (part.fromStage?.in.includes(from) ?? true),
+                (part.fromStage?.in.includes(from) ?? true) &&
+                (!part.submission || hasJoined),
             ) && !isNotJoinedMove(from, to, hasJoining);
           expect(
             approvalFor(caller('r', 'RECRUITER'), ofM, {
               from,
               to,
               hasJoining,
-              hasJoined: false,
+              hasJoined,
             }) === 'CLIENT_MANAGER',
-            `${from} to ${to}, joining ${hasJoining}`,
+            `${from} to ${to}, joining ${hasJoining}, joined ${hasJoined}`,
           ).toBe(inWhere);
         }
       }
     }
     expect(MANAGER_DECIDED_REQUEST.NOT).toBe(NOT_JOINED_REQUEST);
+    // From Dropped only for someone who had joined (T-2547).
+    expect(MANAGER_DECIDED_REQUEST.OR[2]).toEqual({
+      fromStage: { in: ['DROPPED'] },
+      toStage: { in: [...STEP_BACK_TO] },
+      submission: { stageChanges: { some: { toStage: 'JOINED' } } },
+    });
   });
 });

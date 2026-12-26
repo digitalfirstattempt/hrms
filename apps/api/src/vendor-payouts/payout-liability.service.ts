@@ -52,7 +52,7 @@ import {
 } from './payout-liability-notices.js';
 import {
   DROP_HOLD_REASON,
-  DROP_RULE_NOTE,
+  DROP_RULE_NOTES,
   PAYOUT_CHANGED,
 } from './payout-sync.js';
 import { paidInFullData } from './payout-settled.js';
@@ -299,7 +299,7 @@ export class PayoutLiabilityService {
       if (decided.count === 0) throw new ConflictException(LIABILITY_CHANGED);
       // The drop payout rule settled the dropped seat (T-2367, D-22367): what is left is paid, so the drop hold goes.
       if (
-        liability.note === DROP_RULE_NOTE &&
+        DROP_RULE_NOTES.some((note) => note === liability.note) &&
         status === 'DUE' &&
         locked.heldAt
       ) {
@@ -642,10 +642,9 @@ export async function recordLiability(
     _sum: { amountPaise: true },
   });
   const worth = stands - (byLiability._sum.amountPaise ?? 0);
-  const amountPaise = Math.min(
-    liabilityAmountPaise(rule, worth, daysServed, periodDays),
-    stands,
-  );
+  const rulePaise = liabilityAmountPaise(rule, worth, daysServed, periodDays);
+  if (stands > 0 && rulePaise <= 0) throw new NothingOwedBack();
+  const amountPaise = Math.min(rulePaise, stands);
   if (amountPaise <= 0) {
     throw new BadRequestException(NOTHING_LEFT);
   }
@@ -703,6 +702,18 @@ export function manualLiabilityRule(
 /** The 400 when a liability would take nothing: the payout already stands at 0. */
 export const NOTHING_LEFT =
   'Nothing is left on this payout to hold back or take back.';
+
+/**
+ * The 400 when the rule itself takes nothing off a payout that still stands (T-2546): they stayed the whole period, day by
+ * day. The drop rule reads it as settled in full (`presetDropLiability`), never as a refusal.
+ */
+export class NothingOwedBack extends BadRequestException {
+  constructor() {
+    super(
+      'They stayed for the whole replacement period, so the vendor owes nothing back.',
+    );
+  }
+}
 
 /** Why the drop hold is lifted when a drop-rule liability is approved (T-2367, D-22367). */
 export const DROP_RULE_RELEASE_NOTE =

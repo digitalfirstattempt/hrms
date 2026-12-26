@@ -12,7 +12,11 @@ import {
   JOINED_JOINING,
 } from '../common/joined-joining.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
-import { MAX_SEAT_LINKS, earlierSeatJoinings } from '../common/seat-chain.js';
+import {
+  MAX_SEAT_LINKS,
+  earlierSeatJoinings,
+  walkSeat,
+} from '../common/seat-chain.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { IncentiveRoleScope } from '../generated/prisma/enums.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -57,8 +61,9 @@ type StageMove = {
  * move's own transaction. Moving a candidate from Joined to any stage but Dropped lapses the per-joining incentives of
  * that joining that are still `PENDING` or `APPROVED`. A drop is not decided here: the hold follows the replacement case
  * (`onDropAfterJoining` calls `holdDroppedIncentives` only when a case is open for the drop, the same source as the
- * vendor payout's hold), so a drop no case can open for leaves them payable. Moving from Dropped back to Joined lifts
- * the hold. Each is a guarded update on the status read, so one paid at the same moment stays paid (the move never fails
+ * vendor payout's hold), so a drop no case can open for leaves them payable. A move to Joined from any stage
+ * lifts the hold and undoes the drop rule: the way back can go through the earlier stages (T-2547), and a first joining
+ * has neither. Each is a guarded update on the status read, so one paid at the same moment stays paid (the move never fails
  * for it). A `PAID` incentive stays; recovery is outside the system. A slab incentive is a month's total and is not
  * touched (cancel it by hand). Every other move does nothing.
  */
@@ -66,7 +71,7 @@ export async function lapseIncentives(
   tx: Prisma.TransactionClient,
   move: StageMove,
 ): Promise<void> {
-  if (move.from === 'DROPPED' && move.to === 'JOINED') {
+  if (move.from !== 'JOINED' && move.to === 'JOINED') {
     await releaseIncentiveHold(
       tx,
       { submissionId: move.submissionId },
@@ -112,16 +117,28 @@ export async function lapseIncentives(
  * Holds the per-joining incentives of a dropped joining (T-1748, FLOW-048) that are still `PENDING` or `APPROVED` and
  * not held: they go to `PENDING` with the drop's hold (an approval ends, so it is approved again after the release) and
  * one HELD event each. Called only by `onDropAfterJoining` when a replacement case is open for the drop, beside the vendor
- * payout's `holdDroppedPayout`, so a replacement joining (or a return to Joined) can always lift it. Guarded on the
- * status read. Returns how many it held.
+ * payout's `holdDroppedPayout`, so a replacement joining (or a return to Joined) can always lift it. With `earlier` (the
+ * joinings that held the seat before, T-2546) the seat's open incentives that stand on them are held too, less what an
+ * earlier drop settled (`settledBefore`). A row the rule has cut is payable at the cut, so it is never held (T-2546). Guarded on the status read. Returns how many it held.
  */
 export async function holdDroppedIncentives(
   tx: Prisma.TransactionClient,
   joiningId: string,
   userId: string,
+  earlier: readonly string[] = [],
 ): Promise<number> {
   const open = await tx.incentive.findMany({
-    where: { joiningId, status: { in: ['PENDING', 'APPROVED'] }, heldAt: null },
+    where: {
+      ...(earlier.length > 0
+        ? {
+            joiningId: { in: [joiningId, ...earlier] },
+            NOT: await settledBefore(tx, joiningId, earlier),
+          }
+        : { joiningId }),
+      status: { in: ['PENDING', 'APPROVED'] },
+      heldAt: null,
+      amountBeforeDropPaise: null,
+    },
     select: { id: true, status: true },
   });
   let held = 0;
@@ -153,6 +170,32 @@ export async function holdDroppedIncentives(
   return held;
 }
 
+/**
+ * The incentives of a seat's earlier joinings that an earlier drop settled before this joining took the seat (T-2546,
+ * D-22546): cut by the drop rule and paid at the cut. That share belongs to the person who served it, so the drop of
+ * whoever came after neither holds nor cuts it, also when its payment was reversed since. What was paid after this joining
+ * took the seat is not settled: the person now dropping served it.
+ */
+async function settledBefore(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  earlier: readonly string[],
+): Promise<Prisma.IncentiveWhereInput> {
+  const link = await tx.replacementCase.findFirst({
+    where: { replacementJoiningId: joiningId, status: 'FULFILLED' },
+    select: { closedAt: true },
+  });
+  // Never null on a FULFILLED case; without the day nothing can be told apart, so nothing is taken as settled.
+  if (!link?.closedAt) return { id: { in: [] } };
+  return {
+    joiningId: { in: [...earlier] },
+    AND: [
+      { events: { some: { kind: 'REDUCED' } } },
+      { events: { some: { kind: 'PAID', createdAt: { lt: link.closedAt } } } },
+    ],
+  };
+}
+
 /** Why an incentive lapses under a client's Zero drop payout rule (T-2367, D-22367). */
 export const DROP_RULE_LAPSE_REASON =
   "The candidate dropped inside the replacement period and the client's drop payout rule is Zero.";
@@ -161,7 +204,7 @@ export const DROP_RULE_LAPSE_REASON =
 export type DropIncentiveOutcome = {
   lapsed: number;
   reduced: number;
-  /** Rows whose drop hold `FULL` lifted (T-2367aa); 0 under `ZERO` and `PRO_RATA`. */
+  /** Rows whose drop hold was lifted whole: `FULL` (T-2367aa), or a `PRO_RATA` cut of nothing (T-2546). */
   released: number;
 };
 
@@ -169,13 +212,17 @@ export type DropIncentiveOutcome = {
 export const DROP_RULE_FULL_RELEASED_NOTE =
   "The client's drop payout rule is Full, so the client pays in full despite the drop and the incentive is payable now.";
 
+/** The note of the event that lifts the drop hold when a Pro rata drop takes nothing off (T-2546, D-22546). */
+export const DROP_RULE_KEPT_WHOLE_NOTE =
+  "The client's drop payout rule takes nothing off on this drop day, so the whole incentive is kept and is payable now.";
+
 /**
  * The incentive side of a client's drop payout rule (T-2367, D-22367, Owner answer 2026-11-26), in the drop's
  * transaction, on a drop after joining inside the replacement period: each per-joining incentive of the joining still
  * `PENDING` or `APPROVED` keeps `droppedIncentiveKeptPaise` (the vendor's pro-rata formula over the clause's days):
  * `ZERO` lapses it, `PRO_RATA` cuts it to the share served (a `REDUCED` event, the old amount kept in
  * `amountBeforeDropPaise`; a cut to nothing lapses it) and lifts the drop's hold so it can be approved and paid at that
- * amount, `FULL` keeps the whole and lifts the drop's hold (a `RELEASED` event), so it is approved and paid at once
+ * amount (a drop on the last day takes nothing off: the hold is lifted with a `RELEASED` event, T-2546), `FULL` keeps the whole and lifts the drop's hold (a `RELEASED` event), so it is approved and paid at once
  * (T-2367aa, D-22367a, Owner answer 2026-11-26: the client pays in full despite the drop). Like the vendor liability the
  * rule proposes, a `ZERO` or `PRO_RATA` change is undone when a replacement joins or the candidate is back at Joined
  * (`releaseIncentiveHold`); after `FULL` there is nothing held or cut, so that finds nothing. A `PAID` incentive stays
@@ -184,6 +231,9 @@ export const DROP_RULE_FULL_RELEASED_NOTE =
  * drop is raised by the sweep once it matures, under the same rule (`DROPPED_PAYABLE_JOINING`, `raisedDropAmountPaise`,
  * T-2367a). An incentive paid in part (a paid row and its rest on the next `topUpSeq`) is cut as one: what the rule keeps
  * of the whole, less what is paid, is left open (`keptOfOpenRows`, T-2544).
+ *
+ * `earlier` are the joinings that held the seat before this one (T-2546, D-22546). The seat's incentive can stand on one of
+ * them, so its open rows get the rule too, on the days and the period of the person who dropped (`seatCuts`).
  */
 export async function applyDropIncentiveRule(
   tx: Prisma.TransactionClient,
@@ -194,15 +244,19 @@ export async function applyDropIncentiveRule(
     dropDay: string;
     replacementDays: number;
     userId: string;
+    earlier?: readonly string[];
   },
 ): Promise<DropIncentiveOutcome> {
   const outcome: DropIncentiveOutcome = { lapsed: 0, reduced: 0, released: 0 };
+  const earlier = input.earlier ?? [];
   if (input.rule === 'FULL') {
-    outcome.released = await releaseFullRuleHold(
-      tx,
-      input.joiningId,
-      input.userId,
-    );
+    for (const joiningId of [input.joiningId, ...earlier]) {
+      outcome.released += await releaseFullRuleHold(
+        tx,
+        joiningId,
+        input.userId,
+      );
+    }
     return outcome;
   }
   const daysServed = dropDaysServed(input.joiningDay, input.dropDay);
@@ -219,28 +273,39 @@ export async function applyDropIncentiveRule(
         { status: 'PAID' },
       ],
     },
-    select: {
-      id: true,
-      status: true,
-      amountPaise: true,
-      holdReason: true,
-      ruleId: true,
-      recipientId: true,
-      receiptOn: true,
-    },
+    select: CUT_SELECT,
     orderBy: { code: 'asc' },
   });
-  const cuts = keptOfOpenRows(rows, (wholePaise) =>
+  const keep = (wholePaise: number) =>
     droppedIncentiveKeptPaise(
       input.rule,
       wholePaise,
       daysServed,
       input.replacementDays,
-    ),
-  );
-  for (const { row, kept, paidPaise, wholePaise } of cuts) {
+    );
+  const cuts = [
+    ...keptOfOpenRows(rows, keep).map((cut) => ({ ...cut, ofSeat: false })),
+    ...(earlier.length > 0
+      ? await seatCuts(tx, input.joiningId, earlier, keep)
+      : []),
+  ];
+  for (const { row, kept, paidPaise, wholePaise, ofSeat } of cuts) {
     const paidPart = paidPaise > 0 ? { paidPaise, wholePaise } : undefined;
-    if (kept === row.amountPaise) continue;
+    if (kept === row.amountPaise) {
+      // Nothing is taken off, so nothing is left to wait for: the drop's hold goes (T-2546).
+      if (
+        row.holdReason === DROP_HOLD_REASON &&
+        (await liftDropHold(
+          tx,
+          row.id,
+          DROP_RULE_KEPT_WHOLE_NOTE,
+          input.userId,
+        ))
+      ) {
+        outcome.released += 1;
+      }
+      continue;
+    }
     const guard = {
       id: row.id,
       status: row.status,
@@ -273,8 +338,11 @@ export async function applyDropIncentiveRule(
                   daysServed,
                   input.replacementDays,
                   paidPart,
+                  ofSeat,
                 )
-              : DROP_RULE_LAPSE_REASON,
+              : ofSeat
+                ? SEAT_DROP_RULE_LAPSE_NOTE
+                : DROP_RULE_LAPSE_REASON,
           byId: input.userId,
         },
         select: { id: true },
@@ -306,6 +374,7 @@ export async function applyDropIncentiveRule(
           daysServed,
           input.replacementDays,
           paidPart,
+          ofSeat,
         ),
         byId: input.userId,
       },
@@ -315,10 +384,74 @@ export async function applyDropIncentiveRule(
   return outcome;
 }
 
+/** The LAPSED event's note on an incentive that stands on an earlier joining of the seat (T-2546). */
+export const SEAT_DROP_RULE_LAPSE_NOTE =
+  "The replacement for this candidate dropped inside the replacement period and the client's drop payout rule is Zero.";
+
+/** What the drop rule reads of an incentive. */
+const CUT_SELECT = {
+  id: true,
+  status: true,
+  amountPaise: true,
+  holdReason: true,
+  ruleId: true,
+  recipientId: true,
+  receiptOn: true,
+} satisfies Prisma.IncentiveSelect;
+
+/**
+ * What the seat's open incentives that stand on its earlier joinings keep when the person now in the seat drops (T-2546,
+ * D-22546). The same groups as a first drop (`keptOfOpenRows`), without what an earlier drop settled (`settledBefore`).
+ * What another joining of the seat was paid on that side (the person who dropped, or anyone between them and the one the
+ * open rows stand on), whoever was paid and under any rule, is part of the same amount: it counts as paid, and what the
+ * rule would take back of it comes off the open rows, each paisa once.
+ */
+async function seatCuts(
+  tx: Prisma.TransactionClient,
+  joiningId: string,
+  earlier: readonly string[],
+  keep: (wholePaise: number) => number,
+) {
+  const rows = await tx.incentive.findMany({
+    where: {
+      joiningId: { in: [joiningId, ...earlier] },
+      NOT: await settledBefore(tx, joiningId, earlier),
+      OR: [
+        {
+          status: { in: ['PENDING', 'APPROVED'] },
+          amountBeforeDropPaise: null,
+        },
+        { status: 'PAID' },
+      ],
+    },
+    select: { ...CUT_SELECT, joiningId: true, ...SIDE_SELECT },
+    orderBy: { code: 'asc' },
+  });
+  return INCENTIVE_SIDES.flatMap((side) => {
+    const ofSide = rows.filter((row) => sideOfIncentive(row) === side);
+    // The person's own open rows are cut on their own (`applyDropIncentiveRule`); these stand before them.
+    const standsOn = new Set(
+      ofSide
+        .filter((row) => row.status !== 'PAID' && row.joiningId !== joiningId)
+        .map((row) => row.joiningId),
+    );
+    const paidElsewhere = ofSide
+      .filter((row) => row.status === 'PAID' && !standsOn.has(row.joiningId))
+      .reduce((sum, row) => sum + row.amountPaise, 0);
+    return keptOfOpenRows(
+      ofSide.filter((row) => standsOn.has(row.joiningId)),
+      keep,
+      paidElsewhere,
+    ).map((cut) => ({ ...cut, ofSeat: true }));
+  });
+}
+
 /**
  * What each open row keeps when the drop rule cuts an incentive (T-2544, D-22544). Rows of one person, rule and receipt
  * day are one incentive: `keep` is asked for the whole (paid plus open), what is paid is taken off, never below zero, and
- * the open rows share the rest by their amounts, the last one taking the odd paisa.
+ * the open rows share the rest by their amounts, the last one taking the odd paisa. `paidElsewhere` is paid on another
+ * joining for the same rows (T-2546): the first group counts it as its own, and what is paid over its keep goes on to the
+ * next group.
  */
 function keptOfOpenRows<
   Row extends {
@@ -331,6 +464,7 @@ function keptOfOpenRows<
 >(
   rows: readonly Row[],
   keep: (wholePaise: number) => number,
+  paidElsewhere = 0,
 ): { row: Row; kept: number; paidPaise: number; wholePaise: number }[] {
   const groups = new Map<string, { paidPaise: number; open: Row[] }>();
   for (const row of rows) {
@@ -344,10 +478,19 @@ function keptOfOpenRows<
     else group.open.push(row);
     groups.set(key, group);
   }
-  return [...groups.values()].flatMap(({ paidPaise, open }) => {
+  let elsewhere = paidElsewhere;
+  let over = 0;
+  return [...groups.values()].flatMap((group) => {
+    const { open } = group;
     let openPaise = open.reduce((sum, row) => sum + row.amountPaise, 0);
+    if (openPaise === 0) return [];
+    const paidPaise = group.paidPaise + elsewhere;
     const wholePaise = paidPaise + openPaise;
-    let left = Math.min(openPaise, Math.max(0, keep(wholePaise) - paidPaise));
+    // Below 0: more was paid than the rule keeps. Only the part paid elsewhere can come off another group.
+    const due = keep(wholePaise) - paidPaise - over;
+    let left = Math.min(openPaise, Math.max(0, due));
+    over = Math.min(elsewhere + over, Math.max(0, -due));
+    elsewhere = 0;
     return open.map((row) => {
       // BigInt: the product of two amounts in paise can pass what a number holds exactly.
       const kept = Number(
@@ -382,25 +525,37 @@ async function releaseFullRuleHold(
   });
   let released = 0;
   for (const { id } of held) {
-    const { count } = await tx.incentive.updateMany({
-      where: { id, status: 'PENDING', holdReason: DROP_HOLD_REASON },
-      data: { heldAt: null, holdReason: null },
-    });
-    if (count === 0) continue;
-    released += 1;
-    await tx.incentiveEvent.create({
-      data: {
-        incentiveId: id,
-        kind: 'RELEASED',
-        fromStatus: 'PENDING',
-        toStatus: 'PENDING',
-        note: DROP_RULE_FULL_RELEASED_NOTE,
-        byId: userId,
-      },
-      select: { id: true },
-    });
+    if (await liftDropHold(tx, id, DROP_RULE_FULL_RELEASED_NOTE, userId)) {
+      released += 1;
+    }
   }
   return released;
+}
+
+/** Lifts the drop's hold on one `PENDING` incentive at its amount, with a `RELEASED` event; false when it changed meanwhile. */
+async function liftDropHold(
+  tx: Prisma.TransactionClient,
+  id: string,
+  note: string,
+  userId: string,
+): Promise<boolean> {
+  const { count } = await tx.incentive.updateMany({
+    where: { id, status: 'PENDING', holdReason: DROP_HOLD_REASON },
+    data: { heldAt: null, holdReason: null },
+  });
+  if (count === 0) return false;
+  await tx.incentiveEvent.create({
+    data: {
+      incentiveId: id,
+      kind: 'RELEASED',
+      fromStatus: 'PENDING',
+      toStatus: 'PENDING',
+      note,
+      byId: userId,
+    },
+    select: { id: true },
+  });
+  return true;
 }
 
 /** The days of the replacement period a dropped joining served: joining day to drop day, never below 0 (T-2367). */
@@ -429,7 +584,10 @@ export function raisedDropAmountPaise(
   );
 }
 
-/** The `REDUCED` event's note: what it was, what is kept and why; `paid` when a part of the incentive was already paid. */
+/**
+ * The `REDUCED` event's note: what it was, what is kept and why; `paid` when a part of the incentive was already paid,
+ * `ofSeat` when it stands on an earlier joining and the replacement is the one who dropped (T-2546).
+ */
 export function droppedIncentiveNote(
   rule: ClientDropPayoutRule,
   fromPaise: number,
@@ -437,11 +595,12 @@ export function droppedIncentiveNote(
   daysServed: number,
   periodDays: number,
   paid?: { paidPaise: number; wholePaise: number },
+  ofSeat = false,
 ): string {
   const already = paid
     ? ` ${formatRupees(paid.paidPaise)} of ${formatRupees(paid.wholePaise)} was already paid.`
     : '';
-  return `${formatRupees(fromPaise)} cut to ${formatRupees(toPaise)}: dropped on day ${daysServed} of the ${periodDays}-day replacement period, client's drop payout rule ${CLIENT_DROP_PAYOUT_RULE_LABEL[rule].toLowerCase()}.${already}`;
+  return `${formatRupees(fromPaise)} cut to ${formatRupees(toPaise)}: ${ofSeat ? 'the replacement ' : ''}dropped on day ${daysServed} of the ${periodDays}-day replacement period, client's drop payout rule ${CLIENT_DROP_PAYOUT_RULE_LABEL[rule].toLowerCase()}.${already}`;
 }
 
 /** The note of an original incentive lowered by what other joinings of its seat were already paid (T-2544, D-22544). */
@@ -461,14 +620,23 @@ const SIDE_SELECT = {
 type SideRow = Parameters<typeof sideOfIncentive>[0];
 
 /**
- * What the other joinings of the seat have been paid, per side (T-2544, D-22544), or null when that is nothing. The whole
+ * What the joinings before and after one were paid, per side, and what it was paid itself since it took the seat (T-2546):
+ * the link lowered the earlier rows by what it was paid before.
+ */
+type SeatPaidAround = { earlier: SeatPaid; later: SeatPaid; own: SeatPaid };
+
+/**
+ * The joinings that held the seat before this one, nearest first, and what the other joinings of the seat have been paid,
+ * per side (T-2544, D-22544), or null when that is nothing. The whole
  * chain counts, before and after this joining (one read per link, at most `MAX_SEAT_LINKS`). Their incentives are locked
  * first (Prisma can't express FOR UPDATE), so none can be paid between this count and the end of the transaction.
  */
-async function paidElsewhereOnSeat(
+async function seatAround(
   tx: Prisma.TransactionClient,
   joiningId: string,
-): Promise<SeatPaid | null> {
+): Promise<{ earlier: string[]; paid: SeatPaidAround | null }> {
+  const replaced = new Map<string, string>();
+  let tookSeatAt: Date | null = null;
   const known = new Set([joiningId]);
   let frontier = [joiningId];
   for (let link = 0; link < MAX_SEAT_LINKS && frontier.length > 0; link += 1) {
@@ -480,8 +648,17 @@ async function paidElsewhereOnSeat(
           { replacementJoiningId: { in: frontier } },
         ],
       },
-      select: { originalJoiningId: true, replacementJoiningId: true },
+      select: {
+        originalJoiningId: true,
+        replacementJoiningId: true,
+        closedAt: true,
+      },
     });
+    for (const c of cases) {
+      if (c.replacementJoiningId === joiningId) tookSeatAt = c.closedAt;
+      if (c.replacementJoiningId)
+        replaced.set(c.replacementJoiningId, c.originalJoiningId);
+    }
     frontier = [
       ...new Set(
         cases.flatMap((c) =>
@@ -494,30 +671,71 @@ async function paidElsewhereOnSeat(
     for (const id of frontier) known.add(id);
   }
   known.delete(joiningId);
-  if (known.size === 0) return null;
+  if (known.size === 0) return { earlier: [], paid: null };
+  const earlier = await walkSeat(joiningId, (at) =>
+    Promise.resolve(replaced.get(at) ?? null),
+  );
   const others = [...known].sort();
   await tx.$queryRaw`SELECT "id" FROM "incentives" WHERE "joiningId" = ANY(${others}) ORDER BY "id" FOR UPDATE`;
   const rows = await tx.incentive.findMany({
     where: { joiningId: { in: others }, status: 'PAID' },
-    select: { amountPaise: true, ...SIDE_SELECT },
+    select: { joiningId: true, amountPaise: true, ...SIDE_SELECT },
   });
-  if (rows.length === 0) return null;
-  const paid: SeatPaid = { RECRUITER: 0, TL: 0 };
-  for (const row of rows) paid[sideOfIncentive(row)] += row.amountPaise;
-  return paid;
+  const own = tookSeatAt
+    ? await tx.incentive.findMany({
+        where: {
+          joiningId,
+          status: 'PAID',
+          events: {
+            some: { kind: 'PAID', createdAt: { gte: tookSeatAt } },
+            none: { kind: 'PAID', createdAt: { lt: tookSeatAt } },
+          },
+        },
+        select: { amountPaise: true, ...SIDE_SELECT },
+      })
+    : [];
+  if (rows.length === 0 && own.length === 0) return { earlier, paid: null };
+  const paid: SeatPaidAround = {
+    earlier: { RECRUITER: 0, TL: 0 },
+    later: { RECRUITER: 0, TL: 0 },
+    own: { RECRUITER: 0, TL: 0 },
+  };
+  for (const row of own) paid.own[sideOfIncentive(row)] += row.amountPaise;
+  for (const row of rows) {
+    const before = row.joiningId !== null && earlier.includes(row.joiningId);
+    paid[before ? 'earlier' : 'later'][sideOfIncentive(row)] += row.amountPaise;
+  }
+  return { earlier, paid };
 }
+
+/**
+ * What the seat's payments elsewhere take off what comes back (T-2544, T-2546). `earlierIds` are the joinings before the
+ * one asked about: their rows were already lowered by everything paid up to its link, so only what a later joining was
+ * paid, and what that one was paid itself since, comes off them.
+ */
+type SeatOff = { paid: SeatPaidAround | null; earlierIds: readonly string[] };
+
+const NOTHING_OFF: SeatOff = { paid: null, earlierIds: [] };
 
 /** What is left of an amount after the seat's payments elsewhere on its side; each paisa of those is taken off once. */
 function lessSeatPaid(
-  paid: SeatPaid | null,
-  row: SideRow,
+  { paid, earlierIds }: SeatOff,
+  row: SideRow & { joiningId: string | null },
   amountPaise: number,
 ): number {
   if (!paid) return amountPaise;
   const side = sideOfIncentive(row);
-  const off = Math.min(paid[side], amountPaise);
-  paid[side] -= off;
-  return amountPaise - off;
+  const onEarlier =
+    row.joiningId !== null && earlierIds.includes(row.joiningId);
+  let left = amountPaise;
+  for (const part of onEarlier
+    ? [paid.later, paid.own]
+    : [paid.earlier, paid.later]) {
+    const off = Math.min(part[side], left);
+    part[side] -= off;
+    left -= off;
+  }
+  return left;
 }
 
 /** Ends an original incentive the seat's payments elsewhere already cover (`SEAT_PAID_REASON`); nothing restores it later. */
@@ -555,23 +773,32 @@ async function lapseSeatPaid(
 
 /**
  * The open incentives of a replaced joining that the drop neither held nor cut (a Full drop payout rule, D-22367a) are
- * lowered by what the replacement was paid before it was linked (T-2544). Only a link calls it, once per case, so the
+ * lowered by what the replacement was paid before it was linked (T-2544), and those of the joinings before it (T-2546). Only a link calls it, once per case, so the
  * same payment is never taken off twice.
  */
 async function lowerOpenForSeat(
   tx: Prisma.TransactionClient,
   joiningId: string,
-  seatPaid: SeatPaid,
+  seatPaid: SeatOff,
   userId: string,
 ): Promise<void> {
   const open = await tx.incentive.findMany({
     where: {
-      joiningId,
+      joiningId:
+        seatPaid.earlierIds.length > 0
+          ? { in: [joiningId, ...seatPaid.earlierIds] }
+          : joiningId,
       status: { in: ['PENDING', 'APPROVED'] },
       heldAt: null,
       amountBeforeDropPaise: null,
     },
-    select: { id: true, status: true, amountPaise: true, ...SIDE_SELECT },
+    select: {
+      id: true,
+      joiningId: true,
+      status: true,
+      amountPaise: true,
+      ...SIDE_SELECT,
+    },
     orderBy: { code: 'asc' },
   });
   for (const row of open) {
@@ -615,8 +842,11 @@ async function lowerOpenForSeat(
  * `originalIncentiveStands`, not this count.
  *
  * One seat pays one full amount per side (T-2544, D-22544): whatever comes back, and any other open row when a replacement
- * is linked, is lowered by what the other joinings of the seat were already paid (`paidElsewhereOnSeat`); at nothing it
+ * is linked, is lowered by what the other joinings of the seat were already paid (`seatAround`); at nothing it
  * lapses with `SEAT_PAID_REASON`.
+ *
+ * The rows of the joinings that held the seat before this one come back too (T-2546, D-22546): when the seat's incentive
+ * stood on one of them, this joining's drop held and cut it there.
  */
 export async function releaseIncentiveHold(
   tx: Prisma.TransactionClient,
@@ -624,7 +854,7 @@ export async function releaseIncentiveHold(
   userId: string,
   note?: string,
 ): Promise<number> {
-  const joining =
+  const own =
     'joiningId' in where
       ? { id: where.joiningId }
       : { submissionId: where.submissionId };
@@ -637,9 +867,14 @@ export async function releaseIncentiveHold(
             select: { id: true },
           })
         )?.id;
-  const seatPaid = joiningId ? await paidElsewhereOnSeat(tx, joiningId) : null;
+  const seat = joiningId
+    ? await seatAround(tx, joiningId)
+    : { earlier: [], paid: null };
+  const joining: Prisma.JoiningWhereInput =
+    seat.earlier.length > 0 ? { OR: [own, { id: { in: seat.earlier } }] } : own;
+  const seatPaid: SeatOff = { paid: seat.paid, earlierIds: seat.earlier };
   // Before the rows below come back: a link (no note, by joining) also settles what was open all along.
-  if (seatPaid && 'joiningId' in where && note === undefined) {
+  if (seat.paid && 'joiningId' in where && note === undefined) {
     await lowerOpenForSeat(tx, where.joiningId, seatPaid, userId);
   }
   const held = await tx.incentive.findMany({
@@ -651,6 +886,7 @@ export async function releaseIncentiveHold(
     },
     select: {
       id: true,
+      joiningId: true,
       status: true,
       amountPaise: true,
       amountBeforeDropPaise: true,
@@ -736,7 +972,7 @@ async function restoreDropRuleIncentives(
   opts: {
     note: string;
     unapprovedOnly?: boolean;
-    seatPaid?: SeatPaid | null;
+    seatPaid?: SeatOff;
   },
 ): Promise<number> {
   const rows = await tx.incentive.findMany({
@@ -775,7 +1011,7 @@ async function restoreDropRuleIncentives(
     },
     orderBy: { code: 'asc' },
   });
-  const seatPaid = opts.seatPaid ?? null;
+  const seatPaid = opts.seatPaid ?? NOTHING_OFF;
   let restored = 0;
   for (const row of rows) {
     if (row.status === 'PAID') {
@@ -867,7 +1103,7 @@ async function raiseDropRest(
   > &
     SideRow,
   userId: string,
-  seatPaid: SeatPaid | null,
+  seatPaid: SeatOff,
 ): Promise<boolean> {
   const full = row.amountBeforeDropPaise;
   if (full === null) return false;
@@ -944,10 +1180,25 @@ export const DROP_DAY_CORRECTED_NOTE =
   "The drop day was corrected, so the client's drop payout rule is worked out again on the new day.";
 
 /**
+ * Undoes what the drop rule did to the open incentives of these joinings before it is worked out again: a row it cut or
+ * lapsed comes back whole. One approved or paid at the cut keeps the amount it was approved at.
+ */
+export async function undoDropRuleCuts(
+  tx: Prisma.TransactionClient,
+  joiningIds: string[],
+  userId: string,
+): Promise<void> {
+  await restoreDropRuleIncentives(tx, { id: { in: joiningIds } }, userId, {
+    note: DROP_DAY_CORRECTED_NOTE,
+    unapprovedOnly: true,
+  });
+}
+
+/**
  * A drop-day correction inside the replacement period while the case is open (the payout audit): the incentive side of
  * the client's drop payout rule is worked out again on the new day. Only `PRO_RATA` depends on the day (Zero lapses and
  * Full keeps the whole whatever the day), so only it does anything: each row the rule cut or lapsed that is not approved
- * is restored (`restoreDropRuleIncentives`, `unapprovedOnly`) and cut again from its full amount
+ * is restored (`undoDropRuleCuts`) and cut again from its full amount
  * (`applyDropIncentiveRule`, which never cuts a row twice). An approved or paid cut row keeps the amount it was approved
  * at. Returns what the new cut did.
  */
@@ -956,10 +1207,11 @@ export async function recutDropRuleIncentives(
   input: Parameters<typeof applyDropIncentiveRule>[1],
 ): Promise<DropIncentiveOutcome> {
   if (input.rule !== 'PRO_RATA') return { lapsed: 0, reduced: 0, released: 0 };
-  await restoreDropRuleIncentives(tx, { id: input.joiningId }, input.userId, {
-    note: DROP_DAY_CORRECTED_NOTE,
-    unapprovedOnly: true,
-  });
+  await undoDropRuleCuts(
+    tx,
+    [input.joiningId, ...(input.earlier ?? [])],
+    input.userId,
+  );
   return applyDropIncentiveRule(tx, input);
 }
 

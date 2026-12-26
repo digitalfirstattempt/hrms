@@ -209,7 +209,7 @@ function dropDayOfRequest(
  * move themselves. Joined (T-2363, D-22363): the client's effective onboarding owner; Not joined (a drop of a candidate
  * with a joining date who has not joined, T-2513, D-22513) or back to Joined after
  * a drop (T-2541, D-22541): that owner or the client's Manager; any other Selected or
- * Dropped (T-2516, D-22516) and a step back from Selected or Joined (T-2526, D-22523): the client's Manager. The Owner decides any. Never the requester.
+ * Dropped (T-2516, D-22516) and a step back from Selected or Joined (T-2526, D-22523), or from Dropped after joining (T-2547, D-22547): the client's Manager. The Owner decides any. Never the requester.
  */
 export function canDecideStageRequest(
   caller: Caller,
@@ -575,6 +575,7 @@ export class StageRequestsService {
         if (!request.postInterviewStatus) {
           await closeInterviewOnMove(tx, {
             submissionId: request.submission.id,
+            from: request.fromStage,
             to: request.toStage,
             status: request.toStatus,
             changedById: caller.id,

@@ -8,14 +8,19 @@ import {
 } from '../common/replacement-period.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { DroppedPlacement } from '../replacement-cases/replacement-cases.service.js';
-import { recordLiability } from './payout-liability.service.js';
-import { DROP_RULE_NOTE } from './payout-sync.js';
+import {
+  NothingOwedBack,
+  recordLiability,
+} from './payout-liability.service.js';
+import { DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE } from './payout-sync.js';
 
 /** What the drop payout rule did to the placement's vendor payout. */
 export type DropPayoutOutcome =
   | { status: 'PROPOSED'; liabilityId: string }
   /** `FULL` rule, no vendor payout, a drop outside the case's period, or a live liability already. */
   | { status: 'NONE' }
+  /** The rule takes nothing off (Pro rata on the last day, T-2546): the whole payout is kept (`keepWholePayout`). */
+  | { status: 'KEPT_WHOLE' }
   /** The payout stands at nothing, was cancelled, or a liability was written meanwhile: the drop goes on without one. */
   | { status: 'SKIPPED' };
 
@@ -30,6 +35,10 @@ export type DropPayoutOutcome =
  * `openReplacementCase` read it (the payout audit), so a payout with a shorter stored period, or none, still gets the
  * rule's liability whenever the drop opened a case. The client fee and its invoice are never touched.
  *
+ * `seatJoiningId` names an earlier joining of the seat whose payout stands for it (T-2546, D-22546): the liability goes on
+ * that payout, for the days and the period of the person who dropped. One with a live liability is settled, or being
+ * decided, and is left alone.
+ *
  * The caller runs this in a savepoint: a refusal of the write (nothing left, payout cancelled meanwhile, a second live
  * liability by the partial unique index) is `SKIPPED` and its writes are rolled back; any other error fails the drop.
  */
@@ -39,13 +48,17 @@ export async function presetDropLiability(
     rule: ClientDropPayoutRule;
     placement: DroppedPlacement;
     recordedBy: { id: string; agencyId: string };
+    seatJoiningId?: string;
   },
 ): Promise<DropPayoutOutcome> {
   const liabilityRule = dropLiabilityRule(input.rule);
   if (!liabilityRule) return { status: 'NONE' };
-  const { placement } = input;
+  const { placement, seatJoiningId } = input;
   const payout = await tx.vendorPayout.findFirst({
-    where: { joiningId: placement.joiningId, status: { not: 'CANCELLED' } },
+    where: {
+      joiningId: seatJoiningId ?? placement.joiningId,
+      status: { not: 'CANCELLED' },
+    },
     select: {
       id: true,
       liabilities: {
@@ -75,11 +88,12 @@ export async function presetDropLiability(
       droppedOn: placement.dropDay,
       daysServed: daysBetween(placement.joiningDay, placement.dropDay),
       periodDays: daysBetween(placement.joiningDay, endsOn),
-      note: DROP_RULE_NOTE,
+      note: seatJoiningId ? SEAT_DROP_RULE_NOTE : DROP_RULE_NOTE,
       recordedBy: input.recordedBy,
     });
     return { status: 'PROPOSED', liabilityId };
   } catch (error) {
+    if (error instanceof NothingOwedBack) return { status: 'KEPT_WHOLE' };
     if (
       isUniqueViolation(error) ||
       error instanceof BadRequestException ||

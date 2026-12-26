@@ -17,26 +17,28 @@ import { useLogCandidateContact } from "./queries";
 
 /**
  * Whether the row shows Mark interested (T-2443): the roles that may add to the pipeline, on a candidate that is not archived,
- * not a partner agency's, who is approached through the vendor (T-2520), and one the caller may change (`canEdit`, T-2529). A
- * hint only; the API checks each.
+ * not a partner agency's, who is approached through the vendor (T-2520), one the caller may change (`canEdit`, T-2529) and one
+ * the API lets them contact now (`canContact`, T-2548). A hint only; the API checks each.
  */
-export function markInterestedShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown; canEdit?: boolean }): boolean {
-  return candidate.canEdit !== false && !candidate.vendor && mayAddToRequirement(role, candidate.archivedAt !== null);
+export function markInterestedShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown; canEdit?: boolean; canContact?: boolean }): boolean {
+  return candidate.canEdit !== false && candidate.canContact !== false && !candidate.vendor && mayAddToRequirement(role, candidate.archivedAt !== null);
 }
 
 /**
  * Mark interested from a candidate list row (T-2443, D-22443): logs an Interested contact (`POST /candidates/:id/contacts`, the
  * same route as the contact log) and then opens Add to requirement for the candidate, the flow the contact log opens (T-2356).
+ * Once logged, the row can no longer be contacted, so only the button hides then: the open step stays (T-2548).
  * No new endpoint; the API refuses a contact inside someone else's cool-down or on a do-not-contact candidate, shown as a toast.
  */
-export function MarkInterestedAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null; canEdit?: boolean } }) {
+export function MarkInterestedAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null; canEdit?: boolean; canContact?: boolean } }) {
   const me = useCurrentUser();
   const log = useLogCandidateContact();
   const [asking, setAsking] = useState(false);
   const [adding, setAdding] = useState(false);
   const [channel, setChannel] = useState<ContactChannel | "">("");
   const [note, setNote] = useState("");
-  if (!markInterestedShown(me.role, candidate)) return null;
+  const shown = markInterestedShown(me.role, candidate);
+  if (!shown && !asking && !adding) return null;
 
   const close = (open: boolean) => {
     setAsking(open);
@@ -64,17 +66,19 @@ export function MarkInterestedAction({ candidate }: { candidate: { id: string; n
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        className="ml-1 align-middle text-muted-foreground"
-        aria-label={`Mark ${candidate.name} interested`}
-        title="Mark interested"
-        onClick={() => setAsking(true)}
-      >
-        <ThumbsUp />
-      </Button>
+      {shown && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="ml-1 align-middle text-muted-foreground"
+          aria-label={`Mark ${candidate.name} interested`}
+          title="Mark interested"
+          onClick={() => setAsking(true)}
+        >
+          <ThumbsUp />
+        </Button>
+      )}
       <Dialog open={asking} onOpenChange={close}>
         <DialogContent>
           <form onSubmit={onSubmit} className="grid gap-4">

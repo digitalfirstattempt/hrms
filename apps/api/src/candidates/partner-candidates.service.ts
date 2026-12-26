@@ -32,7 +32,7 @@ import type {
   PartnerCandidatePage,
   PartnerCandidateResponse,
 } from './dto/partner-candidate.response.js';
-import { ACTIVE_DO_NOT_CONTACT } from './reengagement.js';
+import { ACTIVE_DO_NOT_CONTACT } from './contact-rule.js';
 import { doNotContactBlock } from './reengagement.service.js';
 
 /** The 409 when somebody put the candidate on a job while the call was being logged. */

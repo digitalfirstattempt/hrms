@@ -63,6 +63,7 @@ vi.mock('../replacement-cases/drop-after-joining.js', () => ({
 }));
 
 const tx = {
+  $queryRaw: vi.fn().mockResolvedValue([]),
   submission: {
     findUniqueOrThrow: vi.fn().mockResolvedValue({ requirementId: 'r1' }),
   },
@@ -100,6 +101,10 @@ describe('changeStage: drop after joining (T-2365)', () => {
 describe('changeStage: the full chain (T-2365, T-887)', () => {
   const calls: string[] = [];
   const chainTx = {
+    $queryRaw: vi.fn(async () => {
+      calls.push('lockDropCases');
+      return [];
+    }),
     submission: {
       findUniqueOrThrow: vi.fn(),
     },
@@ -172,6 +177,23 @@ describe('changeStage: the full chain (T-2365, T-887)', () => {
     expect(moveStage).toHaveBeenCalledWith(chainTx, move);
     expect(calls).toContain('syncVendorPayout');
   });
+
+  it.each([
+    ['DROPPED', 'JOINED'],
+    ['SELECTED', 'JOINED'],
+    ['JOINED', 'DROPPED'],
+  ] as const)(
+    'locks the replacement cases after the move and before any payout on %s to %s (T-2546)',
+    async (from, to) => {
+      findUniqueOrThrow.mockResolvedValue({ requirementId: 'r1' });
+      await changeStage(chainTx, change(from, to));
+      expect(calls.slice(0, 3)).toEqual([
+        'moveStage',
+        'lockDropCases',
+        'syncVendorPayout',
+      ]);
+    },
+  );
 
   it('runs the side effects in order for an ordinary stage move, without the drop or filled rule', async () => {
     const move = change('INTERVIEW_SCHEDULED', 'SELECTED');
@@ -353,7 +375,7 @@ describe('assertOutcomeDecider', () => {
     await run(recruiter, 'DROPPED', 'DROPPED');
     for (const to of STAGES) {
       if (to === 'SELECTED' || to === 'JOINED' || to === 'DROPPED') continue;
-      await run(recruiter, 'DROPPED', to);
+      await run(recruiter, 'SCREENING', to);
     }
     expect(submissionFindUnique).not.toHaveBeenCalled();
   });
@@ -380,6 +402,41 @@ describe('assertOutcomeDecider', () => {
         }
       },
     );
+  });
+
+  describe('back from Dropped is the client’s Manager’s after joining (T-2547, D-22547)', () => {
+    const back = STAGES.slice(0, STAGES.indexOf('SELECTED'));
+    const others = [
+      { id: 'r', role: 'RECRUITER' },
+      { id: 'tl', role: 'TL' },
+      { id: OWNER_ID, role: 'TL' },
+      { id: 'm2', role: 'MANAGER' },
+    ] as const;
+
+    it('refuses everyone but the client’s Manager and the Owner', async () => {
+      joinedRead(1);
+      for (const to of back) {
+        for (const caller of others) {
+          const refusal: unknown = await run(caller, 'DROPPED', to).catch(
+            (e: unknown) => e,
+          );
+          expect((refusal as ForbiddenException).getResponse()).toEqual(
+            notStageDecider(STAGE_LABEL[to], true).getResponse(),
+          );
+        }
+        await run({ id: MANAGER_ID, role: 'MANAGER' }, 'DROPPED', to);
+        await run({ id: 'o', role: 'BOSS' }, 'DROPPED', to);
+      }
+    });
+
+    it('lets anyone move a candidate who never joined, a joining date or not', async () => {
+      for (const joining of [null, { id: 'j1' }]) {
+        read(joining);
+        for (const to of back) {
+          for (const caller of others) await run(caller, 'DROPPED', to);
+        }
+      }
+    });
   });
 
   describe('Selected and Dropped are the client’s Manager’s (T-2516, D-22516)', () => {

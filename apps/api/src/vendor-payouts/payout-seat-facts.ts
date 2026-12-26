@@ -47,14 +47,16 @@ export type SeatFactsRow = {
   id: string;
   status: string;
   liabilities: readonly { status: string }[];
+  /** `KEPT_WHOLE_EVENTS`: the drop rule took nothing off, which settles the drop as an approved liability does (T-2546). */
+  events: readonly { id: string }[];
   joining: SeatJoining<OwedLine>;
 };
 
 /**
  * The seat facts of payouts already read in the caller's scope, by one page or batch (T-2545): the one source for the
  * lists, approve, pay, the figures and the vendor's portal, the row side of `eligibilityWhere`. It reads the credit
- * notes of the billed seats once, and asks for owed fees only when a row has an approved liability on a seat with no owed
- * client line. A payout whose terms do not
+ * notes of the billed seats once, and asks for owed fees only when a row's drop is settled (an
+ * approved liability, or a rule that took nothing off, T-2546) on a seat with no owed client line. A payout whose terms do not
  * wait for the client is asked about too: a credited invoice must not cap it.
  */
 export async function seatFacts(
@@ -68,7 +70,8 @@ export async function seatFacts(
   const settled = rows.filter(
     (row) =>
       row.status === 'DUE' &&
-      row.liabilities.some((l) => l.status === 'APPROVED') &&
+      (row.liabilities.some((l) => l.status === 'APPROVED') ||
+        row.events.length > 0) &&
       !owedSeatLine(row.joining, credited),
   );
   if (settled.length === 0) return { credited, waived: new Set() };

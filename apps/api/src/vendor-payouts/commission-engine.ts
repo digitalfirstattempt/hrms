@@ -204,7 +204,30 @@ export function linePaid({
 }
 
 /**
- * A payout whose dropped candidate was settled by an approved liability while no joining of the seat has a client fee owed
+ * The note of the event that says the client's drop payout rule took nothing off a payout (T-2546, D-22546): a Pro rata
+ * drop on the last day of the period. There is no liability to approve then, so this event is what settles the drop, as an
+ * approved liability does when something is taken off (`DROP_SETTLED_WHERE`).
+ */
+export const DROP_RULE_KEPT_WHOLE_NOTE =
+  "The client's drop payout rule takes nothing off on this drop day, so the whole payout is kept and is not held for a replacement.";
+
+/** The events that say the drop rule took nothing off: what `seatFacts` reads of a payout beside its liabilities. */
+export const KEPT_WHOLE_EVENTS = {
+  where: { note: DROP_RULE_KEPT_WHOLE_NOTE },
+  select: { id: true },
+  take: 1,
+} as const satisfies Prisma.VendorPayout$eventsArgs;
+
+/** A payout whose drop is settled: an approved liability took its part, or the rule took nothing off (T-2546). */
+const DROP_SETTLED_WHERE: Prisma.VendorPayoutWhereInput = {
+  OR: [
+    { liabilities: { some: { status: 'APPROVED' } } },
+    { events: { some: { note: DROP_RULE_KEPT_WHOLE_NOTE } } },
+  ],
+};
+
+/**
+ * A payout whose dropped candidate was settled (`DROP_SETTLED_WHERE`: an approved liability, or a rule that took nothing off) while no joining of the seat has a client fee owed
  * (`BILLABLE_JOINING`): a Pro rata or Zero client's drop inside the period that nobody replaced (T-2545, D-22545, the
  * user's rule of 2026-12-26). With no owed client line on the seat either (`owedSeatLine`), the client will never pay for
  * it, so what the vendor keeps is released without client payment. Derived on every read, never stored: a replacement who
@@ -215,14 +238,14 @@ export function clientOwesNothingWhere(
   earlier = 0,
 ): Prisma.VendorPayoutWhereInput {
   return {
-    liabilities: { some: { status: 'APPROVED' } },
+    ...DROP_SETTLED_WHERE,
     joining: { NOT: anyOfSeatWhere(BILLABLE_JOINING, links, earlier) },
   };
 }
 
 /**
  * A payout whose own client line cannot say whether the client has paid for the seat (T-2545, D-22545): the candidate was
- * replaced or is a replacement, an approved liability settled a drop, or a replacement credit note is on the invoice. There are few, so their
+ * replaced or is a replacement, its drop is settled, or a replacement credit note is on the invoice. There are few, so their
  * seats are read as rows (`seatPaidPayoutIds`) and never written as a `where`: six joinings deep, twice over, that is one
  * query of 130 KB per tile.
  */
@@ -230,7 +253,7 @@ export const SEAT_DECIDES_WHERE: Prisma.VendorPayoutWhereInput = {
   status: 'DUE',
   needsClientPaid: true,
   OR: [
-    { liabilities: { some: { status: 'APPROVED' } } },
+    DROP_SETTLED_WHERE,
     { joining: { replacementCases: { some: FILLED_SEAT } } },
     { joining: { replacementFor: FILLED_SEAT } },
     {

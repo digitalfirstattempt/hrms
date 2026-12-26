@@ -142,7 +142,7 @@ export function useMoveSubmission() {
   });
 }
 
-/** A Recruiter asks for a move to Selected, Joined or Dropped, or back from Selected or Joined (`POST /stage-change-requests`, T-800). Nothing moves until an approver says yes. */
+/** A Recruiter asks for a move to Selected, Joined or Dropped, or back from Selected, Joined or, after joining, Dropped (`POST /stage-change-requests`, T-800). Nothing moves until an approver says yes. */
 export function useAskStageChange() {
   const queryClient = useQueryClient();
   return useMutation({

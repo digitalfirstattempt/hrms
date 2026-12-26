@@ -5,11 +5,15 @@ import {
   SELECTED_BY_MOVE,
   closeInterviewOnMove,
 } from './interview-completed-move.js';
-import { setPostInterviewStatus } from './post-interview-status.js';
+import {
+  setPostInterviewStatus,
+  takeBackOutcome,
+} from './post-interview-status.js';
 
 vi.mock('./post-interview-status.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./post-interview-status.js')>()),
   setPostInterviewStatus: vi.fn(),
+  takeBackOutcome: vi.fn(),
 }));
 
 const NOW = new Date('2026-12-06T06:00:00.000Z');
@@ -45,10 +49,16 @@ const scheduled = (over: object = {}) => ({
 });
 const run = (
   tx: ReturnType<typeof mock>,
-  over: { to?: Stage; status?: SubmissionStatus | null; note?: string } = {},
+  over: {
+    from?: Stage;
+    to?: Stage;
+    status?: SubmissionStatus | null;
+    note?: string;
+  } = {},
 ) =>
   closeInterviewOnMove(tx as never, {
     submissionId: 'sub-1',
+    from: over.from ?? 'INTERVIEW_SCHEDULED',
     to: over.to ?? 'INTERVIEW_COMPLETED',
     status: over.status ?? null,
     changedById: 'deepa',
@@ -167,6 +177,44 @@ describe('closeInterviewOnMove (T-2521, D-22521)', () => {
       tx,
       outcome('SHORTLISTED', note),
     );
+  });
+
+  describe('a move back takes the outcome back (T-2547, D-22547)', () => {
+    beforeEach(() => vi.mocked(takeBackOutcome).mockReset());
+
+    it.each<[Stage, Stage]>([
+      ['SELECTED', 'SCREENING'],
+      ['DROPPED', 'INTERVIEW_SCHEDULED'],
+      ['JOINED', 'INTERVIEW_COMPLETED'],
+    ])('from %s to %s with no round to close', async (from, to) => {
+      const tx = mock({ outcome: 'SELECTED' });
+      await run(tx, { from, to, note: 'Client reopened.' });
+      expect(takeBackOutcome).toHaveBeenCalledExactlyOnceWith(
+        tx,
+        expect.objectContaining({
+          submissionId: 'sub-1',
+          from,
+          to,
+          status: null,
+          changedById: 'deepa',
+          note: 'Client reopened.',
+        }),
+      );
+      expect(setPostInterviewStatus).not.toHaveBeenCalled();
+    });
+
+    it('writes only the closed round’s own outcome', async () => {
+      const tx = mock({
+        round: scheduled({ round: 2 }),
+        outcome: 'SELECTED',
+      });
+      await run(tx, { from: 'SELECTED' });
+      expect(setPostInterviewStatus).toHaveBeenCalledExactlyOnceWith(
+        tx,
+        outcome('SECOND_ROUND_DONE', 'Round 2: 2nd round done.'),
+      );
+      expect(takeBackOutcome).not.toHaveBeenCalled();
+    });
   });
 
   describe('a move past the interview, or a drop (T-2536, D-22533)', () => {

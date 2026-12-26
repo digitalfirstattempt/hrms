@@ -3,6 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   DROP_HOLD_REASON,
   DROP_RULE_NOTE,
+  SEAT_DROP_RULE_NOTE,
   DROP_RULE_REJECTED_NOTE,
   LEFT_JOINED_REASON,
   cancelReplacementPayout,
@@ -610,6 +611,8 @@ describe('moveDuePayout', () => {
 
 describe('releaseDropHold', () => {
   const tx = {
+    joining: { findUnique: vi.fn() },
+    replacementCase: { findFirst: vi.fn() },
     vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
     vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
     vendorPayoutLiability: { findMany: vi.fn(), updateMany: vi.fn() },
@@ -636,7 +639,7 @@ describe('releaseDropHold', () => {
     expect(tx.vendorPayoutLiability.findMany.mock.calls[0][0]).toEqual({
       where: {
         status: 'PROPOSED',
-        note: DROP_RULE_NOTE,
+        note: { in: [DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE] },
         payout: { joining: { id: 'j-1' } },
       },
       select: { id: true, payout: { select: { id: true, status: true } } },
@@ -845,7 +848,12 @@ describe('cancelReplacementPayout (T-1747, FLOW-048)', () => {
 
 describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
   const tx = {
-    joining: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    joining: {
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      count: vi.fn(),
+    },
     invoiceLine: { findFirst: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
     vendorCommercialAgreement: { findMany: vi.fn() },
@@ -860,7 +868,10 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       updateMany: vi.fn(),
     },
     vendorPayoutAdjustment: { aggregate: vi.fn(), create: vi.fn() },
-    vendorPayoutLiability: { findFirst: vi.fn() },
+    vendorPayoutLiability: {
+      findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
   };
   const db = tx as unknown as Prisma.TransactionClient;
@@ -912,6 +923,9 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       _sum: { amountPaise: null },
     });
     tx.vendorPayoutLiability.findFirst.mockResolvedValue(null);
+    // No hold or stamp of an earlier drop to lift at Joined (T-2546).
+    tx.vendorPayout.findMany.mockResolvedValue([]);
+    tx.vendorPayoutLiability.findMany.mockResolvedValue([]);
   });
 
   it('a flat term prices the payout over the vendor percent, and says so on the CREATED row', async () => {
@@ -1620,6 +1634,7 @@ describe('holdDroppedPayout (the hold follows the replacement case, the payout a
       status: 'DUE',
       paidPaise: 0,
       heldAt: null,
+      liabilities: { none: { status: 'APPROVED' } },
     });
     const hold = tx.vendorPayout.updateMany.mock.calls[0][0];
     expect(hold.where).toEqual({
@@ -1697,7 +1712,7 @@ describe('rejectDropRuleLiabilities on a drop-day correction', () => {
     expect(n).toBe(1);
     expect(tx.vendorPayoutLiability.findMany.mock.calls[0][0].where).toEqual({
       status: 'PROPOSED',
-      note: DROP_RULE_NOTE,
+      note: { in: [DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE] },
       payout: { joining: { id: 'j-1' } },
     });
     expect(
@@ -1999,6 +2014,7 @@ describe('moveDuePayout: a closure-slab joining moved into another month (the pa
 describe('vendor notices of a released hold and a replacement cancel (the payout audit)', () => {
   it('releaseDropHold with a note and tellVendor false writes that note and no vendor notice', async () => {
     const tx = {
+      replacementCase: { findFirst: vi.fn().mockResolvedValue(null) },
       vendorPayout: {
         findMany: vi.fn().mockResolvedValue([{ id: 'p-1' }]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),

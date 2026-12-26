@@ -309,6 +309,21 @@ describe('vendor payout change notices (the payout audit)', () => {
     ).toBe(
       'The payout for Deepa is cancelled: a replacement for this position was already paid, so nothing is left to pay for this joining.',
     );
+    expect(
+      vendorPayoutChangeMessage(who, { kind: 'HELD_SEAT', eventId: 'e' }),
+    ).toBe(
+      'The payout for Deepa is on hold: the replacement for this position left within the replacement period. It is released once another replacement joins or the agency settles it.',
+    );
+    expect(
+      vendorPayoutChangeMessage(who, {
+        kind: 'SEAT_REST',
+        eventId: 'e',
+        fromPaise: 1_000_000,
+        toPaise: 2_000_000,
+      }),
+    ).toBe(
+      'The payout for Deepa is now ₹20,000 (was ₹10,000): the candidate is back, and the earlier candidate of this position keeps less, so the position is paid one full amount.',
+    );
   });
 
   describe('notifyVendorPayoutChange', () => {

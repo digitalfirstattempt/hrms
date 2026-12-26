@@ -9,6 +9,7 @@ import {
   approvalOf,
   approvalWhere,
   clientOwesNothingWhere,
+  DROP_RULE_KEPT_WHOLE_NOTE,
   eligibilityOf,
   eligibilityWhere,
   linePaid,
@@ -150,10 +151,14 @@ describe('eligibilityWhere', () => {
 
 describe('a payout whose client owes nothing for the seat (T-2545, D-22545)', () => {
   const fields = {} as Prisma.InvoiceFieldRefs;
+  const SETTLED = [
+    { liabilities: { some: { status: 'APPROVED' } } },
+    { events: { some: { note: DROP_RULE_KEPT_WHOLE_NOTE } } },
+  ];
 
-  it('needs an approved liability and no billable joining anywhere on the seat', () => {
+  it('needs a settled drop (an approved liability, or a rule that took nothing off, T-2546) and no billable joining anywhere on the seat', () => {
     expect(clientOwesNothingWhere(1)).toEqual({
-      liabilities: { some: { status: 'APPROVED' } },
+      OR: SETTLED,
       joining: { NOT: anyOfSeatWhere(BILLABLE_JOINING, 1) },
     });
     expect(clientOwesNothingWhere(1, 2).joining).toEqual({
@@ -187,12 +192,12 @@ describe('a payout whose client owes nothing for the seat (T-2545, D-22545)', ()
     });
   });
 
-  it('leaves to the seat a replaced joining, a replacement, an approved liability and a replacement credit note', () => {
+  it('leaves to the seat a replaced joining, a replacement, a settled drop and a replacement credit note', () => {
     expect(SEAT_DECIDES_WHERE).toEqual({
       status: 'DUE',
       needsClientPaid: true,
       OR: [
-        { liabilities: { some: { status: 'APPROVED' } } },
+        { OR: SETTLED },
         { joining: { replacementCases: { some: { status: 'FULFILLED' } } } },
         { joining: { replacementFor: { status: 'FULFILLED' } } },
         {

@@ -665,7 +665,7 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
     expect((await readLog(fx.boss, id)).body.canContact).toBe(false);
   });
 
-  it('refuses a partner agency candidate and a candidate in a live pipeline, and says so on the log', async () => {
+  it('refuses a partner agency candidate and one in a live pipeline already Interested, and says so on the log', async () => {
     const requirementId = await job('refuse', fx.manager.id);
     const vendor = await prisma.vendor.create({
       data: {
@@ -695,6 +695,18 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
 
     const live = await candidate('pipeline', fx.recruiter);
     await submit(live, requirementId, fx.recruiter, 'INTERESTED');
+    // Put on a job with no call logged (T-2548): the calls are still open until Interested.
+    for (const outcome of ['NOT_CONNECTED', 'INTERESTED']) {
+      expect(
+        (
+          await log(fx.recruiter, live, {
+            channel: 'CALL',
+            outcome,
+            note: 'First call',
+          })
+        ).status,
+      ).toBe(201);
+    }
     const inPipeline = await log(fx.recruiter, live, {
       channel: 'CALL',
       outcome: 'INTERESTED',

@@ -2255,6 +2255,7 @@ describe('JoiningsService.update: drop day of a drop after joining (T-2365)', ()
   const withDropLog = (m: ReturnType<typeof mock>) => {
     Object.assign(m.tx, {
       joiningDropChange: { create: vi.fn().mockResolvedValue({}) },
+      $queryRaw: vi.fn().mockResolvedValue([]),
     });
     return m;
   };
@@ -2338,6 +2339,7 @@ describe('JoiningsService.update: active day and drop day (statusDay)', () => {
     Object.assign(m.tx, {
       joiningActiveChange: { create: vi.fn().mockResolvedValue({}) },
       joiningDropChange: { create: vi.fn().mockResolvedValue({}) },
+      $queryRaw: vi.fn().mockResolvedValue([]),
     });
     return m as ReturnType<typeof mock> & {
       tx: {
@@ -2610,6 +2612,14 @@ describe('JoiningsService.update: active day and drop day (statusDay)', () => {
         mock({ current: at('DROPPED', { droppedOn: day('2026-12-01') }) }),
       );
       const calls: string[] = [];
+      Object.assign(m.tx, {
+        $queryRaw: vi.fn(async (sql: TemplateStringsArray, id: string) => {
+          expect(sql.join('?')).toContain('"replacement_cases"');
+          expect(id).toBe(SUBMISSION);
+          calls.push('lock case');
+          return [];
+        }),
+      });
       m.tx.vendorPayout.findMany.mockImplementation(async () => {
         calls.push('move payout');
         return [];
@@ -2624,7 +2634,8 @@ describe('JoiningsService.update: active day and drop day (statusDay)', () => {
         dto({ joiningDate: '2026-11-05', droppedOn: '2026-12-03' }),
         NOW,
       );
-      expect(calls).toEqual(['move payout', 'drop hook']);
+      // The case before any payout, so a link at the same moment is seen (T-2546).
+      expect(calls).toEqual(['lock case', 'move payout', 'drop hook']);
       expect(m.tx.joiningChange.create).toHaveBeenCalledTimes(1);
       expect(m.tx.joiningDropChange.create).toHaveBeenCalledTimes(1);
     });

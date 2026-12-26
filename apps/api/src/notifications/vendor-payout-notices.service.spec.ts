@@ -241,6 +241,7 @@ describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
     dueOn: new Date('2026-11-01T00:00:00Z'),
     seatEligibleOn: null as Date | null,
     replacementEndsOn: null as Date | null,
+    events: [],
     liabilities: [] as { status: string }[],
     joining: {
       invoiceLines: [
@@ -636,6 +637,7 @@ describe('VendorPayoutNoticesService edge cases (T-2109, T-2342)', () => {
     dueOn: new Date('2026-11-01T00:00:00Z'),
     seatEligibleOn: null,
     replacementEndsOn: null,
+    events: [],
     liabilities: [],
     joining: {
       invoiceLines: joining.own ?? [],
@@ -1156,6 +1158,7 @@ describe('VendorPayoutNoticesService, paging and errors (r2-11)', () => {
     dueOn: new Date('2026-11-01T00:00:00Z'),
     seatEligibleOn: null,
     replacementEndsOn: null,
+    events: [],
     liabilities: [],
     joining: {
       invoiceLines: [

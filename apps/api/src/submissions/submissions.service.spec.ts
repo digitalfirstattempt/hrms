@@ -228,6 +228,12 @@ describe('SubmissionsService', () => {
       update: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
     };
+    vendorPayout: Record<
+      'findMany' | 'findFirst' | 'updateMany',
+      ReturnType<typeof vi.fn>
+    >;
+    vendorPayoutLiability: { findMany: ReturnType<typeof vi.fn> };
+    incentive: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: SubmissionsService;
   /** The read behind `canMove` (T-2513), apart from the list's own reads; every row is movable unless a test says so. */
@@ -292,7 +298,14 @@ describe('SubmissionsService', () => {
         update: vi.fn(),
         // The joining's status days follow the stage (T-2061).
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      }, // A move to Joined undoes an earlier drop (T-2546): nothing was held or cut here.
+      vendorPayout: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findFirst: vi.fn().mockResolvedValue(null),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      vendorPayoutLiability: { findMany: vi.fn().mockResolvedValue([]) },
+      incentive: { findMany: vi.fn().mockResolvedValue([]) },
     };
     prisma = {
       submission: {
@@ -2789,6 +2802,7 @@ describe('SubmissionsService', () => {
       });
       expect(closeInterviewOnMove).toHaveBeenCalledExactlyOnceWith(tx, {
         submissionId: SUBMISSION,
+        from: 'INTERVIEW_SCHEDULED',
         to: 'INTERVIEW_COMPLETED',
         status: null,
         changedById: ME,

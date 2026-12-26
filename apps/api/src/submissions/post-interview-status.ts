@@ -1,14 +1,18 @@
 import { ConflictException } from '@nestjs/common';
 import {
+  APPROVAL_POST_INTERVIEW_STATUSES,
   INTERVIEW_RESULTS,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_POST_STATUS,
   POST_INTERVIEW_STATUS_LABEL,
   REJECTION_OVERTAKEN_STAGES,
+  STEP_BACK_TO,
   completedRoundPostStatus,
   type InterviewResult,
   type PostInterviewStatus,
   type Stage,
+  type SubmissionStatus,
+  undoesOutcome,
 } from '@fa/shared';
 import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -43,7 +47,7 @@ export async function setPostInterviewStatus(
   tx: Prisma.TransactionClient,
   change: {
     submissionId: string;
-    /** Null clears it: only undoing the one attended round does (T-2509). */
+    /** Null clears it: undoing the one attended round (T-2509), or a move back with none (T-2547). */
     to: PostInterviewStatus | null;
     changedById: string;
     note: string | null;
@@ -150,6 +154,8 @@ export async function undoRoundOutcome(
     round: number;
     /** What happened to the round, a sentence for the log ("Round 2 was set back to Scheduled."). */
     why: string;
+    /** Where the update leaves the candidate: before Selected, no Selected or Rejected is restored (T-2547). */
+    stageAfter: Stage;
     changedById: string;
   },
 ): Promise<void> {
@@ -168,13 +174,70 @@ export async function undoRoundOutcome(
     orderBy: [{ round: 'desc' }, { id: 'desc' }],
     select: { round: true, result: true },
   });
-  const to = left ? await outcomeOfRound(tx, undo.submissionId, left) : null;
+  const said = left ? await outcomeOfRound(tx, undo.submissionId, left) : null;
+  const to =
+    left && isDecided(said) && STEP_BACK_TO.includes(undo.stageAfter)
+      ? completedRoundPostStatus(left.round)
+      : said;
   await setPostInterviewStatus(tx, {
     submissionId: undo.submissionId,
     to,
     changedById: undo.changedById,
     // The restored round is named first, so undoing that round later finds its own outcome.
     note: left && to ? roundOutcomeNote(left.round, to, undo.why) : undo.why,
+  });
+}
+
+/** Whether an outcome stands for a stage move (Selected, Rejected), so a move back takes it back (T-2547). */
+function isDecided(outcome: PostInterviewStatus | null): boolean {
+  return APPROVAL_POST_INTERVIEW_STATUSES.some((s) => s === outcome);
+}
+
+/** The outcome-log note of an outcome taken back by a move with no note of its own (T-2547). */
+export const OUTCOME_TAKEN_BACK = 'The candidate was moved back.';
+
+/**
+ * Takes back an outcome of Selected or Rejected when a move leaves Selected, Joined or Dropped for a stage before Selected
+ * (`undoesOutcome`, T-2547, D-22547), in the caller's transaction and after the move. What the rounds still say takes its
+ * place, as after a completed round with no result: 1st or 2nd round done, else Interview done; none without an attended
+ * round, except at Interview completed, which is Interview done (D-22521). A move with the status Hold is Shortlisted, as
+ * a Hold result is. Any other outcome stays, and nothing is logged when it was taken back already.
+ */
+export async function takeBackOutcome(
+  tx: Prisma.TransactionClient,
+  move: {
+    submissionId: string;
+    from: Stage;
+    to: Stage;
+    status: SubmissionStatus | null;
+    changedById: string;
+    note: string | null | undefined;
+  },
+): Promise<void> {
+  if (!undoesOutcome(move.from, move.to)) return;
+  const { postInterviewStatus } = await tx.submission.findUniqueOrThrow({
+    where: { id: move.submissionId },
+    select: { postInterviewStatus: true },
+  });
+  if (!isDecided(postInterviewStatus)) return;
+  const attended = await tx.interview.findFirst({
+    where: { submissionId: move.submissionId, status: 'COMPLETED' },
+    orderBy: [{ round: 'desc' }, { id: 'desc' }],
+    select: { round: true },
+  });
+  const left = attended
+    ? completedRoundPostStatus(attended.round)
+    : move.to === 'INTERVIEW_COMPLETED'
+      ? 'INTERVIEW_DONE'
+      : null;
+  const to = move.status === 'SELECTED_HOLD' ? 'SHORTLISTED' : left;
+  const why = move.note?.trim() || OUTCOME_TAKEN_BACK;
+  await setPostInterviewStatus(tx, {
+    submissionId: move.submissionId,
+    to,
+    changedById: move.changedById,
+    // The round is named first, so setting that round back finds its own outcome (`outcomeSetByRound`).
+    note: attended && to ? roundOutcomeNote(attended.round, to, why) : why,
   });
 }
 
