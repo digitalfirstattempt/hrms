@@ -1,7 +1,7 @@
 import type { ApplicationCallStatus } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { lastContactOutcome } from '../submissions/interested-gate.js';
-import { ACTIVE_DO_NOT_CONTACT } from './reengagement.js';
+import { ACTIVE_DO_NOT_CONTACT } from './contact-rule.js';
 
 /** One call status set on an application or a partner application row whose candidate is known (T-2494). */
 export type CallOutcomeContact = {

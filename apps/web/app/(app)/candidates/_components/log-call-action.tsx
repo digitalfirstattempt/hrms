@@ -11,37 +11,40 @@ import { LogContactForm } from "./log-contact-form";
 
 /**
  * Whether the row shows Log call (T-2458): the roles that log contacts, on a candidate that is not archived, not a partner
- * agency's, whose calls are logged on Partner applications (T-2520), and one the caller may change (`canEdit`, T-2529). A hint
- * only; the API checks each.
+ * agency's, whose calls are logged on Partner applications (T-2520), one the caller may change (`canEdit`, T-2529) and one the
+ * API lets them contact now (`canContact`, T-2548). A hint only; the API checks each.
  */
-export function logCallShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown; canEdit?: boolean }): boolean {
-  return candidate.canEdit !== false && canReengage(role) && candidate.archivedAt === null && !candidate.vendor;
+export function logCallShown(role: Role, candidate: { archivedAt: string | null; vendor: unknown; canEdit?: boolean; canContact?: boolean }): boolean {
+  return candidate.canEdit !== false && candidate.canContact !== false && canReengage(role) && candidate.archivedAt === null && !candidate.vendor;
 }
 
 /**
  * Log call from a candidate list row (T-2458, D-22458): a small dialog with the contact log's form (`POST
  * /candidates/:id/contacts`), any outcome. After Interested it goes on to Add to requirement for the candidate, like Mark
- * interested (T-2443). The API refuses a contact inside the cool-down; its sentence shows in the dialog.
+ * interested (T-2443); that step stays open when the row can no longer be contacted (T-2548). The API refuses a contact inside the cool-down; its sentence shows in the dialog.
  */
-export function LogCallAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null; canEdit?: boolean } }) {
+export function LogCallAction({ candidate }: { candidate: { id: string; name: string; archivedAt: string | null; vendor: { id: string } | null; canEdit?: boolean; canContact?: boolean } }) {
   const me = useCurrentUser();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
-  if (!logCallShown(me.role, candidate)) return null;
+  const shown = logCallShown(me.role, candidate);
+  if (!shown && !open && !adding) return null;
 
   return (
     <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        className="ml-1 align-middle text-muted-foreground"
-        aria-label={`Log a call with ${candidate.name}`}
-        title="Log call"
-        onClick={() => setOpen(true)}
-      >
-        <PhoneCall />
-      </Button>
+      {shown && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="ml-1 align-middle text-muted-foreground"
+          aria-label={`Log a call with ${candidate.name}`}
+          title="Log call"
+          onClick={() => setOpen(true)}
+        >
+          <PhoneCall />
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

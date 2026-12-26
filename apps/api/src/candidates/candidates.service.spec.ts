@@ -723,6 +723,64 @@ describe('CandidatesService.list', () => {
     );
   });
 
+  describe('canContact on each row (T-2548, D-22548)', () => {
+    const IDS = ['c-free', 'c-job', 'c-dnc', 'c-other', 'c-mine', 'c-never'];
+    const setUp = (rows: Record<string, unknown>[]) => {
+      prisma.candidate.findMany
+        .mockResolvedValueOnce(rows.map((r) => ({ ...candidateRow, ...r })))
+        // The write scope read (`canEdit`).
+        .mockResolvedValueOnce(
+          rows.filter((r) => r.id !== 'c-read').map((r) => ({ id: r.id })),
+        );
+    };
+    const contactables = async () =>
+      (await service.list(caller, { page: 1, pageSize: 20 })).items
+        .filter((c) => c.canContact)
+        .map((c) => c.id);
+
+    it('is false where every new contact would be refused, and true for a candidate on a job nobody called', async () => {
+      setUp(IDS.map((id) => ({ id })));
+      const at = new Date('2026-12-20T05:00:00Z');
+      prisma.candidateContact.findMany
+        .mockResolvedValueOnce([
+          { candidateId: 'c-free', outcome: 'NOT_CONNECTED', createdAt: at },
+          { candidateId: 'c-job', outcome: 'INTERESTED', createdAt: at },
+          { candidateId: 'c-dnc', outcome: 'DO_NOT_CONTACT', createdAt: at },
+          { candidateId: 'c-other', outcome: 'NOT_INTERESTED', createdAt: at },
+          { candidateId: 'c-mine', outcome: 'NOT_INTERESTED', createdAt: at },
+        ])
+        .mockResolvedValueOnce([{ candidateId: 'c-dnc' }])
+        .mockResolvedValueOnce([
+          { candidateId: 'c-job', contactedById: caller.id },
+          { candidateId: 'c-other', contactedById: 'someone-else' },
+          { candidateId: 'c-mine', contactedById: caller.id },
+        ]);
+      prisma.submission.findMany.mockImplementation(
+        async (args: { where: { candidateId?: { in: string[] } } }) =>
+          args.where.candidateId?.in.map((candidateId) => ({ candidateId })) ??
+          [],
+      );
+      expect(await contactables()).toEqual(['c-free', 'c-mine', 'c-never']);
+    });
+
+    it("is false for a partner agency's candidate and one the caller only reads, with no contact read for them", async () => {
+      setUp([
+        { id: 'c-vendor', vendorId: 'v1', vendor: { id: 'v1', name: 'V' } },
+        { id: 'c-read' },
+      ]);
+      prisma.candidateContact.findMany.mockResolvedValueOnce([
+        {
+          candidateId: 'c-vendor',
+          outcome: 'CONTACTED',
+          createdAt: new Date(),
+        },
+        { candidateId: 'c-read', outcome: 'CONTACTED', createdAt: new Date() },
+      ]);
+      expect(await contactables()).toEqual([]);
+      expect(prisma.candidateContact.findMany).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('lists candidates in scope, unarchived, newest first', async () => {
     const res = await service.list(caller, { page: 1, pageSize: 20 });
     expect(res.total).toBe(1);
@@ -1157,8 +1215,9 @@ describe('CandidatesService.list', () => {
         outcome: 'CALL_BACK_LATER',
         createdAt: '2026-11-26T20:00:00.000Z',
       });
-      expect(prisma.candidateContact.findMany).toHaveBeenCalledTimes(1);
-      expect(prisma.candidateContact.findMany).toHaveBeenCalledWith({
+      // One read for the outcome, two for `canContact` (do not contact and cool-down, T-2548), whatever the page holds.
+      expect(prisma.candidateContact.findMany).toHaveBeenCalledTimes(3);
+      expect(prisma.candidateContact.findMany).toHaveBeenNthCalledWith(1, {
         where: { candidateId: { in: [id] } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         distinct: ['candidateId'],
@@ -1343,8 +1402,8 @@ describe('CandidatesService.list', () => {
     it('does not read calls or drops without the flag', async () => {
       const res = await service.list(caller, { page: 1, pageSize: 20 });
       expect(extra.$queryRaw).not.toHaveBeenCalled();
-      // The one contact read is the last outcome column (T-2458), not the drops.
-      expect(extra.candidateContact.findMany).toHaveBeenCalledTimes(1);
+      // The first contact read is the last outcome column (T-2458); the others are `canContact` (T-2548), not the drops.
+      expect(extra.candidateContact.findMany).toHaveBeenCalledTimes(3);
       // The submission reads are the Client / position column (T-2467) and the In pipeline badge (T-2476), not the drops.
       expect(extra.submission.findMany).toHaveBeenCalledTimes(2);
       expect(extra.submission.findMany.mock.calls[1][0]).toMatchObject({

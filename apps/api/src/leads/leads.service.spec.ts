@@ -664,7 +664,7 @@ describe('LeadsService', () => {
           tx,
           existing,
           expect.any(Date),
-          { callerId: caller.id, outcome: 'INTERESTED' },
+          { callerId: caller.id, outcome: 'INTERESTED', logged: false },
         );
         const order = [
           tx.$executeRaw,

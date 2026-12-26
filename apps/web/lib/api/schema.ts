@@ -18330,6 +18330,7 @@ export interface components {
             latestSubmission?: components["schemas"]["CandidateLatestSubmission"] | null;
             inPipeline?: boolean;
             canEdit?: boolean;
+            canContact?: boolean;
         };
         CandidatePage: {
             items: components["schemas"]["CandidateResponse"][];
@@ -40986,7 +40987,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description An earlier contact blocks this one: inside the cool-down, or marked do not contact. */
+            /** @description An earlier contact blocks this one: inside the cool-down, marked do not contact, or already Interested and in a live pipeline. */
             409: {
                 headers: {
                     [name: string]: unknown;

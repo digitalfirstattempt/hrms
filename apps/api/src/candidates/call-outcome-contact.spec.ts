@@ -3,7 +3,7 @@ import {
   NOT_CONNECTED_WITHOUT_NOTE,
   recordCallOutcome,
 } from './call-outcome-contact.js';
-import { ACTIVE_DO_NOT_CONTACT } from './reengagement.js';
+import { ACTIVE_DO_NOT_CONTACT } from './contact-rule.js';
 
 const CANDIDATE = '8d9e0f1a-2b3c-4d5e-8f6a-7b8c9d0e1f2a';
 const AGENCY = '00000000-0000-4000-8000-000000000001';

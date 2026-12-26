@@ -1188,7 +1188,8 @@ export class JobApplicationsService {
         tx,
       );
       // A linked candidate is approached under the re-engagement rules (T-2481, D-184, D-185): the same refusal as
-      // logging a contact on them (do not contact, cool-down, retries, a partner agency's candidate, a live pipeline),
+      // logging a contact on them (do not contact, cool-down, retries, a partner agency's candidate, a live pipeline
+      // already Interested),
       // checked under the same candidate row lock before anything is written. A new candidate has nothing to check.
       // A plain link whose application already has a call status asks the same question before copying it (T-2510): a
       // refusal there only leaves the contact out, so a do not contact is never written over and the link still works.

@@ -296,6 +296,13 @@ export class CandidateResponse {
    */
   @ApiPropertyOptional({ type: Boolean })
   canEdit?: boolean;
+
+  /**
+   * Only in the list (T-2548): false when `POST /candidates/:id/contacts` would refuse this caller whatever the outcome is
+   * (not theirs to change, a partner agency's, on a job and already Interested, do not contact, someone else's cool-down).
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  canContact?: boolean;
 }
 
 export class CandidatePage implements Page<CandidateResponse> {
