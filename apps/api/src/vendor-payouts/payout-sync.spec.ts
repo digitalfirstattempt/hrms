@@ -3,6 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   DROP_HOLD_REASON,
   DROP_RULE_NOTE,
+  SEAT_DROP_RULE_NOTE,
   DROP_RULE_REJECTED_NOTE,
   LEFT_JOINED_REASON,
   cancelReplacementPayout,
@@ -610,6 +611,8 @@ describe('moveDuePayout', () => {
 
 describe('releaseDropHold', () => {
   const tx = {
+    joining: { findUnique: vi.fn() },
+    replacementCase: { findFirst: vi.fn() },
     vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
     vendorPayoutEvent: { create: vi.fn().mockResolvedValue({ id: 'e-1' }) },
     vendorPayoutLiability: { findMany: vi.fn(), updateMany: vi.fn() },
@@ -636,7 +639,7 @@ describe('releaseDropHold', () => {
     expect(tx.vendorPayoutLiability.findMany.mock.calls[0][0]).toEqual({
       where: {
         status: 'PROPOSED',
-        note: DROP_RULE_NOTE,
+        note: { in: [DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE] },
         payout: { joining: { id: 'j-1' } },
       },
       select: { id: true, payout: { select: { id: true, status: true } } },
@@ -1697,7 +1700,7 @@ describe('rejectDropRuleLiabilities on a drop-day correction', () => {
     expect(n).toBe(1);
     expect(tx.vendorPayoutLiability.findMany.mock.calls[0][0].where).toEqual({
       status: 'PROPOSED',
-      note: DROP_RULE_NOTE,
+      note: { in: [DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE] },
       payout: { joining: { id: 'j-1' } },
     });
     expect(
@@ -1999,6 +2002,7 @@ describe('moveDuePayout: a closure-slab joining moved into another month (the pa
 describe('vendor notices of a released hold and a replacement cancel (the payout audit)', () => {
   it('releaseDropHold with a note and tellVendor false writes that note and no vendor notice', async () => {
     const tx = {
+      replacementCase: { findFirst: vi.fn().mockResolvedValue(null) },
       vendorPayout: {
         findMany: vi.fn().mockResolvedValue([{ id: 'p-1' }]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),

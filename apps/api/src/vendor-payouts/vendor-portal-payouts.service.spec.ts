@@ -41,6 +41,7 @@ const row = (over: {
   tdsPaise: null,
   vendorInvoiceNo: null,
   agreement: null,
+  events: [],
   liabilities: [],
   status: over.status,
   heldAt: over.heldAt,
@@ -177,6 +178,7 @@ describe('VendorPortalPayoutsService.earnings', () => {
     dueOn: new Date('2026-11-01T00:00:00.000Z'),
     seatEligibleOn: null,
     needsClientPaid: false,
+    events: [],
     liabilities: [],
     joining: { invoiceLines: [], submission: { invoiceLines: [] } },
   });
@@ -413,6 +415,7 @@ describe('VendorPortalPayoutsService.list bucket (T-2412)', () => {
     dueOn: new Date(`${dueOn}T00:00:00.000Z`),
     seatEligibleOn: null,
     needsClientPaid: false,
+    events: [],
     liabilities: [],
     joining: { invoiceLines: [], submission: { invoiceLines: [] } },
   });

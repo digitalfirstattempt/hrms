@@ -24,6 +24,7 @@ const joining = (
 const row = (id: string, over: Partial<SeatFactsRow> = {}): SeatFactsRow => ({
   id,
   status: 'DUE',
+  events: [],
   liabilities: [{ status: 'APPROVED' }],
   joining: joining(null),
   ...over,
@@ -104,6 +105,13 @@ describe('seatFacts', () => {
       },
       take: 3,
     });
+  });
+
+  it('asks about a payout whose drop rule took nothing off, though it has no liability (T-2546)', async () => {
+    const { db: tx } = db(['a']);
+    const kept = { liabilities: [], events: [{ id: 'e-1' }] };
+    const facts = await seatFacts(tx, [row('a', kept)]);
+    expect([...facts.waived]).toEqual(['a']);
   });
 
   it('asks about a seat whose only line is credited by name on a shared invoice', async () => {

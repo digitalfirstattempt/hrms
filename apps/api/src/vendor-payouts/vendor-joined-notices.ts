@@ -138,7 +138,8 @@ export async function notifyVendorJoined(
 /**
  * A change to a vendor payout the vendor must hear of (the payout audit): its amount went up by a closure-slab top-up
  * (`SLAB_TIER`) or moved with its joining into another month (`SLAB_MONTH`), it was repriced on a new invoice line
- * (`REPRICED`; the vendor hears only its own amount, never the fee), the drop hold started (`HELD`) or ended
+ * (`REPRICED`; the vendor hears only its own amount, never the fee), the drop hold started (`HELD`; `HELD_SEAT`
+ * when the one who left had replaced this candidate, T-2546) or ended
  * (`RELEASED`), or it replaces a candidate whose payout keeps part of the seat's amount (`SEAT_SHARE`,
  * T-2545), or its replacement was already paid part (`SEAT_PAID`) or all (`CANCELLED_SEAT_PAID`) of it, or linking a replacement cancelled it because the seat's original payout stands (`CANCELLED_REPLACEMENT`,
  * the correction of the joined notice's amount), or its joining moved into a month below the slab's first tier
@@ -162,6 +163,7 @@ export type VendorPayoutChange =
   | {
       kind:
         | 'HELD'
+        | 'HELD_SEAT'
         | 'RELEASED'
         | 'CANCELLED_REPLACEMENT'
         | 'CANCELLED_SEAT_PAID'
@@ -202,6 +204,8 @@ export function vendorPayoutChangeMessage(
       }`;
     case 'HELD':
       return `${payout} is on hold: the candidate left within the replacement period. It is released once a replacement joins or the agency settles it.`;
+    case 'HELD_SEAT':
+      return `${payout} is on hold: the replacement for this position left within the replacement period. It is released once another replacement joins or the agency settles it.`;
     case 'RELEASED':
       return `The hold on the payout for ${facts.candidateName}${job} is lifted.`;
     case 'CANCELLED_SLAB':

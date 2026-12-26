@@ -309,6 +309,11 @@ describe('vendor payout change notices (the payout audit)', () => {
     ).toBe(
       'The payout for Deepa is cancelled: a replacement for this position was already paid, so nothing is left to pay for this joining.',
     );
+    expect(
+      vendorPayoutChangeMessage(who, { kind: 'HELD_SEAT', eventId: 'e' }),
+    ).toBe(
+      'The payout for Deepa is on hold: the replacement for this position left within the replacement period. It is released once another replacement joins or the agency settles it.',
+    );
   });
 
   describe('notifyVendorPayoutChange', () => {

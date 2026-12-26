@@ -5,7 +5,11 @@ import {
   seatLines,
 } from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { linePaid, SEAT_DECIDES_WHERE } from './commission-engine.js';
+import {
+  KEPT_WHOLE_EVENTS,
+  linePaid,
+  SEAT_DECIDES_WHERE,
+} from './commission-engine.js';
 import {
   payoutStanding,
   type PayoutForEarnings,
@@ -67,6 +71,7 @@ export const EARNINGS_SELECT = {
     take: 1,
     select: { status: true, clawbackPaise: true, recoveredAt: true },
   },
+  events: KEPT_WHOLE_EVENTS,
   joining: {
     select: {
       invoiceLines: EARNINGS_LINE,

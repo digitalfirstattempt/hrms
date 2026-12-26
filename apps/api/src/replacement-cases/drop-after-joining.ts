@@ -6,6 +6,11 @@ import {
 import { createNotifications } from '../common/create-notifications.js';
 import { fromDbDate, sentenceDay } from '../common/date-only.js';
 import { audienceIds } from '../common/notification-audience.js';
+import {
+  isInsideReplacementPeriod,
+  replacementPeriodEnd,
+} from '../common/replacement-period.js';
+import { earlierSeatJoinings } from '../common/seat-chain.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import {
   hiddenFromLead,
@@ -29,6 +34,7 @@ import {
   DROP_DAY_CORRECTED_NOTE,
   DROP_RULE_FULL_PAYOUT_NOTE,
   holdDroppedPayout,
+  keepWholePayout,
   rejectDropRuleLiabilities,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
@@ -166,9 +172,10 @@ export async function inSavepoint<T>(
 
 /** What the client's drop payout rule did on a drop inside the replacement period. */
 export type DropRuleOutcome = {
+  /** On the joining's own payout; those of the earlier joinings of the seat (T-2546) are not listed. */
   payout: DropPayoutOutcome;
   incentives: DropIncentiveOutcome;
-  /** Vendor payout drop holds the Full rule lifted (the vendor twin of `incentives.released`); 0 under Zero and Pro rata. */
+  /** Vendor payout drop holds lifted because the whole payout is kept (the vendor twin of `incentives.released`): Full, or Pro rata on the last day (T-2546). */
   payoutReleased: number;
 };
 
@@ -196,6 +203,7 @@ function presetInSavepoint(
   client: Awaited<ReturnType<typeof dropClientOf>>,
   placement: DroppedPlacement,
   moverId: string,
+  seatJoiningId?: string,
 ): Promise<DropPayoutOutcome> {
   return inSavepoint(
     tx,
@@ -205,8 +213,58 @@ function presetInSavepoint(
         rule: client.dropPayoutRule,
         placement,
         recordedBy: { id: moverId, agencyId: client.agencyId },
+        ...(seatJoiningId && { seatJoiningId }),
       }),
     (result) => result.status === 'PROPOSED',
+  );
+}
+
+/**
+ * The vendor side of the rule on every payout of the seat the dropped person's money can stand on (T-2546, D-22546): their
+ * own, then those of the earlier joinings. What the rule takes nothing off is kept whole (`keepWholePayout`).
+ */
+async function presetOnSeat(
+  tx: Prisma.TransactionClient,
+  client: Awaited<ReturnType<typeof dropClientOf>>,
+  placement: DroppedPlacement,
+  earlier: readonly string[],
+  moverId: string,
+  opts: { tellVendor: boolean; hold?: boolean },
+): Promise<{ payout: DropPayoutOutcome; released: number }> {
+  let own: DropPayoutOutcome = { status: 'NONE' };
+  let released = 0;
+  for (const seatJoiningId of [undefined, ...earlier]) {
+    const joiningId = seatJoiningId ?? placement.joiningId;
+    const outcome = await presetInSavepoint(
+      tx,
+      client,
+      placement,
+      moverId,
+      seatJoiningId,
+    );
+    if (outcome.status === 'KEPT_WHOLE') {
+      released += await keepWholePayout(tx, joiningId, moverId, {
+        tellVendor: opts.tellVendor,
+      });
+    } else if (outcome.status === 'PROPOSED' && opts.hold) {
+      await holdDroppedPayout(tx, joiningId, moverId, {
+        ...(seatJoiningId && { earlier: 'PROPOSED' }),
+      });
+    }
+    if (!seatJoiningId) own = outcome;
+  }
+  return { payout: own, released };
+}
+
+/** A Pro rata drop on the last day of the period, or later inside it: every day was served, so nothing comes off. */
+function servedInFull(placement: DroppedPlacement): boolean {
+  const endsOn = replacementPeriodEnd(
+    placement.joiningDay,
+    placement.replacementDays,
+  );
+  return (
+    placement.dropDay >= endsOn &&
+    isInsideReplacementPeriod(placement.dropDay, placement.joiningDay, endsOn)
   );
 }
 
@@ -218,7 +276,10 @@ function presetInSavepoint(
  * liability the rule presets (`presetDropLiability`, `PROPOSED`, in its own savepoint so a refused write leaves nothing
  * behind) and the open incentives are lapsed, cut, or released (`applyDropIncentiveRule`). Under Full (the client pays in
  * full) the vendor's drop hold is lifted too, with a RELEASED event (`DROP_RULE_FULL_PAYOUT_NOTE`), like the incentive
- * side; the vendor is told of neither the hold nor its lift, which cancel out. The client fee and its invoices are never
+ * side; the vendor is told of neither the hold nor its lift, which cancel out. The same on a Pro rata drop on the last day
+ * of the period (T-2546). The seat's money can stand on an earlier joining the dropped person replaced (T-2546, D-22546):
+ * its open payout and incentives are held and get the rule with theirs, on the days and the period of the person who
+ * dropped. The client fee and its invoices are never
  * touched: Accounts raises a credit note by hand.
  */
 export async function applyDropPayoutRule(
@@ -228,20 +289,34 @@ export async function applyDropPayoutRule(
   opts: { hold?: boolean } = {},
 ): Promise<DropRuleOutcome> {
   const client = await dropClientOf(tx, placement.joiningId);
+  const earlier = await earlierSeatJoinings(tx, placement.joiningId);
   const full = client.dropPayoutRule === 'FULL';
+  const tellVendor =
+    !full && !(client.dropPayoutRule === 'PRO_RATA' && servedInFull(placement));
   if (opts.hold) {
-    await holdDroppedPayout(tx, placement.joiningId, moverId, {
-      tellVendor: !full,
-    });
-    await holdDroppedIncentives(tx, placement.joiningId, moverId);
+    await holdDroppedPayout(tx, placement.joiningId, moverId, { tellVendor });
+    for (const joiningId of earlier) {
+      await holdDroppedPayout(tx, joiningId, moverId, {
+        tellVendor,
+        earlier: 'OPEN',
+      });
+    }
+    await holdDroppedIncentives(tx, placement.joiningId, moverId, earlier);
   }
-  const payout = await presetInSavepoint(tx, client, placement, moverId);
+  const { payout, released } = await presetOnSeat(
+    tx,
+    client,
+    placement,
+    earlier,
+    moverId,
+    { tellVendor },
+  );
   const payoutReleased = full
     ? await releaseDropHold(tx, { joiningId: placement.joiningId }, moverId, {
         note: DROP_RULE_FULL_PAYOUT_NOTE,
         tellVendor: false,
       })
-    : 0;
+    : released;
   const incentives = await applyDropIncentiveRule(tx, {
     rule: client.dropPayoutRule,
     joiningId: placement.joiningId,
@@ -249,6 +324,7 @@ export async function applyDropPayoutRule(
     dropDay: placement.dropDay,
     replacementDays: placement.replacementDays,
     userId: moverId,
+    earlier,
   });
   return { payout, incentives, payoutReleased };
 }
@@ -258,7 +334,8 @@ export async function applyDropPayoutRule(
  * out again on the new day. The rule's vendor liability still `PROPOSED` is rejected (`DROP_DAY_CORRECTED_NOTE`) and
  * proposed again through the one writer; an approved one stands (`presetDropLiability` then proposes none). The Pro rata
  * incentive cut is redone on rows not yet approved (`recutDropRuleIncentives`). The hold is left as it is: it is still
- * the same case.
+ * the same case. A day corrected to the last one of the period takes nothing off, so it lifts the hold (T-2546), and one
+ * corrected away from it puts the hold back with the liability. The earlier joinings of the seat follow, as at the drop.
  */
 export async function reapplyDropPayoutRule(
   tx: Prisma.TransactionClient,
@@ -266,13 +343,26 @@ export async function reapplyDropPayoutRule(
   moverId: string,
 ): Promise<Omit<DropRuleOutcome, 'payoutReleased'> & { rejected: number }> {
   const client = await dropClientOf(tx, placement.joiningId);
+  const earlier = await earlierSeatJoinings(tx, placement.joiningId);
   const rejected = await rejectDropRuleLiabilities(
     tx,
-    { id: placement.joiningId },
+    {
+      id:
+        earlier.length > 0
+          ? { in: [placement.joiningId, ...earlier] }
+          : placement.joiningId,
+    },
     moverId,
     DROP_DAY_CORRECTED_NOTE,
   );
-  const payout = await presetInSavepoint(tx, client, placement, moverId);
+  const { payout } = await presetOnSeat(
+    tx,
+    client,
+    placement,
+    earlier,
+    moverId,
+    { tellVendor: true, hold: true },
+  );
   const incentives = await recutDropRuleIncentives(tx, {
     rule: client.dropPayoutRule,
     joiningId: placement.joiningId,
@@ -280,6 +370,7 @@ export async function reapplyDropPayoutRule(
     dropDay: placement.dropDay,
     replacementDays: placement.replacementDays,
     userId: moverId,
+    earlier,
   });
   return { payout, incentives, rejected };
 }

@@ -71,6 +71,7 @@ const ELIGIBLE_FACTS = {
   replacementEndsOn: null,
   seatEligibleOn: null,
   needsClientPaid: true,
+  events: [],
   liabilities: [] as { status: string }[],
   kind: 'FLAT',
   basisPoints: null,
@@ -1106,6 +1107,7 @@ function payoutRow(over: Record<string, unknown> = {}) {
     vendorInvoiceNo: null,
     paidBy: null,
     cancelledReason: null,
+    events: [],
     liabilities: [] as object[],
     _count: { liabilities: 0 },
     approvedAt: null as Date | null,
@@ -2471,6 +2473,7 @@ describe('VendorPayoutsService.ledger', () => {
         reversedAt: new Date('2026-10-11T06:00:00.000Z'),
       }),
     ],
+    events: [],
     liabilities: [] as object[],
     adjustments: [
       {

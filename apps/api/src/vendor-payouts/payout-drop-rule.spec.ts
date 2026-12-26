@@ -2,11 +2,15 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../generated/prisma/client.js';
 import { presetDropLiability } from './payout-drop-rule.js';
-import { recordLiability } from './payout-liability.service.js';
-import { DROP_RULE_NOTE } from './payout-sync.js';
+import {
+  NothingOwedBack,
+  recordLiability,
+} from './payout-liability.service.js';
+import { DROP_RULE_NOTE, SEAT_DROP_RULE_NOTE } from './payout-sync.js';
 
 // The writer has its own spec (payout-liability.service.spec.ts); here only what the rule hands it (T-2367).
-vi.mock('./payout-liability.service.js', () => ({
+vi.mock('./payout-liability.service.js', async (original) => ({
+  ...(await original<object>()),
   recordLiability: vi.fn().mockResolvedValue('l1'),
 }));
 
@@ -227,6 +231,37 @@ describe('presetDropLiability (T-2367)', () => {
         }),
       ).toEqual({ status: 'SKIPPED' });
     }
+  });
+
+  it('a rule that takes nothing off is KEPT_WHOLE, not a refusal (T-2546)', async () => {
+    vi.mocked(recordLiability).mockRejectedValueOnce(new NothingOwedBack());
+    expect(
+      await presetDropLiability(fakeTx().tx, {
+        rule: 'PRO_RATA',
+        placement: { ...PLACEMENT, dropDay: '2027-01-30' },
+        recordedBy: MOVER,
+      }),
+    ).toEqual({ status: 'KEPT_WHOLE' });
+  });
+
+  it('goes on the payout of an earlier joining of the seat, with the days of the one who dropped (T-2546)', async () => {
+    const { tx, raw } = fakeTx();
+    await presetDropLiability(tx, {
+      rule: 'PRO_RATA',
+      placement: PLACEMENT,
+      recordedBy: MOVER,
+      seatJoiningId: 'j0',
+    });
+    expect(raw.vendorPayout.findFirst.mock.calls[0]?.[0].where).toEqual({
+      joiningId: 'j0',
+      status: { not: 'CANCELLED' },
+    });
+    expect(vi.mocked(recordLiability).mock.calls[0]?.[1]).toMatchObject({
+      droppedOn: '2026-11-20',
+      daysServed: 19,
+      periodDays: 90,
+      note: SEAT_DROP_RULE_NOTE,
+    });
   });
 
   it('any other error fails the drop', async () => {
