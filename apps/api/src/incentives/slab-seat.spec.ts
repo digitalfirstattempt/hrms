@@ -2,6 +2,7 @@ import type { Stage } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { monthStartOf } from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   expectedIncentivesOf,
@@ -12,9 +13,14 @@ import {
   seatHeldNote,
   SLAB_TOP_UP_NOTE,
 } from './incentive-raise.service.js';
-import { DROP_DAY_OUTSIDE_NOTE } from './incentive-sync.js';
+import {
+  DROP_DAY_OUTSIDE_NOTE,
+  DROP_RULE_LAPSE_REASON,
+  releaseIncentiveHold,
+} from './incentive-sync.js';
 import { loadLinkedSeats } from './seat-earner.js';
 import { slabJoiningIds } from './slab-membership.js';
+import { settleSeatIncentives } from './slab-seat.js';
 
 /**
  * One seat counts once per side in monthly slabs (T-2544a, D-22550), over real sweeps: a small in-memory store that
@@ -123,6 +129,7 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
     createdBy: boss,
     slabs: TIERS,
     changes: [],
+    createdAt: noon('2026-01-01'),
     ...rule,
     activeFrom: at(rule.activeFrom ?? '2026-01-01'),
   }));
@@ -386,6 +393,49 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
         },
       );
     },
+    /** `ReplacementCasesService.link` on the incentive side, with the real writers. */
+    async realLink(from: string, to: string, day: string) {
+      now = noon(day);
+      this.link(from, to, day);
+      for (const row of incentives) {
+        row.reason ??= null;
+        row.holdReason ??= null;
+        if (!('joining' in row)) {
+          Object.defineProperty(row, 'joining', {
+            enumerable: true,
+            get: () => joinings.get(row.joiningId as string) ?? null,
+          });
+        }
+        row.events ??= [];
+      }
+      const rows = table(() => incentives);
+      const links = table(() => cases);
+      const firstOf =
+        (of: typeof rows) => async (args: Parameters<typeof of.findMany>[0]) =>
+          (await of.findMany(args))[0] ?? null;
+      const tx = {
+        $queryRaw: () => Promise.resolve([]),
+        joining: prisma.joining,
+        replacementCase: { ...links, findFirst: firstOf(links) },
+        incentive: {
+          ...rows,
+          findFirst: firstOf(rows),
+          updateMany: ({ where, data }: { where: Row; data: Row }) => {
+            const hit = incentives.filter((r) => matches(r, where));
+            for (const row of hit) Object.assign(row, data);
+            return Promise.resolve({ count: hit.length });
+          },
+        },
+        incentiveEvent: {
+          create: ({ data }: { data: Row }) => {
+            events.push(data);
+            return Promise.resolve({ id: 'e' });
+          },
+        },
+      } as unknown as Prisma.TransactionClient;
+      await releaseIncentiveHold(tx, { joiningId: from }, 'boss');
+      await settleSeatIncentives(tx, to, 'boss');
+    },
     cases,
     client: requirement.client as Row,
     expectedOn,
@@ -437,6 +487,7 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
     term(day: string, kind = 'CLOSURE_SLAB', userId = 'rec', slabs = TIERS) {
       terms.push({
         requirementId: 'job',
+        createdAt: noon(day),
         userId,
         kind,
         amountPaise: kind === 'FLAT_PER_JOINING' ? PAY : null,
@@ -1569,5 +1620,284 @@ describe('the links are read in batches (T-2545f)', () => {
     expect(reads).toEqual([20_000, 12_000]);
     expect(seats.get('j15000')?.joiningIds).toEqual(['j0', 'j15000']);
     expect(seats.get('j0')?.joiningIds).toEqual(['j0', 'j15000']);
+  });
+});
+
+describe('a flat rule and a slab rule side by side (T-2544c)', () => {
+  const FLAT: RuleOver = { id: 'flat', kind: 'PER_JOINING' };
+  /** A earned the flat amount, dropped before June's slab was raised, and C took the seat in August. */
+  async function besideFlat(rules: RuleOver[], owner: Person = 'rec') {
+    const w = world({ rules });
+    w.join('a', '2026-06-10');
+    // The flat amount falls due at once; June's slab waits for the month to end.
+    const raised = await w.sweep('2026-06-12');
+    w.drop('a', '2026-06-20');
+    w.join('c', '2026-08-05', owner);
+    w.link('a', 'c', '2026-08-06');
+    return { w, raised };
+  }
+
+  it('₹10,000 flat on A, and C counts in August: with X and Y three, at ₹20,000 each', async () => {
+    const { w, raised } = await besideFlat([FLAT, { id: 'slab' }]);
+    expect(raised).toEqual([['rec', '2026-06', 'a', PAY]]);
+    w.rules[0]!.active = false;
+    expect(await w.inSlab('2026-08-10', 'c')).toBe(true);
+    w.join('x', '2026-08-07');
+    w.join('y', '2026-08-09');
+    expect(await w.sweep('2026-09-02')).toEqual([
+      ['rec', '2026-08', 3, 6 * PAY],
+    ]);
+    // C has no flat amount of its own: the seat had it on A.
+    w.rules[0]!.active = true;
+    expect(await w.expectedOn('2026-09-02')).toEqual({ x: [PAY], y: [PAY] });
+  });
+
+  it('the seat counts once: the first one the slab counted, or a third one in its place', async () => {
+    const first = world({ rules: [FLAT, { id: 'slab' }] });
+    await replacedAfterBoth(first);
+    expect(await first.sweep('2026-09-02')).toEqual([]);
+    const { w } = await besideFlat([FLAT, { id: 'slab' }]);
+    expect(await w.sweep('2026-09-02')).toEqual([['rec', '2026-08', 1, PAY]]);
+    w.drop('c', '2026-09-05');
+    w.join('d', '2026-09-20');
+    w.link('c', 'd', '2026-09-21');
+    expect(await w.sweep('2026-10-02')).toEqual([]);
+  });
+
+  it('on the Team Lead’s side the same', async () => {
+    const { w } = await besideFlat(
+      [
+        { ...FLAT, roleScope: 'TL' },
+        { id: 'slab', roleScope: 'TL' },
+      ],
+      'rec-2',
+    );
+    expect(await w.sweep('2026-09-02')).toEqual([['tl', '2026-08', 1, PAY]]);
+  });
+
+  it('also when the first one’s recruiter has left since', async () => {
+    const { w } = await besideFlat([FLAT, { id: 'slab' }], 'rec-2');
+    w.people.rec!.archivedAt = at('2026-08-01');
+    expect(await w.sweep('2026-09-02')).toEqual([['rec-2', '2026-08', 1, PAY]]);
+  });
+
+  it('a slab rule whose maker has left since still counted the seat, so another rule does not', async () => {
+    const { w } = await besideFlat([FLAT, { id: 'slab' }]);
+    await w.sweep('2026-09-02');
+    w.rules[1]!.createdBy = { ...boss, archivedAt: at('2026-09-03') };
+    w.rules.push({ ...w.rules[1], id: 'slab-2', createdBy: boss });
+    w.drop('c', '2026-09-05');
+    w.join('d', '2026-09-20');
+    w.link('c', 'd', '2026-09-21');
+    expect(
+      (await w.sweep('2026-10-02')).filter(([, month]) => month === '2026-09'),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['started later', { id: 'slab', activeFrom: '2026-08-01' }],
+    ['is another Manager’s, who does not cover its recruiter', { id: 'slab' }],
+  ] as const)(
+    'the replacement stays out when the slab rule %s',
+    async (name, slab) => {
+      const { w } = await besideFlat([FLAT, slab], 'rec-2');
+      if (name.startsWith('is another')) {
+        w.rules[1]!.createdBy = {
+          id: 'mgr-2',
+          role: 'MANAGER',
+          archivedAt: null,
+        };
+        w.people['rec-2']!.reportsToId = 'mgr-2';
+      }
+      expect(await w.sweep('2026-09-02')).toEqual([]);
+      expect(await w.inSlab('2026-09-02', 'c')).toBe(false);
+    },
+  );
+
+  it('and when a job term paid the first one, also a term that is gone', async () => {
+    for (const gone of [false, true]) {
+      const w = world();
+      w.term('2026-06-01', 'FLAT_PER_JOINING');
+      w.join('a', '2026-06-10');
+      await w.sweep('2026-06-12');
+      w.drop('a', '2026-06-20');
+      if (gone) w.clearTerm('2026-07-05');
+      w.join('c', '2026-08-05', 'rec-2');
+      w.link('a', 'c', '2026-08-06');
+      expect(await w.sweep('2026-09-02')).toEqual([]);
+      expect(w.incentives).toHaveLength(1);
+    }
+  });
+
+  it('a row that counted the replacement beside the flat amount is known to have', async () => {
+    const { w } = await besideFlat([FLAT, { id: 'slab' }]);
+    await w.sweep('2026-09-02');
+    w.join('late', '2026-08-20', 'rec', '2026-09-05');
+    w.rules[0]!.active = false;
+    expect(await w.sweep('2026-09-06')).toEqual([['rec', '2026-08', 2, PAY]]);
+  });
+});
+
+/** A with its flat amount and its June slab, then replaced by C in August. */
+async function replacedAfterBoth(w: World) {
+  w.join('a', '2026-06-10');
+  expect(await w.sweep('2026-07-02')).toHaveLength(2);
+  w.drop('a', '2026-07-10');
+  w.join('c', '2026-08-05');
+  w.link('a', 'c', '2026-08-06');
+}
+
+describe('a link after a slab counted the replacement (T-2544c)', () => {
+  /** A's own ₹10,000 lapsed at a Zero client; C's month was raised before anyone linked them. */
+  async function late(over: Row, rules: RuleOver[] = [{}], byTerm = true) {
+    const w = world({ rules });
+    if (byTerm) w.term('2026-06-01', 'FLAT_PER_JOINING');
+    w.join('a', '2026-06-10');
+    await w.sweep('2026-06-12');
+    w.drop('a', '2026-06-20');
+    Object.assign(w.incentives[0] as Row, over);
+    w.join('c', '2026-08-05', 'rec-2');
+    await w.sweep('2026-09-02');
+    const slab = w.incentives.at(-1) as Row;
+    expect(slab).toMatchObject({ kind: 'SLAB', recipientId: 'rec-2' });
+    await w.realLink('a', 'c', '2026-09-05');
+    return w;
+  }
+  const lapsed = { status: 'LAPSED', reason: DROP_RULE_LAPSE_REASON };
+  const standing = (w: World) =>
+    w.incentives
+      .filter((r) => ['PENDING', 'APPROVED', 'PAID'].includes(String(r.status)))
+      .map((r) => [r.kind, r.amountPaise]);
+
+  it.each([
+    ['lapsed at a Zero client', lapsed],
+    ['open at a Full client', { status: 'APPROVED' }],
+    ['cut and unpaid', { amountPaise: 400_000, amountBeforeDropPaise: PAY }],
+  ])(
+    'what the first one had %s does not stand beside it: ₹10,000 for the seat',
+    async (_name, over) => {
+      const w = await late(over);
+      expect(standing(w)).toEqual([['SLAB', PAY]]);
+      expect(await w.sweep('2026-09-06')).toEqual([]);
+      // Nor does it come back when they return.
+      w.back('a', '2026-09-10');
+      expect(await w.sweep('2026-09-11')).toEqual([]);
+    },
+  );
+
+  it('what the first one was paid stays, and the slab row with it', async () => {
+    const w = await late({ status: 'PAID' });
+    expect(standing(w)).toEqual([
+      ['PER_JOINING', PAY],
+      ['SLAB', PAY],
+    ]);
+    expect(await w.sweep('2026-09-06')).toEqual([]);
+  });
+
+  it('beside a flat rule the first one gets its flat amount back', async () => {
+    const w = await late(
+      lapsed,
+      [{ id: 'flat', kind: 'PER_JOINING' }, { id: 'slab' }],
+      false,
+    );
+    // The replacement's own flat amount lapses; the seat has one flat amount and one slab count.
+    expect(standing(w)).toEqual([
+      ['PER_JOINING', PAY],
+      ['SLAB', PAY],
+    ]);
+    expect(await w.sweep('2026-09-06')).toEqual([]);
+  });
+
+  it('the sides stay apart', async () => {
+    const lead = world({ rules: [{ roleScope: 'TL' }] });
+    lead.term('2026-06-01', 'FLAT_PER_JOINING');
+    lead.join('a', '2026-06-10');
+    await lead.sweep('2026-06-12');
+    lead.drop('a', '2026-06-20');
+    Object.assign(lead.incentives[0] as Row, lapsed);
+    lead.join('c', '2026-08-05', 'rec-2');
+    await lead.sweep('2026-09-02');
+    await lead.realLink('a', 'c', '2026-09-05');
+    expect(standing(lead)).toEqual([
+      ['PER_JOINING', PAY],
+      ['SLAB', PAY],
+    ]);
+  });
+});
+
+describe('a row that left the replacement out is not taken as having counted it (T-2544c)', () => {
+  /** Both at Joined in June; X, of the replacement's recruiter, gives R2 a June row without C. */
+  function both(rules: RuleOver[]) {
+    const w = world({ rules });
+    w.join('a', '2026-06-10');
+    w.drop('a', '2026-06-12');
+    w.join('c', '2026-06-15', 'rec-2');
+    w.link('a', 'c', '2026-06-16');
+    w.back('a', '2026-06-20');
+    w.join('x', '2026-06-18', 'rec-2');
+    return w;
+  }
+  /** The client of one joining bills after 30 days, so what waits for it falls due later. */
+  const slow = (w: World, id: string) => {
+    const submission = w.joining(id).submission as Row;
+    const requirement = submission.requirement as Row;
+    submission.requirement = {
+      ...requirement,
+      client: { ...(requirement.client as Row), billingDays: 30 },
+    };
+  };
+
+  it('the first one’s month waits for another client’s billing days: it still gets its own later', async () => {
+    const w = both([{}]);
+    // Another joining of A's recruiter in June falls due on 15 July.
+    w.join('slow', '2026-06-15');
+    slow(w, 'slow');
+    expect(await w.sweep('2026-07-02')).toEqual([['rec-2', '2026-06', 1, PAY]]);
+    expect(await w.sweep('2026-07-16')).toEqual([
+      ['rec', '2026-06', 2, 2 * PAY],
+    ]);
+    expect(await w.sweep('2026-07-17')).toEqual([]);
+  });
+
+  it('nor by the replacement’s recruiter’s own read', async () => {
+    const w = both([{}]);
+    const own = { id: 'rec-2', role: 'RECRUITER' as const };
+    expect(await w.sweep('2026-07-02', own)).toEqual([
+      ['rec-2', '2026-06', 1, PAY],
+    ]);
+    expect(await w.sweep('2026-07-03')).toEqual([['rec', '2026-06', 1, PAY]]);
+  });
+
+  it('nor when the first one waited for its own amount per joining', async () => {
+    const w = both([{}]);
+    w.term('2026-06-01', 'FLAT_PER_JOINING');
+    w.joining('a').joiningDate = at('2026-07-01');
+    slow(w, 'a');
+    expect(await w.sweep('2026-07-02')).toEqual([['rec-2', '2026-06', 1, PAY]]);
+    expect(await w.sweep('2026-07-03')).toEqual([]);
+    // Due on 31 July.
+    expect(await w.sweep('2026-08-01')).toEqual([['rec', '2026-07', 'a', PAY]]);
+    expect(await w.sweep('2026-08-02')).toEqual([]);
+  });
+
+  it('a claim that began only after the row does not undo what the row counted', async () => {
+    const w = both([{ activeFrom: '2026-06-01' }]);
+    w.joining('a').joiningDate = at('2026-05-10');
+    expect(await w.sweep('2026-07-02')).toEqual([
+      ['rec-2', '2026-06', 2, 2 * PAY],
+    ]);
+    // A flat rule made later would pay A too: the seat was counted on C already.
+    w.rules.push({
+      ...w.rules[0],
+      id: 'flat',
+      kind: 'PER_JOINING',
+      amountPaise: PAY,
+      slabs: [],
+      activeFrom: at('2026-05-01'),
+      createdAt: noon('2026-07-05'),
+    });
+    expect(
+      (await w.sweep('2026-07-06')).filter(([, , who]) => who === 'a'),
+    ).toEqual([]);
   });
 });

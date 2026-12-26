@@ -1412,8 +1412,7 @@ export class IncentiveRaiseService {
       ) {
         continue;
       }
-      const paid = { recipientId: recipient.id, ruleId: rule.id };
-      if (!countsInSlab(slabs, joining, rule.roleScope, paid)) continue;
+      if (!countsInSlab(slabs, joining, rule, recipient.id)) continue;
       counted.push({
         id: joining.id,
         seat: slabs.get(joining.id)?.joiningIds ?? [joining.id],
@@ -1551,18 +1550,16 @@ type SlabGroup = {
 };
 
 /**
- * One month's joinings by `person|month`, each seat once: not one whose seat an earlier month of this sweep took, and of
- * two in the same month the earlier of the seat.
+ * One month's joinings by `person|month`, without one whose seat an earlier month of this sweep took. Of two of a seat in
+ * the same month `countsInSlab` lets one through.
  */
 function slabGroups(
   members: readonly SlabMember[],
   taken: ReadonlySet<string>,
 ): Map<string, SlabGroup> {
-  const ids = new Set(members.map((m) => m.id));
   const groups = new Map<string, SlabGroup>();
   for (const member of members) {
     if (taken.has(member.id)) continue;
-    if (member.seat.find((id) => ids.has(id)) !== member.id) continue;
     const key = `${member.recipient.id}|${member.month}`;
     const group = groups.get(key);
     if (group) {
