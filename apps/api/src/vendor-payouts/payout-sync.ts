@@ -2383,8 +2383,11 @@ async function reviveSettledPayout(
     return false;
   }
   if ((await laterSeatJoinings(tx, last.joiningId)).length > 0) return false;
+  // An earlier payout that pays the seat in full leaves nothing to it; a return may have raised no newer one to say so.
+  const earlier = await earlierSeatJoinings(tx, last.joiningId);
+  if (earlier.length > 0 && (await seatIsFull(tx, earlier))) return false;
   await lockVendorsOf(tx, [last.joiningId]);
-  await lockSeatPayouts(tx, [last.joiningId]);
+  await lockSeatPayouts(tx, [last.joiningId, ...earlier]);
   await undoLiability(tx, liability.id, last.id, userId);
   return true;
 }

@@ -20,6 +20,8 @@ import { DROP_RULE_KEPT_WHOLE_NOTE } from '../vendor-payouts/commission-engine.j
 import { PayoutLiabilityService } from '../vendor-payouts/payout-liability.service.js';
 import {
   DROP_HOLD_REASON,
+  HELD_BACK_WHOLE_REASON,
+  DROP_RULE_NOTE,
   DROP_UNDONE_NOTE,
   lockSeatOf,
   priceRevenuePayouts,
@@ -2992,6 +2994,36 @@ describe('dropped on the joining day, moved back and dropped again without a ret
     // C, back at Joined, is linked behind A, whose payout stands: C's new one is cancelled.
     await s.link('a', 'c');
     expect(s.vendorKeeps()).toBe(FULL);
+    await restoreLeftPayout(s.db, 's-c', 'u-1');
+    expect(s.payout('p-c').status).toBe('CANCELLED');
+    expect(s.vendorKeeps()).toBe(FULL);
+  });
+
+  it('the newest one stays cancelled too while an earlier payout pays the seat in full: the return raised none', async () => {
+    const s = seat({
+      rule: 'ZERO',
+      payouts: [
+        pay('a'),
+        pay('c', {
+          status: 'CANCELLED',
+          adjustmentPaise: -FULL,
+          cancelledReason: HELD_BACK_WHOLE_REASON,
+        }),
+      ],
+    });
+    await s.db.vendorPayoutLiability.create({
+      data: {
+        id: 'l-c',
+        payoutId: 'p-c',
+        status: 'APPROVED',
+        note: DROP_RULE_NOTE,
+        amountPaise: FULL,
+        reducedPaise: FULL,
+        clawbackPaise: 0,
+        offsets: [],
+        createdAt: AFTER,
+      } as never,
+    });
     await restoreLeftPayout(s.db, 's-c', 'u-1');
     expect(s.payout('p-c').status).toBe('CANCELLED');
     expect(s.vendorKeeps()).toBe(FULL);
