@@ -9,6 +9,7 @@ import {
   REENGAGE_COOLDOWN_DAYS,
   REENGAGE_MAX_RETRIES,
   type ContactOutcome,
+  isApplicationCallStatus,
 } from '@fa/shared';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -16,6 +17,10 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  lockNewestConverted,
+  writeCallStatus,
+} from '../job-applications/application-call-status.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertCandidateVisible, NO_CANDIDATE } from './candidate-visible.js';
 import type {
@@ -222,14 +227,24 @@ export class ReengagementService {
     };
   }
 
-  /** Logs one contact as the caller. 409 while `blockReason` finds a reason. */
+  /**
+   * Logs one contact as the caller. 409 while `blockReason` finds a reason. One of the four call statuses is also set on
+   * the application the candidate was last converted from (T-2542, D-22542), through `writeCallStatus` and never through
+   * `setCallStatus`, so it does not come back here as a second contact. That application may be outside the caller's jobs:
+   * the write scope on the candidate is what allows the call.
+   */
   async log(
     caller: Caller,
     candidateId: string,
     dto: CreateCandidateContactDto,
   ): Promise<CandidateContactResponse> {
     await assertCandidateVisible(this.prisma, caller, candidateId, true);
+    const status = isApplicationCallStatus(dto.outcome) ? dto.outcome : null;
     const row = await this.prisma.$transaction(async (tx) => {
+      // The application first, then the candidate: the order of a call logged on the application.
+      const application = status
+        ? await lockNewestConverted(tx, candidateId)
+        : null;
       // Row lock: Prisma can't express FOR UPDATE. Two logs for one candidate wait for each other.
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "candidates"
@@ -240,7 +255,7 @@ export class ReengagementService {
         outcome: dto.outcome,
       });
       if (reason) throw new ConflictException(reason);
-      return tx.candidateContact.create({
+      const contact = await tx.candidateContact.create({
         data: {
           candidateId,
           contactedById: caller.id,
@@ -250,6 +265,13 @@ export class ReengagementService {
         },
         select: CONTACT_SELECT,
       });
+      if (status && application) {
+        await writeCallStatus(tx, caller.id, application.id, application, {
+          status,
+          note: dto.note ?? null,
+        });
+      }
+      return contact;
     });
     return toContact(row);
   }
