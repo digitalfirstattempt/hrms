@@ -53,8 +53,25 @@ function contactRow(extra: Record<string, unknown> = {}) {
 }
 
 function build() {
+  // The two row locks of `log`: the newest converted application (none by default, T-2542) and the candidate.
+  const applicationLock = vi.fn(
+    async (_candidateId: unknown) =>
+      [] as {
+        id: string;
+        callStatus: string | null;
+        pickedById: string | null;
+      }[],
+  );
+  const candidateLock = vi.fn(async () => [{ id: CAND }] as { id: string }[]);
   const tx = {
-    $queryRaw: vi.fn(async () => [{ id: CAND }] as { id: string }[]),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray, candidateId: unknown) =>
+      sql.join('?').includes('"job_applications"')
+        ? applicationLock(candidateId)
+        : candidateLock(),
+    ),
+    jobApplication: { update: vi.fn(async (_args: unknown) => ({})) },
+    jobApplicationCallChange: { create: vi.fn(async (_args: unknown) => ({})) },
+    jobApplicationPick: { create: vi.fn(async (_args: unknown) => ({})) },
     candidate: {
       findUnique: vi.fn(
         async () =>
@@ -93,7 +110,7 @@ function build() {
     }),
   };
   const service = new ReengagementService(prisma as unknown as PrismaService);
-  return { prisma, tx, service };
+  return { prisma, tx, service, applicationLock, candidateLock };
 }
 
 const page = { page: 1, pageSize: 20 };
@@ -365,7 +382,7 @@ describe('ReengagementService.contacts', () => {
 
 describe('ReengagementService.log', () => {
   it('locks the candidate row then writes the contact as the caller', async () => {
-    const { prisma, tx, service } = build();
+    const { prisma, tx, service, candidateLock } = build();
     const out = await service.log(caller, CAND, {
       channel: 'CALL',
       outcome: 'INTERESTED',
@@ -377,7 +394,7 @@ describe('ReengagementService.log', () => {
       },
       select: { id: true },
     });
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(candidateLock).toHaveBeenCalledTimes(1);
     expect(tx.candidateContact.create).toHaveBeenCalledWith({
       data: {
         candidateId: CAND,
@@ -406,12 +423,16 @@ describe('ReengagementService.log', () => {
   });
 
   it('is 404 and writes nothing when the lock finds no live candidate', async () => {
-    const { tx, service } = build();
-    tx.$queryRaw.mockResolvedValue([]);
+    const { tx, service, applicationLock, candidateLock } = build();
+    applicationLock.mockResolvedValue([
+      { id: 'app-1', callStatus: null, pickedById: null },
+    ]);
+    candidateLock.mockResolvedValue([]);
     await expect(
       service.log(caller, CAND, { channel: 'CALL', outcome: 'INTERESTED' }),
     ).rejects.toThrow(new NotFoundException(NO_CANDIDATE));
     expect(tx.candidateContact.create).not.toHaveBeenCalled();
+    expect(tx.jobApplication.update).not.toHaveBeenCalled();
   });
 
   it('is 404 before any lock when the candidate is out of write scope', async () => {
@@ -438,6 +459,140 @@ describe('ReengagementService.log', () => {
       ),
     );
     expect(tx.candidateContact.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReengagementService.log on a converted application (T-2542, D-22542)', () => {
+  const application = {
+    id: 'app-1',
+    callStatus: 'INTERESTED' as string | null,
+    pickedById: 'u-9' as string | null,
+  };
+
+  it('sets the call status on the application they were last converted from, with its call log row', async () => {
+    const { tx, service, applicationLock, candidateLock } = build();
+    applicationLock.mockResolvedValue([application]);
+    await service.log(caller, CAND, {
+      channel: 'WHATSAPP',
+      outcome: 'NOT_INTERESTED',
+      note: 'Took another job',
+    });
+    expect(applicationLock).toHaveBeenCalledWith(CAND);
+    expect(tx.jobApplication.update.mock.calls).toEqual([
+      [
+        {
+          where: { id: 'app-1' },
+          data: {
+            callStatus: 'NOT_INTERESTED',
+            callStatusAt: expect.any(Date),
+            callStatusById: ME,
+          },
+        },
+      ],
+    ]);
+    expect(tx.jobApplicationCallChange.create.mock.calls).toEqual([
+      [
+        {
+          data: {
+            applicationId: 'app-1',
+            fromStatus: 'INTERESTED',
+            toStatus: 'NOT_INTERESTED',
+            note: 'Took another job',
+            changedById: ME,
+          },
+        },
+      ],
+    ]);
+    // One contact only, and whoever picked the application stays.
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+    expect(tx.jobApplicationPick.create).not.toHaveBeenCalled();
+    // The application is locked before the candidate, as when the call is logged on the application.
+    expect(applicationLock.mock.invocationCallOrder[0]).toBeLessThan(
+      candidateLock.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it.each([
+    'NOT_CONNECTED',
+    'CONTACTED',
+    'INTERESTED',
+    'NOT_INTERESTED',
+  ] as const)(
+    'copies %s onto an application nobody called',
+    async (outcome) => {
+      const { tx, service, applicationLock } = build();
+      applicationLock.mockResolvedValue([{ ...application, callStatus: null }]);
+      await service.log(caller, CAND, { channel: 'CALL', outcome });
+      expect(tx.jobApplicationCallChange.create).toHaveBeenCalledWith({
+        data: {
+          applicationId: 'app-1',
+          fromStatus: null,
+          toStatus: outcome,
+          note: null,
+          changedById: ME,
+        },
+      });
+    },
+  );
+
+  it.each(['CALL_BACK_LATER', 'NO_RESPONSE', 'DO_NOT_CONTACT'] as const)(
+    '%s is no application call status: the application is neither locked nor changed',
+    async (outcome) => {
+      const { tx, service, applicationLock } = build();
+      applicationLock.mockResolvedValue([application]);
+      await service.log(caller, CAND, { channel: 'CALL', outcome });
+      expect(applicationLock).not.toHaveBeenCalled();
+      expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+      expect(tx.jobApplication.update).not.toHaveBeenCalled();
+      expect(tx.jobApplicationCallChange.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('the status the application already has logs the contact and changes nothing there', async () => {
+    const { tx, service, applicationLock } = build();
+    applicationLock.mockResolvedValue([application]);
+    await service.log(caller, CAND, { channel: 'CALL', outcome: 'INTERESTED' });
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+    expect(tx.jobApplication.update).not.toHaveBeenCalled();
+    expect(tx.jobApplicationCallChange.create).not.toHaveBeenCalled();
+  });
+
+  it('a candidate who came another way has no application to change', async () => {
+    const { tx, service } = build();
+    await service.log(caller, CAND, { channel: 'CALL', outcome: 'INTERESTED' });
+    expect(tx.candidateContact.create).toHaveBeenCalledTimes(1);
+    expect(tx.jobApplication.update).not.toHaveBeenCalled();
+  });
+
+  it('a refused contact (409) leaves the application as it was', async () => {
+    const { tx, service, applicationLock } = build();
+    applicationLock.mockResolvedValue([application]);
+    tx.submission.findFirst.mockResolvedValue({ id: 's-1' } as never);
+    await expect(
+      service.log(caller, CAND, { channel: 'CALL', outcome: 'NOT_INTERESTED' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.candidateContact.create).not.toHaveBeenCalled();
+    expect(tx.jobApplication.update).not.toHaveBeenCalled();
+    expect(tx.jobApplicationCallChange.create).not.toHaveBeenCalled();
+  });
+
+  it('logMany copies it for each candidate', async () => {
+    const C2 = '4f6c9d5e-7a81-4ca3-8def-5a6b7c8d9e0f';
+    const { tx, service, applicationLock } = build();
+    applicationLock.mockImplementation(async (candidateId) => [
+      { ...application, id: `app-of-${String(candidateId)}` },
+    ]);
+    await service.logMany(caller, {
+      candidateIds: [CAND, C2],
+      channel: 'CALL',
+      outcome: 'NOT_CONNECTED',
+      note: 'Switched off',
+    });
+    expect(
+      tx.jobApplication.update.mock.calls.map(
+        ([args]) => (args as { where: { id: string } }).where.id,
+      ),
+    ).toEqual([`app-of-${CAND}`, `app-of-${C2}`]);
   });
 });
 
@@ -528,8 +683,8 @@ describe('ReengagementService.logMany (T-2458, D-22458a)', () => {
   });
 
   it('reports a candidate archived before the lock as not found', async () => {
-    const { tx, service } = build();
-    tx.$queryRaw.mockResolvedValueOnce([]);
+    const { service, candidateLock } = build();
+    candidateLock.mockResolvedValueOnce([]);
     const out = await service.logMany(caller, body);
     expect(out.results[0]).toEqual({ candidateId: CAND, error: NO_CANDIDATE });
     expect(out.results[1].error).toBeNull();

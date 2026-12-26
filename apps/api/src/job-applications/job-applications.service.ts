@@ -62,6 +62,7 @@ import {
   alignedJobOf,
   newestAlignments,
 } from './aligned-for.js';
+import { writeCallStatus } from './application-call-status.js';
 import { newApplyToken } from './apply-token.js';
 import type {
   ApplicationSourceCountsQuery,
@@ -818,7 +819,7 @@ export class JobApplicationsService {
         where: { id },
         select: { callStatus: true, pickedById: true, candidateId: true },
       });
-      const changed = await this.writeCallStatus(tx, caller, id, before, {
+      const changed = await writeCallStatus(tx, caller.id, id, before, {
         status: dto.status,
         note: dto.note ?? null,
       });
@@ -834,50 +835,6 @@ export class JobApplicationsService {
       }
     });
     return this.one(caller, id);
-  }
-
-  /**
-   * The one writer of an application's call status (T-2472, T-2510), under the caller's row lock: the status with who
-   * and when, its call log row and, while nobody has picked the application, the pick with its log row (T-2481). The
-   * status it already has writes nothing; returns whether it changed.
-   */
-  private async writeCallStatus(
-    tx: Prisma.TransactionClient,
-    caller: Caller,
-    id: string,
-    before: { callStatus: ContactOutcome | null; pickedById: string | null },
-    call: { status: ApplicationCallStatus; note: string | null },
-  ): Promise<boolean> {
-    if (before.callStatus === call.status) return false;
-    const now = new Date();
-    await tx.jobApplication.update({
-      where: { id },
-      data: {
-        callStatus: call.status,
-        callStatusAt: now,
-        callStatusById: caller.id,
-        ...(before.pickedById === null && {
-          pickedById: caller.id,
-          pickedAt: now,
-        }),
-      },
-    });
-    await tx.jobApplicationCallChange.create({
-      data: {
-        applicationId: id,
-        fromStatus: before.callStatus,
-        toStatus: call.status,
-        note: call.note,
-        changedById: caller.id,
-      },
-    });
-    // The first call picked it: the pick log (T-2481) shows it in the Audit Center like a Pick.
-    if (before.pickedById === null) {
-      await tx.jobApplicationPick.create({
-        data: { applicationId: id, pickedById: caller.id },
-      });
-    }
-    return true;
   }
 
   /**
@@ -1176,7 +1133,9 @@ export class JobApplicationsService {
    *
    * T-2510 (D-22510): without `putForward` the application's call status is copied to the candidate as a contact
    * (`copyCallStatus`), left out when `blockReason` refuses the linked candidate. With `putForward` the application
-   * itself becomes Interested (`writeCallStatus`, with its call and pick log rows).
+   * itself becomes Interested (`writeCallStatus`, with its call log row).
+   *
+   * T-2542 (D-22542): either way the converter becomes the picker, with a pick log row, when nobody has picked it yet.
    */
   async convert(
     caller: Caller,
@@ -1294,12 +1253,17 @@ export class JobApplicationsService {
         });
         moveResume = count > 0;
       }
+      const now = new Date();
       await tx.jobApplication.update({
         where: { id },
         data: {
           candidateId: candidate.id,
-          convertedAt: new Date(),
+          convertedAt: now,
           convertedById: caller.id,
+          ...(app.pickedById === null && {
+            pickedById: caller.id,
+            pickedAt: now,
+          }),
           ...(moveResume && {
             resumeKey: null,
             resumeFileName: null,
@@ -1308,6 +1272,12 @@ export class JobApplicationsService {
           }),
         },
       });
+      // Making the candidate takes the application on (T-2542): it is picked like a Pick, never over an existing one.
+      if (app.pickedById === null) {
+        await tx.jobApplicationPick.create({
+          data: { applicationId: id, pickedById: caller.id },
+        });
+      }
       if (putForward) {
         const reference = applicationReference(app.code);
         const target = await this.putForwardTarget(
@@ -1333,10 +1303,16 @@ export class JobApplicationsService {
           },
         });
         // The confirmed interest is the application's call status too (T-2510): the contact above is its one contact.
-        await this.writeCallStatus(tx, caller, id, app, {
-          status: 'INTERESTED',
-          note,
-        });
+        await writeCallStatus(
+          tx,
+          caller.id,
+          id,
+          {
+            callStatus: app.callStatus,
+            pickedById: app.pickedById ?? caller.id,
+          },
+          { status: 'INTERESTED', note },
+        );
         await this.submissions.createScreened(
           caller,
           {

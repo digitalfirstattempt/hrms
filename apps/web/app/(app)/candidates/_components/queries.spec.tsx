@@ -45,6 +45,8 @@ describe("useLogCandidateContact (T-2443)", () => {
     });
     // The whole slug: the list, the contact log, re-engagement and Not interested (T-2507).
     expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates"] });
+    // The call also sets the status of the application they came from (T-2542).
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["job-applications"] });
     expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand1", null])).toBeUndefined();
   });
 
@@ -87,6 +89,8 @@ describe("useLogCandidateContacts (T-2458)", () => {
       await result.current.mutateAsync(bulk);
     });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["candidates"] });
+    // The call also sets the status of the application they came from (T-2542).
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["job-applications"] });
     expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand1", null])).toBeUndefined();
     expect(client.getQueryData(["candidates", "pipeline", "duplicate-check", "cand2", null])).toBeUndefined();
   });
