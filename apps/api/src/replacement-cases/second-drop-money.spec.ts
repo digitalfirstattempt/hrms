@@ -21,6 +21,7 @@ import {
   lockSeatOf,
   priceRevenuePayouts,
   releaseDropHold,
+  REPLACEMENT_SEAT_REASON,
   restoreLeftPayout,
   SEAT_DROP_RULE_NOTE,
   SEAT_SHARE_REASON,
@@ -68,6 +69,7 @@ function matches(row: Row, where: Row = {}): boolean {
     if (want === null || typeof want !== 'object') return has === want;
     const test = want as Row;
     if ('in' in test) return (test.in as unknown[]).includes(has);
+    if ('notIn' in test) return !(test.notIn as unknown[]).includes(has);
     if ('not' in test) return has !== test.not;
     if ('isNot' in test) return has !== test.isNot;
     if ('gt' in test) return (has as number) > (test.gt as number);
@@ -352,6 +354,19 @@ function seat(opts: {
       findFirst: readJoining,
       findUnique: readJoining,
       findUniqueOrThrow: readJoining,
+      // `BILLABLE_JOINING`: at Joined, dropped with no case (after the period), or a Full client's drop nobody filled.
+      count: ({ where }: { where: Row }) => {
+        const id = joiningIn(where) as string;
+        const own = cases.filter((c) => c.originalJoiningId === id);
+        const stage = stages[id] ?? 'JOINED';
+        const owed =
+          stage === 'JOINED' ||
+          (stage === 'DROPPED' &&
+            (own.length === 0 ||
+              (opts.rule === 'FULL' &&
+                own.every((c) => c.status !== 'FULFILLED'))));
+        return Promise.resolve(owed ? 1 : 0);
+      },
     },
     replacementCase: table(cases),
     incentive: table(incentives, addIncentive),
@@ -403,6 +418,8 @@ function seat(opts: {
   });
   const decideAll = async (how: 'approve' | 'reject') => {
     for (const l of liabilities.filter((x) => x.status === 'PROPOSED')) {
+      // Deciding one can end another: the rule's own is worked out again on a new amount (T-2545b).
+      if (l.status !== 'PROPOSED') continue;
       const service = new PayoutLiabilityService(
         prisma as unknown as PrismaService,
       );
@@ -466,6 +483,12 @@ function seat(opts: {
         hold: true,
       });
     },
+    /** A drop after the period: no case opens and no rule applies. */
+    dropAfterPeriod: (who = 'c') => {
+      stages[who] = 'DROPPED';
+      droppedOn[who] = new Date('2027-02-10T00:00:00.000Z');
+    },
+    cases,
     correct: (day: string, who = 'c') =>
       reapplyDropPayoutRule(db, placement(day, who), 'u-1'),
     outside: async (who = 'c') => {
@@ -1651,7 +1674,7 @@ describe('a liability recorded by hand on the first candidate while the replacem
   });
 
   it.each(['ZERO', 'PRO_RATA', 'FULL'] as const)(
-    '%s, it still waits when C drops: approved, nothing is raised for C, whose return or replacement gets the rest',
+    '%s, it still waits when C drops: approved, C is raised the rest under the rule, and its return or replacement ends at ₹30,000',
     async (rule) => {
       for (const next of ['back', 'link'] as const) {
         const s = seat({
@@ -1662,14 +1685,16 @@ describe('a liability recorded by hand on the first candidate while the replacem
         await s.byHand('p-a', 2_000_000);
         await s.drop(DAY[45]);
         await s.approveAll();
-        expect(s.liveOf('c')).toHaveLength(0);
+        expect(s.liveOf('c')).toHaveLength(1);
         expect(s.payout('p-a')).toMatchObject({
           adjustmentPaise: -2_000_000,
           heldAt: null,
         });
         if (next === 'back') await s.back();
         else await s.link('c', 'd');
-        expect(s.liveOf(next === 'back' ? 'c' : 'd')).toHaveLength(1);
+        // C's payout stands for the seat, so D gets none of its own beside it.
+        expect(s.liveOf('c')).toHaveLength(1);
+        expect(s.liveOf('d')).toHaveLength(0);
         expect(s.vendorKeeps()).toBe(FULL);
       }
     },
@@ -1955,5 +1980,292 @@ describe("the invoice a replacement's percent of revenue was priced on is raised
     const other = priced({}, []);
     await other.reinvoice('a', 36_000_000);
     expect(other.payout('p-c').amountPaise).toBe(FULL);
+  });
+});
+
+describe('the order of deciding a liability by hand and of the drop does not change what the seat pays (T-2545b)', () => {
+  type Seat = ReturnType<typeof seat>;
+  const drops = {
+    'after the period': (s: Seat) => s.dropAfterPeriod(),
+    'on day 30': (s: Seat) => s.drop(DAY[30]),
+    'on day 45': (s: Seat) => s.drop(DAY[45]),
+    'on the last day': (s: Seat) => s.drop(LAST_DAY),
+  };
+  type When = keyof typeof drops;
+  /** A decided, then C dropped; and C dropped, then A decided. What the rule proposes for C is left waiting. */
+  const both = async (
+    rule: ClientDropPayoutRule,
+    when: When,
+    how: 'approveAll' | 'rejectAll',
+    payouts: () => Row[] = () => [pay('a'), cancelled],
+    taken = 2_000_000,
+  ) => {
+    const run = async (first: 'decided' | 'dropped') => {
+      const s = seat({ rule, payouts: payouts(), links: [] });
+      await s.link('a', 'c');
+      await s.byHand('p-a', taken);
+      if (first === 'decided') await s[how]();
+      await drops[when](s);
+      if (first === 'dropped') await s[how]();
+      return s;
+    };
+    return [await run('decided'), await run('dropped')] as const;
+  };
+  /** D joins with a payout of its own and takes the seat. */
+  const linkD = async (s: Seat) => {
+    await s.db.vendorPayout.create({ data: pay('d') as never });
+    await s.link('c', 'd');
+  };
+  /** The seat's rows without ids and events: what each live payout is worth, and its hold. */
+  const shape = (s: Seat) => ({
+    seat: ['a', 'c'].map((id) =>
+      s.liveOf(id).map((p) => ({
+        status: p.status,
+        worth: (p.amountPaise as number) + (p.adjustmentPaise as number),
+        paid: p.paidPaise,
+        hold: p.holdReason,
+      })),
+    ),
+    waiting: s.live('PROPOSED').map((l) => l.amountPaise),
+    keeps: s.vendorKeeps(),
+  });
+
+  it.each([
+    ['PRO_RATA', 'after the period', FULL],
+    ['ZERO', 'after the period', FULL],
+    ['PRO_RATA', 'on day 45', 2_000_000],
+    ['PRO_RATA', 'on the last day', FULL],
+    ['FULL', 'on day 45', FULL],
+    ['ZERO', 'on day 45', 1_000_000],
+  ] as [ClientDropPayoutRule, When, number][])(
+    'A keeps ₹10,000, %s, C dropped %s: %d paise in both orders, with the same rows',
+    async (rule, when, paise) => {
+      const orders = await both(rule, when, 'approveAll');
+      expect(shape(orders[1])).toEqual(shape(orders[0]));
+      for (const s of orders) {
+        expect(s.liveOf('c')).toHaveLength(1);
+        await s.approveAll();
+        expect(s.vendorKeeps()).toBe(paise);
+      }
+    },
+  );
+
+  it.each([
+    ['PRO_RATA', 'on day 45'],
+    ['PRO_RATA', 'on the last day'],
+    ['FULL', 'on day 45'],
+    ['ZERO', 'on day 45'],
+  ] as [ClientDropPayoutRule, When][])(
+    '%s, C dropped %s: D linked or C back ends at ₹30,000 in both orders, the rule waiting or approved',
+    async (rule, when) => {
+      for (const next of ['link', 'back'] as const) {
+        for (const approved of [false, true]) {
+          for (const s of await both(rule, when, 'approveAll')) {
+            if (approved) await s.approveAll();
+            if (next === 'link') await linkD(s);
+            else await s.back();
+            expect(s.vendorKeeps()).toBe(FULL);
+            for (const id of ['a', 'c', 'd'])
+              expect(s.liveOf(id).length).toBeLessThanOrEqual(1);
+            expect(s.live('PROPOSED')).toHaveLength(0);
+          }
+        }
+      }
+    },
+  );
+
+  it('dropped after the period, C back at Joined: still ₹30,000 on one payout each', async () => {
+    for (const s of await both('PRO_RATA', 'after the period', 'approveAll')) {
+      await s.back();
+      expect(s.liveOf('c')).toHaveLength(1);
+      expect(s.vendorKeeps()).toBe(FULL);
+    }
+  });
+
+  it.each([
+    ['PRO_RATA', 'after the period', FULL],
+    ['PRO_RATA', 'on day 45', 1_500_000],
+    ['PRO_RATA', 'on the last day', FULL],
+    ['FULL', 'on day 45', FULL],
+    ['ZERO', 'on day 45', 0],
+  ] as [ClientDropPayoutRule, When, number][])(
+    'rejected instead, %s, C dropped %s: %d paise in both orders',
+    async (rule, when, paise) => {
+      for (const next of ['none', 'link', 'back'] as const) {
+        if (next === 'link' && when === 'after the period') continue;
+        const orders = await both(rule, when, 'rejectAll');
+        expect(shape(orders[1])).toEqual(shape(orders[0]));
+        for (const s of orders) {
+          if (next === 'link') await linkD(s);
+          if (next === 'back') await s.back();
+          await s.approveAll();
+          expect(s.vendorKeeps()).toBe(next === 'none' ? paise : FULL);
+        }
+      }
+    },
+  );
+
+  it.each([
+    ['PRO_RATA', 'after the period', FULL],
+    ['PRO_RATA', 'on day 45', 2_000_000],
+    ['FULL', 'on day 45', FULL],
+    ['ZERO', 'on day 45', 1_000_000],
+  ] as [ClientDropPayoutRule, When, number][])(
+    'A was paid ₹30,000 and ₹20,000 is clawed back, %s, C dropped %s: %d paise in both orders',
+    async (rule, when, paise) => {
+      const orders = await both(rule, when, 'approveAll', () => [
+        pay('a', { status: 'PAID', paidPaise: FULL }),
+        cancelled,
+      ]);
+      expect(shape(orders[1])).toEqual(shape(orders[0]));
+      for (const s of orders) {
+        expect(s.payout('p-a').paidPaise).toBe(FULL);
+        await s.approveAll();
+        expect(s.vendorKeeps()).toBe(paise);
+        await s.back();
+        expect(s.vendorKeeps()).toBe(FULL);
+      }
+    },
+  );
+
+  // C was paid ₹10,000 before the link and A is left ₹5,000, so the rest makes C's payout ₹25,000.
+  it.each([
+    ['PRO_RATA', 'after the period', FULL],
+    ['PRO_RATA', 'on day 45', 1_750_000],
+    ['FULL', 'on day 45', FULL],
+    ['ZERO', 'on day 45', 500_000],
+  ] as [ClientDropPayoutRule, When, number][])(
+    'C was paid ₹10,000 before the link, %s, C dropped %s: %d paise in both orders',
+    async (rule, when, paise) => {
+      const paidC = () => [pay('a'), cPaidTen()];
+      const orders = await both(rule, when, 'approveAll', paidC, 1_500_000);
+      expect(shape(orders[1])).toEqual(shape(orders[0]));
+      for (const s of orders) {
+        await s.approveAll();
+        expect(s.vendorKeeps()).toBe(paise);
+        await s.back();
+        expect(s.vendorKeeps()).toBe(FULL);
+      }
+    },
+  );
+
+  it.each([
+    ['PRO_RATA', 1_750_000],
+    ['ZERO', 500_000],
+  ] as const)(
+    "%s: C's own share was settled before A's liability is approved, so only what the rule leaves of the rest is added",
+    async (rule, paise) => {
+      const s = seat({ rule, payouts: [pay('a'), cPaidTen()], links: [] });
+      await s.link('a', 'c');
+      await s.byHand('p-a', 1_500_000);
+      await s.drop(DAY[45]);
+      const byHand = s.liabilities[0] as Row;
+      byHand.status = 'HELD_BY_TEST';
+      await s.approveAll();
+      byHand.status = 'PROPOSED';
+      await s.approveAll();
+      expect(s.vendorKeeps()).toBe(paise);
+      await s.back();
+      expect(s.vendorKeeps()).toBe(FULL);
+    },
+  );
+
+  it('C drops on day 30, the rule is approved and C is back: ₹30,000, also where more is missing than the share cut', async () => {
+    for (const keeps of [1_000_000, 0]) {
+      const orders = await both(
+        'PRO_RATA',
+        'on day 30',
+        'approveAll',
+        undefined,
+        FULL - keeps,
+      );
+      for (const s of orders) {
+        await s.approveAll();
+        // A third of the rest: ₹6,666.67 of ₹20,000, ₹10,000 of ₹30,000.
+        expect(s.vendorKeeps()).toBe(keeps === 0 ? 1_000_000 : 1_666_667);
+        await s.back();
+        expect(s.vendorKeeps()).toBe(FULL);
+        expect(s.liveOf('c')).toHaveLength(1);
+      }
+    }
+  });
+
+  it('the case was cancelled by hand after the drop: the rule still holds, approved or rejected late', async () => {
+    for (const [how, paise] of [
+      ['approveAll', 2_000_000],
+      ['rejectAll', 1_500_000],
+    ] as const) {
+      const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+      await s.byHand('p-a', 2_000_000);
+      await s.drop(DAY[45]);
+      const own = s.cases.find((c) => c.originalJoiningId === 'c') as Row;
+      own.status = 'CANCELLED';
+      await s[how]();
+      await s.approveAll();
+      expect(s.vendorKeeps()).toBe(paise);
+    }
+  });
+
+  it('Zero, then the drop day is corrected to outside the period: ₹30,000 in both orders', async () => {
+    for (const s of await both('ZERO', 'on day 45', 'approveAll')) {
+      await s.outside();
+      expect(s.vendorKeeps()).toBe(FULL);
+      expect(s.held()).toBe(0);
+    }
+  });
+
+  it.each([
+    ['ZERO', 1_000_000],
+    ['PRO_RATA', 2_000_000],
+    ['FULL', FULL],
+  ] as const)(
+    '%s, approved while C was back at Selected, then C is dropped on day 45: %d paise',
+    async (rule, paise) => {
+      const s = seat({
+        rule,
+        payouts: [
+          pay('a'),
+          pay('c', {
+            status: 'CANCELLED',
+            cancelledReason: REPLACEMENT_SEAT_REASON,
+          }),
+        ],
+      });
+      await s.byHand('p-a', 2_000_000);
+      await s.leave();
+      await s.approveAll();
+      expect(s.liveOf('c')).toHaveLength(0);
+      await s.dropAfterLeaving(DAY[45]);
+      expect(s.liveOf('c')).toHaveLength(1);
+      await s.approveAll();
+      expect(s.vendorKeeps()).toBe(paise);
+    },
+  );
+
+  it('a payout of C cancelled by hand does not come back when C is dropped from Selected', async () => {
+    const s = seat({
+      rule: 'FULL',
+      payouts: [pay('a'), pay('c', { status: 'CANCELLED' })],
+    });
+    await s.byHand('p-a', 2_000_000);
+    await s.leave();
+    await s.approveAll();
+    await s.dropAfterLeaving(DAY[45]);
+    expect(s.liveOf('c')).toHaveLength(0);
+  });
+
+  it("the rule's own liability on A settles C's drop, and so does one by hand after a person rejected it: no rest", async () => {
+    const s = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+    await s.drop(DAY[45]);
+    await s.approveAll();
+    expect(s.liveOf('c')).toHaveLength(0);
+    expect(s.vendorKeeps()).toBe(1_500_000);
+    const t = seat({ rule: 'PRO_RATA', payouts: [pay('a'), cancelled] });
+    await t.drop(DAY[45]);
+    await t.rejectAll();
+    await t.byHand('p-a', 1_800_000);
+    await t.approveAll();
+    expect(t.liveOf('c')).toHaveLength(0);
+    expect(t.vendorKeeps()).toBe(1_200_000);
   });
 });

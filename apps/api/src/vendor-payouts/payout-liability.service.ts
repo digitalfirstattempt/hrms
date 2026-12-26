@@ -33,7 +33,6 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { applyDropRuleAfterRejection } from '../replacement-cases/drop-after-joining.js';
 import type {
   LiabilityNoteDto,
   NetClawbackDto,
@@ -46,6 +45,10 @@ import {
   offsetRoomPaise,
   remainingClawbackPaise,
 } from './payout-clawback-offset.js';
+import {
+  applyRuleAfterRejection,
+  settleRestAfterDrop,
+} from './payout-drop-rule.js';
 import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
 import {
   liabilitySplit,
@@ -181,7 +184,9 @@ export class PayoutLiabilityService {
    * claw-back. When that leaves nothing owed, a payout with no payment is cancelled and one with payments is paid in
    * full, so the payout invariants (owed above paid while due) always hold. Nobody but the Owner decides what they
    * recorded themselves. When a replacement at Joined has the seat, it gets the rest of the seat's one full amount
-   * (`giveSeatRest`, T-2545b, D-22551): its own payout was cancelled when it was linked, because this one stood.
+   * (`giveSeatRest`, T-2545b, D-22551): its own payout was cancelled when it was linked, because this one stood. When it
+   * dropped before the approval the seat pays the same as when it dropped after (`settleRestAfterDrop`); a liability the
+   * drop rule proposed settles that drop itself, so it leaves no rest.
    */
   async approve(
     caller: Caller,
@@ -330,8 +335,18 @@ export class PayoutLiabilityService {
         },
         select: { id: true },
       });
+      const byHand = !DROP_RULE_NOTES.some((note) => note === liability.note);
       if (seat.latest?.stage === 'JOINED') {
         await giveSeatRest(tx, seat.latest.joiningId, caller.id);
+      } else if (byHand && seat.latest?.stage === 'DROPPED') {
+        await settleRestAfterDrop(
+          tx,
+          {
+            payoutId: found.payoutId,
+            droppedJoiningId: seat.latest.joiningId,
+          },
+          { id: caller.id, agencyId: caller.agencyId, now },
+        );
       }
     });
     return this.read(id);
@@ -340,7 +355,7 @@ export class PayoutLiabilityService {
   /**
    * Rejects a waiting liability; the reason is kept. The payout is not touched, except when the replacement in the seat
    * dropped while a liability recorded by hand waited here: the client's drop rule stepped aside for it, so it is applied
-   * now (`applyDropRuleAfterRejection`, T-2545b, D-22551).
+   * now (`applyRuleAfterRejection`, T-2545b, D-22551).
    */
   async reject(
     caller: Caller,
@@ -379,14 +394,13 @@ export class PayoutLiabilityService {
       });
       const byHand = !DROP_RULE_NOTES.some((note) => note === rejected?.note);
       if (byHand && seat.latest?.stage === 'DROPPED') {
-        await applyDropRuleAfterRejection(
+        await applyRuleAfterRejection(
           tx,
           {
             joiningId: seat.joiningId,
             droppedJoiningId: seat.latest.joiningId,
           },
-          caller.id,
-          now,
+          { id: caller.id, agencyId: caller.agencyId, now },
         );
       }
     });

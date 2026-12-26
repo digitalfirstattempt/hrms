@@ -7,6 +7,7 @@ import {
   DROP_RULE_REJECTED_NOTE,
   LEFT_JOINED_REASON,
   cancelReplacementPayout,
+  giveSeatRest,
   DROP_DAY_CORRECTED_NOTE,
   DROP_HOLD_RELEASED_NOTE,
   holdDroppedPayout,
@@ -1100,6 +1101,26 @@ describe('syncVendorPayout with a job payout term (T-2155, D-22155)', () => {
       fromPaise: 95_000,
       toPaise: 295_000,
     });
+  });
+
+  it('the rest of a seat is priced at the slab tier the month had with a replacement who has dropped since (T-2545b)', async () => {
+    tx.joining.findFirst.mockResolvedValue(row(noTerms));
+    tx.requirementPayoutTerm.findUnique.mockResolvedValue(
+      term({
+        kind: 'CLOSURE_SLAB',
+        slabs: [{ fromJoinings: 2, amountPaise: 500_000 }],
+      }),
+    );
+    // One other joining is at Joined: with the one who dropped the month reached the tier of two.
+    tx.joining.count.mockResolvedValue(1);
+    await giveSeatRest(db, 'j-1', 'u-1', { dropped: true });
+    expect(tx.vendorPayout.create.mock.calls[0][0].data.amountPaise).toBe(
+      500_000,
+    );
+    expect(tx.joining.findMany).not.toHaveBeenCalled();
+    tx.vendorPayout.create.mockClear();
+    await giveSeatRest(db, 'j-1', 'u-1');
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
   });
 
   it('a percent of revenue waits for the invoice, then takes its share of the line', async () => {
