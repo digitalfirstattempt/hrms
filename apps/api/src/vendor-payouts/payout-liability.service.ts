@@ -55,6 +55,7 @@ import {
   DROP_RULE_NOTE,
   PAYOUT_CHANGED,
 } from './payout-sync.js';
+import { paidInFullData } from './payout-settled.js';
 import { notifyVendorPayoutChange } from './vendor-joined-notices.js';
 import { lockPayout } from './vendor-payouts.service.js';
 
@@ -260,32 +261,7 @@ export class PayoutLiabilityService {
             };
           } else {
             status = 'PAID';
-            const latest = await tx.vendorPayoutPayment.findFirst({
-              where: { payoutId: found.payoutId, reversedAt: null },
-              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-              select: {
-                paidOn: true,
-                method: true,
-                reference: true,
-                vendorInvoiceNo: true,
-                paidById: true,
-              },
-            });
-            const tds = await tx.vendorPayoutPayment.aggregate({
-              where: { payoutId: found.payoutId, reversedAt: null },
-              _sum: { tdsPaise: true },
-            });
-            if (!latest) throw new ConflictException(LIABILITY_CHANGED);
-            data = {
-              ...data,
-              status,
-              paidOn: latest.paidOn,
-              method: latest.method,
-              reference: latest.reference,
-              vendorInvoiceNo: latest.vendorInvoiceNo,
-              paidById: latest.paidById,
-              tdsPaise: tds._sum.tdsPaise ?? 0,
-            };
+            data = { ...data, ...(await paidInFullData(tx, found.payoutId)) };
           }
         }
         await tx.vendorPayout.update({

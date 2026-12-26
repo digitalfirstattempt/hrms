@@ -95,6 +95,49 @@ export function credited(line: CreditedLine): boolean {
   );
 }
 
+/** Lines read per batch by `creditedLineIds`. */
+const CREDITED_BATCH = 500;
+
+/**
+ * The ids of the lines under `where` that a replacement credit note covers (`credited`, T-2545, D-22545): what the client
+ * no longer owes on an invoice that may still bill other candidates. Prisma cannot compare a sum of notes in a `where`, so
+ * the seat's reads and filters (`common/seat-invoice-line.ts`) take these ids. Only a line a note could be for counts
+ * (`CREDITABLE_LINE`), so an unnamed note never clears a candidate who stayed. The caller bounds `where` to its agency, or
+ * to the ids of lines it has read. Read in batches: few invoices have such a note.
+ */
+export async function creditedLineIds(
+  db: Pick<Prisma.TransactionClient, 'invoiceLine'>,
+  where: Prisma.InvoiceLineWhereInput,
+): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const lines = await db.invoiceLine.findMany({
+      where: {
+        AND: [
+          where,
+          IN_FORCE_INVOICE_LINE,
+          CREDITABLE_LINE,
+          {
+            invoice: {
+              creditDebitNotes: {
+                some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+              },
+            },
+          },
+        ],
+      },
+      select: BILLED_LINE_SELECT.select,
+      orderBy: { id: 'asc' },
+      take: CREDITED_BATCH,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    ids.push(...lines.filter(credited).map((line) => line.id));
+    if (lines.length < CREDITED_BATCH) return ids;
+    cursor = lines[lines.length - 1].id;
+  }
+}
+
 /**
  * The already billed placement each joining replaces, by joining id (T-2506, D-22506): shared by the billable list's mark
  * and the raise's guard. It walks the linked replacement cases (FULFILLED) from the replacement to its original, and on

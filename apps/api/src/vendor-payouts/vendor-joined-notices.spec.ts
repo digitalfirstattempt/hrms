@@ -273,6 +273,22 @@ describe('vendor payout change notices (the payout audit)', () => {
     );
   });
 
+  it('says a replacement is paid the rest of one full amount, naming nobody else (T-2545)', () => {
+    expect(
+      vendorPayoutChangeMessage(
+        { candidateName: 'Deepa', jobTitle: null },
+        {
+          kind: 'SEAT_SHARE',
+          eventId: 'e',
+          fromPaise: 3_000_000,
+          toPaise: 2_000_000,
+        },
+      ),
+    ).toBe(
+      'The payout for Deepa is now ₹20,000 (was ₹30,000): it replaces an earlier candidate whose payout keeps the rest, so the position is paid one full amount.',
+    );
+  });
+
   describe('notifyVendorPayoutChange', () => {
     const db = {
       vendorPayout: { findUnique: vi.fn() },

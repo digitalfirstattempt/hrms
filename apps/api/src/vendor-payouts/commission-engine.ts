@@ -10,8 +10,13 @@ import {
   replacementPeriodOver,
   replacementPeriodOverFrom,
 } from '../common/replacement-period.js';
-import { seatLineWhere } from '../common/seat-invoice-line.js';
+import {
+  anyOfSeatWhere,
+  FILLED_SEAT,
+  lineOfJoiningWhere,
+} from '../common/seat-invoice-line.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { BILLABLE_JOINING } from '../invoices/billable-page.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 
 /** What the engine reads of a payout row and what is known of its placement. Days are `YYYY-MM-DD`. */
@@ -22,9 +27,12 @@ export type CommissionInput = {
   replacementEndsOn: string | null;
   /** First day the placement's days in seat satisfy the agreement's minimum (T-1004, D-970); null = no minimum. */
   seatEligibleOn: string | null;
-  /** The agreement's condition: wait for the client invoice to be paid (the vendor's standard terms always do). */
+  /**
+   * The agreement's condition: wait for the client invoice to be paid (the vendor's standard terms always do). False too
+   * for a payout whose client owes nothing for the seat (`clientOwesNothingWhere`, T-2545).
+   */
   clientPaidRequired: boolean;
-  /** The placement's client invoice, in force, is paid in full (`standingOf` is `PAID`), whoever asks. */
+  /** The seat's owed client line is on an invoice paid in full (`standingOf` is `PAID`), whoever asks. */
   clientPaid: boolean;
   /** A replacement liability on the payout is proposed and not yet decided (T-851). */
   liabilityOpen: boolean;
@@ -113,16 +121,20 @@ export function approvalWhere(
   approval: VendorPayoutApprovalState,
   today: string,
   fields: Prisma.InvoiceFieldRefs,
+  seatPaid: readonly string[],
 ): Prisma.VendorPayoutWhereInput {
   const open = { status: 'DUE', approvedAt: null, heldAt: null } as const;
   switch (approval) {
     case 'PENDING':
       return {
         ...open,
-        NOT: eligibilityWhere('ELIGIBLE', today, fields),
+        NOT: eligibilityWhere('ELIGIBLE', today, fields, seatPaid),
       };
     case 'ELIGIBLE':
-      return { ...open, ...eligibilityWhere('ELIGIBLE', today, fields) };
+      return {
+        ...open,
+        ...eligibilityWhere('ELIGIBLE', today, fields, seatPaid),
+      };
     case 'APPROVED':
       return { status: 'DUE', approvedAt: { not: null } };
     case 'HELD':
@@ -173,15 +185,82 @@ export function paidLineWhere(
   };
 }
 
-/** The seat's paid line: the placement's own, or its linked replacement's (`seatLineWhere`, T-2533). */
+/** Whether the client has paid the invoice of a live line in full with money: the row twin of `paidLineWhere`. */
+export function linePaid({
+  invoice,
+}: {
+  invoice: {
+    status: string;
+    totalPaise: number;
+    settledPaise: number;
+    offsetPaise: number;
+  };
+}): boolean {
+  return (
+    invoice.status === 'ISSUED' &&
+    invoice.settledPaise >= invoice.totalPaise &&
+    invoice.offsetPaise < invoice.totalPaise
+  );
+}
+
+/**
+ * A payout whose dropped candidate was settled by an approved liability while no joining of the seat has a client fee owed
+ * (`BILLABLE_JOINING`): a Pro rata or Zero client's drop inside the period that nobody replaced (T-2545, D-22545, the
+ * user's rule of 2026-12-26). With no owed client line on the seat either (`owedSeatLine`), the client will never pay for
+ * it, so what the vendor keeps is released without client payment. Derived on every read, never stored: a replacement who
+ * is billable or billed makes the payout wait for the client again. `links` and `earlier` are `seatLinksOf` and `earlierLinksOf` the longest seats asked about.
+ */
+export function clientOwesNothingWhere(
+  links: number,
+  earlier = 0,
+): Prisma.VendorPayoutWhereInput {
+  return {
+    liabilities: { some: { status: 'APPROVED' } },
+    joining: { NOT: anyOfSeatWhere(BILLABLE_JOINING, links, earlier) },
+  };
+}
+
+/**
+ * A payout whose own client line cannot say whether the client has paid for the seat (T-2545, D-22545): the candidate was
+ * replaced or is a replacement, an approved liability settled a drop, or a replacement credit note is on the invoice. There are few, so their
+ * seats are read as rows (`seatPaidPayoutIds`) and never written as a `where`: six joinings deep, twice over, that is one
+ * query of 130 KB per tile.
+ */
+export const SEAT_DECIDES_WHERE: Prisma.VendorPayoutWhereInput = {
+  status: 'DUE',
+  needsClientPaid: true,
+  OR: [
+    { liabilities: { some: { status: 'APPROVED' } } },
+    { joining: { replacementCases: { some: FILLED_SEAT } } },
+    { joining: { replacementFor: FILLED_SEAT } },
+    {
+      joining: lineOfJoiningWhere({
+        archivedAt: null,
+        invoice: {
+          creditDebitNotes: { some: { kind: 'CREDIT', reason: 'REPLACEMENT' } },
+        },
+      }),
+    },
+  ],
+};
+
+/**
+ * The payout need not wait for the client: its terms say so, its own client line is paid, or its seat says so (`seatPaid`,
+ * the ids of `seatPaidPayoutIds`, for the `SEAT_DECIDES_WHERE` ones).
+ */
 function clientPaidWhere(
   today: string,
   fields: Prisma.InvoiceFieldRefs,
+  seatPaid: readonly string[],
 ): Prisma.VendorPayoutWhereInput {
   return {
     OR: [
       { needsClientPaid: false },
-      { joining: seatLineWhere(paidLineWhere(today, fields)) },
+      { id: { in: [...seatPaid] } },
+      {
+        joining: lineOfJoiningWhere(paidLineWhere(today, fields)),
+        NOT: SEAT_DECIDES_WHERE,
+      },
     ],
   };
 }
@@ -190,11 +269,15 @@ const LIABILITY_OPEN_WHERE: Prisma.VendorPayoutWhereInput = {
   liabilities: { some: { status: 'PROPOSED' } },
 };
 
-/** The `where` that selects the payouts `eligibility` names on `today`; the Prisma twin of `eligibilityOf`. */
+/**
+ * The `where` that selects the payouts `eligibility` names on `today`; the Prisma twin of `eligibilityOf`. `seatPaid` is
+ * `seatPaidPayoutIds` of a scope that holds every payout the query can match (T-2545).
+ */
 export function eligibilityWhere(
   eligibility: VendorCommissionEligibility,
   today: string,
   fields: Prisma.InvoiceFieldRefs,
+  seatPaid: readonly string[],
 ): Prisma.VendorPayoutWhereInput {
   const day = toDbDate(today);
   switch (eligibility) {
@@ -203,7 +286,7 @@ export function eligibilityWhere(
         status: 'DUE',
         AND: [
           timeReachedWhere(day),
-          clientPaidWhere(today, fields),
+          clientPaidWhere(today, fields, seatPaid),
           { NOT: LIABILITY_OPEN_WHERE },
         ],
       };
@@ -218,7 +301,10 @@ export function eligibilityWhere(
         AND: [
           timeReachedWhere(day),
           {
-            OR: [{ NOT: clientPaidWhere(today, fields) }, LIABILITY_OPEN_WHERE],
+            OR: [
+              { NOT: clientPaidWhere(today, fields, seatPaid) },
+              LIABILITY_OPEN_WHERE,
+            ],
           },
         ],
       };

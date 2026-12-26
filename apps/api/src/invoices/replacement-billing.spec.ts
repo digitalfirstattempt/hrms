@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IN_FORCE_INVOICE_LINE } from '../common/in-force-invoice-line.js';
-import { findReplacementBilling } from './replacement-billing.js';
+import {
+  CREDITABLE_LINE,
+  credited,
+  creditedLineIds,
+  findReplacementBilling,
+} from './replacement-billing.js';
 
 /**
  * A line in force as the read returns it: the note subtotals and the fees of the lines a note could be for, the first of
@@ -428,5 +433,65 @@ describe('findReplacementBilling (T-2506, D-22506)', () => {
     });
     expect((await run(['a'])).size).toBe(0);
     expect(findMany.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe('creditedLineIds (T-2545, D-22545)', () => {
+  const read = (...pages: Line[][]) => {
+    const findMany = vi.fn();
+    for (const page of pages) findMany.mockResolvedValueOnce(page);
+    const db = { invoiceLine: { findMany } } as unknown as Parameters<
+      typeof creditedLineIds
+    >[0];
+    return { findMany, db };
+  };
+
+  it('gives the lines the one `credited` rule clears, whole or by name, and not a part', async () => {
+    const lines = [
+      line('whole', { notes: [1_000_000] }),
+      line('named', {
+        notes: [['line-named', 1_000_000]],
+        creditableFees: [1_000_000, 500_000],
+      }),
+      line('part', { notes: [999_999] }),
+      line('other', {
+        notes: [['line-other-other-1', 500_000]],
+        creditableFees: [1_000_000, 500_000],
+      }),
+    ];
+    const { db } = read(lines);
+    const ids = await creditedLineIds(db, {});
+    expect(ids).toEqual(['line-whole', 'line-named']);
+    expect(ids).toEqual(lines.filter(credited).map((l) => l.id));
+  });
+
+  it("reads only the caller's where, lines in force a note could be for, on an invoice with a replacement credit note", async () => {
+    const { db, findMany } = read([]);
+    const where = { invoice: { agencyId: 'agency-1' } };
+    await expect(creditedLineIds(db, where)).resolves.toEqual([]);
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      AND: [
+        where,
+        IN_FORCE_INVOICE_LINE,
+        CREDITABLE_LINE,
+        {
+          invoice: {
+            creditDebitNotes: {
+              some: { kind: 'CREDIT', reason: 'REPLACEMENT' },
+            },
+          },
+        },
+      ],
+    });
+  });
+
+  it('reads every batch', async () => {
+    const full = Array.from({ length: 500 }, (_, i) => line(`n${i}`));
+    const { db, findMany } = read(full, [line('last', { notes: [1_000_000] })]);
+    await expect(creditedLineIds(db, {})).resolves.toEqual(['line-last']);
+    expect(findMany.mock.calls[1][0]).toMatchObject({
+      cursor: { id: 'line-n499' },
+      skip: 1,
+    });
   });
 });

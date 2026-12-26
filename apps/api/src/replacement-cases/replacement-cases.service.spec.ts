@@ -14,6 +14,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   cancelReplacementPayout,
   originalPayoutStands,
+  reduceReplacementPayout,
   releaseDropHold,
 } from '../vendor-payouts/payout-sync.js';
 import {
@@ -33,6 +34,7 @@ vi.mock('../vendor-payouts/payout-sync.js', () => ({
   releaseDropHold: vi.fn(),
   cancelReplacementPayout: vi.fn(),
   originalPayoutStands: vi.fn(),
+  reduceReplacementPayout: vi.fn(),
 }));
 vi.mock('../incentives/incentive-sync.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -275,6 +277,7 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
       .mockReset()
       .mockResolvedValue(over.payoutsRestored ?? 0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(reduceReplacementPayout).mockReset();
     vi.mocked(originalPayoutStands)
       .mockReset()
       .mockResolvedValue(over.originalPayout ?? false);
@@ -410,16 +413,24 @@ describe('ReplacementCasesService.link: one seat, one incentive (T-1747, T-2367a
     });
     await service.link(caller(), 'case1', 'j2', NOW);
     expect(cancelReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(reduceReplacementPayout).not.toHaveBeenCalled();
   });
 
   it('keeps the replacement payout when the original does not stand (cancelled, or taken back by an approved liability, or none)', async () => {
-    const { service } = linkMock({
+    const { service, tx } = linkMock({
       payoutsRestored: 0,
       originalPayout: false,
     });
     await service.link(caller(), 'case1', 'j2', NOW);
     expect(originalPayoutStands).toHaveBeenCalled();
     expect(cancelReplacementPayout).not.toHaveBeenCalled();
+    // Less what an approved liability left the original, after the link is written (T-2545).
+    expect(reduceReplacementPayout).toHaveBeenCalledWith(tx, 'j2', 'me');
+    expect(
+      tx.replacementCase.updateMany.mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(reduceReplacementPayout).mock.invocationCallOrder[0],
+    );
   });
 
   it('is 404 for a case outside the write scope, and touches nothing', async () => {
@@ -628,6 +639,7 @@ describe('ReplacementCasesService: a cancelled case keeps the incentive as it is
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(reduceReplacementPayout).mockReset();
     vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
@@ -763,6 +775,7 @@ describe('ReplacementCasesService branches (r2-20)', () => {
     };
     vi.mocked(releaseDropHold).mockReset().mockResolvedValue(0);
     vi.mocked(cancelReplacementPayout).mockReset();
+    vi.mocked(reduceReplacementPayout).mockReset();
     vi.mocked(originalPayoutStands).mockReset().mockResolvedValue(false);
     vi.mocked(releaseIncentiveHold).mockReset().mockResolvedValue(0);
     vi.mocked(lapseReplacementIncentives).mockReset().mockResolvedValue(1);
