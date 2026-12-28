@@ -1,6 +1,9 @@
-import { INCENTIVE_RULE_KIND_LABEL, type IncentiveRuleKind } from "@fa/shared";
+import { INCENTIVE_RULE_KIND_LABEL, PAYMENT_METHOD_LABEL, type IncentiveRuleKind } from "@fa/shared";
 import { basisPointsToPercentText } from "@/lib/deductions";
+import { formatBusinessDate, notDueText } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { payslipCode } from "../../payroll/_components/format";
+import type { Incentive } from "./queries";
 
 type RuleTerms = {
   kind: IncentiveRuleKind;
@@ -45,4 +48,26 @@ function describeTerms({ kind, basisPoints, ratePaise, feePaise, joiningCount }:
     return feePaise === null ? `${share} of the fee` : `${share} of ${formatPaise(feePaise)}`;
   }
   return ratePaise === null ? INCENTIVE_RULE_KIND_LABEL[kind] : `${formatPaise(ratePaise)} per joining`;
+}
+
+/**
+ * When an incentive falls due (T-2563), in the words of Lineups (`notDueText`): "Once the client pays" or "On hold", with
+ * the day by the terms beside it; else the due day alone.
+ */
+export function incentiveDueText({ payoutBucket, dueOn }: Pick<Incentive, "payoutBucket" | "dueOn">): { due: string; terms: string | null } {
+  const day = formatBusinessDate(dueOn);
+  const waits = notDueText(payoutBucket);
+  return waits === null ? { due: day, terms: null } : { due: waits, terms: `By terms: ${day}` };
+}
+
+/**
+ * How and when a paid incentive was paid (T-2563): the hand payment's day, method and reference, or the payslip with the
+ * bank day that completed it. A payslip not paid out in full says so and names no day; one whose net was nothing has no day.
+ */
+export function incentivePaidText({ payslip, paidOn, method, reference }: Pick<Incentive, "payslip" | "paidOn" | "method" | "reference">): string {
+  if (!payslip) return [paidOn && formatBusinessDate(paidOn), method && PAYMENT_METHOD_LABEL[method], reference].filter(Boolean).join(" · ");
+  const on = `On payslip ${payslipCode(payslip.code)}`;
+  if (payslip.state === "PENDING") return `${on} · not paid out yet`;
+  if (payslip.state === "PART_PAID") return `${on} · only part paid out so far`;
+  return payslip.paidOn ? `${on} · paid on ${formatBusinessDate(payslip.paidOn)}` : on;
 }

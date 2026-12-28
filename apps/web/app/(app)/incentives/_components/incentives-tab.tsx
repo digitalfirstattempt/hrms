@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, PAYMENT_METHOD_LABEL, canApproveIncentives, canPayIncentives, canSeeRequirementFee, isAccounts, isRecruiter, isTeamLead, type Role } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, canApproveIncentives, canPayIncentives, canSeeRequirementFee, isAccounts, isRecruiter, isTeamLead, type Role } from "@fa/shared";
 import { Ban, Check, Coins, HandCoins, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -23,7 +23,7 @@ import { useClampPage } from "@/lib/pagination";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
 import { ExpectedIncentives } from "./expected-incentives";
-import { describeIncentive } from "./format";
+import { describeIncentive, incentiveDueText, incentivePaidText } from "./format";
 import { IncentiveStatusBadge } from "@/components/patterns/incentive-status-badge";
 import { PaySheet } from "./pay-sheet";
 import { ReasonDialog, type ReasonRequest } from "./reason-dialog";
@@ -138,6 +138,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
             <TableBody>
               {data.items.map((incentive) => {
                 const code = incentiveCode(incentive.code);
+                const { due, terms } = incentiveDueText(incentive);
                 return (
                   <TableRow key={incentive.id} className="group">
                     <TableCell className="min-w-40 max-w-64">
@@ -155,7 +156,8 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                     <TableCell className="whitespace-nowrap">{incentive.joiningStatus ? JOINING_STATUS_LABEL[incentive.joiningStatus] : "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatMonth(incentive.month)}</TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {formatBusinessDate(incentive.dueOn)}
+                      {due}
+                      {terms && <span className="mt-1 block text-xs text-muted-foreground">{terms}</span>}
                       {incentive.receiptOn && <span className="mt-1 block text-xs text-muted-foreground">Receipt {formatBusinessDate(incentive.receiptOn)}</span>}
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">
@@ -165,11 +167,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                       <IncentiveStatusBadge status={incentive.status} onHold={incentive.onHold} />
                       {incentive.status === "APPROVED" && incentive.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">by {incentive.approvedBy.name}</span>}
                       {incentive.status === "PAID" && (
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          {incentive.payslip
-                            ? `On payslip PAY-${String(incentive.payslip.code).padStart(4, "0")}`
-                            : `${incentive.paidOn ? formatBusinessDate(incentive.paidOn) : ""}${incentive.method ? ` · ${PAYMENT_METHOD_LABEL[incentive.method]}` : ""}${incentive.reference ? ` · ${incentive.reference}` : ""}`}
-                        </span>
+                        <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{incentivePaidText(incentive)}</span>
                       )}
                       {incentive.onHold && incentive.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{incentive.holdReason}</span>}
                       {incentive.reason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{incentive.reason}</span>}

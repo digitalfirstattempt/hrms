@@ -26529,6 +26529,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: number;
+            /** @enum {string} */
+            state: "PENDING" | "PART_PAID" | "PAID";
+            /** @example 2026-12-01 */
+            paidOn: string | null;
         };
         IncentiveResponse: {
             /** Format: uuid */
@@ -26553,6 +26557,8 @@ export interface components {
             amountPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
+            /** @enum {string|null} */
+            payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2026-12-01 */
             receiptOn: string | null;
             /** @enum {string} */
