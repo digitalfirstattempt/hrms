@@ -31,6 +31,7 @@ import {
   OUTCOME_TAKEN_BACK,
   setPostInterviewStatus,
   takeBackOutcome,
+  typedReason,
 } from './post-interview-status.js';
 import { SubmissionsService } from './submissions.service.js';
 
@@ -127,6 +128,119 @@ describe('setPostInterviewStatus (T-2469, D-22469)', () => {
       }),
     ).rejects.toThrow(new ConflictException(POST_INTERVIEW_CHANGED));
     expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('the same outcome with a new reason (T-2560, D-22560)', () => {
+  const again = async (
+    latest: string | null | undefined,
+    note: string | null,
+  ) => {
+    const base = txMock('SHORTLISTED');
+    const tx = {
+      ...base,
+      submissionPostInterviewChange: {
+        ...base.submissionPostInterviewChange,
+        findFirst: vi
+          .fn()
+          .mockResolvedValue(latest === undefined ? null : { note: latest }),
+      },
+    };
+    const changed = await setPostInterviewStatus(tx as never, {
+      submissionId: SUBMISSION,
+      to: 'SHORTLISTED',
+      changedById: ME,
+      note,
+    });
+    return { tx, changed };
+  };
+
+  it.each([
+    [
+      'round 1 gave another',
+      'Round 1: Shortlisted. Budget',
+      'Round 2: Shortlisted. Client on leave',
+    ],
+    [
+      'round 1 gave none',
+      'Round 1: Shortlisted.',
+      'Round 2: Shortlisted. Client on leave',
+    ],
+    [
+      'the latest row has no note',
+      null,
+      'Round 2: Shortlisted. Client on leave',
+    ],
+    [
+      'there is no log row (T-2479 back-fill)',
+      undefined,
+      'Round 1: Shortlisted. Client on leave',
+    ],
+    [
+      'an approved request brings one',
+      'Round 1: Shortlisted. Budget',
+      'Approved: Round 2: Rejected. Client on leave',
+    ],
+  ])('logs from = to when %s', async (_name, latest, note) => {
+    const { tx, changed } = await again(latest, note);
+    expect(changed).toBe(true);
+    expect(tx.submissionPostInterviewChange.findFirst).toHaveBeenCalledWith({
+      where: { submissionId: SUBMISSION },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { note: true },
+    });
+    expect(
+      tx.submissionPostInterviewChange.create,
+    ).toHaveBeenCalledExactlyOnceWith({
+      data: {
+        submissionId: SUBMISSION,
+        fromStatus: 'SHORTLISTED',
+        toStatus: 'SHORTLISTED',
+        changedById: ME,
+        note,
+      },
+    });
+  });
+
+  it.each([
+    ['no reason', 'Round 1: Shortlisted. Budget', 'Round 2: Shortlisted.'],
+    ['no note', 'Round 1: Shortlisted. Budget', null],
+    [
+      'the same reason',
+      'Round 1: Shortlisted. Budget',
+      'Round 2: Shortlisted. Budget',
+    ],
+    ['the reason a person typed', 'Budget', 'Round 2: Shortlisted. Budget'],
+  ])('writes nothing with %s', async (_name, latest, note) => {
+    const { tx, changed } = await again(latest, note);
+    expect(changed).toBe(false);
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when there was no outcome to clear', async () => {
+    const tx = txMock(null);
+    expect(
+      await setPostInterviewStatus(tx as never, {
+        submissionId: SUBMISSION,
+        to: null,
+        changedById: ME,
+        note: 'Undone.',
+      }),
+    ).toBe(false);
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Round 1: Shortlisted. Not good. Ok', 'Not good. Ok'],
+    ['Round 12: 1st round done.', null],
+    ['Approved: Round 1: Not interested', null],
+    ['Approved: Round 1: Not interested. Pay', 'Pay'],
+    ['HR liked her', 'HR liked her'],
+    ['  ', null],
+    [null, null],
+  ])('typedReason of %j is %j', (note, reason) => {
+    expect(typedReason(note)).toBe(reason);
   });
 });
 
@@ -776,27 +890,63 @@ describe('undoRoundOutcome (T-2509, D-22509)', () => {
     },
   );
 
-  it('writes nothing when the round left stands for the same outcome', async () => {
+  it('shows the round left again when it stands for the same outcome (T-2560): round 2 Hold after round 1 Hold', async () => {
     const tx = await run({
-      ...byRound2,
-      left: { round: 1, result: 'SELECTED' },
+      outcome: 'SHORTLISTED',
+      latest: { toStatus: 'SHORTLISTED', note: 'Round 2: Shortlisted. Leave' },
+      left: { round: 1, result: 'HOLD' },
     });
-    expect(tx.submission.updateMany).not.toHaveBeenCalled();
-    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+    expect(
+      tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({
+      fromStatus: 'SHORTLISTED',
+      toStatus: 'SHORTLISTED',
+      note: 'Round 1: Shortlisted. Undone.',
+    });
   });
 
-  it('leaves an outcome set by hand, by another round, or none at all', async () => {
-    for (const latest of [
-      { toStatus: 'SELECTED', note: 'Client called' },
-      { toStatus: 'SELECTED', note: null },
-      { toStatus: 'SELECTED', note: 'Round 1: Selected.' },
-      null,
-    ]) {
-      const tx = await run({ outcome: 'SELECTED', latest });
-      expect(tx.interview.findFirst).not.toHaveBeenCalled();
+  const byHand = [
+    { toStatus: 'HR_SELECT', note: 'Client called' },
+    { toStatus: 'HR_SELECT', note: null },
+    { toStatus: 'HR_SELECT', note: 'Round 1: HR select.' },
+    null,
+  ];
+
+  it('keeps an outcome set by hand, by another round, or with no log while another round is completed', async () => {
+    for (const latest of byHand) {
+      const tx = await run({
+        outcome: 'HR_SELECT',
+        latest,
+        left: { round: 1, result: null },
+      });
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
     }
   });
+
+  it('clears it when no round is completed, whoever set it, with a log row (T-2560)', async () => {
+    for (const latest of byHand) {
+      const tx = await run({ outcome: 'HR_SELECT', latest });
+      expect(
+        tx.submissionPostInterviewChange.create.mock.calls[0]?.[0].data,
+      ).toMatchObject({
+        fromStatus: 'HR_SELECT',
+        toStatus: null,
+        note: 'Undone.',
+      });
+    }
+    const none = await run({ outcome: null, latest: null });
+    expect(none.submissionPostInterviewChange.create).not.toHaveBeenCalled();
+  });
+
+  it.each<Stage>(['SELECTED', 'JOINED'])(
+    'clears nothing while the candidate stays at %s (T-2560)',
+    async (stageAfter) => {
+      for (const latest of [...byHand, byRound2.latest]) {
+        const tx = await run({ outcome: 'SELECTED', latest, stageAfter });
+        expect(tx.submission.updateMany).not.toHaveBeenCalled();
+      }
+    },
+  );
 });
 
 describe('takeBackOutcome (T-2547, D-22547)', () => {

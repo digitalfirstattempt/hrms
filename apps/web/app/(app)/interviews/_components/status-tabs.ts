@@ -5,10 +5,10 @@ import {
   INTERVIEW_RESULT_SELECTED_LABEL,
   INTERVIEW_STATUSES,
   INTERVIEW_STATUS_LABEL,
-  PRE_ATTENDANCE_STATUSES,
+  INTERVIEW_TAB_STATUSES,
   type InterviewResultFilter,
   type InterviewStatus,
-  type PreAttendanceStatus,
+  type InterviewTabStatus,
 } from "@fa/shared";
 import type { StatusTab } from "@/components/patterns/status-tabs";
 import type { InterviewListFilter, InterviewTotalFilter, When } from "@/lib/interviews";
@@ -17,16 +17,17 @@ import { listParamsUrl, type ParamChanges } from "@/lib/list-params";
 
 /**
  * The `?status=` of the Interviews list (T-2377, D-22377): a tab of the Interviews tab (Scheduled, Rescheduled, Not
- * attended, T-2470), or a value a KPI card or an older link opens (an interview status such as Completed or Cancelled,
- * or a tracker result such as Selected or Pending, T-2332). The lists are in `@fa/shared`; one key holds any of them.
+ * attended, T-2470, Cancelled, T-2560), or a value a KPI card or an older link opens (the interview status Completed, or
+ * a tracker result such as Selected or Pending, T-2332). The lists are in `@fa/shared`; one key holds any of them.
  */
-export type LineupStatus = InterviewStatus | InterviewResultFilter | PreAttendanceStatus;
+export type LineupStatus = InterviewStatus | InterviewResultFilter | InterviewTabStatus;
 
 /**
  * The tabs after "All" (T-2470, D-22469): only rounds before attendance, as the Excel INTERVIEWS sheet has them.
- * Attended rounds leave the Interviews tab for the Day sheet (and the Lineups page, T-2471).
+ * Attended rounds leave the Interviews tab for the Day sheet (and the Lineups page, T-2471). Cancelled (T-2560, D-22560)
+ * is the candidates with only cancelled rounds, who can be booked again; it is not part of "All".
  */
-export const LINEUP_STATUSES = PRE_ATTENDANCE_STATUSES;
+export const LINEUP_STATUSES = INTERVIEW_TAB_STATUSES;
 
 /** "All" plus six statuses stay in the row; the rest fold into "More +n" (PT-5). */
 export const MAX_VISIBLE_TABS = 7;
@@ -65,7 +66,7 @@ export function interviewKpiHref(kpi: InterviewKpi, today: string, pathname = "/
   }
 }
 
-const isTab = (value: string): value is PreAttendanceStatus => (PRE_ATTENDANCE_STATUSES as readonly string[]).includes(value);
+const isTab = (value: string): value is InterviewTabStatus => (INTERVIEW_TAB_STATUSES as readonly string[]).includes(value);
 const isStatus = (value: string): value is InterviewStatus => (INTERVIEW_STATUSES as readonly string[]).includes(value);
 const isResult = (value: string): value is InterviewResultFilter => (INTERVIEW_RESULT_FILTERS as readonly string[]).includes(value);
 
@@ -82,10 +83,9 @@ export function lineupStatusLabel(status: LineupStatus, when?: When): string {
 }
 
 /**
- * True for a `?status=` that is not a tab (T-2470): a KPI card's Selected or Pending, or an older link's Completed or
- * Cancelled. The list then shows a "Showing" chip with Clear, since no tab is open.
+ * True for a `?status=` that is not a tab (T-2470): a KPI card's Selected or Pending, or an older link's Completed. The list then shows a "Showing" chip with Clear, since no tab is open.
  */
-export function isOffTabStatus(status: LineupStatus | undefined): status is Exclude<LineupStatus, PreAttendanceStatus> {
+export function isOffTabStatus(status: LineupStatus | undefined): status is Exclude<LineupStatus, InterviewTabStatus> {
   return status !== undefined && !isTab(status);
 }
 
@@ -108,7 +108,7 @@ export function legacyResultChanges(search: { get(key: string): string | null })
 
 /**
  * How a `?status=` reads the API (T-2470). "All" and every tab are rounds before attendance (`phase=PRE_ATTENDANCE`),
- * a tab adds `preAttendance`; Pending is a Scheduled round, so it keeps the phase. A value off the tabs (a KPI card's
+ * a tab adds `preAttendance` (Cancelled without the phase, which has no cancelled round, T-2560); Pending is a Scheduled round, so it keeps the phase. A value off the tabs (a KPI card's
  * Selected, an older link's Completed) reads its own status or result without the phase, so its card's count and the
  * list agree (D-22462). "All" of Today is every round not cancelled, attended ones included (`outcome=ALL`), so the list,
  * its tab, the Today card and the dashboard tile are one number (T-2508, D-22508d). A dashboard `?outcome=` counts
@@ -123,6 +123,7 @@ export function lineupStatusQuery(
     if (outcome) return { outcome };
     return when === "TODAY" ? { outcome: "ALL" } : { phase: "PRE_ATTENDANCE" };
   }
+  if (status === "CANCELLED") return { preAttendance: status };
   if (isTab(status)) return { phase: "PRE_ATTENDANCE", preAttendance: status };
   if (status === "PENDING") return { phase: "PRE_ATTENDANCE", result: status };
   return isStatus(status) ? { status } : { result: status };

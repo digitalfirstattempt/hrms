@@ -1,5 +1,10 @@
 import type { Stage, SubmissionStatus } from '@fa/shared';
 import {
+  CANCELLED_BY_SELECTION,
+  cancelComingRounds,
+} from '../interviews/cancel-coming-rounds.js';
+import { cancelRoundRequest } from '../interviews/no-show-return.js';
+import {
   COMPLETED_BY_MOVE,
   NOT_ATTENDED_BY_MOVE,
   SELECTED_BY_MOVE,
@@ -16,19 +21,34 @@ vi.mock('./post-interview-status.js', async (importOriginal) => ({
   takeBackOutcome: vi.fn(),
 }));
 
+vi.mock('../interviews/cancel-coming-rounds.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../interviews/cancel-coming-rounds.js')
+  >()),
+  cancelComingRounds: vi.fn(),
+}));
+vi.mock('../interviews/no-show-return.js', () => ({
+  cancelRoundRequest: vi.fn(),
+}));
+
 const NOW = new Date('2026-12-06T06:00:00.000Z');
 const PAST = new Date('2026-12-05T06:00:00.000Z');
+const SOON = new Date(+NOW + 1);
 
 function mock(
   over: {
     round?: object | null;
+    /** Every round that stands, latest first; left out = `round` alone. */
+    rounds?: object[];
     outcome?: string | null;
     updated?: number;
   } = {},
 ) {
   return {
     interview: {
-      findFirst: vi.fn().mockResolvedValue(over.round ?? null),
+      findMany: vi
+        .fn()
+        .mockResolvedValue(over.rounds ?? (over.round ? [over.round] : [])),
       updateMany: vi.fn().mockResolvedValue({ count: over.updated ?? 1 }),
     },
     interviewChange: { create: vi.fn().mockResolvedValue({}) },
@@ -73,12 +93,16 @@ const outcome = (to: string, note: string) => ({
 });
 
 describe('closeInterviewOnMove (T-2521, D-22521)', () => {
-  beforeEach(() => vi.mocked(setPostInterviewStatus).mockReset());
+  beforeEach(() => {
+    vi.mocked(setPostInterviewStatus).mockReset();
+    vi.mocked(cancelComingRounds).mockClear();
+    vi.mocked(cancelRoundRequest).mockClear();
+  });
 
   it('completes the latest round that has come, logs it and sets the outcome of its round', async () => {
     const tx = mock({ round: scheduled() });
     await run(tx, { note: ' Went well. ' });
-    expect(tx.interview.findFirst).toHaveBeenCalledWith(
+    expect(tx.interview.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { submissionId: 'sub-1', status: { not: 'CANCELLED' } },
         orderBy: [{ round: 'desc' }, { id: 'desc' }],
@@ -133,9 +157,7 @@ describe('closeInterviewOnMove (T-2521, D-22521)', () => {
   });
 
   it.each([
-    ['a round still to come', scheduled({ scheduledAt: new Date(+NOW + 1) })],
     ['a round already completed', scheduled({ status: 'COMPLETED' })],
-    ['a no show', scheduled({ status: 'NO_SHOW' })],
     ['no round at all', null],
   ])(
     'leaves %s alone and sets Interview done, so the row is on Lineups',
@@ -177,6 +199,152 @@ describe('closeInterviewOnMove (T-2521, D-22521)', () => {
       tx,
       outcome('SHORTLISTED', note),
     );
+  });
+
+  describe('a round that was Not attended, or still to come (T-2560, D-22560)', () => {
+    it.each<[Stage, 'SELECTED' | null, string, string]>([
+      ['INTERVIEW_COMPLETED', null, 'FIRST_ROUND_DONE', '1st round done'],
+      ['SELECTED', 'SELECTED', 'SELECTED', 'Selected'],
+      ['JOINED', 'SELECTED', 'SELECTED', 'Selected'],
+    ])(
+      'corrects the latest Not attended round to Completed on a move to %s, and cancels the drop request it raised',
+      async (to, result, status, label) => {
+        const tx = mock({ round: scheduled({ status: 'NO_SHOW' }) });
+        await run(tx, { from: 'DROPPED', to, note: 'She did come.' });
+        expect(tx.interview.updateMany).toHaveBeenCalledExactlyOnceWith({
+          where: { id: 'int-1', status: 'NO_SHOW', scheduledAt: PAST },
+          data: { status: 'COMPLETED', result },
+        });
+        expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject(
+          {
+            fromStatus: 'NO_SHOW',
+            toStatus: 'COMPLETED',
+            result,
+            note: 'She did come.',
+          },
+        );
+        expect(cancelRoundRequest).toHaveBeenCalledExactlyOnceWith(tx, {
+          submissionId: 'sub-1',
+          round: 1,
+          raisedBy: 'NO_SHOW',
+          changedById: 'deepa',
+          note: 'Round 1 is no longer Not attended. She did come.',
+        });
+        expect(setPostInterviewStatus).toHaveBeenCalledExactlyOnceWith(
+          tx,
+          outcome(status, `Round 1: ${label}. She did come.`),
+        );
+      },
+    );
+
+    it('names no reason for the request when none is typed, and leaves it alone when someone changed the round meanwhile', async () => {
+      await run(mock({ round: scheduled({ status: 'NO_SHOW' }) }));
+      expect(vi.mocked(cancelRoundRequest).mock.calls[0]?.[1].note).toBe(
+        'Round 1 is no longer Not attended.',
+      );
+      vi.mocked(cancelRoundRequest).mockClear();
+      await run(mock({ round: scheduled({ status: 'NO_SHOW' }), updated: 0 }));
+      expect(cancelRoundRequest).not.toHaveBeenCalled();
+    });
+
+    it.each<[Stage, 'SELECTED' | null, string]>([
+      ['INTERVIEW_COMPLETED', null, 'FIRST_ROUND_DONE'],
+      ['SELECTED', 'SELECTED', 'SELECTED'],
+      ['JOINED', 'SELECTED', 'SELECTED'],
+    ])(
+      'completes a round still to come on a move to %s when none is Completed: it took place early',
+      async (to, result, status) => {
+        const tx = mock({ round: scheduled({ scheduledAt: SOON }) });
+        await run(tx, { to });
+        expect(tx.interview.updateMany).toHaveBeenCalledExactlyOnceWith({
+          where: { id: 'int-1', status: 'SCHEDULED', scheduledAt: SOON },
+          data: { status: 'COMPLETED', result },
+        });
+        expect(setPostInterviewStatus).toHaveBeenCalledWith(
+          tx,
+          expect.objectContaining({ to: status }),
+        );
+        expect(cancelRoundRequest).not.toHaveBeenCalled();
+      },
+    );
+
+    const attended = scheduled({ id: 'r1', status: 'COMPLETED' });
+    const coming = (round: number) =>
+      scheduled({ id: `r${round}`, round, scheduledAt: SOON });
+
+    it('leaves a round still to come alone on a move to Interview completed after a Completed one: two facts (D-22505)', async () => {
+      const tx = mock({
+        rounds: [coming(2), attended],
+        outcome: 'FIRST_ROUND_DONE',
+      });
+      await run(tx);
+      expect(tx.interview.updateMany).not.toHaveBeenCalled();
+      expect(cancelComingRounds).not.toHaveBeenCalled();
+      expect(setPostInterviewStatus).not.toHaveBeenCalled();
+    });
+
+    it.each<Stage>(['SELECTED', 'JOINED'])(
+      'cancels the rounds still to come on a move to %s, after a Completed one or the one it closes',
+      async (to) => {
+        for (const rounds of [
+          [coming(2), attended],
+          [coming(2), scheduled({ id: 'r1' })],
+          [coming(2), coming(1)],
+        ]) {
+          vi.mocked(cancelComingRounds).mockClear();
+          await run(mock({ rounds }), { to, note: ' Offer made. ' });
+          expect(cancelComingRounds).toHaveBeenCalledExactlyOnceWith(
+            expect.anything(),
+            {
+              submissionId: 'sub-1',
+              changedById: 'deepa',
+              why: CANCELLED_BY_SELECTION,
+              note: 'Offer made.',
+              now: NOW,
+            },
+          );
+        }
+      },
+    );
+
+    it.each([
+      [
+        'the round that has come, not the later one',
+        [coming(2), scheduled({ id: 'r1' })],
+        'r1',
+      ],
+      ['the first of two still to come', [coming(3), coming(2)], 'r2'],
+      [
+        'the due round after a Completed one',
+        [coming(3), scheduled({ id: 'r2', round: 2 }), attended],
+        'r2',
+      ],
+      [
+        'the one still to come after a Not attended one',
+        [coming(2), scheduled({ id: 'r1', status: 'NO_SHOW' })],
+        'r2',
+      ],
+      [
+        'the Not attended one after a Completed one',
+        [scheduled({ id: 'r2', round: 2, status: 'NO_SHOW' }), attended],
+        'r2',
+      ],
+    ])('closes %s', async (_name, rounds, id) => {
+      const tx = mock({ rounds });
+      await run(tx);
+      expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.interview.updateMany.mock.calls[0]?.[0].where.id).toBe(id);
+    });
+
+    it.each([
+      ['still to come', scheduled({ scheduledAt: SOON })],
+      ['already Not attended', scheduled({ status: 'NO_SHOW' })],
+    ])('leaves a round %s on a drop as Not attended', async (_name, round) => {
+      const tx = mock({ round });
+      await run(tx, { to: 'DROPPED', status: 'NO_SHOW' });
+      expect(tx.interview.updateMany).not.toHaveBeenCalled();
+      expect(cancelComingRounds).not.toHaveBeenCalled();
+    });
   });
 
   describe('a move back takes the outcome back (T-2547, D-22547)', () => {
@@ -246,11 +414,6 @@ describe('closeInterviewOnMove (T-2521, D-22521)', () => {
 
     it.each([
       ['no round', null, 1],
-      [
-        'a round still to come',
-        scheduled({ scheduledAt: new Date(+NOW + 1) }),
-        1,
-      ],
       ['a round already completed', scheduled({ status: 'COMPLETED' }), 1],
       ['a round someone changed meanwhile', scheduled(), 0],
     ])(
@@ -285,7 +448,7 @@ describe('closeInterviewOnMove (T-2521, D-22521)', () => {
     ])('leaves the round alone on a move to %s / %s', async (to, status) => {
       const tx = mock({ round: scheduled() });
       await run(tx, { to, status });
-      expect(tx.interview.findFirst).not.toHaveBeenCalled();
+      expect(tx.interview.findMany).not.toHaveBeenCalled();
       expect(setPostInterviewStatus).not.toHaveBeenCalled();
     });
   });

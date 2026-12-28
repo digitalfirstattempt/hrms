@@ -75,10 +75,18 @@ export const INTERVIEW_PHASE_STATUSES: Record<InterviewPhase, readonly Interview
 /**
  * The statuses the Interviews tab shows (T-2470): Scheduled (never moved), Rescheduled (Scheduled and moved at least
  * once, derived from `rescheduleCount`, not stored) and Not attended (No show). They do not overlap, so they add up to
- * the pre-attendance phase. `GET /interviews?preAttendance=` takes one.
+ * the pre-attendance phase.
  */
 export const PRE_ATTENDANCE_STATUSES = ["SCHEDULED", "RESCHEDULED", "NO_SHOW"] as const;
 export type PreAttendanceStatus = (typeof PRE_ATTENDANCE_STATUSES)[number];
+
+/**
+ * The status tabs of Interviews (T-2560, D-22560): the rounds before attendance, then Cancelled, the candidates whose only
+ * rounds were cancelled and who can be booked again. Cancelled is outside the pre-attendance phase, so "All" leaves it out.
+ * `GET /interviews?preAttendance=` takes one.
+ */
+export const INTERVIEW_TAB_STATUSES = [...PRE_ATTENDANCE_STATUSES, "CANCELLED"] as const;
+export type InterviewTabStatus = (typeof INTERVIEW_TAB_STATUSES)[number];
 
 /** What an interview's status reads as: its status, or Rescheduled for a Scheduled round moved at least once. */
 export type InterviewDisplayStatus = InterviewStatus | "RESCHEDULED";

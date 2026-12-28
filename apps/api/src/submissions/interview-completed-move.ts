@@ -8,6 +8,11 @@ import {
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  CANCELLED_BY_SELECTION,
+  cancelComingRounds,
+} from '../interviews/cancel-coming-rounds.js';
+import { cancelRoundRequest } from '../interviews/no-show-return.js';
+import {
   roundOutcomeNote,
   setPostInterviewStatus,
   takeBackOutcome,
@@ -26,7 +31,7 @@ type RoundClose = {
   note: string;
 };
 
-/** What a move by hand says of a round that is due, or null when it says nothing (any other drop, D-22508d). */
+/** What a move by hand says of the interview, or null when it says nothing (any other drop, D-22508d). */
 function closeFor(
   to: Stage,
   status: SubmissionStatus | null,
@@ -43,12 +48,53 @@ function closeFor(
   return null;
 }
 
+/** The rounds of one submission that stand, latest first. */
+const STANDING_SELECT = {
+  id: true,
+  round: true,
+  status: true,
+  scheduledAt: true,
+  timeSet: true,
+} satisfies Prisma.InterviewSelect;
+
+type StandingRound = Prisma.InterviewGetPayload<{
+  select: typeof STANDING_SELECT;
+}>;
+
 /**
- * What a move by hand means for the interview (T-2521, D-22521, T-2536, D-22533, Book1 INTERVIEWS and LINEUPS: an attended
- * candidate leaves Interviews for Lineups). In the caller's transaction, after the stage move to `to`:
- * - the latest round, when it is still Scheduled and its day or time has come, is closed with its change-log row, as if it
- *   was closed on Interviews: Completed, with the result Selected on a move to Selected or Joined, or Not attended on a
- *   drop with that status. A round still to come is left alone, and so is any round on another drop (Not recorded);
+ * The round a move by hand closes (T-2521, T-2560), from the rounds that stand, latest first, or null:
+ * - a drop as Not attended: the latest round, when it is Scheduled and has come;
+ * - a move forward: the latest round that has come, when it is still Scheduled; else the latest round when it is Not
+ *   attended, which the move corrects; else, with no round Completed, the first round still to come: it took place early.
+ */
+function roundToClose(
+  rounds: readonly StandingRound[],
+  to: RoundClose['status'],
+  now: Date,
+): StandingRound | null {
+  const isDue = (r: StandingRound) =>
+    r.status === 'SCHEDULED' && r.scheduledAt <= now;
+  const isComing = (r: StandingRound) =>
+    r.status === 'SCHEDULED' && r.scheduledAt > now;
+  const latest = rounds[0];
+  if (!latest) return null;
+  if (to === 'NO_SHOW') return isDue(latest) ? latest : null;
+  const come = rounds.find((r) => !isComing(r));
+  if (come && isDue(come)) return come;
+  if (latest.status === 'NO_SHOW') return latest;
+  if (rounds.some((r) => r.status === 'COMPLETED')) return null;
+  return rounds.findLast(isComing) ?? null;
+}
+
+/**
+ * What a move by hand means for the interview (T-2521, D-22521, T-2536, D-22533, T-2560, D-22560, Book1 INTERVIEWS and
+ * LINEUPS: an attended candidate leaves Interviews for Lineups). In the caller's transaction, after the stage move to `to`:
+ * - one round (`roundToClose`) is closed with its change-log row, as if it was closed on Interviews: Completed, with the
+ *   result Selected on a move to Selected or Joined, or Not attended on a drop with that status. A Not attended round
+ *   corrected this way cancels the drop request it raised. On another drop a round that has come stays (Not recorded), and
+ *   `changeStage` has cancelled the ones to come;
+ * - after a round already Completed, a round still to come stays on a move to Interview completed (two facts, D-22505), and
+ *   on Selected or Joined every round still to come is cancelled: nobody needs it;
  * - the after-interview outcome is set, which puts the row on Lineups. On Selected and Joined it is Selected, only when a
  *   round was closed. On Interview completed it is that round's (1st or 2nd round done, else Interview done), or Interview
  *   done when no round was closed and there is no outcome yet; moved with the status Hold, it is Shortlisted, as a Hold
@@ -71,47 +117,62 @@ export async function closeInterviewOnMove(
   const close = closeFor(move.to, move.status);
   if (!close) return takeBackOutcome(tx, move);
   const reason = move.note?.trim() || null;
-  const latest = await tx.interview.findFirst({
+  // Bounded: the rounds of one submission.
+  const rounds = await tx.interview.findMany({
     where: { submissionId: move.submissionId, status: { not: 'CANCELLED' } },
     orderBy: [{ round: 'desc' }, { id: 'desc' }],
-    select: {
-      id: true,
-      round: true,
-      status: true,
-      scheduledAt: true,
-      timeSet: true,
-    },
+    select: STANDING_SELECT,
   });
+  const target = roundToClose(rounds, close.status, move.now);
   let closed: number | null = null;
-  if (latest?.status === 'SCHEDULED' && latest.scheduledAt <= move.now) {
+  if (target) {
     // Guarded on what was read, so a reschedule or a result landing meanwhile wins.
     const { count } = await tx.interview.updateMany({
       where: {
-        id: latest.id,
-        status: 'SCHEDULED',
-        scheduledAt: latest.scheduledAt,
+        id: target.id,
+        status: target.status,
+        scheduledAt: target.scheduledAt,
       },
       data: { status: close.status, result: close.result },
     });
     if (count > 0) {
-      closed = latest.round;
+      closed = target.round;
       await tx.interviewChange.create({
         data: {
-          interviewId: latest.id,
-          fromScheduledAt: latest.scheduledAt,
-          toScheduledAt: latest.scheduledAt,
-          fromTimeSet: latest.timeSet,
-          toTimeSet: latest.timeSet,
-          fromStatus: 'SCHEDULED',
+          interviewId: target.id,
+          fromScheduledAt: target.scheduledAt,
+          toScheduledAt: target.scheduledAt,
+          fromTimeSet: target.timeSet,
+          toTimeSet: target.timeSet,
+          fromStatus: target.status,
           toStatus: close.status,
           result: close.result,
           changedById: move.changedById,
           note: reason ?? close.note,
         },
       });
+      if (target.status === 'NO_SHOW') {
+        // As on Interviews (T-2509): approving it later would drop someone who did attend.
+        await cancelRoundRequest(tx, {
+          submissionId: move.submissionId,
+          round: target.round,
+          raisedBy: 'NO_SHOW',
+          changedById: move.changedById,
+          note: `Round ${target.round} is no longer Not attended.${reason ? ` ${reason}` : ''}`,
+        });
+      }
     }
   }
   if (close.status === 'NO_SHOW') return;
+  if (close.result) {
+    await cancelComingRounds(tx, {
+      submissionId: move.submissionId,
+      changedById: move.changedById,
+      why: CANCELLED_BY_SELECTION,
+      note: reason,
+      now: move.now,
+    });
+  }
   if (closed === null) {
     if (close.result) return;
     const { postInterviewStatus } = await tx.submission.findUniqueOrThrow({

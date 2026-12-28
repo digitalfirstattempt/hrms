@@ -10,6 +10,7 @@ import {
   INTERVIEW_PHASES,
   INTERVIEW_STATUS_LABEL,
   INTERVIEW_STATUSES,
+  INTERVIEW_TAB_STATUSES,
   PRE_ATTENDANCE_STATUSES,
   interviewDisplayStatus,
   todaysInterviewsHref,
@@ -112,6 +113,12 @@ describe("interview phases and the Interviews tab (T-2470, D-22469)", () => {
   it("lists Scheduled, Rescheduled and Not attended on the Interviews tab, each labelled", () => {
     expect([...PRE_ATTENDANCE_STATUSES]).toEqual(["SCHEDULED", "RESCHEDULED", "NO_SHOW"]);
     expect(PRE_ATTENDANCE_STATUSES.map((s) => INTERVIEW_DISPLAY_STATUS_LABEL[s])).toEqual(["Scheduled", "Rescheduled", "Not attended"]);
+  });
+
+  it("adds Cancelled as the last tab of Interviews, outside the pre-attendance phase (T-2560)", () => {
+    expect([...INTERVIEW_TAB_STATUSES]).toEqual([...PRE_ATTENDANCE_STATUSES, "CANCELLED"]);
+    expect(INTERVIEW_DISPLAY_STATUS_LABEL.CANCELLED).toBe("Cancelled");
+    expect(INTERVIEW_PHASE_STATUSES.PRE_ATTENDANCE).not.toContain("CANCELLED");
   });
 
   it("reads a Scheduled round moved at least once as Rescheduled, anything else as its status", () => {

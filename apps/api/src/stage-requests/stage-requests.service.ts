@@ -57,6 +57,10 @@ import {
 } from '../interviews/client-form-check.js';
 import { closeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
+import {
+  CANCELLED_BY_SELECTION,
+  cancelComingRounds,
+} from '../interviews/cancel-coming-rounds.js';
 import { STANDING_ROUND } from '../common/interview-outcome.js';
 import {
   JOINING_CONFIRMER_CLIENT,
@@ -595,6 +599,16 @@ export class StageRequestsService {
               request.statusChanges[0]?.note ?? null,
             ),
           });
+          // As the direct move and a result of a decider do (T-2560); a drop cancels them in `changeStage`.
+          if (request.toStage === 'SELECTED') {
+            await cancelComingRounds(tx, {
+              submissionId: request.submission.id,
+              changedById: caller.id,
+              why: CANCELLED_BY_SELECTION,
+              note: request.statusChanges[0]?.note ?? null,
+              now: new Date(),
+            });
+          }
         }
       }
       await createNotifications(tx, [

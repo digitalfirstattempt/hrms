@@ -22,24 +22,24 @@ import {
 const search = (query: string) => new URLSearchParams(query);
 
 describe("LINEUP_STATUSES (T-2470)", () => {
-  it("is the Interviews tab: Scheduled, Rescheduled and Not attended only", () => {
-    expect(LINEUP_STATUSES).toEqual(["SCHEDULED", "RESCHEDULED", "NO_SHOW"]);
+  it("is the Interviews tab: Scheduled, Rescheduled and Not attended, then Cancelled (T-2560)", () => {
+    expect(LINEUP_STATUSES).toEqual(["SCHEDULED", "RESCHEDULED", "NO_SHOW", "CANCELLED"]);
   });
 
-  it("shows All plus the three in the row, nothing under More", () => {
+  it("shows All plus the four in the row, nothing under More", () => {
     const { visible, overflow } = splitTabs(["ALL", ...LINEUP_STATUSES], MAX_VISIBLE_TABS);
-    expect(visible).toEqual(["ALL", "SCHEDULED", "RESCHEDULED", "NO_SHOW"]);
+    expect(visible).toEqual(["ALL", "SCHEDULED", "RESCHEDULED", "NO_SHOW", "CANCELLED"]);
     expect(overflow).toEqual([]);
   });
 
   it("counts every tab", () => {
-    expect(COUNTED_STATUSES).toEqual(["SCHEDULED", "RESCHEDULED", "NO_SHOW"]);
+    expect(COUNTED_STATUSES).toEqual(["SCHEDULED", "RESCHEDULED", "NO_SHOW", "CANCELLED"]);
   });
 });
 
 describe("lineupStatusLabel", () => {
   it("reads the tab labels, Not attended for No show", () => {
-    expect(LINEUP_STATUSES.map((status) => lineupStatusLabel(status, "TODAY"))).toEqual(["Scheduled", "Rescheduled", "Not attended"]);
+    expect(LINEUP_STATUSES.map((status) => lineupStatusLabel(status, "TODAY"))).toEqual(["Scheduled", "Rescheduled", "Not attended", "Cancelled"]);
   });
 
   it("reads the shared labels of a status or result off the tabs", () => {
@@ -55,7 +55,7 @@ describe("isOffTabStatus (T-2470)", () => {
     for (const status of LINEUP_STATUSES) expect(isOffTabStatus(status)).toBe(false);
   });
 
-  it.each(["COMPLETED", "CANCELLED", "SELECTED", "PENDING", "HOLD"] as const)("is true for %s, opened by a card or an older link", (status) => {
+  it.each(["COMPLETED", "SELECTED", "PENDING", "HOLD"] as const)("is true for %s, opened by a card or an older link", (status) => {
     expect(isOffTabStatus(status)).toBe(true);
   });
 });
@@ -131,8 +131,14 @@ describe("lineupStatusQuery (T-2470)", () => {
     expect(lineupStatusQuery("PENDING", "PAST")).toEqual({ phase: "PRE_ATTENDANCE", result: "PENDING" });
   });
 
-  it.each(["COMPLETED", "CANCELLED"] as const)("sends the off-tab status %s as status, without the phase", (status) => {
-    expect(lineupStatusQuery(status, "PAST")).toEqual({ status });
+  it("sends the tab Cancelled as preAttendance without the phase, which holds no cancelled round (T-2560)", () => {
+    for (const when of ["TODAY", "UPCOMING", "PAST"] as const) {
+      expect(lineupStatusQuery("CANCELLED", when)).toEqual({ preAttendance: "CANCELLED" });
+    }
+  });
+
+  it("sends the off-tab status Completed as status, without the phase", () => {
+    expect(lineupStatusQuery("COMPLETED", "PAST")).toEqual({ status: "COMPLETED" });
   });
 
   it.each(["SELECTED", "REJECTED", "NOT_INTERESTED", "HOLD"] as const)("sends the off-tab result %s as result, without the phase", (result) => {
@@ -147,13 +153,14 @@ describe("lineupTotalFilters", () => {
       { when: "TODAY", phase: "PRE_ATTENDANCE", preAttendance: "SCHEDULED" },
       { when: "TODAY", phase: "PRE_ATTENDANCE", preAttendance: "RESCHEDULED" },
       { when: "TODAY", phase: "PRE_ATTENDANCE", preAttendance: "NO_SHOW" },
+      { when: "TODAY", preAttendance: "CANCELLED" },
     ]);
   });
 
-  it.each(["UPCOMING", "PAST"] as const)("gives every count the table's time choice %s and the phase, so no count ignores them (T-2395)", (when) => {
+  it.each(["UPCOMING", "PAST"] as const)("gives every count the table's time choice %s and the phase (Cancelled apart, T-2560), so no count ignores them (T-2395)", (when) => {
     for (const filter of lineupTotalFilters(when)) {
       expect(filter.when).toBe(when);
-      expect(filter.phase).toBe("PRE_ATTENDANCE");
+      expect(filter.phase).toBe(filter.preAttendance === "CANCELLED" ? undefined : "PRE_ATTENDANCE");
     }
   });
 
@@ -219,9 +226,9 @@ describe("lineupAllCount", () => {
 
 describe("lineupCounts", () => {
   it("maps the totals back to All and each counted status", () => {
-    expect(lineupCounts([12, 9, 3, 0])).toEqual({
+    expect(lineupCounts([12, 9, 3, 0, 5])).toEqual({
       all: 12,
-      byStatus: { SCHEDULED: 9, RESCHEDULED: 3, NO_SHOW: 0 },
+      byStatus: { SCHEDULED: 9, RESCHEDULED: 3, NO_SHOW: 0, CANCELLED: 5 },
     });
   });
 
