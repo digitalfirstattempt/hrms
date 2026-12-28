@@ -313,6 +313,69 @@ export function vendorSubmitNote(vendorName: string): string {
   return `${VENDOR_SUBMIT_NOTE_PREFIX}${vendorName}.`;
 }
 
+/** The note of a stage-log row as first written (staff may edit it, `editStageRemark`). */
+const FIRST_NOTE_SELECT = {
+  note: true,
+  noteEdits: {
+    select: { previousNote: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: 1,
+  },
+} satisfies Prisma.SubmissionStageChangeSelect;
+
+/** Whether the vendor put the row forward itself: its first log row's note, as written, starts like `vendorSubmitNote`. */
+function isVendorPutForward(first: {
+  note: string | null;
+  noteEdits: readonly { previousNote: string | null }[];
+}): boolean {
+  const [firstEdit] = first.noteEdits;
+  const written = firstEdit ? firstEdit.previousNote : first.note;
+  return written?.startsWith(VENDOR_SUBMIT_NOTE_PREFIX) ?? false;
+}
+
+/**
+ * Which of these candidates their vendor put forward on a job that asked the agency's required-at-submission fields
+ * (T-2561, D-22561): any submission, live or not, so an answer does not go away when the job closes. A job published to
+ * every vendor asks none (D-945); one published only after the put-forward did ask. The ids must come from rows already
+ * read in the caller's scope.
+ */
+export async function candidatesAskedRequiredFields(
+  db: PrismaService,
+  candidateIds: readonly string[],
+): Promise<Set<string>> {
+  const first = await db.submissionStageChange.findMany({
+    where: {
+      fromStage: null,
+      submission: { candidateId: { in: [...candidateIds] } },
+    },
+    distinct: ['submissionId'],
+    select: {
+      ...FIRST_NOTE_SELECT,
+      createdAt: true,
+      submission: {
+        select: {
+          candidateId: true,
+          requirement: {
+            select: { publishedToVendors: true, publishedAt: true },
+          },
+        },
+      },
+    },
+  });
+  return new Set(
+    first
+      .filter((change) => {
+        const { publishedToVendors, publishedAt } =
+          change.submission.requirement;
+        const asked =
+          !publishedToVendors ||
+          (publishedAt !== null && change.createdAt < publishedAt);
+        return asked && isVendorPutForward(change);
+      })
+      .map((change) => change.submission.candidateId),
+  );
+}
+
 /**
  * What the stage log says of each vendor Lineups row (T-2502, D-22502): `submitted`, the vendor put it forward itself
  * (the first log row's note starts with `VENDOR_SUBMIT_NOTE_PREFIX`; only the start, because vendors are renamed and a
@@ -337,20 +400,12 @@ export async function vendorLineupMarks(
       submissionId: true,
       fromStage: true,
       toStage: true,
-      note: true,
-      noteEdits: {
-        select: { previousNote: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        take: 1,
-      },
+      ...FIRST_NOTE_SELECT,
     },
   });
   for (const change of changes) {
     if (change.toStage === 'JOINED') joined.add(change.submissionId);
-    if (change.fromStage !== null) continue;
-    const [firstEdit] = change.noteEdits;
-    const written = firstEdit ? firstEdit.previousNote : change.note;
-    if (written?.startsWith(VENDOR_SUBMIT_NOTE_PREFIX)) {
+    if (change.fromStage === null && isVendorPutForward(change)) {
       submitted.add(change.submissionId);
     }
   }

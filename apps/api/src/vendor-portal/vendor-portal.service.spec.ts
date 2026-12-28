@@ -275,6 +275,8 @@ describe('VendorPortalService', () => {
     // The vendor form asks no question of the agency's own unless a test gives some.
     customField.findMany.mockReset();
     customField.findMany.mockResolvedValue([]);
+    submissionStageChange.findMany.mockReset();
+    submissionStageChange.findMany.mockResolvedValue([]);
     requirement.findMany.mockReset();
     requirement.findMany.mockImplementation(
       (args: { where: { AND: [{ id: { in: string[] } }, unknown] } }) =>
@@ -288,13 +290,19 @@ describe('VendorPortalService', () => {
     );
   });
 
-  /** The reads of the required-at-submission fields: the answer sent back also reads the form's questions (T-2561). */
+  /** The reads of the required-at-submission fields a submit checks, not those of the answer sent back (T-2561). */
   const requiredFieldReads = () =>
-    customField.findMany.mock.calls.filter(
-      (args) =>
-        (args[0] as { where: { requiredAtSubmission?: boolean } }).where
-          .requiredAtSubmission,
-    );
+    customField.findMany.mock.calls.filter((args) => {
+      const { where } = args[0] as {
+        where: {
+          requiredAtSubmission?: boolean;
+          askOnApplicationForms?: boolean;
+        };
+      };
+      return (
+        where.requiredAtSubmission && where.askOnApplicationForms === undefined
+      );
+    });
 
   const query = (extra: Partial<ListVendorSubmissionsQuery> = {}) =>
     Object.assign(
@@ -1085,13 +1093,25 @@ describe('VendorPortalService', () => {
         expect(candidate.findMany.mock.calls[0][0].where).toEqual({
           AND: [scope, { archivedAt: null }],
         });
-        expect(customField.findMany).toHaveBeenCalledTimes(1);
-        expect(customField.findMany.mock.calls[0][0].where).toEqual({
-          agencyId: vendor.agencyId,
-          entity: 'CANDIDATE',
-          archivedAt: null,
-          askOnApplicationForms: true,
-        });
+        expect(
+          customField.findMany.mock.calls.map(
+            (args) => (args[0] as { where: unknown }).where,
+          ),
+        ).toEqual([
+          {
+            agencyId: vendor.agencyId,
+            entity: 'CANDIDATE',
+            archivedAt: null,
+            askOnApplicationForms: true,
+          },
+          {
+            agencyId: vendor.agencyId,
+            entity: 'CANDIDATE',
+            archivedAt: null,
+            requiredAtSubmission: true,
+            askOnApplicationForms: false,
+          },
+        ]);
       },
     );
 
@@ -1112,6 +1132,118 @@ describe('VendorPortalService', () => {
         [{ ...OWN, value: false }],
         [{ ...OWN, value: null }],
       ]);
+    });
+
+    describe('the required fields a job asked at put forward', () => {
+      const BIKE = {
+        id: 'f-bike',
+        label: 'Own bike',
+        type: 'BOOLEAN',
+        options: [],
+      };
+      const LATER = { ...SHIFT, id: 'f-later', label: 'Asked later' };
+      const answered = {
+        ...filled,
+        customFields: { ...filled.customFields, 'f-bike': false },
+      };
+      const fields = (asked: unknown[], required: unknown[]) =>
+        customField.findMany.mockImplementation(
+          (args: { where: { askOnApplicationForms?: boolean } }) =>
+            Promise.resolve(
+              args.where.askOnApplicationForms ? asked : required,
+            ),
+        );
+      const putForward = (extra: Record<string, unknown> = {}) => ({
+        note: 'Submitted by vendor Deepa Staffing.',
+        createdAt: new Date('2026-12-10T06:00:00.000Z'),
+        noteEdits: [],
+        submission: {
+          candidateId: 'cand-1',
+          requirement: { publishedToVendors: false, publishedAt: null },
+        },
+        ...extra,
+      });
+      const onPublished = (publishedAt: string | null) =>
+        putForward({
+          submission: {
+            candidateId: 'cand-1',
+            requirement: {
+              publishedToVendors: true,
+              publishedAt: publishedAt ? new Date(publishedAt) : null,
+            },
+          },
+        });
+
+      it.each([
+        ['the main login', vendor],
+        ['a seat', seat],
+      ])(
+        'come back to %s after the form’s questions, blank ones left out, and no other field',
+        async (_who, login) => {
+          fields([PRODUCT], [BIKE, LATER]);
+          submissionStageChange.findMany.mockResolvedValue([putForward()]);
+          const [item, other] = await listed(
+            [answered, { ...answered, id: 'cand-2' }],
+            login,
+          );
+          expect(item.customFields).toEqual([
+            { ...PRODUCT, value: 'Cards' },
+            { ...BIKE, value: false },
+          ]);
+          // Not put forward by the vendor: only the form's own question.
+          expect(other.customFields).toEqual([{ ...PRODUCT, value: 'Cards' }]);
+          expect(JSON.stringify([item, other])).not.toMatch(
+            /f-internal|over 4 LPA|f-archived|Asked later/,
+          );
+          expect(submissionStageChange.findMany.mock.calls[0][0].where).toEqual(
+            {
+              fromStage: null,
+              submission: { candidateId: { in: ['cand-1', 'cand-2'] } },
+            },
+          );
+        },
+      );
+
+      it.each([
+        ['staff put it forward', putForward({ note: 'Good fit' }), false],
+        ['the log has no note', putForward({ note: null }), false],
+        [
+          'staff wrote the vendor’s words over their own note',
+          putForward({ noteEdits: [{ previousNote: 'Good fit' }] }),
+          false,
+        ],
+        [
+          'staff edited the vendor’s note since',
+          putForward({
+            note: 'Good fit',
+            noteEdits: [{ previousNote: 'Submitted by vendor Old name.' }],
+          }),
+          true,
+        ],
+        [
+          'the job was published to every vendor already, so it asked none',
+          onPublished('2026-12-01T00:00:00.000Z'),
+          false,
+        ],
+        [
+          'the job was published only afterwards',
+          onPublished('2026-12-20T00:00:00.000Z'),
+          true,
+        ],
+        ['the published job has no date', onPublished(null), false],
+      ])('when %s', async (_case, change, shown) => {
+        fields([], [BIKE]);
+        submissionStageChange.findMany.mockResolvedValue([change]);
+        expect((await listed([answered]))[0].customFields).toEqual(
+          shown ? [{ ...BIKE, value: false }] : [],
+        );
+      });
+
+      it('read no stage log while every required field is on the form already', async () => {
+        fields([PRODUCT], []);
+        await listed([answered]);
+        expect(submissionStageChange.findMany).not.toHaveBeenCalled();
+      });
     });
 
     it('reads no question for an empty page', async () => {
@@ -1803,7 +1935,11 @@ describe('VendorPortalService', () => {
 
     it('no answers write no value, and read the fields only for the answer sent back (T-2561)', async () => {
       await service.submit(vendor, dto);
-      expect(customField.findMany).toHaveBeenCalledTimes(1);
+      // The form's own questions and the required fields, both read after the candidate was added.
+      expect(customField.findMany).toHaveBeenCalledTimes(2);
+      expect(customField.findMany.mock.invocationCallOrder[0]).toBeGreaterThan(
+        create.mock.invocationCallOrder[0],
+      );
       expect(queryRaw).not.toHaveBeenCalled();
       expect(candidate.updateMany).not.toHaveBeenCalled();
     });

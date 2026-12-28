@@ -71,8 +71,8 @@ export class VendorSubmissionJob {
 }
 
 /**
- * One of the agency's questions the vendor form asks, with the candidate's current answer (T-2561, D-22561). A field the
- * form does not ask is never sent, not even its label.
+ * One of the agency's questions the vendor was asked, with the candidate's current answer (T-2561, D-22561). A field
+ * neither the form nor the candidate's job asked is never sent, not even its label.
  */
 export class VendorSubmissionField extends ApplicationFieldResponse {
   @ApiProperty({
@@ -135,7 +135,10 @@ export class VendorSubmissionResponse {
   @ApiProperty({ type: String, nullable: true })
   currentCompany: string | null;
 
-  /** The live questions of the vendor form in form order, each with its answer or null (T-2561). */
+  /**
+   * The live questions of the vendor form in form order, each with its answer or null, then the answered
+   * required-at-submission fields the vendor's put-forward asked (T-2561).
+   */
   @ApiProperty({ type: [VendorSubmissionField] })
   customFields: VendorSubmissionField[];
 

@@ -100,6 +100,7 @@ import {
 } from '../submissions/lineups.js';
 import type { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
 import {
+  candidatesAskedRequiredFields,
   latestPostInterviewChanges,
   latestStageMoves,
   lineupDateOf,
@@ -431,20 +432,52 @@ type SubmissionPageFacts = {
   visibleJobIds: ReadonlySet<string>;
   /** The questions the vendor form asks (`applicationFields`). */
   asked: readonly ApplicationFieldResponse[];
+  /** The required-at-submission fields that form does not ask, and the candidates whose vendor a job asked them of. */
+  required: readonly ApplicationFieldResponse[];
+  requiredAskedOf: ReadonlySet<string>;
   /** The joinings whose payout waits for the client's invoice. */
   awaitsInvoice: ReadonlySet<string>;
 };
 
 /**
- * The vendor form's questions with this candidate's answers (T-2561): built from the questions, never from the stored
- * map, so a staff-only, archived or unknown field cannot reach the vendor.
+ * The questions the vendor was asked with this candidate's answers (T-2561): the form's own, then the required fields
+ * its job asked (`required`, only the answered ones: a put-forward never leaves one blank). Built from the questions,
+ * never from the stored map, so a staff-only, archived or unknown field cannot reach the vendor.
  */
 function askedValues(
   asked: readonly ApplicationFieldResponse[],
+  required: readonly ApplicationFieldResponse[],
   stored: Prisma.JsonValue,
 ): VendorSubmissionField[] {
   const values = readCustomValues(stored);
-  return asked.map((field) => ({ ...field, value: values[field.id] ?? null }));
+  const answer = (field: ApplicationFieldResponse) => ({
+    ...field,
+    value: values[field.id] ?? null,
+  });
+  return [
+    ...asked.map(answer),
+    ...required.map(answer).filter((field) => field.value !== null),
+  ];
+}
+
+/** The agency's live required-at-submission fields (T-2406), oldest first: what a vendor may fill and read of them. */
+function requiredFields(
+  db: Pick<Prisma.TransactionClient, 'customField'>,
+  agencyId: string,
+  filter: Pick<Prisma.CustomFieldWhereInput, 'askOnApplicationForms'> = {},
+): Promise<ApplicationFieldResponse[]> {
+  return db.customField.findMany({
+    where: {
+      agencyId,
+      entity: 'CANDIDATE',
+      archivedAt: null,
+      requiredAtSubmission: true,
+      ...filter,
+    },
+    select: { id: true, label: true, type: true, options: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: CANDIDATE_FIELDS_MAX,
+  });
 }
 
 /**
@@ -460,7 +493,15 @@ function referenceOf(
 
 function toResponse(
   row: SubmissionRow,
-  { rules, payouts, visibleJobIds, asked, awaitsInvoice }: SubmissionPageFacts,
+  {
+    rules,
+    payouts,
+    visibleJobIds,
+    asked,
+    required,
+    requiredAskedOf,
+    awaitsInvoice,
+  }: SubmissionPageFacts,
 ): VendorSubmissionResponse {
   const {
     customFields,
@@ -505,7 +546,11 @@ function toResponse(
     : latestCall?.outcome;
   return {
     ...fields,
-    customFields: askedValues(asked, customFields),
+    customFields: askedValues(
+      asked,
+      requiredAskedOf.has(row.id) ? required : [],
+      customFields,
+    ),
     resume,
     status,
     statusLabel: status ? VENDOR_CANDIDATE_STATUS_LABEL[status] : null,
@@ -641,7 +686,7 @@ export class VendorPortalService {
     rows: readonly SubmissionRow[],
     today: string,
   ): Promise<SubmissionPageFacts> {
-    const [rules, payouts, visibleJobIds, asked, awaitsInvoice] =
+    const [rules, payouts, visibleJobIds, questions, awaitsInvoice] =
       await Promise.all([
         loadPipelineRules(this.prisma, vendor.agencyId),
         this.payoutsOf(
@@ -650,16 +695,43 @@ export class VendorPortalService {
           today,
         ),
         this.visibleJobIds(vendor, rows),
-        rows.length === 0
-          ? Promise.resolve([])
-          : applicationFields(this.prisma, vendor.agencyId),
+        this.questionsOf(vendor, rows),
         joiningsAwaitingInvoice(
           this.prisma,
           vendor,
           rows.flatMap((row) => row.submissions[0]?.joining?.id ?? []),
         ),
       ]);
-    return { rules, payouts, visibleJobIds, asked, awaitsInvoice };
+    return { rules, payouts, visibleJobIds, ...questions, awaitsInvoice };
+  }
+
+  /**
+   * The custom fields the submit form asked for these candidates (T-2561, D-22561): the form's own list for all of them,
+   * and the required-at-submission fields not on it for those whose vendor a job asked them of.
+   */
+  private async questionsOf(
+    vendor: VendorSession,
+    rows: readonly SubmissionRow[],
+  ): Promise<
+    Pick<SubmissionPageFacts, 'asked' | 'required' | 'requiredAskedOf'>
+  > {
+    if (rows.length === 0) {
+      return { asked: [], required: [], requiredAskedOf: new Set() };
+    }
+    const [asked, required] = await Promise.all([
+      applicationFields(this.prisma, vendor.agencyId),
+      requiredFields(this.prisma, vendor.agencyId, {
+        askOnApplicationForms: false,
+      }),
+    ]);
+    const requiredAskedOf =
+      required.length === 0
+        ? new Set<string>()
+        : await candidatesAskedRequiredFields(
+            this.prisma,
+            rows.map((row) => row.id),
+          );
+    return { asked, required, requiredAskedOf };
   }
 
   /**
@@ -980,17 +1052,7 @@ export class VendorPortalService {
     candidateId: string,
     input: Record<string, unknown>,
   ): Promise<void> {
-    const defs = await tx.customField.findMany({
-      where: {
-        agencyId,
-        entity: 'CANDIDATE',
-        archivedAt: null,
-        requiredAtSubmission: true,
-      },
-      select: { id: true, label: true, type: true, options: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: CANDIDATE_FIELDS_MAX,
-    });
+    const defs = await requiredFields(tx, agencyId);
     const changes = normalizeCustomChanges(defs, input);
     const [locked] = await tx.$queryRaw<{ customFields: Prisma.JsonValue }[]>`
       SELECT "customFields" FROM "candidates"
