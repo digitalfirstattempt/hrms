@@ -132,6 +132,17 @@ export function useUpdateClientAnswers() {
   });
 }
 
+/**
+ * The candidate's known details the client form is filled from (`GET /submissions/:id/client-answers`, T-2564): under the
+ * form's own scope, so it answers someone who may fill the form but not open the candidate. A save refreshes it.
+ */
+export function useClientFormBasics(id: string) {
+  return useQuery({
+    queryKey: [...PIPELINE, "client-form-basics", id],
+    queryFn: () => unwrap(api.GET("/submissions/{id}/client-answers", { params: { path: { id } } })),
+  });
+}
+
 /** Moves a submission to another stage (`POST /submissions/:id/move`); the API logs the move. */
 export function useMoveSubmission() {
   const queryClient = useQueryClient();

@@ -18,7 +18,7 @@ export function LoadError({ error, compact, onRetry }: { error: unknown; compact
   return (
     <div className="flex flex-wrap items-center gap-2">
       <ErrorNote className="flex-1">{errorMessage(error)}</ErrorNote>
-      <Button variant="outline" size="sm" onClick={onRetry}>
+      <Button type="button" variant="outline" size="sm" onClick={onRetry}>
         Try again
       </Button>
     </div>

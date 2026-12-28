@@ -42,6 +42,7 @@ import {
   ClientTrackerPersonPage,
   ClientTrackerRequirementOptionPage,
 } from './dto/client-tracker.response.js';
+import { ClientFormBasicsResponse } from './dto/client-form-basics.response.js';
 import { UpdateClientAnswersDto } from './dto/update-client-answers.dto.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -309,6 +310,17 @@ export class SubmissionsController {
     @Body() body: EditStageRemarkDto,
   ): Promise<StageChangeResponse> {
     return this.submissions.editStageRemark(user, id, changeId, body);
+  }
+
+  /** The candidate's known details the client form is filled from, read only, for whoever may fill it (T-2564, D-22564). */
+  @Get(':id/client-answers')
+  @ApiOkResponse({ type: ClientFormBasicsResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  clientFormBasics(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ClientFormBasicsResponse> {
+    return this.submissions.clientFormBasics(user, id);
   }
 
   /** Fills or corrects the client form after the candidate was put forward (T-2465); the change goes in the candidate's notes. */

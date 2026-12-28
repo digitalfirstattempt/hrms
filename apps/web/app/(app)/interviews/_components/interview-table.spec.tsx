@@ -14,6 +14,7 @@ const form = vi.hoisted(() => ({ useSubmission: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/app/(app)/candidates/pipeline/_components/queries", () => ({
   useSubmission: form.useSubmission,
+  useClientFormBasics: () => ({ data: undefined, error: null, refetch: vi.fn() }),
   useUpdateClientAnswers: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }),
 }));
 vi.mock("./queries", () => ({ useUpdateInterview: () => ({ mutate: vi.fn(), isPending: false, isError: false, error: null }) }));

@@ -29,6 +29,7 @@ vi.mock("@/app/(app)/settings/_components/rejection-reason-queries", () => ({ us
 vi.mock("./queries", () => ({
   useMoveSubmission: () => mocks.move,
   useAskStageChange: () => mocks.ask,
+  useClientFormBasics: () => ({ data: undefined, error: null, refetch: vi.fn() }),
   useUpdateClientAnswers: () => mocks.update,
 }));
 

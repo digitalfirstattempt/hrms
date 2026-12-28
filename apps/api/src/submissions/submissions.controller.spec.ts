@@ -128,7 +128,7 @@ describe('SubmissionsController tracker permissions (T-2512)', () => {
 describe('SubmissionsController client tracker and client answers (T-2465)', () => {
   const ALLOWED: Role[] = ['BOSS', 'MANAGER', 'TL', 'RECRUITER'];
 
-  it.each(['updateClientAnswers'])(
+  it.each(['updateClientAnswers', 'clientFormBasics'])(
     '%s is open to the recruiting roles only',
     (name) => {
       expect(rolesOf(name)).toEqual(ALLOWED);
@@ -151,12 +151,16 @@ describe('SubmissionsController client tracker and client answers (T-2465)', () 
     expect(Reflect.getMetadata('path', handler('updateClientAnswers'))).toBe(
       ':id/client-answers',
     );
+    expect(Reflect.getMetadata('path', handler('clientFormBasics'))).toBe(
+      ':id/client-answers',
+    );
   });
 
   it('passes the caller, the query and the body to the service', async () => {
     const service = {
       clientTracker: vi.fn().mockResolvedValue({ items: [] }),
       updateClientAnswers: vi.fn().mockResolvedValue({ id: ID }),
+      clientFormBasics: vi.fn().mockResolvedValue({ name: 'Deepa' }),
     };
     const ctrl = new SubmissionsController(
       service as unknown as SubmissionsService,
@@ -179,6 +183,10 @@ describe('SubmissionsController client tracker and client answers (T-2465)', () 
       id: ID,
     });
     expect(service.updateClientAnswers).toHaveBeenCalledWith(user, ID, body);
+    await expect(ctrl.clientFormBasics(user, ID)).resolves.toEqual({
+      name: 'Deepa',
+    });
+    expect(service.clientFormBasics).toHaveBeenCalledWith(user, ID);
   });
 });
 
