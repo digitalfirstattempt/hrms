@@ -33,7 +33,7 @@ export function describeReplacementEnd(endsOn: string | null): string | null {
  */
 export function describeReplacementDays(days: number | null | undefined): string | null {
   if (days == null) return null;
-  return `Replacement period: ${days === 1 ? "1 day" : `${days} days`} after joining`;
+  return `Replacement period: ${dayCount(days)} after joining`;
 }
 
 /**
@@ -79,6 +79,14 @@ export function describeJobPayoutTerm(term: JobPayoutTermFacts): string[] {
     .sort((a, b) => a.fromJoinings - b.fromJoinings)
     .map((t) => `From ${t.fromJoinings} ${t.fromJoinings === 1 ? "joining" : "joinings"}: ${formatPaise(t.amountPaise)} each`);
 }
+
+/** Days as a count: "1 day", "60 days"; `0` is a value. The vendor's payment days on its Lineups and job card (T-2561). */
+export function dayCount(days: number): string {
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+/** A share-of-the-fee payout with no amount yet, in place of a dash (T-2561, D-22561). It names no percent and no fee. */
+export const PAYOUT_AWAITS_INVOICE = "Amount set once the client is invoiced";
 
 /** The API's status of a payout (`payoutStanding`), the fields the lines below read. */
 type PayoutStandingFacts = { bucket: VendorEarningsBucket | null; payableOn: string | null; waitsFor: VendorPayoutWait | null };

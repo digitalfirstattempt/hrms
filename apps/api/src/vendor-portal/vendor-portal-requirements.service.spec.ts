@@ -676,10 +676,14 @@ describe('VendorPortalRequirementsService.payoutTerm (T-1791, T-2412)', () => {
       replacementDays: 60,
     });
     const findTerm = vi.fn().mockResolvedValue(term);
+    const findVersions = vi.fn().mockResolvedValue([]);
+    const findVendor = vi.fn().mockResolvedValue({ payoutDays: null });
     Object.assign(ctx.prisma, {
       requirementPayoutTerm: { findFirst: findTerm },
+      vendorCommercialAgreement: { findMany: findVersions },
+      vendor: { findUniqueOrThrow: findVendor },
     });
-    return { ...ctx, findTerm };
+    return { ...ctx, findTerm, findVersions, findVendor };
   }
 
   it("returns only this vendor's own term on a visible job, wrapped as `term`", async () => {
@@ -699,6 +703,7 @@ describe('VendorPortalRequirementsService.payoutTerm (T-1791, T-2412)', () => {
         replacementDays: 60,
         updatedAt: '2026-12-01T10:00:00.000Z',
       },
+      paymentDays: null,
     });
     expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
       where: { AND: [{ id: JOB_ID }, VISIBLE] },
@@ -736,15 +741,64 @@ describe('VendorPortalRequirementsService.payoutTerm (T-1791, T-2412)', () => {
     const { service } = withTerm(null);
     await expect(service.payoutTerm(vendor, JOB_ID)).resolves.toEqual({
       term: null,
+      paymentDays: null,
     });
   });
 
+  it.each([
+    [
+      'a term',
+      {
+        kind: 'FLAT_PER_JOINING',
+        amountPaise: 1,
+        basisPoints: null,
+        slabs: null,
+        updatedAt,
+      },
+    ],
+    ['no term', null],
+  ])(
+    'gives the vendor’s own payment days with %s; the replacement days only with one (T-2561, D-22523 line 10)',
+    async (_name, term) => {
+      const { service, findVersions, findVendor } = withTerm(term);
+      findVendor.mockResolvedValue({ payoutDays: 45 });
+      const out = await service.payoutTerm(vendor, JOB_ID);
+      expect(out.paymentDays).toBe(45);
+      expect(out.term?.replacementDays).toBe(term ? 60 : undefined);
+      expect(out).not.toHaveProperty('replacementDays');
+      expect(findVendor).toHaveBeenCalledWith({
+        where: { id: VENDOR_ID },
+        select: { payoutDays: true },
+      });
+      expect(findVersions.mock.calls[0][0].where).toEqual({
+        vendorId: VENDOR_ID,
+        voidedAt: null,
+      });
+    },
+  );
+
+  it('takes the agreement in force today in India, not in UTC (T-2561)', async () => {
+    const { service, findVersions, findVendor } = withTerm(null);
+    findVendor.mockResolvedValue({ payoutDays: 45 });
+    findVersions.mockResolvedValue([
+      { effectiveFrom: new Date('2026-12-02T00:00:00Z'), payoutDays: 15 },
+    ]);
+    const at = async (now: string) =>
+      (await service.payoutTerm(vendor, JOB_ID, new Date(now))).paymentDays;
+    // 18:29 UTC is still 1 December in India; 18:30 UTC is the 2nd.
+    expect(await at('2026-12-01T18:29:00Z')).toBe(45);
+    expect(await at('2026-12-01T18:30:00Z')).toBe(15);
+  });
+
   it('is a 404 for a job out of the vendor scope, and reads no term', async () => {
-    const { prisma, service, findTerm } = withTerm(null);
+    const { prisma, service, findTerm, findVersions, findVendor } =
+      withTerm(null);
     prisma.requirement.findFirst.mockResolvedValue(null);
     await expect(service.payoutTerm(vendor, JOB_ID)).rejects.toThrow(
       new NotFoundException('This requirement was not found.'),
     );
     expect(findTerm).not.toHaveBeenCalled();
+    expect(findVersions).not.toHaveBeenCalled();
+    expect(findVendor).not.toHaveBeenCalled();
   });
 });

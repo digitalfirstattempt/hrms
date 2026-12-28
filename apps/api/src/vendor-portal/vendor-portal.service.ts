@@ -32,12 +32,14 @@ import type { VendorSession } from '../auth/vendor-session.js';
 import {
   applyCustomChanges,
   normalizeCustomChanges,
+  readCustomValues,
 } from '../custom-fields/custom-fields.js';
 import {
   applicationAnswers,
   applicationFields,
   fillEmptyCustomValues,
 } from '../custom-fields/application-fields.js';
+import type { ApplicationFieldResponse } from '../custom-fields/dto/application-field.response.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
@@ -81,13 +83,14 @@ import type { ListVendorLineupsQuery } from './dto/list-vendor-lineups.query.js'
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
+import { joiningsAwaitingInvoice } from './payout-awaits-invoice.js';
 import { gateProblem } from './submission-gates.js';
 import { submissionCheck } from './submit-for-approval.js';
+import { paymentDaysOn, paymentDaysVersions } from './vendor-payment-days.js';
 import { notifyVendorOnboarding } from '../vendors/vendor-onboarding-notices.js';
 import { LATEST_ROUND } from '../common/interview-outcome.js';
 import { seatLines } from '../common/seat-invoice-line.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
-import { agreementOn } from '../vendors/commercial-terms.js';
 import {
   dueInDaysFrom,
   LINEUP_LABEL_WHERE,
@@ -97,6 +100,7 @@ import {
 } from '../submissions/lineups.js';
 import type { SetLineupRemarkDto } from '../submissions/dto/set-lineup-remark.dto.js';
 import {
+  candidatesAskedRequiredFields,
   latestPostInterviewChanges,
   latestStageMoves,
   lineupDateOf,
@@ -110,6 +114,7 @@ import type {
 import type {
   VendorStatusHistoryPage,
   VendorStatusStep,
+  VendorSubmissionField,
   VendorSubmissionFormResponse,
   VendorSubmissionPage,
   VendorSubmissionPayout,
@@ -185,6 +190,13 @@ const SUBMISSION_SELECT = {
   currentCtcPaise: true,
   expectedCtcPaise: true,
   noticePeriodDays: true,
+  education: true,
+  sector: true,
+  currentCompany: true,
+  // Read only to take the answers to the vendor form's own questions (`askedValues`); never sent as stored (T-2561).
+  customFields: true,
+  // The candidate's latest call, for one with no live job (T-2561, D-22561): the outcome alone.
+  latestCall: { select: { outcome: true } },
   resumeFileName: true,
   resumeMimeType: true,
   resumeSizeBytes: true,
@@ -203,7 +215,8 @@ const SUBMISSION_SELECT = {
       callStatus: true,
       rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
       // The joining day only (T-2468): shown once the candidate has Joined. No EMP ID, last day or money.
-      joining: { select: { joiningDate: true } },
+      // The id only asks whether its payout waits for the invoice (`joiningsAwaitingInvoice`); never sent.
+      joining: { select: { id: true, joiningDate: true } },
       requirement: {
         select: {
           // Only to ask whether the vendor may see the job (`visibleJobIds`); never sent.
@@ -312,6 +325,8 @@ const LINEUP_SELECT = {
       phone: true,
       currentLocation: true,
       vendor: { select: { payoutDays: true } },
+      // The Reference (T-2561): the vendor's own login, never the staff owner or credited recruiter.
+      submittedByVendorUser: { select: { isMain: true, name: true } },
     },
   },
   requirement: {
@@ -334,9 +349,6 @@ const LINEUP_SELECT = {
   // The latest round that stands, as staff Lineups print it (T-2508).
   interviews: LATEST_ROUND,
 } satisfies Prisma.SubmissionSelect;
-
-/** Agreement versions read for one vendor's payment days (T-2471); a vendor has a handful. */
-export const LINEUP_AGREEMENTS_MAX = 200;
 
 /**
  * The Dropped rows that ended as `status` for the vendor: the `where` twin of `vendorCandidateStatus` (`droppedAs`): the
@@ -413,13 +425,87 @@ export function vendorLineupsWhere(
   return { AND: filters };
 }
 
+/** What a page of submissions is mapped with, read once for all its rows. */
+type SubmissionPageFacts = {
+  rules: readonly PipelineStageRule[];
+  payouts: ReadonlyMap<string, VendorSubmissionPayout>;
+  visibleJobIds: ReadonlySet<string>;
+  /** The questions the vendor form asks (`applicationFields`). */
+  asked: readonly ApplicationFieldResponse[];
+  /** The required-at-submission fields that form does not ask, and the candidates whose vendor a job asked them of. */
+  required: readonly ApplicationFieldResponse[];
+  requiredAskedOf: ReadonlySet<string>;
+  /** The joinings whose payout waits for the client's invoice. */
+  awaitsInvoice: ReadonlySet<string>;
+};
+
+/**
+ * The questions the vendor was asked with this candidate's answers (T-2561): the form's own, then the required fields
+ * its job asked (`required`, only the answered ones: a put-forward never leaves one blank). Built from the questions,
+ * never from the stored map, so a staff-only, archived or unknown field cannot reach the vendor.
+ */
+function askedValues(
+  asked: readonly ApplicationFieldResponse[],
+  required: readonly ApplicationFieldResponse[],
+  stored: Prisma.JsonValue,
+): VendorSubmissionField[] {
+  const values = readCustomValues(stored);
+  const answer = (field: ApplicationFieldResponse) => ({
+    ...field,
+    value: values[field.id] ?? null,
+  });
+  return [
+    ...asked.map(answer),
+    ...required.map(answer).filter((field) => field.value !== null),
+  ];
+}
+
+/** The agency's live required-at-submission fields (T-2406), oldest first: what a vendor may fill and read of them. */
+function requiredFields(
+  db: Pick<Prisma.TransactionClient, 'customField'>,
+  agencyId: string,
+  filter: Pick<Prisma.CustomFieldWhereInput, 'askOnApplicationForms'> = {},
+): Promise<ApplicationFieldResponse[]> {
+  return db.customField.findMany({
+    where: {
+      agencyId,
+      entity: 'CANDIDATE',
+      archivedAt: null,
+      requiredAtSubmission: true,
+      ...filter,
+    },
+    select: { id: true, label: true, type: true, options: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: CANDIDATE_FIELDS_MAX,
+  });
+}
+
+/**
+ * Who at the vendor sent a candidate (T-2561, D-22561): the recruiter seat by name; the main login has none and is the
+ * company itself, and so is a candidate no login sent.
+ */
+function referenceOf(
+  login: { isMain: boolean; name: string | null } | null,
+  vendorName: string,
+): string {
+  return (!login?.isMain && login?.name?.trim()) || vendorName;
+}
+
 function toResponse(
   row: SubmissionRow,
-  rules: readonly PipelineStageRule[],
-  payout: VendorSubmissionPayout | null,
-  visibleJobIds: ReadonlySet<string>,
+  {
+    rules,
+    payouts,
+    visibleJobIds,
+    asked,
+    required,
+    requiredAskedOf,
+    awaitsInvoice,
+  }: SubmissionPageFacts,
 ): VendorSubmissionResponse {
   const {
+    customFields,
+    latestCall,
     resumeFileName,
     resumeMimeType,
     resumeSizeBytes,
@@ -454,9 +540,17 @@ function toResponse(
         submissions[0].status,
       )
     : null;
-  const callStatus = submissions[0]?.callStatus;
+  // A live job's own status wins, even while nobody called on it; the candidate's latest call only without one (T-2561).
+  const callStatus = submissions[0]
+    ? submissions[0].callStatus
+    : latestCall?.outcome;
   return {
     ...fields,
+    customFields: askedValues(
+      asked,
+      requiredAskedOf.has(row.id) ? required : [],
+      customFields,
+    ),
     resume,
     status,
     statusLabel: status ? VENDOR_CANDIDATE_STATUS_LABEL[status] : null,
@@ -483,7 +577,8 @@ function toResponse(
     remark: vendorRemark,
     submittedAt: createdAt.toISOString(),
     joiningDate: vendorJoiningDate(submissions[0]),
-    payout,
+    payout: payouts.get(row.id) ?? null,
+    payoutAwaitsInvoice: awaitsInvoice.has(submissions[0]?.joining?.id ?? ''),
   };
 }
 
@@ -561,7 +656,6 @@ export class VendorPortalService {
       this.prisma.submission.count({
         where: vendorLineupsWhere(vendor, { stage }),
       });
-    const rules = await loadPipelineRules(this.prisma, vendor.agencyId);
     const [rows, total, all, selected, joined] = await this.prisma.$transaction(
       [
         this.prisma.candidate.findMany({
@@ -576,21 +670,68 @@ export class VendorPortalService {
         lineupsAt('JOINED'),
       ],
     );
-    const payouts = await this.payoutsOf(
-      vendor,
-      rows.map((row) => row.id),
-      indiaDay(now),
-    );
-    const visibleJobs = await this.visibleJobIds(vendor, rows);
+    const facts = await this.pageFacts(vendor, rows, indiaDay(now));
     return {
-      items: rows.map((row) =>
-        toResponse(row, rules, payouts.get(row.id) ?? null, visibleJobs),
-      ),
+      items: rows.map((row) => toResponse(row, facts)),
       total,
       page: query.page,
       pageSize: query.pageSize,
       counts: { total: all, selected, joined },
     };
+  }
+
+  /** What the rows of one page need beyond themselves, each read once and bound to the session's vendor and agency. */
+  private async pageFacts(
+    vendor: VendorSession,
+    rows: readonly SubmissionRow[],
+    today: string,
+  ): Promise<SubmissionPageFacts> {
+    const [rules, payouts, visibleJobIds, questions, awaitsInvoice] =
+      await Promise.all([
+        loadPipelineRules(this.prisma, vendor.agencyId),
+        this.payoutsOf(
+          vendor,
+          rows.map((row) => row.id),
+          today,
+        ),
+        this.visibleJobIds(vendor, rows),
+        this.questionsOf(vendor, rows),
+        joiningsAwaitingInvoice(
+          this.prisma,
+          vendor,
+          rows.flatMap((row) => row.submissions[0]?.joining?.id ?? []),
+        ),
+      ]);
+    return { rules, payouts, visibleJobIds, ...questions, awaitsInvoice };
+  }
+
+  /**
+   * The custom fields the submit form asked for these candidates (T-2561, D-22561): the form's own list for all of them,
+   * and the required-at-submission fields not on it for those whose vendor a job asked them of.
+   */
+  private async questionsOf(
+    vendor: VendorSession,
+    rows: readonly SubmissionRow[],
+  ): Promise<
+    Pick<SubmissionPageFacts, 'asked' | 'required' | 'requiredAskedOf'>
+  > {
+    if (rows.length === 0) {
+      return { asked: [], required: [], requiredAskedOf: new Set() };
+    }
+    const [asked, required] = await Promise.all([
+      applicationFields(this.prisma, vendor.agencyId),
+      requiredFields(this.prisma, vendor.agencyId, {
+        askOnApplicationForms: false,
+      }),
+    ]);
+    const requiredAskedOf =
+      required.length === 0
+        ? new Set<string>()
+        : await candidatesAskedRequiredFields(
+            this.prisma,
+            rows.map((row) => row.id),
+          );
+    return { asked, required, requiredAskedOf };
   }
 
   /**
@@ -911,17 +1052,7 @@ export class VendorPortalService {
     candidateId: string,
     input: Record<string, unknown>,
   ): Promise<void> {
-    const defs = await tx.customField.findMany({
-      where: {
-        agencyId,
-        entity: 'CANDIDATE',
-        archivedAt: null,
-        requiredAtSubmission: true,
-      },
-      select: { id: true, label: true, type: true, options: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: CANDIDATE_FIELDS_MAX,
-    });
+    const defs = await requiredFields(tx, agencyId);
     const changes = normalizeCustomChanges(defs, input);
     const [locked] = await tx.$queryRaw<{ customFields: Prisma.JsonValue }[]>`
       SELECT "customFields" FROM "candidates"
@@ -1208,7 +1339,8 @@ export class VendorPortalService {
    * candidates' joinings, the Replacement label and the row's Date (the staff Lineups rule, `lineupDateOf`), with no
    * fee or money (T-2496, D-22496). A row the vendor put forward itself keeps its job after the job is closed, filled or
    * unshared, and a placement that joined keeps its DOJ after a drop (T-2502, D-22502); a job staff placed the candidate
-   * on and never shared stays hidden (T-2396).
+   * on and never shared stays hidden (T-2396). The Reference is the vendor's own login or company (`referenceOf`), and a
+   * percent-of-fee placement with no payout yet says so to the main login (`joiningsAwaitingInvoice`, T-2561, D-22561).
    */
   async lineups(
     vendor: VendorSession,
@@ -1259,20 +1391,18 @@ export class VendorPortalService {
                   adjustmentPaise: true,
                 },
               }),
-          this.prisma.vendorCommercialAgreement.findMany({
-            where: { vendorId: vendor.id, voidedAt: null },
-            select: { effectiveFrom: true, payoutDays: true },
-            take: LINEUP_AGREEMENTS_MAX,
-          }),
+          paymentDaysVersions(this.prisma, vendor.id),
         ])
       : [[], []];
     // The Replacement label and the Date for every login, no money (D-22496); the rows and joinings are this
     // login's own (`vendorCandidateScope`), so the reads are bounded by them.
-    const [replaced, outcomes, moves, marks] = await Promise.all([
+    const [replaced, outcomes, moves, marks, awaits] = await Promise.all([
       replacedJoiningIds(this.prisma, joiningIds),
       latestPostInterviewChanges(this.prisma, rows),
       latestStageMoves(this.prisma, rows),
       vendorLineupMarks(this.prisma, rows),
+      // The main login only: a seat reads no payout (T-2561).
+      joiningsAwaitingInvoice(this.prisma, vendor, joiningIds),
     ]);
     const today = indiaDay(now);
     // The Payouts page's own status and due day (T-2507), so the two pages cannot disagree.
@@ -1332,6 +1462,11 @@ export class VendorPortalService {
         replacement: row.joining !== null && replaced.has(row.joining.id),
         vendorRemark: row.vendorRemark,
         managerRemark: row.managerRemark,
+        reference: referenceOf(
+          row.candidate.submittedByVendorUser,
+          vendor.name,
+        ),
+        payoutAwaitsInvoice: awaits.has(row.joining?.id ?? ''),
         payoutPaise: payout?.amountPaise ?? null,
         payoutBucket: payout?.standing?.bucket ?? null,
         payoutPayablePaise: payout?.standing?.payablePaise ?? null,
@@ -1340,9 +1475,11 @@ export class VendorPortalService {
         dueOn,
         dueInDays: dueInDaysFrom(today, dueOn),
         paymentDays: vendor.isMain
-          ? (agreementOn(versions, joinedOn ?? today)?.payoutDays ??
-            row.candidate.vendor?.payoutDays ??
-            null)
+          ? paymentDaysOn(
+              versions,
+              row.candidate.vendor?.payoutDays,
+              joinedOn ?? today,
+            )
           : null,
       };
     });
@@ -1387,16 +1524,9 @@ export class VendorPortalService {
       select: SUBMISSION_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const payouts = await this.payoutsOf(
-      vendor,
-      [row.id],
-      indiaDay(new Date()),
-    );
     return toResponse(
       row,
-      await loadPipelineRules(this.prisma, vendor.agencyId),
-      payouts.get(row.id) ?? null,
-      await this.visibleJobIds(vendor, [row]),
+      await this.pageFacts(vendor, [row], indiaDay(new Date())),
     );
   }
 }

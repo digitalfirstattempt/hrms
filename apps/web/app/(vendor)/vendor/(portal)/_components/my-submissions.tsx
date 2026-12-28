@@ -116,6 +116,8 @@ function SubmissionRow({
       View timeline
     </Button>
   );
+  // Qualification, industry and current company (T-2561); the agency's own questions are in the row's dialog.
+  const background = [submission.education, submission.sector, submission.currentCompany].filter((text) => text?.trim()).join(" · ");
   const experience = formatExperienceMonths(submission.experienceMonths);
   return (
     <TableRow>
@@ -129,6 +131,7 @@ function SubmissionRow({
           {submission.currentCtcPaise === null ? "" : formatPaise(submission.currentCtcPaise)}
           {submission.noticePeriodDays !== null && ` · ${noticeLabel(submission.noticePeriodDays)}`}
         </span>
+        {background && <span className="block max-w-56 text-xs break-words whitespace-normal text-muted-foreground">{background}</span>}
       </TableCell>
       <TableCell className="whitespace-nowrap">{formatBusinessDate(kolkataDay(submission.submittedAt))}</TableCell>
       <TableCell>
