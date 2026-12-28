@@ -37,6 +37,10 @@ import {
   loadExpectedJoiningsWhere,
 } from './incentive-expected.js';
 import { readsIncentiveOf } from './incentive-price.js';
+import {
+  INCENTIVE_PAYSLIP_SELECT,
+  incentivePayslip,
+} from './incentive-payslip.js';
 import { joiningStatusOf } from './incentive-joining-status.js';
 import { IncentiveRaiseService } from './incentive-raise.service.js';
 import {
@@ -53,6 +57,7 @@ import {
   addIncentive,
   earningsIncentive,
   INCENTIVE_EARNINGS_SELECT,
+  incentivesStanding,
 } from './incentive-earnings.js';
 import { incentiveApprovedMessage } from '../notifications/incentive-notices.service.js';
 
@@ -62,6 +67,8 @@ type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 const EARNINGS_BATCH = 500;
 
 const NOT_FOUND = 'This incentive was not found.';
+
+const OPEN_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
 
 /** The fields of `IncentiveResponse`; the fee a percent incentive was worked out from only for the roles that read fees. */
 export function incentiveSelect(caller: Caller) {
@@ -73,16 +80,15 @@ export function incentiveSelect(caller: Caller) {
     recipient: { select: PERSON_SELECT },
     joining: {
       select: {
+        // The client's invoice lines of the seat, for `payoutBucket` (T-2563); its `replacementCases` are the FULFILLED
+        // ones, which `joiningStatusOf` counts too.
+        ...INCENTIVE_EARNINGS_SELECT.joining.select,
         joiningDate: true,
         activeSince: true,
         droppedOn: true,
-        replacementCases: {
-          where: { status: 'FULFILLED' },
-          take: 1,
-          select: { id: true },
-        },
         submission: {
           select: {
+            ...INCENTIVE_EARNINGS_SELECT.joining.select.submission.select,
             candidate: { select: { id: true, code: true, name: true } },
           },
         },
@@ -106,7 +112,7 @@ export function incentiveSelect(caller: Caller) {
     paidOn: true,
     method: true,
     reference: true,
-    payslip: { select: { id: true, code: true } },
+    payslip: { select: INCENTIVE_PAYSLIP_SELECT },
     createdAt: true,
   } satisfies Prisma.IncentiveSelect;
 }
@@ -115,7 +121,8 @@ type IncentiveRow = Prisma.IncentiveGetPayload<{
   select: ReturnType<typeof incentiveSelect>;
 }> & { feePaise?: number | null };
 
-function toResponse(row: IncentiveRow): IncentiveResponse {
+/** `today` is the India day (`YYYY-MM-DD`) that `payoutBucket` is read on. */
+function toResponse(row: IncentiveRow, today: string): IncentiveResponse {
   const {
     joining,
     month,
@@ -125,6 +132,7 @@ function toResponse(row: IncentiveRow): IncentiveResponse {
     createdAt,
     feePaise,
     heldAt,
+    payslip,
     ...fields
   } = row;
   return {
@@ -136,13 +144,17 @@ function toResponse(row: IncentiveRow): IncentiveResponse {
     month: fromDbDate(month).slice(0, 7),
     feePaise: feePaise ?? null,
     dueOn: fromDbDate(dueOn),
+    payoutBucket: (OPEN_STATUSES as readonly IncentiveStatus[]).includes(
+      row.status,
+    )
+      ? incentivesStanding([earningsIncentive(row)], today).bucket
+      : null,
     receiptOn: fromDbDate(receiptOn),
     paidOn: fromDbDate(paidOn),
+    payslip: payslip && incentivePayslip(payslip),
     createdAt: createdAt.toISOString(),
   };
 }
-
-const OPEN_STATUSES = ['PENDING', 'APPROVED', 'PAID'] as const;
 
 /**
  * Incentives as people read and settle them (T-783, D-119). They are raised by
@@ -271,7 +283,7 @@ export class IncentivesService {
       READ_TRANSACTION,
     );
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(row, indiaDay(now))),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -653,7 +665,7 @@ export class IncentivesService {
       select: incentiveSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    return toResponse(row, indiaDay(new Date()));
   }
 
   /** A dropped candidate's incentive waits for the replacement (T-1748, FLOW-048): it cannot be approved or paid meanwhile. */

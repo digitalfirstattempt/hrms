@@ -1,13 +1,17 @@
 import {
+  DISBURSEMENT_STATES,
   INCENTIVE_PAID_VIAS,
   INCENTIVE_RULE_KINDS,
   INCENTIVE_STATUSES,
   PAYMENT_METHODS,
+  VENDOR_EARNINGS_BUCKETS,
+  type DisbursementState,
   type IncentivePaidVia,
   type IncentiveRuleKind,
   type IncentiveStatus,
   type Page,
   type PaymentMethod,
+  type VendorEarningsBucket,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import {
@@ -37,6 +41,17 @@ export class IncentivePayslip {
   /** Human code; show it as `PAY-0001`. */
   @ApiProperty()
   code: number;
+
+  /** How much of its net pay the bank has paid out: nothing, a part, or all (T-2563). */
+  @ApiProperty({ enum: DISBURSEMENT_STATES })
+  state: DisbursementState;
+
+  /**
+   * `YYYY-MM-DD`: the bank day that completed the payslip (T-2563); null until it is paid out in full, and for one with
+   * nothing to pay out.
+   */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-01' })
+  paidOn: string | null;
 }
 
 /**
@@ -107,6 +122,14 @@ export class IncentiveResponse {
   @ApiProperty({ example: '2026-12-03' })
   dueOn: string;
 
+  /**
+   * Where it stands by the rule of My incentives' figures and of Lineups (T-2563, D-22508c): EXPECTED until the client has
+   * paid, when `dueOn` is only the day by the terms; HELD on hold; then DUE, OVERDUE or RECEIVED. Null once rejected,
+   * cancelled or lapsed.
+   */
+  @ApiProperty({ enum: VENDOR_EARNINGS_BUCKETS, nullable: true })
+  payoutBucket: VendorEarningsBucket | null;
+
   /** `YYYY-MM-DD`: the client receipt day a receipts-basis row releases, due that day + 7 (T-2333); null on other rows. */
   @ApiProperty({ type: String, nullable: true, example: '2026-12-01' })
   receiptOn: string | null;
@@ -132,7 +155,7 @@ export class IncentiveResponse {
   @ApiProperty({ enum: INCENTIVE_PAID_VIAS, nullable: true })
   paidVia: IncentivePaidVia | null;
 
-  /** `YYYY-MM-DD`; set when paid by hand. */
+  /** `YYYY-MM-DD`; set when paid by hand. One paid through payroll has `payslip.paidOn`. */
   @ApiProperty({ type: String, nullable: true })
   paidOn: string | null;
 

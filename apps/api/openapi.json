@@ -100790,11 +100790,26 @@
           },
           "code": {
             "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PART_PAID",
+              "PAID"
+            ]
+          },
+          "paidOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01"
           }
         },
         "required": [
           "id",
-          "code"
+          "code",
+          "state",
+          "paidOn"
         ]
       },
       "IncentiveResponse": {
@@ -100874,6 +100889,17 @@
           "dueOn": {
             "type": "string",
             "example": "2026-12-03"
+          },
+          "payoutBucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
           },
           "receiptOn": {
             "type": "string",
@@ -100968,6 +100994,7 @@
           "topUpSeq",
           "amountPaise",
           "dueOn",
+          "payoutBucket",
           "receiptOn",
           "status",
           "onHold",
