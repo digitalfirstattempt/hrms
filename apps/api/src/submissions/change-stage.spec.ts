@@ -49,7 +49,17 @@ import {
   statusNotInStage,
 } from './submission-messages.js';
 import { notifyStageMoved } from './activity-notices.js';
+import {
+  CANCELLED_BY_DROP,
+  cancelComingRounds,
+} from '../interviews/cancel-coming-rounds.js';
 
+vi.mock('../interviews/cancel-coming-rounds.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../interviews/cancel-coming-rounds.js')
+  >()),
+  cancelComingRounds: vi.fn(),
+}));
 vi.mock('./activity-notices.js', () => ({ notifyStageMoved: vi.fn() }));
 
 vi.mock('./stage-move.js', () => ({ moveStage: vi.fn() }));
@@ -108,6 +118,51 @@ describe('changeStage: drop after joining (T-2365)', () => {
       expect(onDropAfterJoining).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('changeStage: a drop cancels the rounds still to come (T-2560, D-22560)', () => {
+  beforeEach(() => vi.mocked(cancelComingRounds).mockClear());
+
+  it.each([
+    ['INTERVIEW_SCHEDULED', 'REJECTED'],
+    ['SELECTED', 'NOT_INTERESTED'],
+    ['JOINED', null],
+    ['INTERVIEW_COMPLETED', undefined],
+    // Dropped / Not attended given another status: the change within the stage does it too.
+    ['DROPPED', 'REJECTED'],
+  ] as const)('from %s with status %s', async (from, status) => {
+    await changeStage(tx, {
+      submissionId: 's1',
+      from,
+      to: 'DROPPED',
+      status,
+      changedById: 'mover',
+      note: 'Took another job.',
+    });
+    expect(cancelComingRounds).toHaveBeenCalledExactlyOnceWith(tx, {
+      submissionId: 's1',
+      changedById: 'mover',
+      why: CANCELLED_BY_DROP,
+      note: 'Took another job.',
+      now: expect.any(Date),
+    });
+  });
+
+  it.each([
+    ['INTERVIEW_SCHEDULED', 'DROPPED', 'NO_SHOW'],
+    ['DROPPED', 'DROPPED', 'NO_SHOW'],
+    ['INTERVIEW_SCHEDULED', 'SELECTED', null],
+    ['DROPPED', 'INTERVIEW_SCHEDULED', null],
+  ] as const)('not from %s to %s with status %s', async (from, to, status) => {
+    await changeStage(tx, {
+      submissionId: 's1',
+      from,
+      to,
+      status,
+      changedById: 'mover',
+    });
+    expect(cancelComingRounds).not.toHaveBeenCalled();
+  });
 });
 
 describe('changeStage: dropped after a step back from Joined (T-2549)', () => {

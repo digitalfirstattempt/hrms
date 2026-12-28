@@ -3,14 +3,14 @@ import {
   INTERVIEW_PHASES,
   INTERVIEW_RESULT_FILTERS,
   INTERVIEW_STATUSES,
+  INTERVIEW_TAB_STATUSES,
   POST_INTERVIEW_STATUSES,
-  PRE_ATTENDANCE_STATUSES,
   type InterviewOutcomeFilter,
   type InterviewPhase,
   type InterviewResultFilter,
   type InterviewStatus,
+  type InterviewTabStatus,
   type PostInterviewStatus,
-  type PreAttendanceStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
@@ -71,14 +71,15 @@ export class ListInterviewsQuery extends PaginationQuery {
 
   /**
    * The Interviews tab (T-2470): Scheduled (never moved), Rescheduled (Scheduled, moved at least
-   * once) or Not attended (No show).
+   * once) or Not attended (No show), and Cancelled (T-2560): the latest cancelled round of a candidate with no other
+   * round, not on Lineups and not dropped. Send Cancelled without `phase`, which leaves it out.
    */
-  @ApiPropertyOptional({ enum: PRE_ATTENDANCE_STATUSES })
+  @ApiPropertyOptional({ enum: INTERVIEW_TAB_STATUSES })
   @IsOptional()
-  @IsIn(PRE_ATTENDANCE_STATUSES, {
-    message: 'Choose scheduled, rescheduled or not attended.',
+  @IsIn(INTERVIEW_TAB_STATUSES, {
+    message: 'Choose scheduled, rescheduled, not attended or cancelled.',
   })
-  preAttendance?: PreAttendanceStatus;
+  preAttendance?: InterviewTabStatus;
 
   /** The submission's post-interview outcome (T-2469, D-22469). */
   @ApiPropertyOptional({ enum: POST_INTERVIEW_STATUSES })

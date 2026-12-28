@@ -57,6 +57,11 @@ import {
 } from '../interviews/client-form-check.js';
 import { closeInterviewOnMove } from '../submissions/interview-completed-move.js';
 import { setPostInterviewStatus } from '../submissions/post-interview-status.js';
+import {
+  CANCELLED_BY_SELECTION,
+  cancelComingRounds,
+} from '../interviews/cancel-coming-rounds.js';
+import { isResultTakenBackNote } from '../interviews/no-show-return.js';
 import { STANDING_ROUND } from '../common/interview-outcome.js';
 import {
   JOINING_CONFIRMER_CLIENT,
@@ -537,12 +542,18 @@ export class StageRequestsService {
           from: request.fromStage,
           to: request.toStage,
         });
-        assertRoundBehindMove({
-          from: request.fromStage,
-          to: request.toStage,
-          books: false,
-          hasInterviewRound: current.interviews.length > 0,
-        });
+        // Taking a result back, as the decider's own correction does, needs no round: it may be the one cancelled (T-2560).
+        const resultTakenBack = isResultTakenBackNote(
+          request.statusChanges[0]?.note ?? null,
+        );
+        if (!resultTakenBack) {
+          assertRoundBehindMove({
+            from: request.fromStage,
+            to: request.toStage,
+            books: false,
+            hasInterviewRound: current.interviews.length > 0,
+          });
+        }
         // A rule tightened since the request was made applies to the approval too (T-836, D-662).
         await assertMoveAllowed(tx, {
           submissionId: request.submission.id,
@@ -581,6 +592,7 @@ export class StageRequestsService {
             changedById: caller.id,
             note: request.statusChanges[0]?.note ?? null,
             now: new Date(),
+            resultTakenBack,
           });
         }
         // The outcome an interview result asked for is set only now (T-2479, D-22479); a rejected or cancelled
@@ -595,6 +607,16 @@ export class StageRequestsService {
               request.statusChanges[0]?.note ?? null,
             ),
           });
+          // As the direct move and a result of a decider do (T-2560); a drop cancels them in `changeStage`.
+          if (request.toStage === 'SELECTED') {
+            await cancelComingRounds(tx, {
+              submissionId: request.submission.id,
+              changedById: caller.id,
+              why: CANCELLED_BY_SELECTION,
+              note: request.statusChanges[0]?.note ?? null,
+              now: new Date(),
+            });
+          }
         }
       }
       await createNotifications(tx, [

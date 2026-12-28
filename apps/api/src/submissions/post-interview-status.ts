@@ -40,8 +40,9 @@ export function postInterviewStatusWhere(
 /**
  * The one writer of `submissions.postInterviewStatus` (T-2469, D-22469), inside the caller's transaction: sets `to`
  * and logs a `submission_post_interview_changes` row with from, to, who and the note. Guarded on the value it read, so
- * two writes racing each other give 409. Returns false and writes nothing when the submission already has `to`. Never
- * touches the stage or the status within it.
+ * two writes racing each other give 409. When the submission already has `to`, a typed reason in the note (`typedReason`)
+ * other than the latest row's is logged too, from = to (T-2560, D-22560: round 2 Hold after round 1 Hold shows round 2's
+ * reason); with none, or the same one, it returns false and writes nothing. Never touches the stage or the status within it.
  */
 export async function setPostInterviewStatus(
   tx: Prisma.TransactionClient,
@@ -57,7 +58,16 @@ export async function setPostInterviewStatus(
     where: { id: change.submissionId },
     select: { postInterviewStatus: true },
   });
-  if (from === change.to) return false;
+  if (from === change.to) {
+    const reason = change.to === null ? null : typedReason(change.note);
+    if (reason === null) return false;
+    const latest = await tx.submissionPostInterviewChange.findFirst({
+      where: { submissionId: change.submissionId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { note: true },
+    });
+    if (latest && typedReason(latest.note) === reason) return false;
+  }
   const { count } = await tx.submission.updateMany({
     where: { id: change.submissionId, postInterviewStatus: from },
     data: { postInterviewStatus: change.to },
@@ -87,6 +97,16 @@ export function roundOutcomeNote(
   const text = reason?.trim();
   const base = `Round ${round}: ${POST_INTERVIEW_STATUS_LABEL[to]}.`;
   return text ? `${base} ${text}` : base;
+}
+
+/**
+ * The reason a person typed in an outcome-log note (T-2560): the note without the round and outcome the code puts first
+ * (`roundOutcomeNote`, or `Approved: Round N: <result>. ` of an approved request), or null when nothing else is there.
+ */
+export function typedReason(note: string | null): string | null {
+  return (
+    note?.replace(/^(Approved: )?Round \d+: [^.]*(\.\s*|$)/, '').trim() || null
+  );
 }
 
 /**
@@ -143,8 +163,11 @@ async function outcomeOfRound(
 
 /**
  * Takes back the outcome of a round that is no longer Completed (T-2509, D-22509), in the caller's transaction and after
- * the round's own update: the outcome of the latest round still completed, or none, with its log row. Only when the
- * outcome now shown is the one this round set: one a person set by hand since, or another round's, stays.
+ * the round's own update, with its log row:
+ * - no other round is completed: the outcome is cleared, whoever set it (T-2560, D-22560), since nobody attended and the
+ *   row belongs on Interviews only. Not while the candidate stays at Selected or Joined;
+ * - another round is completed: that round's outcome comes back, its reason too when the outcome is the same, but only when
+ *   the outcome now shown is the one this round set: one a person set by hand since, or another round's, stays.
  */
 export async function undoRoundOutcome(
   tx: Prisma.TransactionClient,
@@ -159,12 +182,6 @@ export async function undoRoundOutcome(
     changedById: string;
   },
 ): Promise<void> {
-  const latest = await tx.submissionPostInterviewChange.findFirst({
-    where: { submissionId: undo.submissionId },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { toStatus: true, note: true },
-  });
-  if (!latest || !outcomeSetByRound(undo.round, latest)) return;
   const left = await tx.interview.findFirst({
     where: {
       submissionId: undo.submissionId,
@@ -174,9 +191,25 @@ export async function undoRoundOutcome(
     orderBy: [{ round: 'desc' }, { id: 'desc' }],
     select: { round: true, result: true },
   });
-  const said = left ? await outcomeOfRound(tx, undo.submissionId, left) : null;
+  if (!left) {
+    if (undo.stageAfter === 'SELECTED' || undo.stageAfter === 'JOINED') return;
+    await setPostInterviewStatus(tx, {
+      submissionId: undo.submissionId,
+      to: null,
+      changedById: undo.changedById,
+      note: undo.why,
+    });
+    return;
+  }
+  const latest = await tx.submissionPostInterviewChange.findFirst({
+    where: { submissionId: undo.submissionId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { toStatus: true, note: true },
+  });
+  if (!latest || !outcomeSetByRound(undo.round, latest)) return;
+  const said = await outcomeOfRound(tx, undo.submissionId, left);
   const to =
-    left && isDecided(said) && STEP_BACK_TO.includes(undo.stageAfter)
+    isDecided(said) && STEP_BACK_TO.includes(undo.stageAfter)
       ? completedRoundPostStatus(left.round)
       : said;
   await setPostInterviewStatus(tx, {
@@ -184,7 +217,7 @@ export async function undoRoundOutcome(
     to,
     changedById: undo.changedById,
     // The restored round is named first, so undoing that round later finds its own outcome.
-    note: left && to ? roundOutcomeNote(left.round, to, undo.why) : undo.why,
+    note: roundOutcomeNote(left.round, to, undo.why),
   });
 }
 
@@ -201,7 +234,9 @@ export const OUTCOME_TAKEN_BACK = 'The candidate was moved back.';
  * (`undoesOutcome`, T-2547, D-22547), in the caller's transaction and after the move. What the rounds still say takes its
  * place, as after a completed round with no result: 1st or 2nd round done, else Interview done; none without an attended
  * round, except at Interview completed, which is Interview done (D-22521). A move with the status Hold is Shortlisted, as
- * a Hold result is. Any other outcome stays, and nothing is logged when it was taken back already.
+ * a Hold result is. Any other outcome, set by hand, stays while a round is Completed or none was ever booked; with rounds
+ * and nobody attended it is cleared too, as `undoRoundOutcome` does (T-2560, D-22560). Nothing is logged when it was taken
+ * back already.
  */
 export async function takeBackOutcome(
   tx: Prisma.TransactionClient,
@@ -212,6 +247,8 @@ export async function takeBackOutcome(
     status: SubmissionStatus | null;
     changedById: string;
     note: string | null | undefined;
+    /** An approved request that takes a result back (T-2560): Interview completed does not say the candidate attended. */
+    resultTakenBack?: boolean;
   },
 ): Promise<void> {
   if (!undoesOutcome(move.from, move.to)) return;
@@ -219,18 +256,30 @@ export async function takeBackOutcome(
     where: { id: move.submissionId },
     select: { postInterviewStatus: true },
   });
-  if (!isDecided(postInterviewStatus)) return;
+  if (postInterviewStatus === null) return;
   const attended = await tx.interview.findFirst({
     where: { submissionId: move.submissionId, status: 'COMPLETED' },
     orderBy: [{ round: 'desc' }, { id: 'desc' }],
     select: { round: true },
   });
+  const nobodyAttended =
+    !attended && (move.to !== 'INTERVIEW_COMPLETED' || move.resultTakenBack);
+  if (!isDecided(postInterviewStatus)) {
+    if (!nobodyAttended) return;
+    const booked = await tx.interview.findFirst({
+      where: { submissionId: move.submissionId },
+      select: { id: true },
+    });
+    if (!booked) return;
+  }
   const left = attended
     ? completedRoundPostStatus(attended.round)
-    : move.to === 'INTERVIEW_COMPLETED'
-      ? 'INTERVIEW_DONE'
-      : null;
-  const to = move.status === 'SELECTED_HOLD' ? 'SHORTLISTED' : left;
+    : 'INTERVIEW_DONE';
+  const to = nobodyAttended
+    ? null
+    : move.status === 'SELECTED_HOLD'
+      ? 'SHORTLISTED'
+      : left;
   const why = move.note?.trim() || OUTCOME_TAKEN_BACK;
   await setPostInterviewStatus(tx, {
     submissionId: move.submissionId,
@@ -239,6 +288,26 @@ export async function takeBackOutcome(
     // The round is named first, so setting that round back finds its own outcome (`outcomeSetByRound`).
     note: attended && to ? roundOutcomeNote(attended.round, to, why) : why,
   });
+}
+
+/**
+ * Clears the outcome, whoever set it, of a candidate dropped as Not attended (T-2560, D-22560), in the caller's transaction
+ * and after the rounds are written: a round stands and none is Completed, so the row belongs on Interviews only. With no
+ * round that stands the outcome stays, since Interviews would not show the candidate either.
+ */
+export async function clearNotAttendedOutcome(
+  tx: Prisma.TransactionClient,
+  drop: { submissionId: string; changedById: string; note: string },
+): Promise<void> {
+  // Bounded: the rounds of one submission.
+  const rounds = await tx.interview.findMany({
+    where: { submissionId: drop.submissionId, status: { not: 'CANCELLED' } },
+    select: { status: true },
+  });
+  if (rounds.length === 0 || rounds.some((r) => r.status === 'COMPLETED')) {
+    return;
+  }
+  await setPostInterviewStatus(tx, { ...drop, to: null });
 }
 
 /** The latest post-interview change of one submission: its note and when it was made (T-2496). */

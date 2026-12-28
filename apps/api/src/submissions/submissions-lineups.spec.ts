@@ -181,10 +181,18 @@ describe('lineupsWhere (T-2471)', () => {
             { status: null },
             { status: { not: 'NO_SHOW' } },
             { joining: { isNot: null } },
+            { stageChanges: { some: { toStage: 'JOINED' } } },
+            // A wrong Selected result taken back leaves its move in the log: a round nobody attended wins (T-2560).
             {
-              stageChanges: {
-                some: { toStage: { in: ['SELECTED', 'JOINED'] } },
-              },
+              stageChanges: { some: { toStage: 'SELECTED' } },
+              OR: [
+                { interviews: { some: { status: 'COMPLETED' } } },
+                {
+                  interviews: {
+                    none: { status: { in: ['SCHEDULED', 'NO_SHOW'] } },
+                  },
+                },
+              ],
             },
           ],
         },

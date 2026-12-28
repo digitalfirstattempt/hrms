@@ -3,6 +3,7 @@ import {
   droppedByNoShow,
   isNoShowNote,
   isResultNote,
+  isResultTakenBackNote,
   resultMoveOf,
   takenBackLabel,
 } from './no-show-return.js';
@@ -304,5 +305,19 @@ describe('isResultNote (T-2509a)', () => {
     [2, null, false],
   ])('round %i, note %j: %s', (round, note, expected) => {
     expect(isResultNote(round, note)).toBe(expected);
+  });
+});
+
+describe('isResultTakenBackNote (T-2560)', () => {
+  it.each([
+    ['Round 1: Result Selected taken back', true],
+    ['Round 12: Result Not interested taken back. Wrong row.', true],
+    ['Round 1: Selected', false],
+    ['Round 1: Not attended. Never came.', false],
+    ['Result Selected taken back', false],
+    ['', false],
+    [null, false],
+  ])('%s: %s', (note, expected) => {
+    expect(isResultTakenBackNote(note)).toBe(expected);
   });
 });

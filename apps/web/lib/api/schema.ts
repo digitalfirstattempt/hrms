@@ -47321,7 +47321,7 @@ export interface operations {
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
-                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW" | "CANCELLED";
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
@@ -47420,7 +47420,7 @@ export interface operations {
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
-                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW" | "CANCELLED";
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
@@ -47456,7 +47456,7 @@ export interface operations {
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
-                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW" | "CANCELLED";
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;

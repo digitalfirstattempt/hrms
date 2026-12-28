@@ -26476,7 +26476,8 @@
               "enum": [
                 "SCHEDULED",
                 "RESCHEDULED",
-                "NO_SHOW"
+                "NO_SHOW",
+                "CANCELLED"
               ]
             }
           },
@@ -26736,7 +26737,8 @@
               "enum": [
                 "SCHEDULED",
                 "RESCHEDULED",
-                "NO_SHOW"
+                "NO_SHOW",
+                "CANCELLED"
               ]
             }
           },
@@ -26937,7 +26939,8 @@
               "enum": [
                 "SCHEDULED",
                 "RESCHEDULED",
-                "NO_SHOW"
+                "NO_SHOW",
+                "CANCELLED"
               ]
             }
           },

@@ -87,13 +87,17 @@ function setup(
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     submissionPostInterviewChange: { create: vi.fn().mockResolvedValue({}) },
-    interview: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    interview: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      // The rounds still to come a Selected result cancels (T-2560): none.
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     interviewChange: { create: vi.fn().mockResolvedValue({}) },
     stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
   };
   const prisma = {
     interview: { findFirst: vi.fn().mockResolvedValue(row) },
-    interviewChange: { findMany: vi.fn().mockResolvedValue([]) },
+    interviewChange: { findMany: vi.fn().mockResolvedValue([]), fields: {} },
     submissionPostInterviewChange: { findMany: vi.fn().mockResolvedValue([]) },
     submission: {
       findMany: vi.fn().mockResolvedValue([]),

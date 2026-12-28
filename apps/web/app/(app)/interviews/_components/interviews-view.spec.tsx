@@ -47,8 +47,8 @@ vi.mock("./interview-table", () => ({
 type Row = { id: string };
 const page = (items: Row[], total = items.length, at = 1) => ({ items, total, page: at, pageSize: 20 });
 
-/** The totals in the order of `lineupTotalFilters`: All, Scheduled, Rescheduled, Not attended (T-2470). */
-const TOTALS = [40, 30, 9, 1];
+/** The totals in the order of `lineupTotalFilters`: All, Scheduled, Rescheduled, Not attended (T-2470), Cancelled (T-2560). */
+const TOTALS = [40, 30, 9, 1, 5];
 const PRE = { phase: "PRE_ATTENDANCE" } as const;
 
 /** `GET /interviews/counts` (T-2462). */
@@ -110,10 +110,10 @@ describe("InterviewsView: page title (T-2507)", () => {
 });
 
 describe("InterviewsView: status tabs and counts", () => {
-  it("shows All first, then only Scheduled, Rescheduled and Not attended with counts, nothing under More (T-2470)", () => {
+  it("shows All first, then Scheduled, Rescheduled, Not attended and Cancelled with counts, nothing under More (T-2470, T-2560)", () => {
     setup();
     const links = within(statusRow()).getAllByRole("link");
-    expect(links.map((a) => a.textContent)).toEqual(["All40", "Scheduled30", "Rescheduled9", "Not attended1"]);
+    expect(links.map((a) => a.textContent)).toEqual(["All40", "Scheduled30", "Rescheduled9", "Not attended1", "Cancelled5"]);
     expect(within(statusRow()).queryByRole("button", { name: /More/ })).toBeNull();
     expect(tab(/^All/).getAttribute("aria-current")).toBe("page");
   });
@@ -141,11 +141,12 @@ describe("InterviewsView: status tabs and counts", () => {
     setup({ search: "when=TODAY&q=deepa&outcome=SELECTED" });
     const [filters, enabled] = hooks.useInterviewTotals.mock.calls.at(-1)!;
     expect(enabled).toBe(true);
-    expect(filters).toHaveLength(4);
+    expect(filters).toHaveLength(5);
     // "All" lists what the dashboard counted, attended rounds too (T-2507); the tabs stay before attendance.
     expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY" });
     expect(filters[2]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE, preAttendance: "RESCHEDULED" });
-    for (const filter of filters.slice(1)) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
+    for (const filter of filters.slice(1, 4)) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
+    expect(filters[4]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", preAttendance: "CANCELLED" });
   });
 
   it("shows the list's own total on All, so All never disagrees with the rows (T-2395)", () => {
@@ -206,6 +207,19 @@ describe("InterviewsView: what is read", () => {
     expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 2, 20, true, { outcome: undefined, q: undefined, ...PRE, preAttendance: "NO_SHOW" });
     expect(tab(/^Not attended/).getAttribute("aria-current")).toBe("page");
     expect(screen.queryByText(/on every date/)).toBeNull();
+  });
+
+  it("reads the Cancelled tab without the phase, as a tab with no Showing chip, and says what it holds when empty (T-2560)", () => {
+    const list = { data: page([]), isPending: false, error: null, isFetching: false, isPlaceholderData: false };
+    setup({ search: "when=PAST&status=CANCELLED", list });
+    expect(hooks.useInterviews).toHaveBeenLastCalledWith("PAST", 1, 20, true, { outcome: undefined, q: undefined, preAttendance: "CANCELLED" });
+    expect(tab(/^Cancelled/).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByText("Showing")).toBeNull();
+    expect(screen.getByText("No cancelled interviews.")).toBeTruthy();
+    expect(screen.getByText(/whose only interview was cancelled/)).toBeTruthy();
+    cleanup();
+    setup({ search: "when=PAST&status=CANCELLED&q=deepa", list });
+    expect(screen.queryByText(/whose only interview was cancelled/)).toBeNull();
   });
 
   it("reads Pending through result, still before attendance, in the default Upcoming list", () => {
