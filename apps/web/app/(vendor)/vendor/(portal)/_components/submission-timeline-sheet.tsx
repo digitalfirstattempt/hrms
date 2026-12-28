@@ -7,6 +7,7 @@ import { StatusTimeline } from "@/components/patterns/status-timeline";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requirementCode } from "@/lib/codes";
+import { askedFieldDef, customValueLabel } from "@/lib/custom-fields";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { SubmissionCallStatus } from "./submission-call-status";
 import { submissionTimeline, vendorCallStatus } from "./submission-timeline";
@@ -16,7 +17,8 @@ import { useStatusHistory, type VendorSubmission } from "./queries";
  * The read-only status timeline of one candidate (T-2375, D-22375, spec V7, PT-13), opened from "My submissions"
  * (`?open=<id>`). The steps come from `submissionTimeline`; the dates from the API's status history, read when the
  * dialog opens. Above them, the job the candidate was put forward for: its title and code, and the client as the vendor
- * job list names it ("Confidential Client" when the requirement hides it; T-2396). There is no action here: the vendor
+ * job list names it ("Confidential Client" when the requirement hides it; T-2396), the call status, and
+ * the details the vendor form asks, the agency's own questions included (T-2561). There is no action here: the vendor
  * cannot change a status or schedule an interview, the agency does both (T-1903, D-1736).
  */
 export function SubmissionTimelineSheet({ submission, onOpenChange }: { submission: VendorSubmission | null; onOpenChange: (open: boolean) => void }) {
@@ -62,6 +64,17 @@ function Timeline({ submission }: { submission: VendorSubmission }) {
             <DetailList items={[{ label: "Call status", value: <SubmissionCallStatus submission={submission} /> }]} />
           </section>
         )}
+        <section aria-label="Candidate details" className="grid gap-4 rounded-lg border p-3">
+          <DetailList
+            items={[
+              { label: "Qualification", value: submission.education },
+              { label: "Industry", value: submission.sector },
+              { label: "Current company", value: submission.currentCompany },
+            ]}
+          />
+          {/* A list of its own: the agency may name a question like one of the fields above. */}
+          <DetailList items={submission.customFields.map((field) => ({ label: field.label, value: customValueLabel(askedFieldDef(field), field.value ?? undefined) }))} />
+        </section>
         {history.error ? (
           <LoadError error={history.error} compact onRetry={() => history.refetch()} />
         ) : timeline ? (

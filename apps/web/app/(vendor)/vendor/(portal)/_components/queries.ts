@@ -98,14 +98,14 @@ export function useAssignedRequirements(params: RequirementListParams) {
 }
 
 /**
- * The vendor's own payout term on a job shared with it (`GET /vendor-portal/requirements/:id/payout-term`, T-2412c);
- * `null` when none is set, so the vendor's default terms apply. Main login only: a recruiter seat gets 403, so the card
+ * The vendor's own payout term on a job shared with it (`GET /vendor-portal/requirements/:id/payout-term`, T-2412c):
+ * `term` is `null` when none is set, so the vendor's default terms apply; its `paymentDays` come either way (T-2561). Main login only: a recruiter seat gets 403, so the card
  * renders the reader only for the main login.
  */
 export function useJobPayoutTerm(id: string) {
   return useQuery({
     queryKey: [VENDOR_PORTAL, "requirements", "payout-term", id],
-    queryFn: async () => (await unwrap(api.GET("/vendor-portal/requirements/{id}/payout-term", { params: { path: { id } } }))).term,
+    queryFn: () => unwrap(api.GET("/vendor-portal/requirements/{id}/payout-term", { params: { path: { id } } })),
   });
 }
 

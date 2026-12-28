@@ -5,6 +5,7 @@ import {
   VENDOR_PAYOUT_STATUSES,
   VENDOR_PAYOUT_WAITS,
   type ApplicationCallStatus,
+  type CustomFieldValue,
   type Page,
   type Stage,
   type VendorCandidateStatus,
@@ -70,6 +71,23 @@ export class VendorSubmissionJob {
 }
 
 /**
+ * One of the agency's questions the vendor form asks, with the candidate's current answer (T-2561, D-22561). A field the
+ * form does not ask is never sent, not even its label.
+ */
+export class VendorSubmissionField extends ApplicationFieldResponse {
+  @ApiProperty({
+    nullable: true,
+    oneOf: [
+      { type: 'string' },
+      { type: 'number' },
+      { type: 'boolean' },
+      { type: 'array', items: { type: 'string' } },
+    ],
+  })
+  value: CustomFieldValue | null;
+}
+
+/**
  * One candidate a vendor submitted, as that vendor sees it (T-701, D-040). It carries nothing
  * about staff or other vendors: only the details the vendor entered, the pipeline `stage`, the job
  * it was put forward for (`job`, T-2396) and the staff `remark` meant for the vendor.
@@ -106,6 +124,21 @@ export class VendorSubmissionResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   noticePeriodDays: number | null;
 
+  /** Qualification (T-2561). */
+  @ApiProperty({ type: String, nullable: true })
+  education: string | null;
+
+  /** Industry (T-2561). */
+  @ApiProperty({ type: String, nullable: true })
+  sector: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  currentCompany: string | null;
+
+  /** The live questions of the vendor form in form order, each with its answer or null (T-2561). */
+  @ApiProperty({ type: [VendorSubmissionField] })
+  customFields: VendorSubmissionField[];
+
   /** The resume the vendor uploaded, or null until it is. */
   @ApiProperty({ type: CandidateResumeResponse, nullable: true })
   resume: CandidateResumeResponse | null;
@@ -129,8 +162,9 @@ export class VendorSubmissionResponse {
   stage: Stage | null;
 
   /**
-   * The latest call status staff logged on that same submission (T-2528, D-22523), the one Partner applications shows.
-   * Null while nobody has called, and while `stage` is null. Never who called or picked, the note or the call log.
+   * The latest call status staff logged on that same submission (T-2528, D-22523), the one Partner applications shows;
+   * while `stage` is null, the candidate's own latest call (T-2561, D-22561). Null while nobody has called. Never who
+   * called or picked, when, the note or the call log.
    */
   @ApiProperty({ enum: APPLICATION_CALL_STATUSES, nullable: true })
   callStatus: ApplicationCallStatus | null;
@@ -168,6 +202,13 @@ export class VendorSubmissionResponse {
    */
   @ApiProperty({ type: VendorSubmissionPayout, nullable: true })
   payout: VendorSubmissionPayout | null;
+
+  /**
+   * True while the payout of the latest submission's joining has no amount because it is a share of the fee and the client
+   * is not invoiced yet (T-2561). No amount, percent or fee; always false for a recruiter seat.
+   */
+  @ApiProperty()
+  payoutAwaitsInvoice: boolean;
 }
 
 /**

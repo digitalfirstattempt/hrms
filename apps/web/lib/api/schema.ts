@@ -25249,6 +25249,14 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        VendorSubmissionField: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["CustomFieldType"];
+            options: string[];
+            value: (string | number | boolean | string[]) | null;
+        };
         VendorSubmissionJob: {
             title: string;
             code: number;
@@ -25281,6 +25289,10 @@ export interface components {
             currentCtcPaise: number | null;
             expectedCtcPaise: number | null;
             noticePeriodDays: number | null;
+            education: string | null;
+            sector: string | null;
+            currentCompany: string | null;
+            customFields: components["schemas"]["VendorSubmissionField"][];
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             /** @enum {string|null} */
             status: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED" | null;
@@ -25298,6 +25310,7 @@ export interface components {
             /** @example 2026-12-01 */
             joiningDate: string | null;
             payout: components["schemas"]["VendorSubmissionPayout"] | null;
+            payoutAwaitsInvoice: boolean;
         };
         VendorSubmissionCounts: {
             total: number;
@@ -25343,6 +25356,8 @@ export interface components {
             replacement: boolean;
             vendorRemark: string | null;
             managerRemark: string | null;
+            reference: string;
+            payoutAwaitsInvoice: boolean;
             payoutPaise: number | null;
             /** @enum {string|null} */
             payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
@@ -25492,6 +25507,8 @@ export interface components {
         };
         PortalJobPayoutTermResponse: {
             term: components["schemas"]["PortalPayoutTermResponse"] | null;
+            /** @example 60 */
+            paymentDays: number | null;
         };
         RespondToRequirementDto: {
             /** @enum {string} */

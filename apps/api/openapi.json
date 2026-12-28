@@ -95492,6 +95492,58 @@
           "password"
         ]
       },
+      "VendorSubmissionField": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options",
+          "value"
+        ]
+      },
       "VendorSubmissionJob": {
         "type": "object",
         "properties": {
@@ -95606,6 +95658,24 @@
             "type": "integer",
             "nullable": true
           },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSubmissionField"
+            }
+          },
           "resume": {
             "nullable": true,
             "type": "object",
@@ -95699,6 +95769,9 @@
                 "$ref": "#/components/schemas/VendorSubmissionPayout"
               }
             ]
+          },
+          "payoutAwaitsInvoice": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -95711,6 +95784,10 @@
           "currentCtcPaise",
           "expectedCtcPaise",
           "noticePeriodDays",
+          "education",
+          "sector",
+          "currentCompany",
+          "customFields",
           "resume",
           "status",
           "statusLabel",
@@ -95722,7 +95799,8 @@
           "remark",
           "submittedAt",
           "joiningDate",
-          "payout"
+          "payout",
+          "payoutAwaitsInvoice"
         ]
       },
       "VendorSubmissionCounts": {
@@ -95900,6 +95978,12 @@
             "type": "string",
             "nullable": true
           },
+          "reference": {
+            "type": "string"
+          },
+          "payoutAwaitsInvoice": {
+            "type": "boolean"
+          },
           "payoutPaise": {
             "type": "number",
             "nullable": true
@@ -95967,6 +96051,8 @@
           "replacement",
           "vendorRemark",
           "managerRemark",
+          "reference",
+          "payoutAwaitsInvoice",
           "payoutPaise",
           "payoutBucket",
           "payoutPayablePaise",
@@ -96582,10 +96668,16 @@
                 "$ref": "#/components/schemas/PortalPayoutTermResponse"
               }
             ]
+          },
+          "paymentDays": {
+            "type": "integer",
+            "nullable": true,
+            "example": 60
           }
         },
         "required": [
-          "term"
+          "term",
+          "paymentDays"
         ]
       },
       "RespondToRequirementDto": {

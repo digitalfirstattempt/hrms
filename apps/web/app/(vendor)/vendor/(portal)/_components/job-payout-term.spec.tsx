@@ -27,7 +27,7 @@ function show() {
   render(<JobPayoutTerm requirementId="r-1" title="Deepa's job" />, { wrapper: Wrap });
 }
 
-const ok = (data: Term | null) => get.mockResolvedValue({ data: { term: data }, response: { ok: true, status: 200 } });
+const ok = (data: Term | null, paymentDays: number | null = null) => get.mockResolvedValue({ data: { term: data, paymentDays }, response: { ok: true, status: 200 } });
 const fail = (status: number, message: string) => get.mockResolvedValue({ error: { statusCode: status, message }, response: { ok: false, status } });
 
 beforeEach(() => get.mockReset());
@@ -65,6 +65,36 @@ describe("JobPayoutTerm (T-2412c)", () => {
     ok(term({ kind: "FLAT_PER_JOINING", amountPaise: null }));
     show();
     expect(await screen.findByText(/No payout set for this job/)).toBeTruthy();
+  });
+
+  it.each([
+    [60, "Payment 60 days"],
+    [1, "Payment 1 day"],
+    [0, "Payment 0 days"],
+  ])("shows the vendor's payment days, %s, with a term and without one (T-2561)", async (days, text) => {
+    ok(term({ amountPaise: 500_000 }), days);
+    show();
+    await screen.findByText("₹5,000 per joining");
+    expect(screen.getByText(text)).toBeTruthy();
+    cleanup();
+    ok(null, days);
+    show();
+    await screen.findByText(/No payout set for this job/);
+    expect(screen.getByText(text)).toBeTruthy();
+    // The replacement days still need a term (D-22523 line 10).
+    expect(screen.queryByText(/Replacement period/)).toBeNull();
+  });
+
+  it("shows no payment days when none are agreed or the read fails (T-2561)", async () => {
+    ok(term({ amountPaise: 500_000 }), null);
+    show();
+    await screen.findByText("₹5,000 per joining");
+    expect(screen.queryByText(/^Payment/)).toBeNull();
+    cleanup();
+    fail(404, "This requirement was not found.");
+    show();
+    await screen.findByText("This requirement was not found.");
+    expect(screen.queryByText(/^Payment/)).toBeNull();
   });
 
   it("shows the job's replacement days under the payout (T-2491)", async () => {
