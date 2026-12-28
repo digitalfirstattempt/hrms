@@ -47672,6 +47672,7 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                clientId?: string;
             };
             header?: never;
             path?: never;

@@ -2,9 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
-import type { JoiningStatus } from "@fa/shared";
 import { invalidateStageDependents } from "@/lib/query-keys";
-import type { JoiningsFilter } from "./views";
+import type { JoiningsQuery } from "./views";
 
 export type Joining = components["schemas"]["JoiningResponse"];
 export type CreateJoiningBody = components["schemas"]["CreateJoiningDto"];
@@ -16,12 +15,8 @@ export type JoiningDocument = components["schemas"]["JoiningDocumentResponse"];
 /** Every key of this module starts with the slug. */
 const JOININGS = "joinings";
 
-/**
- * One page of joinings in a month or on one day (`GET /joinings?month=` or `from` / `to`), soonest date first; `status`
- * narrows it (T-2061), and `billed` to placements on an in-force invoice or on none (T-2464).
- */
-export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null, page: number, pageSize: number, enabled = true, billed: boolean | null = null) {
-  const query = { ...filter, ...(status ? { status } : {}), ...(billed === null ? {} : { billed }), page, pageSize };
+/** One page of joinings with the money totals of the whole filter (`GET /joinings`); the page builds `query` with `joiningsQuery`. */
+export function useJoinings(query: JoiningsQuery, enabled = true) {
   return useQuery({
     queryKey: [JOININGS, "list", query],
     queryFn: () => unwrap(api.GET("/joinings", { params: { query } })),
@@ -32,13 +27,15 @@ export function useJoinings(filter: JoiningsFilter, status: JoiningStatus | null
 
 /**
  * The numbers of the KPI strip (`GET /joinings/counts?month=`, T-2434, T-2463): the totals of the Today, This week, Due
- * for joining, Joined and Dropped views of `month`, the ratio and the period before. Under `[joinings, counts]`, so every
+ * for joining, Joined and Dropped views of `month`, the ratio and the period before, for one client when
+ * `clientId` is given (T-2562). Under `[joinings, counts]`, so every
  * joinings invalidation refreshes them.
  */
-export function useJoiningCounts(month: string, enabled = true) {
+export function useJoiningCounts(month: string, clientId: string | undefined, enabled = true) {
+  const query = clientId ? { month, clientId } : { month };
   return useQuery({
-    queryKey: [JOININGS, "counts", month],
-    queryFn: () => unwrap(api.GET("/joinings/counts", { params: { query: { month } } })),
+    queryKey: [JOININGS, "counts", query],
+    queryFn: () => unwrap(api.GET("/joinings/counts", { params: { query } })),
     enabled,
   });
 }

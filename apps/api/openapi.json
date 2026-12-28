@@ -27396,6 +27396,15 @@
               "example": "2026-11",
               "type": "string"
             }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
           }
         ],
         "responses": {

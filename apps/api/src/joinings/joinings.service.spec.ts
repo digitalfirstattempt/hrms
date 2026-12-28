@@ -1384,6 +1384,46 @@ describe('JoiningsService.counts: month switch and weeks (T-2463)', () => {
   });
 });
 
+describe('JoiningsService.counts: one client (T-2562)', () => {
+  const ofClient = { submission: { requirement: { clientId: 'cl-9' } } };
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
+    'narrows all eleven counts to the client inside the reach of a %s',
+    async (role) => {
+      const { prisma } = mock();
+      await service(prisma).counts(caller(role), {
+        clientId: 'cl-9',
+        month: '2026-08',
+      });
+      const wheres = prisma.joining.count.mock.calls.map((c) => c[0].where);
+      expect(wheres).toHaveLength(11);
+      for (const where of wheres) {
+        // ANDed with the reach and the live rule: a client outside the scope counts nothing.
+        expect(where.AND.slice(0, 2)).toEqual(
+          joiningsWhere(caller(role), {}).AND,
+        );
+        expect(where.AND).toContainEqual(ofClient);
+      }
+      // A card equals the list total of its view with the same client.
+      expect(wheres[2]).toEqual(
+        joiningsWhere(caller(role), {
+          joined: true,
+          month: '2026-08',
+          clientId: 'cl-9',
+        }),
+      );
+    },
+  );
+
+  it('counts every client when none is named', async () => {
+    const { prisma } = mock();
+    await service(prisma).counts(caller('BOSS'), { month: '2026-08' });
+    for (const [args] of prisma.joining.count.mock.calls) {
+      expect(JSON.stringify(args.where)).not.toContain('clientId');
+    }
+  });
+});
+
 describe('joiningRatio (T-2463)', () => {
   it('is null when the month has no joined, not joined or dropped row', () => {
     expect(joiningRatio(0, 0, 0)).toBeNull();

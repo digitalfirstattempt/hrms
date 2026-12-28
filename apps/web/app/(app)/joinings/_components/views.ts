@@ -1,10 +1,11 @@
-import { VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type Role, type Stage } from "@fa/shared";
+import { VENDOR_PAYOUT_STATUS_LABEL, canAccess, canWriteInvoices, findNavItem, isMonth, type JoiningStatus, type Role, type Stage } from "@fa/shared";
 import { clientFeeHint } from "@/lib/client-fee-hint";
 import { createInvoiceHref, invoiceHref } from "@/lib/invoice-links";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
 import { recruiterPayoutText } from "@/lib/expected-incentive";
 import { formatPaise } from "@/lib/money";
 import { listParamsUrl } from "@/lib/list-params";
+import { isUuid } from "@/lib/uuid";
 import type { Joining, JoiningCounts } from "./queries";
 
 export const JOINING_VIEWS = ["pending", "month", "today", "tomorrow", "week", "joined", "dropped", "replacements"] as const;
@@ -50,6 +51,33 @@ export function joiningsFilter(view: JoiningView, queryMonth: string): JoiningsF
   return { from: day, to: day };
 }
 
+/** The client in `?clientId=` (T-2562): anything but an id is no filter, so a broken link still lists. */
+export function clientFilter(value: string | null): string | undefined {
+  return value !== null && isUuid(value) ? value : undefined;
+}
+
+/** The query of `GET /joinings` for the page: the view's filter, then each filter that is set. */
+export type JoiningsQuery = JoiningsFilter & { status?: JoiningStatus; billed?: boolean; clientId?: string; page: number; pageSize: number };
+
+/** `billed` is `billedQuery` of the filter; a filter that is not set is left out. The view's own `status` wins. */
+export function joiningsQuery({
+  filter,
+  status,
+  billed,
+  clientId,
+  page,
+  pageSize,
+}: {
+  filter: JoiningsFilter;
+  status: JoiningStatus | null;
+  billed: boolean | null;
+  clientId: string | undefined;
+  page: number;
+  pageSize: number;
+}): JoiningsQuery {
+  return { ...(status ? { status } : {}), ...filter, ...(billed === null ? {} : { billed }), ...(clientId ? { clientId } : {}), page, pageSize };
+}
+
 /**
  * The cards of the KPI strip (T-2434, CH-39; T-2463), in order; each but the ratio is the count of one list view.
  * `notJoinedOrDropped` is the month's not joined plus dropped, the Dropped tab of that month.
@@ -82,7 +110,7 @@ export function joiningKpiValue(kpi: JoiningKpi, counts: JoiningCounts): { curre
 /**
  * The list view a KPI card links to (T-2434, T-2463): Today, This week, Due for joining, Joined of `month`, Dropped of
  * `month` (not joined and dropped are both at Dropped), and the ratio to the Joined view of `month`. Other URL keys
- * stay, the status filter and the page reset. The month cards set `?month=` so the list total equals the card.
+ * stay (the client too, T-2562: the cards count it), the status filter and the page reset. The month cards set `?month=` so the list total equals the card.
  */
 export function joiningsKpiHref(kpi: JoiningKpi, search: URLSearchParams, month: string, pathname = "/joinings"): string {
   switch (kpi) {
