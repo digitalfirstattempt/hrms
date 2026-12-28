@@ -19771,6 +19771,37 @@
       }
     },
     "/submissions/{id}/client-answers": {
+      "get": {
+        "operationId": "SubmissionsController_clientFormBasics",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientFormBasicsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      },
       "patch": {
         "operationId": "SubmissionsController_updateClientAnswers",
         "parameters": [
@@ -73140,6 +73171,96 @@
         "required": [
           "note",
           "reason"
+        ]
+      },
+      "ClientFormBasicsResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "expectedCtcPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "noticePeriodDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "owner": {
+            "$ref": "#/components/schemas/CandidateOwnerSummary"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateVendorSummary"
+              }
+            ]
+          },
+          "vendorSeat": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateVendorSeat"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "email",
+          "education",
+          "dateOfBirth",
+          "currentLocation",
+          "experienceMonths",
+          "currentCompany",
+          "sector",
+          "currentCtcPaise",
+          "expectedCtcPaise",
+          "noticePeriodDays",
+          "owner",
+          "vendor",
+          "vendorSeat"
         ]
       },
       "ClientFormDetailsDto": {

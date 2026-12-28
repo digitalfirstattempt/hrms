@@ -5115,7 +5115,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["SubmissionsController_clientFormBasics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19400,6 +19400,24 @@ export interface components {
         EditStageRemarkDto: {
             note: string | null;
             reason: string;
+        };
+        ClientFormBasicsResponse: {
+            name: string;
+            phone: string;
+            email: string | null;
+            education: string | null;
+            /** Format: date */
+            dateOfBirth: string | null;
+            currentLocation: string | null;
+            experienceMonths: number | null;
+            currentCompany: string | null;
+            sector: string | null;
+            currentCtcPaise: number | null;
+            expectedCtcPaise: number | null;
+            noticePeriodDays: number | null;
+            owner: components["schemas"]["CandidateOwnerSummary"];
+            vendor: components["schemas"]["CandidateVendorSummary"] | null;
+            vendorSeat: components["schemas"]["CandidateVendorSeat"] | null;
         };
         ClientFormDetailsDto: {
             /** @example deepa@example.test */
@@ -42591,6 +42609,34 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_clientFormBasics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientFormBasicsResponse"];
+                };
             };
             /** @description Not found or outside your scope. */
             404: {
