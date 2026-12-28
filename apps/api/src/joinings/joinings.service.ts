@@ -1136,6 +1136,7 @@ export class JoiningsService {
    * the query the web sends for the card's view, so a card equals the list total for the same caller scope. Today and
    * this week (Monday start) are the India day and week; the month cards count `query.month` (default the India month)
    * and their change line the month before; the week's change line the week before.
+   * `query.clientId` narrows all of them to one client (T-2562), inside the caller's reach.
    */
   async counts(
     caller: Caller,
@@ -1147,7 +1148,9 @@ export class JoiningsService {
     const week = weekStartOf(today);
     const lastWeek = addDays(week, -7);
     const count = (filter: JoiningsFilterQuery) =>
-      this.prisma.joining.count({ where: joiningsWhere(caller, filter) });
+      this.prisma.joining.count({
+        where: joiningsWhere(caller, { ...filter, clientId: query.clientId }),
+      });
     const [
       todayCount,
       pending,

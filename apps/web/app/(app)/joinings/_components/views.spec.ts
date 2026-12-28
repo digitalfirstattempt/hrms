@@ -6,6 +6,7 @@ import {
   JOINING_KPIS,
   billedFilter,
   billedQuery,
+  clientFilter,
   droppedRow,
   invoiceAction,
   joinedAmounts,
@@ -15,6 +16,7 @@ import {
   joiningView,
   joiningsFilter,
   joiningsKpiHref,
+  joiningsQuery,
   opensInvoices,
   replacementDaysLabel,
   showsJoinerContact,
@@ -236,6 +238,46 @@ describe("the Joined view's month (T-2434)", () => {
 
   it("leaves the other views as they were", () => {
     expect(joiningsFilter("pending", "2026-11")).toEqual({ status: "SCHEDULED" });
+  });
+});
+
+describe("the client filter (T-2562)", () => {
+  const CLIENT = "3f2b8c1e-5d4a-4c6b-9e7f-1a2b3c4d5e6f";
+  const base = { status: null, billed: null, clientId: undefined, page: 1, pageSize: 20 };
+
+  it("reads an id from the URL and nothing else", () => {
+    expect(clientFilter(CLIENT)).toBe(CLIENT);
+    for (const value of [null, "", "all", "3f2b8c1e"]) expect(clientFilter(value)).toBeUndefined();
+  });
+
+  it("leaves out every filter that is not set", () => {
+    expect(joiningsQuery({ ...base, filter: { month: "2026-11" } })).toEqual({ month: "2026-11", page: 1, pageSize: 20 });
+  });
+
+  it("combines the client with the month, status, billed and page", () => {
+    expect(joiningsQuery({ filter: { month: "2026-11" }, status: "ACTIVE", billed: false, clientId: CLIENT, page: 3, pageSize: 20 })).toEqual({
+      month: "2026-11",
+      status: "ACTIVE",
+      billed: false,
+      clientId: CLIENT,
+      page: 3,
+      pageSize: 20,
+    });
+  });
+
+  it("combines the client with every tab's own filter", () => {
+    for (const view of ["pending", "month", "today", "tomorrow", "week", "joined", "dropped"] as const) {
+      const filter = joiningsFilter(view, "2026-11");
+      expect(joiningsQuery({ ...base, filter, billed: true, clientId: CLIENT })).toEqual({ ...filter, billed: true, clientId: CLIENT, page: 1, pageSize: 20 });
+    }
+  });
+
+  it("keeps the client and drops the page on every KPI link", () => {
+    for (const kpi of JOINING_KPIS) {
+      const params = new URL(joiningsKpiHref(kpi, new URLSearchParams({ clientId: CLIENT, page: "4" }), "2026-11"), "http://x").searchParams;
+      expect(params.get("clientId")).toBe(CLIENT);
+      expect(params.has("page")).toBe(false);
+    }
   });
 });
 
