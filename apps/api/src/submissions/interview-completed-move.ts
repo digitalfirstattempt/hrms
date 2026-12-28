@@ -13,6 +13,7 @@ import {
 } from '../interviews/cancel-coming-rounds.js';
 import { cancelRoundRequest } from '../interviews/no-show-return.js';
 import {
+  clearNotAttendedOutcome,
   roundOutcomeNote,
   setPostInterviewStatus,
   takeBackOutcome,
@@ -98,9 +99,11 @@ function roundToClose(
  * - the after-interview outcome is set, which puts the row on Lineups. On Selected and Joined it is Selected, only when a
  *   round was closed. On Interview completed it is that round's (1st or 2nd round done, else Interview done), or Interview
  *   done when no round was closed and there is no outcome yet; moved with the status Hold, it is Shortlisted, as a Hold
- *   result gives. An outcome already there stays when no round was closed. Not attended sets none;
+ *   result gives. An outcome already there stays when no round was closed. Not attended sets none, and clears the one there when a round stands and none
+ *   is Completed (`clearNotAttendedOutcome`);
  * - a move back from Selected, Joined or Dropped to a stage before Selected takes back a Selected or Rejected outcome
- *   (`takeBackOutcome`, T-2547, D-22547), unless the round it closed has just set its own.
+ *   (`takeBackOutcome`, T-2547, D-22547), unless the round it closed has just set its own. An approved request that takes a result back
+ *   (`resultTakenBack`, T-2560) does only this: it closes no round, whatever stage it goes back to.
  */
 export async function closeInterviewOnMove(
   tx: Prisma.TransactionClient,
@@ -112,10 +115,11 @@ export async function closeInterviewOnMove(
     changedById: string;
     note: string | null | undefined;
     now: Date;
+    resultTakenBack?: boolean;
   },
 ): Promise<void> {
   const close = closeFor(move.to, move.status);
-  if (!close) return takeBackOutcome(tx, move);
+  if (!close || move.resultTakenBack) return takeBackOutcome(tx, move);
   const reason = move.note?.trim() || null;
   // Bounded: the rounds of one submission.
   const rounds = await tx.interview.findMany({
@@ -163,7 +167,13 @@ export async function closeInterviewOnMove(
       }
     }
   }
-  if (close.status === 'NO_SHOW') return;
+  if (close.status === 'NO_SHOW') {
+    return clearNotAttendedOutcome(tx, {
+      submissionId: move.submissionId,
+      changedById: move.changedById,
+      note: reason ?? close.note,
+    });
+  }
   if (close.result) {
     await cancelComingRounds(tx, {
       submissionId: move.submissionId,

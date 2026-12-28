@@ -204,7 +204,19 @@ function world(state: State) {
   }
   const tx = {
     $queryRaw: async () => [],
-    submission: table([submission]),
+    submission: {
+      ...table([submission]),
+      // The rounds it selects by their own filter, as the approval's standing round is.
+      findUniqueOrThrow: async (args: {
+        select?: { interviews?: { where: Where } };
+      }) => {
+        const where = args.select?.interviews?.where ?? {};
+        return {
+          ...submission,
+          interviews: interviews.filter((r) => matches(where, r)),
+        };
+      },
+    },
     interview: table(interviews),
     interviewChange: { ...table(changes), fields: {} },
     submissionStageChange: table(stageChanges),
@@ -583,6 +595,63 @@ describe('the tab a candidate is on (T-2560, D-22560)', () => {
         changed,
       );
     });
+  });
+
+  describe.each(ROLES)('a wrong Selected result corrected by %s', (role) => {
+    describe.each([
+      ['from Interview scheduled', false],
+      ['from Interview completed', true],
+    ])('%s', (_from, completedFirst) => {
+      it.each([
+        ['NO_SHOW', 'Interviews', null],
+        ['NO_SHOW', 'Interviews', 'HR_SELECT'],
+        ['SCHEDULED', 'Interviews', null],
+        ['SCHEDULED', 'Interviews', 'HR_SELECT'],
+        ['CANCELLED', 'Cancelled', null],
+        ['CANCELLED', 'Cancelled', 'HR_SELECT'],
+      ] as const)(
+        'to %s is on %s only, with the outcome changed by hand to %s',
+        async (status, tab, byHandOutcome) => {
+          const w = world({ ...booked, rounds: [scheduled(DUE)] });
+          if (completedFirst) await w.update(role, 1, { status: 'COMPLETED' });
+          await w.update(role, 1, { result: 'SELECTED' });
+          await w.approve();
+          expect(w.submission.stage).toBe('SELECTED');
+          expect(w.tabs()).toBe('Lineups');
+          if (byHandOutcome) await w.setOutcome(byHandOutcome, 'HR liked her');
+          await w.update(role, 1, { status });
+          await w.approve();
+          expect(w.submission.postInterviewStatus).toBeNull();
+          expect(w.outcomes.at(-1)).toMatchObject({
+            fromStatus: byHandOutcome ?? 'SELECTED',
+            toStatus: null,
+          });
+          expect(w.statuses()).toEqual([status]);
+          expect(w.tabs()).toBe(tab);
+        },
+      );
+    });
+
+    it('keeps the outcome while another round is Completed', async () => {
+      const w = world({
+        ...booked,
+        rounds: [attended(), scheduled(DUE)],
+      });
+      await w.update(role, 2, { result: 'SELECTED' });
+      await w.approve();
+      await w.setOutcome('HR_SELECT', 'HR liked her');
+      await w.update(role, 2, { status: 'CANCELLED' });
+      await w.approve();
+      expect(w.submission.postInterviewStatus).toBe('HR_SELECT');
+      expect(w.tabs()).toBe('Lineups');
+    });
+  });
+
+  it('a Selected candidate with no round at all, dropped as Not attended, stays on Lineups: no round shows them elsewhere', async () => {
+    const w = world({ stage: 'SCREENING', rounds: [] });
+    await w.move('MANAGER', 'SELECTED');
+    await w.move('MANAGER', 'DROPPED', 'NO_SHOW');
+    expect(w.tabs()).toBe('Lineups');
   });
 
   it('starts from where the audit found the candidate', () => {

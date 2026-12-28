@@ -11,12 +11,14 @@ import {
   closeInterviewOnMove,
 } from './interview-completed-move.js';
 import {
+  clearNotAttendedOutcome,
   setPostInterviewStatus,
   takeBackOutcome,
 } from './post-interview-status.js';
 
 vi.mock('./post-interview-status.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./post-interview-status.js')>()),
+  clearNotAttendedOutcome: vi.fn(),
   setPostInterviewStatus: vi.fn(),
   takeBackOutcome: vi.fn(),
 }));
@@ -74,6 +76,7 @@ const run = (
     to?: Stage;
     status?: SubmissionStatus | null;
     note?: string;
+    resultTakenBack?: boolean;
   } = {},
 ) =>
   closeInterviewOnMove(tx as never, {
@@ -84,6 +87,7 @@ const run = (
     changedById: 'deepa',
     note: over.note,
     now: NOW,
+    resultTakenBack: over.resultTakenBack,
   });
 const outcome = (to: string, note: string) => ({
   submissionId: 'sub-1',
@@ -371,6 +375,24 @@ describe('closeInterviewOnMove (T-2521, D-22521)', () => {
       expect(setPostInterviewStatus).not.toHaveBeenCalled();
     });
 
+    it.each<[Stage, SubmissionStatus | null]>([
+      ['INTERVIEW_COMPLETED', null],
+      ['INTERVIEW_COMPLETED', 'SELECTED_HOLD'],
+      ['INTERVIEW_SCHEDULED', null],
+    ])(
+      'closes no round when an approved request takes a result back to %s / %s (T-2560)',
+      async (to, status) => {
+        const tx = mock({ round: scheduled({ status: 'NO_SHOW' }) });
+        await run(tx, { from: 'SELECTED', to, status, resultTakenBack: true });
+        expect(tx.interview.findMany).not.toHaveBeenCalled();
+        expect(tx.interview.updateMany).not.toHaveBeenCalled();
+        expect(takeBackOutcome).toHaveBeenCalledExactlyOnceWith(
+          tx,
+          expect.objectContaining({ to, status, resultTakenBack: true }),
+        );
+      },
+    );
+
     it('writes only the closed round’s own outcome', async () => {
       const tx = mock({
         round: scheduled({ round: 2 }),
@@ -439,6 +461,28 @@ describe('closeInterviewOnMove (T-2521, D-22521)', () => {
       });
       expect(setPostInterviewStatus).not.toHaveBeenCalled();
     });
+
+    it.each([
+      [undefined, NOT_ATTENDED_BY_MOVE],
+      [' Never came. ', 'Never came.'],
+    ])(
+      'asks for the outcome of nobody attended to be cleared on that drop, note %s (T-2560)',
+      async (note, logged) => {
+        vi.mocked(clearNotAttendedOutcome).mockClear();
+        const tx = mock({ round: scheduled({ status: 'NO_SHOW' }) });
+        await run(tx, {
+          from: 'SELECTED',
+          to: 'DROPPED',
+          status: 'NO_SHOW',
+          note,
+        });
+        expect(clearNotAttendedOutcome).toHaveBeenCalledExactlyOnceWith(tx, {
+          submissionId: 'sub-1',
+          changedById: 'deepa',
+          note: logged,
+        });
+      },
+    );
 
     it.each<[Stage, SubmissionStatus | null]>([
       ['DROPPED', 'REJECTED'],

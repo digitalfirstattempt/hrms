@@ -1597,6 +1597,27 @@ describe('StageRequestsService', () => {
         });
         expect(changeStage).not.toHaveBeenCalled();
       });
+
+      it.each([
+        ['Round 1: Result Selected taken back. Wrong row.', true],
+        ['Offer accepted.', false],
+      ])(
+        'tells the round whether a result is taken back, by the note “%s” (T-2560)',
+        async (note, resultTakenBack) => {
+          approveFrom(resultTakenBack ? [] : [{ id: ME }]);
+          const row = stepBack('INTERVIEW_SCHEDULED');
+          prisma.stageChangeRequest.findFirst.mockResolvedValue({
+            ...row,
+            statusChanges: [{ ...row.statusChanges[0], note }],
+          });
+          await service.decide(DECIDER, REQUEST, 'APPROVED', null);
+          expect(changeStage).toHaveBeenCalledTimes(1);
+          expect(closeInterviewOnMove).toHaveBeenCalledWith(
+            tx,
+            expect.objectContaining({ note, resultTakenBack }),
+          );
+        },
+      );
     });
 
     describe('a drop request (T-2513, D-22513)', () => {

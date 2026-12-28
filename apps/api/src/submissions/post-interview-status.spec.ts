@@ -30,6 +30,7 @@ import {
   POST_INTERVIEW_CHANGED,
   OUTCOME_TAKEN_BACK,
   setPostInterviewStatus,
+  clearNotAttendedOutcome,
   takeBackOutcome,
   typedReason,
 } from './post-interview-status.js';
@@ -958,14 +959,23 @@ describe('takeBackOutcome (T-2547, D-22547)', () => {
       status?: SubmissionStatus | null;
       note?: string | null;
       attended?: number;
+      /** A round exists, Completed or not. */
+      booked?: boolean;
+      resultTakenBack?: boolean;
     } = {},
   ) => {
     const tx = {
       ...txMock(outcome),
       interview: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValue(over.attended ? { round: over.attended } : null),
+        findFirst: vi.fn(async ({ where }: { where: { status?: string } }) =>
+          where.status
+            ? over.attended
+              ? { round: over.attended }
+              : null
+            : over.booked
+              ? { id: 'int-1' }
+              : null,
+        ),
       },
     };
     await takeBackOutcome(tx as never, {
@@ -975,6 +985,7 @@ describe('takeBackOutcome (T-2547, D-22547)', () => {
       status: over.status ?? null,
       changedById: ME,
       note: over.note,
+      resultTakenBack: over.resultTakenBack,
     });
     return tx;
   };
@@ -1041,14 +1052,69 @@ describe('takeBackOutcome (T-2547, D-22547)', () => {
     });
   });
 
-  it('leaves every other outcome, and none', async () => {
-    for (const outcome of [null, ...POST_INTERVIEW_STATUSES]) {
-      if (outcome === 'SELECTED' || outcome === 'REJECTED') continue;
-      const tx = await run(outcome, { attended: 1 });
-      expect(tx.interview.findFirst).not.toHaveBeenCalled();
+  const setByHand = POST_INTERVIEW_STATUSES.filter(
+    (s) => s !== 'SELECTED' && s !== 'REJECTED',
+  );
+
+  it('reads no round when there is no outcome', async () => {
+    const tx = await run(null, { booked: true });
+    expect(tx.interview.findFirst).not.toHaveBeenCalled();
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a round is Completed', { attended: 1, booked: true }],
+    ['no round was ever booked', {}],
+    [
+      'the move is to Interview completed',
+      { to: 'INTERVIEW_COMPLETED' as Stage, booked: true },
+    ],
+    [
+      'a result is taken back with another round Completed',
+      {
+        to: 'INTERVIEW_COMPLETED' as Stage,
+        attended: 1,
+        booked: true,
+        resultTakenBack: true,
+      },
+    ],
+  ])('leaves every other outcome when %s', async (_name, over) => {
+    for (const outcome of setByHand) {
+      const tx = await run(outcome, over);
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
     }
   });
+
+  it('clears every other outcome too when there are rounds and nobody attended (T-2560)', async () => {
+    for (const outcome of setByHand) {
+      const tx = await run(outcome, { booked: true, note: 'Wrong row.' });
+      expect(written(tx)).toEqual({
+        submissionId: SUBMISSION,
+        fromStatus: outcome,
+        toStatus: null,
+        changedById: ME,
+        note: 'Wrong row.',
+      });
+    }
+  });
+
+  it.each([null, 'SELECTED_HOLD'] as const)(
+    'clears it at Interview completed / %s when the result is taken back and nobody attended (T-2560)',
+    async (status) => {
+      for (const outcome of ['SELECTED', 'HR_SELECT'] as const) {
+        const tx = await run(outcome, {
+          to: 'INTERVIEW_COMPLETED',
+          status,
+          booked: true,
+          resultTakenBack: true,
+        });
+        expect(written(tx)).toMatchObject({
+          fromStatus: outcome,
+          toStatus: null,
+        });
+      }
+    },
+  );
 
   it.each<[Stage, Stage]>([
     ['JOINED', 'SELECTED'],
@@ -1060,5 +1126,67 @@ describe('takeBackOutcome (T-2547, D-22547)', () => {
     const tx = await run('SELECTED', { from, to });
     expect(tx.submission.findUniqueOrThrow).not.toHaveBeenCalled();
     expect(tx.submission.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('clearNotAttendedOutcome (T-2560, D-22560)', () => {
+  const run = async (
+    outcome: PostInterviewStatus | null,
+    statuses: string[],
+  ) => {
+    const tx = {
+      ...txMock(outcome),
+      interview: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue(statuses.map((status) => ({ status }))),
+      },
+    };
+    await clearNotAttendedOutcome(tx as never, {
+      submissionId: SUBMISSION,
+      changedById: ME,
+      note: 'Never came.',
+    });
+    return tx;
+  };
+
+  it.each([
+    ['SELECTED', ['NO_SHOW']],
+    ['HR_SELECT', ['NO_SHOW']],
+    ['SHARED_WITH_CLIENT', ['SCHEDULED', 'NO_SHOW']],
+  ] as const)(
+    'clears %s with the rounds %s, with a log row',
+    async (outcome, statuses) => {
+      const tx = await run(outcome, [...statuses]);
+      expect(tx.interview.findMany).toHaveBeenCalledWith({
+        where: { submissionId: SUBMISSION, status: { not: 'CANCELLED' } },
+        select: { status: true },
+      });
+      expect(tx.submission.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { id: SUBMISSION, postInterviewStatus: outcome },
+        data: { postInterviewStatus: null },
+      });
+      expect(
+        tx.submissionPostInterviewChange.create,
+      ).toHaveBeenCalledExactlyOnceWith({
+        data: {
+          submissionId: SUBMISSION,
+          fromStatus: outcome,
+          toStatus: null,
+          changedById: ME,
+          note: 'Never came.',
+        },
+      });
+    },
+  );
+
+  it.each([
+    ['no round that stands', 'HR_SELECT', []],
+    ['another round Completed', 'SELECTED', ['NO_SHOW', 'COMPLETED']],
+    ['no outcome', null, ['NO_SHOW']],
+  ] as const)('writes nothing with %s', async (_name, outcome, statuses) => {
+    const tx = await run(outcome, [...statuses]);
+    expect(tx.submission.updateMany).not.toHaveBeenCalled();
+    expect(tx.submissionPostInterviewChange.create).not.toHaveBeenCalled();
   });
 });

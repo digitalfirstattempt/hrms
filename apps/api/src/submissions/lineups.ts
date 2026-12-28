@@ -41,8 +41,9 @@ export const NOT_MANAGER_REMARK_WRITER =
 /**
  * A row that belongs on Lineups (T-2471, D-22475 line 11): the candidate has a post-interview outcome, or sits at
  * Selected, Joined or Dropped (`LINEUP_STAGES`). A candidate dropped only by a No show (`NO_SHOW_MOVE`, D-22357) did
- * not attend, so stays on Interviews (T-2505, D-22505): Dropped / No show counts only with a joining or a move to
- * Selected or Joined in the stage log. Written as positive clauses: `status` is nullable, and a SQL `NOT (status =
+ * not attend, so stays on Interviews (T-2505, D-22505): Dropped / No show counts only with a joining, a move to Joined in
+ * the stage log, or a move to Selected there that no round contradicts (T-2560, D-22560). A round Scheduled or Not
+ * attended with none Completed does: the Selected result was wrong and was taken back. Written as positive clauses: `status` is nullable, and a SQL `NOT (status =
  * 'NO_SHOW')` would lose the Dropped rows with no status. Holds no scope builder, so `OR` is safe here.
  */
 export const LINEUP_ROW: Prisma.SubmissionWhereInput = {
@@ -55,7 +56,18 @@ export const LINEUP_ROW: Prisma.SubmissionWhereInput = {
         { status: null },
         { status: { not: 'NO_SHOW' } },
         { joining: { isNot: null } },
-        { stageChanges: { some: { toStage: { in: ['SELECTED', 'JOINED'] } } } },
+        { stageChanges: { some: { toStage: 'JOINED' } } },
+        {
+          stageChanges: { some: { toStage: 'SELECTED' } },
+          OR: [
+            { interviews: { some: { status: 'COMPLETED' } } },
+            {
+              interviews: {
+                none: { status: { in: ['SCHEDULED', 'NO_SHOW'] } },
+              },
+            },
+          ],
+        },
       ],
     },
   ],
