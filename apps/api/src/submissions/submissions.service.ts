@@ -1659,8 +1659,11 @@ export class SubmissionsService {
       throw new BadRequestException(NOT_APPROVED);
     }
     // A path that did not ask the pre-screening questions cannot put a candidate on a job that requires them (D-161).
-    // After the scope checks, so a requirement outside the caller's reach is never locked or described.
-    if (!screened) {
+    // After the scope checks, so a requirement outside the caller's reach is never locked or described. Both branches
+    // lock the requirement here, before the insert below: the other way round deadlocks (T-2565).
+    if (screened) {
+      await this.prescreening.lockRequirement(db, requirement.id);
+    } else {
       await this.prescreening.assertNoRequiredQuestions(db, requirement.id);
     }
     // Fields the Owner marked required at submission must be filled first (T-990, D-945). The vendor portal's

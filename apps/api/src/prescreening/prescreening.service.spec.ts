@@ -436,6 +436,19 @@ describe('PrescreeningService.assertNoRequiredQuestions', () => {
   });
 });
 
+describe('PrescreeningService.lockRequirement', () => {
+  it('locks that one requirement row FOR NO KEY UPDATE, which foreign key checks do not wait for (T-2565)', async () => {
+    const { service, tx } = setup();
+    await service.lockRequirement(asTx(tx), REQ);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    const [strings, id] = tx.$queryRaw.mock.calls[0] as [string[], string];
+    expect(strings.join('?')).toBe(
+      'SELECT "id" FROM "requirements" WHERE "id" = ? FOR NO KEY UPDATE',
+    );
+    expect(id).toBe(REQ);
+  });
+});
+
 describe('PrescreeningService.recordAnswers', () => {
   const yesNo = question({
     id: 'q-yes',
@@ -467,17 +480,14 @@ describe('PrescreeningService.recordAnswers', () => {
     };
   }
 
-  it('locks the requirement, then reads its live questions in order', async () => {
+  it('reads the live questions in order and takes no lock: the caller took it before the insert (T-2565)', async () => {
     const { tx, promise } = run([], []);
     await promise;
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
     expect(tx.prescreenQuestion.findMany).toHaveBeenCalledWith({
       where: { requirementId: REQ, archivedAt: null },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
-      tx.prescreenQuestion.findMany.mock.invocationCallOrder[0] ?? 0,
-    );
   });
 
   it('saves nothing for a requirement with no questions', async () => {

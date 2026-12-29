@@ -1237,6 +1237,13 @@ describe('T-1712: views, notices, resume and conversion', () => {
       where: { id: 'x' },
       data: { alignedRequirementId: 'r-2' },
     });
+    // After the put forward, which locks the requirement before any row points at it (T-2565).
+    const aligned = appUpdate.mock.calls.findIndex((call) =>
+      JSON.stringify(call).includes('alignedRequirementId'),
+    );
+    expect(createScreened.mock.invocationCallOrder[0]).toBeLessThan(
+      appUpdate.mock.invocationCallOrder[aligned] ?? 0,
+    );
     expect(contactCreate.mock.calls[0]?.[0].data.note).toBe(
       interestedNote('Accountant', 'APP-0001'),
     );
