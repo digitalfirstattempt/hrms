@@ -4,6 +4,7 @@ import {
   type InterviewResultFilter,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import { MAX_ROUND } from '../interviews/dto/create-interview.dto.js';
 
 /** A round that stands: every status but Cancelled. Today and This week count these (T-2508, D-22508d). */
 export const STANDING_ROUND = {
@@ -67,13 +68,28 @@ export function interviewResultFilterWhere(
 }
 
 /**
+ * A round with a later round attended (Completed) for the same candidate and job (T-2560a, D-22566): the candidate has
+ * moved on, so nobody waits for this one. Prisma cannot compare a round with its siblings, so it is an OR over the round
+ * numbers.
+ */
+export const ATTENDED_LATER = {
+  OR: Array.from({ length: MAX_ROUND - 1 }, (_, i) => ({
+    round: i + 1,
+    submission: {
+      interviews: { some: { round: { gt: i + 1 }, status: 'COMPLETED' } },
+    },
+  })),
+} satisfies Prisma.InterviewWhereInput;
+
+/**
  * A Scheduled round with no result of a candidate who neither joined nor was dropped, so a result is still waited for
- * (T-2508, D-22508d). Pending and the SLA feedback clock both read it, so they never count different candidates.
+ * (T-2508, D-22508d), and no later round was attended (T-2560a). Pending and the SLA feedback clock both read it, so they never count different candidates.
  */
 export const AWAITING_RESULT = {
   status: 'SCHEDULED',
   result: null,
   submission: { stage: { notIn: [...INTERVIEW_DECIDED_STAGES] } },
+  NOT: ATTENDED_LATER,
 } satisfies Prisma.InterviewWhereInput;
 
 /**

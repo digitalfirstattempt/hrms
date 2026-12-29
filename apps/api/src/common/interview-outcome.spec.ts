@@ -1,6 +1,9 @@
 import { INTERVIEW_OUTCOMES } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
+import { MAX_ROUND } from '../interviews/dto/create-interview.dto.js';
+import { matches } from '../submissions/lineup-states-spec.js';
 import {
+  ATTENDED_LATER,
   interviewOutcomeWhere,
   interviewResultFilterWhere,
 } from './interview-outcome.js';
@@ -57,6 +60,7 @@ describe('interviewResultFilterWhere (T-2332)', () => {
       status: 'SCHEDULED',
       result: null,
       submission: { stage: { notIn: ['JOINED', 'DROPPED'] } },
+      NOT: ATTENDED_LATER,
       OR: [
         { timeSet: true, scheduledAt: { lt: now } },
         {
@@ -65,5 +69,51 @@ describe('interviewResultFilterWhere (T-2332)', () => {
         },
       ],
     });
+  });
+});
+
+describe('ATTENDED_LATER (T-2560a)', () => {
+  /** Whether round `round` counts as passed, for a candidate with these rounds. */
+  const later = (round: number, rounds: [number, string][]) =>
+    matches(ATTENDED_LATER, {
+      round,
+      submission: {
+        interviews: rounds.map(([n, status]) => ({ round: n, status })),
+      },
+    });
+
+  it('is true only when a later round was attended', () => {
+    expect(
+      later(1, [
+        [1, 'NO_SHOW'],
+        [2, 'COMPLETED'],
+      ]),
+    ).toBe(true);
+    expect(later(1, [[1, 'SCHEDULED']])).toBe(false);
+    for (const status of ['SCHEDULED', 'NO_SHOW', 'CANCELLED']) {
+      expect(
+        later(1, [
+          [1, 'NO_SHOW'],
+          [2, status],
+        ]),
+      ).toBe(false);
+    }
+    // An earlier attended round says nothing of the next one.
+    expect(
+      later(2, [
+        [1, 'COMPLETED'],
+        [2, 'SCHEDULED'],
+      ]),
+    ).toBe(false);
+  });
+
+  it('covers every round but the last, which has none after it', () => {
+    expect(
+      later(MAX_ROUND - 1, [
+        [MAX_ROUND - 1, 'NO_SHOW'],
+        [MAX_ROUND, 'COMPLETED'],
+      ]),
+    ).toBe(true);
+    expect(later(MAX_ROUND, [[MAX_ROUND, 'COMPLETED']])).toBe(false);
   });
 });

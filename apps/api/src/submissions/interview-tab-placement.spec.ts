@@ -543,34 +543,56 @@ const PATHS: Path[] = [
     'Interviews',
     ['SCHEDULED'],
   ],
-  // Known, not changed by T-2560: a due round of another drop is Not recorded (D-22508d).
+  // On Lineups only, the Owner's answer to T-2560a (D-22566): the round keeps its status and leaves Interviews.
   [
-    'KNOWN: dropped for another reason after the interview time',
+    'dropped for another reason after the interview time',
     { ...booked, rounds: [scheduled(DUE)] },
     (w, role) => w.move(role, 'DROPPED', 'REJECTED'),
-    'Interviews + Lineups',
+    'Lineups',
     ['SCHEDULED'],
   ],
   [
-    'KNOWN: Not attended while the candidate stays at Selected',
+    'Not attended while the candidate stays at Selected',
     { stage: 'SELECTED', rounds: [scheduled(DUE)] },
     (w, role) => w.update(role, 1, { status: 'NO_SHOW' }),
-    'Interviews + Lineups',
+    'Lineups',
     ['NO_SHOW'],
   ],
   [
-    'KNOWN: a round attended after a Not attended one',
+    'a round attended after a Not attended one',
     { ...booked, rounds: [missed, scheduled(DUE)] },
     (w, role) => w.update(role, 2, { status: 'COMPLETED' }),
-    'Interviews + Lineups',
+    'Lineups',
     ['NO_SHOW', 'COMPLETED'],
   ],
   [
-    'KNOWN: a Not attended candidate dropped again for another reason',
+    'a Not attended candidate dropped again for another reason',
     noShow,
     (w, role) => w.move(role, 'DROPPED', 'REJECTED'),
-    'Interviews + Lineups',
+    'Lineups',
     ['NO_SHOW'],
+  ],
+  [
+    'a round attended after one nobody recorded',
+    { ...booked, rounds: [scheduled(DUE), scheduled(DUE)] },
+    (w, role) => w.update(role, 2, { status: 'COMPLETED' }),
+    'Lineups',
+    ['SCHEDULED', 'COMPLETED'],
+  ],
+  [
+    'dropped with no reason after the interview time',
+    { ...booked, rounds: [scheduled(DUE)] },
+    (w, role) => w.move(role, 'DROPPED'),
+    'Lineups',
+    ['SCHEDULED'],
+  ],
+  // Not hidden: the next round, missed or still to come after an attended one, is a fact of its own (D-22505).
+  [
+    'round 2 missed after round 1 was attended',
+    { ...secondBooked, rounds: [attended(), scheduled(DUE)] },
+    (w, role) => w.update(role, 2, { status: 'NO_SHOW' }),
+    'Interviews + Lineups',
+    ['COMPLETED', 'NO_SHOW'],
   ],
 ];
 

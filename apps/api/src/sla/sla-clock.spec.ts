@@ -1,5 +1,6 @@
 import { slaNoticeMessage } from '../notifications/sla-escalation.service.js';
 import {
+  ATTENDED_LATER,
   AWAITING_RESULT,
   pendingInterviewWhere,
 } from '../common/interview-outcome.js';
@@ -50,7 +51,7 @@ describe('sla clock', () => {
     );
   });
 
-  it('waits for feedback exactly on the rounds Interviews calls Pending: live, no result, not joined or dropped (T-2508)', () => {
+  it('waits for feedback exactly on the rounds Interviews calls Pending: live, no result, not joined or dropped, no later round attended (T-2508, T-2560a)', () => {
     const now = new Date('2026-11-03T10:00:00Z');
     const where = feedbackWhere(now, null);
     expect(where.submission).toBe(LIVE_SUBMISSION);
@@ -58,6 +59,7 @@ describe('sla clock', () => {
       status: 'SCHEDULED',
       result: null,
       submission: { stage: { notIn: ['JOINED', 'DROPPED'] } },
+      NOT: ATTENDED_LATER,
     });
     expect(pendingInterviewWhere(now)).toMatchObject(AWAITING_RESULT);
     expect(where.AND).toContain(AWAITING_RESULT);
