@@ -32,6 +32,8 @@ const row = (over: Partial<VendorLineupRow> = {}): VendorLineupRow => ({
   replacement: false,
   vendorRemark: null,
   managerRemark: null,
+  reference: "Deepa Staffing",
+  payoutAwaitsInvoice: false,
   payoutPaise: null,
   payoutBucket: null,
   payoutPayablePaise: null,
@@ -57,6 +59,7 @@ describe("vendorLineupCells (T-2471)", () => {
       replacement: null,
       vendorRemark: "—",
       managerRemark: "—",
+      reference: "Deepa Staffing",
       payout: "—",
       due: null,
       split: null,
@@ -162,6 +165,19 @@ describe("vendorLineupCells (T-2471)", () => {
   it("shows the vendor's own remark (T-2480)", () => {
     expect(vendorLineupCells(row({ vendorRemark: "DOJ confirmed" }), true).vendorRemark).toBe("DOJ confirmed");
     expect(vendorLineupCells(row({ vendorRemark: "  " }), true).vendorRemark).toBe("—");
+  });
+
+  it("names the reference for the main login and a seat (T-2561)", () => {
+    expect(vendorLineupCells(row({ reference: "Deepa Seat" }), true).reference).toBe("Deepa Seat");
+    expect(vendorLineupCells(row({ reference: "Deepa Seat" }), false).reference).toBe("Deepa Seat");
+  });
+
+  it("says the amount waits for the invoice instead of a dash, for the main login only (T-2561)", () => {
+    expect(vendorLineupCells(row({ payoutAwaitsInvoice: true }), true)).toMatchObject({ payout: "Amount set once the client is invoiced", due: null, split: null });
+    expect(vendorLineupCells(row({ payoutAwaitsInvoice: false }), true).payout).toBe("—");
+    expect(vendorLineupCells(row({ payoutAwaitsInvoice: true }), false).payout).toBeNull();
+    // An amount always wins, ₹0 too.
+    expect(vendorLineupCells(row({ payoutAwaitsInvoice: true, payoutPaise: 0 }), true).payout).toBe("₹0");
   });
 
   it("gives a recruiter seat no payout or payment days", () => {

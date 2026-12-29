@@ -210,6 +210,7 @@ describe('SubmissionsService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
+    interview: { findMany: ReturnType<typeof vi.fn> };
     pipelineStageRule: { findMany: ReturnType<typeof vi.fn> };
     $queryRaw: ReturnType<typeof vi.fn>;
     submission: {
@@ -260,6 +261,8 @@ describe('SubmissionsService', () => {
       Promise.resolve(args.where.AND[0].id.in.map((id) => ({ id }))),
     );
     tx = {
+      // A drop reads the rounds still to come (T-2560): none.
+      interview: { findMany: vi.fn().mockResolvedValue([]) },
       pipelineStageRule: { findMany: stageRules },
       // The filled rule (T-887) finds no live requirement row here, so it does nothing.
       $queryRaw: vi.fn().mockResolvedValue([]),

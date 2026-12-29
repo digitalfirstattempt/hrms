@@ -76,6 +76,12 @@ export function takenBackLabel(result: InterviewResult): string {
   return `Result ${INTERVIEW_RESULT_LABEL[result]} taken back`;
 }
 
+/** Whether a request's first note is one that takes a result back, of any round (T-2560). */
+export function isResultTakenBackNote(note: string | null): boolean {
+  const round = note?.match(/^Round (\d+): /)?.[1];
+  return round !== undefined && isTakenBackNote(Number(round), note);
+}
+
 /** Whether a request's first note is the one taking back a result of round `round` wrote (T-2539). */
 function isTakenBackNote(round: number, note: string | null): boolean {
   return INTERVIEW_RESULTS.some(

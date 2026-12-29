@@ -4,18 +4,22 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ClientFieldInputs } from "@/components/patterns/client-field-inputs";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { todayInIndia } from "@/lib/datetime";
 import { ClientFormDetailInputs } from "./client-form-detail-inputs";
+import { ClientFormSummary } from "./client-form-summary";
 import { detailInputsBody, type DetailInputs } from "./client-form-details";
-import { clientAnswersBody, clientFieldErrors, storedAnswerMap } from "./interested-flow";
-import { useUpdateClientAnswers, type Submission } from "./queries";
+import { clientAnswersBody, clientFieldErrors, clientFormSummary, storedAnswerMap } from "./interested-flow";
+import { useClientFormBasics, useUpdateClientAnswers, type Submission } from "./queries";
 
 /**
  * Fill client form (T-2465): the client's live form fields, starting from the stored answers. Saving replaces them; the
  * API notes the change on the candidate and keeps answers to fields removed since. The details of the form the candidate
- * lacks are asked first and saved on the candidate (T-2540, D-22533).
+ * lacks are asked first and saved on the candidate (T-2540, D-22533). What is known about the candidate shows above them,
+ * read only, as in Add to requirement (T-2564); the form can still be filled when that cannot be read.
  */
 export function ClientAnswersDialog({
   submission,
@@ -75,6 +79,7 @@ function ClientAnswersForm({ submission, onDone, onSaved }: { submission: Submis
           {submission.candidate.name} for {submission.requirement.title} · {submission.requirement.client.name}
         </DialogDescription>
       </DialogHeader>
+      <KnownDetails submissionId={submission.id} requirementTitle={submission.requirement.title} />
       <ClientFormDetailInputs
         idPrefix={`client-answers-${submission.id}`}
         missing={missing}
@@ -99,5 +104,17 @@ function ClientAnswersForm({ submission, onDone, onSaved }: { submission: Submis
         </Button>
       </DialogFooter>
     </Form>
+  );
+}
+
+/** The candidate's known details, or why they could not be read; a placeholder keeps their room while they load. */
+function KnownDetails({ submissionId, requirementTitle }: { submissionId: string; requirementTitle: string }) {
+  const { data, error, refetch } = useClientFormBasics(submissionId);
+  if (data) return <ClientFormSummary rows={clientFormSummary(data, requirementTitle)} />;
+  if (error) return <LoadError error={error} compact onRetry={() => void refetch()} />;
+  return (
+    <div role="status" aria-label="Loading the candidate's details">
+      <Skeleton className="h-80" />
+    </div>
   );
 }

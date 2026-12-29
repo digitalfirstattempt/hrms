@@ -20,8 +20,9 @@ import { VendorSubmissionJob } from './vendor-submission.response.js';
  * One of the vendor's own candidates after the interview (T-2471, D-22471, Book1 LINEUPS vendor view). Only what the
  * vendor may see: its candidate's details, the job when the vendor may see it (T-2396) or put the row forward itself (D-22502), the
  * row's Date, the outcome or stage, the day joined (once Joined, D-22468; kept after a later drop, D-22502), the EMP ID and last working day of its own candidate's joining and
- * the Replacement label (T-2496, D-22496), both remarks, and its own payout, due day and payment days. Never the client
- * fee, billing or staff. `payoutPaise`, `dueOn`, `dueInDays` and `paymentDays` are null for a recruiter seat.
+ * the Replacement label (T-2496, D-22496), both remarks, the Reference (its own login, never staff, T-2561) and its own
+ * payout, due day and payment days. Never the client fee, billing or staff. `payoutPaise`, `dueOn`, `dueInDays` and
+ * `paymentDays` are null, and `payoutAwaitsInvoice` is false, for a recruiter seat.
  */
 export class VendorLineupRow {
   /** The submission id. */
@@ -101,6 +102,20 @@ export class VendorLineupRow {
   /** The agency Manager's remark (read only). */
   @ApiProperty({ type: String, nullable: true })
   managerRemark: string | null;
+
+  /**
+   * Who at the vendor sent the candidate (T-2561, D-22561): the recruiter seat's name, else the vendor's own company
+   * name (its main login, or a candidate no login sent). Never a member of the agency's staff.
+   */
+  @ApiProperty()
+  reference: string;
+
+  /**
+   * True while the payout amount is not set because it is a share of the fee and the client is not invoiced yet
+   * (T-2561). It carries no amount, percent or fee. False with a payout, for a joining that is not payable or for a seat.
+   */
+  @ApiProperty()
+  payoutAwaitsInvoice: boolean;
 
   /** The live payout for this placement, amount plus adjustment, in paise; null before one is raised or for a seat. */
   @ApiProperty({ type: Number, nullable: true })

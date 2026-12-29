@@ -1149,3 +1149,155 @@ describe('IncentivesService.expected (T-2514, D-22514)', () => {
     expect(res).toEqual({ items: [], total: 0, page: 1, pageSize: 20 });
   });
 });
+
+describe('IncentivesService.list, when each row is paid (T-2563)', () => {
+  const agencyId = '00000000-0000-4000-8000-000000000001';
+  const now = new Date('2026-11-25T06:00:00.000Z');
+  const line = (settledPaise: number) => ({
+    invoice: { totalPaise: 1_000, settledPaise, offsetPaise: 0 },
+  });
+  const joining = (invoiceLines: unknown[], replacementCases: Row[] = []) => ({
+    joiningDate: new Date('2026-10-01T00:00:00.000Z'),
+    activeSince: null,
+    droppedOn: null,
+    invoiceLines,
+    replacementCases,
+    submission: {
+      invoiceLines: [],
+      candidate: { id: 'c', code: 1, name: 'Deepa' },
+    },
+  });
+  const base = {
+    id: 'id',
+    status: 'PENDING',
+    amountPaise: 100,
+    joining: joining([]) as Row | null,
+    month: new Date('2026-10-01T00:00:00.000Z'),
+    dueOn: new Date('2026-12-01T00:00:00.000Z'),
+    receiptOn: null,
+    paidOn: null,
+    payslip: null,
+    heldAt: null,
+    createdAt: now,
+  };
+  async function listOne(over: Row, role: 'RECRUITER' | 'TL' = 'RECRUITER') {
+    const findMany = vi.fn((_args: { select: unknown; where: unknown }) =>
+      Promise.resolve([{ ...base, ...over }]),
+    );
+    const tx = {
+      incentive: {
+        findMany,
+        count: () => Promise.resolve(1),
+        groupBy: () => Promise.resolve([]),
+      },
+    };
+    const service = new IncentivesService(
+      {
+        $transaction: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+      } as never,
+      { raise: () => Promise.resolve({ raised: 0, noFee: 0 }) } as never,
+      {} as never,
+    );
+    const caller = { agencyId, id: 'me', name: 'Deepa', role };
+    const page = await service.list(
+      caller,
+      { page: 1, pageSize: 20 } as never,
+      now,
+    );
+    return { item: page.items[0], args: findMany.mock.calls[0]?.[0] };
+  }
+
+  const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
+  it.each<[string, Row, string | null]>([
+    ['the client is not invoiced', {}, 'EXPECTED'],
+    [
+      'the client has paid only a part',
+      { status: 'APPROVED', joining: joining([line(999)]) },
+      'EXPECTED',
+    ],
+    [
+      'the client has not paid and the terms day has passed',
+      { dueOn: day('2026-11-01') },
+      'EXPECTED',
+    ],
+    ['the client has paid', { joining: joining([line(1_000)]) }, 'DUE'],
+    [
+      'it falls due today',
+      { joining: joining([line(1_000)]), dueOn: day('2026-11-25') },
+      'DUE',
+    ],
+    [
+      'the client has paid and the due day has passed',
+      { joining: joining([line(1_000)]), dueOn: day('2026-11-24') },
+      'OVERDUE',
+    ],
+    [
+      'the client paid for the replacement in the seat',
+      {
+        joining: joining(
+          [],
+          [{ replacementJoining: joining([line(1_000)]) } as Row],
+        ),
+      },
+      'DUE',
+    ],
+    [
+      'it is released by a client receipt',
+      { receiptOn: day('2026-11-20') },
+      'DUE',
+    ],
+    ['it is a monthly slab row', { joining: null }, 'DUE'],
+    ['it is on hold', { heldAt: now }, 'HELD'],
+    ['it is paid', { status: 'PAID' }, 'RECEIVED'],
+    ['it is rejected', { status: 'REJECTED' }, null],
+    ['it is cancelled', { status: 'CANCELLED' }, null],
+    ['it is lapsed', { status: 'LAPSED' }, null],
+  ])('payoutBucket when %s', async (_name, over, bucket) => {
+    expect((await listOne(over)).item?.payoutBucket).toBe(bucket);
+  });
+
+  it('sends the payslip with its bank day, and never the invoice or disbursement rows', async () => {
+    const { item, args } = await listOne({
+      status: 'PAID',
+      payslip: {
+        id: 'slip',
+        code: 4,
+        archivedAt: null,
+        disbursementState: 'PAID',
+        disbursements: [{ paidOn: day('2026-11-20') }],
+      },
+    });
+    expect(item?.payslip).toEqual({
+      id: 'slip',
+      code: 4,
+      state: 'PAID',
+      paidOn: '2026-11-20',
+    });
+    expect(item?.paidOn).toBeNull();
+    expect(item).not.toHaveProperty('joining');
+    // Only live lines of issued invoices say whether the client has paid.
+    expect(args?.select).toMatchObject({
+      joining: {
+        select: {
+          invoiceLines: {
+            where: { archivedAt: null, invoice: { status: 'ISSUED' } },
+          },
+          replacementCases: { where: { status: 'FULFILLED' } },
+        },
+      },
+    });
+  });
+
+  it('keeps the scope of the caller: a Recruiter reads their own rows only', async () => {
+    const { args } = await listOne({});
+    expect(args?.where).toEqual({ AND: [{ recipientId: 'me' }] });
+  });
+
+  it('keeps the hand payment day and no payslip on a row paid by hand', async () => {
+    const { item } = await listOne({
+      status: 'PAID',
+      paidOn: day('2026-11-18'),
+    });
+    expect(item).toMatchObject({ paidOn: '2026-11-18', payslip: null });
+  });
+});

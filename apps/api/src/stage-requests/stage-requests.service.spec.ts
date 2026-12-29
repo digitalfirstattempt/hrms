@@ -43,6 +43,7 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { CANCELLED_BY_SELECTION } from '../interviews/cancel-coming-rounds.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ALREADY_PENDING,
@@ -1596,6 +1597,27 @@ describe('StageRequestsService', () => {
         });
         expect(changeStage).not.toHaveBeenCalled();
       });
+
+      it.each([
+        ['Round 1: Result Selected taken back. Wrong row.', true],
+        ['Offer accepted.', false],
+      ])(
+        'tells the round whether a result is taken back, by the note “%s” (T-2560)',
+        async (note, resultTakenBack) => {
+          approveFrom(resultTakenBack ? [] : [{ id: ME }]);
+          const row = stepBack('INTERVIEW_SCHEDULED');
+          prisma.stageChangeRequest.findFirst.mockResolvedValue({
+            ...row,
+            statusChanges: [{ ...row.statusChanges[0], note }],
+          });
+          await service.decide(DECIDER, REQUEST, 'APPROVED', null);
+          expect(changeStage).toHaveBeenCalledTimes(1);
+          expect(closeInterviewOnMove).toHaveBeenCalledWith(
+            tx,
+            expect.objectContaining({ note, resultTakenBack }),
+          );
+        },
+      );
     });
 
     describe('a drop request (T-2513, D-22513)', () => {
@@ -2167,6 +2189,13 @@ describe('StageRequestsService', () => {
               updateMany: fn().mockResolvedValue({ count: 1 }),
             },
             submissionPostInterviewChange: { create: fn() },
+            interview: {
+              findMany: fn().mockResolvedValue([
+                { id: 'round-2', scheduledAt: WHEN, timeSet: true },
+              ]),
+              updateMany: fn().mockResolvedValue({ count: 1 }),
+            },
+            interviewChange: { create: fn() },
           });
         };
 
@@ -2192,6 +2221,46 @@ describe('StageRequestsService', () => {
             },
           });
           expect(out.postInterviewStatus).toBe('SELECTED');
+        });
+
+        it('approving Selected cancels the later round already booked (T-2560)', async () => {
+          const t = outcomeTx('FIRST_ROUND_DONE');
+          prisma.stageChangeRequest.findFirst
+            .mockResolvedValueOnce(withOutcome())
+            .mockResolvedValueOnce(withOutcome('APPROVED'));
+          await service.decide(DECIDER, REQUEST, 'APPROVED', null);
+          expect(t.interview.findMany.mock.calls[0]?.[0].where).toEqual({
+            submissionId: SUBMISSION,
+            status: 'SCHEDULED',
+            scheduledAt: { gt: expect.any(Date) },
+          });
+          expect(
+            t.interviewChange.create.mock.calls[0]?.[0].data,
+          ).toMatchObject({
+            interviewId: 'round-2',
+            toStatus: 'CANCELLED',
+            changedById: MANAGER,
+            note: `${CANCELLED_BY_SELECTION} Offer accepted.`,
+          });
+        });
+
+        it('approving a drop leaves the cancelling to changeStage (T-2560)', async () => {
+          const t = outcomeTx('FIRST_ROUND_DONE');
+          vi.mocked(changeStage).mockClear();
+          const drop = (status: StageRequestStatus) => ({
+            ...requestRow(status, 'DROPPED'),
+            toStatus: 'REJECTED' as const,
+            postInterviewStatus: 'REJECTED' as const,
+          });
+          prisma.stageChangeRequest.findFirst
+            .mockResolvedValueOnce(drop('PENDING'))
+            .mockResolvedValueOnce(drop('APPROVED'));
+          await service.decide(DECIDER, REQUEST, 'APPROVED', null);
+          expect(vi.mocked(changeStage).mock.calls[0]?.[1]).toMatchObject({
+            to: 'DROPPED',
+            status: 'REJECTED',
+          });
+          expect(t.interview.findMany).not.toHaveBeenCalled();
         });
 
         it('approving a request with no outcome leaves the submission outcome alone', async () => {

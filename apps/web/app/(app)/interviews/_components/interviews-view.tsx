@@ -74,7 +74,8 @@ const WHEN_EMPTY: Record<When, string> = {
  * `?outcome=` narrows a list to what a dashboard number counts (T-776, T-2507): one donut segment, or ALL for every round
  * not cancelled, attended ones included; changing the time choice clears it.
  * The Upcoming and Past lists hold only rounds before attendance (T-2470, D-22469): the tabs are Scheduled, Rescheduled
- * and Not attended, and "All" and every count send `phase=PRE_ATTENDANCE`. Today's "All" is every round not cancelled,
+ * and Not attended, and "All" and every count send `phase=PRE_ATTENDANCE`. The last tab, Cancelled (T-2560, D-22560), is
+ * apart from "All": candidates with only cancelled rounds, who can be booked again. Today's "All" is every round not cancelled,
  * attended ones included, as the Today card and the dashboard count it (T-2508, D-22508d). A KPI card's Selected (or an older link's Completed) opens that
  * status without a tab, shown as a "Showing" chip with Clear. Attended rounds are on the Day sheet and the Lineups page (T-2471).
  */
@@ -232,7 +233,11 @@ export function InterviewsView() {
                     ? `No ${INTERVIEW_OUTCOME_FILTER_LABEL[outcome].toLowerCase()} interviews here.`
                     : WHEN_EMPTY[when]
             }
-            hint="Schedule a round for any candidate in the pipeline."
+            hint={
+              status === "CANCELLED" && !q
+                ? "A candidate whose only interview was cancelled shows here until a new date is set."
+                : "Schedule a round for any candidate in the pipeline."
+            }
           />
         ) : (
           <InterviewTable data={data} isFetching={isFetching} onPage={goPage} onEdit={onEdit} />

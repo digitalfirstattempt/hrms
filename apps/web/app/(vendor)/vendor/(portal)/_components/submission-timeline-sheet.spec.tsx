@@ -29,6 +29,11 @@ const submission = (extra: Partial<VendorSubmission> = {}) =>
     currentCtcPaise: 24_000_000,
     expectedCtcPaise: 30_000_000,
     noticePeriodDays: 30,
+    education: null,
+    sector: null,
+    currentCompany: null,
+    customFields: [],
+    payoutAwaitsInvoice: false,
     ...extra,
   }) as VendorSubmission;
 
@@ -57,7 +62,7 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     expect(mocks.useStatusHistory).toHaveBeenCalledWith("c1", true);
   });
 
-  it("shows the call status, Not called before a call, and none for a candidate not put forward or an overtaken answer (T-2528)", () => {
+  it("shows the call status, Not called before a call, with no job too (T-2561), and none for an overtaken answer (T-2528)", () => {
     const { rerender } = render(<SubmissionTimelineSheet submission={submission({ callStatus: "CONTACTED" })} onOpenChange={vi.fn()} />);
     expect(screen.getByLabelText("Call status").textContent).toContain("Connected");
     rerender(<SubmissionTimelineSheet submission={submission()} onOpenChange={vi.fn()} />);
@@ -65,7 +70,33 @@ describe("SubmissionTimelineSheet (T-2375, spec V7, PT-13)", () => {
     rerender(<SubmissionTimelineSheet submission={submission({ callStatus: "NOT_INTERESTED" })} onOpenChange={vi.fn()} />);
     expect(screen.queryByLabelText("Call status")).toBeNull();
     rerender(<SubmissionTimelineSheet submission={submission({ stage: null, status: null, statusLabel: null, job: null })} onOpenChange={vi.fn()} />);
-    expect(screen.queryByLabelText("Call status")).toBeNull();
+    expect(screen.getByLabelText("Call status").textContent).toContain("Not called");
+    rerender(<SubmissionTimelineSheet submission={submission({ stage: null, status: null, statusLabel: null, job: null, callStatus: "INTERESTED" })} onOpenChange={vi.fn()} />);
+    expect(screen.getByLabelText("Call status").textContent).toContain("Interested");
+  });
+
+  it("shows the candidate's details and each question of the vendor form, a dash for no answer (T-2561)", () => {
+    const field = (id: string, label: string, type: string, value: unknown) => ({ id, label, type, options: [], value });
+    render(
+      <SubmissionTimelineSheet
+        submission={submission({
+          education: "B.Com",
+          currentCompany: "Deepa Foods",
+          customFields: [field("f1", "Product", "SELECT", "Cards"), field("f2", "Own bike", "BOOLEAN", false), field("f3", "Industry", "TEXT", null)] as VendorSubmission["customFields"],
+        })}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    const details = screen.getByLabelText("Candidate details");
+    const pairs = within(details)
+      .getAllByRole("term")
+      .map((term) => `${term.textContent}: ${term.nextElementSibling?.textContent}`);
+    expect(pairs).toEqual(["Qualification: B.Com", "Industry: —", "Current company: Deepa Foods", "Product: Cards", "Own bike: No", "Industry: —"]);
+  });
+
+  it("says the payout amount is set once the client is invoiced (T-2561)", () => {
+    render(<SubmissionTimelineSheet submission={submission({ stage: "JOINED", status: "JOINING", payoutAwaitsInvoice: true })} onOpenChange={vi.fn()} />);
+    expect(screen.getByText("The candidate has joined. The payout amount is set once the client is invoiced. It then shows on the Payouts page.")).toBeTruthy();
   });
 
   it("is read-only: no button but the sheet's own Close", () => {

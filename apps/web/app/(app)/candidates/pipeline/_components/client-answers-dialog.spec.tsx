@@ -1,17 +1,26 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 
 const mocks = vi.hoisted(() => ({
   update: { mutate: vi.fn(), isPending: false, error: null as unknown },
   toast: vi.fn(),
+  basics: { data: undefined as unknown, error: null as unknown, refetch: vi.fn() },
+  basicsFor: vi.fn(),
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: mocks.toast, error: vi.fn() } }));
-vi.mock("./queries", () => ({ useUpdateClientAnswers: () => mocks.update }));
+vi.mock("./queries", () => ({
+  useUpdateClientAnswers: () => mocks.update,
+  useClientFormBasics: (id: string) => {
+    mocks.basicsFor(id);
+    return mocks.basics;
+  },
+}));
 
+import { ApiError } from "@/lib/api/errors";
 import { ClientAnswersDialog } from "./client-answers-dialog";
 import type { Submission } from "./queries";
 
@@ -34,6 +43,8 @@ describe("ClientAnswersDialog (T-2465)", () => {
     installDomPolyfills();
     vi.clearAllMocks();
     mocks.update.error = null;
+    mocks.basics.data = undefined;
+    mocks.basics.error = null;
   });
   afterEach(cleanup);
 
@@ -84,6 +95,59 @@ describe("ClientAnswersDialog (T-2465)", () => {
     expect(mocks.update.mutate.mock.calls[0][0]).toEqual({
       id: "s1",
       body: { clientFieldAnswers: {}, candidateDetails: { email: "deepa@example.com", experienceMonths: 12 } },
+    });
+  });
+
+  describe("known candidate details (T-2564)", () => {
+    const blank = {
+      name: "Deepa Rao",
+      phone: "9876543210",
+      email: null,
+      education: null,
+      dateOfBirth: null,
+      currentLocation: null,
+      experienceMonths: null,
+      currentCompany: null,
+      sector: null,
+      currentCtcPaise: null,
+      expectedCtcPaise: null,
+      noticePeriodDays: null,
+      owner: { id: "u1", name: "Deepa" },
+      vendor: null,
+      vendorSeat: null,
+    };
+
+    it("shows the 14 details read only, the blank ones as Not given, above the inputs", () => {
+      mocks.basics.data = { ...blank, education: "B.Com", currentCtcPaise: 45000000 };
+      render(<ClientAnswersDialog submission={sub({ missingCandidateDetails: ["email"] })} onOpenChange={vi.fn()} />);
+      const summary = screen.getByRole("region", { name: "Client form" });
+      expect(mocks.basicsFor).toHaveBeenCalledWith("s1");
+      expect(summary.querySelectorAll("dt")).toHaveLength(14);
+      expect(within(summary).getByText("B.Com")).toBeTruthy();
+      expect(within(summary).getByText("₹4,50,000 a year")).toBeTruthy();
+      expect(within(summary).getByText("Telecaller")).toBeTruthy();
+      expect(within(summary).getAllByText("Not given")).toHaveLength(8);
+      expect(summary.querySelector("input")).toBeNull();
+      expect(summary.compareDocumentPosition(screen.getByRole("textbox", { name: /Email/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("keeps the room while they load, and the form can be filled", () => {
+      render(<ClientAnswersDialog submission={sub()} onOpenChange={vi.fn()} />);
+      expect(screen.getByRole("status", { name: "Loading the candidate's details" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Client form" })).toBeNull();
+      expect(screen.getByLabelText(/Qualification/)).toBeTruthy();
+    });
+
+    it("says why they could not be read; Try again reads them again and never sends the form", () => {
+      mocks.basics.error = new ApiError(404, ["Submission not found."]);
+      render(<ClientAnswersDialog submission={sub({ clientFields: [] })} onOpenChange={vi.fn()} />);
+      expect(screen.getByText("Submission not found.")).toBeTruthy();
+      expect(screen.queryByRole("status", { name: "Loading the candidate's details" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(mocks.basics.refetch).toHaveBeenCalledOnce();
+      expect(mocks.update.mutate).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Save client form" }));
+      expect(mocks.update.mutate).toHaveBeenCalledOnce();
     });
   });
 

@@ -5115,7 +5115,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["SubmissionsController_clientFormBasics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19401,6 +19401,24 @@ export interface components {
             note: string | null;
             reason: string;
         };
+        ClientFormBasicsResponse: {
+            name: string;
+            phone: string;
+            email: string | null;
+            education: string | null;
+            /** Format: date */
+            dateOfBirth: string | null;
+            currentLocation: string | null;
+            experienceMonths: number | null;
+            currentCompany: string | null;
+            sector: string | null;
+            currentCtcPaise: number | null;
+            expectedCtcPaise: number | null;
+            noticePeriodDays: number | null;
+            owner: components["schemas"]["CandidateOwnerSummary"];
+            vendor: components["schemas"]["CandidateVendorSummary"] | null;
+            vendorSeat: components["schemas"]["CandidateVendorSeat"] | null;
+        };
         ClientFormDetailsDto: {
             /** @example deepa@example.test */
             email?: string | null;
@@ -25249,6 +25267,14 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        VendorSubmissionField: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["CustomFieldType"];
+            options: string[];
+            value: (string | number | boolean | string[]) | null;
+        };
         VendorSubmissionJob: {
             title: string;
             code: number;
@@ -25281,6 +25307,10 @@ export interface components {
             currentCtcPaise: number | null;
             expectedCtcPaise: number | null;
             noticePeriodDays: number | null;
+            education: string | null;
+            sector: string | null;
+            currentCompany: string | null;
+            customFields: components["schemas"]["VendorSubmissionField"][];
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             /** @enum {string|null} */
             status: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED" | null;
@@ -25298,6 +25328,7 @@ export interface components {
             /** @example 2026-12-01 */
             joiningDate: string | null;
             payout: components["schemas"]["VendorSubmissionPayout"] | null;
+            payoutAwaitsInvoice: boolean;
         };
         VendorSubmissionCounts: {
             total: number;
@@ -25343,6 +25374,8 @@ export interface components {
             replacement: boolean;
             vendorRemark: string | null;
             managerRemark: string | null;
+            reference: string;
+            payoutAwaitsInvoice: boolean;
             payoutPaise: number | null;
             /** @enum {string|null} */
             payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
@@ -25492,6 +25525,8 @@ export interface components {
         };
         PortalJobPayoutTermResponse: {
             term: components["schemas"]["PortalPayoutTermResponse"] | null;
+            /** @example 60 */
+            paymentDays: number | null;
         };
         RespondToRequirementDto: {
             /** @enum {string} */
@@ -26529,6 +26564,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: number;
+            /** @enum {string} */
+            state: "PENDING" | "PART_PAID" | "PAID";
+            /** @example 2026-12-01 */
+            paidOn: string | null;
         };
         IncentiveResponse: {
             /** Format: uuid */
@@ -26553,6 +26592,8 @@ export interface components {
             amountPaise: number;
             /** @example 2026-12-03 */
             dueOn: string;
+            /** @enum {string|null} */
+            payoutBucket: "EXPECTED" | "DUE" | "OVERDUE" | "HELD" | "RECEIVED" | null;
             /** @example 2026-12-01 */
             receiptOn: string | null;
             /** @enum {string} */
@@ -42578,6 +42619,34 @@ export interface operations {
             };
         };
     };
+    SubmissionsController_clientFormBasics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientFormBasicsResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SubmissionsController_updateClientAnswers: {
         parameters: {
             query?: never;
@@ -47321,7 +47390,7 @@ export interface operations {
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
-                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW" | "CANCELLED";
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
@@ -47420,7 +47489,7 @@ export interface operations {
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
-                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW" | "CANCELLED";
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
@@ -47456,7 +47525,7 @@ export interface operations {
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED" | "ALL";
                 result?: "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "HOLD" | "PENDING";
                 phase?: "PRE_ATTENDANCE" | "ATTENDED";
-                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW";
+                preAttendance?: "SCHEDULED" | "RESCHEDULED" | "NO_SHOW" | "CANCELLED";
                 postInterviewStatus?: "INTERVIEW_DONE" | "FIRST_ROUND_DONE" | "SECOND_ROUND_DONE" | "HR_SELECT" | "SHORTLISTED" | "SHARED_WITH_CLIENT" | "SELECTED" | "REJECTED";
                 lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
@@ -47672,6 +47741,7 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string;
+                clientId?: string;
             };
             header?: never;
             path?: never;

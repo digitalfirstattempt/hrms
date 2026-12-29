@@ -26,8 +26,8 @@ import {
   type InterviewPhase,
   type InterviewResult,
   type InterviewStatus,
+  type InterviewTabStatus,
   type PostInterviewStatus,
-  type PreAttendanceStatus,
   type Stage,
   type SubmissionStatus,
 } from '@fa/shared';
@@ -58,6 +58,7 @@ import {
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { weekStartOf } from '../dashboard/periods.js';
 import {
+  STANDING_ROUND,
   interviewOutcomeWhere,
   interviewResultFilterWhere,
 } from '../common/interview-outcome.js';
@@ -85,7 +86,12 @@ import {
   takeBackOutcome,
   undoRoundOutcome,
 } from '../submissions/post-interview-status.js';
+import { LINEUP_ROW } from '../submissions/lineups.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
+import {
+  CANCELLED_BY_SELECTION,
+  cancelComingRounds,
+} from './cancel-coming-rounds.js';
 import {
   DROPPED,
   interviewStartWhere,
@@ -108,7 +114,10 @@ import {
 } from './no-show-return.js';
 
 export { DROPPED, nextRound, roundTaken } from './schedule-round.js';
-import type { CreateInterviewDto } from './dto/create-interview.dto.js';
+import {
+  MAX_ROUND,
+  type CreateInterviewDto,
+} from './dto/create-interview.dto.js';
 import type { InterviewCountsResponse } from './dto/interview-counts.response.js';
 import type {
   LineupBreakdownBy,
@@ -215,7 +224,7 @@ export const INTERVIEW_SUBMISSION_SELECT = {
   // typecheck's type count and ran tsc out of its default heap. INTERVIEW_SELECT below still checks the shape.
 } as const;
 
-/** The latest change row's note of each interview (T-2468): the Reason of status column. */
+/** The latest change row of each interview first (T-2468): the Reason of status column. */
 const LAST_NOTE_ORDER = [
   { interviewId: 'asc' },
   { createdAt: 'desc' },
@@ -711,10 +720,12 @@ export function interviewPhaseWhere(
 
 /**
  * `?preAttendance=` (T-2470): the Interviews tab's Scheduled (never moved), Rescheduled (Scheduled,
- * moved at least once) and Not attended (No show). The three do not overlap.
+ * moved at least once) and Not attended (No show). The three do not overlap. Cancelled (T-2560, D-22560) is the latest
+ * cancelled round of a candidate on neither tab otherwise: no round that stands, not a Lineups row, not dropped, so they
+ * can be booked again. Prisma cannot compare a round with its siblings, so "latest" is an OR over the round numbers.
  */
 export function preAttendanceWhere(
-  value: PreAttendanceStatus,
+  value: InterviewTabStatus,
 ): Prisma.InterviewWhereInput {
   switch (value) {
     case 'SCHEDULED':
@@ -723,6 +734,19 @@ export function preAttendanceWhere(
       return { status: 'SCHEDULED', rescheduleCount: { gt: 0 } };
     case 'NO_SHOW':
       return { status: 'NO_SHOW' };
+    case 'CANCELLED':
+      return {
+        status: 'CANCELLED',
+        submission: {
+          stage: { not: 'DROPPED' },
+          interviews: { none: STANDING_ROUND },
+          NOT: LINEUP_ROW,
+        },
+        OR: Array.from({ length: MAX_ROUND }, (_, i) => ({
+          round: i + 1,
+          submission: { interviews: { none: { round: { gt: i + 1 } } } },
+        })),
+      };
   }
 }
 
@@ -1144,14 +1168,29 @@ export class InterviewsService {
   }
 
   /**
-   * The note of the latest change row of each interview (T-2468, Excel INTERVIEWS "Reason of status"): the reason
-   * given for the last time, status, result or details change. Null when that row has none. The ids are one page's
-   * rows already read in scope, so the read is bounded by the page size.
+   * Why each interview has its present status (T-2468, T-2560, Excel INTERVIEWS "Reason of status"): the note of its
+   * latest change of status, reschedule or result. A later edit of the details, or a time added to a day-only round, says
+   * something else, so it is passed over. Null when that row has none. The ids are one page's rows already read in scope,
+   * so the read is bounded by the page size.
    */
   private async lastNotes(ids: string[]): Promise<Map<string, string | null>> {
     if (ids.length === 0) return new Map();
+    const { fields } = this.prisma.interviewChange;
     const rows = await this.prisma.interviewChange.findMany({
-      where: { interviewId: { in: ids } },
+      where: {
+        interviewId: { in: ids },
+        OR: [
+          { fromStatus: null },
+          { NOT: { fromStatus: { equals: fields.toStatus } } },
+          { result: { not: null } },
+          { rescheduleSide: { not: null } },
+          // A move from before the side was asked for (T-1751); a day-only round given its time is no move.
+          {
+            fromTimeSet: true,
+            NOT: { fromScheduledAt: { equals: fields.toScheduledAt } },
+          },
+        ],
+      },
       distinct: ['interviewId'],
       orderBy: LAST_NOTE_ORDER,
       select: { interviewId: true, note: true },
@@ -1272,6 +1311,15 @@ export class InterviewsService {
       throw new BadRequestException(DETAILS_REASON_REQUIRED);
     }
     const resultChanged = result !== undefined && result !== current.result;
+    // The same result sent again, alone, with another reason (T-2560): only the reason of the status changes.
+    const reasonOnly =
+      result !== undefined &&
+      !resultChanged &&
+      !statusChanged &&
+      !timeAdded &&
+      edited.length === 0 &&
+      Boolean(dto.note?.trim()) &&
+      (await this.lastNotes([id])).get(id)?.trim() !== dto.note?.trim();
     const nextResult =
       result ?? (status === 'COMPLETED' ? current.result : null);
     // The stage move a result made is undone with the result (T-2539, D-22533).
@@ -1322,6 +1370,7 @@ export class InterviewsService {
         edited,
         result,
         resultChanged,
+        reasonOnly,
         nextResult,
         resultMove,
         undoesDrop:
@@ -1337,7 +1386,12 @@ export class InterviewsService {
     }
     // A Selected result that moved the candidate emails the line once (T-2364, D-22364); an ask mails on
     // approval instead. Best effort: the service logs and never throws.
-    if (result && resultMove?.kind === 'MOVE' && resultMove.to === 'SELECTED') {
+    if (
+      result &&
+      !reasonOnly &&
+      resultMove?.kind === 'MOVE' &&
+      resultMove.to === 'SELECTED'
+    ) {
       await this.selectedMail.send(resultMove.submissionId);
     }
     return this.findOne(caller, id);
@@ -1359,6 +1413,8 @@ export class InterviewsService {
       edited: ReturnType<typeof editedDetails>;
       result: InterviewResult | undefined;
       resultChanged: boolean;
+      /** The same result with another reason: logged, and nothing moves or is told again (T-2560). */
+      reasonOnly: boolean;
       nextResult: InterviewResult | null;
       resultMove: ResultMove | null;
       /** The update takes back the result that dropped the candidate, or asks to (T-2547), so the drop does not stand (T-2539). */
@@ -1376,6 +1432,7 @@ export class InterviewsService {
       edited,
       result,
       resultChanged,
+      reasonOnly,
       nextResult,
       resultMove,
       undoesDrop,
@@ -1442,7 +1499,8 @@ export class InterviewsService {
         !timeAdded &&
         !statusChanged &&
         edited.length === 0 &&
-        !resultChanged
+        !resultChanged &&
+        !reasonOnly
       ) {
         return;
       }
@@ -1458,10 +1516,27 @@ export class InterviewsService {
           changedById: caller.id,
           note: dto.note ?? null,
           rescheduleSide: moved ? dto.rescheduleSide : null,
-          result: resultChanged ? result : null,
+          result: resultChanged || reasonOnly ? result : null,
           ...detailChangeData(edited, current, dto),
         },
       });
+      if (reasonOnly && result) {
+        // The new reason shows on Lineups too, while the outcome there is still this result's.
+        const to = INTERVIEW_RESULT_POST_STATUS[result];
+        const { postInterviewStatus } = await tx.submission.findUniqueOrThrow({
+          where: { id: current.submission.id },
+          select: { postInterviewStatus: true },
+        });
+        if (postInterviewStatus === to) {
+          await setPostInterviewStatus(tx, {
+            submissionId: current.submission.id,
+            to,
+            changedById: caller.id,
+            note: roundOutcomeNote(current.round, to, reason),
+          });
+        }
+        return;
+      }
       if (resultChanged && result) {
         await notifyInterviewResult(tx, caller.id, {
           submissionId: current.submission.id,
@@ -1601,6 +1676,16 @@ export class InterviewsService {
             throw new ConflictException(ALREADY_BACK);
           }
           throw error;
+        }
+        // Selected: a later round already booked is no longer needed (T-2560). A drop cancels them in `changeStage`.
+        if (resultMove.to === 'SELECTED') {
+          await cancelComingRounds(tx, {
+            submissionId: resultMove.submissionId,
+            changedById: caller.id,
+            why: CANCELLED_BY_SELECTION,
+            note: reason,
+            now: new Date(),
+          });
         }
         // Only what the result or the undo above has not set already (T-2547).
         await takeBackOutcome(tx, {

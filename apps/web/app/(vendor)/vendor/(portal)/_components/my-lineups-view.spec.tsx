@@ -74,3 +74,58 @@ describe("MyLineups outcome and label filters (T-2515)", () => {
     expect(mocks.setParams).toHaveBeenCalledWith(params);
   });
 });
+
+describe("MyLineups Reference column (T-2561)", () => {
+  const row = {
+    id: "sub-1",
+    candidateId: "cand-1",
+    name: "Deepa",
+    phone: "9876543210",
+    currentLocation: null,
+    lineupDate: null,
+    interviewAt: null,
+    interviewTimeSet: true,
+    job: null,
+    stage: "JOINED",
+    stageLabel: "Joined",
+    status: null,
+    postInterviewStatus: null,
+    droppedAs: null,
+    joiningDate: null,
+    employeeCode: null,
+    lastWorkingDay: null,
+    replacement: false,
+    vendorRemark: null,
+    managerRemark: null,
+    reference: "Deepa Seat",
+    payoutAwaitsInvoice: true,
+    payoutPaise: null,
+    payoutBucket: null,
+    payoutPayablePaise: null,
+    payoutExpectedPaise: null,
+    payoutWaitsFor: null,
+    dueOn: null,
+    dueInDays: null,
+    paymentDays: 60,
+  };
+
+  it("shows the reference in its own column from lg, and under the name below that", () => {
+    mocks.useLineups.mockReturnValue({ data: { items: [row], total: 1, page: 1, pageSize: 20 }, isPending: false, isFetching: false, error: null });
+    render(<MyLineups />);
+    const heads = screen.getAllByRole("columnheader");
+    const at = heads.findIndex((head) => head.textContent === "Reference");
+    expect(heads[at]?.className).toContain("lg:table-cell");
+    const cell = screen.getAllByRole("cell")[at];
+    expect(cell?.textContent).toBe("Deepa Seat");
+    expect(cell?.className).toContain("lg:table-cell");
+    expect(screen.getByText("Reference Deepa Seat").className).toContain("lg:hidden");
+  });
+
+  it("says the payout waits for the invoice in the cell and in the folded line", () => {
+    mocks.useLineups.mockReturnValue({ data: { items: [row], total: 1, page: 1, pageSize: 20 }, isPending: false, isFetching: false, error: null });
+    render(<MyLineups />);
+    expect(screen.getByText("Amount set once the client is invoiced")).toBeTruthy();
+    expect(screen.getByText("Payout: Amount set once the client is invoiced").className).toContain("sm:hidden");
+    expect(screen.getByText("Payment 60 days")).toBeTruthy();
+  });
+});

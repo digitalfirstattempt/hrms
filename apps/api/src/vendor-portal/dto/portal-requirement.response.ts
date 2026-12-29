@@ -224,9 +224,17 @@ export class PortalPayoutTermResponse {
 
 /**
  * The answer of `GET /vendor-portal/requirements/:id/payout-term` (T-2412): `term` is null when no term is set for this
- * vendor on the job, so the vendor's default terms apply. A job out of the vendor's scope is still 404.
+ * vendor on the job, so the vendor's default terms apply. `paymentDays` are the vendor's own and come either way (T-2561).
+ * A job out of the vendor's scope is still 404.
  */
 export class PortalJobPayoutTermResponse {
   @ApiProperty({ type: PortalPayoutTermResponse, nullable: true })
   term: PortalPayoutTermResponse | null;
+
+  /**
+   * Days after joining a payout falls due under the vendor's terms today, as on its Lineups (`paymentDaysOn`, T-2561);
+   * null when none are agreed.
+   */
+  @ApiProperty({ type: 'integer', nullable: true, example: 60 })
+  paymentDays: number | null;
 }

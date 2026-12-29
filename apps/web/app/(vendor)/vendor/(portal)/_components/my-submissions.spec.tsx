@@ -35,6 +35,9 @@ const row = (id: string, name: string, stage: string | null, status: string | nu
   currentCtcPaise: 24_000_000,
   expectedCtcPaise: null,
   noticePeriodDays: 30,
+  education: id === "c1" ? "B.Com" : null,
+  sector: id === "c1" ? " " : null,
+  currentCompany: id === "c1" ? "Deepa Foods" : null,
   resume: { fileName: "cv.pdf" },
   status,
   statusLabel: status ? "Selected" : null,
@@ -50,7 +53,7 @@ const row = (id: string, name: string, stage: string | null, status: string | nu
 vi.mock("./queries", () => ({
   useSubmissions: () => ({
     data: {
-      items: [row("c1", "Deepa", "SELECTED", "SELECTED"), row("c2", "Deepa K", null), row("c3", "Deepa J", "JOINED", "JOINING", "2026-12-31", "CONTACTED"), row("c4", "Deepa M", "INTERESTED", null, null, "NOT_INTERESTED")],
+      items: [row("c1", "Deepa", "SELECTED", "SELECTED"), row("c2", "Deepa K", null, null, null, "INTERESTED"), row("c3", "Deepa J", "JOINED", "JOINING", "2026-12-31", "CONTACTED"), row("c4", "Deepa M", "INTERESTED", null, null, "NOT_INTERESTED")],
       total: 4,
       page: 1,
       pageSize: 20,
@@ -139,11 +142,11 @@ describe("MySubmissions DOJ column (T-2468)", () => {
 describe("MySubmissions call status column (T-2528, D-22523)", () => {
   const cellOf = (name: string, index: number) => screen.getByText(name, { selector: "span" }).closest("tr")!.querySelectorAll("td")[index]!.textContent;
 
-  it("shows the logged status, Not called before a call, and a dash for a candidate not put forward", () => {
+  it("shows the logged status, Not called before a call, and the latest call of a candidate not put forward (T-2561)", () => {
     render(<MySubmissions />);
     expect(cellOf("Deepa J", 3)).toBe("Connected");
     expect(cellOf("Deepa", 3)).toBe("Not called");
-    expect(cellOf("Deepa K", 3)).toBe("—");
+    expect(cellOf("Deepa K", 3)).toBe("Interested");
   });
 
   it("never says Interested and Not interested on one row: the first stage reads Submitted", () => {
@@ -151,5 +154,18 @@ describe("MySubmissions call status column (T-2528, D-22523)", () => {
     expect(cellOf("Deepa M", 3)).toBe("Not interested");
     expect(cellOf("Deepa M", 4)).toContain("Submitted");
     expect(cellOf("Deepa M", 4)).not.toContain("Interested");
+  });
+});
+
+describe("MySubmissions profile (T-2561)", () => {
+  const profileOf = (name: string) => screen.getByText(name, { selector: "span" }).closest("tr")!.querySelectorAll("td")[1]!;
+
+  it("adds qualification, industry and current company under the profile, only the ones filled in", () => {
+    render(<MySubmissions />);
+    expect(profileOf("Deepa").textContent).toContain("B.Com · Deepa Foods");
+    expect(profileOf("Deepa").children).toHaveLength(3);
+    expect(profileOf("Deepa K").children).toHaveLength(2);
+    // No column was added.
+    expect(screen.getAllByRole("columnheader")).toHaveLength(8);
   });
 });

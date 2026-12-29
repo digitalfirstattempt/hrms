@@ -14,6 +14,7 @@ import {
 import { Lock, Plus, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { LineupRemarkDialog } from "@/components/patterns/lineup-remark-dialog";
@@ -26,6 +27,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { currentMonthInIndia, formatBusinessDay } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
@@ -39,9 +41,11 @@ import {
   JOINING_VIEWS,
   billedFilter,
   billedQuery,
+  clientFilter,
   joiningView,
   joiningsFilter,
   joiningsKpiHref,
+  joiningsQuery,
   type BilledFilter,
   type JoiningView,
 } from "./views";
@@ -91,14 +95,20 @@ export function JoiningsView() {
   const oneStatus = view === "dropped" || view === "pending" || view === "joined";
   const status = oneStatus ? null : (JOINING_STATUSES.find((s) => s === searchParams.get("status")) ?? null);
   const billed = billedFilter(searchParams.get("billed"));
+  // A role that can't read clients (`GET /clients` is 403) gets no client filter, like Lineups.
+  const canFilterClient = useCan("clients", "view");
+  const clientId = canFilterClient ? clientFilter(searchParams.get("clientId")) : undefined;
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const [documents, setDocuments] = useState<Joining | null>(null);
   const [remark, setRemark] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
-  const { data, isPending, error, isFetching } = useJoinings(filter, status, page, DEFAULT_PAGE_SIZE, allowed && view !== "replacements", billedQuery(billed));
+  const { data, isPending, error, isFetching } = useJoinings(
+    joiningsQuery({ filter, status, billed: billedQuery(billed), clientId, page, pageSize: DEFAULT_PAGE_SIZE }),
+    allowed && view !== "replacements",
+  );
   // The KPI strip counts the page's month: the URL's when valid, else this India month (T-2463).
   const kpiMonth = isMonth(queryMonth) ? queryMonth : currentMonthInIndia();
-  const counts = useJoiningCounts(kpiMonth, allowed);
+  const counts = useJoiningCounts(kpiMonth, clientId, allowed);
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
   // The filter-wide money totals come only for the roles the API sends them to (T-2484).
@@ -194,6 +204,12 @@ export function JoiningsView() {
               </SelectContent>
             </Select>
           )}
+          {/* Replacement cases read their own list, which has no filters; the client stays in the URL for the other tabs. */}
+          {view !== "replacements" && canFilterClient && (
+            <div className="w-full sm:w-56">
+              <ClientFilter value={clientId} onChange={(v) => setParams({ clientId: v ?? null, page: null })} />
+            </div>
+          )}
         </div>
         {view !== "replacements" && totals && (
           <div className="rounded-xl border bg-card px-4 py-3 text-sm" aria-label="Totals for this filter">
@@ -229,11 +245,13 @@ export function JoiningsView() {
             icon={UserCheck}
             title={VIEW_EMPTY[view]}
             hint={
-              view === "joined"
-                ? "A candidate appears here once their joining is confirmed as Joined."
-                : view === "dropped"
-                  ? "A candidate with a joining date appears here once moved to Dropped, before or after joining."
-                  : "Give a selected candidate a joining date to see them here."
+              clientId
+                ? "Nothing matches for this client. Choose another client or all clients."
+                : view === "joined"
+                  ? "A candidate appears here once their joining is confirmed as Joined."
+                  : view === "dropped"
+                    ? "A candidate with a joining date appears here once moved to Dropped, before or after joining."
+                    : "Give a selected candidate a joining date to see them here."
             }
           />
         ) : (

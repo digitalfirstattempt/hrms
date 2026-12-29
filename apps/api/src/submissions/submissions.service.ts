@@ -197,6 +197,11 @@ import {
   type PartnerCallExtras,
 } from './partner-call-status.js';
 import { partnerCandidateDetails } from './partner-candidate-details.js';
+import {
+  clientFormBasicsSelect,
+  toClientFormBasics,
+} from './client-form-basics.js';
+import type { ClientFormBasicsResponse } from './dto/client-form-basics.response.js';
 import { closeInterviewOnMove } from './interview-completed-move.js';
 import {
   latestPostInterviewChanges,
@@ -1151,6 +1156,23 @@ export class SubmissionsService {
       data: { managerRemark: dto.remark ?? null },
     });
     return this.findOne(caller, id);
+  }
+
+  /**
+   * `GET /submissions/:id/client-answers` (T-2564, D-22564): the candidate's details the client form is filled from. Held
+   * to `submissionWriteScope` like the save below (404 outside it), so whoever may fill the form reads them, a person who
+   * may not open the candidate included, and nobody else does.
+   */
+  async clientFormBasics(
+    caller: Caller,
+    id: string,
+  ): Promise<ClientFormBasicsResponse> {
+    const row = await this.prisma.submission.findFirst({
+      where: { AND: [{ id }, submissionWriteScope(caller), LIVE_SUBMISSION] },
+      select: { candidate: { select: clientFormBasicsSelect(caller.role) } },
+    });
+    if (!row) throw new NotFoundException(NO_SUBMISSION);
+    return toClientFormBasics(row.candidate);
   }
 
   /**

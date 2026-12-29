@@ -73,7 +73,7 @@ function ReassignRow({ item }: { item: CandidateHistoryItem }) {
   );
 }
 
-/** A change of a submission's post-interview outcome (T-2504): the job, from and to (none when undoing the round cleared it, T-2509), the reason, who and when. */
+/** A change of a submission's post-interview outcome (T-2504): the job, from and to (none when undoing the round cleared it, T-2509; one badge when the same outcome got a new reason, T-2560), the reason, who and when. */
 function OutcomeRow({ item }: { item: CandidateHistoryItem }) {
   const me = useCurrentUser();
   const { requirement, changedBy } = item;
@@ -85,7 +85,7 @@ function OutcomeRow({ item }: { item: CandidateHistoryItem }) {
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">After interview</span>
-        {item.fromOutcome && (
+        {item.fromOutcome && item.fromOutcome !== item.toOutcome && (
           <>
             <PostInterviewStatusBadge status={item.fromOutcome} />
             <ArrowRight className="size-3.5 text-muted-foreground" aria-label="to" />

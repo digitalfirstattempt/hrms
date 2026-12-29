@@ -69,13 +69,12 @@ export function vendorStageLabel(stage: Stage, label: string | null): string {
 const WENT_ON: readonly VendorCandidateStatus[] = ["SCHEDULED", "DONE", "SELECTED", "JOINING"];
 
 /**
- * What a vendor row says about the call (T-2528, D-22523): the status staff logged, or "NOT_CALLED" while nobody has. Null
- * shows nothing: a candidate put forward for no job, and a call answer the row's status has since overtaken (called
+ * What a vendor row says about the call (T-2528, D-22523): the status staff logged, or "NOT_CALLED" while nobody has,
+ * on a job or not (T-2561). Null shows nothing: a call answer the row's status has since overtaken (called
  * "Interested", then ended "Not interested", or the reverse), so one row never says both.
  */
-export function vendorCallStatus(submission: Pick<VendorSubmission, "stage" | "status" | "callStatus">): ApplicationCallStatus | "NOT_CALLED" | null {
-  const { stage, status, callStatus } = submission;
-  if (stage === null) return null;
+export function vendorCallStatus(submission: Pick<VendorSubmission, "status" | "callStatus">): ApplicationCallStatus | "NOT_CALLED" | null {
+  const { status, callStatus } = submission;
   if (!callStatus) return "NOT_CALLED";
   if (callStatus === "INTERESTED" && status === "NOT_INTERESTED") return null;
   if (callStatus === "NOT_INTERESTED" && status !== null && WENT_ON.includes(status)) return null;
@@ -84,7 +83,7 @@ export function vendorCallStatus(submission: Pick<VendorSubmission, "stage" | "s
 
 export type TimelineSubmission = Pick<
   VendorSubmission,
-  "stage" | "status" | "statusLabel" | "submittedAt" | "payout" | "resume" | "experienceMonths" | "currentLocation" | "currentCtcPaise" | "expectedCtcPaise" | "noticePeriodDays"
+  "stage" | "status" | "statusLabel" | "submittedAt" | "payout" | "payoutAwaitsInvoice" | "resume" | "experienceMonths" | "currentLocation" | "currentCtcPaise" | "expectedCtcPaise" | "noticePeriodDays"
 >;
 /** One step of the API's status history (`GET /vendor-portal/submissions/:id/status-history`), any order. */
 export type TimelineHistoryStep = { status: VendorCandidateStatus; at: string };
@@ -157,14 +156,20 @@ const EXPECTED_UNTIL: Record<VendorPayoutWait, string> = {
   REVIEW: "it is under review, and becomes due once that is done.",
 };
 
+/** Worded as the vendor's joined notice (T-2341); no percent and no fee. */
+const AWAITS_INVOICE = "The payout amount is set once the client is invoiced. It then shows on the Payouts page.";
+
 function nextStepsText(submission: TimelineSubmission, reached: number, ended: boolean, agencyName: string): string {
   const payout = submission.payout;
   if (reached === PAID && payout?.paidOn) return `The payout was paid on ${formatBusinessDate(payout.paidOn)}. The amount is on the Payouts page.`;
   if (reached === PAID) return "The payout was paid. The amount is on the Payouts page.";
+  // Dropped, but the client still pays for the placement, so the vendor's share is still to come (T-2561).
+  if (ended && !payout && submission.payoutAwaitsInvoice) return `This submission has ended. ${AWAITS_INVOICE}`;
   if (ended) return "This submission has ended. Nothing more is needed from you for it.";
   // No day here: the due day of a payout that waits for the client follows the client's payment, not `dueOn`.
   if (reached === PAYOUT_ELIGIBLE) return `The payout is due: it is under Due on the Payouts page. ${agencyName} pays it after its checks.`;
   if (reached === JOINED) {
+    if (!payout && submission.payoutAwaitsInvoice) return `The candidate has joined. ${AWAITS_INVOICE}`;
     if (!payout) return "The candidate has joined. The payout steps show here once a payout is raised; only your agency's main login sees payouts.";
     if (payout.status === "CANCELLED") return "The candidate has joined. The payout for this placement was cancelled.";
     if (payout.onHold) return "The candidate has joined. The payout is on hold, so it is not payable yet.";

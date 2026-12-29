@@ -29,6 +29,10 @@ import { notifyJoined } from './joined-notice.js';
 import { onDropAfterJoining } from '../replacement-cases/drop-after-joining.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { moveStage } from './stage-move.js';
+import {
+  CANCELLED_BY_DROP,
+  cancelComingRounds,
+} from '../interviews/cancel-coming-rounds.js';
 import { ONBOARDING_CLIENT, approvalFor } from '../clients/onboarding-owner.js';
 import { lockDropCases } from '../common/seat-chain.js';
 import { everJoined, JOINED_MOVES } from '../common/joined-joining.js';
@@ -214,12 +218,23 @@ export async function assertRejectionReason(
  * or from Joined may trigger (T-887). `POST /submissions/:id/move`
  * and the approval of a stage-change request (T-800, D-133) both call it, so they cannot differ. A change within the
  * same stage (a new status, T-1904) is only the guarded write and its log row: no stage left or entered, no side effect.
+ * One exception (T-2560, D-22560): Dropped with any status but Not attended, a new status within Dropped included, cancels
+ * the rounds still to come, so the candidate is on Lineups only.
  */
 export async function changeStage(
   tx: Prisma.TransactionClient,
   change: StageChange,
 ): Promise<void> {
   await moveStage(tx, change);
+  if (change.to === 'DROPPED' && change.status !== 'NO_SHOW') {
+    await cancelComingRounds(tx, {
+      submissionId: change.submissionId,
+      changedById: change.changedById,
+      why: CANCELLED_BY_DROP,
+      note: change.note,
+      now: new Date(),
+    });
+  }
   if (change.from === change.to) return;
   // Someone who joined, was moved back (to Selected, say) and is dropped now dropped after joining too (T-2549, D-22549).
   const steppedBack =

@@ -31,6 +31,7 @@ vi.mock("./queries", () => ({
 }));
 vi.mock("@/app/(app)/candidates/pipeline/_components/queries", () => ({
   useSubmission: mocks.useSubmission,
+  useClientFormBasics: () => ({ data: undefined, error: null, refetch: vi.fn() }),
   useUpdateClientAnswers: () => mocks.answers,
 }));
 

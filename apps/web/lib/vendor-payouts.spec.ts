@@ -1,6 +1,6 @@
 import type { VendorEarningsBucket, VendorPayoutWait } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { describeJobPayoutTerm, describePayoutDays, describePayoutTerms, payoutDueText, payoutSplitText, describeReplacementDays, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
+import { dayCount, describeJobPayoutTerm, describePayoutDays, describePayoutTerms, PAYOUT_AWAITS_INVOICE, payoutDueText, payoutSplitText, describeReplacementDays, describeReplacementEnd, portalLiabilityText, replacementEligibleNote } from "./vendor-payouts";
 
 describe("describePayoutDays", () => {
   it("says when a payout falls due", () => {
@@ -148,5 +148,16 @@ describe("payoutSplitText (T-2508)", () => {
     expect(payoutSplitText({ payablePaise: 500_000, expectedPaise: 0 })).toBeNull();
     expect(payoutSplitText({ payablePaise: 0, expectedPaise: 500_000 })).toBeNull();
     expect(payoutSplitText({ payablePaise: null, expectedPaise: null })).toBeNull();
+  });
+});
+
+describe("dayCount and PAYOUT_AWAITS_INVOICE (T-2561)", () => {
+  it("counts days, 0 and 1 too", () => {
+    expect([0, 1, 60].map(dayCount)).toEqual(["0 days", "1 day", "60 days"]);
+  });
+
+  it("names no percent and no fee", () => {
+    expect(PAYOUT_AWAITS_INVOICE).toBe("Amount set once the client is invoiced");
+    expect(PAYOUT_AWAITS_INVOICE).not.toMatch(/%|fee|₹/i);
   });
 });

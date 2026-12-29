@@ -80,6 +80,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Candidate history", () => {
+  it("shows one badge and the new reason when the same outcome was given again (T-2560)", () => {
+    setup([outcome({ fromOutcome: "SHORTLISTED", toOutcome: "SHORTLISTED", note: "Round 2: Shortlisted. On leave" })]);
+    expect(screen.getAllByText("Shortlisted")).toHaveLength(1);
+    expect(screen.queryByLabelText("to")).toBeNull();
+    expect(screen.getByText("Round 2: Shortlisted. On leave")).toBeTruthy();
+  });
+
   it("shows a reassign with who did it, from whom, to whom and when", () => {
     setup([reassign()]);
     expect(screen.getByText("Reassigned from Deepa A to Deepa B")).toBeTruthy();

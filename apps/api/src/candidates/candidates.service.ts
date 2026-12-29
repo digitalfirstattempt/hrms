@@ -1,5 +1,5 @@
 import type { ReadStream } from 'node:fs';
-import { canSeeVendorSeats, type Role } from '@fa/shared';
+import type { Role } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -63,6 +63,7 @@ import {
   type ResumeMimeType,
   type UploadedResume,
 } from './resume-file.js';
+import { vendorSeatOf, vendorSeatSelect } from './vendor-seat.js';
 import { yearsBefore } from '@fa/shared';
 import { phoneSearchDigits } from './phone.js';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
@@ -172,10 +173,7 @@ const CANDIDATE_SELECT = {
 function candidateSelect(caller?: Pick<Caller, 'role'>) {
   return {
     ...CANDIDATE_SELECT,
-    submittedByVendorUser:
-      caller && canSeeVendorSeats(caller.role)
-        ? { select: { id: true, name: true, isMain: true } }
-        : false,
+    submittedByVendorUser: vendorSeatSelect(caller?.role),
   } satisfies Prisma.CandidateSelect;
 }
 
@@ -236,13 +234,7 @@ function toResponse(row: CandidateRow): CandidateResponse {
   return {
     ...fields,
     dateOfBirth: fromDbDate(dateOfBirth),
-    // Only a recruiter seat is named (T-1140, D-432); the vendor's main login is the agency itself.
-    vendorSeat:
-      submittedByVendorUser &&
-      !submittedByVendorUser.isMain &&
-      submittedByVendorUser.name
-        ? { id: submittedByVendorUser.id, name: submittedByVendorUser.name }
-        : null,
+    vendorSeat: vendorSeatOf(submittedByVendorUser),
     customFields: readCustomValues(customFields),
     resume,
     createdAt: createdAt.toISOString(),

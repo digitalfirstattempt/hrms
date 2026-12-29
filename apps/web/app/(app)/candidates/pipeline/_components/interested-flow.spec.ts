@@ -505,6 +505,20 @@ describe("clientFormSummary (T-2467)", () => {
     expect(clientFormSummary({ ...base, experienceMonths: 0 }, "Teller").find((r) => r.label === "Experience")?.value).toBe("Fresher");
   });
 
+  it("keeps the 14 rows in order for a candidate with only some details (T-2564)", () => {
+    const rows = clientFormSummary({ ...base, education: "B.Com", dateOfBirth: "2000-12-31", noticePeriodDays: 15 }, "Teller");
+    expect(rows).toHaveLength(14);
+    expect(rows.filter((r) => r.value !== null)).toEqual([
+      { label: "Name", value: "Deepa" },
+      { label: "Phone", value: "9876543210" },
+      { label: "Qualification", value: "B.Com" },
+      { label: "Date of birth", value: "31 Dec 2000" },
+      { label: "Notice period", value: "15 days" },
+      { label: "Reference", value: "Recruiter: Deepa Recruiter" },
+      { label: "Requirement", value: "Teller" },
+    ]);
+  });
+
   it("tells zero from unknown for pay and notice (T-2510)", () => {
     const value = (over: object, label: string) => clientFormSummary({ ...base, ...over }, "Teller").find((r) => r.label === label)?.value;
     expect(value({ currentCtcPaise: 0 }, "Current CTC")).toBe("₹0 a year");

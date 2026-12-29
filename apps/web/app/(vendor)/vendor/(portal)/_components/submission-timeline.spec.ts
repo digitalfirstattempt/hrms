@@ -27,6 +27,7 @@ const submission = (stage: Stage | null, extra: Partial<TimelineSubmission> = {}
   statusLabel: null,
   submittedAt: SUBMITTED_AT,
   payout: null,
+  payoutAwaitsInvoice: false,
   // A complete candidate: nothing the put-forward gate would refuse.
   resume: { fileName: "deepa.pdf", mimeType: "application/pdf", sizeBytes: 1000, uploadedAt: SUBMITTED_AT },
   experienceMonths: 30,
@@ -336,19 +337,40 @@ describe("vendorStageLabel (T-2528)", () => {
 });
 
 describe("vendorCallStatus (T-2528, D-22523)", () => {
-  it("is nothing for a candidate in no pipeline and NOT_CALLED until a call is logged", () => {
-    expect(vendorCallStatus({ stage: null, status: null, callStatus: null })).toBeNull();
-    for (const stage of STAGES) expect(vendorCallStatus({ stage, status: null, callStatus: null })).toBe("NOT_CALLED");
+  it("is NOT_CALLED until a call is logged, with a job or with none (T-2561)", () => {
+    expect(vendorCallStatus({ status: null, callStatus: null })).toBe("NOT_CALLED");
+    for (const status of VENDOR_CANDIDATE_STATUSES) expect(vendorCallStatus({ status, callStatus: null })).toBe("NOT_CALLED");
   });
 
-  it("gives each logged status while the row has no status of its own", () => {
-    for (const callStatus of APPLICATION_CALL_STATUSES) expect(vendorCallStatus({ stage: "INTERESTED", status: null, callStatus })).toBe(callStatus);
+  it("gives each logged status while the row has no status of its own, as with no live job (T-2561)", () => {
+    for (const callStatus of APPLICATION_CALL_STATUSES) expect(vendorCallStatus({ status: null, callStatus })).toBe(callStatus);
   });
 
   it("hides only a call answer the row's status contradicts", () => {
     const hidden = APPLICATION_CALL_STATUSES.flatMap((callStatus) =>
-      VENDOR_CANDIDATE_STATUSES.filter((status) => vendorCallStatus({ stage: "DROPPED", status, callStatus }) === null).map((status) => `${callStatus}/${status}`),
+      VENDOR_CANDIDATE_STATUSES.filter((status) => vendorCallStatus({ status, callStatus }) === null).map((status) => `${callStatus}/${status}`),
     );
     expect(hidden).toEqual(["INTERESTED/NOT_INTERESTED", "NOT_INTERESTED/SCHEDULED", "NOT_INTERESTED/DONE", "NOT_INTERESTED/SELECTED", "NOT_INTERESTED/JOINING"]);
+  });
+});
+
+describe("a payout whose amount waits for the client's invoice (T-2561, D-22561)", () => {
+  const SET_LATER = "The payout amount is set once the client is invoiced. It then shows on the Payouts page.";
+  const next = (stage: Stage, extra: Partial<TimelineSubmission> = {}) => submissionTimeline(submission(stage, extra), FULL_HISTORY).nextSteps;
+
+  it("says so at Joined and after a drop the client still pays for", () => {
+    expect(next("JOINED", { payoutAwaitsInvoice: true })).toBe(`The candidate has joined. ${SET_LATER}`);
+    expect(next("DROPPED", { payoutAwaitsInvoice: true })).toBe(`This submission has ended. ${SET_LATER}`);
+  });
+
+  it("says nothing of it when nothing waits, and a payout always wins", () => {
+    expect(next("JOINED")).toContain("once a payout is raised");
+    expect(next("DROPPED")).toBe("This submission has ended. Nothing more is needed from you for it.");
+    expect(next("JOINED", { payoutAwaitsInvoice: true, payout: payout({ eligible: false }) })).toContain("under Expected on the Payouts page");
+    expect(next("DROPPED", { payoutAwaitsInvoice: true, payout: payout({ status: "CANCELLED", eligible: false }) })).not.toContain("invoiced");
+  });
+
+  it("leaves both payout steps upcoming", () => {
+    expect(current(submissionTimeline(submission("JOINED", { payoutAwaitsInvoice: true }), FULL_HISTORY))).toBe("Joined");
   });
 });

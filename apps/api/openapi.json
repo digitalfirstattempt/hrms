@@ -19771,6 +19771,37 @@
       }
     },
     "/submissions/{id}/client-answers": {
+      "get": {
+        "operationId": "SubmissionsController_clientFormBasics",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientFormBasicsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      },
       "patch": {
         "operationId": "SubmissionsController_updateClientAnswers",
         "parameters": [
@@ -26476,7 +26507,8 @@
               "enum": [
                 "SCHEDULED",
                 "RESCHEDULED",
-                "NO_SHOW"
+                "NO_SHOW",
+                "CANCELLED"
               ]
             }
           },
@@ -26736,7 +26768,8 @@
               "enum": [
                 "SCHEDULED",
                 "RESCHEDULED",
-                "NO_SHOW"
+                "NO_SHOW",
+                "CANCELLED"
               ]
             }
           },
@@ -26937,7 +26970,8 @@
               "enum": [
                 "SCHEDULED",
                 "RESCHEDULED",
-                "NO_SHOW"
+                "NO_SHOW",
+                "CANCELLED"
               ]
             }
           },
@@ -27394,6 +27428,15 @@
             "in": "query",
             "schema": {
               "example": "2026-11",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -73130,6 +73173,96 @@
           "reason"
         ]
       },
+      "ClientFormBasicsResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "currentLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCtcPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "expectedCtcPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "noticePeriodDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "owner": {
+            "$ref": "#/components/schemas/CandidateOwnerSummary"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateVendorSummary"
+              }
+            ]
+          },
+          "vendorSeat": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateVendorSeat"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "email",
+          "education",
+          "dateOfBirth",
+          "currentLocation",
+          "experienceMonths",
+          "currentCompany",
+          "sector",
+          "currentCtcPaise",
+          "expectedCtcPaise",
+          "noticePeriodDays",
+          "owner",
+          "vendor",
+          "vendorSeat"
+        ]
+      },
       "ClientFormDetailsDto": {
         "type": "object",
         "properties": {
@@ -95492,6 +95625,58 @@
           "password"
         ]
       },
+      "VendorSubmissionField": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options",
+          "value"
+        ]
+      },
       "VendorSubmissionJob": {
         "type": "object",
         "properties": {
@@ -95606,6 +95791,24 @@
             "type": "integer",
             "nullable": true
           },
+          "education": {
+            "type": "string",
+            "nullable": true
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true
+          },
+          "currentCompany": {
+            "type": "string",
+            "nullable": true
+          },
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSubmissionField"
+            }
+          },
           "resume": {
             "nullable": true,
             "type": "object",
@@ -95699,6 +95902,9 @@
                 "$ref": "#/components/schemas/VendorSubmissionPayout"
               }
             ]
+          },
+          "payoutAwaitsInvoice": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -95711,6 +95917,10 @@
           "currentCtcPaise",
           "expectedCtcPaise",
           "noticePeriodDays",
+          "education",
+          "sector",
+          "currentCompany",
+          "customFields",
           "resume",
           "status",
           "statusLabel",
@@ -95722,7 +95932,8 @@
           "remark",
           "submittedAt",
           "joiningDate",
-          "payout"
+          "payout",
+          "payoutAwaitsInvoice"
         ]
       },
       "VendorSubmissionCounts": {
@@ -95900,6 +96111,12 @@
             "type": "string",
             "nullable": true
           },
+          "reference": {
+            "type": "string"
+          },
+          "payoutAwaitsInvoice": {
+            "type": "boolean"
+          },
           "payoutPaise": {
             "type": "number",
             "nullable": true
@@ -95967,6 +96184,8 @@
           "replacement",
           "vendorRemark",
           "managerRemark",
+          "reference",
+          "payoutAwaitsInvoice",
           "payoutPaise",
           "payoutBucket",
           "payoutPayablePaise",
@@ -96582,10 +96801,16 @@
                 "$ref": "#/components/schemas/PortalPayoutTermResponse"
               }
             ]
+          },
+          "paymentDays": {
+            "type": "integer",
+            "nullable": true,
+            "example": 60
           }
         },
         "required": [
-          "term"
+          "term",
+          "paymentDays"
         ]
       },
       "RespondToRequirementDto": {
@@ -100686,11 +100911,26 @@
           },
           "code": {
             "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PART_PAID",
+              "PAID"
+            ]
+          },
+          "paidOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01"
           }
         },
         "required": [
           "id",
-          "code"
+          "code",
+          "state",
+          "paidOn"
         ]
       },
       "IncentiveResponse": {
@@ -100770,6 +101010,17 @@
           "dueOn": {
             "type": "string",
             "example": "2026-12-03"
+          },
+          "payoutBucket": {
+            "type": "string",
+            "enum": [
+              "EXPECTED",
+              "DUE",
+              "OVERDUE",
+              "HELD",
+              "RECEIVED"
+            ],
+            "nullable": true
           },
           "receiptOn": {
             "type": "string",
@@ -100864,6 +101115,7 @@
           "topUpSeq",
           "amountPaise",
           "dueOn",
+          "payoutBucket",
           "receiptOn",
           "status",
           "onHold",

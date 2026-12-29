@@ -15,6 +15,7 @@ import { CLIENT_CUSTOM_FIELD_ORDER } from '../clients/client-custom-field-select
 import { FileStorageService } from '../common/file-storage.service.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { pageArgs } from '../common/pagination.query.js';
+import { indiaDay } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
 import { clientNameOf } from '../common/client-name.js';
@@ -30,6 +31,7 @@ import type {
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
+import { paymentDaysOn, paymentDaysVersions } from './vendor-payment-days.js';
 import {
   JD_ZIP_FILE_NAME,
   JD_ZIP_MAX,
@@ -244,11 +246,13 @@ export class VendorPortalRequirementsService {
    * The payout term the Manager set for this vendor on a job shared with it (T-1791, Excel FLOW-015). Only
    * this vendor's own row, through the same visibility rule as the job; no staff, client or other vendor
    * field is read. 404 when the job is not visible; `term: null` when it is and no term is set (T-2412), so the
-   * vendor's default terms apply.
+   * vendor's default terms apply. The vendor's own payment days in force today come with or without a term (T-2561,
+   * D-22561), by the rule of its Lineups; the replacement days stay with the term (D-22523 line 10).
    */
   async payoutTerm(
     vendor: VendorSession,
     id: string,
+    now: Date = new Date(),
   ): Promise<PortalJobPayoutTermResponse> {
     const job = await this.prisma.requirement.findFirst({
       where: { AND: [{ id }, await this.visibility.visibleWhere(vendor)] },
@@ -265,8 +269,21 @@ export class VendorPortalRequirementsService {
         updatedAt: true,
       },
     });
-    if (!term) return { term: null };
+    const [versions, standard] = await Promise.all([
+      paymentDaysVersions(this.prisma, vendor.id),
+      this.prisma.vendor.findUniqueOrThrow({
+        where: { id: vendor.id },
+        select: { payoutDays: true },
+      }),
+    ]);
+    const paymentDays = paymentDaysOn(
+      versions,
+      standard.payoutDays,
+      indiaDay(now),
+    );
+    if (!term) return { term: null, paymentDays };
     return {
+      paymentDays,
       term: {
         kind: term.kind,
         amountPaise: term.amountPaise,

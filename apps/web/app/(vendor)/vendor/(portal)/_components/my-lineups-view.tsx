@@ -37,7 +37,7 @@ const ALL = "all";
 
 /**
  * The vendor's Lineups (T-2471, D-22471): its own candidates after the interview, with the Date (D-22496), the outcome,
- * the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search, stage, outcome, label (T-2515) and
+ * the Reference (who at the vendor sent it, T-2561), the day joined, both remarks (its own editable) and, for the main login, its own payout and payment days. Search, stage, outcome, label (T-2515) and
  * page live in the URL; the dashboard's Selected and Joined cards open it with their `stage` (T-2508).
  */
 export function MyLineups() {
@@ -118,6 +118,7 @@ export function MyLineups() {
                   <TableHead className="hidden text-overline uppercase md:table-cell">Date</TableHead>
                   <TableHead className="text-overline uppercase">Candidate</TableHead>
                   <TableHead className="hidden text-overline uppercase md:table-cell">Job</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Reference</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Outcome</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">DOJ · Emp ID · LWD</TableHead>
                   <TableHead className="hidden text-overline uppercase lg:table-cell">Remarks</TableHead>
@@ -147,7 +148,7 @@ export function MyLineups() {
                         )}
                         {cells.payout !== null && (
                           <span className="mt-1 block text-xs text-muted-foreground tabular sm:hidden">
-                            Payout {cells.payout}
+                            Payout: {cells.payout}
                             {cells.due && ` · ${cells.due}`}
                             {cells.split && ` · ${cells.split}`}
                           </span>
@@ -156,6 +157,7 @@ export function MyLineups() {
                           Date {cells.date} · Interview {cells.interview}
                         </span>
                         <span className="mt-1 block text-xs text-muted-foreground md:hidden">{cells.job}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground lg:hidden">Reference {cells.reference}</span>
                         <span className="mt-1 block text-xs text-muted-foreground lg:hidden">Your remark: {cells.vendorRemark}</span>
                         <span className="block text-xs text-muted-foreground lg:hidden">Manager remark: {cells.managerRemark}</span>
                       </TableCell>
@@ -163,6 +165,7 @@ export function MyLineups() {
                         {cells.job}
                         <span className="block text-xs text-muted-foreground">Interview {cells.interview}</span>
                       </TableCell>
+                      <TableCell className="hidden whitespace-normal lg:table-cell">{cells.reference}</TableCell>
                       <TableCell className="hidden whitespace-normal sm:table-cell">
                         <div className="flex flex-wrap items-center gap-1">
                           <span>{cells.outcome}</span>
