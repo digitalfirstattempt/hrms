@@ -63,10 +63,10 @@ export function pickerText(index = 0): string {
   return document.querySelectorAll("button[data-option-picker]")[index]?.textContent ?? "";
 }
 
-/** Renders `ui` inside a fresh query client with no retries, with its drop-down pickers open. */
-export function renderWithQuery(ui: ReactNode) {
+/** Renders `ui` inside a fresh query client with no retries, with its drop-down pickers open (`open: false` leaves them closed: an open one hides the rest of the form). */
+export function renderWithQuery(ui: ReactNode, { open = true }: { open?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const utils = render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
-  openPickers();
+  if (open) openPickers();
   return utils;
 }

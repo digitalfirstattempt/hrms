@@ -153,6 +153,7 @@ export class RateEscalationNoticesService {
           nextOn: true,
           client: {
             select: {
+              id: true,
               name: true,
               agencyId: true,
               manager: { select: { id: true, archivedAt: true } },
@@ -174,6 +175,7 @@ export class RateEscalationNoticesService {
         return [...people].map((userId) => ({
           userId,
           kind: 'RATE_ESCALATION_DUE' as const,
+          clientId: schedule.client.id,
           documentKey: rateEscalationNoticeKey(schedule.id, nextOn),
           message: rateEscalationDueMessage(schedule.client.name, nextOn),
         }));

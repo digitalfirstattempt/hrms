@@ -1,7 +1,10 @@
 "use client";
 
+import { canEditCompanySettings } from "@fa/shared";
 import Link from "next/link";
+import { useState } from "react";
 import { toast } from "sonner";
+import { DetailList } from "@/components/patterns/detail-list";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -11,14 +14,19 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useCompanySettings, useSaveCompanySettings, type CompanySettings } from "@/app/(app)/invoices/_components/queries";
+import { gstinField } from "@/lib/contact-fields";
+import { useCurrentUser } from "@/lib/session";
+import { CompanyChangesCard } from "./company-changes-card";
 
 /**
- * Owner-only "Company details" (T-518, D-098): First Attempt's GSTIN, state and the statutory values every
+ * "Company details" (T-518, D-098): the agency's GSTIN, state and the statutory values every
  * invoice prints. A raise copies them onto the invoice, so a later change never rewrites an invoice that is
  * out; the PAN, place of supply and amount in words are worked out by the API and are not typed here.
+ * The Owner edits; Accounts reads the same values and the change list (T-2210a; the API enforces the write).
  */
 export function CompanySection() {
   const { data, error, isPending, refetch } = useCompanySettings(true);
+  const canEdit = canEditCompanySettings(useCurrentUser().role);
   return (
     <section aria-labelledby="company-heading" className="grid gap-4">
       <div>
@@ -36,10 +44,11 @@ export function CompanySection() {
       ) : (
         // The API's `updatedAt` changes on every save, so the form starts again from what was saved.
         <>
-          <GstSetup settings={data} />
-          <CompanyForm key={data.updatedAt ?? "new"} settings={data} />
+          <GstSetup settings={data} canEdit={canEdit} />
+          {canEdit ? <CompanyForm key={data.updatedAt ?? "new"} settings={data} /> : <CompanyDetails settings={data} />}
         </>
       )}
+      <CompanyChangesCard />
     </section>
   );
 }
@@ -49,7 +58,7 @@ export function CompanySection() {
  * code and PAN every invoice prints, the GST rate, the number prefix and the number the next invoice gets, and
  * what still blocks a raise. Printed as sent; the rate and prefix are changed in Configuration.
  */
-function GstSetup({ settings }: { settings: CompanySettings }) {
+function GstSetup({ settings, canEdit }: { settings: CompanySettings; canEdit: boolean }) {
   const rows: [string, string][] = [
     ["State code", settings.stateCode ?? "Not set"],
     ["PAN (from the GSTIN)", settings.pan ?? "Not set"],
@@ -73,7 +82,14 @@ function GstSetup({ settings }: { settings: CompanySettings }) {
         ))}
       </dl>
       <p className="text-xs text-muted-foreground">
-        The GST rate and number prefix are changed in the <Link href="/settings?section=configuration" className="underline underline-offset-2">Configuration</Link> section. A change applies to invoices raised after it. The next number is for an invoice dated today.
+        {canEdit ? (
+          <>
+            The GST rate and number prefix are changed in the <Link href="/settings?section=configuration" className="underline underline-offset-2">Configuration</Link> section.
+          </>
+        ) : (
+          "Only the Owner can change the GST rate, the number prefix and the details below."
+        )}{" "}
+        A change applies to invoices raised after it. The next number is for an invoice dated today.
       </p>
       {settings.missing.length > 0 ? (
         <ErrorNote tone="warning">Invoices cannot be raised yet. Still missing: {settings.missing.join(", ")}.</ErrorNote>
@@ -84,17 +100,47 @@ function GstSetup({ settings }: { settings: CompanySettings }) {
   );
 }
 
+/** What Accounts sees in place of the form: the saved values, nothing to edit. */
+function CompanyDetails({ settings }: { settings: CompanySettings }) {
+  const item = (label: string, value: string | null, mono = false) => ({ label, value: value ?? "Not set", mono: mono && value !== null });
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <DetailList
+        items={[
+          item("GSTIN", settings.gstin, true),
+          item("State", settings.state),
+          item("Legal name", settings.legalName),
+          item("HSN/SAC code", settings.sacCode, true),
+          item("Registered address", settings.address),
+          item("Account holder", settings.bankHolder),
+          item("Bank", settings.bankName),
+          item("Branch", settings.bankBranch),
+          item("Account number", settings.bankAccountNumber, true),
+          item("IFSC", settings.bankIfsc, true),
+          item("Declaration and terms", settings.terms),
+          item("Authorised signatory", settings.signatoryName),
+          item("Designation", settings.signatoryTitle),
+        ]}
+      />
+    </div>
+  );
+}
+
 function CompanyForm({ settings }: { settings: CompanySettings }) {
   const save = useSaveCompanySettings();
+  const [gstinWrong, setGstinWrong] = useState<string | null>(null);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
+    const { gstin, problem } = gstinField(text("gstin"), settings.gstin);
+    setGstinWrong(problem);
+    if (problem) return;
     // Empty text clears a value (the API stores it as not set).
     save.mutate(
       {
-        gstin: text("gstin").toUpperCase(),
+        gstin,
         state: text("state"),
         legalName: text("legalName"),
         address: text("address"),
@@ -117,7 +163,7 @@ function CompanyForm({ settings }: { settings: CompanySettings }) {
       <fieldset className="grid gap-4">
         <legend className="mb-3 text-base font-semibold">GST registration</legend>
         <div className="grid items-start gap-4 sm:grid-cols-2">
-          <Field id="gstin" label="GSTIN" required hint="The PAN and state code are taken from it, and its last character is checked.">
+          <Field id="gstin" label="GSTIN" required error={gstinWrong} hint="The PAN and state code are taken from it, and its last character is checked.">
             <Input id="gstin" name="gstin" required maxLength={15} defaultValue={settings.gstin ?? ""} placeholder="27AAPFU0939F1ZV" autoComplete="off" className="font-mono uppercase" />
           </Field>
           <Field id="state" label="State" required hint="Must be the state the GSTIN starts with.">

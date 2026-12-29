@@ -1,4 +1,4 @@
-import { RECEIPT_PAYOUT_DAYS, type VendorPayoutKind } from '@fa/shared';
+import { RECEIPT_PAYOUT_DAYS } from '@fa/shared';
 import { addDays } from '../common/date-only.js';
 
 /** What an invoice has collected, as integer paise. `offsetPaise` is credit notes and write-offs: not money. */
@@ -17,13 +17,11 @@ export type InvoiceCollection = {
  * this placement's fee (before GST) has been paid. Receipts are split over an invoice's lines pro rata to their fees
  * (`receivedFeePaise`, D-22155b) and GST is one rate on every placement line, so the fee paid for this line over the
  * line fee is the invoice's collected share: GST and the other placements on the invoice cancel out. The release is
- * cumulative on the running total, so a receipt is never released twice. `rate` is still passed by callers and no
- * longer changes the release.
+ * cumulative on the running total, so a receipt is never released twice.
  */
 export function releasablePaise(
   owedPaise: number,
   invoice: InvoiceCollection,
-  _rate?: { kind: VendorPayoutKind; basisPoints: number | null },
 ): number {
   const due = invoice.totalPaise - invoice.offsetPaise;
   const collected = invoice.settledPaise - invoice.offsetPaise;
@@ -63,7 +61,6 @@ export function releaseSchedule(
   owedPaise: number,
   invoice: { totalPaise: number; offsetPaise: number },
   receipts: readonly InvoiceReceipt[],
-  _rate?: { kind: VendorPayoutKind; basisPoints: number | null },
 ): ReceiptRelease[] {
   const byDay = new Map<string, number>();
   for (const r of receipts) {

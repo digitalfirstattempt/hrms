@@ -16,14 +16,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  INVOICE_DRAFT_DECIDE_ROLES,
-  INVOICE_DRAFT_READ_ROLES,
-  INVOICE_DRAFT_WRITE_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { InvoiceResponse } from '../invoices/dto/invoice.response.js';
 import { CreateStaffingInvoiceDraftDto } from './dto/create-staffing-invoice-draft.dto.js';
@@ -49,7 +44,6 @@ import { InvoiceDraftsService } from './invoice-drafts.service.js';
  * Manager. The writers (Owner, Accounts) and the deciders (Owner, Manager) only meet in the Owner, who may approve their own draft (D-253). A draft outside the caller's scope is 404.
  */
 @Controller('invoice-drafts')
-@Roles(...INVOICE_DRAFT_READ_ROLES)
 export class InvoiceDraftsController {
   constructor(
     private readonly drafts: InvoiceDraftsService,
@@ -57,6 +51,7 @@ export class InvoiceDraftsController {
   ) {}
 
   @Get()
+  @RequirePermission('invoice_drafts', 'view')
   @ApiOkResponse({ type: InvoiceDraftPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -66,6 +61,7 @@ export class InvoiceDraftsController {
   }
 
   @Get(':id')
+  @RequirePermission('invoice_drafts', 'view')
   @ApiOkResponse({ type: InvoiceDraftResponse })
   @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
   findOne(
@@ -76,6 +72,7 @@ export class InvoiceDraftsController {
   }
 
   @Get(':id/changes')
+  @RequirePermission('invoice_drafts', 'view')
   @ApiOkResponse({ type: InvoiceDraftChangePage })
   @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
   changes(
@@ -87,7 +84,7 @@ export class InvoiceDraftsController {
   }
 
   @Post()
-  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @RequirePermission('invoice_drafts', 'create')
   @ApiCreatedResponse({ type: InvoiceDraftResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiNotFoundResponse({
@@ -102,7 +99,7 @@ export class InvoiceDraftsController {
 
   /** A staffing invoice (client, month, adjustments) kept for approval (T-1070, D-1134). Before `:id` routes. */
   @Post('staffing')
-  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @RequirePermission('invoice_drafts', 'create')
   @ApiCreatedResponse({ type: InvoiceDraftResponse })
   @ApiBadRequestResponse({
     description:
@@ -117,7 +114,7 @@ export class InvoiceDraftsController {
   }
 
   @Patch(':id')
-  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @RequirePermission('invoice_drafts', 'edit')
   @ApiOkResponse({ type: InvoiceDraftResponse })
   @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
   @ApiConflictResponse({ description: 'Not a draft or rejected draft.' })
@@ -131,7 +128,7 @@ export class InvoiceDraftsController {
 
   @Post(':id/submit')
   @HttpCode(200)
-  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @RequirePermission('invoice_drafts', 'edit')
   @ApiOkResponse({ type: InvoiceDraftResponse })
   @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
   @ApiConflictResponse({ description: 'Not a draft or rejected draft.' })
@@ -144,7 +141,7 @@ export class InvoiceDraftsController {
 
   @Post(':id/approve')
   @HttpCode(200)
-  @Roles(...INVOICE_DRAFT_DECIDE_ROLES)
+  @RequirePermission('invoice_drafts', 'approve')
   @ApiOkResponse({ type: InvoiceDraftResponse })
   @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
   @ApiConflictResponse({ description: 'Not waiting for a decision.' })
@@ -158,7 +155,7 @@ export class InvoiceDraftsController {
 
   @Post(':id/reject')
   @HttpCode(200)
-  @Roles(...INVOICE_DRAFT_DECIDE_ROLES)
+  @RequirePermission('invoice_drafts', 'approve')
   @ApiOkResponse({ type: InvoiceDraftResponse })
   @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
   @ApiConflictResponse({ description: 'Not waiting for a decision.' })
@@ -172,7 +169,7 @@ export class InvoiceDraftsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @RequirePermission('invoice_drafts', 'edit')
   @ApiOkResponse({ type: InvoiceDraftResponse })
   @ApiNotFoundResponse({ description: 'Draft not found or not yours.' })
   @ApiConflictResponse({ description: 'Already issued or cancelled.' })
@@ -186,7 +183,10 @@ export class InvoiceDraftsController {
   /** Raises the invoice of an approved draft (the normal raise: eligibility, number and tax are worked out now). */
   @Post(':id/issue')
   @HttpCode(201)
-  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @RequirePermission('invoice_drafts', 'edit', {
+    module: 'invoices',
+    action: 'create',
+  })
   @ApiCreatedResponse({ type: InvoiceResponse })
   @ApiBadRequestResponse({
     description:

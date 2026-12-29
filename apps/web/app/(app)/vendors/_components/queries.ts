@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { invalidateEarnings } from "@/lib/query-keys";
@@ -532,11 +533,24 @@ export function useSendBroadcast() {
   });
 }
 
-/** Jobs to announce: open ones for a new or updated job, closed ones for a closure (`GET /requirements?status=`, one small page). */
+/** Jobs to announce: open ones for a new or updated job, closed ones for a closure (`GET /requirements?status=`, a small page at a time with the next page on scroll, T-2444b). */
 export function useBroadcastJobs(q: string, status: "OPEN" | "CLOSED") {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["requirement-picker", "broadcast", status, q],
-    queryFn: () => unwrap(api.GET("/requirements", { params: { query: { q: q || undefined, status, pageSize: 8 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/requirements", { params: { query: { q: q || undefined, status, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Active vendors to tick for a broadcast (`GET /vendors`, a small page at a time with the next page on scroll, T-2444b). */
+export function useBroadcastVendors(q: string) {
+  return useInfiniteQuery({
+    queryKey: [VENDORS, "broadcast-options", q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }

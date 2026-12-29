@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // The dialog's imports reach the API client, which needs NEXT_PUBLIC_API_URL; the hooks are mocked below.
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));

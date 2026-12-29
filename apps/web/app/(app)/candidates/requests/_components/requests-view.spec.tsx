@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   useStageRequests: vi.fn(),
   query: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
 }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ get: (key: string) => mocks.params[key] ?? "", page: mocks.page, setParams: mocks.setParams }) }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: mocks.clampPage }));

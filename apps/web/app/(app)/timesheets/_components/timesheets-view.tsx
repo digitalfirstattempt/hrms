@@ -6,7 +6,6 @@ import {
   TIMESHEET_STATUSES,
   TIMESHEET_STATUS_LABEL,
   canAccess,
-  canWriteTimesheets,
   findNavItem,
   isMonth,
 } from "@fa/shared";
@@ -28,6 +27,7 @@ import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { STATUS_TONE, minutesLabel } from "./format";
 import { MissingTimesheets } from "./missing-timesheets";
 import { NewTimesheetSheet } from "./new-timesheet-sheet";
@@ -48,17 +48,18 @@ export function TimesheetsView() {
   if (!canAccess(me.role, item)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}.`} />;
   }
-  return <TimesheetList description={item.purpose} mayWrite={canWriteTimesheets(me.role)} />;
+  return <TimesheetList description={item.purpose} />;
 }
 
 /** The body, rendered only for roles that may open it, so a refused role never calls the API. */
-function TimesheetList({ description, mayWrite }: { description: string; mayWrite: boolean }) {
+function TimesheetList({ description }: { description: string }) {
+  const mayAdd = useCan("timesheets", "create");
   const { searchParams, page, setParams } = useListParams();
   const monthParam = searchParams.get("month") ?? "";
   const month = isMonth(monthParam) ? monthParam : currentMonthInIndia();
   const status = TIMESHEET_STATUSES.find((s) => s === searchParams.get("status"));
   const q = searchParams.get("q") ?? "";
-  const missingView = mayWrite && searchParams.get("view") === "missing";
+  const missingView = mayAdd && searchParams.get("view") === "missing";
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -72,7 +73,7 @@ function TimesheetList({ description, mayWrite }: { description: string; mayWrit
         title="Timesheets"
         description={description}
         actions={
-          mayWrite && (
+          mayAdd && (
             <Button type="button" onClick={() => setAdding(true)}>
               <Plus /> New timesheet
             </Button>
@@ -81,7 +82,7 @@ function TimesheetList({ description, mayWrite }: { description: string; mayWrit
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
-        {mayWrite && (
+        {mayAdd && (
           <div className="flex gap-2" role="group" aria-label="Timesheet view">
             <Button type="button" size="sm" variant={missingView ? "outline" : "default"} aria-pressed={!missingView} onClick={() => setParams({ view: null, page: null, q: null })}>
               All timesheets
@@ -124,7 +125,7 @@ function TimesheetList({ description, mayWrite }: { description: string; mayWrit
           <EmptyState
             icon={ClipboardList}
             title={filtered ? "No timesheets match these filters" : "No timesheets this month"}
-            hint={filtered ? "Try another status or search." : mayWrite ? "Start one for an employee deployed at a client." : "Nothing has been recorded for this month."}
+            hint={filtered ? "Try another status or search." : mayAdd ? "Start one for an employee deployed at a client." : "Nothing has been recorded for this month."}
           />
         ) : (
           <div className="rounded-xl border bg-card">
@@ -151,8 +152,8 @@ function TimesheetList({ description, mayWrite }: { description: string; mayWrit
         </>
         )}
       </div>
-      <TimesheetSheet id={openId} mayWrite={mayWrite} onOpenChange={(open) => !open && setOpenId(null)} />
-      {mayWrite && <NewTimesheetSheet open={adding} month={month} onOpenChange={setAdding} onCreated={(id) => setOpenId(id)} />}
+      <TimesheetSheet id={openId} onOpenChange={(open) => !open && setOpenId(null)} />
+      {mayAdd && <NewTimesheetSheet open={adding} month={month} onOpenChange={setAdding} onCreated={(id) => setOpenId(id)} />}
     </>
   );
 }

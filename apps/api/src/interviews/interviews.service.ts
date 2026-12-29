@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   APP_SETTINGS,
+  INTERVIEW_LIST_STATUSES,
   INTERVIEW_PHASE_STATUSES,
   INTERVIEW_RESULT_LABEL,
   INTERVIEW_RESULT_MOVE,
@@ -19,9 +20,11 @@ import {
   SUBMISSION_STATUS_LABEL,
   completedRoundPostStatus,
   interviewResultNeedsReason,
+  interviewStatusQuery,
   isInterviewNotRecorded,
   isInterviewPending,
   type InterviewDetail,
+  type InterviewListStatus,
   type InterviewMode,
   type InterviewPhase,
   type InterviewResult,
@@ -123,6 +126,7 @@ import type { InterviewCountsResponse } from './dto/interview-counts.response.js
 import type {
   LineupBreakdownBy,
   LineupBreakdownQuery,
+  InterviewCountsQuery,
   ListInterviewsQuery,
 } from './dto/list-interviews.query.js';
 import type {
@@ -804,7 +808,7 @@ export function previousRange(
 /** A KPI card of the Lineups strip (T-2462). */
 export type InterviewCountCard = keyof Omit<
   InterviewCountsResponse,
-  'previous'
+  'previous' | 'tabs'
 >;
 
 /**
@@ -850,6 +854,16 @@ export function interviewCountQueries(today: string): {
       },
     },
   };
+}
+
+/** The list query of "All" and of each status tab, in order, under the open list's filters (T-2377a): `interviewStatusQuery`, as the web's list sends it. */
+export function interviewTabQueries(
+  base: InterviewCountsQuery,
+): InterviewFilters[] {
+  return [undefined, ...INTERVIEW_LIST_STATUSES].map((status) => ({
+    ...base,
+    ...interviewStatusQuery(status, base.when, base.outcome),
+  }));
 }
 
 /**
@@ -969,9 +983,14 @@ export class InterviewsService {
   /**
    * The six numbers of the Lineups KPI strip (T-2462) and the period before for Today, This week, Selected and No
    * show. Each is `count` over the same filters `list` builds for the query of the card's view
-   * (`interviewCountQueries`), so a card equals that list's total for the same caller scope. One snapshot.
+   * (`interviewCountQueries`), so a card equals that list's total for the same caller scope. `tabs` are the totals of the
+   * list under each status within `query` (`interviewTabQueries`, T-2377a); the cards ignore `query`. One snapshot of a
+   * fixed number of counts.
    */
-  async counts(caller: Caller): Promise<InterviewCountsResponse> {
+  async counts(
+    caller: Caller,
+    query: InterviewCountsQuery = {},
+  ): Promise<InterviewCountsResponse> {
     const { current: now, previous: before } = interviewCountQueries(
       indiaDay(new Date()),
     );
@@ -986,10 +1005,11 @@ export class InterviewsService {
       before.thisWeek,
       before.selected,
       before.noShow,
+      ...interviewTabQueries(query),
     ];
     const wheres: Prisma.InterviewWhereInput[] = [];
-    for (const query of queries) {
-      wheres.push({ AND: (await this.filters(caller, query)).filters });
+    for (const each of queries) {
+      wheres.push({ AND: (await this.filters(caller, each)).filters });
     }
     const [
       today = 0,
@@ -1002,6 +1022,8 @@ export class InterviewsService {
       lastWeek = 0,
       lastSelected = 0,
       lastNoShow = 0,
+      all = 0,
+      ...byStatus
     ] = await this.prisma.$transaction(
       wheres.map((where) => this.prisma.interview.count({ where })),
       READ_TRANSACTION,
@@ -1018,6 +1040,15 @@ export class InterviewsService {
         thisWeek: lastWeek,
         selected: lastSelected,
         noShow: lastNoShow,
+      },
+      tabs: {
+        all,
+        ...(Object.fromEntries(
+          INTERVIEW_LIST_STATUSES.map((status, i) => [
+            status,
+            byStatus[i] ?? 0,
+          ]),
+        ) as Record<InterviewListStatus, number>),
       },
     };
   }

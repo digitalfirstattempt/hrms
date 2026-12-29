@@ -1207,13 +1207,19 @@ export class SubmissionsService {
   private async writeClientForm(
     tx: Prisma.TransactionClient,
     caller: Caller,
-    current: Pick<SubmissionRow, 'id' | 'candidate' | 'requirement'>,
+    current: Pick<SubmissionRow, 'id' | 'requirement'>,
     dto: UpdateClientAnswersDto,
   ): Promise<void> {
     const { id } = current;
-    // Row lock, so a detail someone else gives meanwhile is seen as given and kept.
+    // Row locks, the submission first and then its candidate, as a partner call and a merge take them (T-2542aa,
+    // D-22542a). The candidate is the one the submission has now: a merge may have moved it to another record meanwhile.
+    const [locked] = await tx.$queryRaw<{ candidateId: string }[]>`
+      SELECT "candidateId" FROM "submissions" WHERE "id" = ${id} FOR UPDATE`;
+    if (!locked) throw new NotFoundException(NO_SUBMISSION);
+    const { candidateId } = locked;
+    // So a detail someone else gives meanwhile is seen as given and kept.
     await tx.$queryRaw`
-      SELECT "id" FROM "candidates" WHERE "id" = ${current.candidate.id} FOR UPDATE`;
+      SELECT "id" FROM "candidates" WHERE "id" = ${candidateId} FOR UPDATE`;
     const fields = await this.clientFields(tx, current.requirement.id);
     // Re-read under the transaction so a change made meanwhile is the one compared and kept.
     const row = await tx.submission.findUniqueOrThrow({
@@ -1230,7 +1236,7 @@ export class SubmissionsService {
     const given = await this.fillCandidateDetails(
       tx,
       caller.agencyId,
-      current.candidate.id,
+      candidateId,
       missing,
       dto.candidateDetails ?? {},
     );
@@ -1261,7 +1267,7 @@ export class SubmissionsService {
     });
     await tx.candidateNote.create({
       data: {
-        candidateId: current.candidate.id,
+        candidateId,
         authorId: caller.id,
         body: note,
       },

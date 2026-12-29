@@ -1,4 +1,4 @@
-import { LEADERSHIP_TL_ACCOUNTS, type Role } from "./roles.js";
+import { LEADERSHIP_TL_ACCOUNTS, MANAGEMENT_ROLES, RECRUITING_ROLES, SCHEDULING_ROLES, type Role } from "./roles.js";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
 import { ASSET_ROLES } from "./assets.js";
 import { ATTENDANCE_EXPORT_ROLES, ATTENDANCE_IMPORT_ROLES, ATTENDANCE_LEAD_ROLES } from "./attendance.js";
@@ -11,7 +11,34 @@ import { JOINING_READ_ROLES, JOINING_WRITE_ROLES } from "./joinings.js";
 import { DISBURSEMENT_ROLES } from "./payroll-disbursement.js";
 import { BUILDER_ROLES } from "./report-builder.js";
 import { REQUIREMENT_APPROVE_ROLES, REQUIREMENT_ASSIGN_ROLES } from "./requirements.js";
-import { VENDOR_PAYOUT_READ_ROLES, VENDOR_WRITE_ROLES } from "./vendors.js";
+import { ANNOUNCING_ROLES } from "./announcements.js";
+import { BILLING_DISPUTE_DECIDE_ROLES, BILLING_DISPUTE_READ_ROLES, BILLING_DISPUTE_WRITE_ROLES } from "./billing-disputes.js";
+import { CANDIDATE_MERGE_ROLES } from "./candidate-merge.js";
+import { CLIENT_AGREEMENT_READ_ROLES, CLIENT_AGREEMENT_WRITE_ROLES } from "./client-agreements.js";
+import { RENEWAL_READ_ROLES, RENEWAL_WRITE_ROLES } from "./client-renewals.js";
+import { CLIENT_COMMERCIAL_READ_ROLES, CLIENT_SUBMISSION_FIELD_ROLES } from "./clients.js";
+import { COLLECTION_READ_ROLES, COLLECTION_RESOLVE_ROLES, COLLECTION_WRITE_ROLES } from "./collections.js";
+import { DEPOSIT_READ_ROLES, DEPOSIT_WRITE_ROLES } from "./deposits.js";
+import { FEE_REVISION_DECIDE_ROLES, FEE_REVISION_READ_ROLES, FEE_REVISION_REQUEST_ROLES } from "./fee-revisions.js";
+import { INCENTIVE_APPROVE_ROLES, INCENTIVE_PAY_ROLES, INCENTIVE_READ_ROLES, INCENTIVE_RULE_ROLES } from "./incentives.js";
+import { INVOICE_DRAFT_DECIDE_ROLES, INVOICE_DRAFT_READ_ROLES, INVOICE_DRAFT_WRITE_ROLES } from "./invoice-drafts.js";
+import { INVOICE_NOTE_READ_ROLES, INVOICE_NOTE_WRITE_ROLES } from "./invoice-notes.js";
+import { EMPLOYER_CONTRIBUTION_READ_ROLES } from "./payroll.js";
+import { REWARD_WRITE_ROLES, TARGET_WRITE_ROLES } from "./performance.js";
+import { POLICY_MANAGING_ROLES } from "./policies.js";
+import { PRESCREEN_WRITE_ROLES } from "./prescreening.js";
+import { REENGAGE_ROLES } from "./reengagement.js";
+import { REPLACEMENT_CASE_READ_ROLES, REPLACEMENT_CASE_WRITE_ROLES } from "./replacement-cases.js";
+import { TIMESHEET_READ_ROLES, TIMESHEET_WRITE_ROLES } from "./timesheets.js";
+import { VENDOR_BROADCAST_ROLES } from "./vendor-broadcasts.js";
+import { VENDOR_DOC_REQUEST_READ_ROLES, VENDOR_DOC_REQUEST_WRITE_ROLES } from "./vendor-document-requests.js";
+import { VENDOR_LIABILITY_DECIDE_ROLES, VENDOR_LIABILITY_RECORD_ROLES } from "./vendor-liability.js";
+import { VENDOR_ONBOARDING_READ_ROLES } from "./vendor-onboarding.js";
+import { VENDOR_REGISTRATION_ROLES } from "./vendor-registration.js";
+import { VENDOR_TICKET_ROLES } from "./vendor-tickets.js";
+import { VENDOR_VISIBILITY_ROLES } from "./vendor-visibility.js";
+import { WRITE_OFF_DECIDE_ROLES, WRITE_OFF_READ_ROLES, WRITE_OFF_REQUEST_ROLES } from "./write-offs.js";
+import { VENDOR_PAYOUT_APPROVE_ROLES, VENDOR_PAYOUT_HOLD_ROLES, VENDOR_PAYOUT_READ_ROLES, VENDOR_PAYOUT_WRITE_ROLES, VENDOR_WRITE_ROLES } from "./vendors.js";
 
 /**
  * Granular permission builder (T-864, F-131, D-661). A route says which module and action it is
@@ -70,6 +97,26 @@ function sameRoles<A extends PermissionAction, R extends readonly Role[]>(
 ): Record<A, R> {
   return Object.fromEntries(actions.map((action) => [action, roles])) as Record<A, R>;
 }
+
+/** A module whose GRANT never reaches a role outside its defaults (T-2135, D-22135): the builder only blocks, or gives back over a role's block. */
+function closed<D extends Partial<Record<PermissionAction, readonly Role[]>>>(
+  label: string,
+  defaults: D,
+): { label: string; defaults: D; grantable: D } {
+  return { label, defaults, grantable: defaults };
+}
+
+/** Who reads a client's money records and staffing extras: Owner, Manager, Accounts. */
+const CLIENT_MONEY_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+/**
+ * Asks someone above to decide, so the Owner never does it: the routes refused the Owner before T-2135 and still do
+ * (`resolvePermission` answers the Owner from the defaults).
+ */
+const BILLING_RULE_REQUEST_ROLES = ["MANAGER"] as const satisfies readonly Role[];
+const STAGE_REQUEST_ROLES = ["MANAGER", "TL", "RECRUITER"] as const satisfies readonly Role[];
+const FEEDBACK_GIVER_ROLES = ["RECRUITER"] as const satisfies readonly Role[];
+/** Who takes a vendor cover off: whoever sets it, and the Recruiter it is on. */
+const VENDOR_COVER_CANCEL_ROLES = [...MANAGEMENT_ROLES, "RECRUITER"] as const satisfies readonly Role[];
 
 /** The roles of the Reports `NavItem` (Owner, Manager, TL, Accounts). */
 const REPORT_AREA_ROLES = LEADERSHIP_TL_ACCOUNTS;
@@ -357,6 +404,153 @@ export const PERMISSION_MODULES = {
     defaults: sameRoles(ATTENDANCE_LEAD_ROLES, "view", "approve"),
     grantable: sameRoles(ATTENDANCE_LEAD_ROLES, "view", "approve"),
   },
+  // T-2071 part C (T-2135, D-22135): the same rule for the rest of the controllers named in the task. Owner-only routes
+  // stay `@Roles('BOSS')` (nothing to switch), a person's own records stay open; both are listed in
+  // `docs/guides/api/permissions-notes.md`.
+  client_contacts: closed("Client contacts", {
+    ...sameRoles(LEADERSHIP_TL_ACCOUNTS, "view"),
+    ...sameRoles(MANAGEMENT_ROLES, "create", "edit", "delete"),
+  }),
+  client_agreements: closed("Client agreements and renewals", {
+    ...sameRoles(CLIENT_AGREEMENT_READ_ROLES, "view"),
+    ...sameRoles(CLIENT_AGREEMENT_WRITE_ROLES, "create", "edit", "delete"),
+  }),
+  client_documents: closed("Client documents and GST certificates", {
+    ...sameRoles(LEADERSHIP_TL_ACCOUNTS, "view"),
+    ...sameRoles(MANAGEMENT_ROLES, "create", "delete"),
+  }),
+  client_commercial: closed("Client commercial terms", sameRoles(CLIENT_COMMERCIAL_READ_ROLES, "view")),
+  client_billing_rules: closed("Client minimum billing and site billing", {
+    ...sameRoles(CLIENT_MONEY_READ_ROLES, "view"),
+    ...sameRoles(BILLING_RULE_REQUEST_ROLES, "create"),
+  }),
+  client_fee_revisions: closed("Client fee changes", {
+    ...sameRoles(FEE_REVISION_READ_ROLES, "view"),
+    ...sameRoles(FEE_REVISION_REQUEST_ROLES, "create"),
+    ...sameRoles(FEE_REVISION_DECIDE_ROLES, "approve"),
+  }),
+  client_rate_escalations: closed("Client yearly rate increases", {
+    ...sameRoles(RENEWAL_READ_ROLES, "view"),
+    ...sameRoles(RENEWAL_WRITE_ROLES, "create", "edit"),
+  }),
+  client_escalations: closed("Client escalations", sameRoles(MANAGEMENT_ROLES, "view", "create", "edit")),
+  client_covers: closed("Client cover", sameRoles(MANAGEMENT_ROLES, "view", "create", "delete")),
+  client_submission_fields: closed(
+    "Client submission form fields",
+    sameRoles(CLIENT_SUBMISSION_FIELD_ROLES, "view", "create", "edit", "delete"),
+  ),
+  client_deposits: closed("Client deposits", {
+    ...sameRoles(DEPOSIT_READ_ROLES, "view"),
+    ...sameRoles(DEPOSIT_WRITE_ROLES, "create", "edit", "delete"),
+  }),
+  invoice_drafts: closed("Invoice drafts", {
+    ...sameRoles(INVOICE_DRAFT_READ_ROLES, "view"),
+    ...sameRoles(INVOICE_DRAFT_WRITE_ROLES, "create", "edit"),
+    ...sameRoles(INVOICE_DRAFT_DECIDE_ROLES, "approve"),
+  }),
+  invoice_notes: closed("Credit and debit notes", {
+    ...sameRoles(INVOICE_NOTE_READ_ROLES, "view"),
+    ...sameRoles(INVOICE_NOTE_WRITE_ROLES, "create", "edit"),
+  }),
+  staffing_extras: closed("Staffing invoice extras", {
+    ...sameRoles(CLIENT_MONEY_READ_ROLES, "view"),
+    ...sameRoles(INVOICE_WRITE_ROLES, "create", "edit", "delete", "approve"),
+  }),
+  receipts: closed("Receipts", {
+    ...sameRoles(CLIENT_MONEY_READ_ROLES, "view"),
+    ...sameRoles(INVOICE_WRITE_ROLES, "create", "edit", "delete"),
+  }),
+  collections: closed("Collections", {
+    ...sameRoles(COLLECTION_READ_ROLES, "view"),
+    ...sameRoles(COLLECTION_WRITE_ROLES, "create", "edit"),
+    ...sameRoles(COLLECTION_RESOLVE_ROLES, "approve"),
+  }),
+  write_offs: closed("Write-offs", {
+    ...sameRoles(WRITE_OFF_READ_ROLES, "view"),
+    ...sameRoles(WRITE_OFF_REQUEST_ROLES, "create"),
+    ...sameRoles(WRITE_OFF_DECIDE_ROLES, "approve"),
+  }),
+  billing_disputes: closed("Billing disputes", {
+    ...sameRoles(BILLING_DISPUTE_READ_ROLES, "view"),
+    ...sameRoles(BILLING_DISPUTE_WRITE_ROLES, "create", "edit"),
+    ...sameRoles(BILLING_DISPUTE_DECIDE_ROLES, "approve"),
+  }),
+  vendor_payouts: closed("Vendor payouts", {
+    ...sameRoles(VENDOR_PAYOUT_READ_ROLES, "view"),
+    ...sameRoles(VENDOR_PAYOUT_WRITE_ROLES, "create", "edit", "delete"),
+    ...sameRoles(VENDOR_PAYOUT_APPROVE_ROLES, "approve"),
+  }),
+  vendor_payout_holds: closed("Vendor payout holds", sameRoles(VENDOR_PAYOUT_HOLD_ROLES, "edit")),
+  vendor_recoveries: closed("Recoveries from vendors", {
+    ...sameRoles(VENDOR_LIABILITY_RECORD_ROLES, "create", "edit"),
+    ...sameRoles(VENDOR_LIABILITY_DECIDE_ROLES, "approve"),
+  }),
+  vendor_statement: closed("Vendor statement", sameRoles(VENDOR_PAYOUT_READ_ROLES, "view", "export")),
+  vendor_documents: closed("Vendor documents", {
+    ...sameRoles(VENDOR_DOC_REQUEST_READ_ROLES, "view"),
+    ...sameRoles(VENDOR_DOC_REQUEST_WRITE_ROLES, "create", "edit", "delete", "approve"),
+  }),
+  vendor_agreement_terms: closed("Vendor agreement terms", sameRoles(MANAGEMENT_ROLES, "view")),
+  vendor_onboarding: closed("Vendor onboarding", sameRoles(VENDOR_ONBOARDING_READ_ROLES, "view")),
+  vendor_registration_links: closed(
+    "Vendor registration links",
+    sameRoles(VENDOR_REGISTRATION_ROLES, "view", "create", "delete"),
+  ),
+  vendor_broadcasts: closed("Vendor broadcasts", sameRoles(VENDOR_BROADCAST_ROLES, "view", "create")),
+  vendor_tickets: closed("Vendor tickets", sameRoles(VENDOR_TICKET_ROLES, "view", "edit", "approve")),
+  vendor_visibility: closed("Which vendors see a job", sameRoles(VENDOR_VISIBILITY_ROLES, "view", "edit")),
+  vendor_covers: closed("Vendor cover", {
+    ...sameRoles(MANAGEMENT_ROLES, "view", "create"),
+    ...sameRoles(VENDOR_COVER_CANCEL_ROLES, "delete"),
+  }),
+  vendor_recruiters: closed("Vendor recruiters", sameRoles(MANAGEMENT_ROLES, "view", "assign")),
+  vendor_logins: closed("Vendor portal logins", sameRoles(MANAGEMENT_ROLES, "view", "edit")),
+  timesheets: closed("Timesheets", {
+    ...sameRoles(TIMESHEET_READ_ROLES, "view"),
+    ...sameRoles(TIMESHEET_WRITE_ROLES, "create", "edit", "approve"),
+  }),
+  performance: closed("Team performance and targets", sameRoles(TARGET_WRITE_ROLES, "view", "edit")),
+  team_targets: closed("Team lead targets", sameRoles(MANAGEMENT_ROLES, "edit")),
+  rewards: closed("Rewards", {
+    ...sameRoles(RECRUITING_ROLES, "view"),
+    ...sameRoles(REWARD_WRITE_ROLES, "create", "delete", "approve"),
+  }),
+  incentives: closed("Incentives", {
+    ...sameRoles(INCENTIVE_READ_ROLES, "view"),
+    ...sameRoles(INCENTIVE_APPROVE_ROLES, "edit", "approve"),
+  }),
+  incentive_forecast: closed("Expected incentives", sameRoles(RECRUITING_ROLES, "view")),
+  incentive_payments: closed("Incentive payments", sameRoles(INCENTIVE_PAY_ROLES, "create", "delete")),
+  incentive_rules: closed("Incentive rules", sameRoles(INCENTIVE_RULE_ROLES, "view", "create", "edit", "delete")),
+  daily_counts: closed("Team daily counts", sameRoles(SCHEDULING_ROLES, "view")),
+  meetings: closed("Meetings", {
+    ...sameRoles(RECRUITING_ROLES, "view"),
+    ...sameRoles(SCHEDULING_ROLES, "create", "edit", "delete"),
+  }),
+  announcements: closed("Announcements", sameRoles(ANNOUNCING_ROLES, "create", "delete")),
+  policies: closed("Policies", sameRoles(POLICY_MANAGING_ROLES, "create", "edit", "delete")),
+  policy_records: closed("Policy sign-offs and change history", sameRoles(POLICY_MANAGING_ROLES, "view")),
+  payroll_settings: closed("Payroll settings", sameRoles(EMPLOYER_CONTRIBUTION_READ_ROLES, "view")),
+  stage_requests: closed("Stage change requests", {
+    ...sameRoles(RECRUITING_ROLES, "view"),
+    ...sameRoles(STAGE_REQUEST_ROLES, "create"),
+    ...sameRoles(SCHEDULING_ROLES, "approve"),
+  }),
+  replacement_cases: closed("Replacement cases", {
+    ...sameRoles(REPLACEMENT_CASE_READ_ROLES, "view"),
+    ...sameRoles(REPLACEMENT_CASE_WRITE_ROLES, "create", "edit", "delete"),
+  }),
+  replacement_reminders: closed("Replacement reminder emails", sameRoles(REPLACEMENT_CASE_READ_ROLES, "create")),
+  // No `view`: whoever puts a candidate forward must answer the questions, so a block on reading them would stop that too.
+  prescreening: closed("Pre-screening questions", sameRoles(PRESCREEN_WRITE_ROLES, "create", "edit", "delete")),
+  rejection_reasons: closed("Rejection reasons", sameRoles(RECRUITING_ROLES, "view")),
+  candidate_merge: closed("Merging candidates", sameRoles(CANDIDATE_MERGE_ROLES, "view", "create")),
+  reengagement: closed("Candidate re-engagement", sameRoles(REENGAGE_ROLES, "view", "create")),
+  feedback: closed("Feedback", {
+    ...sameRoles(RECRUITING_ROLES, "view"),
+    ...sameRoles(FEEDBACK_GIVER_ROLES, "create"),
+    ...sameRoles(SCHEDULING_ROLES, "approve"),
+  }),
   accounting: {
     label: "Accounting export",
     defaults: {
@@ -415,8 +609,9 @@ export function defaultPermission(role: Role, module: PermissionModule, action: 
 }
 
 /**
- * The one rule. The Owner always holds everything (an override on the Owner is refused). Otherwise a person's own
- * override beats their role's override, which beats the default.
+ * The one rule. An override on the Owner is refused, so the Owner has the default: everything, except the few actions
+ * that ask someone above to decide (`client_billing_rules`, `stage_requests` and `feedback` create), which were never the Owner's
+ * (D-22135). Otherwise a person's own override beats their role's override, which beats the default.
  */
 export function resolvePermission(input: {
   role: Role;
@@ -425,7 +620,7 @@ export function resolvePermission(input: {
   roleEffect?: PermissionEffect | null;
   userEffect?: PermissionEffect | null;
 }): boolean {
-  if (input.role === "BOSS") return true;
+  if (input.role === "BOSS") return defaultPermission(input.role, input.module, input.action);
   const effect = input.userEffect ?? input.roleEffect ?? null;
   if (effect === "GRANT") return true;
   if (effect === "DENY") return false;

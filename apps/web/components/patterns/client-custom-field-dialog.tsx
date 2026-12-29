@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
-import { useCreateClientCustomField, useUpdateClientCustomField, type ClientCustomField } from "./client-custom-field-queries";
+import { useCreateClientCustomField, useUpdateClientCustomField, type ClientCustomField } from "@/components/patterns/client-custom-field-queries";
 
 /** The choices typed one per line: trimmed, blanks and repeats dropped. */
 export function parseOptions(text: string): string[] {

@@ -1,12 +1,13 @@
 "use client";
 
-import { EMPLOYER_CONTRIBUTION_READ_ROLES, canManageAppSettings } from "@fa/shared";
+import { canManageAppSettings } from "@fa/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useListParams } from "@/lib/list-params";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { BrandingSection } from "./branding-section";
@@ -38,7 +39,7 @@ import { NotificationSoundSection } from "./notification-sound-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
 import { SessionSecuritySection } from "./session-security-section";
-import { renamedSectionFromHash, renamedSectionHref, resolveSettingsSection, settingsSectionFromHash, settingsSectionHref, visibleSettingsGroups, type SettingsSectionId } from "./settings-sections";
+import { canSeeSettingsSection, renamedSectionFromHash, renamedSectionHref, resolveSettingsSection, settingsSectionFromHash, settingsSectionHref, visibleSettingsGroups, type SettingsSectionId, type SettingsViewer } from "./settings-sections";
 import { ShiftsSection } from "./shifts-section";
 import { TaxSection } from "./tax-section";
 import { TwoStepSection } from "./two-step-section";
@@ -79,6 +80,14 @@ const SECTION_NODES: Record<SettingsSectionId, ReactNode> = {
   elsewhere: <ManagedElsewhereSection />,
 };
 
+/** The line under the title: what this person can do here, naming only the sections they see. */
+function settingsDescription(viewer: SettingsViewer): string {
+  if (canManageAppSettings(viewer.role)) return "Your own profile and password, then the choices that set how the agency's rules work. A change applies at once and is logged.";
+  if (!canSeeSettingsSection(viewer, { audience: "company" })) return "See your profile and change your password.";
+  const reads = viewer.seesPayroll ? "the company details, agency branding and employer costs" : "the company details and agency branding";
+  return `See your profile, change your password. You can read ${reads} but not change them.`;
+}
+
 /**
  * The Settings page: a grouped sub-menu on the left (a Select on phones) and one section at a time, chosen by `?section`
  * (T-2371, D-22371). An old `#settings-<id>` anchor becomes `?section=<id>`. The API enforces the Owner's sections, so this only hides them.
@@ -87,10 +96,9 @@ export function SettingsView() {
   const { role } = useCurrentUser();
   const router = useRouter();
   const { get } = useListParams();
-  const owner = canManageAppSettings(role);
-  const readsCosts = (EMPLOYER_CONTRIBUTION_READ_ROLES as readonly string[]).includes(role);
-  const groups = visibleSettingsGroups(role);
-  const current = resolveSettingsSection(role, get("section"));
+  const viewer: SettingsViewer = { role, seesPayroll: useCan("payroll_settings", "view") };
+  const groups = visibleSettingsGroups(viewer);
+  const current = resolveSettingsSection(viewer, get("section"));
 
   const renamedSection = renamedSectionHref(get("section"));
   useEffect(() => {
@@ -113,10 +121,10 @@ export function SettingsView() {
     <>
       <PageHeader
         title="Settings"
-        description={owner ? "Your own profile and password, then the choices that set how the agency's rules work. A change applies at once and is logged." : readsCosts ? "See your profile, change your password. You can read the agency branding and employer costs but not change them." : "See your profile and change your password."}
+        description={settingsDescription(viewer)}
       />
       <div className="mb-6 md:hidden">
-        <Select value={current.id} onValueChange={(id) => router.push(settingsSectionHref(resolveSettingsSection(role, id).id))}>
+        <Select value={current.id} onValueChange={(id) => router.push(settingsSectionHref(resolveSettingsSection(viewer, id).id))}>
           <SelectTrigger className="w-full" aria-label="Settings section">
             <SelectValue />
           </SelectTrigger>

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common/constants';
 import { INCENTIVE_RULE_ROLES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { rolesWithNoOverride } from '../permissions/route-roles.helper-spec.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateIncentiveRuleDto } from './dto/create-incentive-rule.dto.js';
 import { UpdateIncentiveRuleDto } from './dto/update-incentive-rule.dto.js';
@@ -31,19 +31,16 @@ function paramType(name: string, index: number): unknown {
 }
 
 describe('IncentiveRulesController access and wiring', () => {
-  it('mounts at /incentive-rules for the Owner and Managers only, with no per-route override', () => {
+  it('mounts at /incentive-rules for the Owner and Managers only, through a permission on every route', () => {
     expect(Reflect.getMetadata(PATH_METADATA, IncentiveRulesController)).toBe(
       'incentive-rules',
     );
-    expect(Reflect.getMetadata(ROLES_KEY, IncentiveRulesController)).toEqual([
-      ...INCENTIVE_RULE_ROLES,
-    ]);
     expect([...INCENTIVE_RULE_ROLES]).toEqual(['BOSS', 'MANAGER']);
     for (const name of ['list', 'create', 'update', 'archive']) {
       expect(
-        Reflect.getMetadata(ROLES_KEY, handler(name)),
+        rolesWithNoOverride(IncentiveRulesController, handler(name)),
         name,
-      ).toBeUndefined();
+      ).toEqual([...INCENTIVE_RULE_ROLES]);
     }
   });
 

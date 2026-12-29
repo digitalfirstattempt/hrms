@@ -1,7 +1,4 @@
-/** "2026-10" as "Oct", for a bar label. */
-export function shortMonth(month: string): string {
-  return new Intl.DateTimeFormat("en-IN", { month: "short", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
-}
+export { shortMonth } from "@/lib/datetime";
 
 /** A bar's height as a percentage of the chart's scale, which fits the tallest bar and the target line; 0 when there is nothing to scale against. */
 export function barPercent(revenuePaise: number, scalePaise: number): number {

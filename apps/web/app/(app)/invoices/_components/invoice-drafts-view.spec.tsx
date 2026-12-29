@@ -8,6 +8,7 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import { InvoiceDraftsView } from "./invoice-drafts-view";
 
 const mocks = vi.hoisted(() => ({ issue: vi.fn() }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/invoices/drafts", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: "ACCOUNTS" }) }));

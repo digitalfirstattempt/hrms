@@ -15,10 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { CLIENT_SUBMISSION_FIELD_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientCustomFieldsService } from './client-custom-fields.service.js';
 import {
@@ -36,11 +35,11 @@ import {
  * Recruiters and Team Leads read a job's live fields on the requirement instead.
  */
 @Controller('clients/:clientId/custom-submission-fields')
-@Roles(...CLIENT_SUBMISSION_FIELD_ROLES)
 export class ClientCustomFieldsController {
   constructor(private readonly fields: ClientCustomFieldsService) {}
 
   @Get()
+  @RequirePermission('client_submission_fields', 'view')
   @ApiOkResponse({ type: ClientCustomFieldList })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   list(
@@ -51,6 +50,7 @@ export class ClientCustomFieldsController {
   }
 
   @Post()
+  @RequirePermission('client_submission_fields', 'create')
   @ApiCreatedResponse({ type: ClientCustomFieldResponse })
   @ApiBadRequestResponse({
     description:
@@ -66,6 +66,7 @@ export class ClientCustomFieldsController {
   }
 
   @Get('history')
+  @RequirePermission('client_submission_fields', 'view')
   @ApiOkResponse({ type: ClientCustomFieldEditPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   history(
@@ -77,6 +78,7 @@ export class ClientCustomFieldsController {
   }
 
   @Patch(':id')
+  @RequirePermission('client_submission_fields', 'edit')
   @ApiOkResponse({ type: ClientCustomFieldResponse })
   @ApiBadRequestResponse({
     description:
@@ -96,6 +98,7 @@ export class ClientCustomFieldsController {
   }
 
   @Post(':id/archive')
+  @RequirePermission('client_submission_fields', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientCustomFieldResponse })
   @ApiNotFoundResponse({

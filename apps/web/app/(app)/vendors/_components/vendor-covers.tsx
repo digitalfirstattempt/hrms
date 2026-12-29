@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, todayInIndia } from "@/lib/datetime";
+import { useCan } from "@/lib/permissions";
 import { useCancelVendorCover, useCreateVendorCover, useVendorCovers, useVendorRecruiterOptions, type Vendor, type VendorCover } from "./queries";
 
 const STATUS_LABEL: Record<VendorCover["status"], string> = {
@@ -29,6 +30,8 @@ const STATUS_LABEL: Record<VendorCover["status"], string> = {
  * action (a live vendor that has a recruiter); Cancel shows on a waiting or running cover and the API decides who may end it.
  */
 export function VendorCovers({ vendor, canSet }: { vendor: Vendor; canSet: boolean }) {
+  const canCover = useCan("vendor_covers", "create") && canSet;
+  const canEnd = useCan("vendor_covers", "delete");
   const [page, setPage] = useState(1);
   const { data, isPending, error, refetch } = useVendorCovers(vendor.id, page);
   const cancel = useCancelVendorCover(vendor.id);
@@ -36,7 +39,7 @@ export function VendorCovers({ vendor, canSet }: { vendor: Vendor; canSet: boole
 
   if (error) return <LoadError error={error} onRetry={refetch} />;
   if (isPending) return <Skeleton className="h-16" />;
-  if (!canSet && data.items.length === 0) return null;
+  if (!canCover && data.items.length === 0) return null;
   const open = data.items.some((c) => c.status === "PENDING" || c.status === "ACTIVE");
 
   return (
@@ -45,7 +48,7 @@ export function VendorCovers({ vendor, canSet }: { vendor: Vendor; canSet: boole
         <h3 id="vendor-covers-heading" className="text-overline text-muted-foreground uppercase">
           Recruiter cover
         </h3>
-        {canSet && !open && (
+        {canCover && !open && (
           <Button type="button" variant="outline" size="sm" onClick={() => setCreating(true)}>
             <Plus /> Cover
           </Button>
@@ -69,7 +72,7 @@ export function VendorCovers({ vendor, canSet }: { vendor: Vendor; canSet: boole
                     {formatBusinessDay(c.startsOn)} to {formatBusinessDay(c.endsOn)} · {STATUS_LABEL[c.status]}
                   </p>
                 </div>
-                {live && (
+                {live && canEnd && (
                   <Button
                     type="button"
                     variant="ghost"

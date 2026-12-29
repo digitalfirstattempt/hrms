@@ -149,12 +149,18 @@ describe('PermissionsService.mine', () => {
     0,
   );
 
-  it('answers every enforced action as allowed for the Owner, with no query', async () => {
+  it('answers every enforced action as allowed for the Owner but the three asks upward (D-22135), with no query', async () => {
     const { service, overrideDelegate } = setup();
     const { items } = await service.mine(subject('BOSS'));
     expect(overrideDelegate.findMany).not.toHaveBeenCalled();
     expect(items).toHaveLength(total);
-    expect(items.every((i) => i.allowed)).toBe(true);
+    expect(
+      items.filter((i) => !i.allowed).map((i) => `${i.module}.${i.action}`),
+    ).toEqual([
+      'client_billing_rules.create',
+      'stage_requests.create',
+      'feedback.create',
+    ]);
   });
 
   it('reads overrides of the caller agency for the role or person, with no module filter', async () => {

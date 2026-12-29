@@ -14,6 +14,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { AnnouncementPoll } from "./announcement-poll";
 import { ArchiveAnnouncementDialog } from "./archive-announcement-dialog";
 import { PostAnnouncementSheet } from "./post-announcement-sheet";
@@ -32,6 +33,8 @@ const AUDIENCE: Record<(typeof ANNOUNCING_ROLES)[number], string> = {
  */
 export function AnnouncementsView() {
   const me = useCurrentUser();
+  const mayPost = useCan("announcements", "create");
+  const mayRemove = useCan("announcements", "delete");
   const item = findNavItem("announcements", me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -47,7 +50,8 @@ export function AnnouncementsView() {
   }
 
   const audience = canPostAnnouncements(me.role) ? AUDIENCE[me.role] : undefined;
-  const canRemove = (a: Announcement) => audience !== undefined && (isOwner(me.role) || a.createdBy.id === me.id);
+  const canPost = mayPost && audience !== undefined;
+  const canRemove = (a: Announcement) => mayRemove && audience !== undefined && (isOwner(me.role) || a.createdBy.id === me.id);
 
   return (
     <>
@@ -55,7 +59,7 @@ export function AnnouncementsView() {
         title={item.title}
         description={item.purpose}
         actions={
-          audience && (
+          canPost && (
             <Button onClick={() => setPosting(true)}>
               <Plus /> Post announcement
             </Button>
@@ -77,7 +81,7 @@ export function AnnouncementsView() {
           <EmptyState
             icon={Megaphone}
             title={q ? "No announcements match your search" : "No announcements yet"}
-            hint={q ? "Try a different word." : audience ? "Post the first one to share news with your team." : "News from your managers shows up here."}
+            hint={q ? "Try a different word." : canPost ? "Post the first one to share news with your team." : "News from your managers shows up here."}
           />
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-busy={isFetching}>

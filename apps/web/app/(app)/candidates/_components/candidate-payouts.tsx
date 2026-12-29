@@ -1,6 +1,5 @@
 "use client";
 
-import { INCENTIVE_READ_ROLES, VENDOR_PAYOUT_READ_ROLES, type Role } from "@fa/shared";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { IncentiveStatusBadge } from "@/components/patterns/incentive-status-badge";
@@ -9,26 +8,22 @@ import { PayoutTiles } from "@/components/patterns/payout-tiles";
 import { VendorPayoutRow } from "@/components/patterns/vendor-payout-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatMonth } from "@/lib/datetime";
+import { describeIncentive, incentiveDueText } from "@/lib/incentive-text";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useCandidateIncentives, useCandidatePayouts, type CandidateIncentive } from "./queries";
-
-/** Roles that see the Payout & incentive tab: anyone who reads vendor payouts or incentives. */
-export function canSeeCandidatePayouts(role: Role): boolean {
-  return [...VENDOR_PAYOUT_READ_ROLES, ...INCENTIVE_READ_ROLES].some((r) => r === role);
-}
 
 /**
  * Payout & incentive tracking for one candidate (T-1655, NEW-022: a candidate-linked view only). The vendor payouts of
  * their placements (`vendorPayoutScope`: Owner and Accounts all, a Manager their own vendors', D-100) and the recruiter
- * incentives their joinings earned (`incentiveScope`: a Recruiter only their own). Every amount is the API's; payments,
+ * incentives their joinings earned, monthly slabs that counted them included (`incentiveScope`: a Recruiter only their own). Every amount is the API's; payments,
  * approvals and holds stay on the Payments, Vendors and Incentives pages.
  */
 export function CandidatePayouts({ candidateId }: { candidateId: string }) {
-  const role = useCurrentUser().role;
-  const payouts = VENDOR_PAYOUT_READ_ROLES.some((r) => r === role);
-  const incentives = INCENTIVE_READ_ROLES.some((r) => r === role);
+  const payouts = useCan("vendor_payouts", "view");
+  const incentives = useCan("incentives", "view");
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {payouts && <PayoutsSection candidateId={candidateId} />}
@@ -99,7 +94,9 @@ function IncentivesSection({ candidateId }: { candidateId: string }) {
   );
 }
 
+/** One incentive with how it was worked out (T-2138). A monthly slab is one amount for the whole month, never split per candidate (D-22505). */
 function IncentiveRow({ incentive, you }: { incentive: CandidateIncentive; you: boolean }) {
+  const { due, terms } = incentiveDueText(incentive);
   return (
     <li className="grid gap-1 rounded-md border px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -108,8 +105,18 @@ function IncentiveRow({ incentive, you }: { incentive: CandidateIncentive; you: 
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="tabular text-base font-semibold">{formatPaise(incentive.amountPaise)}</span>
-        <span className="text-xs text-muted-foreground">Due {formatBusinessDate(incentive.dueOn)}</span>
+        <span className="text-xs text-muted-foreground">
+          Due: {due}
+          {terms && ` · ${terms}`}
+        </span>
       </div>
+      <p className="tabular text-xs break-words">Worked out as {describeIncentive(incentive)}</p>
+      {incentive.amountBeforeDropPaise !== null && (
+        <p className="tabular text-xs text-muted-foreground">Cut from {formatPaise(incentive.amountBeforeDropPaise)} after the drop, by the client&apos;s drop payout rule.</p>
+      )}
+      {incentive.kind === "SLAB" && (
+        <p className="text-xs text-muted-foreground">Monthly slab for {formatMonth(incentive.month)}: one amount for all the joinings counted that month, this one included.</p>
+      )}
       <p className="break-words text-xs text-muted-foreground">{incentive.ruleName}</p>
       {incentive.holdReason && <p className="break-words text-xs text-muted-foreground">{incentive.holdReason}</p>}
     </li>

@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, canGrantRewards } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
-import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useTeams, type TeamRow } from "./queries";
 import { TargetMeter } from "./target-meter";
 import { TeamTargetSheet } from "./team-target-sheet";
@@ -21,12 +21,11 @@ import { TeamTargetSheet } from "./team-target-sheet";
  * submissions and joinings against the team target. The Owner and Managers set the target; a team lead sees only their own team.
  */
 export function TeamsList({ month, page, onPage }: { month: string; page: number; onPage: (page: number) => void }) {
-  const me = useCurrentUser();
   const { data, isPending, error, isFetching } = useTeams({ month, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, onPage);
   const [editing, setEditing] = useState<TeamRow | null>(null);
   // The Owner and Managers set team targets (the same roles that give rewards); the API decides.
-  const maySet = canGrantRewards(me.role) && month >= currentMonthInIndia();
+  const maySet = useCan("team_targets", "edit") && month >= currentMonthInIndia();
 
   if (error) return <LoadError error={error} />;
   if (isPending) {

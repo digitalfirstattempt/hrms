@@ -11,6 +11,7 @@ import {
   formatDateTimeWithYear,
   formatDay,
   formatMonth,
+  shortMonth,
   formatTime,
   isDay,
   isMonday,
@@ -211,6 +212,13 @@ describe("currentMonthInIndia", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-31T19:00:00.000Z"));
     expect(currentMonthInIndia()).toBe("2026-11");
+  });
+});
+
+describe("shortMonth", () => {
+  it("names the month alone, first and last of a year", () => {
+    expect(shortMonth("2026-12")).toBe("Dec");
+    expect(shortMonth("2027-01")).toBe("Jan");
   });
 });
 

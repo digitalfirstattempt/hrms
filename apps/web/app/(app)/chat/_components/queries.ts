@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -10,9 +11,6 @@ export type ChatConversation = components["schemas"]["ChatConversation"];
 
 /** How often the open Chat page re-reads the conversation list, the open conversation and the unread counts (no websockets, T-812). */
 export const CHAT_POLL_MS = 5_000;
-
-/** People the "New message" picker shows at a time. */
-export const PEOPLE_PICKER_SIZE = 8;
 
 /** A page of the caller's direct conversations plus the company channel's row, polled while the page is open. */
 export function useConversations(page: number) {
@@ -68,11 +66,13 @@ export function useChatPeer(id: string | undefined) {
   });
 }
 
-/** People matching `q` for the "New message" picker (`GET /employees?q=`, every role may read staff). */
+/** People matching `q` for the "New message" picker (`GET /employees?q=`, every role may read staff), a small page at a time with the next page on scroll (T-2444b). */
 export function usePeople(q: string, enabled: boolean) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [CHAT_KEY, "people", q],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: PEOPLE_PICKER_SIZE + 1 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     enabled,
     placeholderData: keepPreviousData,
   });

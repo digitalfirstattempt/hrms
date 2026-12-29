@@ -4,16 +4,18 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { ROLES } from '@fa/shared';
+import { ROLES, type Role } from '@fa/shared';
 import { IncentivesService, incentiveSelect } from './incentives.service.js';
 import {
+  claimSeats,
   expectedIncentivesOf,
   loadExpectedJoiningsWhere,
 } from './incentive-expected.js';
 import { readsIncentiveOf } from './incentive-price.js';
+import { incentiveScope } from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { applyDropIncentiveRule, COUNTED_JOINING } from './incentive-sync.js';
-import { restoreAfterSlab } from './slab-seat.js';
+import { restoreAfterSlab, slabIncentiveIdsOf } from './slab-seat.js';
 import { ruledDropOf } from '../vendor-payouts/payout-drop-rule.js';
 
 vi.mock('../common/create-notifications.js', () => ({
@@ -23,6 +25,7 @@ vi.mock('../common/create-notifications.js', () => ({
 vi.mock('./slab-seat.js', async (original) => ({
   ...(await original<object>()),
   restoreAfterSlab: vi.fn(() => Promise.resolve([])),
+  slabIncentiveIdsOf: vi.fn(() => Promise.resolve(['slab-1'])),
 }));
 vi.mock('../vendor-payouts/payout-drop-rule.js', async (original) => ({
   ...(await original<object>()),
@@ -34,6 +37,7 @@ vi.mock('./incentive-sync.js', async (original) => ({
 }));
 
 vi.mock('./incentive-expected.js', () => ({
+  claimSeats: vi.fn(() => Promise.resolve(new Map())),
   expectedIncentivesOf: vi.fn(),
   loadExpectedJoiningsWhere: vi.fn(),
 }));
@@ -1299,5 +1303,85 @@ describe('IncentivesService.list, when each row is paid (T-2563)', () => {
       paidOn: day('2026-11-18'),
     });
     expect(item).toMatchObject({ paidOn: '2026-11-18', payslip: null });
+  });
+});
+
+describe('IncentivesService.list for one candidate (T-2138)', () => {
+  const agencyId = '00000000-0000-4000-8000-000000000001';
+  const now = new Date('2026-11-24T19:00:00.000Z');
+  async function listFor(role: Role, candidateId?: string) {
+    vi.mocked(slabIncentiveIdsOf).mockClear();
+    const findMany = vi.fn((_args: { where: unknown }) => Promise.resolve([]));
+    const count = vi.fn((_args: { where: unknown }) => Promise.resolve(0));
+    const tx = {
+      incentive: { findMany, count, groupBy: () => Promise.resolve([]) },
+    };
+    const prisma = {
+      $transaction: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+    };
+    const revisions = {};
+    const caller = {
+      agencyId,
+      id: 'me',
+      name: 'Deepa',
+      role,
+      reportsToId: null,
+    };
+    await new IncentivesService(
+      prisma as never,
+      { raise: () => Promise.resolve({ raised: 0, noFee: 0 }) } as never,
+      revisions as never,
+    ).list(caller, { page: 1, pageSize: 20, candidateId } as never, now);
+    expect(count.mock.calls[0]?.[0].where).toEqual(
+      findMany.mock.calls[0]?.[0].where,
+    );
+    return {
+      caller,
+      prisma,
+      revisions,
+      where: findMany.mock.calls[0]?.[0].where,
+    };
+  }
+
+  it.each(ROLES)(
+    'reads the joinings’ and the slabs’ rows inside the scope of %s',
+    async (role) => {
+      const { caller, prisma, where } = await listFor(role, 'cand');
+      expect(where).toEqual({
+        AND: [
+          incentiveScope(caller),
+          {
+            OR: [
+              { joining: { submission: { candidateId: 'cand' } } },
+              { id: { in: ['slab-1'] } },
+            ],
+          },
+        ],
+      });
+      expect(slabIncentiveIdsOf).toHaveBeenCalledExactlyOnceWith(
+        prisma,
+        { id: 'cand', agencyId },
+        expect.any(Function),
+      );
+    },
+  );
+
+  it('settles the seats with the claims of the agency on the India day', async () => {
+    const { prisma, revisions } = await listFor('BOSS', 'cand');
+    const linked = new Map();
+    await vi.mocked(slabIncentiveIdsOf).mock.calls[0]?.[2](linked);
+    expect(claimSeats).toHaveBeenLastCalledWith(
+      prisma,
+      revisions,
+      agencyId,
+      linked,
+      '2026-11-25',
+    );
+  });
+
+  it('looks for no slab rows without a candidate', async () => {
+    const { caller, where } = await listFor('BOSS');
+    expect(where).toEqual({ AND: [incentiveScope(caller)] });
+    expect(slabIncentiveIdsOf).not.toHaveBeenCalled();
   });
 });

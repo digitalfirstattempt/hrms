@@ -16,7 +16,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { ClientContactsService } from './client-contacts.service.js';
 import {
   ClientContactPage,
@@ -32,7 +32,7 @@ export class ClientContactsController {
   constructor(private readonly contacts: ClientContactsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_contacts', 'view')
   @ApiOkResponse({ type: ClientContactPage })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   list(
@@ -44,7 +44,7 @@ export class ClientContactsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_contacts', 'create')
   @ApiCreatedResponse({ type: ClientContactResponse })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   create(
@@ -56,7 +56,7 @@ export class ClientContactsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_contacts', 'edit')
   @ApiOkResponse({ type: ClientContactResponse })
   @ApiNotFoundResponse({ description: 'Contact not found or not yours.' })
   update(
@@ -69,7 +69,7 @@ export class ClientContactsController {
   }
 
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_contacts', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientContactResponse })
   @ApiNotFoundResponse({ description: 'Contact not found or not yours.' })

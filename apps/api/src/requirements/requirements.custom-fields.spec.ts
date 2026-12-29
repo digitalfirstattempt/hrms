@@ -34,6 +34,7 @@ describe('RequirementsService custom fields', () => {
     title: 'Deepa job',
     client: { id: CLIENT, name: 'Deepa Textiles' },
     applyToken: null,
+    approvalChanges: [],
     _count: { submissions: 0 },
     assignments: [],
     createdAt: new Date('2026-11-05T00:00:00Z'),
@@ -277,6 +278,112 @@ describe('RequirementsService custom fields', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 
+  describe('list filter by a custom field (T-2426)', () => {
+    const typed = [
+      ...defs,
+      { id: 'f-num', label: 'Seats', type: 'NUMBER', options: [] },
+      { id: 'f-date', label: 'Go live', type: 'DATE', options: [] },
+      { id: 'f-bool', label: 'Night shift', type: 'BOOLEAN', options: [] },
+      { id: 'f-sel', label: 'Mode', type: 'SELECT', options: ['Remote'] },
+    ];
+    const query = (customField?: string, customValue?: string | null) =>
+      ({ page: 1, pageSize: 10, customField, customValue }) as never;
+    const whereOf = () =>
+      prisma.requirement.findMany.mock.calls[0][0].where as { AND: unknown[] };
+
+    beforeEach(() => {
+      prisma.customField.findMany.mockResolvedValue(typed);
+    });
+
+    it.each([
+      ['f-text', ' Ten ', { string_contains: 'Ten' }],
+      ['f-area', 'shift', { string_contains: 'shift' }],
+      ['f-url', 'example', { string_contains: 'example' }],
+      ['f-num', '0', { equals: 0 }],
+      ['f-date', '2026-12-31', { equals: '2026-12-31' }],
+      ['f-bool', 'false', { equals: false }],
+      ['f-sel', 'Remote', { equals: 'Remote' }],
+      ['f-multi', 'B', { array_contains: ['B'] }],
+      ['f-mail', 'Deepa@Example.com', { equals: 'deepa@example.com' }],
+      ['f-phone', '9876543210', { equals: '9876543210' }],
+      ['f-phone', '98765', { string_contains: '98765' }],
+    ])(
+      '%s = "%s" filters the page and the count alike',
+      async (id, v, cond) => {
+        await service.list(caller('MANAGER'), query(id, v));
+        const where = whereOf();
+        expect(where.AND).toEqual([
+          { client: { managerId: caller('MANAGER').id } },
+          { archivedAt: null },
+          { customFields: { path: [id], ...cond } },
+        ]);
+        expect(prisma.requirement.count).toHaveBeenCalledWith({ where });
+      },
+    );
+
+    it.each([
+      ['f-num', 'many'],
+      ['f-date', '2026-02-30'],
+      ['f-bool', 'yes'],
+      ['f-sel', 'Office'],
+      ['f-multi', 'Z'],
+      ['f-phone', 'abc'],
+    ])('a wrong value for %s is 400 on customValue', async (id, v) => {
+      const err = await service
+        .list(caller('BOSS'), query(id, v))
+        .catch((e: BadRequestException) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        fields: { customValue: [expect.any(String)] },
+      });
+      expect(prisma.requirement.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each(['BOSS', 'MANAGER', 'TL', 'RECRUITER'] as const)(
+      '%s filters only by live job fields of the agency not hidden from the role',
+      async (role) => {
+        await service.list(caller(role), query('f-text', 'x'));
+        expect(prisma.customField.findMany.mock.calls[0][0].where).toEqual({
+          agencyId: AGENCY,
+          entity: 'REQUIREMENT',
+          archivedAt: null,
+          ...(role === 'BOSS'
+            ? {}
+            : { NOT: { hiddenFromRoles: { has: role } } }),
+        });
+      },
+    );
+
+    it('a hidden, archived or unknown field is 400 on customField, whatever the value', async () => {
+      const err = await service
+        .list(caller('RECRUITER'), query('f-secret', 'hidden'))
+        .catch((e: BadRequestException) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        statusCode: 400,
+        fields: { customField: ['This field no longer exists.'] },
+      });
+      expect(prisma.requirement.findMany).not.toHaveBeenCalled();
+    });
+
+    it('a value without a field is 400 on customField and reads nothing', async () => {
+      const err = await service
+        .list(caller('BOSS'), query(undefined, 'x'))
+        .catch((e: BadRequestException) => e);
+      expect((err as BadRequestException).getResponse()).toMatchObject({
+        fields: { customField: ['Choose the field to filter by.'] },
+      });
+      expect(prisma.customField.findMany).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, null])(
+      'a field with no value (%s) filters nothing',
+      async (value) => {
+        await service.list(caller('BOSS'), query('f-text', value));
+        expect(JSON.stringify(whereOf())).not.toContain('customFields');
+        expect(prisma.customField.findMany).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('a field hidden from a role', () => {
     it.each(['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const)(
       '%s does not see it in list, findOne or after an update',
@@ -320,6 +427,69 @@ describe('RequirementsService custom fields', () => {
       prisma.customField.findMany.mockResolvedValue([{ id: 'f-secret' }]);
       const created = await service.create(caller('MANAGER'), dto);
       expect(created.customFields).toEqual({ 'f-text': '5' });
+    });
+  });
+
+  // T-2425a: a form save (it carries `customFields`, even empty) fills every required field.
+  describe('required fields', () => {
+    const required = { fields: { 'customFields.f-code': ['Fill in Code.'] } };
+    beforeEach(() => {
+      prisma.customField.findMany.mockResolvedValue([
+        ...defs,
+        {
+          id: 'f-code',
+          label: 'Code',
+          type: 'TEXT',
+          options: [],
+          required: true,
+        },
+      ]);
+    });
+
+    it.each<[Record<string, string | null>]>([
+      [{}],
+      [{ 'f-code': ' ' }],
+      [{ 'f-code': null }],
+    ])('an add with %j is a 400 on the field', async (customFields) => {
+      await expect(
+        service.create(caller('MANAGER'), { ...dto, customFields }),
+      ).rejects.toMatchObject({ response: required });
+      expect(prisma.requirement.create).not.toHaveBeenCalled();
+    });
+
+    it('an add with it filled, or with no customFields, is saved', async () => {
+      await service.create(caller('BOSS'), {
+        ...dto,
+        customFields: { 'f-code': 'A1' },
+      });
+      await service.create(caller('BOSS'), dto);
+      expect(prisma.requirement.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('a create inside a bigger write (the data migration) is not stopped', async () => {
+      await service.create(
+        caller('BOSS'),
+        { ...dto, customFields: { 'f-text': 'x' } },
+        prisma as never,
+      );
+      expect(prisma.requirement.create).toHaveBeenCalledOnce();
+    });
+
+    it('an edit is checked against what the locked row holds after it', async () => {
+      await expect(
+        service.update(caller('BOSS'), REQ, { customFields: {} }),
+      ).rejects.toMatchObject({ response: required });
+      expect(prisma.requirement.update).not.toHaveBeenCalled();
+      prisma.$queryRaw.mockResolvedValue([
+        { status: 'OPEN', openings: 1, customFields: { 'f-code': 'A1' } },
+      ]);
+      await service.update(caller('BOSS'), REQ, { customFields: {} });
+      expect(prisma.requirement.update).toHaveBeenCalledOnce();
+    });
+
+    it('an edit that carries no customFields is not stopped', async () => {
+      await service.update(caller('BOSS'), REQ, { title: 'Deepa job 2' });
+      expect(prisma.requirement.update).toHaveBeenCalledOnce();
     });
   });
 });

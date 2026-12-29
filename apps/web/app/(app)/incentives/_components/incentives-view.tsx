@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL, canAccess, canApproveIncentives, canManageIncentiveRules, findNavItem } from "@fa/shared";
+import { ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Lock, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { IncentivesTab } from "./incentives-tab";
 import { useRefreshSweep } from "./queries";
 import { RulesTab } from "./rules-tab";
@@ -34,7 +35,9 @@ export function IncentivesView() {
 function IncentivesBody({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   const { searchParams, setParams } = useListParams();
-  const canRules = canManageIncentiveRules(me.role);
+  const canRules = useCan("incentive_rules", "view");
+  const canAddRule = useCan("incentive_rules", "create");
+  const canSweep = useCan("incentives", "edit");
   const tab = canRules && searchParams.get("tab") === "rules" ? "rules" : "incentives";
   const [adding, setAdding] = useState(false);
   const sweep = useRefreshSweep();
@@ -56,12 +59,12 @@ function IncentivesBody({ title, purpose }: { title: string; purpose: string }) 
         description={purpose}
         actions={
           <>
-            {canApproveIncentives(me.role) && tab === "incentives" && (
+            {canSweep && tab === "incentives" && (
               <Button variant="outline" onClick={onRefresh} disabled={sweep.isPending}>
                 <RefreshCw className={sweep.isPending ? "animate-spin" : undefined} /> Check for new
               </Button>
             )}
-            {canRules && tab === "rules" && (
+            {canAddRule && tab === "rules" && (
               <Button onClick={() => setAdding(true)}>
                 <Plus /> Add rule
               </Button>

@@ -28,11 +28,3 @@ export const WRITE_OFF_REQUEST_ROLES = INVOICE_WRITE_ROLES;
 
 /** Roles that decide one: the Owner and the Manager of the client. Nobody but the Owner decides their own request. */
 export const WRITE_OFF_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
-
-export function canRequestWriteOff(role: Role): boolean {
-  return WRITE_OFF_REQUEST_ROLES.some((r) => r === role);
-}
-
-export function canDecideWriteOff(role: Role): boolean {
-  return WRITE_OFF_DECIDE_ROLES.some((r) => r === role);
-}

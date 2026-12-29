@@ -18,7 +18,6 @@ const perms = vi.hoisted(() => ({ blocked: [] as string[] }));
 const hooks = vi.hoisted(() => ({
   useCurrentUser: vi.fn(),
   useInterviews: vi.fn(),
-  useInterviewTotals: vi.fn(),
   useLineupCounts: vi.fn(),
   useInterviewCounts: vi.fn(),
 }));
@@ -29,7 +28,6 @@ vi.mock("@/lib/permissions", async () => {
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 vi.mock("@/lib/interviews", () => ({
   useInterviews: hooks.useInterviews,
-  useInterviewTotals: hooks.useInterviewTotals,
   useLineupCounts: hooks.useLineupCounts,
   useInterviewCounts: hooks.useInterviewCounts,
 }));
@@ -47,24 +45,22 @@ vi.mock("./interview-table", () => ({
 type Row = { id: string };
 const page = (items: Row[], total = items.length, at = 1) => ({ items, total, page: at, pageSize: 20 });
 
-/** The totals in the order of `lineupTotalFilters`: All, Scheduled, Rescheduled, Not attended (T-2470), Cancelled (T-2560). */
-const TOTALS = [40, 30, 9, 1, 5];
+/** The `tabs` of `GET /interviews/counts` (T-2377a). */
+const TABS = { all: 40, SCHEDULED: 30, RESCHEDULED: 9, NO_SHOW: 1, CANCELLED: 5, COMPLETED: 8, SELECTED: 4, REJECTED: 2, NOT_INTERESTED: 7, HOLD: 6, PENDING: 3 };
 const PRE = { phase: "PRE_ATTENDANCE" } as const;
 
 /** `GET /interviews/counts` (T-2462). */
-const KPIS = { today: 4, thisWeek: 11, upcoming: 7, pending: 3, selected: 6, noShow: 2, previous: { today: 4, thisWeek: 10, selected: 3, noShow: 2 } };
+const KPIS = { today: 4, thisWeek: 11, upcoming: 7, pending: 3, selected: 6, noShow: 2, previous: { today: 4, thisWeek: 10, selected: 3, noShow: 2 }, tabs: TABS };
 
 function setup({
   search = "",
   role = "RECRUITER",
   list = { data: page([{ id: "i1" }], 40), isPending: false, error: null, isFetching: false, isPlaceholderData: false } as Record<string, unknown>,
-  totals = TOTALS.map((total) => ({ total, error: false })) as { total: number | undefined; error: boolean }[],
   kpis = { data: KPIS, isError: false } as { data: typeof KPIS | undefined; isError: boolean },
 } = {}) {
   nav.search = search;
   hooks.useCurrentUser.mockReturnValue({ role });
   hooks.useInterviews.mockReturnValue(list);
-  hooks.useInterviewTotals.mockReturnValue(totals);
   hooks.useLineupCounts.mockReturnValue({ data: hooksLineup });
   hooks.useInterviewCounts.mockReturnValue(kpis);
   render(<InterviewsView />);
@@ -126,32 +122,22 @@ describe("InterviewsView: status tabs and counts", () => {
     expect(tab(/^All/).getAttribute("href")).toBe("/interviews?when=PAST");
   });
 
-  it("shows a tab without a count while its count loads or failed", () => {
-    setup({
-      totals: [{ total: undefined, error: false }, { total: 9, error: false }, { total: undefined, error: true }],
-      list: { data: undefined, isPending: true, error: null, isFetching: true, isPlaceholderData: false },
-    });
-    expect(tab(/^All/).textContent).toBe("All");
-    expect(tab(/^Scheduled/).textContent).toBe("Scheduled9");
-    expect(tab(/^Rescheduled/).textContent).toBe("Rescheduled");
-    expect(tab(/^Not attended/).textContent).toBe("Not attended");
+  it("shows a tab without a count while the counts load or failed", () => {
+    for (const isError of [false, true]) {
+      setup({ kpis: { data: undefined, isError }, list: { data: undefined, isPending: true, error: null, isFetching: true, isPlaceholderData: false } });
+      expect(within(statusRow()).getAllByRole("link").map((a) => a.textContent)).toEqual(["All", "Scheduled", "Rescheduled", "Not attended", "Cancelled"]);
+      cleanup();
+    }
   });
 
-  it("reads the counts for the time tab, narrowed by the search and the outcome", () => {
-    setup({ search: "when=TODAY&q=deepa&outcome=SELECTED" });
-    const [filters, enabled] = hooks.useInterviewTotals.mock.calls.at(-1)!;
-    expect(enabled).toBe(true);
-    expect(filters).toHaveLength(5);
-    // "All" lists what the dashboard counted, attended rounds too (T-2507); the tabs stay before attendance.
-    expect(filters[0]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY" });
-    expect(filters[2]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", ...PRE, preAttendance: "RESCHEDULED" });
-    for (const filter of filters.slice(1, 4)) expect(filter).toMatchObject({ when: "TODAY", ...PRE });
-    expect(filters[4]).toEqual({ q: "deepa", outcome: "SELECTED", when: "TODAY", preAttendance: "CANCELLED" });
+  it("reads every tab count in one call for the time tab, narrowed by the search and the outcome (T-2377a)", () => {
+    setup({ search: "when=TODAY&q=deepa&outcome=SELECTED&status=CANCELLED&page=2" });
+    expect(hooks.useInterviewCounts).toHaveBeenLastCalledWith({ when: "TODAY", q: "deepa", outcome: "SELECTED" }, true);
+    expect(tab(/^Cancelled/).textContent).toBe("Cancelled5");
   });
 
   it("shows the list's own total on All, so All never disagrees with the rows (T-2395)", () => {
-    const totals = [1, 2, 0, 0].map((total) => ({ total, error: false }));
-    setup({ totals, list: { data: page([{ id: "i1" }, { id: "i2" }], 2), isPending: false, error: null, isFetching: false, isPlaceholderData: false } });
+    setup({ kpis: { data: { ...KPIS, tabs: { ...TABS, all: 1, SCHEDULED: 2 } }, isError: false }, list: { data: page([{ id: "i1" }, { id: "i2" }], 2), isPending: false, error: null, isFetching: false, isPlaceholderData: false } });
     expect(tab(/^All/).textContent).toBe("All2");
     expect(tab(/^Scheduled/).textContent).toBe("Scheduled2");
   });
@@ -174,7 +160,7 @@ describe("InterviewsView: status tabs and counts", () => {
   it("gives an open tab with no count the list's total", () => {
     setup({
       search: "status=NO_SHOW",
-      totals: [{ total: 40, error: false }],
+      kpis: { data: undefined, isError: true },
       list: { data: page([{ id: "i1" }], 4), isPending: false, error: null, isFetching: false, isPlaceholderData: false },
     });
     expect(tab(/^Not attended/).textContent).toBe("Not attended4");
@@ -345,7 +331,7 @@ describe("InterviewsView: the time choice in the header", () => {
 describe("InterviewsView: KPI strip (T-2462)", () => {
   it("reads the six numbers in one call and links each card to the view it counts", () => {
     setup({ search: "when=TODAY&status=SELECTED&q=deepa" });
-    expect(hooks.useInterviewCounts).toHaveBeenLastCalledWith(true);
+    expect(hooks.useInterviewCounts).toHaveBeenLastCalledWith({ when: "TODAY", q: "deepa", outcome: undefined }, true);
     const strip = screen.getByRole("group", { name: "Interview numbers" });
     expect(within(strip).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
       "/interviews?when=TODAY",
@@ -385,8 +371,7 @@ describe("InterviewsView: a day range from a card (T-2462)", () => {
       to: "2026-12-13",
       result: "SELECTED",
     });
-    const [filters] = hooks.useInterviewTotals.mock.calls.at(-1)!;
-    for (const filter of filters) expect(filter).toMatchObject({ from: "2026-12-07", to: "2026-12-13" });
+    expect(hooks.useInterviewCounts.mock.calls.at(-1)![0]).toMatchObject({ when: "PAST", from: "2026-12-07", to: "2026-12-13" });
     expect(screen.getByText("Days")).toBeTruthy();
   });
 
@@ -424,8 +409,7 @@ describe("InterviewsView: other views and states", () => {
     expect(screen.queryByRole("navigation", { name: "Interview status" })).toBeNull();
     expect(screen.queryByRole("group", { name: /Interview numbers/ })).toBeNull();
     expect(hooks.useInterviews.mock.calls.at(-1)![3]).toBe(false);
-    expect(hooks.useInterviewTotals.mock.calls.at(-1)![1]).toBe(false);
-    expect(hooks.useInterviewCounts.mock.calls.at(-1)![0]).toBe(false);
+    expect(hooks.useInterviewCounts.mock.calls.at(-1)![1]).toBe(false);
     expect(whenSelect().textContent).toContain(search === "when=WEEK" ? "Week view" : "Day sheet");
   });
 
@@ -461,8 +445,7 @@ describe("InterviewsView: other views and states", () => {
     setup({ role: "ACCOUNTS" });
     expect(screen.queryByRole("navigation", { name: "Interview status" })).toBeNull();
     expect(hooks.useInterviews.mock.calls.every((call) => call[3] === false)).toBe(true);
-    expect(hooks.useInterviewTotals.mock.calls.every((call) => call[1] === false)).toBe(true);
-    expect(hooks.useInterviewCounts.mock.calls.every((call) => call[0] === false)).toBe(true);
+    expect(hooks.useInterviewCounts.mock.calls.every((call) => call[1] === false)).toBe(true);
   });
 });
 

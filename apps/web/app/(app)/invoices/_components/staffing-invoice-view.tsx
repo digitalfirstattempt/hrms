@@ -21,10 +21,9 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { MonthSwitch } from "@/components/patterns/month-switch";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatusBadge } from "@/components/patterns/status-badge";
-import { PICKER_SIZE, useClientOptions } from "@/app/(app)/requirements/_components/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -34,7 +33,8 @@ import { currentMonthInIndia, formatBusinessDate, formatMonth, shiftMonth } from
 import { useListParams } from "@/lib/list-params";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { useCreateStaffingInvoiceDraft, usePreviewStaffingInvoice, useRaiseStaffingInvoice, useStaffingSites, type Invoice, type StaffingInvoiceBody } from "./queries";
+import { useCan } from "@/lib/permissions";
+import { useCreateStaffingInvoiceDraft, useInvoiceClientOptions, usePreviewStaffingInvoice, useRaiseStaffingInvoice, useStaffingSites, type Invoice, type StaffingInvoiceBody } from "./queries";
 import { StaffingExtrasPanel } from "./staffing-extras-panel";
 
 type AdjustmentRow = { key: number; description: string; amount: string; direction: "CREDIT" | "CHARGE" };
@@ -60,7 +60,7 @@ function StaffingInvoiceForm() {
   const monthParam = searchParams.get("month") ?? "";
   const month = isMonth(monthParam) ? monthParam : shiftMonth(currentMonthInIndia(), -1);
   const search = useSettledSearch();
-  const clients = useClientOptions(true, search.q, { pageSize: PICKER_SIZE });
+  const clients = pagedPicker(useInvoiceClientOptions(search.q));
   const [client, setClient] = useState<PickerOption | null>(null);
   const [invoiceDate, setInvoiceDate] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -78,6 +78,8 @@ function StaffingInvoiceForm() {
   const preview = usePreviewStaffingInvoice();
   const raise = useRaiseStaffingInvoice();
   const saveDraft = useCreateStaffingInvoiceDraft();
+  const canDraft = useCan("invoice_drafts", "create");
+  const seesExtras = useCan("staffing_extras", "view");
   const sites = useStaffingSites(client?.id ?? null, month);
   const perSite = sites.data?.mode === "PER_SITE";
 
@@ -185,6 +187,7 @@ function StaffingInvoiceForm() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <Form error={preview.error} onSubmit={onPreview} aria-label="Staffing invoice" className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-xl border bg-card p-4">
           <OptionPicker
+            {...clients.props}
             id="clientId"
             label="Client"
             placeholder="Search a client"
@@ -197,9 +200,7 @@ function StaffingInvoiceForm() {
             }}
             typed={search.typed}
             onType={search.setTyped}
-            loadError={clients.error}
-            isPending={clients.isPending}
-            options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: c.approvalStatus !== "APPROVED" ? CLIENT_APPROVAL_STATUS_LABEL[c.approvalStatus] : c.status === "ACTIVE" ? "Active" : "Not active" }))}
+            options={clients.items?.map((c) => ({ id: c.id, title: c.name, detail: c.approvalStatus !== "APPROVED" ? CLIENT_APPROVAL_STATUS_LABEL[c.approvalStatus] : c.status === "ACTIVE" ? "Active" : "Not active" }))}
             emptyHint="No client matches."
           />
           <div className="grid gap-1">
@@ -374,7 +375,7 @@ function StaffingInvoiceForm() {
         </Form>
 
         <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
-          {client && <StaffingExtrasPanel clientId={client.id} month={month} />}
+          {seesExtras && client && <StaffingExtrasPanel clientId={client.id} month={month} />}
           {raised && (
             <div role="status" className="rounded-xl border border-success/40 bg-success/10 p-4 text-sm">
               <p className="font-medium">
@@ -531,9 +532,11 @@ function StaffingInvoiceForm() {
                 </p>
               )}
               <div className="flex flex-wrap justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={onSaveDraft} disabled={saveDraft.isPending || result.existingInvoice !== null}>
-                  {saveDraft.isPending ? "Saving…" : "Save as draft"}
-                </Button>
+                {canDraft && (
+                  <Button type="button" variant="secondary" onClick={onSaveDraft} disabled={saveDraft.isPending || result.existingInvoice !== null}>
+                    {saveDraft.isPending ? "Saving…" : "Save as draft"}
+                  </Button>
+                )}
                 <Button type="button" onClick={onRaise} disabled={raise.isPending || result.existingInvoice !== null}>
                   {raise.isPending ? "Raising…" : "Raise invoice"}
                 </Button>

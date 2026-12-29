@@ -17,6 +17,8 @@ import { VendorPortalSeatsService } from './vendor-portal-seats.service.js';
 import { VendorPortalVerificationController } from './vendor-portal-verification.controller.js';
 import { VendorPortalRequirementsController } from './vendor-portal-requirements.controller.js';
 import { VendorPortalRequirementsService } from './vendor-portal-requirements.service.js';
+import { VendorPortalTrendsController } from './vendor-portal-trends.controller.js';
+import { VendorPortalTrendsService } from './vendor-portal-trends.service.js';
 import { VendorPortalController } from './vendor-portal.controller.js';
 import { VendorPortalService } from './vendor-portal.service.js';
 
@@ -37,6 +39,7 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorPortalProfileController,
     VendorPortalIdentityController,
     VendorPortalSlaController,
+    VendorPortalTrendsController,
     VendorPortalNotificationsController,
   ],
   providers: [
@@ -45,6 +48,7 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorPortalRequirementsService,
     VendorPortalSeatsService,
     VendorPortalSlaService,
+    VendorPortalTrendsService,
     VendorPortalNotificationsService,
   ],
 })

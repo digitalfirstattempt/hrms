@@ -16,10 +16,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { MANAGEMENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientCoversService } from './client-covers.service.js';
 import {
@@ -30,11 +29,11 @@ import {
 
 /** Client-manager covers (T-1901, D-2301): Owner and Manager; the service checks which client and which cover. */
 @Controller('clients/:id/covers')
-@Roles(...MANAGEMENT_ROLES)
 export class ClientCoversController {
   constructor(private readonly covers: ClientCoversService) {}
 
   @Get()
+  @RequirePermission('client_covers', 'view')
   @ApiOkResponse({ type: ClientCoverPage })
   @ApiForbiddenResponse({ description: 'Only the Owner or a Manager.' })
   @ApiNotFoundResponse({ description: 'Not found or not yours.' })
@@ -47,6 +46,7 @@ export class ClientCoversController {
   }
 
   @Post()
+  @RequirePermission('client_covers', 'create')
   @ApiCreatedResponse({ type: ClientCoverResponse })
   @ApiBadRequestResponse({ description: 'Dates or person not allowed.' })
   @ApiNotFoundResponse({ description: 'Not found or not a client you run.' })
@@ -60,6 +60,7 @@ export class ClientCoversController {
   }
 
   @Post(':coverId/cancel')
+  @RequirePermission('client_covers', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientCoverResponse })
   @ApiNotFoundResponse({ description: 'Not found or not your cover.' })

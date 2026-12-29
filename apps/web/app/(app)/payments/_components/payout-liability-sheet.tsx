@@ -23,6 +23,7 @@ import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { mutateThen } from "@/lib/mutate-then";
+import { useCan } from "@/lib/permissions";
 import { useLiabilityStep, useNetClawback, usePayoutLedger, useRecordLiability, useVendorPayoutList, type PayoutLiability, type VendorPayout } from "./queries";
 
 const TONE: Record<PayoutLiability["status"], Tone> = { PROPOSED: "warning", APPROVED: "danger", REJECTED: "neutral" };
@@ -67,7 +68,7 @@ function Body({ payout, canRecord, canDecide }: { payout: VendorPayout; canRecor
           {data.liabilities.length === 0 && <p className="text-sm text-muted-foreground">No liability recorded.</p>}
           <ul className="grid gap-3">
             {data.liabilities.map((l) => (
-              <LiabilityCard key={l.id} liability={l} payout={payout} canRecord={canRecord} canDecide={canDecide} />
+              <LiabilityCard key={l.id} liability={l} payout={payout} canDecide={canDecide} />
             ))}
           </ul>
           {canRecord && !live && payout.status !== "CANCELLED" && <RecordForm payout={payout} />}
@@ -77,7 +78,8 @@ function Body({ payout, canRecord, canDecide }: { payout: VendorPayout; canRecor
   );
 }
 
-function LiabilityCard({ liability: l, payout, canRecord, canDecide }: { liability: PayoutLiability; payout: VendorPayout; canRecord: boolean; canDecide: boolean }) {
+function LiabilityCard({ liability: l, payout, canDecide }: { liability: PayoutLiability; payout: VendorPayout; canDecide: boolean }) {
+  const canRecover = useCan("vendor_recoveries", "edit");
   const step = useLiabilityStep();
   const [note, setNote] = useState("");
   const run = (which: "approve" | "reject" | "recover") => {
@@ -127,8 +129,8 @@ function LiabilityCard({ liability: l, payout, canRecord, canDecide }: { liabili
       {l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && (
         <span className="text-xs tabular">{l.remainingPaise > 0 ? `${formatPaise(l.remainingPaise)} still to recover` : "Nothing left to recover"}</span>
       )}
-      {canRecord && l.status === "APPROVED" && l.remainingPaise > 0 && !l.recoveredAt && <NetForm liability={l} payout={payout} />}
-      {((canDecide && l.status === "PROPOSED") || (canRecord && l.status === "APPROVED" && l.remainingPaise > 0 && !l.recoveredAt)) && (
+      {canRecover && l.status === "APPROVED" && l.remainingPaise > 0 && !l.recoveredAt && <NetForm liability={l} payout={payout} />}
+      {((canDecide && l.status === "PROPOSED") || (canRecover && l.status === "APPROVED" && l.remainingPaise > 0 && !l.recoveredAt)) && (
         <div className="grid gap-2">
           <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_LIABILITY_NOTE} placeholder={l.status === "PROPOSED" ? "Note (required to reject)" : "Note, for example the refund reference"} aria-label="Note" autoComplete="off" />
           <div className="flex flex-wrap justify-end gap-2">
@@ -142,7 +144,7 @@ function LiabilityCard({ liability: l, payout, canRecord, canDecide }: { liabili
                 </Button>
               </>
             )}
-            {canRecord && l.status === "APPROVED" && (
+            {canRecover && l.status === "APPROVED" && (
               <Button type="button" size="sm" disabled={step.isPending} onClick={() => run("recover")}>
                 Mark claw-back recovered
               </Button>

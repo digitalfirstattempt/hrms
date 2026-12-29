@@ -9,8 +9,8 @@ export type CustomField = components["schemas"]["CustomFieldResponse"];
 /** First segment of every custom-field query key, so the Settings writes refresh every form that reads the list. */
 export const CUSTOM_FIELDS = "custom-fields";
 
-/** Record kinds whose forms and sheets show their custom fields. The rest wait for T-2425 to T-2427. */
-export const CUSTOM_FIELD_ENTITIES_IN_FORMS: readonly CustomFieldEntity[] = ["CANDIDATE"];
+/** Record kinds whose forms and sheets show their custom fields. */
+export const CUSTOM_FIELD_ENTITIES_IN_FORMS: readonly CustomFieldEntity[] = ["CANDIDATE", "CLIENT", "REQUIREMENT", "VENDOR"];
 
 /**
  * The live custom fields of one record kind, in the Owner's order (`GET /custom-fields?entity=`; T-2424, D-22407). Read by

@@ -9,6 +9,7 @@ import {
   SITE_NAME_MAX,
   SITE_TAX_TREATMENT_LABEL,
   SITE_TAX_TREATMENTS,
+  siteKeyOf,
   type SiteBillingMode,
   type SiteTaxTreatment,
 } from "@fa/shared";
@@ -23,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { gstinField } from "@/lib/contact-fields";
 import { formatDateTimeWithYear, formatMonth } from "@/lib/datetime";
 import { basisPointsToPercentInput, formatPaise, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 import { useSetSiteBilling, useSiteBilling, useSiteBillingChanges, type SiteBilling, type SiteBillingChange } from "./site-billing-queries";
@@ -89,6 +91,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
     current.sites.map((s, i) => ({ key: i, site: s.site, costCentre: s.costCentre ?? "", gstin: s.gstin ?? "", address: s.address ?? "", taxTreatment: s.taxTreatment, ...rateOf(s), rateFrom: s.rateFrom ?? "" })),
   );
   const [rateErrors, setRateErrors] = useState<Record<number, string>>({});
+  const [gstinErrors, setGstinErrors] = useState<Record<number, string>>({});
   const [nextKey, setNextKey] = useState(current.sites.length);
   const edit = (key: number, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -96,15 +99,20 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
     event.preventDefault();
     // The rate in rupees or percent on screen, paise or basis points to the API; the API checks it fits the fee model.
     const errors: Record<number, string> = {};
+    const gstinWrong: Record<number, string> = {};
+    // The API compares a site's GSTIN with the one stored under the same site name, so this does too (T-2441b).
+    const savedGstins = new Map(current.sites.map((s) => [siteKeyOf(s.site), s.gstin]));
     const sites = rows.map((r) => {
       const paise = r.rateKind === "PER_HEAD" ? rupeeInputToPaise(r.rate) : null;
       const basisPoints = r.rateKind === "PERCENT" ? percentInputToBasisPoints(r.rate) : null;
       if (r.rateKind === "PER_HEAD" && (paise === null || paise === undefined)) errors[r.key] = "Enter the fee per head in rupees, such as 3,000.";
       if (r.rateKind === "PERCENT" && basisPoints === null) errors[r.key] = "Enter the percentage, such as 8.5.";
+      const typed = r.gstin.trim() ? gstinField(r.gstin, savedGstins.get(siteKeyOf(r.site)) ?? null) : null;
+      if (typed?.problem) gstinWrong[r.key] = typed.problem;
       return {
         site: r.site,
         costCentre: r.costCentre.trim() || null,
-        gstin: r.gstin.trim() || null,
+        gstin: typed?.gstin ?? null,
         address: r.address.trim() || null,
         taxTreatment: mode === "PER_SITE" ? r.taxTreatment : "STANDARD",
         ratePaise: paise ?? null,
@@ -113,7 +121,8 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
       };
     });
     setRateErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    setGstinErrors(gstinWrong);
+    if (Object.keys(errors).length > 0 || Object.keys(gstinWrong).length > 0) return;
     set.mutate(
       { mode, sites },
       {
@@ -160,7 +169,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
               <Field id={`cc-${row.key}`} name={`sites.${i}.costCentre`} label="Cost centre">
                 <Input id={`cc-${row.key}`} value={row.costCentre} maxLength={COST_CENTRE_MAX} onChange={(e) => edit(row.key, { costCentre: e.target.value })} />
               </Field>
-              <Field id={`gstin-${row.key}`} name={`sites.${i}.gstin`} label="Site GSTIN">
+              <Field id={`gstin-${row.key}`} name={`sites.${i}.gstin`} label="Site GSTIN" error={gstinErrors[row.key]}>
                 <Input id={`gstin-${row.key}`} className="font-mono uppercase" value={row.gstin} maxLength={15} onChange={(e) => edit(row.key, { gstin: e.target.value })} />
               </Field>
             </div>

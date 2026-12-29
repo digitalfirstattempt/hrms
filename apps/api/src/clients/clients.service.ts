@@ -32,11 +32,17 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   applyCustomChanges,
+  assertCustomFilter,
+  assertRequiredFilled,
+  customFilterWhere,
+  liveFieldOf,
   normalizeCustomChanges,
   readCustomValues,
-  type CustomChanges,
 } from '../custom-fields/custom-fields.js';
-import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
+import {
+  hiddenFieldIds,
+  liveFieldDefs,
+} from '../custom-fields/custom-fields.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   normaliseTerms,
@@ -433,30 +439,6 @@ export class ClientsService {
     }));
   }
 
-  /**
-   * Checks the custom values of a request against the agency's live client fields the caller's role may see (T-2421,
-   * D-22407): a hidden or archived field is unknown, a 400.
-   */
-  private async customChanges(
-    db: Pick<Prisma.TransactionClient, 'customField'>,
-    caller: Pick<Caller, 'agencyId' | 'role'>,
-    input: Record<string, unknown> | undefined,
-  ): Promise<CustomChanges> {
-    if (!input || Object.keys(input).length === 0) return {};
-    const defs = await db.customField.findMany({
-      where: {
-        agencyId: caller.agencyId,
-        entity: 'CLIENT',
-        archivedAt: null,
-        ...(!isOwner(caller.role)
-          ? { NOT: { hiddenFromRoles: { has: caller.role } } }
-          : {}),
-      },
-      select: { id: true, label: true, type: true, options: true },
-    });
-    return normalizeCustomChanges(defs, input);
-  }
-
   /** Active clients in the caller's scope. */
   async list(caller: Caller, query: ListClientsQuery): Promise<ClientPage> {
     const filters: Prisma.ClientWhereInput[] = [
@@ -474,6 +456,17 @@ export class ClientsService {
       });
     }
     if (query.managerId) filters.push({ managerId: query.managerId });
+    assertCustomFilter(query);
+    if (query.customField && query.customValue) {
+      // A field hidden from the caller's role is unknown here, so its values cannot be read off the count (T-2421a).
+      const defs = await liveFieldDefs(this.prisma, caller, 'CLIENT');
+      filters.push(
+        customFilterWhere(
+          liveFieldOf(defs, query.customField, 'customField'),
+          query.customValue,
+        ),
+      );
+    }
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       const match: Prisma.ClientWhereInput[] = [
@@ -550,11 +543,16 @@ export class ClientsService {
       customFields,
       ...fields
     } = dto;
-    const customChanges = await this.customChanges(
-      db ?? this.prisma,
-      caller,
-      customFields,
+    // A hidden or archived field is unknown, a 400 (T-2421, D-22407).
+    const customDefs = customFields
+      ? await liveFieldDefs(db ?? this.prisma, caller, 'CLIENT')
+      : [];
+    const customValues = applyCustomChanges(
+      {},
+      normalizeCustomChanges(customDefs, customFields ?? {}),
     );
+    // Only a form save must fill the required fields (T-2425a); a create inside a bigger write (an import) never stops on one.
+    if (!db) assertRequiredFilled(customDefs, customValues);
     assertContractOrder(contractStartsOn, contractEndsOn);
     const serviceType = dto.serviceType ?? 'RECRUITMENT';
     assertFieldsFitServiceType(serviceType, dto, 'PER_JOINING');
@@ -575,7 +573,7 @@ export class ClientsService {
       const created = await tx.client.create({
         data: {
           ...fields,
-          customFields: applyCustomChanges({}, customChanges),
+          customFields: customValues,
           ...(importedApproved
             ? {
                 approvalStatus: 'APPROVED' as const,
@@ -694,10 +692,12 @@ export class ClientsService {
       customFields,
       ...fields
     } = dto;
-    const customChanges = await this.customChanges(
-      this.prisma,
-      caller,
-      customFields,
+    const customDefs = customFields
+      ? await liveFieldDefs(this.prisma, caller, 'CLIENT')
+      : [];
+    const customChanges = normalizeCustomChanges(
+      customDefs,
+      customFields ?? {},
     );
     const row = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
@@ -723,6 +723,13 @@ export class ClientsService {
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      // Merged under the row lock, so two edits of different custom fields both land (T-2421). An edit that carries
+      // `customFields` (the form does, even empty) must leave every required one filled (T-2425a).
+      const customValues = applyCustomChanges(
+        before.customFields,
+        customChanges,
+      );
+      assertRequiredFilled(customDefs, customValues);
       // An unapproved client is not made active (T-1914, D-1914): approval comes first.
       if (dto.status === 'ACTIVE' && before.status !== 'ACTIVE') {
         const approval = await tx.client.findUniqueOrThrow({
@@ -831,12 +838,8 @@ export class ClientsService {
         where: { id },
         data: {
           ...fields,
-          // Merged under the row lock, so two edits of different custom fields both land (T-2421).
           ...(Object.keys(customChanges).length > 0 && {
-            customFields: applyCustomChanges(
-              before.customFields,
-              customChanges,
-            ),
+            customFields: customValues,
           }),
           feePaise: askForFee ? undefined : newFee,
           // Left out when the body names no manager, so an edit that runs behind another

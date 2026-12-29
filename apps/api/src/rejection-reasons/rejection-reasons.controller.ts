@@ -22,6 +22,7 @@ import { REJECTION_REASON_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateRejectionReasonDto } from './dto/create-rejection-reason.dto.js';
 import { RejectionReasonAnalyticsQuery } from './dto/list-rejection-reason-analytics.query.js';
@@ -38,11 +39,11 @@ import { RejectionReasonsService } from './rejection-reasons.service.js';
  * drop candidates); only the Owner writes. Accounts has no use for it.
  */
 @Controller('rejection-reasons')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class RejectionReasonsController {
   constructor(private readonly reasons: RejectionReasonsService) {}
 
   @Get()
+  @RequirePermission('rejection_reasons', 'view')
   @ApiOkResponse({ type: RejectionReasonPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -52,6 +53,7 @@ export class RejectionReasonsController {
   }
 
   @Get('analytics')
+  @RequirePermission('rejection_reasons', 'view')
   @ApiOkResponse({ type: RejectionReasonAnalytics })
   analytics(
     @CurrentUser() user: SessionUser,

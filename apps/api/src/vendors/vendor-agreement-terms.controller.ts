@@ -26,6 +26,7 @@ import { AgreementTermsUploadInterceptor } from './agreement-terms-upload.interc
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import {
   PublishVendorAgreementTermsDto,
   VendorAgreementTermsResponse,
@@ -43,7 +44,7 @@ export class VendorAgreementTermsController {
   constructor(private readonly terms: VendorAgreementTermsService) {}
 
   @Get('current')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendor_agreement_terms', 'view')
   @ApiOkResponse({ type: VendorAgreementTermsResponse })
   current(): Promise<VendorAgreementTermsResponse> {
     return this.terms.current();
@@ -63,7 +64,7 @@ export class VendorAgreementTermsController {
 
   /** The PDF of the version in force, as an attachment (T-2066, D-2202). */
   @Get('current/pdf')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendor_agreement_terms', 'view')
   @ApiProduces(...AGREEMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The PDF, as an attachment.',

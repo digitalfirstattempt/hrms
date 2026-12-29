@@ -6,12 +6,13 @@ import {
   INTERVIEW_STATUSES,
   INTERVIEW_STATUS_LABEL,
   INTERVIEW_TAB_STATUSES,
+  type InterviewListStatus,
   type InterviewResultFilter,
   type InterviewStatus,
   type InterviewTabStatus,
 } from "@fa/shared";
 import type { StatusTab } from "@/components/patterns/status-tabs";
-import type { InterviewListFilter, InterviewTotalFilter, When } from "@/lib/interviews";
+import type { InterviewCounts, When } from "@/lib/interviews";
 import { mondayOf, shiftDay } from "@/lib/datetime";
 import { listParamsUrl, type ParamChanges } from "@/lib/list-params";
 
@@ -20,7 +21,7 @@ import { listParamsUrl, type ParamChanges } from "@/lib/list-params";
  * attended, T-2470, Cancelled, T-2560), or a value a KPI card or an older link opens (the interview status Completed, or
  * a tracker result such as Selected or Pending, T-2332). The lists are in `@fa/shared`; one key holds any of them.
  */
-export type LineupStatus = InterviewStatus | InterviewResultFilter | InterviewTabStatus;
+export type LineupStatus = InterviewListStatus;
 
 /**
  * The tabs after "All" (T-2470, D-22469): only rounds before attendance, as the Excel INTERVIEWS sheet has them.
@@ -31,12 +32,6 @@ export const LINEUP_STATUSES = INTERVIEW_TAB_STATUSES;
 
 /** "All" plus six statuses stay in the row; the rest fold into "More +n" (PT-5). */
 export const MAX_VISIBLE_TABS = 7;
-
-/**
- * The statuses whose count is read: the ones in the row. Each is the `total` of a one-row page under the table's
- * filters; the tabs under More get a count only while they are open (the list's own `total`).
- */
-export const COUNTED_STATUSES: readonly LineupStatus[] = LINEUP_STATUSES.slice(0, MAX_VISIBLE_TABS - 1);
 
 /** The Lineups KPI cards (T-2462), in order: the keys of `GET /interviews/counts`. */
 export const INTERVIEW_KPIS = ["today", "thisWeek", "upcoming", "pending", "selected", "noShow"] as const;
@@ -107,38 +102,6 @@ export function legacyResultChanges(search: { get(key: string): string | null })
 }
 
 /**
- * How a `?status=` reads the API (T-2470). "All" and every tab are rounds before attendance (`phase=PRE_ATTENDANCE`),
- * a tab adds `preAttendance` (Cancelled without the phase, which has no cancelled round, T-2560); Pending is a Scheduled round, so it keeps the phase. A value off the tabs (a KPI card's
- * Selected, an older link's Completed) reads its own status or result without the phase, so its card's count and the
- * list agree (D-22462). "All" of Today is every round not cancelled, attended ones included (`outcome=ALL`), so the list,
- * its tab, the Today card and the dashboard tile are one number (T-2508, D-22508d). A dashboard `?outcome=` counts
- * attended rounds too, so "All" under one has no phase either and lists exactly the rounds the dashboard counted (T-2507).
- */
-export function lineupStatusQuery(
-  status: LineupStatus | undefined,
-  when: When,
-  outcome?: InterviewListFilter["outcome"],
-): Pick<InterviewListFilter, "status" | "result" | "phase" | "preAttendance" | "outcome"> {
-  if (status === undefined) {
-    if (outcome) return { outcome };
-    return when === "TODAY" ? { outcome: "ALL" } : { phase: "PRE_ATTENDANCE" };
-  }
-  if (status === "CANCELLED") return { preAttendance: status };
-  if (isTab(status)) return { phase: "PRE_ATTENDANCE", preAttendance: status };
-  if (status === "PENDING") return { phase: "PRE_ATTENDANCE", result: status };
-  return isStatus(status) ? { status } : { result: status };
-}
-
-/**
- * The counts to read, in a fixed order: first "All", then each counted status. Every count takes the filters of the
- * table (T-2395): the time choice (`when`) and `base` (search, dashboard outcome), so a tab's count is the number of
- * rows that tab lists.
- */
-export function lineupTotalFilters(when: When, base: Pick<InterviewListFilter, "q" | "outcome" | "from" | "to"> = {}): InterviewTotalFilter[] {
-  return [undefined, ...COUNTED_STATUSES].map((status) => ({ ...base, when, ...lineupStatusQuery(status, when, base.outcome) }));
-}
-
-/**
  * The count on "All" (T-2395): the number of rows the list returns with no status under the table's filters. While
  * "All" is open that is the list's own `total`, so the tab can never disagree with the rows below it; on a status tab
  * (or while the list loads) it is the count read for "All".
@@ -147,14 +110,11 @@ export function lineupAllCount(status: LineupStatus | undefined, listTotal: numb
   return status === undefined && listTotal !== undefined ? listTotal : read;
 }
 
-/** The totals read for `lineupTotalFilters`, by tab: `all` and each counted status; a count still loading or failed is left out. */
-export function lineupCounts(totals: readonly (number | undefined)[]): { all: number | undefined; byStatus: Partial<Record<LineupStatus, number>> } {
-  const byStatus: Partial<Record<LineupStatus, number>> = {};
-  COUNTED_STATUSES.forEach((status, i) => {
-    const total = totals[i + 1];
-    if (total !== undefined) byStatus[status] = total;
-  });
-  return { all: totals[0], byStatus };
+/** The tab counts of `GET /interviews/counts` (T-2377a) as the tab row reads them: `all` and each status; nothing while they load or failed. */
+export function lineupCounts(tabs: InterviewCounts["tabs"] | undefined): { all: number | undefined; byStatus: Partial<Record<LineupStatus, number>> } {
+  if (!tabs) return { all: undefined, byStatus: {} };
+  const { all, ...byStatus } = tabs;
+  return { all, byStatus };
 }
 
 /** The address of a status tab from the current URL: sets `?status=`, back to page 1, every other key kept. */
@@ -164,7 +124,7 @@ export function lineupStatusHref(pathname: string, search: URLSearchParams, stat
 
 /**
  * The tab row after "All". `counts` holds what was read; a status with no count shows no pill. The open tab falls back
- * to `openTotal`, the total of the list on screen, so a tab under More shows its count while it is open.
+ * to the total of the list on screen, so it has its count when the counts failed.
  */
 export function lineupStatusTabs(
   counts: Partial<Record<LineupStatus, number>>,

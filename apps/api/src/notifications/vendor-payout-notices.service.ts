@@ -133,7 +133,7 @@ function unpaidParts(
       ? []
       : [{ receivedOn: null, releasedPaise: open, dueOn: ownDay }];
   }
-  return releaseSchedule(owed, payout.invoice, payout.invoice.receipts, payout)
+  return releaseSchedule(owed, payout.invoice, payout.invoice.receipts)
     .filter(
       (row) => row.releasedPaise > 0 && row.cumulativePaise > payout.paidPaise,
     )

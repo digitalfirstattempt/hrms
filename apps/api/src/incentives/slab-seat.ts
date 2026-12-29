@@ -126,6 +126,7 @@ const MEMBER_SELECT = {
 type Member = Prisma.JoiningGetPayload<{ select: typeof MEMBER_SELECT }>;
 
 const SLAB_ROW_SELECT = {
+  id: true,
   ruleId: true,
   recipientId: true,
   month: true,
@@ -370,6 +371,36 @@ function leftOutOf(
   });
 }
 
+/** The standing slab rows of anyone these joinings ever paid, in any month they were ever dated: those that may have counted one. */
+function slabRowsNear(
+  db: Pick<SlabSeatDb, 'incentive'>,
+  members: readonly Member[],
+): Promise<SlabRow[]> {
+  const people = members.flatMap(({ submission: { owner } }) => [
+    owner.id,
+    owner.reportsToId,
+    ...owner.userChanges.map((change) => change.fromReportsToId),
+  ]);
+  const days = members.flatMap((m) => [
+    m.joiningDate,
+    ...m.changes.map((change) => change.fromDate),
+  ]);
+  const months = days.flatMap((day) =>
+    day ? [monthStartOf(fromDbDate(day))] : [],
+  );
+  return db.incentive.findMany({
+    where: {
+      kind: 'SLAB',
+      joiningId: null,
+      ...STANDING_INCENTIVE,
+      recipientId: { in: [...new Set(people.flatMap((id) => id ?? []))] },
+      month: { in: [...new Set(months)].map((month) => toDbDate(month)) },
+    },
+    select: SLAB_ROW_SELECT,
+    orderBy: { createdAt: 'asc' },
+  });
+}
+
 /**
  * The slab side of these linked seats (`loadLinkedSeats`, `loadReceiptSeats`), by the same keys. Three reads whatever the
  * page, none for a page without a linked seat. `claims` are the unraised ones `claimSeats` found.
@@ -393,29 +424,7 @@ export async function loadSlabSeats(
       select: { id: true },
     }),
   ]);
-  const people = members.flatMap(({ submission: { owner } }) => [
-    owner.id,
-    owner.reportsToId,
-    ...owner.userChanges.map((change) => change.fromReportsToId),
-  ]);
-  const days = members.flatMap((m) => [
-    m.joiningDate,
-    ...m.changes.map((change) => change.fromDate),
-  ]);
-  const months = days.flatMap((day) =>
-    day ? [monthStartOf(fromDbDate(day))] : [],
-  );
-  const rows = await db.incentive.findMany({
-    where: {
-      kind: 'SLAB',
-      joiningId: null,
-      ...STANDING_INCENTIVE,
-      recipientId: { in: [...new Set(people.flatMap((id) => id ?? []))] },
-      month: { in: [...new Set(months)].map((month) => toDbDate(month)) },
-    },
-    select: SLAB_ROW_SELECT,
-    orderBy: { createdAt: 'asc' },
-  });
+  const rows = await slabRowsNear(db, members);
   const memberOf = new Map(members.map((member) => [member.id, member]));
   // The first row that counted someone of the seat has its money. A later row of another member's month never counted
   // that member, though it was at Joined then: the seat was taken.
@@ -461,6 +470,45 @@ export async function loadSlabSeats(
     });
   }
   return seats;
+}
+
+/**
+ * The monthly slab rows that stand and counted one of a candidate's joinings (T-2138), as ids: a slab row has no
+ * `joiningId`, so a `where` cannot find it. Each row is asked on what was true when it was written (`countedIn`); on a
+ * filled seat only the joining the seat's slab money stands on has it (`settle`: `claimSeats`). It says nothing of who may
+ * read a row: the caller adds `incentiveScope`. Bounded by one candidate's joinings.
+ */
+export async function slabIncentiveIdsOf(
+  db: SlabSeatDb & Parameters<typeof loadLinkedSeats>[0],
+  candidate: Prisma.CandidateWhereInput,
+  settle: SettleSeats,
+): Promise<string[]> {
+  const members = await db.joining.findMany({
+    where: { submission: { candidate } },
+    select: MEMBER_SELECT,
+  });
+  if (members.length === 0) return [];
+  const [rows, seats] = await Promise.all([
+    slabRowsNear(db, members),
+    loadLinkedSeats(
+      db,
+      members.map((member) => member.id),
+    ).then(settle),
+  ]);
+  return rows
+    .filter((row) =>
+      members.some((member) => {
+        const seat = seats.get(member.id);
+        if (!seat) return countedIn(row, member);
+        const side = row.rule?.roleScope;
+        return (
+          side !== undefined &&
+          seat.slab[side] === member.id &&
+          seat.slabRows[side].some((each) => each.id === row.id)
+        );
+      }),
+    )
+    .map((row) => row.id);
 }
 
 /**

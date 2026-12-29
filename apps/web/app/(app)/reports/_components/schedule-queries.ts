@@ -1,7 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ReportKind } from "@fa/shared";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
-import type { components, operations } from "@/lib/api/schema";
+import type { components } from "@/lib/api/schema";
 
 export type Schedule = components["schemas"]["ScheduledReportResponse"];
 export type CreateScheduleBody = components["schemas"]["CreateScheduledReportDto"];
@@ -19,13 +21,14 @@ export function useSchedules(params: { page: number; pageSize: number }) {
   });
 }
 
-/** One page of the people the caller may mail a report to (`GET /scheduled-reports/recipients`), for one report when `kind` is set. */
-export function useScheduleRecipients(params: NonNullable<operations["ScheduledReportsController_recipients"]["parameters"]["query"]>, enabled: boolean) {
-  return useQuery({
-    queryKey: [...SCHEDULES, "recipients", params],
-    queryFn: () => unwrap(api.GET("/scheduled-reports/recipients", { params: { query: params } })),
+/** The people the caller may mail a report to (`GET /scheduled-reports/recipients`), for one report when `report` names it, a small page at a time with the next page on scroll (T-2444b). */
+export function useScheduleRecipients(q: string, report: { kind?: ReportKind; builderReportId?: string }) {
+  return useInfiniteQuery({
+    queryKey: [...SCHEDULES, "recipients", report, q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/scheduled-reports/recipients", { params: { query: { q: q || undefined, ...report, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
-    enabled,
   });
 }
 

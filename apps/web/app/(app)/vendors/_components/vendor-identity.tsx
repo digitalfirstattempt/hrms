@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
+import { taxNumberProblems } from "@/lib/contact-fields";
 import { useCurrentUser } from "@/lib/session";
 import { useRevealVendorIdentity, useUpdateVendorIdentity, useVendorIdentity, type UpdateVendorIdentityBody, type Vendor, type VendorIdentity as Identity } from "./queries";
 
@@ -170,6 +171,8 @@ function IdentityForm({ vendor, identity, rows, onDone }: { vendor: Vendor; iden
   const update = useUpdateVendorIdentity(vendor.id);
   const [removed, setRemoved] = useState<ReadonlySet<VendorIdentitySecretField>>(new Set());
 
+  const [problems, setProblems] = useState<ReturnType<typeof taxNumberProblems>>({});
+
   const toggleRemoved = (field: VendorIdentitySecretField) =>
     setRemoved((prev) => {
       const next = new Set(prev);
@@ -187,6 +190,9 @@ function IdentityForm({ vendor, identity, rows, onDone }: { vendor: Vendor; iden
       if (removed.has(field)) body[key] = null;
       else if (text(key)) body[key] = text(key);
     }
+    const found = taxNumberProblems(body);
+    setProblems(found);
+    if (Object.keys(found).length > 0) return;
     update.mutate(body, {
       onSuccess: () => {
         toast.success(`Details saved for ${vendor.name}.`);
@@ -205,6 +211,7 @@ function IdentityForm({ vendor, identity, rows, onDone }: { vendor: Vendor; iden
       {rows.map(({ field, key, label, placeholder, inputMode }) => {
         const current = identity[key];
         const isRemoved = removed.has(field);
+        const problem = !isRemoved && (key === "pan" || key === "companyPan" || key === "gstin") ? problems[key] : undefined;
         return (
           <div key={field} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
             <Field
@@ -212,6 +219,7 @@ function IdentityForm({ vendor, identity, rows, onDone }: { vendor: Vendor; iden
               name={key}
               label={label}
               hint={isRemoved ? `${label} will be removed when you save.` : current ? `Saved as ${current}. Leave empty to keep it.` : undefined}
+              error={problem}
             >
               <Input id={`vendor-identity-${key}`} name={key} inputMode={inputMode} autoComplete="off" spellCheck={false} placeholder={placeholder} disabled={isRemoved} className="font-mono" />
             </Field>

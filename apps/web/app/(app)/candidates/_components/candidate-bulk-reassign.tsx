@@ -4,7 +4,7 @@ import { ROLE_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { candidateCode } from "@/lib/codes";
@@ -47,7 +47,7 @@ export function CandidateBulkReassign({
 function BulkForm({ candidates, onClose, onReassigned }: { candidates: readonly Candidate[]; onClose: () => void; onReassigned?: (done: readonly Candidate[]) => void }) {
   const search = useSettledSearch();
   const [first] = candidates;
-  const options = useReassignOptions(first.id, search.q, true);
+  const options = pagedPicker(useReassignOptions(first.id, search.q, true));
   const reassign = useBulkReassignCandidates();
   const [picked, setPicked] = useState<PickerOption | null>(null);
   /** After a part-way result: the candidates the API refused, with their reasons. */
@@ -56,7 +56,7 @@ function BulkForm({ candidates, onClose, onReassigned }: { candidates: readonly 
   const [left, setLeft] = useState<readonly Candidate[] | null>(null);
   const pending = left ?? candidates;
 
-  const items = options.data?.items.map((p) => ({ id: p.id, title: p.name, detail: ROLE_LABEL[p.role] }));
+  const items = options.items?.map((p) => ({ id: p.id, title: p.name, detail: ROLE_LABEL[p.role] }));
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -94,6 +94,7 @@ function BulkForm({ candidates, onClose, onReassigned }: { candidates: readonly 
     <Form onSubmit={onSubmit} error={reassign.error} className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {refused.length > 0 && <RefusedCandidates refused={refused} />}
       <OptionPicker
+        {...options.props}
         id="bulk-reassign-owner"
         label="New owner"
         placeholder="Search by name"
@@ -101,8 +102,6 @@ function BulkForm({ candidates, onClose, onReassigned }: { candidates: readonly 
         onSelect={setPicked}
         typed={search.typed}
         onType={search.setTyped}
-        loadError={options.error}
-        isPending={options.isPending}
         options={items}
         emptyHint="No one you can hand these candidates to matches."
       />

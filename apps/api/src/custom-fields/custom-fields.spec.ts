@@ -3,6 +3,7 @@ import { CUSTOM_FIELD_NUMBER_MAX, CUSTOM_FIELD_TEXT_MAX } from '@fa/shared';
 import {
   adoptedCustomValues,
   applyCustomChanges,
+  assertRequiredFilled,
   compareCustom,
   customFilterWhere,
   customValueText,
@@ -797,5 +798,43 @@ describe('exact sentences, limits and edge values (r2-23)', () => {
     expect(customValueText(false)).toBe('No');
     expect(customValueText(['A', 'B'])).toBe('A, B');
     expect(customValueText(7)).toBe(7);
+  });
+
+  describe('assertRequiredFilled (T-2425a)', () => {
+    const req = [
+      { id: 'a', label: 'Region', required: true },
+      { id: 'b', label: 'Tier', required: true },
+      { id: 'c', label: 'Notes', required: false },
+    ];
+
+    it('is a 400 with one sentence per empty required field, under its id', () => {
+      let error: unknown;
+      try {
+        assertRequiredFilled(req, { c: 'x' });
+      } catch (e) {
+        error = e;
+      }
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toEqual({
+        statusCode: 400,
+        message: ['Fill in Region.', 'Fill in Tier.'],
+        error: 'Bad Request',
+        fields: {
+          'customFields.a': ['Fill in Region.'],
+          'customFields.b': ['Fill in Tier.'],
+        },
+      });
+    });
+
+    it.each([
+      ['a No, a zero and an empty optional field', { a: false, b: 0 }],
+      ['every field filled', { a: 'x', b: ['y'], c: 'z' }],
+    ])('passes %s', (_n, values) => {
+      expect(() => assertRequiredFilled(req, values)).not.toThrow();
+    });
+
+    it('passes when no field is defined', () => {
+      expect(() => assertRequiredFilled([], {})).not.toThrow();
+    });
   });
 });

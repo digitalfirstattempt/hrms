@@ -5,6 +5,7 @@ import { monthStartOf } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
+  claimSeats,
   expectedIncentivesOf,
   loadExpectedJoiningsWhere,
 } from './incentive-expected.js';
@@ -24,6 +25,7 @@ import {
   restoreAfterSlab,
   settleSeatIncentives,
   SLAB_GONE_NOTE,
+  slabIncentiveIdsOf,
 } from './slab-seat.js';
 
 /**
@@ -209,6 +211,7 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
   });
 
   let now = noon('2026-06-01');
+  let written = 0;
   /** As the partial unique indexes: one live row per key. */
   const keyOf = (r: Row) =>
     r.status === 'LAPSED'
@@ -222,9 +225,10 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
         ]
           .map(String)
           .join('|');
+  const incentiveTable = table(() => incentives);
   const prisma = {
     joining: table(() => [...joinings.values()]),
-    incentive: table(() => incentives),
+    incentive: incentiveTable,
     incentiveRule: table(() => rules),
     replacementCase: table(() => cases),
     requirementPayoutTerm: table(() =>
@@ -241,11 +245,13 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
     invoice: { fields: { totalPaise: Infinity } },
     $transaction: (fn: (tx: unknown) => unknown) =>
       fn({
+        $queryRaw: vi.fn(),
         incentive: {
+          ...incentiveTable,
           createManyAndReturn: ({ data }: { data: Row[] }) => {
             const fresh = data
               .map((row) => ({
-                id: `inc-${incentives.length}`,
+                id: `inc-${(written += 1)}`,
                 topUpSeq: 0,
                 receiptOn: null,
                 status: 'PENDING',
@@ -348,7 +354,7 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
           archivedAt: null,
           requirementId: 'job',
           requirement,
-          candidate: { archivedAt: null },
+          candidate: { id: `c-${id}`, agencyId: AGENCY, archivedAt: null },
           customStageId: null,
           ownerId: owner,
           owner: people[owner],
@@ -555,6 +561,21 @@ function world(opts: { rules?: RuleOver[]; dropRule?: string } = {}) {
           noon(day),
         )
       ).has(id),
+    /** The slab rows the candidate of this joining is shown (T-2138), as person, month and count. */
+    slabsOf: async (day: string, id: string, agencyId = AGENCY) => {
+      const ids = await slabIncentiveIdsOf(
+        prisma,
+        { id: `c-${id}`, agencyId },
+        (seats) => claimSeats(prisma, revisions, AGENCY, seats, day),
+      );
+      return incentives
+        .filter((r) => ids.includes(r.id as string))
+        .map((r) => [
+          r.recipientId,
+          (r.month as Date).toISOString().slice(0, 7),
+          r.joiningCount,
+        ]);
+    },
     expected: async (day: string, id: string) =>
       (
         await expectedIncentivesOf(
@@ -2069,4 +2090,63 @@ describe('a row that left the replacement out is not taken as having counted it 
       (await w.sweep('2026-07-06')).filter(([, , who]) => who === 'a'),
     ).toEqual([]);
   });
+});
+
+describe('slabIncentiveIdsOf: the slab rows of one candidate (T-2138)', () => {
+  it('is the row that counted them for the Recruiter and for the Team Lead, not another month or person', async () => {
+    const w = world({ rules: [{}, { id: 'rule-tl', roleScope: 'TL' }] });
+    w.join('a', '2026-06-10');
+    w.join('x', '2026-06-12');
+    w.join('late', '2026-07-03');
+    w.join('other', '2026-06-15', 'rec-2');
+    await w.sweep('2026-08-02');
+    expect(await w.slabsOf('2026-08-02', 'a')).toEqual([
+      ['rec', '2026-06', 2],
+      ['tl', '2026-06', 3],
+    ]);
+    expect(await w.slabsOf('2026-08-02', 'late')).toEqual([
+      ['rec', '2026-07', 1],
+      ['tl', '2026-07', 1],
+    ]);
+  });
+
+  it('is nothing for a candidate who never joined, or of another agency', async () => {
+    const w = world();
+    w.join('a', '2026-06-10');
+    await w.sweep('2026-07-02');
+    expect(await w.slabsOf('2026-07-02', 'nobody')).toEqual([]);
+    expect(await w.slabsOf('2026-07-02', 'a', 'other-agency')).toEqual([]);
+  });
+
+  it('leaves out a row that did not count them: dropped before the month was raised, or on a job term', async () => {
+    const w = world();
+    w.join('gone', '2026-06-10');
+    w.join('x', '2026-06-12');
+    w.drop('gone', '2026-06-20');
+    await w.sweep('2026-07-02');
+    expect(await w.slabsOf('2026-07-02', 'gone')).toEqual([]);
+    expect(await w.slabsOf('2026-07-02', 'x')).toEqual([['rec', '2026-06', 1]]);
+    // A term set after the row was written changes nothing about whom the row counted.
+    w.term('2026-07-05');
+    expect(await w.slabsOf('2026-07-06', 'x')).toEqual([['rec', '2026-06', 1]]);
+  });
+
+  it('stays with the candidate who was counted after a drop and a replacement, never the replacement', async () => {
+    const w = world();
+    await replacedAfterSlab(w);
+    await w.sweep('2026-09-02');
+    expect(await w.slabsOf('2026-09-02', 'a')).toEqual([['rec', '2026-06', 1]]);
+    expect(await w.slabsOf('2026-09-02', 'c')).toEqual([]);
+  });
+
+  it.each(['REJECTED', 'CANCELLED', 'LAPSED'])(
+    'leaves out a %s row',
+    async (status) => {
+      const w = world();
+      w.join('a', '2026-06-10');
+      await w.sweep('2026-07-02');
+      w.incentives[0]!.status = status;
+      expect(await w.slabsOf('2026-07-02', 'a')).toEqual([]);
+    },
+  );
 });

@@ -17,7 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { SubmitVendorDraftDto } from './dto/vendor-agreement-terms.dto.js';
 import {
   ListVendorDraftsQuery,
@@ -41,11 +41,11 @@ const ENDED = 'The draft is submitted, discarded or expired.';
  * `drafts` is never read as a vendor id.
  */
 @Controller('vendors/drafts')
-@Roles('BOSS', 'MANAGER')
 export class VendorDraftsController {
   constructor(private readonly drafts: VendorDraftsService) {}
 
   @Post()
+  @RequirePermission('vendors', 'create')
   @ApiCreatedResponse({ type: VendorDraftResponse })
   @ApiConflictResponse({ description: 'Too many open drafts.' })
   create(
@@ -56,6 +56,7 @@ export class VendorDraftsController {
   }
 
   @Get()
+  @RequirePermission('vendors', 'create')
   @ApiOkResponse({ type: VendorDraftPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -65,6 +66,7 @@ export class VendorDraftsController {
   }
 
   @Post('resume')
+  @RequirePermission('vendors', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDraftResponse })
   @ApiNotFoundResponse({ description: 'The link is not valid.' })
@@ -76,6 +78,7 @@ export class VendorDraftsController {
   }
 
   @Get(':id')
+  @RequirePermission('vendors', 'create')
   @ApiOkResponse({ type: VendorDraftResponse })
   @ApiNotFoundResponse({ description: NOT_FOUND })
   findOne(
@@ -86,6 +89,7 @@ export class VendorDraftsController {
   }
 
   @Put(':id')
+  @RequirePermission('vendors', 'create')
   @ApiOkResponse({ type: VendorDraftResponse })
   @ApiNotFoundResponse({ description: NOT_FOUND })
   @ApiConflictResponse({ description: ENDED })
@@ -98,6 +102,7 @@ export class VendorDraftsController {
   }
 
   @Post(':id/link')
+  @RequirePermission('vendors', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDraftLinkResponse })
   @ApiNotFoundResponse({ description: NOT_FOUND })
@@ -110,6 +115,7 @@ export class VendorDraftsController {
   }
 
   @Post(':id/link/revoke')
+  @RequirePermission('vendors', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDraftResponse })
   @ApiNotFoundResponse({ description: NOT_FOUND })
@@ -121,6 +127,7 @@ export class VendorDraftsController {
   }
 
   @Post(':id/discard')
+  @RequirePermission('vendors', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDraftResponse })
   @ApiNotFoundResponse({ description: NOT_FOUND })
@@ -133,6 +140,7 @@ export class VendorDraftsController {
   }
 
   @Post(':id/submit')
+  @RequirePermission('vendors', 'create')
   @ApiCreatedResponse({ type: VendorResponse })
   @ApiNotFoundResponse({ description: NOT_FOUND })
   @ApiConflictResponse({ description: ENDED })

@@ -7,6 +7,8 @@ import type { components, operations } from "@/lib/api/schema";
 export type LeaveType = components["schemas"]["LeaveTypeResponse"];
 export type Holiday = components["schemas"]["HolidayResponse"];
 export type WeeklyOffs = components["schemas"]["WeeklyOffsResponse"];
+export type WeeklyOffOverride = components["schemas"]["WeeklyOffOverrideResponse"];
+export type WeeklyOffOverrideInput = components["schemas"]["CreateWeeklyOffOverrideDto"];
 export type CreateLeaveTypeBody = components["schemas"]["CreateLeaveTypeDto"];
 export type UpdateLeaveTypeBody = components["schemas"]["UpdateLeaveTypeDto"];
 export type LeavePolicyChange = components["schemas"]["LeavePolicyChangeResponse"];
@@ -74,6 +76,31 @@ export function useSetWeeklyOffs() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (days: number[]) => unwrap(api.PUT("/leave-policy/weekly-offs", { body: { days } })),
+    onSuccess: () => refreshRules(queryClient),
+  });
+}
+
+/** One page of the scoped weekly offs in force, or with `archived` the replaced and removed ones (T-2331a). */
+export function useWeeklyOffOverrides(page: number, pageSize: number, archived: boolean) {
+  return useQuery({
+    queryKey: [LEAVE_POLICY, "weekly-off-overrides", archived, page, pageSize],
+    queryFn: () => unwrap(api.GET("/leave-policy/weekly-off-overrides", { params: { query: { page, pageSize, archived } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAddWeeklyOffOverride() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: WeeklyOffOverrideInput) => unwrap(api.POST("/leave-policy/weekly-off-overrides", { body })),
+    onSuccess: () => refreshRules(queryClient),
+  });
+}
+
+export function useArchiveWeeklyOffOverride() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/leave-policy/weekly-off-overrides/{id}/archive", { params: { path: { id } } })),
     onSuccess: () => refreshRules(queryClient),
   });
 }

@@ -42,10 +42,6 @@ export function canWriteClientAgreements(role: Role): boolean {
   return CLIENT_AGREEMENT_WRITE_ROLES.some((r) => r === role);
 }
 
-export function canReadClientAgreements(role: Role): boolean {
-  return CLIENT_AGREEMENT_READ_ROLES.some((r) => r === role);
-}
-
 /**
  * Service types an agreement can be priced for (T-1913, D-1913). A client may buy both, but each agreement is one
  * contract for one service, so BOTH is not an agreement type. Prisma enum `ClientServiceType` holds the same names.

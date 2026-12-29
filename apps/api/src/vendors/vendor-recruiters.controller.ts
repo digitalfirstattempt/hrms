@@ -17,6 +17,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { SetVendorRecruiterDto } from './dto/vendor-recruiter.dto.js';
 import {
@@ -37,7 +38,7 @@ export class VendorRecruitersController {
 
   /** Each recruiter with the number of vendors they hold, and how many vendors are unmapped. */
   @Get('counts')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendor_recruiters', 'view')
   @ApiOkResponse({ type: RecruiterVendorCountPage })
   @ApiForbiddenResponse({ description: 'Only the Owner and Managers.' })
   counts(
@@ -61,7 +62,7 @@ export class VendorRecruitersController {
 
   /** Maps the vendor to a recruiter, or takes the mapping off with `recruiterId: null`. */
   @Put(':vendorId')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendor_recruiters', 'assign')
   @ApiOkResponse({ type: VendorRecruiterResponse })
   @ApiBadRequestResponse({
     description:

@@ -21,7 +21,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { AgreementRenewalUploadInterceptor } from './agreement-renewal-upload.interceptor.js';
@@ -43,7 +43,7 @@ export class AgreementRenewalsController {
   constructor(private readonly renewals: ClientAgreementRenewalsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_agreements', 'view')
   @ApiOkResponse({ type: AgreementRenewalPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -60,7 +60,7 @@ export class ClientAgreementRenewalsController {
 
   /** Adds the PDF as the next version and sets the new dates in one step. */
   @Post('renew')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_agreements', 'edit')
   @UseInterceptors(AgreementRenewalUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -96,7 +96,7 @@ export class ClientAgreementRenewalsController {
   }
 
   @Post('renewal-status')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_agreements', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientAgreementResponse })
   @ApiConflictResponse({
@@ -115,7 +115,7 @@ export class ClientAgreementRenewalsController {
   }
 
   @Get('renewal-changes')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_agreements', 'view')
   @ApiOkResponse({ type: AgreementRenewalChangePage })
   @ApiNotFoundResponse({ description: 'Agreement not found or not yours.' })
   changes(

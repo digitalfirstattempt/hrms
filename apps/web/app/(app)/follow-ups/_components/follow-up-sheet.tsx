@@ -67,10 +67,7 @@ function FollowUpForm({ onDone }: { onDone: () => void }) {
           </Label>
           <Input id="dueDate" name="dueDate" type="date" required defaultValue={todayInIndia()} />
         </div>
-        <div className="grid gap-2">
-          <Label htmlFor="candidate">Candidate</Label>
-          <CandidatePicker id="candidate" value={candidate} onChange={setCandidate} />
-        </div>
+        <CandidatePicker id="candidateId" value={candidate} onChange={setCandidate} />
         <div className="grid gap-2">
           <Label htmlFor="notes">Notes</Label>
           <Textarea id="notes" name="notes" rows={3} maxLength={2000} placeholder="Phone number, what to ask" />

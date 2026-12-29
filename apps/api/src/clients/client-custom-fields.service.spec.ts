@@ -3,7 +3,7 @@ import {
   CLIENT_CUSTOM_FIELDS_MAX,
   CLIENT_SUBMISSION_FIELD_ROLES,
 } from '@fa/shared';
-import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { rolesWithNoOverride } from '../permissions/route-roles.helper-spec.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { BOOTSTRAP_AGENCY_ID } from '../common/agency.js';
 import { clientWriteScope } from '../common/data-scope.js';
@@ -86,10 +86,14 @@ beforeEach(() => {
 });
 
 describe('ClientCustomFieldsController roles', () => {
-  it('is limited to the Owner and Managers (others get 403 from the roles guard)', () => {
-    expect(
-      Reflect.getMetadata(ROLES_KEY, ClientCustomFieldsController),
-    ).toEqual([...CLIENT_SUBMISSION_FIELD_ROLES]);
+  it('is limited to the Owner and Managers (others get 403 from the permission guard)', () => {
+    const { list, history, create, update, archive } =
+      ClientCustomFieldsController.prototype;
+    for (const handler of [list, history, create, update, archive]) {
+      expect(
+        rolesWithNoOverride(ClientCustomFieldsController, handler),
+      ).toEqual([...CLIENT_SUBMISSION_FIELD_ROLES]);
+    }
     expect(CLIENT_SUBMISSION_FIELD_ROLES).not.toContain('RECRUITER');
     expect(CLIENT_SUBMISSION_FIELD_ROLES).not.toContain('TL');
     expect(CLIENT_SUBMISSION_FIELD_ROLES).not.toContain('ACCOUNTS');

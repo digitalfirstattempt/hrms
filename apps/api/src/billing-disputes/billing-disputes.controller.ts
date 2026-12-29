@@ -22,15 +22,10 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  EMPLOYEE_DOCUMENT_MIME_TYPES,
-  BILLING_DISPUTE_DECIDE_ROLES,
-  BILLING_DISPUTE_READ_ROLES,
-  BILLING_DISPUTE_WRITE_ROLES,
-} from '@fa/shared';
+import { EMPLOYEE_DOCUMENT_MIME_TYPES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import type { UploadedDocument } from '../employees/document-file.js';
 import { DocumentUploadInterceptor } from '../employees/document-upload.interceptor.js';
@@ -56,11 +51,11 @@ import { ListBillingDisputesQuery } from './dto/list-billing-disputes.query.js';
  * never on their own proposal (the Owner excepted). A dispute outside the caller's scope is 404.
  */
 @Controller('billing-disputes')
-@Roles(...BILLING_DISPUTE_READ_ROLES)
 export class BillingDisputesController {
   constructor(private readonly disputes: BillingDisputesService) {}
 
   @Get()
+  @RequirePermission('billing_disputes', 'view')
   @ApiOkResponse({ type: BillingDisputePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -70,6 +65,7 @@ export class BillingDisputesController {
   }
 
   @Get(':id')
+  @RequirePermission('billing_disputes', 'view')
   @ApiOkResponse({ type: BillingDisputeDetailResponse })
   @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
   get(
@@ -80,7 +76,7 @@ export class BillingDisputesController {
   }
 
   @Post()
-  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @RequirePermission('billing_disputes', 'create')
   @ApiCreatedResponse({ type: BillingDisputeResponse })
   @ApiBadRequestResponse({
     description: 'The amount is more than the invoice.',
@@ -96,7 +92,7 @@ export class BillingDisputesController {
 
   @Post(':id/propose')
   @HttpCode(200)
-  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @RequirePermission('billing_disputes', 'edit')
   @ApiOkResponse({ type: BillingDisputeResponse })
   @ApiBadRequestResponse({
     description: 'The amount does not fit the outcome.',
@@ -113,7 +109,7 @@ export class BillingDisputesController {
 
   @Post(':id/approve')
   @HttpCode(200)
-  @Roles(...BILLING_DISPUTE_DECIDE_ROLES)
+  @RequirePermission('billing_disputes', 'approve')
   @ApiOkResponse({ type: BillingDisputeResponse })
   @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Your own proposal.' })
@@ -131,7 +127,7 @@ export class BillingDisputesController {
 
   @Post(':id/decline')
   @HttpCode(200)
-  @Roles(...BILLING_DISPUTE_DECIDE_ROLES)
+  @RequirePermission('billing_disputes', 'approve')
   @ApiOkResponse({ type: BillingDisputeResponse })
   @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Your own proposal.' })
@@ -146,7 +142,7 @@ export class BillingDisputesController {
 
   @Post(':id/withdraw')
   @HttpCode(200)
-  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @RequirePermission('billing_disputes', 'edit')
   @ApiOkResponse({ type: BillingDisputeResponse })
   @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Not the recorder or the Owner.' })
@@ -160,7 +156,7 @@ export class BillingDisputesController {
   }
 
   @Post(':id/attachments')
-  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @RequirePermission('billing_disputes', 'edit')
   @UseInterceptors(DocumentUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -187,6 +183,7 @@ export class BillingDisputesController {
   }
 
   @Get(':id/attachments/:attachmentId')
+  @RequirePermission('billing_disputes', 'view')
   @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The file, as an attachment.',

@@ -16,8 +16,6 @@ import {
 import type { InvoiceResponse } from './dto/invoice.response.js';
 import { invoiceNumberForFile } from './invoice-number.js';
 
-const COMPANY = 'First Attempt';
-
 const LEFT = 48;
 const RIGHT = A4.width - 48;
 /** Where text may not go below on a page (the footer sits under it). */
@@ -54,15 +52,15 @@ export function invoiceFileName(invoice: InvoiceResponse): string {
 }
 
 /**
- * The invoice as an A4 tax invoice (T-510, D-045): First Attempt's and the client's GSTIN, the billed
+ * The invoice as an A4 tax invoice (T-510, D-045): the agency's and the client's GSTIN, the billed
  * joinings with their fees, the GST split (CGST and SGST within a state, IGST between states) and the
  * total. Every amount is what the invoice stored when it was raised; nothing is worked out again here.
  * More joinings than fit on a page continue on the next one. A void invoice says so at the top.
  *
- * Statutory details (T-518, D-098) print from the values the invoice copied when it was raised: First
- * Attempt's name, address and PAN, the client's address and PAN, place of supply, the SAC code per line,
+ * Statutory details (T-518, D-098) print from the values the invoice copied when it was raised: the
+ * agency's legal name, address and PAN, the client's address and PAN, place of supply, the SAC code per line,
  * the total in words, the bank to pay, terms and signatory. "Reverse charge: No" is a constant. An invoice
- * raised before T-518 has none of them stored and prints without those lines.
+ * raised before T-518 has none of them stored and prints without those lines, under `agencyName` (T-2508d).
  *
  * Branding (T-827, D-690) is the agency's own look at the time of printing, never copied onto the invoice:
  * its logo above the heading on the first page, the accent colour on the heading, a tagline under it and
@@ -70,6 +68,7 @@ export function invoiceFileName(invoice: InvoiceResponse): string {
  */
 export function invoicePdf(
   invoice: InvoiceResponse,
+  agencyName: string,
   branding: InvoiceBranding | null = null,
 ): Buffer {
   const { number } = invoice;
@@ -137,7 +136,7 @@ export function invoicePdf(
   /** A fresh page for what did not fit, with a short heading and (for the table) the column titles. */
   const continuePage = (withTable: boolean) => {
     startPage();
-    text(LEFT, 11, st.companyName ?? COMPANY, { bold: true });
+    text(LEFT, 11, st.companyName ?? agencyName, { bold: true });
     text(RIGHT, 9, `Tax invoice ${number} (continued)`, {
       gray: GRAY,
       right: true,
@@ -222,7 +221,7 @@ export function invoicePdf(
   stack([
     { value: 'FROM', size: 8, gap: 0, gray: GRAY },
     {
-      value: fitText(st.companyName ?? COMPANY, 12, BLOCK_WIDTH, true),
+      value: fitText(st.companyName ?? agencyName, 12, BLOCK_WIDTH, true),
       size: 12,
       gap: 15,
       bold: true,
@@ -393,7 +392,7 @@ export function invoicePdf(
   if (st.signatoryName) {
     room(90);
     y -= 6;
-    text(RIGHT, 10, `For ${st.companyName ?? COMPANY}`, {
+    text(RIGHT, 10, `For ${st.companyName ?? agencyName}`, {
       bold: true,
       right: true,
     });

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { Leaderboard } from "./leaderboard";
 
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "BOSS" }) }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("./activity-sheet", () => ({ ActivitySheet: () => null }));

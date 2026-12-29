@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
 import {
   PERMISSION_MODULE_KEYS,
+  PERMISSION_TARGET_ROLES,
   canManagePermissions,
   defaultPermission,
   isEnforcedPermission,
   isGrantablePermission,
   isPermissionModule,
   permissionActionsOf,
+  permissionModuleLabel,
   resolvePermission,
 } from "./permissions.js";
 import { ROLES } from "./roles.js";
@@ -36,6 +38,22 @@ describe("permissions", () => {
 
   it("the Owner always holds everything", () => {
     expect(resolvePermission({ role: "BOSS", module: "clients", action: "edit", roleEffect: "DENY", userEffect: "DENY" })).toBe(true);
+  });
+
+  it("T-2135: the asks upward are not the Owner's, whatever an override says; every other action is", () => {
+    const notOwner = PERMISSION_MODULE_KEYS.flatMap((module) => permissionActionsOf(module).filter((action) => !resolvePermission({ role: "BOSS", module, action, userEffect: "GRANT" })).map((action) => `${module}.${action}`));
+    expect(notOwner).toEqual(["client_billing_rules.create", "stage_requests.create", "feedback.create"]);
+  });
+
+  it("T-2135: no action is offered that nobody but the Owner holds, and each module has its own plain label", () => {
+    for (const module of PERMISSION_MODULE_KEYS) {
+      for (const action of permissionActionsOf(module)) {
+        expect(PERMISSION_TARGET_ROLES.some((r) => defaultPermission(r, module, action)), `${module}.${action}`).toBe(true);
+      }
+      expect(permissionModuleLabel(module)).toMatch(/^[A-Z][A-Za-z -]+$/);
+    }
+    const labels = PERMISSION_MODULE_KEYS.map(permissionModuleLabel);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 
   it("a client write can only be granted to a role that runs clients", () => {
@@ -102,6 +120,8 @@ describe("permissions", () => {
     expect(permissionActionsOf("accounting")).toEqual(["export"]);
     expect(isEnforcedPermission("clients", "export")).toBe(false);
     expect(isPermissionModule("nope")).toBe(false);
-    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "candidates", "requirement_history", "vendors", "invoices", "payments", "payroll", "payroll_disbursements", "reports", "report_builder", "interviews", "joinings", "joining_billing", "leads", "expenses", "tasks", "employees", "employee_history", "employee_salary", "employee_documents", "employee_identity", "assets", "deployments", "deployment_settlement", "attendance", "leaves", "attendance_shortfalls", "accounting"]);
+    // Reading the questions is part of putting a candidate forward, so there is no switch for it (D-22135).
+    expect(permissionActionsOf("prescreening")).toEqual(["create", "edit", "delete"]);
+    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "candidates", "requirement_history", "vendors", "invoices", "payments", "payroll", "payroll_disbursements", "reports", "report_builder", "interviews", "joinings", "joining_billing", "leads", "expenses", "tasks", "employees", "employee_history", "employee_salary", "employee_documents", "employee_identity", "assets", "deployments", "deployment_settlement", "attendance", "leaves", "attendance_shortfalls", "client_contacts", "client_agreements", "client_documents", "client_commercial", "client_billing_rules", "client_fee_revisions", "client_rate_escalations", "client_escalations", "client_covers", "client_submission_fields", "client_deposits", "invoice_drafts", "invoice_notes", "staffing_extras", "receipts", "collections", "write_offs", "billing_disputes", "vendor_payouts", "vendor_payout_holds", "vendor_recoveries", "vendor_statement", "vendor_documents", "vendor_agreement_terms", "vendor_onboarding", "vendor_registration_links", "vendor_broadcasts", "vendor_tickets", "vendor_visibility", "vendor_covers", "vendor_recruiters", "vendor_logins", "timesheets", "performance", "team_targets", "rewards", "incentives", "incentive_forecast", "incentive_payments", "incentive_rules", "daily_counts", "meetings", "announcements", "policies", "policy_records", "payroll_settings", "stage_requests", "replacement_cases", "replacement_reminders", "prescreening", "rejection_reasons", "candidate_merge", "reengagement", "feedback", "accounting"]);
   });
 });

@@ -453,13 +453,13 @@ export class LeavesService {
       const halfDays = countLeaveHalfDays(
         dto.startDate,
         dto.endDate,
-        // A holiday for another department is a working day for this person (T-2190, D-22190).
+        // Their own weekly offs (T-2331a, D-22331a); a holiday for another department is a working day for this person (T-2190, D-22190).
         await this.policy.rules(
           caller.agencyId,
           dto.startDate,
           dto.endDate,
+          { id: caller.id, ...me },
           tx,
-          me.department,
         ),
         { startHalf, endHalf },
       );

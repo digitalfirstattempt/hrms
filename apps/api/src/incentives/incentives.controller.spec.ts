@@ -14,6 +14,7 @@ import {
 import { PaginationQuery } from '../common/pagination.query.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { rolesWithNoOverride } from '../permissions/route-roles.helper-spec.js';
 import { IncentiveReasonDto } from './dto/incentive-reason.dto.js';
 import { ListIncentivesQuery } from './dto/list-incentives.query.js';
 import { PayIncentiveDto } from './dto/pay-incentive.dto.js';
@@ -113,13 +114,13 @@ const ROUTES: {
 ];
 
 describe('IncentivesController access and wiring', () => {
-  it('mounts at /incentives and limits the controller to the read roles', () => {
+  it('mounts at /incentives with no controller-wide roles (each route has its permission)', () => {
     expect(Reflect.getMetadata(PATH_METADATA, IncentivesController)).toBe(
       'incentives',
     );
-    expect(Reflect.getMetadata(ROLES_KEY, IncentivesController)).toEqual([
-      ...INCENTIVE_READ_ROLES,
-    ]);
+    expect(
+      Reflect.getMetadata(ROLES_KEY, IncentivesController),
+    ).toBeUndefined();
     expect(INCENTIVE_READ_ROLES).toEqual([
       'BOSS',
       'MANAGER',
@@ -146,9 +147,9 @@ describe('IncentivesController access and wiring', () => {
     ({ name, method, path, roles, code }) => {
       expect(Reflect.getMetadata(METHOD_METADATA, handler(name))).toBe(method);
       expect(Reflect.getMetadata(PATH_METADATA, handler(name))).toBe(path);
-      const own = Reflect.getMetadata(ROLES_KEY, handler(name)) as
-        string[] | undefined;
-      expect(own).toEqual(roles ? [...roles] : undefined);
+      expect(rolesWithNoOverride(IncentivesController, handler(name))).toEqual([
+        ...(roles ?? INCENTIVE_READ_ROLES),
+      ]);
       expect(
         Reflect.getMetadata(HTTP_CODE_METADATA, handler(name)) as unknown,
       ).toBe(code);

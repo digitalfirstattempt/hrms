@@ -9,8 +9,10 @@ import {
   type ClientStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
+import { trimOrNull } from '../../common/text.js';
 
 /** Allowed `sort` values. A leading `-` sorts descending. */
 export const CLIENT_SORTS = [
@@ -60,6 +62,20 @@ export class ListClientsQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid manager.' })
   managerId?: string;
+
+  /** A live client custom field (`GET /custom-fields?entity=CLIENT`) to filter by; needs `customValue` (T-2421a). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid field.' })
+  customField?: string;
+
+  /** The value that field must have: exact for choice, number, date and yes/no (`true` or `false`), contains for text. */
+  @ApiPropertyOptional({ type: String, maxLength: 500 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  customValue?: string | null;
 
   @ApiPropertyOptional({ enum: CLIENT_SORTS, default: 'name' })
   @IsOptional()

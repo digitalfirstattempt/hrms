@@ -11,7 +11,7 @@ import { saveOnEnter } from "./inline-enter";
 import { fieldMessage, unplacedMessages } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
 import { useCreateRequirement, type CreateRequirementBody } from "@/app/(app)/requirements/_components/queries";
-import { ClientQuestionsList } from "@/app/(app)/clients/_components/client-questions-inline";
+import { ClientQuestionsList } from "@/components/patterns/client-questions-inline";
 
 /** The most openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
 const MAX_OPENINGS = 1000;

@@ -12,6 +12,7 @@ import { PERMISSION_KEY } from '../permissions/require-permission.decorator.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { StreamableFile } from '@nestjs/common';
 import { attachmentDisposition } from '../common/content-disposition.js';
+import { invoicePdf } from './invoice-pdf.js';
 import { InvoicesController } from './invoices.controller.js';
 import type { InvoicesService } from './invoices.service.js';
 import type { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
@@ -221,6 +222,7 @@ describe('InvoicesController handlers', () => {
     const webhooks = { emit: vi.fn().mockResolvedValue(undefined) };
     const branding = {
       invoiceBranding: vi.fn().mockResolvedValue({ logo: null }),
+      agencyName: vi.fn().mockResolvedValue('Deepa Staffing'),
     };
     const controller = new InvoicesController(
       invoices as unknown as InvoicesService,
@@ -321,6 +323,10 @@ describe('InvoicesController handlers', () => {
     });
     expect(invoices.findOne).toHaveBeenCalledWith(USER, ID);
     expect(branding.invoiceBranding).toHaveBeenCalledWith(USER);
+    expect(branding.agencyName).toHaveBeenCalledWith(USER);
+    expect(invoicePdf).toHaveBeenCalledWith({ id: ID }, 'Deepa Staffing', {
+      logo: null,
+    });
   });
 
   it('builds no PDF for an invoice out of scope', async () => {

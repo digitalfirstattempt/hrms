@@ -19,6 +19,10 @@ export class AttendanceImportResponse {
   @ApiProperty()
   created: number;
 
+  /** Past days left open that got the file's check-out (T-2190b); on a dry run, the ones that would. */
+  @ApiProperty()
+  completed: number;
+
   /** True when this was a check only (`?dryRun=true`): nothing was written. */
   @ApiProperty()
   dryRun: boolean;

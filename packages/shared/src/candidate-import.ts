@@ -25,12 +25,12 @@ export const CANDIDATE_IMPORT_FIELDS = [
   { key: "currentLocation", label: "Current location", required: false, aliases: ["currentlocation", "location", "city"] },
   { key: "education", label: "Education", required: false, aliases: ["education", "qualification", "degree"] },
   { key: "skills", label: "Skills", required: false, aliases: ["skills", "keyskills", "skillset", "skill"] },
-  { key: "ownsTwoWheeler", label: "Owns a two-wheeler", required: false, aliases: ["ownstwowheeler", "twowheeler", "bike", "ownsbike"] },
+  { key: "ownsTwoWheeler", label: "Owns a two-wheeler", required: false, aliases: ["ownstwowheeler", "ownsatwowheeler", "twowheeler", "bike", "ownsbike"] },
   { key: "dateOfBirth", label: "Date of birth", required: false, aliases: ["dateofbirth", "dob", "birthdate", "birthday"] },
   { key: "gender", label: "Gender", required: false, aliases: ["gender", "sex"] },
   { key: "source", label: "Source", required: false, aliases: ["source", "candidatesource", "leadsource", "sourcedfrom", "channel"] },
   { key: "notes", label: "Notes", required: false, aliases: ["notes", "note", "remarks", "remark", "comments"] },
-  { key: "consent", label: "Consent to store their data", required: false, aliases: ["consent", "consentgiven", "dataconsent"] },
+  { key: "consent", label: "Consent to store their data", required: false, aliases: ["consent", "consenttostoretheirdata", "consentgiven", "dataconsent"] },
 ] as const;
 
 export type CandidateImportFieldKey = (typeof CANDIDATE_IMPORT_FIELDS)[number]["key"];

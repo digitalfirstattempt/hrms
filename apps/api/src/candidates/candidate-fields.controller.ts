@@ -38,7 +38,6 @@ import { UpdateCandidateFieldDto } from './dto/update-candidate-field.dto.js';
  * Owner writes. Accounts has no use for them.
  */
 @Controller('candidate-fields')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class CandidateFieldsController {
   constructor(private readonly fields: CustomFieldsService) {}
 

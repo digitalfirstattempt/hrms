@@ -6,6 +6,11 @@ function cell(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
+/** An empty file to fill in: the header row alone, as CSV. */
+export function migrationTemplate(headers: readonly string[]): string {
+  return `﻿${headers.map(cell).join(",")}\r\n`;
+}
+
 /** The error report of a dry run (T-870): the file's own columns for every failed row, with its row and the reason first, ready to fix and upload again. */
 export function migrationErrorReport(headers: readonly string[], failed: readonly MigrationRow[]): string {
   const lines = [["Row", "Why it was not imported", ...headers].map(cell).join(",")];

@@ -30,7 +30,7 @@ const refuse = (status: number, code: string, message: string) => ({ data: undef
 function setup(candidates: readonly Candidate[] = ROWS) {
   const onReassigned = vi.fn();
   const onOpenChange = vi.fn();
-  mocks.useReassignOptions.mockReturnValue({ data: { items: OPTIONS, total: 1, page: 1, pageSize: 100 }, error: null, isPending: false });
+  mocks.useReassignOptions.mockReturnValue({ data: { pages: [{ items: OPTIONS }] }, error: null, isPending: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn() });
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>

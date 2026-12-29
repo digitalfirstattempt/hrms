@@ -1,6 +1,7 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MAX_PAGE_SIZE, VENDOR_POPUP_NOTIFICATION_KINDS } from "@fa/shared";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MAX_PAGE_SIZE, VENDOR_POPUP_NOTIFICATION_KINDS, type VendorTrendPeriod } from "@fa/shared";
 import { toast } from "sonner";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { errorMessage, unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -21,6 +22,8 @@ export type JobPayoutTerm = components["schemas"]["PortalPayoutTermResponse"];
 export type RequirementListParams = NonNullable<operations["VendorPortalRequirementsController_list"]["parameters"]["query"]>;
 export type PortalPayout = components["schemas"]["PortalPayoutResponse"];
 export type PayoutListParams = NonNullable<operations["VendorPortalPayoutsController_list"]["parameters"]["query"]>;
+/** The dashboard's monthly trend, this month's numbers and stage breakdown (T-2375d). */
+export type VendorTrends = components["schemas"]["VendorTrendsResponse"];
 export type SubmissionListParams = NonNullable<operations["VendorPortalController_list"]["parameters"]["query"]>;
 
 /** Every key of the vendor portal starts with this slug; `lib/vendor-session.ts` owns the session key under it. */
@@ -31,6 +34,29 @@ export function useSubmissions(params: SubmissionListParams) {
   return useQuery({
     queryKey: [...SUBMISSIONS, "list", params],
     queryFn: () => unwrap(api.GET("/vendor-portal/submissions", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The vendor's own candidates for a picker (`GET /vendor-portal/submissions`, a small page at a time with the next page on scroll, T-2444b). */
+export function useSubmissionOptions(q: string) {
+  return useInfiniteQuery({
+    queryKey: [...SUBMISSIONS, "options", q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/vendor-portal/submissions", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The dashboard's charts over the last `months` India months (`GET /vendor-portal/trends`, T-2375d). Keyed under the
+ * submissions, so a new or put-forward candidate reads it again.
+ */
+export function useVendorTrends(months: VendorTrendPeriod) {
+  return useQuery({
+    queryKey: [...SUBMISSIONS, "trends", months],
+    queryFn: () => unwrap(api.GET("/vendor-portal/trends", { params: { query: { months } } })),
     placeholderData: keepPreviousData,
   });
 }
@@ -425,8 +451,9 @@ export function useMarkNotificationRead() {
 export type PortalVerification = components["schemas"]["PortalVerificationResponse"];
 
 /** The signed-in vendor's own onboarding review (`GET /vendor-portal/verification`, T-846, D-296). */
-export function usePortalVerification() {
+export function usePortalVerification(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [VENDOR_PORTAL, "verification"],
     queryFn: () => unwrap(api.GET("/vendor-portal/verification")),
   });

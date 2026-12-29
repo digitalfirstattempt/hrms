@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_COMMERCIAL_FIELD_LABEL, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, canSetSubmissionFields, CLIENT_SERVICE_TYPE_LABEL, sourcingBasisPhrase, RENEWAL_READ_ROLES, canManage, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_BILLING_CYCLE_FIELD, CLIENT_BILLING_CYCLE_LABEL, CLIENT_DROP_PAYOUT_RULE_FIELD, CLIENT_DROP_PAYOUT_RULE_LABEL, CLIENT_COMMERCIAL_FIELD_LABEL, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, sourcingBasisPhrase, canManage, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
+import { useCustomFields } from "@/lib/custom-field-list";
+import { customValueLabel } from "@/lib/custom-fields";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { clientCode } from "@/lib/codes";
 import { billingFeeText } from "@/lib/fee-terms";
@@ -36,7 +38,7 @@ import { ClientStatusBadge } from "./client-status-badge";
 import { ClientFee } from "./client-fee";
 import { ContractChip } from "./contract-chip";
 import { useCan } from "@/lib/permissions";
-import { canSeeEscalations, canWriteClients, clientCities } from "./format";
+import { canWriteClients, clientCities } from "./format";
 import { useArchiveClient, useClient, type Client } from "./queries";
 
 /** One client in a centered dialog: its fields in groups, then its contacts and sub-lists. Edit and archive for the Owner and Managers. */
@@ -63,7 +65,17 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
   const canEditClient = useCan("clients", "edit");
   const canArchiveClient = useCan("clients", "delete");
   const canApproveClient = useCan("clients", "approve");
+  const seesCommercial = useCan("client_commercial", "view");
+  const seesAgreements = useCan("client_agreements", "view");
+  const seesDocuments = useCan("client_documents", "view");
+  const seesContacts = useCan("client_contacts", "view");
+  const seesRateEscalations = useCan("client_rate_escalations", "view");
+  const seesEscalations = useCan("client_escalations", "view");
+  const seesCovers = useCan("client_covers", "view");
+  const seesQuestions = useCan("client_submission_fields", "view");
+  const canSetQuestions = useCan("client_submission_fields", "edit");
   const { data: client, error } = useClient(clientId);
+  const customFields = useCustomFields("CLIENT");
   const archive = useArchiveClient();
   const [confirming, setConfirming] = useState(false);
 
@@ -176,6 +188,9 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
     { label: "Closing date", value: client.closingDate && formatBusinessDay(client.closingDate) },
   ];
 
+  // The agency's own client fields this role may see (T-2425); none defined = no group.
+  const custom: DetailItem[] = (customFields.data?.items ?? []).map((f) => ({ label: f.label, value: customValueLabel(f, client.customFields[f.id]), wide: f.type === "TEXTAREA" }));
+
   return (
     <>
       <SheetHeader className="pr-12">
@@ -215,20 +230,21 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           <DetailList title="Billing" items={billing} />
           <DetailList title="Fees and replacement" items={fees} />
           <DetailList title="Contract" items={contract} />
+          <DetailList title="Additional details" items={custom} />
         </div>
         <ClientApproval client={client} canDecide={canApprove} />
         {canSeeClientFee(me.role) && <ClientFeeEdits clientId={client.id} />}
         {canSeeClientFee(me.role) && <ClientCommercialEdits clientId={client.id} />}
-        {canReadClientCommercial(me.role) && <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />}
-        {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
-        {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
-        <ClientContacts clientId={client.id} canWrite={canWrite} />
-        <ClientSubmissionFields client={client} canSet={canSetSubmissionFields(me.role) && !archived} />
-        {canSetSubmissionFields(me.role) && <ClientCustomFields clientId={client.id} canEdit={!archived} />}
-        {canManage(me.role) && <ClientCovers client={client} canSet={canWrite} />}
-        {canReadClientAgreements(me.role) && <ClientGstCertificate clientId={client.id} canWrite={canWrite} />}
-        {canReadClientAgreements(me.role) && <ClientAgreements clientId={client.id} canWrite={canWrite} />}
-        {canReadClientAgreements(me.role) && <ClientDocuments clientId={client.id} canWrite={canWrite} canSeeArchived={canManage(me.role)} />}
+        {seesCommercial && <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />}
+        {seesRateEscalations && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
+        {seesEscalations && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
+        {seesContacts && <ClientContacts clientId={client.id} canWrite={canWrite} />}
+        <ClientSubmissionFields client={client} canSet={canSetQuestions && !archived} />
+        {seesQuestions && <ClientCustomFields clientId={client.id} canEdit={!archived} />}
+        {seesCovers && <ClientCovers client={client} canSet={canWrite} />}
+        {seesDocuments && <ClientGstCertificate clientId={client.id} canWrite={canWrite} />}
+        {seesAgreements && <ClientAgreements clientId={client.id} canWrite={canWrite} />}
+        {seesDocuments && <ClientDocuments clientId={client.id} canWrite={canWrite} canSeeArchived={canManage(me.role)} />}
         {canReadDeployments(me.role) && <ClientDeployments clientId={client.id} canWrite={canWriteDeployments(me.role) && !archived} maySeeSettlement={canSeeSettlement(me.role)} />}
         <ClientHistory clientId={client.id} />
       </SheetBody>

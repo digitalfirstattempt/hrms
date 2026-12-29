@@ -15,6 +15,7 @@ import { todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { FeedbackCard } from "./feedback-card";
 import { useFeedback, type Feedback, type FeedbackListParams } from "./queries";
 import { ReviewFeedbackSheet } from "./review-feedback-sheet";
@@ -49,6 +50,7 @@ function useFeedbackParams() {
 function MyFeedback({ title }: { title: string }) {
   const { page, setParams } = useFeedbackParams();
   const [sending, setSending] = useState(false);
+  const canSend = useCan("feedback", "create");
   const latest = useFeedback({ page: 1, pageSize: 1 });
   const sentToday = latest.data?.items[0]?.date === todayInIndia();
 
@@ -58,9 +60,11 @@ function MyFeedback({ title }: { title: string }) {
         title={title}
         description="Send your end-of-day update. Your team lead or manager reviews it and may reply."
         actions={
-          <Button onClick={() => setSending(true)} disabled={latest.isPending || sentToday}>
-            <Send /> {sentToday ? "Sent for today" : "Send today's feedback"}
-          </Button>
+          canSend && (
+            <Button onClick={() => setSending(true)} disabled={latest.isPending || sentToday}>
+              <Send /> {sentToday ? "Sent for today" : "Send today's feedback"}
+            </Button>
+          )
         }
       />
       <FeedbackList
@@ -77,6 +81,7 @@ function MyFeedback({ title }: { title: string }) {
 function TeamFeedback({ title }: { title: string }) {
   const { page, q, status = "PENDING", setParams } = useFeedbackParams();
   const [reviewing, setReviewing] = useState<Feedback | null>(null);
+  const canReview = useCan("feedback", "approve");
 
   return (
     <>
@@ -95,6 +100,7 @@ function TeamFeedback({ title }: { title: string }) {
         showAuthor
         onPage={(value) => setParams({ page: value > 1 ? String(value) : null })}
         action={(feedback) =>
+          canReview &&
           feedback.reviewedAt === null && (
             <Button size="sm" onClick={() => setReviewing(feedback)}>
               Review

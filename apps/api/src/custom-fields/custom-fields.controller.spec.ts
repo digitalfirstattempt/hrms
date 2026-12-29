@@ -62,7 +62,7 @@ describe('CustomFieldsController', () => {
       expect(rolesOf(m)).toEqual(['BOSS']);
     expect(
       Reflect.getMetadata('roles', CustomFieldsController) as string[],
-    ).toEqual(['BOSS', 'MANAGER', 'TL', 'RECRUITER']);
+    ).toEqual(['BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS']);
   });
 });
 

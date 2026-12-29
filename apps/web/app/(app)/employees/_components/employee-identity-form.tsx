@@ -7,6 +7,7 @@ import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { taxNumberProblems } from "@/lib/contact-fields";
 import { useUpdateEmployeeIdentity, type EmployeeIdentity, type UpdateEmployeeIdentityBody } from "./queries";
 
 /** The secret inputs: the request key, the form id, and what the API's pattern allows. */
@@ -43,6 +44,8 @@ export function EmployeeIdentityForm({
   const update = useUpdateEmployeeIdentity();
   const [removed, setRemoved] = useState<ReadonlySet<IdentitySecretField>>(new Set());
 
+  const [problems, setProblems] = useState<ReturnType<typeof taxNumberProblems>>({});
+
   const toggleRemoved = (field: IdentitySecretField) =>
     setRemoved((prev) => {
       const next = new Set(prev);
@@ -63,6 +66,9 @@ export function EmployeeIdentityForm({
       if (removed.has(field)) body[key] = null;
       else if (text(key)) body[key] = text(key);
     }
+    const found = taxNumberProblems(body);
+    setProblems(found);
+    if (Object.keys(found).length > 0) return;
     update.mutate(
       { employeeId, body },
       {
@@ -80,6 +86,7 @@ export function EmployeeIdentityForm({
         const label = IDENTITY_FIELD_LABEL[field];
         const current = identity[key];
         const isRemoved = removed.has(field);
+        const problem = !isRemoved && (key === "pan") ? problems[key] : undefined;
         return (
           <div key={field} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
             <Field
@@ -87,6 +94,7 @@ export function EmployeeIdentityForm({
               name={key}
               label={label}
               hint={isRemoved ? `${label} will be removed when you save.` : current ? `Saved as ${current}. Leave empty to keep it. ${hint}` : hint}
+              error={problem}
             >
               <Input
                 id={`identity-${key}`}

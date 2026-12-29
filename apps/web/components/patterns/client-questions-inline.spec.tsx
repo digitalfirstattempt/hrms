@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
-import { AddClientQuestionButton, ClientQuestionsList } from "./client-questions-inline";
+import { AddClientQuestionButton, ClientQuestionsList } from "@/components/patterns/client-questions-inline";
 
 const mocks = vi.hoisted(() => ({
   role: "BOSS" as string,
@@ -16,8 +16,9 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   refetch: vi.fn(),
 }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
-vi.mock("./client-custom-field-queries", () => ({
+vi.mock("@/components/patterns/client-custom-field-queries", () => ({
   useClientCustomFields: (clientId: string, enabled: boolean) => {
     mocks.reads.push({ clientId, enabled });
     return { data: mocks.pending ? undefined : { items: mocks.items }, error: mocks.error, isPending: mocks.pending, refetch: mocks.refetch };

@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, REWARD_STATUS_LABEL, ROLE_LABEL, canGrantRewards, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, REWARD_STATUS_LABEL, ROLE_LABEL, isOwner } from "@fa/shared";
 import { Award, Gift } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear, formatMonth } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useClaimReward, useHandOverReward, useRewards, useWithdrawReward, type Reward } from "./queries";
 
 const STATUS_TONE: Record<Reward["status"], Tone> = { GIVEN: "neutral", CLAIMED: "warning", HANDED_OVER: "success" };
@@ -26,6 +27,8 @@ const STATUS_TONE: Record<Reward["status"], Tone> = { GIVEN: "neutral", CLAIMED:
  */
 export function RewardsList({ month, page, onPage, showRecipient, emptyHint }: { month: string; page: number; onPage: (page: number) => void; showRecipient: boolean; emptyHint: string }) {
   const me = useCurrentUser();
+  const canWithdraw = useCan("rewards", "delete");
+  const canHandOver = useCan("rewards", "approve");
   const { data, isPending, error, isFetching } = useRewards({ month, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, onPage);
   const withdraw = useWithdrawReward();
@@ -47,7 +50,7 @@ export function RewardsList({ month, page, onPage, showRecipient, emptyHint }: {
 
   const step = (action: typeof claim, reward: Reward, done: string) =>
     action.mutate(reward.id, { onSuccess: () => toast.success(done), onError: (e) => toast.error(errorMessage(e)) });
-  const mayWithdraw = (reward: Reward) => canGrantRewards(me.role) && (isOwner(me.role) || reward.grantedBy.id === me.id);
+  const mayWithdraw = (reward: Reward) => canWithdraw && (isOwner(me.role) || reward.grantedBy.id === me.id);
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-busy={isFetching}>
@@ -94,7 +97,7 @@ export function RewardsList({ month, page, onPage, showRecipient, emptyHint }: {
                   </Button>
                 </div>
               )}
-              {reward.status === "CLAIMED" && reward.grantedBy.id === me.id && canGrantRewards(me.role) && (
+              {reward.status === "CLAIMED" && reward.grantedBy.id === me.id && canHandOver && (
                 <div>
                   <Button size="sm" disabled={handOver.isPending} onClick={() => step(handOver, reward, "Gift marked as handed over.")}>
                     Mark as handed over

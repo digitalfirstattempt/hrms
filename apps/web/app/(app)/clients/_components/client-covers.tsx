@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, todayInIndia } from "@/lib/datetime";
+import { useCan } from "@/lib/permissions";
 import { useCancelClientCover, useClientCovers, useCoverManagers, useCreateClientCover, type Client, type ClientCover } from "./queries";
 
 const STATUS_LABEL: Record<ClientCover["status"], string> = {
@@ -30,6 +31,8 @@ const STATUS_LABEL: Record<ClientCover["status"], string> = {
  * shows the Cover action; Cancel shows on a waiting or running cover and the API decides who may end it.
  */
 export function ClientCovers({ client, canSet }: { client: Client; canSet: boolean }) {
+  const canCover = useCan("client_covers", "create") && canSet;
+  const canEnd = useCan("client_covers", "delete");
   const [page, setPage] = useState(1);
   const { data, isPending, error, refetch } = useClientCovers(client.id, page);
   const cancel = useCancelClientCover(client.id);
@@ -37,7 +40,7 @@ export function ClientCovers({ client, canSet }: { client: Client; canSet: boole
 
   if (error) return <LoadError error={error} onRetry={refetch} />;
   if (isPending) return <Skeleton className="h-16" />;
-  if (!canSet && data.items.length === 0) return null;
+  if (!canCover && data.items.length === 0) return null;
   const open = data.items.some((c) => c.status === "PENDING" || c.status === "ACTIVE");
 
   return (
@@ -46,7 +49,7 @@ export function ClientCovers({ client, canSet }: { client: Client; canSet: boole
         <h3 id="client-covers-heading" className="text-overline text-muted-foreground uppercase">
           Manager cover
         </h3>
-        {canSet && !open && (
+        {canCover && !open && (
           <Button type="button" variant="outline" size="sm" onClick={() => setCreating(true)}>
             <Plus /> Cover
           </Button>
@@ -70,7 +73,7 @@ export function ClientCovers({ client, canSet }: { client: Client; canSet: boole
                     {formatBusinessDay(c.startsOn)} to {formatBusinessDay(c.endsOn)} · {STATUS_LABEL[c.status]}
                   </p>
                 </div>
-                {live && (
+                {live && canEnd && (
                   <Button
                     type="button"
                     variant="ghost"

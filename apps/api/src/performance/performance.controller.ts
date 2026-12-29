@@ -21,6 +21,7 @@ import { MY_PERFORMANCE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateRewardDto } from './dto/create-reward.dto.js';
 import {
@@ -54,7 +55,6 @@ import { TeamTargetsService } from './team-targets.service.js';
  * Owner and Managers (`REWARD_WRITE_ROLES`). Rows follow `peopleScope` and `rewardScope`.
  */
 @Controller('performance')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class PerformanceController {
   constructor(
     private readonly performance: PerformanceService,
@@ -64,7 +64,7 @@ export class PerformanceController {
   ) {}
 
   @Get('leaderboard')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('performance', 'view')
   @ApiOkResponse({ type: LeaderboardPage })
   @ApiBadRequestResponse({ description: 'The month is not valid.' })
   @ApiForbiddenResponse({
@@ -107,7 +107,7 @@ export class PerformanceController {
   }
 
   @Put('targets')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('performance', 'edit')
   @ApiOkResponse({ type: TargetResponse })
   @ApiBadRequestResponse({ description: 'A number or the month is not valid.' })
   @ApiNotFoundResponse({ description: 'Not a recruiter in your scope.' })
@@ -120,7 +120,7 @@ export class PerformanceController {
 
   /** Team targets (T-817, D-155): Team Lead teams with counted progress; a TL sees only their own. */
   @Get('teams')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('performance', 'view')
   @ApiOkResponse({ type: TeamPage })
   @ApiBadRequestResponse({ description: 'The month is not valid.' })
   listTeams(
@@ -131,7 +131,7 @@ export class PerformanceController {
   }
 
   @Put('teams/targets')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('team_targets', 'edit')
   @ApiOkResponse({ type: TeamTargetResponse })
   @ApiBadRequestResponse({ description: 'A number or the month is not valid.' })
   @ApiNotFoundResponse({ description: 'Not a team lead in your scope.' })
@@ -143,6 +143,7 @@ export class PerformanceController {
   }
 
   @Get('rewards')
+  @RequirePermission('rewards', 'view')
   @ApiOkResponse({ type: RewardPage })
   listRewards(
     @CurrentUser() user: SessionUser,
@@ -152,7 +153,7 @@ export class PerformanceController {
   }
 
   @Get('rewards/recipients')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('rewards', 'create')
   @ApiOkResponse({ type: RecipientPage })
   recipients(
     @CurrentUser() user: SessionUser,
@@ -162,7 +163,7 @@ export class PerformanceController {
   }
 
   @Post('rewards')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('rewards', 'create')
   @ApiCreatedResponse({ type: RewardResponse })
   @ApiBadRequestResponse({ description: 'A field or the month is not valid.' })
   @ApiNotFoundResponse({
@@ -176,7 +177,7 @@ export class PerformanceController {
   }
 
   @Post('rewards/:id/withdraw')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('rewards', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: RewardResponse })
   @ApiNotFoundResponse({
@@ -191,6 +192,7 @@ export class PerformanceController {
   }
 
   @Post('rewards/:id/claim')
+  @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
   @HttpCode(200)
   @ApiOkResponse({ type: RewardResponse })
   @ApiNotFoundResponse({ description: 'Not found or withdrawn.' })
@@ -206,7 +208,7 @@ export class PerformanceController {
   }
 
   @Post('rewards/:id/hand-over')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('rewards', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: RewardResponse })
   @ApiNotFoundResponse({ description: 'Not found or withdrawn.' })

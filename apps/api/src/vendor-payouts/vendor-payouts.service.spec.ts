@@ -980,22 +980,12 @@ describe('releasedOf (T-1729 wiring)', () => {
   const base = {
     status: 'DUE',
     heldAt: null as Date | null,
-    kind: 'FLAT' as VendorPayoutKind,
-    basisPoints: null as number | null,
     amountPaise: 8000,
     adjustmentPaise: 0,
     paidPaise: 0,
   };
-  it('scales a flat payout by the collected share', () => {
+  it('scales a payout of any kind by the collected share (T-1756)', () => {
     expect(releasedOf(base, invoice)).toBe(4000);
-  });
-  it('releases a percent payout in the share of the fee paid, as a flat one (T-1756)', () => {
-    expect(
-      releasedOf(
-        { ...base, kind: 'PERCENT_OF_CTC', basisPoints: 1000 },
-        invoice,
-      ),
-    ).toBe(4000);
   });
   it('counts the adjustment in what is owed', () => {
     expect(releasedOf({ ...base, adjustmentPaise: 2000 }, invoice)).toBe(5000);

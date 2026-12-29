@@ -12,20 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { saveBlob } from "@/lib/save-blob";
-import { attendanceErrorReport } from "./attendance-import-report";
+import { attendanceErrorReport, importSummary } from "./attendance-import-report";
 import { previewAttendanceCsv, type ImportPreview } from "./attendance-import-preview";
 import { useCheckAttendanceImport, useImportAttendance, type AttendanceImportResult } from "./queries";
 
 const TEMPLATE = "email,date,check_in,check_out\n";
-
-/** `1 day` / `3 days`. */
-const days = (count: number) => `${count} ${count === 1 ? "day" : "days"}`;
-
-/** The summary line: what was added and what was left out. */
-function importSummary(result: AttendanceImportResult) {
-  if (result.dryRun) return `Check only, nothing was saved: ${days(result.created)} would be added, ${result.rejected.length} would not be imported.`;
-  return `${days(result.created)} added, ${result.rejected.length} not imported.`;
-}
 
 function downloadTemplate() {
   saveBlob(new Blob([TEMPLATE], { type: "text/csv" }), "attendance-template.csv");
@@ -43,7 +34,7 @@ export function AttendanceImportSheet({ open, onOpenChange }: { open: boolean; o
       <SheetContent size="xl">
         <SheetHeader>
           <SheetTitle>Import attendance from CSV</SheetTitle>
-          <SheetDescription>Record days for people in your attendance scope. A day that already has attendance is never changed.</SheetDescription>
+          <SheetDescription>Record days for people in your attendance scope. Times already recorded are never changed; a day left open more than two days ago takes the file&apos;s check-out.</SheetDescription>
         </SheetHeader>
         {open && <ImportForm onClose={() => onOpenChange(false)} />}
       </SheetContent>

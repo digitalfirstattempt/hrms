@@ -1078,7 +1078,6 @@ describe('payoutNotices money, gaps (r2-11)', () => {
       percent.amountPaise,
       percent.invoice!,
       percent.invoice!.receipts,
-      percent,
     );
     // Half the invoice received releases half the payout; the full collection releases the rest.
     expect(expected.map((r) => r.releasedPaise)).toEqual([

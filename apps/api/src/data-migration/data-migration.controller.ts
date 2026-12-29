@@ -96,7 +96,7 @@ export class DataMigrationController {
   @UseInterceptors(DataMigrationInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
-    description: `${FILE_NOTE} \`mapping\` names the file column for each field; \`validateOnly=true\` is the dry run: it checks every row and adds nothing.`,
+    description: `${FILE_NOTE} \`mapping\` names the file column for each field and \`customMapping\` the column for each custom field id; \`validateOnly=true\` is the dry run: it checks every row and adds nothing.`,
     schema: {
       type: 'object',
       required: ['file', 'entity', 'mapping'],
@@ -107,6 +107,7 @@ export class DataMigrationController {
           enum: ['CLIENT', 'REQUIREMENT', 'CANDIDATE'],
         },
         mapping: { type: 'string' },
+        customMapping: { type: 'string' },
         consentSource: { type: 'string' },
         validateOnly: { type: 'string', enum: ['true', 'false'] },
         updateExisting: { type: 'string', enum: ['true', 'false'] },

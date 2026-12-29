@@ -6,6 +6,7 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import { InvoiceNotesView } from "./invoice-notes-view";
 
 const mocks = vi.hoisted(() => ({ notes: [] as unknown[], lines: undefined as unknown, linesError: null as unknown, linesAsked: [] as unknown[][], raise: vi.fn() }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/invoices/notes", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: "ACCOUNTS" }) }));

@@ -673,7 +673,8 @@ export class AttendanceService {
 
   /**
    * Credits comp-off for the days an attendance import just wrote (T-2318, D-22318): a day with a check-out on a
-   * holiday of the person's department earns one credit through `writeCompOff`, like a live check-out. An imported day
+   * holiday of the person's department earns one credit through `writeCompOff`, like a live check-out. So does a past day
+   * left open that the import gave its check-out (T-2190b, D-22190b). An imported day
    * is final (an import never sets `checkOutBySignOut`) and is credited at any age. A day with no check-out earns none.
    * Never fails the import: an error is logged. Returns how many credits were written.
    */
@@ -708,7 +709,14 @@ export class AttendanceService {
         const holiday = holidays.get(row.id);
         if (!holiday) continue;
         const worked = workedMinutes(row.checkInAt, row.checkOutAt, row.breaks);
-        if (await this.writeCompOff(row, holiday, worked)) credited += 1;
+        // One day that cannot be credited never costs the others theirs.
+        try {
+          if (await this.writeCompOff(row, holiday, worked)) credited += 1;
+        } catch (error) {
+          this.logger.error(
+            `Could not credit comp-off for imported day ${row.id}: ${errorName(error)}`,
+          );
+        }
       }
       return credited;
     } catch (error) {
@@ -736,7 +744,7 @@ export class AttendanceService {
       if (rules.holidays.size === 0) continue;
       for (const day of open) {
         if (day.user.agencyId !== agencyId) continue;
-        const name = dayRulesFor(rules, day.user.department).holidays.get(
+        const name = dayRulesFor(rules, day.user).holidays.get(
           fromDbDate(day.day),
         );
         if (name) out.set(day.id, name);
@@ -1107,15 +1115,9 @@ export class AttendanceService {
         take: 40,
       }),
     ]);
-    // The person's holidays (for everyone or their department) and half-day threshold (T-2190, D-22190).
+    // The person's weekly offs (T-2331a), holidays (for everyone or their department) and half-day threshold (T-2190, D-22190).
     const [rules, personRules] = await Promise.all([
-      this.policy.rules(
-        caller.agencyId,
-        range.first,
-        range.last,
-        undefined,
-        person.department,
-      ),
+      this.policy.rules(caller.agencyId, range.first, range.last, person),
       this.rules.rulesOf(caller.agencyId, person.id),
     ]);
     const { days, summary } = foldMonth(

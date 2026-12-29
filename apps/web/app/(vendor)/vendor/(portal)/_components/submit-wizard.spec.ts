@@ -1,4 +1,4 @@
-import { missingVendorGateFields, VENDOR_SUBMISSION_GATE_FIELDS } from "@fa/shared";
+import { EMAIL_MESSAGE, missingVendorGateFields, PHONE_MESSAGE, VENDOR_SUBMISSION_GATE_FIELDS } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import { rupeeInputToPaise } from "@/lib/money";
 import { RESUME_MAX_BYTES } from "@/lib/resume-file";
@@ -166,7 +166,18 @@ describe("validateStep: Candidate details", () => {
     expect(validateStep(1, { ...good, notice: "0" }, none).notice).toBeUndefined();
   });
 
-  it("does not check the email or the consent here", () => {
+  it.each([
+    ["98765", "deepa@example.com", { phone: PHONE_MESSAGE }],
+    ["022 2345 6789", " ", { phone: PHONE_MESSAGE }],
+    ["+91 98765 43210", "deepa@example", { email: EMAIL_MESSAGE }],
+    ["123", "x", { phone: PHONE_MESSAGE, email: EMAIL_MESSAGE }],
+    ["09876543210", "deepa@example.com", {}],
+  ])("checks mobile %j and email %j with the shared rules (T-2441b)", (phone, email, errors) => {
+    expect(validateStep(1, { ...good, phone, email }, none)).toEqual(errors);
+    expect(submitBody({ ...good, phone, email }) === null).toBe(Object.keys(errors).length > 0);
+  });
+
+  it("does not ask for the email or the consent here", () => {
     expect(validateStep(1, { ...good, email: "", consent: false }, none)).toEqual({});
   });
 });

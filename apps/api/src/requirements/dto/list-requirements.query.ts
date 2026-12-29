@@ -52,4 +52,18 @@ export class ListRequirementsQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid assignee.' })
   assigneeId?: string;
+
+  /** A live custom field of jobs (`GET /custom-fields?entity=REQUIREMENT`) to filter by; needs `customValue` (T-2426). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid field.' })
+  customField?: string;
+
+  /** The value that field must have: exact for choice, number, date and yes/no (`true` or `false`), contains for text. */
+  @ApiPropertyOptional({ type: String, maxLength: 500 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  customValue?: string | null;
 }

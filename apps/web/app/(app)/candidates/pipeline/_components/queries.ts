@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE, offerLetterFileName, type Stage, type SubmissionOrigin, type SubmissionStatus } from "@fa/shared";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -19,9 +20,6 @@ const PIPELINE = ["candidates", "pipeline"] as const;
 
 /** Mail attempts listed under one letter version. */
 export const OFFER_EMAILS_SHOWN = 10;
-
-/** Picker results shown at once while searching. */
-const PICKER_SIZE = 8;
 
 /**
  * One board column: the submissions at `stage` in one of its columns (`GET /submissions?stage=&customStageId=`: a custom
@@ -197,11 +195,13 @@ export function useDuplicateCheck(candidateId: string | null, requirementId: str
   });
 }
 
-/** Candidates in the caller's scope matching `q`, for the add picker (`GET /candidates`). */
+/** Candidates in the caller's scope matching `q`, for the add picker (`GET /candidates`), a small page at a time with the next page on scroll (T-2444b). */
 export function useCandidateOptions(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [...PIPELINE, "candidate-options", q],
-    queryFn: () => unwrap(api.GET("/candidates", { params: { query: { q: q || undefined, pageSize: PICKER_SIZE } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/candidates", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }

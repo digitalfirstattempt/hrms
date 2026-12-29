@@ -88,28 +88,6 @@ export function useAssignmentChanges(id: string, page: number) {
   });
 }
 
-/** Matches a picker shows at once; the person searches for the rest. */
-export const PICKER_SIZE = 8;
-
-/**
- * Clients matching `q` (`GET /clients`, sorted by name), in the caller's scope. `status` = `ACTIVE`
- * for the add form (the API only takes active clients). One page only (T-719): the client filter asks
- * for `MAX_PAGE_SIZE` and offers a search box when there are more, the add form's picker asks for
- * `PICKER_SIZE` and always searches. Recruiters can't read clients, so they never call it.
- */
-export function useClientOptions(
-  enabled: boolean,
-  q: string,
-  { status, approvalStatus, pageSize = MAX_PAGE_SIZE }: { status?: "ACTIVE"; approvalStatus?: "APPROVED"; pageSize?: number } = {},
-) {
-  return useQuery({
-    queryKey: [REQUIREMENTS, "clients", status ?? "all", approvalStatus ?? "any", q, pageSize],
-    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, status, approvalStatus, pageSize } } })),
-    enabled,
-    placeholderData: keepPreviousData,
-  });
-}
-
 /** One client by id (`GET /clients/:id`), to name the client filter's choice when it is not on the current page. */
 export function useClientName(id: string | undefined) {
   return useQuery({
@@ -432,11 +410,12 @@ export function useVendorPickerOptions(enabled: boolean, q: string) {
 
 export type PayoutTerm = components["schemas"]["RequirementPayoutTermResponse"];
 
-/** The terms the caller may read on a requirement (`GET /requirements/:id/payout-terms`, T-1733): everyone's for Owner and Manager, own for the rest. */
-export function usePayoutTerms(requirementId: string) {
+/** One page of the terms the caller may read on a requirement (`GET /requirements/:id/payout-terms`, T-1733): everyone's for Owner and Manager, own for the rest. */
+export function usePayoutTerms(requirementId: string, page: number) {
   return useQuery({
-    queryKey: [REQUIREMENTS, "payout-terms", requirementId],
-    queryFn: () => unwrap(api.GET("/requirements/{id}/payout-terms", { params: { path: { id: requirementId }, query: { pageSize: MAX_PAGE_SIZE } } })),
+    queryKey: [REQUIREMENTS, "payout-terms", requirementId, "terms", page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/payout-terms", { params: { path: { id: requirementId }, query: { page, pageSize: MAX_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
   });
 }
 

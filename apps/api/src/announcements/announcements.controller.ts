@@ -16,10 +16,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { ANNOUNCING_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { AnnouncementsService } from './announcements.service.js';
 import {
   AnnouncementPage,
@@ -48,7 +47,7 @@ export class AnnouncementsController {
   }
 
   @Post()
-  @Roles(...ANNOUNCING_ROLES)
+  @RequirePermission('announcements', 'create')
   @ApiCreatedResponse({ type: AnnouncementResponse })
   @ApiBadRequestResponse({
     description: 'Missing or too long title or message.',
@@ -79,7 +78,7 @@ export class AnnouncementsController {
   }
 
   @Post(':id/archive')
-  @Roles(...ANNOUNCING_ROLES)
+  @RequirePermission('announcements', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: AnnouncementResponse })
   @ApiNotFoundResponse({ description: 'Not found, archived, or not yours.' })

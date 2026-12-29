@@ -27,13 +27,17 @@ export function unknownPlaceholders(text: string): string[] {
 /**
  * The letter's text with each `{{placeholder}}` filled from the stored values: the date as
  * "3 Nov 2026" and the CTC as "INR 6,00,000.00" (the built-in PDF fonts have no rupee sign). A name
- * that is not a placeholder stays as typed; the API refuses such text when it is saved.
+ * that is not a placeholder stays as typed; the API refuses such text when it is saved. `{{agencyName}}` is filled when the
+ * letter is saved or mailed (T-2508d), never here.
  */
 export function renderOfferBody(
   body: string,
   values: OfferLetterValues,
 ): string {
-  const filled: Record<OfferLetterPlaceholder, string> = {
+  const filled: Record<
+    Exclude<OfferLetterPlaceholder, 'agencyName'>,
+    string
+  > = {
     candidateName: values.candidateName,
     designation: values.designation,
     clientName: values.clientName,
@@ -41,6 +45,6 @@ export function renderOfferBody(
     ctc: formatInr(values.annualCtcPaise),
   };
   return body.replace(PLACEHOLDER, (whole, name: string) =>
-    KNOWN.includes(name) ? filled[name as OfferLetterPlaceholder] : whole,
+    Object.hasOwn(filled, name) ? filled[name as keyof typeof filled] : whole,
   );
 }

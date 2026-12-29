@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, canDecideVendorLiability, canRecordVendorLiability, canWriteReplacementCases } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { HandCoins, History, Link2, Mail, Repeat, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
-import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { CancelReplacementDialog, LinkReplacementDialog } from "./replacement-case-dialogs";
 import { ReplacementEmailsSheet } from "./replacement-emails-sheet";
 import { ReplacementLiability } from "./replacement-liability";
@@ -30,10 +30,13 @@ import { replacementDaysLabel, sourceLabel } from "./views";
 export function ReplacementCasesTable({ page, setPage }: { page: number; setPage: (page: number) => void }) {
   const { data, isPending, error, isFetching } = useReplacementCases(page, DEFAULT_PAGE_SIZE);
   const email = useEmailReplacementReminder();
-  const role = useCurrentUser().role;
-  const canWrite = canWriteReplacementCases(role);
+  const canRemind = useCan("replacement_reminders", "create");
+  const canLink = useCan("replacement_cases", "edit");
+  const canCancel = useCan("replacement_cases", "delete");
+  const canRecordLiability = useCan("vendor_recoveries", "create");
+  const canDecideLiability = useCan("vendor_recoveries", "approve");
   // A missed deadline offers the vendor liability to the people who record or approve one (T-1700, FLOW-044).
-  const canLiability = canRecordVendorLiability(role) || canDecideVendorLiability(role);
+  const canLiability = canRecordLiability || canDecideLiability;
   const [liability, setLiability] = useState<ReplacementCase | null>(null);
   const [history, setHistory] = useState<ReplacementCase | null>(null);
   const [linking, setLinking] = useState<ReplacementCase | null>(null);
@@ -106,23 +109,25 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
                   </Button>
                 {row.status === "OPEN" && (
                   <>
-                    <Button variant="outline" size="sm" disabled={email.isPending} aria-label={`Email reminder for ${row.originalJoining.candidate.name}`} onClick={() => send(row)}>
-                      <Mail /> <span className="max-sm:sr-only">Email reminder</span>
-                    </Button>
+                    {canRemind && (
+                      <Button variant="outline" size="sm" disabled={email.isPending} aria-label={`Email reminder for ${row.originalJoining.candidate.name}`} onClick={() => send(row)}>
+                        <Mail /> <span className="max-sm:sr-only">Email reminder</span>
+                      </Button>
+                    )}
                     {canLiability && row.overdue && (
                       <Button variant="outline" size="sm" aria-label={`Vendor liability for ${row.originalJoining.candidate.name}`} onClick={() => setLiability(row)}>
                         <HandCoins /> <span className="max-sm:sr-only">Liability</span>
                       </Button>
                     )}
-                    {canWrite && (
-                      <>
-                        <Button variant="outline" size="sm" aria-label={`Link replacement for ${row.originalJoining.candidate.name}`} onClick={() => setLinking(row)}>
-                          <Link2 /> <span className="max-sm:sr-only">Link</span>
-                        </Button>
-                        <Button variant="ghost" size="sm" aria-label={`Cancel replacement case for ${row.originalJoining.candidate.name}`} onClick={() => setCancelling(row)}>
-                          <X /> <span className="max-sm:sr-only">Cancel</span>
-                        </Button>
-                      </>
+                    {canLink && (
+                      <Button variant="outline" size="sm" aria-label={`Link replacement for ${row.originalJoining.candidate.name}`} onClick={() => setLinking(row)}>
+                        <Link2 /> <span className="max-sm:sr-only">Link</span>
+                      </Button>
+                    )}
+                    {canCancel && (
+                      <Button variant="ghost" size="sm" aria-label={`Cancel replacement case for ${row.originalJoining.candidate.name}`} onClick={() => setCancelling(row)}>
+                        <X /> <span className="max-sm:sr-only">Cancel</span>
+                      </Button>
                     )}
                   </>
                 )}

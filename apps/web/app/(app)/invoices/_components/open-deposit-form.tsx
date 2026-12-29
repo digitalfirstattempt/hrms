@@ -5,7 +5,7 @@ import { DEPOSIT_KINDS, DEPOSIT_KIND_LABEL, DEPOSIT_NOTE_MAX, DEPOSIT_REFERENCE_
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { todayInIndia } from "@/lib/datetime";
 import { rupeeInputToPaise } from "@/lib/money";
-import { useDepositAgreements, useDepositClientOptions, useOpenDeposit } from "./queries";
+import { useDepositAgreements, useInvoiceClientOptions, useOpenDeposit } from "./queries";
 
 const NONE = "none";
 
@@ -21,7 +21,7 @@ const NONE = "none";
 export function OpenDepositForm({ onDone }: { onDone: () => void }) {
   const open = useOpenDeposit();
   const search = useSettledSearch();
-  const clients = useDepositClientOptions(search.q);
+  const clients = pagedPicker(useInvoiceClientOptions(search.q));
   const [client, setClient] = useState<PickerOption | null>(null);
   const [kind, setKind] = useState<DepositKind>("SECURITY_DEPOSIT");
   const [agreementId, setAgreementId] = useState(NONE);
@@ -70,6 +70,7 @@ export function OpenDepositForm({ onDone }: { onDone: () => void }) {
       </DialogHeader>
       <Form error={open.error} onSubmit={onSubmit} aria-label="Add deposit" className="grid max-h-[70vh] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-0.5">
         <OptionPicker
+          {...clients.props}
           id="clientId"
           label="Client"
           placeholder="Search by name, city or code"
@@ -80,9 +81,7 @@ export function OpenDepositForm({ onDone }: { onDone: () => void }) {
           }}
           typed={search.typed}
           onType={search.setTyped}
-          loadError={clients.error}
-          isPending={clients.isPending}
-          options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: [c.industry, c.city].filter(Boolean).join(" · ") || "Client" }))}
+          options={clients.items?.map((c) => ({ id: c.id, title: c.name, detail: [c.industry, c.city].filter(Boolean).join(" · ") || "Client" }))}
           emptyHint="No client matches."
         />
         <Field id="kind" label="Kind" required>

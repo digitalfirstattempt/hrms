@@ -7,6 +7,7 @@ import { CandidateContacts } from "./candidate-contacts";
 
 const mocks = vi.hoisted(() => ({ mutate: vi.fn(), onLogged: vi.fn(), log: {} as object }));
 
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: "RECRUITER" }) }));

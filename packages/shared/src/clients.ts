@@ -237,10 +237,6 @@ export function canSeeClientFee(role: string): boolean {
  */
 export const CLIENT_COMMERCIAL_READ_ROLES = CLIENT_FEE_HISTORY_ROLES;
 
-export function canReadClientCommercial(role: string): boolean {
-  return canSeeClientFee(role);
-}
-
 /**
  * Onboarding approval of a client (T-831, F-098, D-222). The API's Prisma enum
  * `ClientApprovalStatus` uses this list. New clients start `PENDING`; the Owner or the client's

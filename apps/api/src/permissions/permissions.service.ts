@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   PERMISSION_MODULE_KEYS,
+  defaultPermission,
   isEnforcedPermission,
   isGrantablePermission,
   isOwner,
@@ -55,7 +56,8 @@ export class PermissionsService {
     module: PermissionModule,
     action: PermissionAction,
   ): Promise<boolean> {
-    if (isOwner(user.role)) return true;
+    // No override can target the Owner, so the default answers (D-22135: a few asks upward are not the Owner's).
+    if (isOwner(user.role)) return defaultPermission(user.role, module, action);
     const rows = await this.prisma.permissionOverride.findMany({
       where: {
         agencyId: user.agencyId,

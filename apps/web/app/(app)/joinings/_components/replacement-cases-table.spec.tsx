@@ -6,6 +6,7 @@ import type { ReplacementCase } from "./queries";
 import { ReplacementCasesTable } from "./replacement-cases-table";
 
 const list = vi.hoisted(() => ({ items: [] as unknown[] }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) => stage }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "RECRUITER" }) }));
 vi.mock("./queries", () => ({

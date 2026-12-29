@@ -1,12 +1,13 @@
 import { CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCE_LABEL, EMAIL_MESSAGE, isEmail, normalizePhone, PHONE_MESSAGE, type CandidateGender, type CandidateSource } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
-import type { CandidateField } from "@/lib/candidate-fields";
 import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
-import { customValueLabel, type CustomBody } from "@/lib/custom-fields";
+import type { CustomBody } from "@/lib/custom-fields";
 import { experienceToMonths } from "./format";
 import type { CreateCandidateBody, DuplicateParams } from "./queries";
+
+export { customReviewRows } from "@/lib/custom-fields";
 
 /**
  * The steps of the add-candidate wizard (T-2378, D-22378, spec R-6, PT-7, PT-8) by API property: every property the
@@ -245,14 +246,6 @@ export type CandidateReviewFields = {
   /** The candidate status rows (`statusReviewRows`, T-2442), at the end of "Source and resume"; none when left out. */
   status?: readonly { label: string; value: string | null }[];
 };
-
-/** The review rows of the agency's custom fields from the typed values (`customFieldsBody`'s body; none when it has errors). */
-export function customReviewRows(fields: readonly CandidateField[], body: CustomBody | undefined): { label: string; value: string | null }[] {
-  return fields.map((field) => {
-    const value = body?.[field.id];
-    return { label: field.label, value: value === null || value === undefined ? null : customValueLabel(field, value) };
-  });
-}
 
 /** What the form holds, as the review and the tabs read it. */
 export function candidateReviewFields(

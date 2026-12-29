@@ -89,6 +89,7 @@ import {
   userEditScope,
   vendorBroadcastScope,
   vendorCandidateScope,
+  vendorCandidateScopeSql,
   incentiveScope,
   vendorPayoutPortalScope,
   vendorPayoutScope,
@@ -1634,6 +1635,20 @@ describe('data scope', () => {
     const VENDOR = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
     const main = (id: string) => ({ id, userId: 'login', isMain: true });
     const vendor = (id: string) => ({ id, agencyId: AGENCY });
+
+    it('vendorCandidateScopeSql has the same cases in SQL (T-2375d)', () => {
+      const wide = vendorCandidateScopeSql(main(VENDOR));
+      expect(wide.text).toBe('c."vendorId" = $1');
+      expect(wide.values).toEqual(
+        Object.values(vendorCandidateScope(main(VENDOR))),
+      );
+      const seat = { id: VENDOR, userId: 'seat-1', isMain: false };
+      const own = vendorCandidateScopeSql(seat);
+      expect(own.text).toBe(
+        'c."vendorId" = $1 AND c."submittedByVendorUserId" = $2',
+      );
+      expect(own.values).toEqual(Object.values(vendorCandidateScope(seat)));
+    });
 
     it('vendorCandidateScope is the vendor id and nothing else', () => {
       expect(vendorCandidateScope(main(VENDOR))).toEqual({ vendorId: VENDOR });

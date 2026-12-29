@@ -787,8 +787,8 @@ export class EmployeeDeploymentLifecycleService {
       caller.agencyId,
       cutoff < monthStart ? cutoff : monthStart,
       monthEnd,
+      person,
       tx,
-      person.department,
     );
     return {
       monthStart,

@@ -140,6 +140,7 @@ export class ExpectedInvoiceNoticesService {
           {
             userId: caller.id,
             kind: 'INVOICE_EXPECTED_DUE' as const,
+            clientId: requirement.client.id,
             documentKey: `expected-invoice:${row.id}`,
             message: expectedInvoiceMessage(
               candidate.name,

@@ -9,6 +9,7 @@ import { MarkInterestedAction, markInterestedShown } from "./mark-interested-act
 
 const mocks = vi.hoisted(() => ({ mutate: vi.fn(), role: "RECRUITER" as string, success: vi.fn(), error: vi.fn(), isPending: false }));
 
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: mocks.role }) }));

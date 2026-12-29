@@ -11,8 +11,10 @@ import {
   firstProblemField,
   formText,
   sendsStartingTerms,
+  withoutProblem,
   type ClientFormChoices,
 } from "./client-body";
+import type { CustomFieldDef } from "@/lib/custom-fields";
 import type { Client } from "./queries";
 
 const textOf =
@@ -35,6 +37,7 @@ const choices = (over: Partial<ClientFormChoices> = {}): ClientFormChoices => ({
   sourcingBasis: null,
   locations: [{ key: 0, city: "", state: "", address: "" }],
   commercial: null,
+  custom: { fields: [], texts: {} },
   ...over,
 });
 
@@ -252,5 +255,53 @@ describe("formText", () => {
     } finally {
       globalThis.FormData = OriginalFormData;
     }
+  });
+});
+
+describe("custom fields in the client body (T-2425)", () => {
+  const def = (id: string, type: CustomFieldDef["type"], options: string[] = []): CustomFieldDef => ({ id, label: id, type, options, hint: null });
+  const fields = [def("tier", "SELECT", ["Gold"]), def("seats", "NUMBER"), def("portal", "BOOLEAN"), def("zones", "MULTISELECT", ["N", "S"])];
+
+  it("sends only the filled values of a new client, 0 and no included", () => {
+    const { body } = bodyOf({ name: "Deepa" }, choices({ custom: { fields, texts: { tier: "", seats: "0", portal: "no", zones: [] } } }));
+    expect(body.customFields).toEqual({ seats: 0, portal: false });
+  });
+
+  it("leaves the map out when nothing is filled or there are no fields", () => {
+    expect(bodyOf({ name: "Deepa" }, choices({ custom: { fields, texts: {} } })).body.customFields).toEqual({});
+    expect(bodyOf({ name: "Deepa" }, choices()).body).not.toHaveProperty("customFields");
+  });
+
+  it("sends only what an edit changed: a new value, and null for a cleared one", () => {
+    const client = saved({ customFields: { tier: "Gold", seats: 5, zones: ["N"] } });
+    const { body } = bodyOf({ name: "Deepa" }, choices({ client, custom: { fields, texts: { tier: "", seats: "5", portal: "yes", zones: ["N"] } } }));
+    expect(body.customFields).toEqual({ tier: null, portal: true });
+  });
+
+  it("never sends back an unchanged value whose option was removed, so it cannot block the save (D-22407)", () => {
+    const client = saved({ customFields: { tier: "Bronze" } });
+    const { body } = bodyOf({ name: "Deepa" }, choices({ client, custom: { fields, texts: { tier: "Bronze" } } }));
+    expect(body.customFields).toEqual({});
+  });
+
+  it("refuses text in a number field by its property, after the form's own checks", () => {
+    const c = choices({ custom: { fields, texts: { seats: "many" } } });
+    expect(clientFormProblems(textOf({}), c)).toEqual({ "customFields.seats": "Enter a number for seats." });
+    expect(clientFormSave(textOf({}), c).ok).toBe(false);
+    expect(firstProblemField(clientFormProblems(textOf({}), c))).toBe("customFields.seats");
+    expect(firstProblemField(clientFormProblems(textOf({ fee: "abc" }), c))).toBe("feePaise");
+  });
+
+  it("names a required field left empty, on add and on an edit, and never one with a value (T-2425a)", () => {
+    const required = [{ ...def("tier", "SELECT", ["Gold"]), required: true }];
+    const problems = (tier: string, client: Client | null = null) => clientFormProblems(textOf({}), choices({ client, custom: { fields: required, texts: { tier } } }));
+    expect(problems("")).toEqual({ "customFields.tier": "Fill in tier." });
+    expect(problems("", saved({ customFields: {} }))).toHaveProperty("customFields.tier");
+    expect(problems("Gold")).toEqual({});
+  });
+
+  it("drops one problem and keeps the rest", () => {
+    expect(withoutProblem({ a: "x", b: "y" }, "a")).toEqual({ b: "y" });
+    expect(withoutProblem({ b: "y" }, "gone")).toEqual({ b: "y" });
   });
 });

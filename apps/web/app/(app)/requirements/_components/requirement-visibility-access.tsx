@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { vendorCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { useJobVisibility, useVendorPickerOptions, useVisibilityOverride, type VisibilityOverride } from "./queries";
 
 const WHOLE_JOB = "job";
@@ -25,6 +26,7 @@ const WHOLE_JOB = "job";
  * never sees any of this; the API enforces the roles and the Manager's scope.
  */
 export function RequirementVisibilityAccess({ requirementId }: { requirementId: string }) {
+  const canEdit = useCan("vendor_visibility", "edit");
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useJobVisibility(requirementId, page, true);
   useClampPage(data, setPage);
@@ -56,11 +58,11 @@ export function RequirementVisibilityAccess({ requirementId }: { requirementId: 
           ? data.standardFromAt
             ? `Priority vendors see this job now. Other vendors see it from ${formatDateTimeWithYear(data.standardFromAt)} (${data.rule.headStartHours} hours after it was published).`
             : "Priority access is on. This job has no head-start window, so every vendor sees it."
-          : "Priority access is off, so every active vendor sees this job. The Owner turns it on in Settings > Configuration."}
+          : "Priority access is off, so every active, approved vendor sees this job. The Owner turns it on in Settings > Configuration."}
       </p>
-      {data.jobOverride && <OverrideLine row={data.jobOverride} onClear={onClear} disabled={clear.isPending} />}
+      {data.jobOverride && <OverrideLine row={data.jobOverride} onClear={canEdit ? onClear : undefined} disabled={clear.isPending} />}
       {data.items.map((row) => (
-        <OverrideLine key={row.vendorId} row={row} onClear={onClear} disabled={clear.isPending} />
+        <OverrideLine key={row.vendorId} row={row} onClear={canEdit ? onClear : undefined} disabled={clear.isPending} />
       ))}
       {data.total > 0 && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       {clearing && (
@@ -98,17 +100,19 @@ export function RequirementVisibilityAccess({ requirementId }: { requirementId: 
           }
         />
       ) : (
-        <div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-            Add an override
-          </Button>
-        </div>
+        canEdit && (
+          <div>
+            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+              Add an override
+            </Button>
+          </div>
+        )
       )}
     </section>
   );
 }
 
-function OverrideLine({ row, onClear, disabled }: { row: VisibilityOverride; onClear: (row: VisibilityOverride) => void; disabled: boolean }) {
+function OverrideLine({ row, onClear, disabled }: { row: VisibilityOverride; onClear?: (row: VisibilityOverride) => void; disabled: boolean }) {
   const who = row.vendorId ? `${row.vendorName} (${vendorCode(row.vendorCode ?? 0)})` : "Every vendor";
   return (
     <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border bg-card px-3 py-2 text-sm">
@@ -121,9 +125,11 @@ function OverrideLine({ row, onClear, disabled }: { row: VisibilityOverride; onC
           {row.setByName}, {formatDateTimeWithYear(row.setAt)}
         </p>
       </div>
-      <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onClear(row)} aria-label={`Clear override for ${who}`}>
-        Clear
-      </Button>
+      {onClear && (
+        <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onClear(row)} aria-label={`Clear override for ${who}`}>
+          Clear
+        </Button>
+      )}
     </div>
   );
 }

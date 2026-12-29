@@ -931,12 +931,14 @@ describe('InvoiceDraftsService.submit', () => {
         {
           userId: 'owner',
           kind: 'INVOICE_APPROVAL_ASKED',
+          clientId: CLIENT,
           message:
             'Deepa asked you to approve the invoice draft DRAFT-0004 of Acme (1 candidate).',
         },
         {
           userId: 'm1',
           kind: 'INVOICE_APPROVAL_ASKED',
+          clientId: CLIENT,
           message:
             'Deepa asked you to approve the invoice draft DRAFT-0004 of Acme (1 candidate).',
         },
@@ -1053,6 +1055,7 @@ describe('InvoiceDraftsService.approve and reject', () => {
       {
         userId: OTHER,
         kind: 'INVOICE_APPROVAL_DECIDED',
+        clientId: CLIENT,
         message: 'Deepa approved the invoice draft DRAFT-0002 of Acme.',
       },
     ]);

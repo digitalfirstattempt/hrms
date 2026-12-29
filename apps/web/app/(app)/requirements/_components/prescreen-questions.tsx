@@ -8,7 +8,6 @@ import {
   PRESCREEN_SCORE_MAX,
   PRESCREEN_TEXT_MAX,
   canSeePrescreenCriteria,
-  canWritePrescreening,
   type PrescreenQuestionType,
 } from "@fa/shared";
 import { Archive, Pencil, Plus } from "lucide-react";
@@ -27,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useArchivePrescreenQuestion, useCreatePrescreenQuestion, useUpdatePrescreenQuestion } from "./queries";
 
 /** What a question needs to be right: the answer key line shown to the roles that see it. */
@@ -47,7 +47,9 @@ export function PrescreenQuestions({ requirementId, canEdit }: { requirementId: 
   const [editing, setEditing] = useState<PrescreenQuestion | "new" | null>(null);
   const [removing, setRemoving] = useState<PrescreenQuestion | null>(null);
   const showKey = canSeePrescreenCriteria(me.role);
-  const writable = canEdit && canWritePrescreening(me.role);
+  const canAdd = useCan("prescreening", "create") && canEdit;
+  const canChange = useCan("prescreening", "edit") && canEdit;
+  const canRemove = useCan("prescreening", "delete") && canEdit;
   const full = (data?.total ?? 0) >= MAX_PRESCREEN_QUESTIONS;
 
   return (
@@ -76,21 +78,25 @@ export function PrescreenQuestions({ requirementId, canEdit }: { requirementId: 
                   {showKey && q.score ? <span className="tabular">{q.score} points</span> : null}
                 </p>
               </div>
-              {writable && (
+              {(canChange || canRemove) && (
                 <div className="flex shrink-0 gap-1">
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${q.text}`} onClick={() => setEditing(q)}>
-                    <Pencil />
-                  </Button>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`Archive ${q.text}`} onClick={() => setRemoving(q)}>
-                    <Archive />
-                  </Button>
+                  {canChange && (
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${q.text}`} onClick={() => setEditing(q)}>
+                      <Pencil />
+                    </Button>
+                  )}
+                  {canRemove && (
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Archive ${q.text}`} onClick={() => setRemoving(q)}>
+                      <Archive />
+                    </Button>
+                  )}
                 </div>
               )}
             </li>
           ))}
         </ul>
       )}
-      {writable &&
+      {canAdd &&
         (full ? (
           <p className="text-xs text-muted-foreground">A requirement can have at most {MAX_PRESCREEN_QUESTIONS} questions.</p>
         ) : (

@@ -82,9 +82,26 @@ describe("a Manager and their own clients (T-2168a, D-22168a)", () => {
     }
   });
 
-  it("holds only kinds whose writers name the client, so a rule naming Managers reaches someone (T-2168aa adds the rest)", () => {
-    expect([...NOTIFICATION_CLIENT_FINANCE_KINDS].sort()).toEqual(["FEE_REVISION_ASKED", "FEE_REVISION_DECIDED", "INVOICE_OVERDUE", "RECEIPT_POSTED"]);
-    expect(ROLES.filter((r) => mayReceiveNotificationCopy("WRITE_OFF_ASKED", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+  it("holds only kinds whose writers name the client, so a rule naming Managers reaches someone (T-2168aa)", () => {
+    expect([...NOTIFICATION_CLIENT_FINANCE_KINDS].sort()).toEqual([
+      "COLLECTION_ESCALATED",
+      "DISPUTE_ASKED",
+      "DISPUTE_DECIDED",
+      "FEE_REVISION_ASKED",
+      "FEE_REVISION_DECIDED",
+      "INVOICE_APPROVAL_ASKED",
+      "INVOICE_APPROVAL_DECIDED",
+      "INVOICE_EXPECTED_DUE",
+      "INVOICE_OVERDUE",
+      "RATE_ESCALATION_DUE",
+      "RECEIPT_POSTED",
+      "WRITE_OFF_ASKED",
+      "WRITE_OFF_DECIDED",
+    ]);
+    for (const k of NOTIFICATION_CLIENT_FINANCE_KINDS) {
+      expect(ROLES.filter((r) => mayReceiveNotificationCopy(k, r)).sort()).toEqual(["ACCOUNTS", "BOSS", "MANAGER"]);
+      expect(ROLES.filter((r) => mayReceiveNotificationCopyOf(k, r, false)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+    }
   });
 
   it("RECEIPT_POSTED (T-2334) is a client finance kind: Owner, Accounts and a Manager, nobody else", () => {
@@ -202,9 +219,9 @@ describe("expiry and due-date kinds (T-2451)", () => {
 describe("small-event kinds (T-2452)", () => {
   const KINDS = ["STAGE_MOVED", "INTERVIEW_SCHEDULED", "INTERVIEW_RESULT", "CLIENT_CREATED", "VENDOR_CREATED", "EMPLOYEE_CREATED", "REQUIREMENT_CREATED"] as const;
 
-  it("are the last kinds in order, each with a label and a page, mutable, in-app only, no finance kind, and seen by the Owner", () => {
-    // Followed only by REQUIREMENT_ASSIGNED (T-2454).
-    expect(NOTIFICATION_KINDS.slice(-KINDS.length - 1, -1)).toEqual([...KINDS]);
+  it("are kinds in this order, each with a label and a page, mutable, in-app only, no finance kind, and seen by the Owner", () => {
+    const first = NOTIFICATION_KINDS.indexOf(KINDS[0]);
+    expect(NOTIFICATION_KINDS.slice(first, first + KINDS.length)).toEqual([...KINDS]);
     for (const kind of KINDS) {
       expect(NOTIFICATION_KIND_LABEL[kind]).not.toBe("");
       expect(notificationKindHref(kind)).toMatch(/^\//);
@@ -218,8 +235,8 @@ describe("small-event kinds (T-2452)", () => {
 });
 
 describe("REQUIREMENT_ASSIGNED (T-2454)", () => {
-  it("is the last kind, with a label and a page, mutable, in-app only, not a finance kind", () => {
-    expect(NOTIFICATION_KINDS.at(-1)).toBe("REQUIREMENT_ASSIGNED");
+  it("is a kind, with a label and a page, mutable, in-app only, not a finance kind", () => {
+    expect(NOTIFICATION_KINDS).toContain("REQUIREMENT_ASSIGNED");
     expect(NOTIFICATION_KIND_LABEL.REQUIREMENT_ASSIGNED).toBe("Job assigned");
     expect(notificationKindHref("REQUIREMENT_ASSIGNED")).toBe("/requirements");
     expect(isRequiredNotificationKind("REQUIREMENT_ASSIGNED")).toBe(false);
@@ -230,5 +247,21 @@ describe("REQUIREMENT_ASSIGNED (T-2454)", () => {
   it("is the person's own notice: the Owner is not copied, anyone may receive it", () => {
     expect(ownerSeesNotificationKind("REQUIREMENT_ASSIGNED")).toBe(false);
     expect(ROLES.filter((r) => mayReceiveNotificationCopy("REQUIREMENT_ASSIGNED", r))).toEqual([...ROLES]);
+  });
+});
+
+describe("REPLACEMENT_PERIOD_ENDED (T-2435a)", () => {
+  it("is a kind with a label, opening the vendor payouts, mutable and in-app only", () => {
+    expect(NOTIFICATION_KINDS).toContain("REPLACEMENT_PERIOD_ENDED");
+    expect(NOTIFICATION_KIND_LABEL.REPLACEMENT_PERIOD_ENDED).toBe("Replacement period ended");
+    expect(notificationKindHref("REPLACEMENT_PERIOD_ENDED")).toBe("/payments?tab=vendors");
+    expect(isRequiredNotificationKind("REPLACEMENT_PERIOD_ENDED")).toBe(false);
+    expect(isPopupNotificationKind("REPLACEMENT_PERIOD_ENDED")).toBe(false);
+  });
+
+  it("is about a vendor payout: a rule copies it only to Owner and Accounts, and the Owner sees it by default", () => {
+    expect(ROLES.filter((r) => mayReceiveNotificationCopy("REPLACEMENT_PERIOD_ENDED", r)).sort()).toEqual(["ACCOUNTS", "BOSS"]);
+    expect(mayReceiveNotificationCopyOf("REPLACEMENT_PERIOD_ENDED", "MANAGER", true)).toBe(false);
+    expect(ownerSeesNotificationKind("REPLACEMENT_PERIOD_ENDED")).toBe(true);
   });
 });

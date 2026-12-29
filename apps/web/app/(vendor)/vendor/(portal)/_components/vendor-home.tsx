@@ -13,13 +13,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
 import { vendorSubmissionHref, vendorSubmitHref } from "@/lib/vendor-portal-links";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { MyNotifications } from "./my-notifications";
 import { MyTurnaround } from "./my-turnaround";
-import { useAssignedRequirements, usePortalPayoutEarnings, usePortalPayouts, useSubmissions } from "./queries";
+import { useNoJobsReason } from "./no-jobs-reason";
+import { useAssignedRequirements, usePortalPayoutEarnings, usePortalPayouts, useSubmissions, useVendorTrends } from "./queries";
 import { NOT_PUT_FORWARD_LABEL, vendorStageLabel } from "./submission-timeline";
 import { kpiCards, type DashboardKpi } from "./vendor-dashboard";
+import { trendPeriod } from "./vendor-trends";
+import { VendorTrendCharts } from "./vendor-trend-charts";
 import { VerificationSummary } from "./verification-summary";
 
 /** How many jobs and submissions the dashboard lists; the rest is one "View all" away. */
@@ -34,8 +38,8 @@ const KPI_ICON: Record<DashboardKpi["key"], LucideIcon> = {
 };
 
 /**
- * The vendor portal's dashboard (T-701, T-2372, T-2375, D-22375, spec PT-15): the welcome, KPI cards, the featured jobs
- * with "Submit candidate" on each, the recent updates, then verification and turnaround. Every number is the API's
+ * The vendor portal's dashboard (T-701, T-2372, T-2375, D-22375, spec PT-15): the welcome, KPI cards, the monthly
+ * trend and stage breakdown (T-2375d), the featured jobs with "Submit candidate" on each, the recent updates, then verification and turnaround. Every number is the API's
  * (`kpiCards`). The main login also gets the payout cards, the verification status and its notices; a recruiter seat
  * gets 403 on all three (T-886, D-369), so they are not asked for.
  */
@@ -43,9 +47,12 @@ export function VendorHome() {
   const vendor = useCurrentVendor();
   // One read feeds the KPI counts and the recent updates.
   const submissions = useSubmissions({ page: 1, pageSize: DASHBOARD_ROWS });
+  const { get, setParams } = useListParams();
+  const months = trendPeriod(get("months"));
+  const trends = useVendorTrends(months);
   const payouts = usePortalPayouts({ page: 1, pageSize: 1 }, vendor.isMain);
   const earnings = usePortalPayoutEarnings(vendor.isMain);
-  const cards = kpiCards(submissions.data?.counts, payouts.data?.totals, earnings.data, vendor.isMain);
+  const cards = kpiCards(submissions.data?.counts, payouts.data?.totals, earnings.data, vendor.isMain, trends.data?.thisMonth);
   const cardError = (key: DashboardKpi["key"]) => (key === "payouts-due" ? earnings.error : key === "payouts-paid" ? payouts.error : submissions.error);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -65,6 +72,7 @@ export function VendorHome() {
         ))}
       </KpiStrip>
       {vendor.isMain && <MyNotifications />}
+      <VendorTrendCharts query={trends} months={months} setParams={setParams} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
         <FeaturedJobs />
         <RecentUpdates query={submissions} />
@@ -78,6 +86,7 @@ export function VendorHome() {
 /** The newest open jobs shared with the vendor, each with its one action (spec PT-15). */
 function FeaturedJobs() {
   const { agencyName } = useCurrentVendor();
+  const noJobs = useNoJobsReason();
   const { data, isPending, error } = useAssignedRequirements({ page: 1, pageSize: DASHBOARD_ROWS });
   return (
     <Card>
@@ -96,7 +105,7 @@ function FeaturedJobs() {
         ) : isPending ? (
           <RowSkeletons />
         ) : data.items.length === 0 ? (
-          <EmptyState compact icon={Briefcase} title="No jobs shared yet" hint={`When ${agencyName} shares a job with you, it shows up here with a Submit candidate button.`} />
+          <EmptyState compact icon={Briefcase} title="No jobs shared yet" hint={noJobs ?? `When ${agencyName} shares a job with you, it shows up here with a Submit candidate button.`} />
         ) : (
           <ul className="grid gap-2">
             {data.items.map((job) => (

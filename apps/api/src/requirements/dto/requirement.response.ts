@@ -196,6 +196,10 @@ export class RequirementResponse {
   @ApiProperty({ enum: REQUIREMENT_APPROVAL_STATUSES })
   approvalStatus: RequirementApprovalStatus;
 
+  /** True while it waits for approval and the caller is the one who asked: only an Owner may decide their own request (D-235). */
+  @ApiProperty()
+  approvalAskedByMe: boolean;
+
   /** The reason of the latest rejection; null in every other state. */
   @ApiProperty({ type: String, nullable: true })
   approvalNote: string | null;

@@ -5,6 +5,7 @@ import { TargetProgress } from "./target-progress";
 import { TopPerformers } from "./top-performers";
 
 const hooks = vi.hoisted(() => ({ useTopPerformers: vi.fn(), useDashboard: vi.fn() }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "BOSS" }) }));
 vi.mock("./manager-queries", () => ({ useTopPerformers: hooks.useTopPerformers }));
 vi.mock("./queries", () => ({ useDashboard: hooks.useDashboard }));

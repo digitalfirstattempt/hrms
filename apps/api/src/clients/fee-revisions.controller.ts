@@ -16,14 +16,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  FEE_REVISION_DECIDE_ROLES,
-  FEE_REVISION_READ_ROLES,
-  FEE_REVISION_REQUEST_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateFeeRevisionDto } from './dto/create-fee-revision.dto.js';
 import {
   ApproveFeeRevisionDto,
@@ -46,12 +41,12 @@ import { FeeRevisionsService } from './fee-revisions.service.js';
  * client's Manager, never deciding their own request (the Owner excepted). Out of scope = 404.
  */
 @Controller('clients/:clientId/fee-revisions')
-@Roles(...FEE_REVISION_READ_ROLES)
 export class FeeRevisionsController {
   constructor(private readonly revisions: FeeRevisionsService) {}
 
   /** Every revision of the client, newest effective date first, with each approved one's end date. */
   @Get()
+  @RequirePermission('client_fee_revisions', 'view')
   @ApiOkResponse({ type: FeeRevisionPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   list(
@@ -64,6 +59,7 @@ export class FeeRevisionsController {
 
   /** The fee terms in force on one day: what a past month was priced at. */
   @Get('in-force')
+  @RequirePermission('client_fee_revisions', 'view')
   @ApiOkResponse({ type: FeeInForceResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   inForce(
@@ -75,7 +71,7 @@ export class FeeRevisionsController {
   }
 
   @Post()
-  @Roles(...FEE_REVISION_REQUEST_ROLES)
+  @RequirePermission('client_fee_revisions', 'create')
   @ApiCreatedResponse({ type: FeeRevisionResponse })
   @ApiBadRequestResponse({
     description:
@@ -93,7 +89,7 @@ export class FeeRevisionsController {
 
   @Post(':id/approve')
   @HttpCode(200)
-  @Roles(...FEE_REVISION_DECIDE_ROLES)
+  @RequirePermission('client_fee_revisions', 'approve')
   @ApiOkResponse({ type: FeeRevisionResponse })
   @ApiNotFoundResponse({ description: 'Not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Your own request.' })
@@ -109,7 +105,7 @@ export class FeeRevisionsController {
 
   @Post(':id/reject')
   @HttpCode(200)
-  @Roles(...FEE_REVISION_DECIDE_ROLES)
+  @RequirePermission('client_fee_revisions', 'approve')
   @ApiOkResponse({ type: FeeRevisionResponse })
   @ApiNotFoundResponse({ description: 'Not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Your own request.' })
@@ -125,7 +121,7 @@ export class FeeRevisionsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  @Roles(...FEE_REVISION_REQUEST_ROLES)
+  @RequirePermission('client_fee_revisions', 'create')
   @ApiOkResponse({ type: FeeRevisionResponse })
   @ApiNotFoundResponse({ description: 'Not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Only the requester can cancel.' })

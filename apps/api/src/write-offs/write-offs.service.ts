@@ -310,6 +310,7 @@ export class WriteOffsService {
                 {
                   userId: updated.requestedBy.id,
                   kind: 'WRITE_OFF_DECIDED' as const,
+                  clientId: updated.invoice.clientId,
                   message: `${caller.name} ${to === 'APPROVED' ? 'approved' : 'rejected'} the write-off of ${formatRupees(found.amountPaise)} on invoice ${locked.number} of ${locked.clientName}.`,
                 },
               ],
@@ -346,7 +347,7 @@ export class WriteOffsService {
   ) {
     const invoice = await tx.invoice.findUniqueOrThrow({
       where: { id: invoiceId },
-      select: { client: { select: { managerId: true } } },
+      select: { clientId: true, client: { select: { managerId: true } } },
     });
     const recipients = await ownerAndClientManagerIds(
       tx,
@@ -358,6 +359,7 @@ export class WriteOffsService {
       recipients.map((userId) => ({
         userId,
         kind: 'WRITE_OFF_ASKED' as const,
+        clientId: invoice.clientId,
         message: `${caller.name} asked to write off ${formatRupees(dto.amountPaise)} on invoice ${locked.number} of ${locked.clientName}.`,
       })),
     );

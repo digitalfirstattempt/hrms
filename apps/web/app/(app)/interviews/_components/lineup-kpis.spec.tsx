@@ -12,6 +12,8 @@ afterEach(cleanup);
 const hrefFor = (kpi: InterviewKpi) => interviewKpiHref(kpi, "2026-12-09");
 const strip = () => screen.getByRole("group", { name: "Interview numbers" });
 
+const TABS: InterviewCounts["tabs"] = { all: 0, SCHEDULED: 0, RESCHEDULED: 0, NO_SHOW: 0, CANCELLED: 0, COMPLETED: 0, SELECTED: 0, REJECTED: 0, NOT_INTERESTED: 0, HOLD: 0, PENDING: 0 };
+
 const COUNTS: InterviewCounts = {
   today: 4,
   thisWeek: 12,
@@ -20,6 +22,7 @@ const COUNTS: InterviewCounts = {
   selected: 5,
   noShow: 1,
   previous: { today: 2, thisWeek: 12, selected: 0, noShow: 2 },
+  tabs: TABS,
 };
 
 function show(counts: InterviewCounts | undefined, failed = false) {
@@ -65,7 +68,7 @@ describe("LineupKpis (T-2462)", () => {
   });
 
   it("shows zeros as 0 with a flat change, not as loading", () => {
-    show({ today: 0, thisWeek: 0, upcoming: 0, pending: 0, selected: 0, noShow: 0, previous: { today: 0, thisWeek: 0, selected: 0, noShow: 0 } });
+    show({ today: 0, thisWeek: 0, upcoming: 0, pending: 0, selected: 0, noShow: 0, previous: { today: 0, thisWeek: 0, selected: 0, noShow: 0 }, tabs: TABS });
     expect(within(strip()).getAllByText("0")).toHaveLength(6);
     expect(strip().querySelector('[data-slot="skeleton"]')).toBeNull();
     expect(within(strip()).getAllByText(/^no change/)).toHaveLength(4);

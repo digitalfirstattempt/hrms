@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL, canAccess, canGrantRewards, findNavItem, isMonth, isRecruiter } from "@fa/shared";
+import { ROLE_LABEL, canAccess, findNavItem, isMonth, isRecruiter } from "@fa/shared";
 import { Award, Lock } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -10,6 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useTeamLeadsRanked } from "./queries";
 import { Leaderboard } from "./leaderboard";
 import { MonthSwitch } from "@/components/patterns/month-switch";
@@ -18,9 +19,13 @@ import { RewardSheet } from "./reward-sheet";
 import { RewardsList } from "./rewards-list";
 import { TeamsList } from "./teams-list";
 
-const TABS = ["leaderboard", "teams", "rewards"] as const;
+const TABS = [
+  { value: "leaderboard", label: "Leaderboard" },
+  { value: "teams", label: "Teams" },
+  { value: "rewards", label: "Rewards" },
+] as const;
 
-/** URL state: `month` (this month when absent), `tab`, `page`, `q`, `sort`. An empty value removes the key. */
+/** URL state: `month` (this month when absent), `page`, `q`, `sort`. An empty value removes the key. */
 function useViewParams() {
   const { searchParams, get, page, setParams } = useListParams();
   const thisMonth = currentMonthInIndia();
@@ -28,7 +33,6 @@ function useViewParams() {
   return {
     month: isMonth(month) ? month : thisMonth,
     thisMonth,
-    tab: TABS.find((t) => t === searchParams.get("tab")) ?? "leaderboard",
     page,
     q: get("q"),
     sort: get("sort") === "score" ? ("score" as const) : ("joinings" as const),
@@ -54,6 +58,7 @@ export function PerformanceView() {
 
 function MyView({ title }: { title: string }) {
   const { month, thisMonth, page, setParams } = useViewParams();
+  const seesRewards = useCan("rewards", "view");
   const onMonth = (value: string) => setParams({ month: value === thisMonth ? null : value, page: null });
   return (
     <>
@@ -61,16 +66,18 @@ function MyView({ title }: { title: string }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
         <MonthSwitch month={month} onChange={onMonth} />
         <MyPerformance month={month} role="RECRUITER" />
-        <section aria-label="Your rewards" className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          <h2 className="text-base font-semibold">Your rewards</h2>
-          <RewardsList
-            month={month}
-            page={page}
-            onPage={(value) => setParams({ page: value > 1 ? String(value) : null })}
-            showRecipient={false}
-            emptyHint="Rewards and badges your managers give you show up here."
-          />
-        </section>
+        {seesRewards && (
+          <section aria-label="Your rewards" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+            <h2 className="text-base font-semibold">Your rewards</h2>
+            <RewardsList
+              month={month}
+              page={page}
+              onPage={(value) => setParams({ page: value > 1 ? String(value) : null })}
+              showRecipient={false}
+              emptyHint="Rewards and badges your managers give you show up here."
+            />
+          </section>
+        )}
       </div>
     </>
   );
@@ -78,13 +85,18 @@ function MyView({ title }: { title: string }) {
 
 function TeamView({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const { month, thisMonth, tab, page, q, sort, setParams, searchParams } = useViewParams();
+  const { month, thisMonth, page, q, sort, setParams, searchParams } = useViewParams();
   const [giving, setGiving] = useState(false);
-  const teamLeadsRanked = useTeamLeadsRanked();
+  const seesTeam = useCan("performance", "view");
+  const teamLeadsRanked = useTeamLeadsRanked(seesTeam);
   // The Owner and Managers rank team leads in their own list; a team lead sees their own month (T-431, D-074).
   const isTl = me.role === "TL";
   const group = !isTl && teamLeadsRanked && searchParams.get("group") === "tl" ? "TL" : "RECRUITER";
-  const mayGrant = canGrantRewards(me.role);
+  const mayGrant = useCan("rewards", "create");
+  const seesRewards = useCan("rewards", "view");
+  const tabs = TABS.filter((t) => (t.value === "rewards" ? seesRewards : seesTeam));
+  // A tab the person may not open falls back to the first one they may; undefined when none is left.
+  const tab = (tabs.find((t) => t.value === searchParams.get("tab")) ?? tabs[0])?.value;
   const onMonth = (value: string) => setParams({ month: value === thisMonth ? null : value, page: null });
 
   return (
@@ -108,13 +120,17 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
           </section>
         )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Tabs value={tab} onValueChange={(value) => setParams({ tab: value === "leaderboard" ? null : value, page: null, q: null, sort: null })}>
-            <TabsList>
-              <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
-              <TabsTrigger value="teams">Teams</TabsTrigger>
-              <TabsTrigger value="rewards">Rewards</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          {tab && (
+            <Tabs value={tab} onValueChange={(value) => setParams({ tab: value === "leaderboard" ? null : value, page: null, q: null, sort: null })}>
+              <TabsList>
+                {tabs.map((t) => (
+                  <TabsTrigger key={t.value} value={t.value}>
+                    {t.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          )}
           <MonthSwitch month={month} onChange={onMonth} />
         </div>
         {tab === "leaderboard" && !isTl && teamLeadsRanked && (
@@ -139,7 +155,7 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
           />
         ) : tab === "teams" ? (
           <TeamsList month={month} page={page} onPage={(value) => setParams({ page: value > 1 ? String(value) : null })} />
-        ) : (
+        ) : tab === "rewards" ? (
           <RewardsList
             month={month}
             page={page}
@@ -147,6 +163,8 @@ function TeamView({ title, purpose }: { title: string; purpose: string }) {
             showRecipient
             emptyHint={mayGrant ? "Give a reward or badge to recognise someone's month." : "Rewards for your team show up here."}
           />
+        ) : (
+          <EmptyState icon={Lock} title="No access" hint="You can't open your team's performance or rewards. Ask your manager if you need them." />
         )}
       </div>
       {mayGrant && <RewardSheet open={giving} month={month} onOpenChange={setGiving} />}

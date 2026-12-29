@@ -45,6 +45,17 @@ describe("CustomFieldsSection", () => {
   });
 });
 
+describe("CustomFieldsSection required mark (T-2425a)", () => {
+  it.each([
+    ["VENDOR", "Region*"],
+    ["CANDIDATE", "Region"],
+  ] as const)("%s shows %s", (entity, text) => {
+    mocks.data = { items: [{ ...field("a", "Region", "TEXT"), required: true }] };
+    render(<CustomFieldsSection entity={entity} values={{}} errors={{}} onChange={vi.fn()} />);
+    expect(screen.getByText("Region").textContent).toBe(text);
+  });
+});
+
 describe("CustomFieldsDetail", () => {
   it("renders nothing while loading", () => {
     const { container } = render(<CustomFieldsDetail entity="CLIENT" values={{ a: "x" }} />);
@@ -70,6 +81,15 @@ describe("CustomFieldsDetail", () => {
     expect(screen.getByText("x, y")).toBeTruthy();
     expect(screen.queryByText("Notes")).toBeNull();
     expect(screen.queryByText("Empty list")).toBeNull();
+  });
+
+  it("prints its title over the rows, and no title when no row is left (T-2426)", () => {
+    mocks.data = { items: [field("a", "Region", "TEXT")] };
+    const { container, rerender } = render(<CustomFieldsDetail entity="REQUIREMENT" values={{ a: "North" }} title="Additional details" />);
+    expect(screen.getByRole("heading", { name: "Additional details" })).toBeTruthy();
+    expect(screen.getByText("North")).toBeTruthy();
+    rerender(<CustomFieldsDetail entity="REQUIREMENT" values={{}} title="Additional details" />);
+    expect(container.firstChild).toBeNull();
   });
 
   it("ignores a value whose field is not live", () => {

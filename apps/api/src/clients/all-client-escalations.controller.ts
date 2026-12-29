@@ -2,7 +2,7 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { ClientEscalationsService } from './client-escalations.service.js';
 import { ClientEscalationPage } from './dto/client-escalation.response.js';
 import { ListClientEscalationsQuery } from './dto/list-client-escalations.query.js';
@@ -16,7 +16,7 @@ export class AllClientEscalationsController {
   constructor(private readonly escalations: ClientEscalationsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_escalations', 'view')
   @ApiOkResponse({ type: ClientEscalationPage })
   list(
     @CurrentUser() user: SessionUser,

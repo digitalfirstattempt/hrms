@@ -121,6 +121,7 @@ export * from "./replacement-cases.js";
 export * from "./job-applications.js";
 export * from "./vendor-agreement.js";
 export * from "./vendor-candidate-status.js";
+export * from "./vendor-trends.js";
 export * from "./notification-events.js";
 export * from "./client-custom-fields.js";
 export * from "./experience.js";

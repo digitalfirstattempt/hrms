@@ -9,7 +9,6 @@ import {
   RENEWAL_READ_ROLES,
   ROLE_LABEL,
   canAccess,
-  canManageRenewals,
   findNavItem,
 } from "@fa/shared";
 import { CalendarClock, Lock } from "lucide-react";
@@ -28,6 +27,7 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { AgreementRenewalActions } from "./agreement-renewal-actions";
 import { RateEscalationActions } from "./rate-escalation-actions";
 import { escalationSummary } from "./rate-escalation-text";
@@ -67,12 +67,22 @@ export function RenewalsView() {
   if (!item || !canAccess(me.role, item) || !RENEWAL_READ_ROLES.some((r) => r === me.role)) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't see renewals. Ask your manager if you need it.`} />;
   }
-  return <RenewalsBody canWrite={canManageRenewals(me.role)} />;
+  return <RenewalsBody />;
 }
 
-function RenewalsBody({ canWrite }: { canWrite: boolean }) {
+const TABS = [
+  { value: "agreements", label: "Agreements" },
+  { value: "escalations", label: "Rate escalations" },
+] as const;
+
+function RenewalsBody() {
   const { searchParams, setParams } = useListParams();
-  const tab = searchParams.get("tab") === "escalations" ? "escalations" : "agreements";
+  const seesAgreements = useCan("client_agreements", "view");
+  const seesEscalations = useCan("client_rate_escalations", "view");
+  const tabs = TABS.filter((t) => (t.value === "agreements" ? seesAgreements : seesEscalations));
+  // A tab the person may not open falls back to the one they may; the sidebar child needs either (`anyPermission`).
+  const tab = (tabs.find((t) => t.value === searchParams.get("tab")) ?? tabs[0])?.value;
+  if (!tab) return <EmptyState icon={Lock} title="No access" hint="You can't see renewals. Ask your manager if you need them." />;
   return (
     <>
       <PageHeader
@@ -81,12 +91,7 @@ function RenewalsBody({ canWrite }: { canWrite: boolean }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div role="tablist" aria-label="Renewals" className="inline-flex w-fit gap-1 rounded-lg bg-muted p-[3px] text-sm">
-          {(
-            [
-              ["agreements", "Agreements"],
-              ["escalations", "Rate escalations"],
-            ] as const
-          ).map(([key, label]) => (
+          {tabs.map(({ value: key, label }) => (
             <button
               key={key}
               type="button"
@@ -99,7 +104,7 @@ function RenewalsBody({ canWrite }: { canWrite: boolean }) {
             </button>
           ))}
         </div>
-        {tab === "agreements" ? <Agreements canWrite={canWrite} /> : <Escalations canWrite={canWrite} />}
+        {tab === "agreements" ? <Agreements /> : <Escalations />}
       </div>
     </>
   );
@@ -116,7 +121,8 @@ function ClientCell({ client }: { client: { id: string; code: number; name: stri
   );
 }
 
-function Agreements({ canWrite }: { canWrite: boolean }) {
+function Agreements() {
+  const canWrite = useCan("client_agreements", "edit");
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const view = AGREEMENT_RENEWAL_VIEWS.find((v) => v === searchParams.get("view")) ?? "OPEN";
@@ -200,7 +206,8 @@ function Agreements({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-function Escalations({ canWrite }: { canWrite: boolean }) {
+function Escalations() {
+  const canWrite = useCan("client_rate_escalations", "edit");
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = RATE_ESCALATION_STATUSES.find((s) => s === searchParams.get("status")) ?? "ACTIVE";

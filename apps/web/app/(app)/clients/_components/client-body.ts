@@ -13,6 +13,7 @@ import {
   type CommercialTerms,
   type RecruitmentOnlyClientField,
 } from "@fa/shared";
+import { changedCustomBody, customAnswersBody, customFieldsBody, missingRequired, type CustomFieldDef, type CustomTexts } from "@/lib/custom-fields";
 import { percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
 import { clientLocationsBody, type ClientLocationRow } from "./client-location-fields";
@@ -44,13 +45,19 @@ export type ClientFormChoices = {
   locations: ClientLocationRow[];
   /** The starting terms as `draftToTerms` gives them (a sentence = not valid), or `null` when none are sent. */
   commercial: CommercialTerms | string | null;
+  /** The agency's live client fields the caller may see, and what their inputs hold (T-2425). */
+  custom: { fields: readonly CustomFieldDef[]; texts: CustomTexts };
 };
+
+/** The property of a custom field in the body and in the API's `fields`: `customFields.<id>`. */
+export const CUSTOM_PREFIX = "customFields.";
 
 /** The fields the form itself checks before it sends (the API checks everything again). */
 export type ClientFormProblemField = "feePaise" | "sourcingFeePaise" | "gstin" | "commercial";
-export type ClientFormProblems = Partial<Record<ClientFormProblemField, string>>;
+/** The problems by API property; a custom field is `customFields.<id>`. */
+export type ClientFormProblems = Partial<Record<ClientFormProblemField, string>> & Record<`${typeof CUSTOM_PREFIX}${string}`, string>;
 
-/** The order the checks run in: the first field with a problem decides the tab or step the form opens. */
+/** The order the checks run in: the first field with a problem decides the tab or step the form opens. Custom fields come last. */
 export const CLIENT_FORM_PROBLEM_ORDER: readonly ClientFormProblemField[] = ["feePaise", "sourcingFeePaise", "gstin", "commercial"];
 
 export const FEE_MESSAGE = "Enter the fee in rupees, like 25000 or 25000.50.";
@@ -67,6 +74,11 @@ export function clientFormShape(c: Pick<ClientFormChoices, "client" | "serviceTy
   // A new Payroll Staffing client's fee lives in its starting terms only; the API refuses a bare one (T-2344c).
   const newPayroll = c.client === null && c.serviceType === "PAYROLL_STAFFING";
   return { fieldsFor, shows, clears, newPayroll };
+}
+
+/** `problems` without the one of `field`: an edited custom field drops its own error. */
+export function withoutProblem<T extends Readonly<Record<string, string>>>(problems: T, field: string): T {
+  return Object.fromEntries(Object.entries(problems).filter(([key]) => key !== field)) as T;
 }
 
 /** Whether starting terms may be sent: a new client, by the Owner (T-2344, D-22344). */
@@ -95,6 +107,16 @@ function gstinOf(text: ClientFormText, c: ClientFormChoices) {
   return { gstin, changed, problem: changed && gstin ? gstinProblem(gstin) : null };
 }
 
+/**
+ * The custom values to send (T-2425): the filled ones of a new client, the changed ones of an edit. Sent even when empty,
+ * so the API checks the required ones (T-2425a); left out only when the agency has no field.
+ */
+function customOf(c: ClientFormChoices) {
+  const { fields, texts } = c.custom;
+  const values = c.client === null ? customAnswersBody(fields, texts).body : changedCustomBody(customFieldsBody(fields, texts).body ?? {}, c.client.customFields);
+  return fields.length > 0 ? { customFields: values ?? {} } : {};
+}
+
 function commercialProblem(c: ClientFormChoices): string | null {
   if (!sendsStartingTerms(c) || c.commercial === null) return null;
   if (typeof c.commercial === "string") return c.commercial;
@@ -111,16 +133,19 @@ export function clientFormProblems(text: ClientFormText, c: ClientFormChoices): 
   if (gstin) problems.gstin = gstin;
   const terms = commercialProblem(c);
   if (terms) problems.commercial = terms;
+  const { fields, texts } = c.custom;
+  for (const [id, message] of Object.entries({ ...customFieldsBody(fields, texts).errors, ...missingRequired(fields, texts) })) problems[`${CUSTOM_PREFIX}${id}`] = message;
   return problems;
 }
 
 /** The first field with a problem, in check order, or `null`. */
-export function firstProblemField(problems: ClientFormProblems): ClientFormProblemField | null {
-  return CLIENT_FORM_PROBLEM_ORDER.find((field) => problems[field] !== undefined) ?? null;
+export function firstProblemField(problems: ClientFormProblems): string | null {
+  const custom = Object.keys(problems).find((field) => field.startsWith(CUSTOM_PREFIX));
+  return CLIENT_FORM_PROBLEM_ORDER.find((field) => problems[field] !== undefined) ?? custom ?? null;
 }
 
 /**
- * The request body of the add and edit forms (one builder for the sheet and the `/clients/new` wizard, T-2447,
+ * The request body of the add and edit forms (one builder for the edit sheet and the `/clients/new` wizard, T-2447,
  * D-22447), with the fee it asks for; or the problems that stop it.
  */
 export function clientFormSave(text: ClientFormText, c: ClientFormChoices) {
@@ -176,6 +201,7 @@ export function clientFormSave(text: ClientFormText, c: ClientFormChoices) {
     contractEndsOn: text("contractEndsOn") || null,
     ...(client ? { feeChangeReason: text("feeChangeReason") || null } : {}),
     ...(commercial ? { commercial } : {}),
+    ...customOf(c),
   };
   return { ok: true as const, body, feePaise };
 }

@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorMessage } from "@/lib/api/errors";
+import { useCan } from "@/lib/permissions";
 import { useSetVendorRecruiter, useVendorRecruiterOptions, type Vendor } from "./queries";
 
 /** The select's value for "no recruiter" (`null` cannot be a Select value). */
@@ -13,9 +14,10 @@ const NONE = "none";
  * map; a Manager is offered only the recruiters in their own team. Only an approved vendor can be mapped.
  */
 export function VendorRecruiter({ vendor, canWrite }: { vendor: Vendor; canWrite: boolean }) {
+  const canMap = useCan("vendor_recruiters", "assign") && canWrite;
   const set = useSetVendorRecruiter(vendor.id);
   const options = useVendorRecruiterOptions();
-  const editable = canWrite && vendor.verificationStatus === "APPROVED";
+  const editable = canMap && vendor.verificationStatus === "APPROVED";
   const onChange = (value: string) => {
     set.mutate(value === NONE ? null : value, {
       onSuccess: (saved) => toast.success(saved.recruiter ? `Mapped to ${saved.recruiter.name}.` : "Recruiter taken off."),
@@ -46,7 +48,7 @@ export function VendorRecruiter({ vendor, canWrite }: { vendor: Vendor; canWrite
       ) : (
         <p className="text-sm">{current ? current.name : <span className="text-muted-foreground">Not mapped to a recruiter.</span>}</p>
       )}
-      {canWrite && vendor.verificationStatus !== "APPROVED" && <p className="text-xs text-muted-foreground">Approve the vendor&apos;s onboarding before you map it to a recruiter.</p>}
+      {canMap && vendor.verificationStatus !== "APPROVED" && <p className="text-xs text-muted-foreground">Approve the vendor&apos;s onboarding before you map it to a recruiter.</p>}
     </section>
   );
 }

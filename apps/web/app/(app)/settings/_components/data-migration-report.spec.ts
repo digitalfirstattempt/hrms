@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { migrationErrorReport } from "./data-migration-report";
+import { migrationErrorReport, migrationTemplate } from "./data-migration-report";
 
 describe("migrationErrorReport", () => {
   it("writes the row, the reason and the file's own cells", () => {
@@ -10,5 +10,11 @@ describe("migrationErrorReport", () => {
   it("keeps a formula-looking cell as text and quotes a comma", () => {
     const csv = migrationErrorReport(["Company"], [{ row: 2, externalId: "x", outcome: "FAILED", person: "", reason: "Bad, really.", cells: ["=SUM(A1)"] }]);
     expect(csv).toContain(`2,"Bad, really.",'=SUM(A1)`);
+  });
+});
+
+describe("migrationTemplate", () => {
+  it("is one header row with commas quoted and formulas kept as text", () => {
+    expect(migrationTemplate(["Id", "Size, team", "=Total"])).toBe(`\uFEFFId,"Size, team",'=Total\r\n`);
   });
 });

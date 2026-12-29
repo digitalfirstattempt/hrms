@@ -33,10 +33,6 @@ export function canRequestFeeRevision(role: Role): boolean {
   return FEE_REVISION_REQUEST_ROLES.some((r) => r === role);
 }
 
-export function canDecideFeeRevision(role: Role): boolean {
-  return FEE_REVISION_DECIDE_ROLES.some((r) => r === role);
-}
-
 /** The `feeRevision` filter of `GET /clients` and the Clients page (T-1380, D-550): clients with a revision waiting for a decision. */
 export const CLIENT_FEE_REVISION_FILTERS = ["PENDING"] as const satisfies readonly FeeRevisionStatus[];
 export type ClientFeeRevisionFilter = (typeof CLIENT_FEE_REVISION_FILTERS)[number];

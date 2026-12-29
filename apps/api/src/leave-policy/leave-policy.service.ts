@@ -9,7 +9,9 @@ import {
   departmentKey,
   EMPLOYEE_TYPES,
   WEEKDAY_LABEL,
+  WEEKLY_OFF_OVERRIDES_MAX,
   type EmployeeType,
+  type PolicySubject,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { fromDbDate, sentenceDay, toDbDate } from '../common/date-only.js';
@@ -590,24 +592,21 @@ export class LeavePolicyService {
   // ---- what leave requests read ----
 
   /**
-   * The weekly offs and the holidays from `from` to `to` (`YYYY-MM-DD`, both included) for a person of `department`:
-   * holidays for everyone and, with a department, those for it (T-2190, D-22190). `null` = only the holidays for
-   * everyone (the payroll run's agency-wide working days). Read per request, never cached.
+   * The weekly offs and the holidays from `from` to `to` (`YYYY-MM-DD`, both included) for `person`: the weekly offs of
+   * their most specific scope, else the agency's (T-2331a, D-22331a), and the holidays for everyone and for their
+   * department (T-2190, D-22190). Read per request, never cached.
    */
   async rules(
     agencyId: string,
     from: string,
     to: string,
+    person: PolicySubject,
     tx?: Tx,
-    department: string | null = null,
   ): Promise<DayRules> {
-    return dayRulesFor(
-      await this.agencyRules(agencyId, from, to, tx),
-      department,
-    );
+    return dayRulesFor(await this.agencyRules(agencyId, from, to, tx), person);
   }
 
-  /** Every holiday of the range with its departments, for a caller that narrows them per person (the export, the sweep). */
+  /** The scoped weekly offs in force and every holiday of the range with its departments, for a caller that narrows them per person (the export, the sweep). */
   async agencyRules(
     agencyId: string,
     from: string,
@@ -615,10 +614,15 @@ export class LeavePolicyService {
     tx?: Tx,
   ): Promise<AgencyDayRules> {
     const db = tx ?? this.prisma;
-    const [policy, holidays] = await Promise.all([
+    const [policy, scopes, holidays] = await Promise.all([
       db.leavePolicy.findUnique({
         where: { agencyId_singleton: { agencyId, singleton: true } },
         select: { weeklyOffDays: true },
+      }),
+      db.weeklyOffOverride.findMany({
+        where: { agencyId, archivedAt: null },
+        select: { scopeKind: true, scopeValue: true, weeklyOffDays: true },
+        take: WEEKLY_OFF_OVERRIDES_MAX,
       }),
       db.holiday.findMany({
         where: { agencyId, date: { gte: toDbDate(from), lte: toDbDate(to) } },
@@ -627,6 +631,10 @@ export class LeavePolicyService {
     ]);
     return {
       weeklyOffs: policy ? policy.weeklyOffDays : DEFAULT_WEEKLY_OFF_DAYS,
+      weeklyOffScopes: scopes.map(({ weeklyOffDays, ...scope }) => ({
+        ...scope,
+        days: weeklyOffDays,
+      })),
       holidays: new Map(
         holidays.map((h) => [
           fromDbDate(h.date),

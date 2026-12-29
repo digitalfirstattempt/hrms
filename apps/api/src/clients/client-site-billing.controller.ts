@@ -15,6 +15,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientSiteBillingService } from './client-site-billing.service.js';
 import { SetSiteBillingDto } from './dto/site-billing.dto.js';
@@ -32,7 +33,7 @@ export class ClientSiteBillingController {
   constructor(private readonly siteBilling: ClientSiteBillingService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('client_billing_rules', 'view')
   @ApiOkResponse({ type: SiteBillingResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   get(
@@ -58,7 +59,7 @@ export class ClientSiteBillingController {
   }
 
   @Get('changes')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('client_billing_rules', 'view')
   @ApiOkResponse({ type: SiteBillingChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   changes(

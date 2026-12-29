@@ -5,6 +5,7 @@ import {
   CUSTOM_FIELD_TEXT_MAX,
   CUSTOM_FIELD_TEXTAREA_MAX,
   normalizePhone,
+  requiredFieldMessage,
   type CustomFieldEntity,
   type CustomFieldType,
   type CustomFieldValue,
@@ -178,6 +179,30 @@ export function normalizeCustomChanges(
   return changes;
 }
 
+/**
+ * Refuses a form save that leaves a required field empty (T-2425a, D-22425a): `values` is what the record would hold
+ * after it and `defs` the live fields the caller's role may see. A 400 whose `fields` name each empty one as
+ * `customFields.<id>`. A yes or no field answered "no" is filled, and so is a value whose option was removed since.
+ */
+export function assertRequiredFilled(
+  defs: readonly { id: string; label: string; required: boolean }[],
+  values: CustomValues,
+): void {
+  const empty = defs.filter((d) => d.required && !(d.id in values));
+  if (empty.length === 0) return;
+  throw new BadRequestException({
+    statusCode: 400,
+    message: empty.map((d) => requiredFieldMessage(d.label)),
+    error: 'Bad Request',
+    fields: Object.fromEntries(
+      empty.map((d) => [
+        `customFields.${d.id}`,
+        [requiredFieldMessage(d.label)],
+      ]),
+    ),
+  });
+}
+
 /** `stored` with `changes` applied: a value sets, `null` removes. Values of archived fields stay. */
 export function applyCustomChanges(
   stored: Prisma.JsonValue,
@@ -271,8 +296,29 @@ export function liveFieldOf(
   return def;
 }
 
+/** One custom-value condition; it fits the `where` of every model with a `customFields` JSON column. */
+export type CustomFilterWhere = {
+  customFields: {
+    path: string[];
+    equals?: string | number | boolean;
+    string_contains?: string;
+    array_contains?: string[];
+  };
+};
+
 /**
- * The candidate `where` for "this custom field has this value" (T-986, D-933): an exact match, except text, which
+ * The 400 of a list that is sent `customValue` without `customField` (T-986, T-2426); nothing otherwise.
+ */
+export function assertCustomFilter(query: {
+  customField?: string;
+  customValue?: string | null;
+}): void {
+  if (query.customValue && !query.customField)
+    throw badField('customField', 'Choose the field to filter by.');
+}
+
+/**
+ * The `where` for "this custom field has this value" (T-986, D-933; every record kind, T-2426): an exact match, except text, which
  * matches when the stored text contains the typed text (case-sensitive: JSON paths have no case-insensitive mode);
  * a phone matches exactly for a full number and by digits inside it for a partial one.
  * A value of the wrong type is a 400 naming `customValue`.
@@ -280,7 +326,7 @@ export function liveFieldOf(
 export function customFilterWhere(
   def: FieldDef,
   text: string,
-): Prisma.CandidateWhereInput {
+): CustomFilterWhere {
   const path = [def.id];
   if (def.type === 'PHONE') {
     // A full number matches exactly; a partial one matches the digits inside the stored 10 digits.
@@ -307,7 +353,13 @@ export function customFilterWhere(
       // The stored list holds the chosen option.
       return { customFields: { path, array_contains: [String(parsed.value)] } };
     default:
-      return { customFields: { path, equals: parsed.value } };
+      // Only MULTISELECT holds a list, and it is handled above.
+      return {
+        customFields: {
+          path,
+          equals: parsed.value as string | number | boolean,
+        },
+      };
   }
 }
 

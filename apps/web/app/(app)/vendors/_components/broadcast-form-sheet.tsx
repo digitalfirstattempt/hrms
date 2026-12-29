@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_PAGE_SIZE, MAX_BROADCAST_MESSAGE, MAX_BROADCAST_VENDORS, VENDOR_BROADCAST_KINDS, VENDOR_BROADCAST_KIND_LABEL, type VendorBroadcastKind } from "@fa/shared";
+import { MAX_BROADCAST_MESSAGE, MAX_BROADCAST_VENDORS, VENDOR_BROADCAST_KINDS, VENDOR_BROADCAST_KIND_LABEL, type VendorBroadcastKind } from "@fa/shared";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
-import { Pager } from "@/components/patterns/pager";
+import { OptionPicker, pagedPicker, ShowMoreButton, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,7 +15,7 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHea
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { requirementCode, vendorCode } from "@/lib/codes";
-import { useBroadcastJobs, useSendBroadcast, useVendors, type VendorBroadcast } from "./queries";
+import { useBroadcastJobs, useBroadcastVendors, useSendBroadcast, type VendorBroadcast } from "./queries";
 
 /** New broadcast (T-890, D-300): a kind, the job it is about, the vendors and an optional message. The sender is the session user. */
 export type BroadcastPrefill = { kind: VendorBroadcastKind; job: PickerOption };
@@ -118,9 +118,10 @@ function BroadcastForm({ prefill, onSent, onCancel }: { prefill?: BroadcastPrefi
 
 function JobPicker({ status, selected, onSelect, error }: { status: "OPEN" | "CLOSED"; selected: PickerOption | null; onSelect: (o: PickerOption) => void; error?: string }) {
   const search = useSettledSearch();
-  const { data, error: loadError, isPending } = useBroadcastJobs(search.q, status);
+  const jobs = pagedPicker(useBroadcastJobs(search.q, status));
   return (
     <OptionPicker
+      {...jobs.props}
       id="broadcast-job"
       label={status === "CLOSED" ? "Closed job" : "Open job"}
       placeholder="Search title, client or location"
@@ -129,62 +130,70 @@ function JobPicker({ status, selected, onSelect, error }: { status: "OPEN" | "CL
       error={error}
       typed={search.typed}
       onType={search.setTyped}
-      loadError={loadError}
-      isPending={isPending}
-      options={data?.items.map((r) => ({ id: r.id, title: r.title, detail: `${requirementCode(r.code)} · ${r.client.name}` }))}
+      options={jobs.items?.map((r) => ({ id: r.id, title: r.title, detail: `${requirementCode(r.code)} · ${r.client.name}` }))}
       emptyHint={status === "CLOSED" ? "No closed jobs of yours match." : "No open jobs of yours match."}
     />
   );
 }
 
-/** Active vendors to tick, searched and paged on the server (the search is a plain Input: a SearchBox is a form and cannot sit inside this one). */
+/**
+ * Active vendors to tick, searched on the server, a page at a time with the next page on scroll (T-2444b); the ticked ones
+ * stay as chips across searches. The search is a plain Input: a SearchBox is a form and cannot sit inside this one.
+ */
 function VendorChoice({ chosen, onToggle, error }: { chosen: Map<string, string>; onToggle: (id: string, name: string) => void; error?: string }) {
   const search = useSettledSearch();
-  const [page, setPage] = useState(1);
-  const { data, isPending, error: loadError } = useVendors({ q: search.q || undefined, status: "ACTIVE", page, pageSize: DEFAULT_PAGE_SIZE });
+  const { items, props } = pagedPicker(useBroadcastVendors(search.q));
   const atLimit = chosen.size >= MAX_BROADCAST_VENDORS;
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-1 text-sm font-medium">
         Vendors <span className="text-danger" aria-hidden="true">*</span> <span className="font-normal text-muted-foreground">({chosen.size} chosen)</span>
       </legend>
+      {chosen.size > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {[...chosen].map(([id, name]) => (
+            <Button key={id} type="button" variant="secondary" size="sm" onClick={() => onToggle(id, name)} aria-label={`Remove ${name}`}>
+              {name} <X />
+            </Button>
+          ))}
+        </div>
+      )}
       <Input
         aria-label="Search vendors"
         placeholder="Search vendors"
         value={search.typed}
-        onChange={(e) => {
-          search.setTyped(e.target.value);
-          setPage(1);
-        }}
+        onChange={(e) => search.setTyped(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
       />
-      {loadError ? (
+      {props.loadError ? (
         <ErrorNote variant="plain" size="xs">
           Could not load vendors.
         </ErrorNote>
-      ) : isPending ? (
+      ) : !items ? (
         <Skeleton className="h-24" />
-      ) : data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No active vendors match.</p>
       ) : (
-        <ul className="grid gap-1">
-          {data.items.map((v) => {
-            const on = chosen.has(v.id);
-            return (
-              <li key={v.id}>
-                <label className="flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-[:checked]:bg-muted">
-                  <input type="checkbox" className="size-4 accent-primary" checked={on} disabled={!on && atLimit} onChange={() => onToggle(v.id, v.name)} />
-                  <span className="min-w-0">
-                    <span className="block font-medium">{v.name}</span>
-                    <span className="block font-mono text-xs text-muted-foreground">{vendorCode(v.code)}</span>
-                  </span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="max-h-60 overflow-y-auto">
+          <ul className="grid gap-1">
+            {items.map((v) => {
+              const on = chosen.has(v.id);
+              return (
+                <li key={v.id}>
+                  <label className="flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm has-[:checked]:bg-muted">
+                    <input type="checkbox" className="size-4 accent-primary" checked={on} disabled={!on && atLimit} onChange={() => onToggle(v.id, v.name)} />
+                    <span className="min-w-0">
+                      <span className="block font-medium">{v.name}</span>
+                      <span className="block font-mono text-xs text-muted-foreground">{vendorCode(v.code)}</span>
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {props.hasMore && <ShowMoreButton onLoadMore={props.onLoadMore} isLoadingMore={props.isLoadingMore} />}
+        </div>
       )}
-      {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       {atLimit && <p className="text-xs text-muted-foreground">You can pick up to {MAX_BROADCAST_VENDORS} vendors at once.</p>}
       {error && (
         <ErrorNote variant="plain" size="xs">

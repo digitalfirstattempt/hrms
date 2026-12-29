@@ -1,6 +1,5 @@
 "use client";
 
-import { canWriteVendors } from "@fa/shared";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { DASHBOARD_KEY } from "@/lib/query-keys";
-import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 
 const ROWS = 8;
 
@@ -27,8 +26,7 @@ function useRecruiterVendorCounts(enabled: boolean) {
  * in the caller's vendor and people scope; this only shows them. Owner and Managers only, the roles that map vendors.
  */
 export function RecruiterVendorCounts() {
-  const me = useCurrentUser();
-  const mayRead = canWriteVendors(me.role);
+  const mayRead = useCan("vendor_recruiters", "view");
   const { data, isPending } = useRecruiterVendorCounts(mayRead);
 
   if (!mayRead || (!isPending && !data)) return null;

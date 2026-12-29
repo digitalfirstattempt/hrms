@@ -1,4 +1,4 @@
-import { EMAIL_MESSAGE, isEmail, normalizePhone, PHONE_MESSAGE } from "@fa/shared";
+import { EMAIL_MESSAGE, gstinProblem, isEmail, isPan, normalizePhone, PAN_MESSAGE, PHONE_MESSAGE } from "@fa/shared";
 
 type ContactValues = { phone: string; email: string };
 
@@ -24,4 +24,32 @@ export function contactChanges(values: ContactValues, saved?: { phone: string | 
   if (!saved || values.phone !== (saved.phone ?? "")) out.phone = values.phone || null;
   if (!saved || values.email !== (saved.email ?? "")) out.email = values.email || null;
   return out;
+}
+
+/**
+ * What is wrong with a typed GSTIN on a form whose API replaces the whole record (T-2441b), and the GSTIN to send. One
+ * that equals `saved` (capitals and outer spaces aside) is sent as stored and not checked, so a value saved before the
+ * rule never blocks the form; anything else is checked with the shared rule and sent in capitals.
+ */
+export function gstinField(typed: string, saved: string | null): { gstin: string; problem: string | null } {
+  const gstin = typed.trim().toUpperCase();
+  if (saved !== null && gstin === saved.trim().toUpperCase()) return { gstin: saved, problem: null };
+  return { gstin, problem: gstinProblem(gstin) };
+}
+
+/** The keys of the tax numbers an identity form may ask for. */
+type TaxNumberKey = "pan" | "companyPan" | "gstin";
+
+/**
+ * What is wrong with the tax numbers typed in an identity form, by input name (T-2441b). The API drops spaces and dashes
+ * from these before it checks them, so this does too. An empty one is fine: it keeps the stored number.
+ */
+export function taxNumberProblems(values: Partial<Record<TaxNumberKey, string | null>>): Partial<Record<TaxNumberKey, string>> {
+  const problems: Partial<Record<TaxNumberKey, string>> = {};
+  const compact = (value: string) => value.replace(/[\s-]/g, "");
+  if (values.pan && !isPan(compact(values.pan))) problems.pan = PAN_MESSAGE;
+  if (values.companyPan && !isPan(compact(values.companyPan))) problems.companyPan = PAN_MESSAGE;
+  const gstinWrong = values.gstin ? gstinProblem(compact(values.gstin)) : null;
+  if (gstinWrong) problems.gstin = gstinWrong;
+  return problems;
 }

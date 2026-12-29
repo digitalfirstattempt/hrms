@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { GSTIN_CHECKSUM_MESSAGE } from "@fa/shared";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { CompanySection } from "./company-section";
 
-const hooks = vi.hoisted(() => ({ useCompanySettings: vi.fn(), useSaveCompanySettings: vi.fn() }));
+const hooks = vi.hoisted(() => ({ useCompanySettings: vi.fn(), useSaveCompanySettings: vi.fn(), useCompanySettingsChanges: vi.fn() }));
+const session = vi.hoisted(() => ({ role: "BOSS" }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/app/(app)/invoices/_components/queries", () => hooks);
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => session }));
 vi.mock("sonner", () => ({ toast }));
 
 const settings = (over: Record<string, unknown> = {}) => ({
@@ -49,6 +52,8 @@ beforeEach(() => {
   installDomPolyfills();
   mutate.mockReset();
   toast.success.mockReset();
+  session.role = "BOSS";
+  hooks.useCompanySettingsChanges.mockReturnValue({ data: { items: [], total: 0, page: 1, pageSize: 20 }, error: null, isPending: false, refetch: vi.fn() });
 });
 afterEach(cleanup);
 
@@ -109,6 +114,40 @@ describe("CompanySection", () => {
     });
     (mutate.mock.calls[0]?.[1] as { onSuccess: () => void }).onSuccess();
     expect(toast.success).toHaveBeenCalledWith("Company details saved.");
+  });
+
+  it("holds a mistyped GSTIN back with the shared sentence by the field (T-2441b)", () => {
+    setup();
+    fireEvent.change(screen.getByLabelText(/^GSTIN/), { target: { value: "27aapfu0939f1za" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save company details" }));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(document.getElementById("gstin-error")?.textContent).toBe(GSTIN_CHECKSUM_MESSAGE);
+  });
+
+  it("sends an unchanged GSTIN as stored, unchecked (T-2441b)", () => {
+    setup(settings({ gstin: "27AAPFU0939F1ZA" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save company details" }));
+    expect(mutate.mock.calls[0]?.[0]).toMatchObject({ gstin: "27AAPFU0939F1ZA" });
+  });
+
+  it("shows the change list under the form to the Owner (T-2210a)", () => {
+    setup();
+    expect(screen.getByRole("heading", { name: "Changes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save company details" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Configuration" })).toBeTruthy();
+  });
+
+  it("gives Accounts the saved values and the change list, with nothing to edit (T-2210a)", () => {
+    session.role = "ACCOUNTS";
+    setup(settings({ terms: null }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save company details" })).toBeNull();
+    // Configuration is an Owner section, so there is no link to it.
+    expect(screen.queryByRole("link", { name: "Configuration" })).toBeNull();
+    expect(screen.getByText("12 Test Road, Pune")).toBeTruthy();
+    expect(screen.getByText("TEST0000001")).toBeTruthy();
+    expect(screen.getByText("Not set")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Changes" })).toBeTruthy();
   });
 
   it("shows a load error instead of the form", () => {

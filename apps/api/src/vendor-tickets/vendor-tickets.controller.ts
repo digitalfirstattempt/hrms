@@ -21,10 +21,10 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import { EMPLOYEE_DOCUMENT_MIME_TYPES, VENDOR_TICKET_ROLES } from '@fa/shared';
+import { EMPLOYEE_DOCUMENT_MIME_TYPES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import type { UploadedDocument } from '../employees/document-file.js';
 import { DocumentUploadInterceptor } from '../employees/document-upload.interceptor.js';
@@ -45,11 +45,11 @@ import { VendorTicketsService } from './vendor-tickets.service.js';
  * decide; `vendorTicketScope` narrows what each sees. A ticket outside it is 404.
  */
 @Controller('vendor-tickets')
-@Roles(...VENDOR_TICKET_ROLES)
 export class VendorTicketsController {
   constructor(private readonly tickets: VendorTicketsService) {}
 
   @Get()
+  @RequirePermission('vendor_tickets', 'view')
   @ApiOkResponse({ type: VendorTicketPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -59,6 +59,7 @@ export class VendorTicketsController {
   }
 
   @Get(':id')
+  @RequirePermission('vendor_tickets', 'view')
   @ApiOkResponse({ type: VendorTicketResponse })
   @ApiNotFoundResponse({ description: 'Ticket not found or not yours.' })
   get(
@@ -69,6 +70,7 @@ export class VendorTicketsController {
   }
 
   @Post(':id/review')
+  @RequirePermission('vendor_tickets', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorTicketResponse })
   @ApiNotFoundResponse({ description: 'Ticket not found or not yours.' })
@@ -82,6 +84,7 @@ export class VendorTicketsController {
   }
 
   @Post(':id/resolve')
+  @RequirePermission('vendor_tickets', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorTicketResponse })
   @ApiNotFoundResponse({ description: 'Ticket not found or not yours.' })
@@ -95,6 +98,7 @@ export class VendorTicketsController {
   }
 
   @Post(':id/evidence')
+  @RequirePermission('vendor_tickets', 'edit')
   @UseInterceptors(DocumentUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -120,6 +124,7 @@ export class VendorTicketsController {
   }
 
   @Get(':id/evidence/:evidenceId')
+  @RequirePermission('vendor_tickets', 'view')
   @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The evidence file, as an attachment.',

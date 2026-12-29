@@ -87,10 +87,10 @@ describe('PayrollDisbursementsController access (D-341)', () => {
 });
 
 describe('SettlementPaymentsController access (T-1092)', () => {
-  it('limits the whole controller to the settlement roles and every route to a permission', () => {
+  it('carries no controller-wide roles, only a permission on every route', () => {
     expect(
       Reflect.getMetadata(ROLES_KEY, SettlementPaymentsController),
-    ).toEqual([...SETTLEMENT_ROLES]);
+    ).toBeUndefined();
     expect(SETTLEMENT_ROLES).not.toContain('MANAGER');
     expect(SETTLEMENT_ROLES).not.toContain('TL');
     expect(SETTLEMENT_ROLES).not.toContain('RECRUITER');

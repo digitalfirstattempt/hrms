@@ -16,8 +16,6 @@ import {
   DEFAULT_PAGE_SIZE,
   ROLE_LABEL,
   canAccess,
-  canDecideBillingDispute,
-  canWriteBillingDispute,
   findNavItem,
   isOwner,
   type BillingDisputeKind,
@@ -51,6 +49,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import {
   useApproveBillingDispute,
   useAttachBillingDisputeFile,
@@ -95,6 +94,9 @@ type Step = { row: BillingDispute; kind: "propose" | "approve" | "decline" | "wi
 
 function DisputesList() {
   const me = useCurrentUser();
+  const mayRecord = useCan("billing_disputes", "create");
+  const mayWrite = useCan("billing_disputes", "edit");
+  const mayApprove = useCan("billing_disputes", "approve");
   const [recording, setRecording] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
   const { searchParams, page, setParams } = useListParams();
@@ -150,7 +152,7 @@ function DisputesList() {
               ))}
             </SelectContent>
           </Select>
-          {canWriteBillingDispute(me.role) && (
+          {mayRecord && (
             <Button type="button" className="sm:ml-auto" onClick={() => setRecording(true)}>
               <Scale /> Record dispute
             </Button>
@@ -189,8 +191,7 @@ function DisputesList() {
                 {data.items.map((row) => {
                   const open = row.status === "OPEN";
                   const waiting = row.status === "PENDING_APPROVAL";
-                  const mayWrite = canWriteBillingDispute(me.role);
-                  const mayDecide = waiting && canDecideBillingDispute(me.role) && (row.proposedBy?.id !== me.id || isOwner(me.role));
+                  const mayDecide = waiting && mayApprove && (row.proposedBy?.id !== me.id || isOwner(me.role));
                   const actions = (
                     <div className="flex flex-wrap gap-1.5">
                       {open && mayWrite && (
@@ -559,6 +560,7 @@ function Trail({ row, onDone }: { row: BillingDispute; onDone: () => void }) {
   const me = useCurrentUser();
   const download = useDownloadBillingDisputeFile();
   const attach = useAttachBillingDisputeFile();
+  const mayAttach = useCan("billing_disputes", "edit");
   const live = BILLING_DISPUTE_LIVE_STATUSES.some((s) => s === (data?.status ?? row.status));
   return (
     <>
@@ -595,7 +597,7 @@ function Trail({ row, onDone }: { row: BillingDispute; onDone: () => void }) {
           </h3>
           <TicketEvidence
             evidence={data.attachments.map((a) => ({ id: a.id, fileName: a.fileName, sizeBytes: a.sizeBytes, uploadedAt: a.createdAt, byVendor: a.uploadedBy.id === me.id }))}
-            canAdd={live && canWriteBillingDispute(me.role)}
+            canAdd={live && mayAttach}
             max={BILLING_DISPUTE_ATTACHMENT_MAX}
             noun="dispute"
             emptyText="No client email or statement attached."

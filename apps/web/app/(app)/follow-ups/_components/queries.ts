@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -24,13 +25,14 @@ export function useFollowUps(due: DueWindow, page: number, pageSize: number, ena
   });
 }
 
-/** Candidates the caller can see, for the picker (`GET /candidates?q=`, first page). */
-export function useCandidateSearch(q: string, pageSize: number, enabled: boolean) {
-  return useQuery({
-    queryKey: [FOLLOW_UPS, "candidate-search", q, pageSize],
-    queryFn: () => unwrap(api.GET("/candidates", { params: { query: { q: q || undefined, page: 1, pageSize } } })),
+/** Candidates the caller can see, for the picker (`GET /candidates?q=`, a small page at a time with the next page on scroll, T-2444b). */
+export function useCandidateSearch(q: string) {
+  return useInfiniteQuery({
+    queryKey: [FOLLOW_UPS, "candidate-search", q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/candidates", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
-    enabled,
   });
 }
 

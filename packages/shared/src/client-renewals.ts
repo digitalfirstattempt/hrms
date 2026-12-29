@@ -62,10 +62,6 @@ export const RENEWAL_READ_ROLES = ["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const
 /** Roles that renew, mark, schedule and propose: the Owner and a Manager within their clients. Accounts reads (D-365). */
 export const RENEWAL_WRITE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
-export function canManageRenewals(role: Role): boolean {
-  return RENEWAL_WRITE_ROLES.some((r) => r === role);
-}
-
 function rise(value: number, basisPoints: number): number {
   return Math.round((value * (10_000 + basisPoints)) / 10_000);
 }

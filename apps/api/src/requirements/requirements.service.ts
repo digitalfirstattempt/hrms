@@ -26,11 +26,18 @@ import {
 } from '@nestjs/common';
 import {
   applyCustomChanges,
+  assertCustomFilter,
+  assertRequiredFilled,
+  customFilterWhere,
+  liveFieldOf,
   normalizeCustomChanges,
   readCustomValues,
   type CustomChanges,
 } from '../custom-fields/custom-fields.js';
-import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
+import {
+  hiddenFieldIds,
+  liveFieldDefs,
+} from '../custom-fields/custom-fields.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   clientScope,
@@ -160,6 +167,13 @@ const REQUIREMENT_SELECT = {
   applyToken: true,
   approvalStatus: true,
   approvalNote: true,
+  // Who asked last, for `approvalAskedByMe` (T-2567): the rule that refuses their own approval reads the same row.
+  approvalChanges: {
+    where: { toStatus: 'PENDING' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+    select: { changedById: true },
+  },
   _count: { select: { submissions: { where: JOINED_LIVE } } },
   location: true,
   description: true,
@@ -286,7 +300,7 @@ function paymentTermsOf(
 
 function toResponse(
   row: RequirementRow,
-  caller: Pick<Caller, 'role'>,
+  caller: Pick<Caller, 'id' | 'role'>,
   /** The agency's `invoices.defaultDueDays`. */
   defaultDueDays: number,
 ): RequirementResponse {
@@ -304,10 +318,14 @@ function toResponse(
     jdFileUploadedAt,
     customFields,
     commercialStatus: _commercialStatus,
+    approvalChanges,
     ...fields
   } = row;
   return {
     ...fields,
+    approvalAskedByMe:
+      row.approvalStatus === 'PENDING' &&
+      approvalChanges[0]?.changedById === caller.id,
     ...overrideFacts(row, caller),
     ...(canSeeRequirementTerms(caller.role)
       ? { paymentTerms: paymentTermsOf(row, defaultDueDays) }
@@ -500,6 +518,16 @@ export class RequirementsService {
     if (query.assigneeId) {
       filters.push({ assignments: { some: { userId: query.assigneeId } } });
     }
+    assertCustomFilter(query);
+    if (query.customField && query.customValue) {
+      const defs = await liveFieldDefs(this.prisma, caller, 'REQUIREMENT');
+      filters.push(
+        customFilterWhere(
+          liveFieldOf(defs, query.customField, 'customField'),
+          query.customValue,
+        ),
+      );
+    }
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({
@@ -646,30 +674,6 @@ export class RequirementsService {
   }
 
   /**
-   * Checks the custom values of a request against the live fields of the caller's agency that their role may see
-   * (T-2422, D-22407): an id that is not one, or a wrong value, is a 400.
-   */
-  private async customChanges(
-    db: Pick<Prisma.TransactionClient, 'customField'>,
-    caller: Caller,
-    input: Record<string, unknown>,
-  ): Promise<CustomChanges> {
-    if (Object.keys(input).length === 0) return {};
-    const defs = await db.customField.findMany({
-      where: {
-        agencyId: caller.agencyId,
-        entity: 'REQUIREMENT',
-        archivedAt: null,
-        ...(caller.role !== 'BOSS'
-          ? { NOT: { hiddenFromRoles: { has: caller.role } } }
-          : {}),
-      },
-      select: { id: true, label: true, type: true, options: true },
-    });
-    return normalizeCustomChanges(defs, input);
-  }
-
-  /**
    * Adds a requirement. The client's replacement terms are read in the same transaction as the insert (T-2345):
    * a caller's own transaction (data migration) when it passes one, else a new one.
    */
@@ -680,9 +684,9 @@ export class RequirementsService {
     canShareVendors = false,
   ): Promise<RequirementResponse> {
     return db
-      ? this.createIn(db, caller, dto, canShareVendors)
+      ? this.createIn(db, caller, dto, canShareVendors, false)
       : this.prisma.$transaction((tx) =>
-          this.createIn(tx, caller, dto, canShareVendors),
+          this.createIn(tx, caller, dto, canShareVendors, true),
         );
   }
 
@@ -691,6 +695,8 @@ export class RequirementsService {
     caller: Caller,
     dto: CreateRequirementDto,
     canShareVendors: boolean,
+    /** A form save: required custom fields must be filled (T-2425a). An import never stops on one. */
+    formSave: boolean,
   ): Promise<RequirementResponse> {
     // People and vendors to send it to (T-2454, D-22454): checked before the insert, so a bad one refuses the whole add.
     const userIds = [...new Set(dto.userIds ?? [])];
@@ -747,14 +753,19 @@ export class RequirementsService {
       dto.replacementDays !== undefined
         ? dto.replacementDays
         : client.replacementDeadlineDays;
+    const customDefs = dto.customFields
+      ? await liveFieldDefs(db, caller, 'REQUIREMENT')
+      : [];
     const changes = dto.customFields
-      ? await this.customChanges(db, caller, dto.customFields)
+      ? normalizeCustomChanges(customDefs, dto.customFields)
       : null;
+    const customValues = changes ? applyCustomChanges({}, changes) : undefined;
+    if (formSave) assertRequiredFilled(customDefs, customValues ?? {});
     const row = await this.insert(db, caller, client.id, dto, {
       replacementDays,
       override,
       commercialStatus,
-      customFields: changes ? applyCustomChanges({}, changes) : undefined,
+      customFields: customValues,
     });
     await this.checkTargets(db, caller, userIds, vendorIds);
     await this.writeTargets(db, caller, row.id, userIds, vendorIds);
@@ -865,8 +876,11 @@ export class RequirementsService {
       ...fields
     } = dto;
     const slabs = cleanSlabs(sentSlabs);
+    const customDefs = sentCustom
+      ? await liveFieldDefs(this.prisma, caller, 'REQUIREMENT')
+      : [];
     const changes = sentCustom
-      ? await this.customChanges(this.prisma, caller, sentCustom)
+      ? normalizeCustomChanges(customDefs, sentCustom)
       : null;
     await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
@@ -887,6 +901,11 @@ export class RequirementsService {
         WHERE r."id" = ${id} AND r."archivedAt" IS NULL AND c."agencyId" = ${caller.agencyId}
         FOR UPDATE OF r`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      // An edit that carries `customFields` (the form does, even empty) must leave every required one filled (T-2425a).
+      const customValues = changes
+        ? applyCustomChanges(before.customFields, changes)
+        : undefined;
+      assertRequiredFilled(customDefs, customValues ?? {});
       // Hold and close wait for the Owner's approval (T-1734, D-1734): anyone else asks instead.
       if (
         dto.status !== undefined &&
@@ -941,9 +960,7 @@ export class RequirementsService {
         // A person's own status edit is theirs: the rule no longer owns it, so it never reopens it (D-162).
         data: {
           ...fields,
-          ...(changes
-            ? { customFields: applyCustomChanges(before.customFields, changes) }
-            : {}),
+          ...(customValues ? { customFields: customValues } : {}),
           ...(slabs === undefined ? {} : { feeSlabs: slabsJson(slabs) }),
           ...(overrideMoved ? { commercialStatus, commercialNote: null } : {}),
           // Yes keeps the link there is, or makes one; No takes it down (T-1739). Left out changes nothing.

@@ -82,6 +82,9 @@ export const WEEKDAY_LABEL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thurs
 /** The weekly off until the Owner sets one (T-419, D-078): Sunday. */
 export const DEFAULT_WEEKLY_OFF_DAYS: readonly number[] = [0];
 
+/** Live scoped weekly offs (department, employee group or employee) an agency may hold, so the read of them stays bounded (T-2331a, D-22331a). */
+export const WEEKLY_OFF_OVERRIDES_MAX = 2000;
+
 /** What a leave policy change is about (T-419, T-762). The API's Prisma enum `LeavePolicySubject` uses this list. */
 export const LEAVE_POLICY_SUBJECTS = ["LEAVE_TYPE", "HOLIDAY", "WEEKLY_OFF"] as const;
 export type LeavePolicySubject = (typeof LEAVE_POLICY_SUBJECTS)[number];

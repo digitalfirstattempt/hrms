@@ -15,10 +15,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { CANDIDATE_MERGE_ROLES, CANDIDATE_MERGE_UNDO_ROLES } from '@fa/shared';
+import { CANDIDATE_MERGE_UNDO_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CandidateMergeService } from './candidate-merge.service.js';
 import {
@@ -32,11 +33,11 @@ import { UndoMergeDto } from './dto/undo-merge.dto.js';
 
 /** Candidate record merge (T-841, F-108, D-291 to D-293). Owner and Managers; undo (T-996, D-411) the Owner only. */
 @Controller('candidates/:candidateId')
-@Roles(...CANDIDATE_MERGE_ROLES)
 export class CandidateMergeController {
   constructor(private readonly merges: CandidateMergeService) {}
 
   @Get('merge-preview')
+  @RequirePermission('candidate_merge', 'view')
   @ApiOkResponse({ type: MergePreviewResponse })
   @ApiBadRequestResponse({ description: 'The same candidate twice.' })
   @ApiForbiddenResponse({ description: 'Only the Owner and Managers merge.' })
@@ -52,6 +53,7 @@ export class CandidateMergeController {
   }
 
   @Post('merge')
+  @RequirePermission('candidate_merge', 'create')
   @ApiCreatedResponse({ type: CandidateMergeResponse })
   @ApiBadRequestResponse({
     description:
@@ -74,6 +76,7 @@ export class CandidateMergeController {
   }
 
   @Get('merges')
+  @RequirePermission('candidate_merge', 'view')
   @ApiOkResponse({ type: CandidateMergePage })
   @ApiForbiddenResponse({
     description: 'Only the Owner and Managers read merges.',

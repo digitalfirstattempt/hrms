@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, TASK_STATUSES, canAccess, canSchedule, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, TASK_STATUSES, canAccess, findNavItem } from "@fa/shared";
 import { CalendarPlus, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -16,8 +16,10 @@ import type { Meeting, MeetingWhen, Task, TaskView } from "./queries";
 import { TaskFormSheet } from "./task-form-sheet";
 import { TaskList } from "./task-list";
 
-const TABS = ["tasks", "meetings"] as const;
-type Tab = (typeof TABS)[number];
+const TABS = [
+  { value: "tasks", label: "Tasks" },
+  { value: "meetings", label: "Meetings" },
+] as const;
 const TASK_VIEWS: readonly TaskView[] = ["MINE", "CREATED", "ALL"];
 
 /**
@@ -28,21 +30,26 @@ export function TasksView() {
   const me = useCurrentUser();
   const item = findNavItem("tasks", me.role);
   const { searchParams, page, setParams } = useListParams();
-  const tab: Tab = TABS.find((t) => t === searchParams.get("view")) ?? "tasks";
+  const seesTasks = useCan("tasks", "view");
+  const seesMeetings = useCan("meetings", "view");
+  const tabs = TABS.filter((t) => (t.value === "tasks" ? seesTasks : seesMeetings));
+  // A tab the person may not open falls back to the one they may; undefined when neither is left.
+  const tab = (tabs.find((t) => t.value === searchParams.get("view")) ?? tabs[0])?.value;
   const show = TASK_VIEWS.find((v) => v === searchParams.get("show")) ?? "MINE";
   const status = TASK_STATUSES.find((s) => s === searchParams.get("status"));
   const due = searchParams.get("due") === "DUE";
   const when: MeetingWhen = searchParams.get("when") === "PAST" ? "PAST" : "UPCOMING";
   const q = searchParams.get("q") ?? "";
   const meetingPage = pageParam(searchParams.get("mpage"));
-  const maySchedule = canSchedule(me.role);
+  const maySchedule = useCan("meetings", "create");
+  const mayEditMeeting = useCan("meetings", "edit");
   const mayAdd = useCan("tasks", "create");
 
   const [taskSheet, setTaskSheet] = useState<{ open: boolean; task?: Task }>({ open: false });
   const [meetingSheet, setMeetingSheet] = useState<{ open: boolean; meeting?: Meeting }>({ open: false });
 
   if (!item) return null;
-  if (!canAccess(me.role, item)) {
+  if (!canAccess(me.role, item) || !tab) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
 
@@ -69,8 +76,11 @@ export function TasksView() {
       />
       <Tabs className="min-w-0" value={tab} onValueChange={(v) => setParams({ view: v === "tasks" ? null : v })}>
         <TabsList>
-          <TabsTrigger value="tasks">Tasks</TabsTrigger>
-          <TabsTrigger value="meetings">Meetings</TabsTrigger>
+          {tabs.map((t) => (
+            <TabsTrigger key={t.value} value={t.value}>
+              {t.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="tasks" className="mt-2 min-w-0">
           <TaskList
@@ -97,7 +107,7 @@ export function TasksView() {
         </TabsContent>
       </Tabs>
       <TaskFormSheet open={taskSheet.open} onOpenChange={(open) => setTaskSheet((s) => ({ ...s, open }))} task={taskSheet.task} meId={me.id} />
-      {maySchedule && (
+      {(maySchedule || mayEditMeeting) && (
         <MeetingFormSheet
           open={meetingSheet.open}
           onOpenChange={(open) => setMeetingSheet((s) => ({ ...s, open }))}

@@ -44,7 +44,11 @@ const OWNER = {
 };
 const MANAGER = { ...OWNER, role: 'MANAGER' as const };
 const DTO = { clientId: CLIENT, month: '2026-09' };
-const COMPANY = { gstin: '27AAPFU0939F1ZV', legalName: 'Deepa Staffing' };
+const COMPANY = {
+  gstin: '27AAPFU0939F1ZV',
+  legalName: 'Deepa Staffing',
+  agency: { name: 'First Attempt' },
+};
 
 const settings = {
   get: vi.fn((key: AppSettingKey) =>

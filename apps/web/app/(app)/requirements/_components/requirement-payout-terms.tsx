@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import {
   clientFeeNote,
@@ -42,7 +43,9 @@ type Target = { party: { userId: string } | { vendorId: string }; name: string; 
  */
 export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: Requirement; canEdit: boolean }) {
   const me = useCurrentUser();
-  const { data, isPending, error, refetch } = usePayoutTerms(requirement.id);
+  const [page, setPage] = useState(1);
+  const { data, isPending, error, refetch } = usePayoutTerms(requirement.id, page);
+  useClampPage(data, setPage);
   const [target, setTarget] = useState<Target | null>(null);
   const [settingAll, setSettingAll] = useState(false);
   // The API sends the history to the Owner and Managers (every term) and a Recruiter (their own); nobody else asks.
@@ -51,15 +54,15 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
   if (error) return <LoadError error={error} onRetry={refetch} />;
   if (isPending) return <Skeleton className="h-16" />;
 
-  const withTerm = new Set(data.items.map((t) => t.user?.id).filter(Boolean));
-  const unset = canEdit ? requirement.assignments.filter((a) => !withTerm.has(a.user.id)) : [];
-  // Vendors shared on the job with no term yet (T-2124): the API lists them to the Owner and Managers only.
+  // Who is on the job with no term yet, recruiters (T-2140) and vendors (T-2124): the API lists them to the Owner and
+  // Managers only, against every term, so a page of terms never decides it.
+  const unset = canEdit ? data.unsetRecruiters : [];
   const unsetVendors = canEdit ? data.unsetVendors : [];
-  if (!canEdit && data.items.length === 0) return null;
+  if (!canEdit && data.total === 0) return null;
   // The client fee and each margin come from the API for the Owner and Managers only (T-2431, CH-04); a warning, never a block.
   const feeNote = canEdit ? clientFeeNote(data.clientFee) : null;
   const recruiterCount = requirement.assignments.length;
-  const vendorCount = data.items.filter((t) => t.vendor).length + unsetVendors.length;
+  const vendorCount = data.vendorCount;
   const targets = canEdit ? sameTermTargets(recruiterCount, vendorCount) : [];
 
   return (
@@ -75,7 +78,7 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
         )}
       </div>
       {feeNote && <p className="text-xs text-muted-foreground">{feeNote}</p>}
-      {data.items.length === 0 && <p className="text-sm text-muted-foreground">No payout terms are set yet.</p>}
+      {data.total === 0 && <p className="text-sm text-muted-foreground">No payout terms are set yet.</p>}
       {data.items.length > 0 && (
         <ul className="divide-y rounded-lg border">
           {data.items.map((t) => {
@@ -114,12 +117,13 @@ export function RequirementPayoutTerms({ requirement, canEdit }: { requirement: 
           })}
         </ul>
       )}
+      {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       {unset.length > 0 && (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
-          {unset.map((a) => (
-            <li key={a.user.id} className="flex items-center gap-3 text-sm">
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.user.name}: no term yet</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => setTarget({ party: { userId: a.user.id }, name: a.user.name, term: null })}>
+          {unset.map((user) => (
+            <li key={user.id} className="flex items-center gap-3 text-sm">
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{user.name}: no term yet</span>
+              <Button type="button" variant="outline" size="sm" aria-label={`Set payout of ${user.name}`} onClick={() => setTarget({ party: { userId: user.id }, name: user.name, term: null })}>
                 <Plus /> Set payout
               </Button>
             </li>

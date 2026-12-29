@@ -6,7 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -350,13 +350,14 @@ function Placement({
   const vendorItem = findNavItem("vendors");
   const canPickVendor = vendorItem ? canAccess(me.role, vendorItem) : false;
   const search = useSettledSearch();
-  const vendors = useImportVendorOptions(canPickVendor && !locked, search.q);
+  const vendors = pagedPicker(useImportVendorOptions(canPickVendor && !locked, search.q));
   return (
     <fieldset className="grid gap-4" disabled={locked}>
       <legend className="mb-1 text-sm font-medium">For every candidate in the file (optional)</legend>
       {canPickVendor && (
         <div className="grid gap-2">
           <OptionPicker
+            {...vendors.props}
             id="import-vendor"
             label="Source vendor"
             required={false}
@@ -365,9 +366,7 @@ function Placement({
             onSelect={onVendor}
             typed={search.typed}
             onType={search.setTyped}
-            loadError={vendors.error}
-            isPending={vendors.isPending}
-            options={vendors.data?.items.map((v) => ({ id: v.id, title: v.name, detail: vendorCode(v.code) }))}
+            options={vendors.items?.map((v) => ({ id: v.id, title: v.name, detail: vendorCode(v.code) }))}
             emptyHint="No active vendor matches."
           />
           {vendor && (

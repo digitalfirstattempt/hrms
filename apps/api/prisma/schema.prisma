@@ -80,6 +80,7 @@ model Agency {
   employerCostExemptions         EmployerCostExemption[]
   payrollCyclePolicies           PayrollCyclePolicy[]
   attendanceRuleOverrides        AttendanceRuleOverride[]
+  weeklyOffOverrides             WeeklyOffOverride[]
   compOffCredits                 CompOffCredit[]
   invoiceSeries                  InvoiceSeries[]
   invoiceNoteSeries              InvoiceNoteSeries[]
@@ -1156,8 +1157,11 @@ model User {
   payrollCyclePoliciesCreated           PayrollCyclePolicy[]                  @relation("PayrollCyclePolicyCreatedBy")
   payrollCyclePoliciesForMe             PayrollCyclePolicy[]                  @relation("PayrollCyclePolicyScopeUser")
   attendanceRuleOverridesForMe          AttendanceRuleOverride[]              @relation("AttendanceRuleOverrideScopeUser")
+  weeklyOffOverridesScopeUser           WeeklyOffOverride[]                   @relation("WeeklyOffOverrideScopeUser")
   attendanceRuleOverridesCreated        AttendanceRuleOverride[]              @relation("AttendanceRuleOverrideCreatedBy")
+  weeklyOffOverridesCreatedBy           WeeklyOffOverride[]                   @relation("WeeklyOffOverrideCreatedBy")
   attendanceRuleOverridesArchived       AttendanceRuleOverride[]              @relation("AttendanceRuleOverrideArchivedBy")
+  weeklyOffOverridesArchivedBy          WeeklyOffOverride[]                   @relation("WeeklyOffOverrideArchivedBy")
   salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
   noticePeriodChanges                   NoticePeriodChange[]                  @relation("NoticePeriodChangeUser")
@@ -4334,6 +4338,7 @@ enum NotificationKind {
   EMPLOYEE_CREATED
   REQUIREMENT_CREATED
   REQUIREMENT_ASSIGNED
+  REPLACEMENT_PERIOD_ENDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -4432,7 +4437,7 @@ model Notification {
   documentKey    String?
   /// The payment a `DISBURSEMENT_FAILED` or `DISBURSEMENT_REVERSED` notice is about; with `userId` and `kind` it is unique, so a person hears of each failure and each reversal once (T-1024, D-417). Null on every other kind.
   disbursementId String?
-  /// The client a `FEE_REVISION_ASKED`, `FEE_REVISION_DECIDED` or `CLIENT_COVER` notice is about, so it opens that client's sheet (T-1016, D-470; T-1901). Null on every other kind.
+  /// The client a notice is about. A `FEE_REVISION_ASKED`, `FEE_REVISION_DECIDED` or `CLIENT_COVER` one opens that client's sheet (T-1016, D-470; T-1901); a client finance kind needs it, or `invoiceId`, to reach the client's Manager through a delivery rule (T-2168a, T-2168aa). Null when the notice names no client.
   clientId       String?
   readAt         DateTime?
   /// When the reminder email for this unread notice was queued (T-2148, D-2148); null = not reminded. Each notice is reminded once.
@@ -5229,7 +5234,8 @@ model AttendanceDay {
   /// Minutes after the person's shift start at check-in (0 = on time), worked out from
   /// `users.shiftStartMinute` at that moment. Null when no shift applied (none set, or the Owner).
   lateMinutes       Int?
-  /// Who loaded this day from a CSV file (T-1911, D-1911); null for a day the person checked in themselves.
+  /// Who loaded this day from a CSV file (T-1911, D-1911), or gave a past day left open its check-out from one (T-2190b,
+  /// D-22190b); null for a day the person checked in and out themselves.
   importedById      String?
   /// True when signing out of the last open session wrote `checkOutAt` (T-2043, D-2160); the next sign-in that
   /// business day opens the day again and records the time away as a `signedOut` break. A check-out is final.
@@ -5552,6 +5558,38 @@ model LeavePolicy {
   @@index([updatedById])
   @@index([agencyId])
   @@map("leave_policy")
+}
+
+/// The weekly offs of one department, employee group (employee type) or employee, over `leave_policy.weeklyOffDays` (T-2331a,
+/// D-22331a): the most specific live row that reaches a person replaces the agency's days whole (`weeklyOffsFor`). One live row
+/// per scope (partial unique); a change archives the row and writes a new one, and writes a `leave_policy_changes` row.
+/// CHECKs: no AGENCY row, value and user in line with the kind, days 0 to 6 with at least one working day.
+model WeeklyOffOverride {
+  id            String          @id @default(uuid())
+  agencyId      String
+  agency        Agency          @relation(fields: [agencyId], references: [id])
+  scopeKind     PolicyScopeKind
+  scopeValue    String
+  scopeLabel    String?
+  scopeUserId   String?
+  scopeUser     User?           @relation("WeeklyOffOverrideScopeUser", fields: [scopeUserId], references: [id])
+  /// 0 = Sunday to 6 = Saturday; empty = no weekly off.
+  weeklyOffDays Int[]
+  reason        String
+  createdById   String
+  createdBy     User            @relation("WeeklyOffOverrideCreatedBy", fields: [createdById], references: [id])
+  archivedAt    DateTime?
+  archivedById  String?
+  archivedBy    User?           @relation("WeeklyOffOverrideArchivedBy", fields: [archivedById], references: [id])
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([agencyId, scopeKind, scopeValue], where: raw("\"archivedAt\" IS NULL"))
+  @@index([agencyId, archivedAt])
+  @@index([scopeUserId])
+  @@index([createdById])
+  @@index([archivedById])
+  @@map("weekly_off_overrides")
 }
 
 enum LeavePolicySubject {

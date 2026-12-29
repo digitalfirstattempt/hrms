@@ -132,6 +132,7 @@ const NOTIFICATION_KIND_DEFS = {
   EMPLOYEE_CREATED: { label: "Employee added", href: "/employees" },
   REQUIREMENT_CREATED: { label: "Job added", href: "/requirements" },
   REQUIREMENT_ASSIGNED: { label: "Job assigned", href: "/requirements" },
+  REPLACEMENT_PERIOD_ENDED: { label: "Replacement period ended", href: "/payments?tab=vendors" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

@@ -4,17 +4,14 @@ import {
   type Role,
 } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
-import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { rolesWithNoOverride } from '../permissions/route-roles.helper-spec.js';
 import { InvoiceNotesController } from './invoice-notes.controller.js';
 
 const proto = InvoiceNotesController.prototype;
 
-/** The roles a route is open to: its own list, else the controller's (the guard's rule). */
+/** The roles a route is open to with no Owner override. */
 function rolesOf(method: keyof typeof proto): readonly Role[] | undefined {
-  return (
-    Reflect.getMetadata(ROLES_KEY, proto[method]) ??
-    Reflect.getMetadata(ROLES_KEY, InvoiceNotesController)
-  );
+  return rolesWithNoOverride(InvoiceNotesController, proto[method]);
 }
 
 describe('InvoiceNotesController roles', () => {

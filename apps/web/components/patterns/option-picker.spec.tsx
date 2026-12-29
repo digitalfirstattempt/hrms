@@ -285,6 +285,17 @@ describe("OptionPicker paging", () => {
     expect(onLoadMore).toHaveBeenCalledTimes(1);
   });
 
+  it("still offers the next page when every loaded row was left out, and the empty hint only on the last page (T-2444b)", () => {
+    const onLoadMore = vi.fn();
+    renderPicker({ options: [], hasMore: true, onLoadMore, emptyHint: "No client matches." });
+    expect(screen.queryByText("No client matches.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+    cleanup();
+    renderPicker({ options: [], hasMore: false, onLoadMore, emptyHint: "No client matches." });
+    expect(screen.getByText("No client matches.")).toBeTruthy();
+  });
+
   it("disables Show more while the next page loads", () => {
     renderPicker({ hasMore: true, onLoadMore: vi.fn(), isLoadingMore: true });
     const button = screen.getByRole("button", { name: "Loading more…" }) as HTMLButtonElement;

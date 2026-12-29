@@ -76,6 +76,7 @@ export class OfferLettersController {
     const letter = await this.letters.forPdf(user, id);
     const bytes = offerLetterPdf(
       letter,
+      await this.branding.agencyName(user),
       await this.branding.invoiceBranding(user),
     );
     return new StreamableFile(bytes, {

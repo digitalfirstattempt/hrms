@@ -12,10 +12,10 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { CLIENT_COMMERCIAL_READ_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientCommercialService } from './client-commercial.service.js';
 import { ClientFeeQuoteQuery } from './dto/client-fee-quote.query.js';
@@ -37,7 +37,7 @@ export class ClientCommercialController {
   constructor(private readonly commercial: ClientCommercialService) {}
 
   @Get()
-  @Roles(...CLIENT_COMMERCIAL_READ_ROLES)
+  @RequirePermission('client_commercial', 'view')
   @ApiOkResponse({ type: ClientCommercialResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   get(
@@ -62,7 +62,7 @@ export class ClientCommercialController {
 
   /** Every saved version of the terms, newest first. */
   @Get('history')
-  @Roles(...CLIENT_COMMERCIAL_READ_ROLES)
+  @RequirePermission('client_commercial', 'view')
   @ApiOkResponse({ type: ClientCommercialSnapshotPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   history(
@@ -75,7 +75,7 @@ export class ClientCommercialController {
 
   /** The fee the saved terms charge for one placement at `ctcPaise`. */
   @Get('quote')
-  @Roles(...CLIENT_COMMERCIAL_READ_ROLES)
+  @RequirePermission('client_commercial', 'view')
   @ApiOkResponse({ type: ClientFeeQuoteResponse })
   @ApiBadRequestResponse({ description: 'The terms cannot price this CTC.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
@@ -92,7 +92,7 @@ export class ClientCommercialController {
    * (T-894, D-306). Payroll costs are sensitive, so TL gets 403 like the deployments list.
    */
   @Get('staffing-quote')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('client_commercial', 'view')
   @ApiOkResponse({ type: ClientStaffingQuoteResponse })
   @ApiBadRequestResponse({ description: 'The terms are not a staffing model.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })

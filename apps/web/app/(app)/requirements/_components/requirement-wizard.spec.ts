@@ -4,6 +4,7 @@ import {
   autoReopenOf,
   changedRequirementFields,
   confidentialOf,
+  customProblems,
   firstStepOf,
   LAST_REQUIREMENT_STEP,
   MAX_OPENINGS,
@@ -54,6 +55,8 @@ function input(text: Record<string, string> = {}, over: Partial<RequirementFormI
     jdFileProblem: null,
     withCommercials: true,
     canPublish: true,
+    customFields: [],
+    customTexts: {},
     ...over,
   };
 }
@@ -70,6 +73,7 @@ const fieldsOf = (i: RequirementFormInput) => {
 
 /** Every field of the old single form, by the API property (or check key) it shows errors for. */
 const FORM_FIELDS = [
+  "customFields",
   "clientId",
   "title",
   "openings",
@@ -678,5 +682,71 @@ describe("changedRequirementFields (T-2507)", () => {
       description: null,
       feeSlabs: slabs,
     });
+  });
+});
+
+describe("custom fields of a job (T-2426, D-22407)", () => {
+  const def = (id: string, type: string, options: string[] = []) => ({ id, label: `Field ${id}`, type, options, hint: null }) as RequirementFormInput["customFields"][number];
+  const defs = [def("t", "TEXT"), def("n", "NUMBER"), def("b", "BOOLEAN"), def("d", "DATE"), def("s", "SELECT", ["Remote"]), def("m", "MULTISELECT", ["A", "B"])];
+  const texts = { t: " Ten ", n: "0", b: "no", d: "2026-12-31", s: "Remote", m: ["A", "B"] };
+  const empty = { t: "", n: "", b: "", d: "", s: "", m: [] };
+  const editing = { status: "OPEN" } as const;
+  const saved = (customFields: Record<string, unknown>) => ({ status: "OPEN", customFields }) as unknown as Requirement;
+  const rowsOf = (over: Partial<RequirementFormInput>) =>
+    requirementReviewSections({ ...input({}, over), clientName: null, jdFileName: null }).find((s) => s.key === "profile")?.rows.filter((r) => r.label.startsWith("Field "));
+
+  it("sit on the Candidate profile step, by the name the API's sentences use", () => {
+    expect(stepOfField("customFields.t")).toBe(1);
+    expect(firstStepOf(["customFields.t", "feePaise"])).toBe(1);
+  });
+
+  it("adding sends every filled value in its own type and leaves the empty ones out", () => {
+    expect(fieldsOf(input({}, { customFields: defs, customTexts: texts })).customFields).toEqual({ t: "Ten", n: 0, b: false, d: "2026-12-31", s: "Remote", m: ["A", "B"] });
+    expect(fieldsOf(input({}, { customFields: defs, customTexts: { ...empty, t: "x" } })).customFields).toEqual({ t: "x" });
+  });
+
+  it("names each required field left empty, so the save stops on its step (T-2425a)", () => {
+    const required = [{ ...def("t", "TEXT"), required: true }];
+    expect(problemsOf(input({}, { customFields: required, customTexts: { t: " " } }))).toEqual({ "customFields.t": "Fill in Field t." });
+    expect(problemsOf(input({}, { editing: saved({}), customFields: required, customTexts: { t: "" } }))).toHaveProperty("customFields.t");
+    expect(fieldsOf(input({}, { customFields: required, customTexts: { t: "x" } })).customFields).toEqual({ t: "x" });
+  });
+
+  it("sends an empty map when none is filled, so the API checks the required ones, and none when the agency has no field", () => {
+    expect(fieldsOf(input({}, { customFields: defs, customTexts: empty })).customFields).toEqual({});
+    expect(fieldsOf(input())).not.toHaveProperty("customFields");
+  });
+
+  it("a number that is not one is a problem of its field on step 2, and nothing is sent", () => {
+    const problems = problemsOf(input({}, { customFields: defs, customTexts: { ...texts, n: "many" } }));
+    expect(problems).toEqual({ "customFields.n": "Enter a number for Field n." });
+    expect(stepProblems(1, problems)).toEqual(problems);
+    expect(stepProblems(0, problems)).toEqual({});
+    expect(customProblems({ ...problems, title: "Enter the job title." })).toEqual({ n: "Enter a number for Field n." });
+    expect(reviewMissing(problems)).toEqual(["Candidate profile: Enter a number for Field n."]);
+  });
+
+  it("an edit sends only the values that changed, null for an emptied one", () => {
+    const fields = fieldsOf(input({}, { editing, customFields: defs, customTexts: { ...texts, t: "", n: "7" } }));
+    const body = changedRequirementFields(fields, saved({ t: "Ten", n: 0, b: false, d: "2026-12-31", s: "Remote", m: ["A", "B"] }));
+    expect(body.customFields).toEqual({ t: null, n: 7 });
+  });
+
+  it("an edit that touches no custom value sends none, even one whose option was removed since", () => {
+    const fields = fieldsOf(input({}, { editing, customFields: defs, customTexts: { ...empty, s: "Office" } }));
+    expect(changedRequirementFields(fields, saved({ s: "Office" })).customFields).toEqual({});
+    expect(changedRequirementFields(fieldsOf(input({}, { editing })), saved({ gone: "kept" }))).not.toHaveProperty("customFields");
+  });
+
+  it("an edit of a job with no stored values sends the filled one", () => {
+    const fields = fieldsOf(input({}, { editing, customFields: defs, customTexts: { ...empty, b: "yes" } }));
+    expect(changedRequirementFields(fields, { status: "OPEN" } as unknown as Requirement).customFields).toEqual({ b: true });
+  });
+
+  it("the review shows a row per field in words, empty ones as not stated and a wrong number as typed", () => {
+    expect(rowsOf({ customFields: defs, customTexts: texts })?.map((r) => r.value)).toEqual(["Ten", "0", "No", "31 Dec 2026", "Remote", "A, B"]);
+    expect(rowsOf({ customFields: defs, customTexts: empty })?.every((r) => r.value === null)).toBe(true);
+    expect(rowsOf({ customFields: defs, customTexts: { ...empty, n: "many" } })?.[1]?.value).toBe("many");
+    expect(rowsOf({})).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@ import {
   CUSTOM_FIELD_HIDEABLE_ROLES,
   CUSTOM_FIELDS_MAX_PER_ENTITY,
   isChoiceFieldType,
+  isAccounts,
   type CustomFieldEntity,
   type CustomFieldHideableRole,
   type CustomFieldType,
@@ -20,6 +21,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { definitionSnapshot } from './custom-field-trail.js';
+import type { FieldDef } from './custom-fields.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CustomFieldPage,
@@ -64,6 +66,34 @@ export const REQUIRED_NOT_HIDDEN =
   'A field that is required at submission cannot be hidden from anyone.';
 
 /**
+ * The live fields of one record kind that the caller's role may see, fill in, filter by and map in an import (D-22407):
+ * the definitions `normalizeCustomChanges` checks values against. No role counts as seeing every field.
+ */
+export function liveFieldDefs(
+  db: Pick<Prisma.TransactionClient, 'customField'>,
+  caller: { agencyId: string; role?: Role },
+  entity: CustomFieldEntity,
+): Promise<(FieldDef & { required: boolean })[]> {
+  return db.customField.findMany({
+    where: {
+      agencyId: caller.agencyId,
+      entity,
+      archivedAt: null,
+      ...(caller.role && caller.role !== 'BOSS'
+        ? { NOT: { hiddenFromRoles: { has: caller.role } } }
+        : {}),
+    },
+    select: {
+      id: true,
+      label: true,
+      type: true,
+      options: true,
+      required: true,
+    },
+  });
+}
+
+/**
  * The fields of the caller's agency, for one record kind, that `role` may not see (T-990, D-945). The Owner is never
  * hidden from anything.
  */
@@ -82,6 +112,9 @@ export async function hiddenFieldIds(
 }
 
 const ARCHIVED_OWNER_ONLY = 'Only the Owner sees archived fields.';
+/** The record kinds Accounts can open, so the only definitions it reads (T-2425, D-22425). */
+const ACCOUNTS_ENTITIES: readonly CustomFieldEntity[] = ['CLIENT', 'VENDOR'];
+const NOT_ALLOWED = 'You do not have permission to do this.';
 export const FIELD_NOT_FOUND = 'This field was not found.';
 const FIELD_NULL = 'A field name or choice list cannot be empty.';
 export const FIELD_DUPLICATE = 'A field with this name already exists.';
@@ -127,6 +160,8 @@ export class CustomFieldsService {
   ): Promise<CustomFieldPage> {
     if (query.archived && caller.role !== 'BOSS')
       throw new ForbiddenException(ARCHIVED_OWNER_ONLY);
+    if (isAccounts(caller.role) && !ACCOUNTS_ENTITIES.includes(entity))
+      throw new ForbiddenException(NOT_ALLOWED);
     const where = {
       agencyId: caller.agencyId,
       entity,

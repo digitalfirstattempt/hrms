@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet";
 import { mayAddToRequirement } from "../pipeline/_components/interested-flow";
 import { useLogCandidateContact } from "./queries";
@@ -37,7 +38,8 @@ export function MarkInterestedAction({ candidate }: { candidate: { id: string; n
   const [adding, setAdding] = useState(false);
   const [channel, setChannel] = useState<ContactChannel | "">("");
   const [note, setNote] = useState("");
-  const shown = markInterestedShown(me.role, candidate);
+  const mayLog = useCan("reengagement", "create");
+  const shown = mayLog && markInterestedShown(me.role, candidate);
   if (!shown && !asking && !adding) return null;
 
   const close = (open: boolean) => {

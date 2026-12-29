@@ -39,7 +39,7 @@ function withInvoicePdf(
     attachments: [
       {
         filename: invoiceFileName(invoice),
-        content: invoicePdf(invoice, branding),
+        content: invoicePdf(invoice, values.agencyName, branding),
         contentType: 'application/pdf',
       },
     ],

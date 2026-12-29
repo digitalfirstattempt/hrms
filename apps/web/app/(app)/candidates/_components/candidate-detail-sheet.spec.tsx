@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 
-const mocks = vi.hoisted(() => ({ candidate: undefined as unknown, add: vi.fn() }));
+const mocks = vi.hoisted(() => ({ candidate: undefined as unknown, add: vi.fn(), blocked: [] as string[] }));
 
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "m1", role: "MANAGER" }) }));
-vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
+vi.mock("@/lib/permissions", () => ({ useCan: (module: string, action: string) => !mocks.blocked.includes(`${module}.${action}`) }));
 vi.mock("@/lib/candidate-fields", () => ({ useCandidateFields: () => ({ data: { items: [] } }) }));
 vi.mock("./queries", () => ({
   useCandidate: () => ({ data: mocks.candidate, error: null }),
@@ -20,11 +21,11 @@ vi.mock("./add-to-requirement-action", () => ({
     return null;
   },
 }));
-vi.mock("./candidate-history", () => ({ CandidateHistory: () => null }));
+vi.mock("./candidate-history", () => ({ CandidateHistory: () => <p>History body</p> }));
 vi.mock("./candidate-interviews", () => ({ CandidateInterviews: () => null }));
 vi.mock("./candidate-joinings", () => ({ CandidateJoinings: () => null }));
 vi.mock("./candidate-lineup", () => ({ CandidateLineup: () => null }));
-vi.mock("./candidate-payouts", () => ({ CandidatePayouts: () => null, canSeeCandidatePayouts: () => false }));
+vi.mock("./candidate-payouts", () => ({ CandidatePayouts: () => null }));
 vi.mock("./candidate-contacts", () => ({ CandidateContacts: () => null }));
 vi.mock("./candidate-merge", () => ({ CandidateMerge: () => null }));
 vi.mock("./candidate-reassign", () => ({ CandidateReassign: () => <button type="button">Reassign</button> }));
@@ -62,7 +63,10 @@ beforeEach(() => {
   installDomPolyfills();
   mocks.add.mockReset();
 });
-afterEach(cleanup);
+afterEach(() => {
+  mocks.blocked = [];
+  cleanup();
+});
 
 describe("CandidateDetailSheet actions (T-2507)", () => {
   it("offers Edit, Archive, Reassign and Merge on a record the caller may change", () => {
@@ -80,5 +84,40 @@ describe("CandidateDetailSheet actions (T-2507)", () => {
     expect(screen.getByText(/You can only read this record\. Deepa Recruiter works with this candidate\./)).toBeTruthy();
     expect(screen.getByText("No resume yet.")).toBeTruthy();
     expect(mocks.add).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("CandidateDetailSheet sections on a phone (T-2138)", () => {
+  it("offers the same sections in one select as in the tab row, which only shows from md up", async () => {
+    open({});
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
+    const select = screen.getByRole("combobox", { name: "Candidate section" });
+    expect(select.className).toContain("md:hidden");
+    const row = screen.getByRole("tablist").className.split(" ");
+    expect(row).toContain("hidden");
+    expect(row).toContain("md:inline-flex");
+    expect(row).not.toContain("inline-flex");
+    await userEvent.setup().click(select);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(tabs);
+  });
+
+  it("opens the section picked in the select", async () => {
+    open({});
+    const user = userEvent.setup();
+    expect(screen.queryByText("History body")).toBeNull();
+    await user.click(screen.getByRole("combobox", { name: "Candidate section" }));
+    await user.click(screen.getByRole("option", { name: "History" }));
+    expect(screen.getByText("History body")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Candidate section" }).textContent).toBe("History");
+  });
+
+  it("leaves a section the person may not open out of the select", async () => {
+    mocks.blocked = ["candidate_merge.view", "vendor_payouts.view", "incentives.view"];
+    open({ canEdit: false });
+    await userEvent.setup().click(screen.getByRole("combobox", { name: "Candidate section" }));
+    const options = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(options).toContain("Details");
+    expect(options).not.toContain("Merge");
+    expect(options).not.toContain("Payout & incentive");
   });
 });

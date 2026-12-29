@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet";
 import { LogContactForm } from "./log-contact-form";
 
@@ -27,7 +28,8 @@ export function LogCallAction({ candidate }: { candidate: { id: string; name: st
   const me = useCurrentUser();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
-  const shown = logCallShown(me.role, candidate);
+  const mayLog = useCan("reengagement", "create");
+  const shown = mayLog && logCallShown(me.role, candidate);
   if (!shown && !open && !adding) return null;
 
   return (

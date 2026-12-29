@@ -23,6 +23,15 @@ describe("StatCard", () => {
     expect(screen.getByText(/14 invoices/).className).toContain("text-2xl");
   });
 
+  it("drops the icon in a card too narrow for it and never cuts the label or hint to one line (T-2567)", () => {
+    const { container } = render(<StatCard label="Pending outcome" value="3" hint="Time passed, no result yet" icon={Users} />);
+    const icon = container.querySelector('[data-slot="stat-icon"]')!;
+    expect(icon.className).toMatch(/\bhidden\b/);
+    expect(icon.className).toContain("@[8rem]:flex");
+    expect(icon.closest('[data-slot="card-content"]')!.className).toContain("@container");
+    expect(screen.getByText("Time passed, no result yet").className).not.toContain("truncate");
+  });
+
   it("keeps the old delta prop: +12% vs last month in green", () => {
     render(<StatCard label="Open requirements" value="48" delta={12} deltaLabel="vs last month" />);
     const line = screen.getByText(/12%/);

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { rolesWithNoOverride } from '../permissions/route-roles.helper-spec.js';
 import { PERMISSION_KEY } from '../permissions/require-permission.decorator.js';
 import type { RequiredPermission } from '../permissions/require-permission.decorator.js';
 
@@ -65,18 +66,14 @@ export function routeOf(controller: Type, name: string): RouteInfo {
     method: VERBS[Reflect.getMetadata('method', handler) as number] as never,
     path: [base, sub === '/' ? '' : sub].filter(Boolean).join('/'),
     httpCode: Reflect.getMetadata('__httpCode__', handler) as
-      | number
-      | undefined,
+      number | undefined,
     roles:
       (Reflect.getMetadata(ROLES_KEY, handler) as
-        | readonly string[]
-        | undefined) ??
+        readonly string[] | undefined) ??
       (Reflect.getMetadata(ROLES_KEY, controller) as
-        | readonly string[]
-        | undefined),
+        readonly string[] | undefined),
     permission: Reflect.getMetadata(PERMISSION_KEY, handler) as
-      | RequiredPermission
-      | undefined,
+      RequiredPermission | undefined,
     args,
   };
 }
@@ -153,9 +150,13 @@ export function describeRoutes(
             });
             expect(info.roles).toBeUndefined();
           } else {
-            expect(info.permission).toBeUndefined();
-            if (row.roles) expect(info.roles).toEqual([...row.roles]);
-            else expect(info.roles).toBeUndefined();
+            // Roles that may call it with no Owner override, through @Roles or a permission's defaults.
+            expect(
+              rolesWithNoOverride(
+                controller,
+                (controller.prototype as Record<string, object>)[row.handler],
+              ),
+            ).toEqual(row.roles && [...row.roles]);
           }
         });
 
@@ -174,9 +175,9 @@ export function describeRoutes(
             } else if ('enum' in spec) {
               expect(arg?.kind).toBe('param');
               expect(arg?.data).toBe(spec.enum);
-              expect(
-                arg?.pipes.some((p) => p instanceof ParseEnumPipe),
-              ).toBe(true);
+              expect(arg?.pipes.some((p) => p instanceof ParseEnumPipe)).toBe(
+                true,
+              );
             } else if ('body' in spec) {
               expect(arg?.kind).toBe('body');
               expect(arg?.type).toBe(spec.body);
@@ -194,9 +195,9 @@ export function describeRoutes(
           const result = { sentinel: row.handler };
           const service = { [fn]: vi.fn().mockResolvedValue(result) };
           const services: Record<string, unknown> = { [dep]: service };
-          const ctrl = new (controller as new (
-            ...a: unknown[]
-          ) => Record<string, Handler>)(...deps.map((d) => services[d] ?? {}));
+          const ctrl = new (
+            controller as new (...a: unknown[]) => Record<string, Handler>
+          )(...deps.map((d) => services[d] ?? {}));
           const values = row.args.map((spec, i) =>
             spec === 'caller'
               ? { id: 'caller' }

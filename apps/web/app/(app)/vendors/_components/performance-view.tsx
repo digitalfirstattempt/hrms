@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canOverrideVendorVisibility, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
 import { Lock, TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -28,6 +28,7 @@ import {
   type PerformanceSortKey,
 } from "./format";
 import { formatPercent } from "@/lib/percent";
+import { useCan } from "@/lib/permissions";
 import { useManagerOptions, useVendorPerformance, useVendorRecruiterOptions } from "./queries";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VisibilityRankingSheet } from "./visibility-ranking-sheet";
@@ -88,6 +89,7 @@ function PerformanceTable() {
   const meIsOwner = isOwner(me.role);
   // Owner and Managers share jobs (the sheet's Assigned requirements) and map recruiters; Accounts sees no requirements.
   const canWrite = canWriteVendors(me.role);
+  const seesRanking = useCan("vendor_visibility", "view");
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
@@ -130,7 +132,7 @@ function PerformanceTable() {
       <PageHeader
         title="Vendor performance"
         description="How many candidates each partner agency supplied, how many were shortlisted, selected and placed, how fast they were put forward, and which recruiter it is mapped to."
-        actions={canOverrideVendorVisibility(me.role) && <VisibilityRankingSheet />}
+        actions={seesRanking && <VisibilityRankingSheet />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">

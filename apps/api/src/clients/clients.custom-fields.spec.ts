@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { APP_SETTINGS, type AppSettingKey } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { clientScope } from '../common/data-scope.js';
 import { ClientsService } from './clients.service.js';
 import type { ClientCoversService } from './client-covers.service.js';
 import type { FeeRevisionsService } from './fee-revisions.service.js';
@@ -429,6 +430,232 @@ describe('ClientsService custom fields', () => {
       fields(['f-hidden']);
       await service.list(ACCOUNTS, { page: 1, pageSize: 20, sort: 'name' });
       expect(fieldFindMany.mock.calls[0][0].where.agencyId).toBe(AGENCY);
+    });
+  });
+
+  // T-2421a: `GET /clients?customField&customValue`.
+  describe('list filter', () => {
+    const page = { page: 1, pageSize: 20, sort: 'name' as const };
+    const extra = [
+      { id: 'f-num', label: 'Seats', type: 'NUMBER', options: [] },
+      { id: 'f-day', label: 'Renews on', type: 'DATE', options: [] },
+      { id: 'f-bool', label: 'Has portal', type: 'BOOLEAN', options: [] },
+    ];
+    /** The `AND` list of the rows query; the count uses the same `where`. */
+    const filters = () => {
+      const { where } = clientFindMany.mock.calls[0][0];
+      expect(prisma.client.count).toHaveBeenCalledWith({ where });
+      return where.AND as unknown[];
+    };
+
+    it.each([
+      ['TEXT', 'f-text', ' VIP ', { string_contains: 'VIP' }],
+      ['TEXTAREA', 'f-area', 'brief', { string_contains: 'brief' }],
+      ['URL', 'f-url', 'acme.in', { string_contains: 'acme.in' }],
+      ['MULTISELECT', 'f-multi', 'N', { array_contains: ['N'] }],
+      ['SELECT', 'f-pick', 'Gold', { equals: 'Gold' }],
+      ['EMAIL', 'f-mail', 'A@Acme.in', { equals: 'a@acme.in' }],
+      ['PHONE', 'f-phone', '+91 98765 43210', { equals: '9876543210' }],
+      ['part of a PHONE', 'f-phone', '98765', { string_contains: '98765' }],
+      ['NUMBER', 'f-num', '0', { equals: 0 }],
+      ['DATE', 'f-day', '2026-12-31', { equals: '2026-12-31' }],
+      ['BOOLEAN', 'f-bool', 'false', { equals: false }],
+    ])('%s: filters rows and count', async (_t, customField, value, match) => {
+      fieldFindMany.mockResolvedValue([...defs, ...extra]);
+      await service.list(BOSS, { ...page, customField, customValue: value });
+      expect(filters()).toContainEqual({
+        customFields: { path: [customField], ...match },
+      });
+    });
+
+    it.each([
+      ['SELECT', 'f-pick', 'Bronze'],
+      ['MULTISELECT', 'f-multi', 'E'],
+      ['PHONE', 'f-phone', 'abc'],
+      ['NUMBER', 'f-num', 'many'],
+      ['DATE', 'f-day', '2026-02-30'],
+      ['BOOLEAN', 'f-bool', 'yes'],
+    ])('%s: a value that does not fit is a 400', async (_t, field, value) => {
+      fieldFindMany.mockResolvedValue([...defs, ...extra]);
+      await expect(
+        service.list(BOSS, {
+          ...page,
+          customField: field,
+          customValue: value,
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: { fields: { customValue: [expect.any(String)] } },
+      });
+      expect(clientFindMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Owner', BOSS],
+      ['Manager', MANAGER],
+      ['TL', TL],
+      ['Accounts', ACCOUNTS],
+    ])('%s: keeps the scope and hides archived clients', async (_n, who) => {
+      await service.list(who, {
+        ...page,
+        status: 'ON_HOLD',
+        customField: 'f-pick',
+        customValue: 'Gold',
+      });
+      expect(filters()).toEqual([
+        clientScope(who),
+        { archivedAt: null },
+        { status: 'ON_HOLD' },
+        { customFields: { path: ['f-pick'], equals: 'Gold' } },
+      ]);
+    });
+
+    it.each([
+      ['Manager', MANAGER],
+      ['TL', TL],
+      ['Accounts', ACCOUNTS],
+    ])(
+      '%s: a field hidden from the role is unknown and nothing is counted',
+      async (_n, who) => {
+        fields(['f-pick']);
+        await expect(
+          service.list(who, {
+            ...page,
+            customField: 'f-pick',
+            customValue: 'Gold',
+          }),
+        ).rejects.toMatchObject({
+          status: 400,
+          response: {
+            fields: { customField: ['This field no longer exists.'] },
+          },
+        });
+        expect(fieldFindMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              agencyId: AGENCY,
+              entity: 'CLIENT',
+              archivedAt: null,
+              NOT: { hiddenFromRoles: { has: who.role } },
+            },
+          }),
+        );
+        expect(clientFindMany).not.toHaveBeenCalled();
+        expect(prisma.client.count).not.toHaveBeenCalled();
+      },
+    );
+
+    it('an archived, foreign or other-record field gives the same 400, for the Owner too', async () => {
+      await expect(
+        service.list(BOSS, { ...page, customField: 'gone', customValue: 'x' }),
+      ).rejects.toMatchObject({
+        response: { fields: { customField: ['This field no longer exists.'] } },
+      });
+      expect(fieldFindMany.mock.calls[0][0].where).toEqual({
+        agencyId: AGENCY,
+        entity: 'CLIENT',
+        archivedAt: null,
+      });
+      expect(prisma.client.count).not.toHaveBeenCalled();
+    });
+
+    it('a value with no field is a 400', async () => {
+      await expect(
+        service.list(BOSS, { ...page, customValue: 'Gold' }),
+      ).rejects.toMatchObject({
+        response: {
+          fields: { customField: ['Choose the field to filter by.'] },
+        },
+      });
+      expect(clientFindMany).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, null])(
+      'a field with no value (%s) filters nothing',
+      async (customValue) => {
+        await service.list(BOSS, {
+          ...page,
+          customField: 'f-pick',
+          customValue,
+        });
+        expect(filters()).toEqual([clientScope(BOSS), { archivedAt: null }]);
+        expect(fieldFindMany).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  // T-2425a: a form save (it carries `customFields`, even empty) fills every required field.
+  describe('required fields', () => {
+    const required = { fields: { 'customFields.f-code': ['Fill in Code.'] } };
+    const withCode = [
+      ...defs,
+      {
+        id: 'f-code',
+        label: 'Code',
+        type: 'TEXT',
+        options: [],
+        required: true,
+      },
+    ];
+    const name = 'Deepa Industries';
+    beforeEach(() => {
+      fieldFindMany.mockImplementation(
+        (args: { where: { hiddenFromRoles?: unknown } }) =>
+          Promise.resolve(args.where.hiddenFromRoles ? [] : withCode),
+      );
+    });
+
+    it.each<[Record<string, string | null>]>([
+      [{}],
+      [{ 'f-code': ' ' }],
+      [{ 'f-code': null }],
+    ])('an add with %j is a 400 on the field', async (customFields) => {
+      await expect(
+        service.create(MANAGER, { name, customFields }),
+      ).rejects.toMatchObject({ response: required });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('an add with it filled, or with no customFields, is saved', async () => {
+      await service.create(BOSS, { name, customFields: { 'f-code': 'A1' } });
+      await service.create(BOSS, { name });
+      expect(create).toHaveBeenCalledTimes(2);
+    });
+
+    it('a create inside a bigger write (an import, an approved onboarding) is not stopped', async () => {
+      await service.create(
+        BOSS,
+        { name, customFields: { 'f-text': 'x' } },
+        {
+          ...tx,
+          customField: { findMany: fieldFindMany },
+          clientApprovalChange: { create: vi.fn() },
+        } as never,
+        true,
+      );
+      expect(create.mock.calls[0][0].data.customFields).toEqual({
+        'f-text': 'x',
+      });
+    });
+
+    it('an edit is checked against what the locked row holds after it', async () => {
+      await expect(
+        service.update(BOSS, id(10), { customFields: {} }),
+      ).rejects.toMatchObject({ response: required });
+      expect(update).not.toHaveBeenCalled();
+      queryRaw.mockResolvedValue([
+        { ...LOCKED, customFields: { 'f-code': 'A1' } },
+      ]);
+      await service.update(BOSS, id(10), { customFields: {} });
+      expect(update).toHaveBeenCalledOnce();
+      await expect(
+        service.update(BOSS, id(10), { customFields: { 'f-code': null } }),
+      ).rejects.toMatchObject({ response: required });
+    });
+
+    it('an edit that carries no customFields (a status change) is not stopped', async () => {
+      await service.update(BOSS, id(10), { status: 'CLOSED' });
+      expect(update).toHaveBeenCalledOnce();
     });
   });
 });

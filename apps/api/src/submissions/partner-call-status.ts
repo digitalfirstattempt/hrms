@@ -157,7 +157,8 @@ async function writePartnerCall(
   call: PartnerCall,
   picked?: Picked,
 ): Promise<boolean> {
-  // Row lock so two calls logged at once each read the `from` the other wrote.
+  // Row lock so two calls logged at once each read the `from` the other wrote. Always before the candidate's lock
+  // (`recordCallOutcome`), the one order of these two tables (T-2542aa, D-22542a).
   await tx.$executeRaw`SELECT 1 FROM "submissions" WHERE "id" = ${call.submissionId} FOR UPDATE`;
   const before = await tx.submission.findUniqueOrThrow({
     where: { id: call.submissionId },

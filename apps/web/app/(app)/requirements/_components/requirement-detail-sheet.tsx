@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  canBroadcastToVendors,
   canManage,
   canManageJobApplications,
   canAskReplacementDays,
@@ -12,6 +11,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { CustomFieldsDetail } from "@/components/patterns/custom-fields-detail";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -83,6 +83,8 @@ function RequirementDetail({
   const mayEdit = useCan("requirements", "edit");
   const mayArchive = useCan("requirements", "delete");
   const mayAssign = useCan("requirements", "assign");
+  const mayBroadcast = useCan("vendor_broadcasts", "create");
+  const seesVisibility = useCan("vendor_visibility", "view");
 
   if (error) {
     return (
@@ -118,7 +120,7 @@ function RequirementDetail({
   const canWrite = mayEdit && !archived;
   const canAssign = mayAssign && canAssignRequirements(me.role) && !archived;
   // A broadcast is about an open or closed job; one on hold has nothing to announce (D-904).
-  const canNotify = canBroadcastToVendors(me.role) && req.status !== "ON_HOLD";
+  const canNotify = mayBroadcast && req.status !== "ON_HOLD";
 
   const onArchive = () => {
     archive.mutate(req.id, {
@@ -182,6 +184,8 @@ function RequirementDetail({
         )}
         {/* Grouped facts with empty rows left out, one Fee line (T-2448, CH-22). */}
         <RequirementFacts requirement={req} role={me.role} />
+        {/* The agency's own job fields (T-2426, D-22407); the API sends no value hidden from the role. */}
+        <CustomFieldsDetail entity="REQUIREMENT" values={req.customFields} title="Additional details" />
         <section aria-labelledby="description-heading" className="grid gap-2">
           <h3 id="description-heading" className="text-sm font-semibold">
             Job description
@@ -203,7 +207,7 @@ function RequirementDetail({
         {canWrite && <RequirementStatusRequests requirement={req} archived={archived} />}
         {(canWrite || canAskReplacementDays(me.role)) && <RequirementReplacementDays requirement={req} archived={archived} />}
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
-        {canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
+        {seesVisibility && canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
         {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} live={!archived && req.status === "OPEN" && req.approvalStatus === "APPROVED"} />}
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />

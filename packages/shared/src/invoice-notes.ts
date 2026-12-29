@@ -52,7 +52,3 @@ export const INVOICE_NOTE_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const 
 
 /** Roles that raise one: the Owner and Accounts, who keep the books (D-285). */
 export const INVOICE_NOTE_WRITE_ROLES = INVOICE_WRITE_ROLES;
-
-export function canWriteInvoiceNote(role: Role): boolean {
-  return INVOICE_NOTE_WRITE_ROLES.some((r) => r === role);
-}

@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { gstinField } from "@/lib/contact-fields";
 import { useSellerProfile, useUpdateSellerProfile } from "./queries";
 
 type Profile = NonNullable<ReturnType<typeof useSellerProfile>["data"]>;
@@ -61,12 +62,17 @@ export function SellerProfile() {
 
 function SellerForm({ profile, onDone }: { profile: Profile; onDone: () => void }) {
   const update = useUpdateSellerProfile();
+  const [gstinWrong, setGstinWrong] = useState<string | null>(null);
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (key: string) => String(form.get(key) ?? "").trim();
+    // The whole profile is replaced on every save, so an unchanged GSTIN goes as stored (T-2441b).
+    const { gstin, problem } = gstinField(text("gstin"), profile.gstin);
+    setGstinWrong(problem);
+    if (problem) return;
     update.mutate(
-      { legalName: text("legalName"), gstin: text("gstin"), address: text("address"), sacCode: text("sacCode") || null },
+      { legalName: text("legalName"), gstin, address: text("address"), sacCode: text("sacCode") || null },
       {
         onSuccess: () => {
           toast.success("Seller details saved.");
@@ -84,7 +90,7 @@ function SellerForm({ profile, onDone }: { profile: Profile; onDone: () => void 
       <Field id="legalName" label="Legal name" required>
         <Input id="legalName" name="legalName" defaultValue={profile.legalName ?? ""} maxLength={120} />
       </Field>
-      <Field id="gstin" label="GSTIN" required>
+      <Field id="gstin" label="GSTIN" required error={gstinWrong}>
         <Input id="gstin" name="gstin" defaultValue={profile.gstin ?? ""} maxLength={15} className="font-mono" />
       </Field>
       <Field id="address" label="Address" required>

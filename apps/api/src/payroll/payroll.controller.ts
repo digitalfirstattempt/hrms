@@ -162,6 +162,7 @@ export class PayrollController {
     const payslip = await this.payroll.findOne(user, id);
     const bytes = payslipPdf(
       payslip,
+      await this.branding.agencyName(user),
       await this.branding.invoiceBranding(user),
     );
     return new StreamableFile(bytes, {

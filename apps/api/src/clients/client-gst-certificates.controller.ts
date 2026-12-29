@@ -22,7 +22,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import type { UploadedDocument } from '../employees/document-file.js';
@@ -42,7 +42,7 @@ export class ClientGstCertificatesController {
   constructor(private readonly certificates: ClientGstCertificatesService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_documents', 'view')
   @ApiOkResponse({ type: ClientGstCertificatePage })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   list(
@@ -55,7 +55,7 @@ export class ClientGstCertificatesController {
 
   /** Adds a file as the next version; older versions stay. */
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_documents', 'create')
   @UseInterceptors(DocumentUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -82,7 +82,7 @@ export class ClientGstCertificatesController {
   }
 
   @Get(':version/file')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_documents', 'view')
   @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The version file, as an attachment.',

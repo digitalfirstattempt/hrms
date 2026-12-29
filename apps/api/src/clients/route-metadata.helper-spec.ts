@@ -1,5 +1,6 @@
 import { ParseUUIDPipe, type PipeTransform, type Type } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { rolesWithNoOverride } from '../permissions/route-roles.helper-spec.js';
 import { PERMISSION_KEY } from '../permissions/require-permission.decorator.js';
 import type { RequiredPermission } from '../permissions/require-permission.decorator.js';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
@@ -126,9 +127,13 @@ export function describeRoutes(controller: Type, table: RouteSpec[]): void {
             });
             expect(info.roles).toBeUndefined();
           } else {
-            expect(info.permission).toBeUndefined();
-            if (row.roles === undefined) expect(info.roles).toBeUndefined();
-            else expect(info.roles).toEqual([...row.roles]);
+            // Roles that may call it with no Owner override, through @Roles or a permission's defaults.
+            expect(
+              rolesWithNoOverride(
+                controller,
+                (controller.prototype as Record<string, object>)[row.handler],
+              ),
+            ).toEqual(row.roles && [...row.roles]);
           }
         });
 

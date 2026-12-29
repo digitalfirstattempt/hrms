@@ -16,13 +16,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  EMPLOYER_CONTRIBUTION_COMPONENT_ROLES,
-  EMPLOYER_CONTRIBUTION_READ_ROLES,
-} from '@fa/shared';
+import { EMPLOYER_CONTRIBUTION_COMPONENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateEmployerCostExemptionDto } from './dto/create-employer-cost-exemption.dto.js';
 import { EmployerCostExemptionQuery } from './dto/employer-cost-exemption.query.js';
 import {
@@ -36,11 +34,11 @@ import { EmployerCostExemptionsService } from './employer-cost-exemptions.servic
  * The next payroll run and the cost preview skip the cost for that person; issued payslips keep their lines.
  */
 @Controller('employer-cost-exemptions')
-@Roles(...EMPLOYER_CONTRIBUTION_READ_ROLES)
 export class EmployerCostExemptionsController {
   constructor(private readonly exemptions: EmployerCostExemptionsService) {}
 
   @Get()
+  @RequirePermission('payroll_settings', 'view')
   @ApiOkResponse({ type: EmployerCostExemptionPage })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts read.' })
   list(

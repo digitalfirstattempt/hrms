@@ -14,17 +14,18 @@ export type RewardParams = NonNullable<operations["PerformanceController_listRew
 const PERFORMANCE = "performance";
 
 /** One month's leaderboard (`GET /performance/leaderboard`): the recruiters the caller may see, ranked by the API. */
-export function useLeaderboard(params: LeaderboardParams) {
+export function useLeaderboard(params: LeaderboardParams, enabled = true) {
   return useQuery({
     queryKey: [PERFORMANCE, "leaderboard", params],
     queryFn: () => unwrap(api.GET("/performance/leaderboard", { params: { query: params } })),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
-/** Whether team leads have targets, a rank and "my performance" now: the flag every leaderboard page carries (T-431). */
-export function useTeamLeadsRanked() {
-  return useLeaderboard({ page: 1, pageSize: 1 }).data?.teamLeadsRanked ?? false;
+/** Whether team leads have targets, a rank and "my performance" now: the flag every leaderboard page carries (T-431). Not asked for someone who may not view the leaderboard. */
+export function useTeamLeadsRanked(seesTeam: boolean) {
+  return useLeaderboard({ page: 1, pageSize: 1 }, seesTeam).data?.teamLeadsRanked ?? false;
 }
 
 /** A recruiter's (or team lead's) own month and rank (`GET /performance/me`). */

@@ -15,10 +15,9 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { VENDOR_VISIBILITY_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import {
   ClearVisibilityOverrideDto,
   SetVisibilityOverrideDto,
@@ -38,12 +37,12 @@ import { VendorVisibilityService } from './vendor-visibility.service.js';
  */
 @ApiTags('vendor-visibility')
 @Controller()
-@Roles(...VENDOR_VISIBILITY_ROLES)
 export class VendorVisibilityController {
   constructor(private readonly visibility: VendorVisibilityService) {}
 
   /** Vendors by success rate with their tier under the current rule. */
   @Get('vendor-visibility/ranking')
+  @RequirePermission('vendor_visibility', 'view')
   @ApiOkResponse({ type: VendorRankingPage })
   ranking(
     @CurrentUser() user: SessionUser,
@@ -54,6 +53,7 @@ export class VendorVisibilityController {
 
   /** The rule, the publication time and the overrides of one job. */
   @Get('requirements/:id/vendor-visibility')
+  @RequirePermission('vendor_visibility', 'view')
   @ApiOkResponse({ type: JobVisibilityResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   forJob(
@@ -66,6 +66,7 @@ export class VendorVisibilityController {
 
   /** Show a published job to a vendor (or all) now, or hold it back, with a reason. */
   @Put('requirements/:id/vendor-visibility')
+  @RequirePermission('vendor_visibility', 'edit')
   @ApiOkResponse({ type: JobVisibilityResponse })
   @ApiNotFoundResponse({
     description: 'Job or vendor not found or outside your scope.',
@@ -84,6 +85,7 @@ export class VendorVisibilityController {
 
   /** Remove an override, with a reason. */
   @Post('requirements/:id/vendor-visibility/clear')
+  @RequirePermission('vendor_visibility', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: JobVisibilityResponse })
   @ApiNotFoundResponse({

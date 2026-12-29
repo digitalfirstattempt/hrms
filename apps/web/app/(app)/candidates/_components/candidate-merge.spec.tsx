@@ -15,6 +15,7 @@ const queries = vi.hoisted(() => ({
 }));
 const session = vi.hoisted(() => ({ useCurrentUser: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("./queries", () => queries);
 vi.mock("@/lib/session", () => session);
 vi.mock("sonner", () => ({ toast }));

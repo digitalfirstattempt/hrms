@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,10 +31,10 @@ export function LinkReplacementDialog({ row, onOpenChange }: { row: ReplacementC
 function LinkForm({ row, onDone }: { row: ReplacementCase; onDone: () => void }) {
   const link = useLinkReplacement();
   const search = useSettledSearch();
-  const found = useReplacementChoices(row.client.id, search.q, true);
+  const found = pagedPicker(useReplacementChoices(row.client.id, search.q));
   const [picked, setPicked] = useState<PickerOption | null>(null);
   const [pickError, setPickError] = useState<string | undefined>(undefined);
-  const options = found.data
+  const options = found.items
     ?.filter((j) => j.id !== row.originalJoining.id)
     .map((j) => ({
       id: j.id,
@@ -68,13 +68,12 @@ function LinkForm({ row, onDone }: { row: ReplacementCase; onDone: () => void })
         </DialogDescription>
       </DialogHeader>
       <OptionPicker
+        {...found.props}
         id="replacement-joining"
         label="Replacement"
         placeholder="Search by candidate, job or client"
         typed={search.typed}
         onType={search.setTyped}
-        loadError={found.error}
-        isPending={found.isPending}
         options={options}
         emptyHint="No joined candidate of this client is free to link."
         selected={picked}

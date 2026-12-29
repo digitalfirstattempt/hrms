@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { offerLetterMail } from '../mail/offer-letter-mail.js';
 import {
   MAIL_SEND_FAILED,
   MailSendError,
@@ -19,12 +20,12 @@ import {
 import type { OfferLettersService } from './offer-letters.service.js';
 
 vi.mock('../mail/offer-letter-mail.js', () => ({
-  offerLetterMail: (_: unknown, to: string) => ({
+  offerLetterMail: vi.fn((_: unknown, to: string) => ({
     to,
     subject: 'Your offer letter',
     text: 'Hello',
     attachments: [],
-  }),
+  })),
 }));
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -109,7 +110,7 @@ function setup(
     settings as unknown as AppSettingsService,
     branding as unknown as AgencyBrandingService,
   );
-  return { service, prisma, letters, mail };
+  return { service, prisma, letters, mail, branding };
 }
 
 describe('OfferLetterEmailsService.send', () => {
@@ -130,6 +131,26 @@ describe('OfferLetterEmailsService.send', () => {
       }),
     );
     expect(out).toMatchObject({ version: 2, error: null, status: 'SENT' });
+  });
+
+  it("gives the mail the agency's name for its PDF and fills it in the wording (T-2508d)", async () => {
+    const { service, branding } = setup();
+    branding.wording.mockResolvedValue({
+      agencyName: 'Deepa\n Staffing ',
+      subject: 'Your offer letter from {{agencyName}}',
+      body: 'Thank you, {{agencyName}}',
+    });
+    await service.send(MANAGER, LETTER);
+    expect(offerLetterMail).toHaveBeenLastCalledWith(
+      { id: LETTER, version: 2 },
+      'deepa@example.test',
+      {
+        agencyName: 'Deepa Staffing',
+        subject: 'Your offer letter from Deepa Staffing',
+        body: 'Thank you, Deepa Staffing',
+      },
+      null,
+    );
   });
 
   it('is 404 out of scope, before any mail', async () => {

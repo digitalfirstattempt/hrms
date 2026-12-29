@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CandidateField } from "@/lib/candidate-fields";
-import { askedFieldDef, customAnswersBody, customFieldsBody, customTexts, customValueLabel, listOf, textOf } from "./custom-fields";
+import { askedFieldDef, changedCustomBody, customAnswersBody, customFieldsBody, customTexts, customValueLabel, listOf, missingRequired, textOf } from "./custom-fields";
 
 const field = (id: string, type: CandidateField["type"], label = id): CandidateField => ({ id, label, type, options: [], hint: null, entity: "CANDIDATE", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false, askOnApplicationForms: false });
 const fields = [field("t", "TEXT"), field("n", "NUMBER", "Vehicles"), field("d", "DATE"), field("b", "BOOLEAN"), field("s", "SELECT")];
@@ -10,6 +10,20 @@ describe("customTexts", () => {
     expect(customTexts(fields, { t: "Hindi", n: 2.5, b: false, gone: "x" })).toEqual({ t: "Hindi", n: "2.5", d: "", b: "no", s: "" });
     expect(customTexts(fields, { b: true }).b).toBe("yes");
     expect(customTexts(fields, undefined).t).toBe("");
+  });
+});
+
+describe("missingRequired (T-2425a)", () => {
+  const required = [...fields, field("m", "MULTISELECT")].map((f) => ({ ...f, required: true }));
+
+  it("names every empty required field with the API's sentence", () => {
+    expect(missingRequired(required, { t: "  ", n: "0", b: "no", d: "2026-12-01", m: [] })).toEqual({ t: "Fill in t.", s: "Fill in s.", m: "Fill in m." });
+  });
+
+  it("is empty when all are filled, none is required or there are no fields", () => {
+    expect(missingRequired(required, { t: "x", n: "1", d: "2026-12-01", b: "yes", s: "A", m: ["A"] })).toEqual({});
+    expect(missingRequired(fields, {})).toEqual({});
+    expect(missingRequired([], {})).toEqual({});
   });
 });
 
@@ -111,5 +125,16 @@ describe("application form answers (T-2511)", () => {
 
   it("gives an asked field no hint", () => {
     expect(askedFieldDef({ id: "p", label: "Product", type: "SELECT", options: ["A"] })).toEqual({ id: "p", label: "Product", type: "SELECT", options: ["A"], hint: null });
+  });
+});
+
+describe("changedCustomBody (T-2425)", () => {
+  it("keeps new, changed and cleared values and drops the unchanged", () => {
+    expect(changedCustomBody({ t: "a", n: 0, b: false, s: null }, { t: "a", n: 1, s: "Gold" })).toEqual({ n: 0, b: false, s: null });
+  });
+
+  it("reads an empty field that was never set as unchanged, and compares a list by its options", () => {
+    expect(changedCustomBody({ t: null, m: ["x", "y"], k: ["x"] }, { m: ["x", "y"], k: ["x", "y"] })).toEqual({ k: ["x"] });
+    expect(changedCustomBody({ t: null }, undefined)).toEqual({});
   });
 });

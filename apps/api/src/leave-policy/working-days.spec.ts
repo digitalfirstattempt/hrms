@@ -1,4 +1,11 @@
-import { countLeaveHalfDays, isOffDay, weekdayOf } from './working-days.js';
+import type { PolicySubject } from '@fa/shared';
+import {
+  countLeaveHalfDays,
+  dayRulesFor,
+  isOffDay,
+  weekdayOf,
+  weeklyOffsFor,
+} from './working-days.js';
 
 const SUNDAY_ONLY = { weeklyOffs: [0], holidays: new Map<string, string>() };
 
@@ -119,6 +126,68 @@ describe('countLeaveHalfDays', () => {
       const capShortage = usedDays + excessiveDays - yearlyAllowanceCap;
       expect(capShortage).toBe(1);
     });
+  });
+});
+
+describe('weeklyOffsFor (T-2331a, D-22331a)', () => {
+  const deepa: PolicySubject = {
+    id: 'u1',
+    department: ' Sales  Team',
+    employeeType: 'INTERN',
+  };
+  const department = {
+    scopeKind: 'DEPARTMENT' as const,
+    scopeValue: 'sales team',
+    days: [5],
+  };
+  const group = {
+    scopeKind: 'EMPLOYEE_TYPE' as const,
+    scopeValue: 'INTERN',
+    days: [6],
+  };
+  const person = {
+    scopeKind: 'EMPLOYEE' as const,
+    scopeValue: 'u1',
+    days: [1, 2],
+  };
+  const of = (
+    weeklyOffScopes: (typeof department | typeof group | typeof person)[],
+    subject = deepa,
+  ) => weeklyOffsFor({ weeklyOffs: [0], weeklyOffScopes }, subject);
+
+  it('takes the most specific scope whole: employee, then group, then department, then the agency', () => {
+    expect(of([department, person, group])).toEqual([1, 2]);
+    expect(of([department, group])).toEqual([6]);
+    expect(of([department])).toEqual([5]);
+    expect(of([])).toEqual([0]);
+  });
+
+  it('leaves everyone a scope does not reach on the agency days', () => {
+    const other: PolicySubject = {
+      id: 'u2',
+      department: null,
+      employeeType: 'FULL_TIME',
+    };
+    expect(of([department, group, person], other)).toEqual([0]);
+  });
+
+  it('reads an empty set as no weekly off, not as unset', () => {
+    expect(of([department, { ...person, days: [] }])).toEqual([]);
+  });
+
+  it('makes the leave count differ between a department and the agency', () => {
+    const agency = {
+      weeklyOffs: [0],
+      weeklyOffScopes: [department],
+      holidays: new Map([['2026-10-21', { name: 'Day', departments: [] }]]),
+    };
+    // Fri 23 to Sun 25 Oct 2026: Deepa is off on the Friday, the others on the Sunday; two days either way for a
+    // three-day range, but one and two for the Friday and Saturday alone.
+    const mine = dayRulesFor(agency, deepa);
+    const theirs = dayRulesFor(agency, { ...deepa, department: null });
+    expect(countLeaveHalfDays('2026-10-23', '2026-10-24', mine)).toBe(2);
+    expect(countLeaveHalfDays('2026-10-23', '2026-10-24', theirs)).toBe(4);
+    expect(mine.holidays.get('2026-10-21')).toBe('Day');
   });
 });
 

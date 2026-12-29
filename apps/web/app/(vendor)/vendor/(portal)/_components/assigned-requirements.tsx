@@ -22,6 +22,7 @@ import { useCurrentVendor } from "@/lib/vendor-session";
 import { vendorSubmitHref } from "@/lib/vendor-portal-links";
 import { JobPayoutTerm } from "./job-payout-term";
 import { JobResponse } from "./job-response";
+import { useNoJobsReason } from "./no-jobs-reason";
 import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useDownloadJdFile, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
 
 /**
@@ -32,6 +33,7 @@ import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useDownloadJ
  */
 export function AssignedRequirements() {
   const { agencyName } = useCurrentVendor();
+  const noJobs = useNoJobsReason();
   const { searchParams, setParams } = useListParams();
   const q = searchParams.get("rq") ?? "";
   const page = pageParam(searchParams.get("rpage"));
@@ -77,7 +79,7 @@ export function AssignedRequirements() {
             compact
             icon={Briefcase}
             title={q ? "No requirements match this search" : "No requirements assigned yet"}
-            hint={q ? "Try another job title or location." : `When ${agencyName} shares a job with you, it shows up here.`}
+            hint={q ? "Try another job title or location." : (noJobs ?? `When ${agencyName} shares a job with you, it shows up here.`)}
           />
         ) : (
           <div className="grid gap-3" aria-busy={isFetching}>

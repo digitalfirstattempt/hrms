@@ -30,6 +30,7 @@ import { formatDateTime, formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { BroadcastFormSheet } from "./broadcast-form-sheet";
 import { useBroadcastRecipients, useVendorBroadcasts, type VendorBroadcast } from "./queries";
 
@@ -51,6 +52,7 @@ export function BroadcastsView() {
 }
 
 function BroadcastsList() {
+  const canSend = useCan("vendor_broadcasts", "create");
   const [composing, setComposing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const { searchParams, page, setParams } = useListParams();
@@ -67,11 +69,13 @@ function BroadcastsList() {
         title="Vendor broadcasts"
         description="Tell chosen vendors about a new job, a change to one or its closure, and see who has opened it."
         actions={
-          <div className="flex max-w-full flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={() => setComposing(true)}>
-              <Plus /> New broadcast
-            </Button>
-          </div>
+          canSend && (
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              <Button type="button" size="sm" onClick={() => setComposing(true)}>
+                <Plus /> New broadcast
+              </Button>
+            </div>
+          )
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">

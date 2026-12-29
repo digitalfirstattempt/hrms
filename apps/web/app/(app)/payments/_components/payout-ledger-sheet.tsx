@@ -15,6 +15,7 @@ import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { payoutDueText } from "@/lib/vendor-payouts";
+import { useCan } from "@/lib/permissions";
 import { useAdjustPayout, usePayoutLedger, type VendorPayout, type VendorPayoutPayment } from "./queries";
 
 /**
@@ -80,6 +81,8 @@ function PaymentRow({ payment, canReverse, onReverse }: { payment: VendorPayoutP
 
 function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayout; canWrite: boolean; onReversePayment: (payout: VendorPayout, payment: { id: string; amountPaise: number }) => void }) {
   const { data, isPending, error } = usePayoutLedger(payout.id);
+  const canAdjust = useCan("vendor_payouts", "edit") && canWrite;
+  const canReverse = useCan("vendor_payouts", "delete") && canWrite;
   return (
     <SheetBody className="gap-5">
       <div className="grid gap-1 rounded-md border bg-primary-soft px-3 py-2 text-sm">
@@ -125,7 +128,7 @@ function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayo
             ) : (
               <ul className="grid gap-2">
                 {data.payments.map((payment) => (
-                  <PaymentRow key={payment.id} payment={payment} canReverse={canWrite} onReverse={() => onReversePayment(payout, { id: payment.id, amountPaise: payment.amountPaise })} />
+                  <PaymentRow key={payment.id} payment={payment} canReverse={canReverse} onReverse={() => onReversePayment(payout, { id: payment.id, amountPaise: payment.amountPaise })} />
                 ))}
               </ul>
             )}
@@ -155,7 +158,7 @@ function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayo
         </>
       )}
 
-      {canWrite && payout.status === "DUE" && <AdjustForm payout={payout} />}
+      {canAdjust && payout.status === "DUE" && <AdjustForm payout={payout} />}
     </SheetBody>
   );
 }

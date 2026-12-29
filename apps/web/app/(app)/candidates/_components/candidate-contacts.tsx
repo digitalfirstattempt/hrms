@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { AddSubmissionSheet } from "../pipeline/_components/add-submission-sheet";
 import { LogContactForm } from "./log-contact-form";
 import { useCandidateContacts, useReverseCandidateContact, type CandidateContact } from "./queries";
@@ -39,7 +40,8 @@ export function CandidateContacts({
   const me = useCurrentUser();
   const [reversing, setReversing] = useState<CandidateContact | null>(null);
   const [adding, setAdding] = useState(false);
-  const allowed = canAdd && (data?.canContact ?? false);
+  const mayLog = useCan("reengagement", "create");
+  const allowed = canAdd && mayLog && (data?.canContact ?? false);
   const doneAdding = () => {
     setAdding(false);
     onLogged?.();

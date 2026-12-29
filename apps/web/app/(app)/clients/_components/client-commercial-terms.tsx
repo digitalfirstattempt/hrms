@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_COMMERCIAL_MODEL_LABEL, DEPOSIT_READ_ROLES, isStaffingFeeModel, quoteFeeOnBasis } from "@fa/shared";
+import { CLIENT_COMMERCIAL_MODEL_LABEL, isStaffingFeeModel, quoteFeeOnBasis } from "@fa/shared";
 import { CalendarClock, History, Pencil } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -15,6 +15,7 @@ import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear } from 
 import { useCurrentUser } from "@/lib/session";
 import { formatRate } from "@/lib/percent";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import { AdvanceBalance } from "./advance-balance";
 import { BillingMinimum } from "./billing-minimum";
 import { SiteBillingSection } from "./site-billing";
@@ -162,7 +163,12 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
   const [showVersions, setShowVersions] = useState(false);
   const [showRevisions, setShowRevisions] = useState(false);
   const { role } = useCurrentUser();
-  const canSeeDeposits = DEPOSIT_READ_ROLES.some((r) => r === role);
+  const canSeeDeposits = useCan("client_deposits", "view");
+  const canSeeBillingRules = useCan("client_billing_rules", "view");
+  const canRequestException = useCan("client_billing_rules", "create") && canWrite;
+  const canSeeRevisions = useCan("client_fee_revisions", "view");
+  const canRevise = useCan("client_fee_revisions", "create") && canWrite;
+  const canEditTerms = role === "BOSS" && canWrite;
 
   return (
     <section aria-labelledby="client-commercial" className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -170,12 +176,14 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
         <h3 id="client-commercial" className="text-overline text-muted-foreground uppercase">
           Commercial terms
         </h3>
-        {canWrite && !editing && data && (
+        {(canRevise || canEditTerms) && !editing && data && (
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setEditing("revise")}>
-              <CalendarClock /> Revise rate
-            </Button>
-            {role === "BOSS" && (
+            {canRevise && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditing("revise")}>
+                <CalendarClock /> Revise rate
+              </Button>
+            )}
+            {canEditTerms && (
               <Button type="button" variant="outline" size="sm" onClick={() => setEditing("edit")}>
                 <Pencil /> Edit terms
               </Button>
@@ -214,9 +222,9 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
             role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? (
               <>
                 <TryMonth clientId={clientId} />
-                <AdvanceBalance clientId={clientId} />
-                <BillingMinimum clientId={clientId} model={data.model} isOwner={role === "BOSS" && canWrite} canRequest={role === "MANAGER" && canWrite} />
-                {data.model !== "RETAINER" && <SiteBillingSection clientId={clientId} isOwner={role === "BOSS" && canWrite} />}
+                {canSeeDeposits && <AdvanceBalance clientId={clientId} />}
+                {canSeeBillingRules && <BillingMinimum clientId={clientId} model={data.model} isOwner={canEditTerms} canRequest={canRequestException} />}
+                {canSeeBillingRules && data.model !== "RETAINER" && <SiteBillingSection clientId={clientId} isOwner={canEditTerms} />}
               </>
             ) : null
           ) : (
@@ -225,10 +233,12 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
               {canSeeDeposits && <AdvanceBalance clientId={clientId} hideEmpty />}
             </>
           )}
-          <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showRevisions} onClick={() => setShowRevisions((v) => !v)}>
-            <CalendarClock /> {showRevisions ? "Hide rate revisions" : "Rate revisions"}
-          </Button>
-          {showRevisions && <FeeRevisions clientId={clientId} canWrite={canWrite} />}
+          {canSeeRevisions && (
+            <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showRevisions} onClick={() => setShowRevisions((v) => !v)}>
+              <CalendarClock /> {showRevisions ? "Hide rate revisions" : "Rate revisions"}
+            </Button>
+          )}
+          {canSeeRevisions && showRevisions && <FeeRevisions clientId={clientId} canWrite={canWrite} />}
           {data.version > 0 && (
             <>
               <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showVersions} onClick={() => setShowVersions((v) => !v)}>

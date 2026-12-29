@@ -36,6 +36,7 @@ import { DecisionDialog, type Decision } from "./decision-dialog";
 import { STAGE_REQUEST_TONE } from "./format";
 import { useStageRequests, type StageRequest } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
+import { useCan } from "@/lib/permissions";
 
 const ALL = "all";
 
@@ -59,6 +60,8 @@ function RequestsBody() {
   const me = useCurrentUser();
   const { get, page, setParams } = useListParams();
   const decides = !isRecruiter(me.role);
+  const mayDecide = useCan("stage_requests", "approve");
+  const mayCancel = useCan("stage_requests", "create");
   const view = decides && get("view") !== "all" ? "decide" : "all";
   const q = get("q");
   const status = STAGE_REQUEST_STATUSES.find((s) => s === get("status"));
@@ -168,7 +171,7 @@ function RequestsBody() {
                         <RequestStatus request={request} />
                       </TableCell>
                       <TableCell className={cn("text-right whitespace-nowrap", STICKY_ACTION)}>
-                        {request.canDecide && (
+                        {mayDecide && request.canDecide && (
                           <span className="inline-flex flex-col gap-2 sm:flex-row">
                             <Button variant="outline" size="sm" onClick={() => setDeciding({ request, action: "reject" })} aria-label={`Reject request for ${candidate.name}`}>
                               Reject
@@ -178,7 +181,7 @@ function RequestsBody() {
                             </Button>
                           </span>
                         )}
-                        {request.canCancel && (
+                        {mayCancel && request.canCancel && (
                           <Button variant="outline" size="sm" onClick={() => setDeciding({ request, action: "cancel" })} aria-label={`Cancel request for ${candidate.name}`}>
                             Cancel
                           </Button>

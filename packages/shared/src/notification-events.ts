@@ -59,6 +59,7 @@ export const NOTIFICATION_FINANCE_KINDS = [
   "VENDOR_CANDIDATE_JOINED",
   "VENDOR_PORTAL_PAYOUT_DUE",
   "VENDOR_PORTAL_PAYOUT_PAID",
+  "REPLACEMENT_PERIOD_ENDED",
 ] as const satisfies readonly NotificationKind[];
 
 export function isFinanceNotificationKind(kind: NotificationKind): boolean {
@@ -73,14 +74,23 @@ export function isFinanceNotificationKind(kind: NotificationKind): boolean {
  * `NOTIFICATION_MONEY_ROLES`.
  *
  * Only kinds whose writers stamp `clientId` or `invoiceId` belong here, or a rule naming Managers would save and reach
- * nobody. T-2168aa stamps the other client billing writers (collections, write-offs, disputes, invoice approvals, rate
- * escalation and expected-invoice notices) and adds their kinds.
+ * nobody. A kind that can be told more than once about one invoice (write-offs, disputes, collections, T-2168aa) stamps
+ * `clientId`, never `invoiceId`: `(userId, invoiceId, kind)` is unique on `notifications`.
  */
 export const NOTIFICATION_CLIENT_FINANCE_KINDS = [
   "INVOICE_OVERDUE",
   "FEE_REVISION_ASKED",
   "FEE_REVISION_DECIDED",
   "RECEIPT_POSTED",
+  "COLLECTION_ESCALATED",
+  "WRITE_OFF_ASKED",
+  "WRITE_OFF_DECIDED",
+  "DISPUTE_ASKED",
+  "DISPUTE_DECIDED",
+  "INVOICE_APPROVAL_ASKED",
+  "INVOICE_APPROVAL_DECIDED",
+  "RATE_ESCALATION_DUE",
+  "INVOICE_EXPECTED_DUE",
 ] as const satisfies readonly (typeof NOTIFICATION_FINANCE_KINDS)[number][];
 
 export function isClientFinanceNotificationKind(kind: NotificationKind): boolean {

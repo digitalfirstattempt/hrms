@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, formatMonth } from "@/lib/datetime";
 import { formatRate } from "@/lib/percent";
 import { basisPointsToPercentInput, formatPaise, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
+import { useCan } from "@/lib/permissions";
 import {
   EXTRAS_PAGE_SIZE,
   useApproveExtra,
@@ -53,6 +54,7 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
   const defaults = useExtraDefaults(clientId);
   const saveDefault = useSaveExtraDefault(clientId);
   const clearDefault = useClearExtraDefault(clientId);
+  const canSetDefault = useCan("staffing_extras", "edit");
   const [kind, setKind] = useState<StaffingExtraKind>("OVERTIME");
   // What the person changed for this kind; until then the form shows the client's default for it (T-1201, D-964).
   const [edited, setEdited] = useState<{ kind: StaffingExtraKind; treatment: StaffingExtraTreatment; markup: string } | null>(null);
@@ -175,30 +177,32 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
           </span>
         </label>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" className="size-4 accent-primary" checked={saveAsDefault} onChange={(e) => setSaveAsDefault(e.target.checked)} />
-          Use this as the client&apos;s default for {STAFFING_EXTRA_KIND_LABEL[kind].toLowerCase()}
-        </label>
-        {saved && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={clearDefault.isPending}
-            onClick={() =>
-              clearDefault.mutate(kind, {
-                onSuccess: () => {
-                  setEdited(null);
-                  toast.success(`${STAFFING_EXTRA_KIND_LABEL[kind]} default cleared.`);
-                },
-              })
-            }
-          >
-            Clear saved default
-          </Button>
-        )}
-      </div>
+      {canSetDefault && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="size-4 accent-primary" checked={saveAsDefault} onChange={(e) => setSaveAsDefault(e.target.checked)} />
+            Use this as the client&apos;s default for {STAFFING_EXTRA_KIND_LABEL[kind].toLowerCase()}
+          </label>
+          {saved && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={clearDefault.isPending}
+              onClick={() =>
+                clearDefault.mutate(kind, {
+                  onSuccess: () => {
+                    setEdited(null);
+                    toast.success(`${STAFFING_EXTRA_KIND_LABEL[kind]} default cleared.`);
+                  },
+                })
+              }
+            >
+              Clear saved default
+            </Button>
+          )}
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         The treatment is kept on the invoice line and does not change later. GST applies to the whole line, the same as the rest of the invoice, unless it is billed as a pure agent.
       </p>
@@ -300,6 +304,8 @@ function CancelForm({ clientId, extra, onDone }: { clientId: string; extra: Staf
 }
 
 function Row({ clientId, extra }: { clientId: string; extra: StaffingExtra }) {
+  const canApprove = useCan("staffing_extras", "approve");
+  const canCancel = useCan("staffing_extras", "delete");
   const [step, setStep] = useState<"approve" | "cancel" | null>(null);
   const open = extra.status !== "CANCELLED" && extra.invoice === null;
   return (
@@ -326,14 +332,16 @@ function Row({ clientId, extra }: { clientId: string; extra: StaffingExtra }) {
       {extra.invoice && <p className="text-muted-foreground">Billed on invoice {extra.invoice.number}.</p>}
       {open && step === null && (
         <div className="flex flex-wrap gap-2">
-          {extra.status === "PENDING" && (
+          {canApprove && extra.status === "PENDING" && (
             <Button type="button" variant="outline" size="sm" onClick={() => setStep("approve")}>
               <Check /> Client approved
             </Button>
           )}
-          <Button type="button" variant="ghost" size="sm" onClick={() => setStep("cancel")}>
-            <X /> Cancel
-          </Button>
+          {canCancel && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setStep("cancel")}>
+              <X /> Cancel
+            </Button>
+          )}
         </div>
       )}
       {open && step === "approve" && <ApproveForm clientId={clientId} extra={extra} onDone={() => setStep(null)} />}
@@ -350,12 +358,13 @@ function Row({ clientId, extra }: { clientId: string; extra: StaffingExtra }) {
 export function StaffingExtrasPanel({ clientId, month }: { clientId: string; month: string }) {
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
+  const canAdd = useCan("staffing_extras", "create");
   const { data, isPending, error } = useStaffingExtras(clientId, month, page);
   return (
     <section aria-label="Overtime, incentives and reimbursements" className="grid grid-cols-[minmax(0,1fr)] content-start gap-3 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Overtime, incentives and reimbursements</h2>
-        {!adding && (
+        {canAdd && !adding && (
           <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Plus /> Add amount
           </Button>

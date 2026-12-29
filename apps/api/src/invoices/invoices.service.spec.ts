@@ -361,6 +361,7 @@ const id = (n: number) =>
 
 /** The company settings a raise needs (fake test values). */
 const COMPANY = {
+  agency: { name: 'First Attempt' },
   gstin: COMPANY_GSTIN,
   legalName: 'Deepa Staffing Private Limited',
   address: '12 Test Road, Pune, Maharashtra 411001',
@@ -557,7 +558,11 @@ function caseTable(replacements: Replacements = {}, openCases: unknown[] = []) {
 /** A Prisma mock that lets `raise` reach the write; `over` swaps any piece. */
 function raiseMock(
   over: {
-    company?: { [K in keyof typeof COMPANY]?: string | null } | null;
+    company?:
+      | {
+          [K in Exclude<keyof typeof COMPANY, 'agency'>]?: string | null;
+        }
+      | null;
     client?: ClientRow | null;
     joinings?: unknown[];
     submissions?: unknown[];
@@ -2819,6 +2824,24 @@ describe('InvoicesService.raise: statutory details (T-518, D-098)', () => {
       "Add First Attempt's legal name, IFSC, HSN/SAC code in Settings",
     );
     expect(prisma.invoice.create).not.toHaveBeenCalled();
+  });
+
+  it("names another agency's own name in the missing-details message, read with its settings (T-2508d)", async () => {
+    const prisma = raiseMock({ joinings, company: { bankIfsc: null } });
+    prisma.companySettings.findFirst.mockResolvedValue({
+      ...COMPANY,
+      bankIfsc: null,
+      agency: { name: 'Deepa Staffing' },
+    });
+    await expect(
+      raiseService(prisma).raise(ACCOUNTS, dto, NOW),
+    ).rejects.toThrow("Add Deepa Staffing's IFSC in Settings");
+    expect(prisma.companySettings.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { agencyId: ACCOUNTS.agencyId },
+        select: expect.objectContaining({ agency: { select: { name: true } } }),
+      }),
+    );
   });
 
   it('is a 400 naming the client when it has no address, and writes nothing', async () => {

@@ -97,6 +97,7 @@ function setup() {
     findFirst: vi.fn().mockResolvedValue({ id: INV }),
     findUniqueOrThrow: vi.fn().mockResolvedValue({
       clientName: 'Deepa Client',
+      clientId: 'c1',
       client: { managerId: 'm1' },
     }),
   };
@@ -1033,11 +1034,13 @@ describe('CollectionsService escalations', () => {
         {
           userId: 'boss',
           kind: 'COLLECTION_ESCALATED',
+          clientId: 'c1',
           message: 'Deepa escalated overdue invoice INV-0001 of Deepa Client.',
         },
         {
           userId: 'm1',
           kind: 'COLLECTION_ESCALATED',
+          clientId: 'c1',
           message: 'Deepa escalated overdue invoice INV-0001 of Deepa Client.',
         },
       ]);

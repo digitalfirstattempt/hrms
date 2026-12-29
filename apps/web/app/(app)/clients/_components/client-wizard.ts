@@ -12,13 +12,14 @@ import {
   type ClientServiceType,
 } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
+import { customFieldsBody, customReviewRows } from "@/lib/custom-fields";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { clientFormShape, sendsStartingTerms, type ClientFormChoices, type ClientFormText } from "./client-body";
 import { CLIENT_FORM_TAB_LABEL, TABS_AFTER_FIRST_SAVE, clientFormTabs, tabOfField, type ClientFormTab } from "./client-form-tabs";
 import { clientLocationsBody } from "./client-location-fields";
 
 /**
- * A step of the `/clients/new` wizard (T-2447, D-22447): the add sheet's tabs that hold fields on create, then Review.
+ * A step of the `/clients/new` wizard (T-2447, D-22447): the edit sheet's tabs that hold fields on create, then Review.
  * Contact & HR and Agreement & documents open on the client once it is added (as in the sheet); Approval & status holds
  * only the status, which a new client never picks (it starts On hold).
  */
@@ -137,6 +138,7 @@ export function clientReviewSections(text: ClientFormText, c: ClientFormChoices,
           .join("; ") || null,
     },
     { field: "gstin", label: "GSTIN", value: text("gstin").toUpperCase() || null },
+    ...customReviewRows(c.custom.fields, customFieldsBody(c.custom.fields, c.custom.texts).body).map((row) => ({ field: "customFields", ...row })),
     { field: "feeModel", label: CLIENT_COMMERCIAL_FIELD_LABEL.feeModel, value: CLIENT_FEE_MODEL_LABEL[c.feeModel], shown: shows("feeModel") },
     { field: "feePaise", label: "Fee", value: moneyText(text("fee")), shown: !newPayroll },
     { field: "feeCtcBasis", label: CLIENT_COMMERCIAL_FIELD_LABEL.feeCtcBasis, value: c.feeCtcBasis ? CLIENT_FEE_CTC_BASIS_LABEL[c.feeCtcBasis] : "Not set" },

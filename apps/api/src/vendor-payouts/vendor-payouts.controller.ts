@@ -16,17 +16,9 @@ import {
   ApiOkResponse,
   ApiOperation,
 } from '@nestjs/swagger';
-import {
-  VENDOR_PAYOUT_APPROVE_ROLES,
-  VENDOR_PAYOUT_HOLD_ROLES,
-  VENDOR_LIABILITY_DECIDE_ROLES,
-  VENDOR_LIABILITY_RECORD_ROLES,
-  VENDOR_PAYOUT_READ_ROLES,
-  VENDOR_PAYOUT_WRITE_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { AdjustPayoutDto } from './dto/adjust-payout.dto.js';
 import { CancelPayoutDto } from './dto/cancel-payout.dto.js';
 import { ListPayoutForecastQuery } from './dto/list-payout-forecast.query.js';
@@ -59,7 +51,6 @@ import { VendorPayoutsService } from './vendor-payouts.service.js';
  * scope = 404.
  */
 @Controller('vendor-payouts')
-@Roles(...VENDOR_PAYOUT_READ_ROLES)
 export class VendorPayoutsController {
   constructor(
     private readonly payouts: VendorPayoutsService,
@@ -68,6 +59,7 @@ export class VendorPayoutsController {
   ) {}
 
   @Get()
+  @RequirePermission('vendor_payouts', 'view')
   @ApiOkResponse({ type: VendorPayoutPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -78,6 +70,7 @@ export class VendorPayoutsController {
 
   /** Expected commissions of selected, not yet joined placements (T-891, F-158, D-216): not payable. */
   @Get('forecast')
+  @RequirePermission('vendor_payouts', 'view')
   @ApiOkResponse({ type: PayoutForecastPage })
   forecast(
     @CurrentUser() user: SessionUser,
@@ -88,6 +81,7 @@ export class VendorPayoutsController {
 
   /** The payments and adjustments of one payout (T-852, F-119, D-255). */
   @Get(':id/ledger')
+  @RequirePermission('vendor_payouts', 'view')
   @ApiOkResponse({ type: VendorPayoutLedgerResponse })
   @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
   ledger(
@@ -99,7 +93,7 @@ export class VendorPayoutsController {
 
   /** Approves a payout whose due day has come for payment (T-850, F-117, D-325, D-326). */
   @Post(':id/approve')
-  @Roles(...VENDOR_PAYOUT_APPROVE_ROLES)
+  @RequirePermission('vendor_payouts', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
@@ -119,7 +113,7 @@ export class VendorPayoutsController {
   }
 
   @Post(':id/revoke-approval')
-  @Roles(...VENDOR_PAYOUT_HOLD_ROLES)
+  @RequirePermission('vendor_payout_holds', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })
@@ -134,7 +128,7 @@ export class VendorPayoutsController {
   }
 
   @Post(':id/hold')
-  @Roles(...VENDOR_PAYOUT_HOLD_ROLES)
+  @RequirePermission('vendor_payout_holds', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })
@@ -151,7 +145,7 @@ export class VendorPayoutsController {
   }
 
   @Post(':id/release')
-  @Roles(...VENDOR_PAYOUT_APPROVE_ROLES)
+  @RequirePermission('vendor_payouts', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
@@ -165,7 +159,7 @@ export class VendorPayoutsController {
 
   /** Records a replacement liability on a payout (T-851, F-118, D-351). */
   @Post(':id/liabilities')
-  @Roles(...VENDOR_LIABILITY_RECORD_ROLES)
+  @RequirePermission('vendor_recoveries', 'create')
   @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
   @ApiBadRequestResponse({
     description: 'Outside the replacement period, or nothing to hold back.',
@@ -183,7 +177,7 @@ export class VendorPayoutsController {
   }
 
   @Post('liabilities/:id/approve')
-  @Roles(...VENDOR_LIABILITY_DECIDE_ROLES)
+  @RequirePermission('vendor_recoveries', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
   @ApiNotFoundResponse({ description: 'This liability was not found.' })
@@ -197,7 +191,7 @@ export class VendorPayoutsController {
   }
 
   @Post('liabilities/:id/reject')
-  @Roles(...VENDOR_LIABILITY_DECIDE_ROLES)
+  @RequirePermission('vendor_recoveries', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
   @ApiNotFoundResponse({ description: 'This liability was not found.' })
@@ -211,7 +205,7 @@ export class VendorPayoutsController {
   }
 
   @Post('liabilities/:id/recover')
-  @Roles(...VENDOR_LIABILITY_RECORD_ROLES)
+  @RequirePermission('vendor_recoveries', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
   @ApiNotFoundResponse({ description: 'This liability was not found.' })
@@ -225,7 +219,7 @@ export class VendorPayoutsController {
   }
 
   @Post('liabilities/:id/net')
-  @Roles(...VENDOR_LIABILITY_RECORD_ROLES)
+  @RequirePermission('vendor_recoveries', 'edit')
   @HttpCode(200)
   @ApiOperation({
     summary:
@@ -251,7 +245,7 @@ export class VendorPayoutsController {
   }
 
   @Post(':id/adjust')
-  @Roles(...VENDOR_PAYOUT_WRITE_ROLES)
+  @RequirePermission('vendor_payouts', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiBadRequestResponse({
@@ -269,7 +263,7 @@ export class VendorPayoutsController {
   }
 
   @Post(':id/pay')
-  @Roles(...VENDOR_PAYOUT_WRITE_ROLES)
+  @RequirePermission('vendor_payouts', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiBadRequestResponse({
@@ -290,7 +284,7 @@ export class VendorPayoutsController {
   }
 
   @Post(':id/reverse')
-  @Roles(...VENDOR_PAYOUT_WRITE_ROLES)
+  @RequirePermission('vendor_payouts', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })
@@ -311,7 +305,7 @@ export class VendorPayoutsController {
   }
 
   @Post(':id/cancel')
-  @Roles(...VENDOR_PAYOUT_WRITE_ROLES)
+  @RequirePermission('vendor_payouts', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorPayoutResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })

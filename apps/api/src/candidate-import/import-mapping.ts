@@ -44,6 +44,35 @@ export function parseImportMapping(
   return mapping;
 }
 
+/**
+ * The second mapping of an import (D-950, T-2428): custom field id to the file's header, or none when it is not sent.
+ * Only the ids in `defs` (the live fields the caller's role may see) are taken, and a column cannot fill both a
+ * standard field (`mapping`) and a custom one.
+ */
+export function parseCustomMapping(
+  text: string | undefined,
+  headers: string[],
+  defs: readonly { id: string }[],
+  mapping: Partial<Record<string, string>>,
+): Record<string, string> {
+  if (!text) return {};
+  const custom = parseImportMapping(
+    text,
+    headers,
+    defs.map((d) => ({ key: d.id, required: false })),
+    IMPORT_BAD_MAPPING,
+  );
+  const taken = new Set(Object.values(mapping));
+  for (const header of Object.values(custom)) {
+    if (taken.has(header)) {
+      throw new BadRequestException(
+        `The column "${header}" is chosen for more than one field.`,
+      );
+    }
+  }
+  return custom;
+}
+
 /** A row's fields padded to the header length, so a short row still has one cell per column. */
 export const padded = (fields: string[], length: number) =>
   Array.from({ length }, (_, i) => fields[i] ?? '');

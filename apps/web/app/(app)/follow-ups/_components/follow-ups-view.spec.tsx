@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FollowUpsView } from "./follow-ups-view";
 
 const nav = vi.hoisted(() => ({ replace: vi.fn(), search: "" }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/follow-ups",
   useRouter: () => ({ replace: nav.replace, push: vi.fn() }),

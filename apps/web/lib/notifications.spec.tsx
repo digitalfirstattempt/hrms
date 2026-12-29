@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useLatestNotifications, useNotificationPreferences, useNotificationSound, useSetNotificationPreferences } from "./notifications";
+import { useLatestNotifications, useMarkNotificationRead, useNotifications, useUnreadCount, useNotificationPreferences, useNotificationSound, useSetNotificationPreferences } from "./notifications";
 
-const mocks = vi.hoisted(() => ({ play: vi.fn(), get: vi.fn(), put: vi.fn() }));
+const mocks = vi.hoisted(() => ({ play: vi.fn(), get: vi.fn(), put: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/notification-sound", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./notification-sound")>()),
   playNotificationSound: mocks.play,
 }));
-vi.mock("@/lib/api/client", () => ({ api: { GET: mocks.get, PUT: mocks.put } }));
+vi.mock("@/lib/api/client", () => ({ api: { GET: mocks.get, PUT: mocks.put, POST: mocks.post } }));
 
 type Props = { count: number | undefined; muted: boolean | undefined };
 
@@ -116,5 +116,25 @@ describe("useLatestNotifications (T-2387a)", () => {
     await waitFor(() => expect(result.current.data?.map((n) => n.id)).toEqual(["a", "b", "c"]));
     expect(mocks.get.mock.calls[1]![1]).toEqual({ params: { query: { page: 2, pageSize: 10 } } });
     expect(result.current.hasNextPage).toBe(false);
+  });
+});
+
+describe("useNotifications (T-2387a)", () => {
+  it("reads one page with the filter, and marking one read refreshes the list and the bell count", async () => {
+    let unread = 1;
+    mocks.get.mockReset();
+    mocks.get.mockImplementation(async (path: string) => ok(path === "/notifications" ? { items: [], total: unread, page: 1, pageSize: 25 } : { count: unread }));
+    mocks.post.mockImplementation(async () => {
+      unread = 0;
+      return ok({ id: "n1" });
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const query = { page: 1, pageSize: 25, unread: true };
+    const { result } = renderHook(() => ({ list: useNotifications(query), count: useUnreadCount(), mark: useMarkNotificationRead() }), { wrapper: wrapper(client) });
+    await waitFor(() => expect([result.current.list.data?.total, result.current.count.data?.count]).toEqual([1, 1]));
+    expect(mocks.get).toHaveBeenCalledWith("/notifications", { params: { query } });
+    act(() => result.current.mark.mutate("n1"));
+    await waitFor(() => expect([result.current.list.data?.total, result.current.count.data?.count]).toEqual([0, 0]));
+    expect(mocks.post).toHaveBeenCalledWith("/notifications/{id}/read", { params: { path: { id: "n1" } } });
   });
 });

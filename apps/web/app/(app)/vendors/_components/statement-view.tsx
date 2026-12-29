@@ -30,6 +30,7 @@ import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/permissions";
 import { owedHint } from "./format";
 import { useVendors, useVendorStatement, useVendorStatementExport } from "./queries";
 
@@ -71,6 +72,7 @@ function Statement() {
     pageSize: DEFAULT_PAGE_SIZE,
   });
   const exportFile = useVendorStatementExport(vendorId);
+  const canExport = useCan("vendor_statement", "export");
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const vendor = vendors.data?.items.find((v) => v.id === vendorId);
@@ -93,9 +95,11 @@ function Statement() {
             <Button type="button" variant="outline" size="sm" disabled={!data} onClick={() => window.print()}>
               <Printer /> Print
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={!data || exportFile.isPending || !rangeOk} onClick={onExport}>
-              <Download /> {exportFile.isPending ? "Exporting…" : "Export CSV"}
-            </Button>
+            {canExport && (
+              <Button type="button" variant="outline" size="sm" disabled={!data || exportFile.isPending || !rangeOk} onClick={onExport}>
+                <Download /> {exportFile.isPending ? "Exporting…" : "Export CSV"}
+              </Button>
+            )}
           </div>
         }
       />

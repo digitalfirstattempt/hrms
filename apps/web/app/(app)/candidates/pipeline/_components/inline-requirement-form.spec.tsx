@@ -12,6 +12,7 @@ vi.mock("@/lib/api/client", () => ({ api }));
 // The signed-in role: the client's questions (T-2460) are read and added by the Owner and Managers only.
 const session = vi.hoisted(() => ({ role: "RECRUITER" }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: session.role }) }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const refused = (statusCode: number, message: string | string[], fields?: Record<string, string[]>) => ({

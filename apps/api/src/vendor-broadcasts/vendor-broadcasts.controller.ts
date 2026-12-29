@@ -14,10 +14,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { VENDOR_BROADCAST_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateVendorBroadcastDto } from './dto/create-vendor-broadcast.dto.js';
 import {
   ListBroadcastRecipientsQuery,
@@ -32,12 +31,12 @@ import { VendorBroadcastsService } from './vendor-broadcasts.service.js';
 
 /** Staff side of vendor job broadcasts (T-890, D-300 to D-302): Owner and Manager send and read. */
 @Controller('vendor-broadcasts')
-@Roles(...VENDOR_BROADCAST_ROLES)
 @ApiForbiddenResponse({ description: 'Your role may not use broadcasts.' })
 export class VendorBroadcastsController {
   constructor(private readonly broadcasts: VendorBroadcastsService) {}
 
   @Get()
+  @RequirePermission('vendor_broadcasts', 'view')
   @ApiOkResponse({ type: VendorBroadcastPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -47,6 +46,7 @@ export class VendorBroadcastsController {
   }
 
   @Post()
+  @RequirePermission('vendor_broadcasts', 'create')
   @ApiCreatedResponse({ type: VendorBroadcastSummary })
   @ApiBadRequestResponse({
     description:
@@ -63,6 +63,7 @@ export class VendorBroadcastsController {
   }
 
   @Get(':id')
+  @RequirePermission('vendor_broadcasts', 'view')
   @ApiOkResponse({ type: VendorBroadcastSummary })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -74,6 +75,7 @@ export class VendorBroadcastsController {
 
   /** Who got this broadcast and who has opened it. */
   @Get(':id/recipients')
+  @RequirePermission('vendor_broadcasts', 'view')
   @ApiOkResponse({ type: VendorBroadcastRecipientPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   recipients(

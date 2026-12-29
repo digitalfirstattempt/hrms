@@ -122,7 +122,8 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
   };
 }
 
-const text = (value: InvoiceResponse) => invoicePdf(value).toString('latin1');
+const text = (value: InvoiceResponse) =>
+  invoicePdf(value, 'First Attempt').toString('latin1');
 const pageCount = (pdf: string) => pdf.match(/\/Type \/Page /g)?.length ?? 0;
 
 describe('invoice names', () => {
@@ -480,14 +481,16 @@ describe('invoicePdf with agency branding (T-827)', () => {
   };
 
   it('prints the plain invoice when there is no branding', () => {
-    expect(invoicePdf(invoice(), null).equals(invoicePdf(invoice()))).toBe(
-      true,
-    );
+    expect(
+      invoicePdf(invoice(), 'First Attempt', null).equals(
+        invoicePdf(invoice(), 'First Attempt'),
+      ),
+    ).toBe(true);
     expect(text(invoice())).not.toContain('/XObject');
   });
 
   it('draws the logo above the heading, scaled into its box', () => {
-    const pdf = invoicePdf(invoice(), {
+    const pdf = invoicePdf(invoice(), 'First Attempt', {
       logo,
       accentColor: null,
       tagline: null,
@@ -502,6 +505,7 @@ describe('invoicePdf with agency branding (T-827)', () => {
   it('colours the heading, prints the tagline and a footer line on every page', () => {
     const pdf = invoicePdf(
       invoice({ lines: Array.from({ length: 30 }, (_, i) => line(i + 1)) }),
+      'First Attempt',
       {
         logo: null,
         accentColor: '#FF0000',
@@ -644,7 +648,7 @@ describe('invoicePdf layout edges', () => {
   });
 
   it('colours the heading but draws no image for a branding with an accent and no logo', () => {
-    const pdf = invoicePdf(invoice(), {
+    const pdf = invoicePdf(invoice(), 'First Attempt', {
       logo: null,
       accentColor: '#FF0000',
       tagline: null,
@@ -790,5 +794,28 @@ describe('invoicePdf layout edges', () => {
     for (const t of drawn(pdf)) {
       if (!FOOTER_TEXT.test(t.text)) expect(t.y).toBeGreaterThanOrEqual(64);
     }
+  });
+});
+
+describe('invoicePdf with no stored company name (T-2508d)', () => {
+  it("falls back to the invoice's own agency, never to First Attempt", () => {
+    const pdf = invoicePdf(
+      invoice({
+        statutory: { ...STATUTORY, companyName: null, bankHolder: null },
+      }),
+      'Deepa Staffing',
+    ).toString('latin1');
+    expect(pdf).toContain('(Deepa Staffing)');
+    expect(pdf).toContain('(For Deepa Staffing)');
+    expect(pdf).not.toContain('First Attempt');
+  });
+
+  it('prints the stored legal name when there is one', () => {
+    const pdf = invoicePdf(
+      invoice({ statutory: STATUTORY }),
+      'Deepa Agency',
+    ).toString('latin1');
+    expect(pdf).toContain('(Deepa Staffing Private Limited)');
+    expect(pdf).not.toContain('Deepa Agency');
   });
 });

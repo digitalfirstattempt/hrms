@@ -16,14 +16,10 @@ import {
   ApiOkResponse,
   ApiParam,
 } from '@nestjs/swagger';
-import {
-  INVOICE_WRITE_ROLES,
-  STAFFING_EXTRA_KINDS,
-  type StaffingExtraKind,
-} from '@fa/shared';
+import { STAFFING_EXTRA_KINDS, type StaffingExtraKind } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { SetExtraDefaultDto } from './dto/staffing-extra.dto.js';
 import {
   ExtraDefaultList,
@@ -40,7 +36,7 @@ export class StaffingExtraDefaultsController {
   constructor(private readonly extras: StaffingExtrasService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('staffing_extras', 'view')
   @ApiOkResponse({ type: ExtraDefaultList })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   list(
@@ -51,7 +47,7 @@ export class StaffingExtraDefaultsController {
   }
 
   @Put()
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('staffing_extras', 'edit')
   @ApiOkResponse({ type: ExtraDefaultResponse })
   @ApiBadRequestResponse({ description: 'The treatment does not fit.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
@@ -65,7 +61,7 @@ export class StaffingExtraDefaultsController {
 
   @Delete(':kind')
   @HttpCode(204)
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('staffing_extras', 'edit')
   @ApiParam({ name: 'kind', enum: STAFFING_EXTRA_KINDS })
   @ApiNoContentResponse({ description: 'The shipped start applies again.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })

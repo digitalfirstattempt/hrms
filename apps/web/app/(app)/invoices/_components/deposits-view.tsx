@@ -9,7 +9,6 @@ import {
   DEPOSIT_STATUS_LABEL,
   ROLE_LABEL,
   canAccess,
-  canWriteDeposits,
   findNavItem,
   type DepositKind,
   type DepositStatus,
@@ -32,6 +31,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { DepositLedgerSheet } from "./deposit-ledger-sheet";
 import { OpenDepositForm } from "./open-deposit-form";
 import { useDeposits } from "./queries";
@@ -54,7 +54,7 @@ export function DepositsView() {
 }
 
 function DepositsList() {
-  const me = useCurrentUser();
+  const mayOpen = useCan("client_deposits", "create");
   const [opening, setOpening] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const { searchParams, page, setParams } = useListParams();
@@ -106,7 +106,7 @@ function DepositsList() {
               ))}
             </SelectContent>
           </Select>
-          {canWriteDeposits(me.role) && (
+          {mayOpen && (
             <Button type="button" className="sm:ml-auto" onClick={() => setOpening(true)}>
               <PiggyBank /> Add deposit
             </Button>

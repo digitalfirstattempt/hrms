@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { canAccess, findNavItem, type NotificationKind } from "@fa/shared";
 import { notificationHref } from "./notification-href";
 
 describe("notificationHref", () => {
@@ -34,6 +35,25 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "REQUIREMENT_COVER", month: null })).toBe("/requirements");
   });
 
+  it("keeps a client billing notice on its own page, one a Manager opens, though it names the client (T-2168aa)", () => {
+    const pages: [NotificationKind, string][] = [
+      ["WRITE_OFF_ASKED", "/invoices/write-offs?status=PENDING"],
+      ["WRITE_OFF_DECIDED", "/invoices/write-offs"],
+      ["DISPUTE_ASKED", "/invoices/disputes?status=PENDING_APPROVAL"],
+      ["DISPUTE_DECIDED", "/invoices/disputes"],
+      ["INVOICE_APPROVAL_ASKED", "/invoices/drafts?status=PENDING"],
+      ["INVOICE_APPROVAL_DECIDED", "/invoices/drafts"],
+      ["COLLECTION_ESCALATED", "/invoices/collections?focus=ESCALATED"],
+      ["RATE_ESCALATION_DUE", "/clients/renewals?tab=escalations&due=1"],
+      ["INVOICE_EXPECTED_DUE", "/invoices/billing-due"],
+    ];
+    for (const [kind, page] of pages) {
+      expect(notificationHref({ kind, month: null, clientId: "c-1" }, "MANAGER")).toBe(page);
+      const item = findNavItem(page.slice(1).split("?")[0]);
+      expect(item && canAccess("MANAGER", item)).toBe(true);
+    }
+  });
+
   it("opens the Clients page when a fee revision notice has no client", () => {
     expect(notificationHref({ kind: "FEE_REVISION_ASKED", month: null })).toBe("/clients");
   });
@@ -41,6 +61,12 @@ describe("notificationHref", () => {
   it("opens an SLA breach on the clock it is about", () => {
     expect(notificationHref({ kind: "SLA_BREACHED", month: null, slaClock: "JOINING" })).toBe("/sla?state=BREACHED&clock=JOINING");
     expect(notificationHref({ kind: "SLA_BREACHED", month: null, slaClock: null })).toBe("/sla?state=BREACHED");
+  });
+
+  it("opens a replacement period notice on the vendor payouts (T-2435a)", () => {
+    for (const role of ["BOSS", "MANAGER", "ACCOUNTS"] as const) {
+      expect(notificationHref({ kind: "REPLACEMENT_PERIOD_ENDED", month: null }, role)).toBe("/payments?tab=vendors");
+    }
   });
 
   it("ignores the month on other kinds", () => {

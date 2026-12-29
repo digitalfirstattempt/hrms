@@ -22,6 +22,7 @@ import {
   TAX_REGIMES,
   TAX_SLABS_MAX,
   type AttendanceOvertimeField,
+  type PolicySubject,
   type TaxRegime,
   findNavItem,
   netPayPaise,
@@ -107,6 +108,7 @@ import {
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import {
   dayRulesFor,
+  weeklyOffsFor,
   weekdayOf,
   type DayRules,
 } from '../leave-policy/working-days.js';
@@ -588,7 +590,7 @@ export class PayrollService {
         writtenAt: row.createdAt,
         joiningDate: row.user.joiningDate,
         deployments: deployments.filter((d) => d.userId === row.user.id),
-        rules: dayRulesFor(rules, row.user.department),
+        rules: dayRulesFor(rules, row.user),
         monthStart,
         monthEnd,
       });
@@ -1164,7 +1166,7 @@ export class PayrollService {
       readFirst,
       readLast,
     );
-    // A person's holidays are everyone's plus their department's, so their working days and day rate are too (T-2190a).
+    // A person's weekly offs are their most specific scope's (T-2331a) and their holidays are everyone's plus their department's, so their working days and day rate are too (T-2190a).
     // Days after a settlement are priced on the calendar month, as the settlement is (D-355), so its days are read too.
     const monthEnd = monthEndOf(`${month}-01`);
     const agencyRules = await this.leavePolicy.agencyRules(
@@ -1180,11 +1182,12 @@ export class PayrollService {
       string,
       { rules: DayRules; workingDays: number }
     >();
-    const calendarOf = (department: string | null) => {
-      const key = departmentKey(department ?? '');
+    const calendarOf = (person: PolicySubject) => {
+      // Weekly offs may be the person's own (T-2331a), so a calendar is shared by everyone with the same days and department.
+      const key = `${departmentKey(person.department ?? '')}|${weeklyOffsFor(agencyRules, person).join()}`;
       const known = calendars.get(key);
       if (known) return known;
-      const rules = dayRulesFor(agencyRules, department);
+      const rules = dayRulesFor(agencyRules, person);
       const calendar = {
         rules,
         workingDays: workingDaysIn(period.payFirst, period.last, rules),
@@ -1329,7 +1332,7 @@ export class PayrollService {
         missingSalary += 1;
         continue;
       }
-      const calendar = calendarOf(person.department);
+      const calendar = calendarOf(person);
       const { rules } = calendar;
       const part: MonthPart | null = through
         ? {

@@ -32,6 +32,7 @@ const mocks = vi.hoisted(() => ({
   page: vi.fn(),
 }));
 
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("./queries", () => ({
   useVendorAllDocuments: (...args: unknown[]) => {

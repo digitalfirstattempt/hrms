@@ -6,7 +6,8 @@ import {
   statutoryDetails,
 } from './statutory.js';
 
-const COMPANY: CompanyStatutorySource = {
+const COMPANY: CompanyStatutorySource & { agency: { name: string } } = {
+  agency: { name: 'First Attempt' },
   gstin: '27AAPFU0939F1ZV',
   legalName: 'Deepa Staffing Private Limited',
   address: '12 Test Road, Pune, Maharashtra 411001',
@@ -85,6 +86,18 @@ describe('statutoryDetails', () => {
     expect(() =>
       statutoryDetails({ ...COMPANY, bankIfsc: null }, CLIENT, 100),
     ).toThrow("First Attempt's IFSC in Settings");
+  });
+
+  it("names another agency's own name, not First Attempt (T-2508d)", () => {
+    expect(() =>
+      statutoryDetails(
+        { ...COMPANY, agency: { name: 'Deepa Staffing' }, bankIfsc: null },
+        CLIENT,
+        100,
+      ),
+    ).toThrow(
+      "Add Deepa Staffing's IFSC in Settings (Company details) before raising an invoice. Only the Owner can.",
+    );
   });
 
   it('names the client when it has no address, as a missing GSTIN does', () => {

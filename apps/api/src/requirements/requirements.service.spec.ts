@@ -172,6 +172,7 @@ describe('RequirementsService rules', () => {
     applyToken: null as string | null,
     approvalStatus: 'APPROVED',
     approvalNote: null,
+    approvalChanges: [],
     _count: { submissions: 0 },
     location: 'Pune',
     description: null,
@@ -2138,6 +2139,7 @@ describe('RequirementsService more rules (r2-01)', () => {
     applyToken: null as string | null,
     approvalStatus: 'APPROVED',
     approvalNote: null,
+    approvalChanges: [],
     _count: { submissions: 0 },
     location: 'Pune',
     description: null,
@@ -2256,6 +2258,37 @@ describe('RequirementsService more rules (r2-01)', () => {
       },
     );
   });
+
+  it.each([
+    ['the caller asked', 'PENDING', [{ changedById: id(1) }], true],
+    ['someone else asked', 'PENDING', [{ changedById: id(2) }], false],
+    ['nobody is recorded', 'PENDING', [], false],
+    ['it is already approved', 'APPROVED', [{ changedById: id(1) }], false],
+    ['it was rejected', 'REJECTED', [{ changedById: id(1) }], false],
+  ])(
+    'approvalAskedByMe when %s (T-2567)',
+    async (_name, approvalStatus, approvalChanges, expected) => {
+      const { prisma, service } = build();
+      prisma.requirement.findFirst.mockResolvedValue({
+        ...baseRow,
+        approvalStatus,
+        approvalChanges,
+      });
+      const one = await service.findOne(caller('MANAGER'), REQ);
+      expect(one.approvalAskedByMe).toBe(expected);
+      expect(one).not.toHaveProperty('approvalChanges');
+      expect(prisma.requirement.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            approvalChanges: expect.objectContaining({
+              where: { toStatus: 'PENDING' },
+              take: 1,
+            }),
+          }),
+        }),
+      );
+    },
+  );
 
   describe('list and read', () => {
     it('adds status, approval and client filters after the scope and archive filters', async () => {

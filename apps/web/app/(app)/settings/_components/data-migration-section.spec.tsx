@@ -17,6 +17,10 @@ const hooks = vi.hoisted(() => ({
 const session = vi.hoisted(() => ({ useCurrentUser: vi.fn() }));
 vi.mock("./data-migration-queries", () => hooks);
 vi.mock("@/lib/session", () => session);
+const customFields = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/custom-field-list", () => ({ useCustomFields: customFields }));
+const saveBlob = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/save-blob", () => ({ saveBlob }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const preview = vi.fn();
@@ -36,6 +40,7 @@ beforeEach(() => {
   hooks.useRunMigration.mockReturnValue({ mutate: run, isPending: false, error: null, reset: vi.fn() });
   hooks.useMigrationReport.mockReturnValue({ mutate: vi.fn(), isPending: false });
   hooks.useUndoMigrationRun.mockReturnValue({ mutate: undo, reset: vi.fn(), isPending: false, error: null });
+  customFields.mockReturnValue({ data: { items: [] } });
   session.useCurrentUser.mockReturnValue({ id: "me", role: "BOSS" });
 });
 afterEach(() => {
@@ -69,6 +74,61 @@ describe("DataMigrationSection", () => {
     await user.click(await screen.findByRole("button", { name: /check rows/i }));
     expect(run).toHaveBeenCalledOnce();
     expect(run.mock.calls[0][0]).toMatchObject({ entity: "CLIENT", mapping: { externalId: "Id", name: "Company" }, validateOnly: true });
+  });
+
+  describe("custom fields (T-2428)", () => {
+    const region = { id: "f1", label: "Region", type: "TEXT", options: [], hint: null };
+    const withRegion = { ...read, headers: ["Id", "Company", "Region", "Zone"], sample: [["A1", "Deepa Ltd", "West", "North"]] };
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      preview.mockImplementation((_input: unknown, options: { onSuccess: (data: unknown) => void }) => options.onSuccess(withRegion));
+      render(<DataMigrationSection />);
+      await user.upload(screen.getByLabelText(/^File/), new File(["x"], "clients.csv", { type: "text/csv" }));
+      await user.click(screen.getByRole("button", { name: /read file/i }));
+    };
+
+    it("offers the live fields of the chosen kind, starts with the column of the same name and sends the choice", async () => {
+      const user = userEvent.setup();
+      customFields.mockReturnValue({ data: { items: [region] } });
+      await open(user);
+      expect(customFields).toHaveBeenCalledWith("CLIENT");
+      expect(screen.getByText("Custom fields (optional)")).toBeTruthy();
+      expect(screen.getByText("For example: West")).toBeTruthy();
+      await user.click(screen.getByLabelText("Region"));
+      expect(screen.queryByRole("option", { name: "Company" })).toBeNull();
+      await user.click(screen.getByRole("option", { name: "Zone" }));
+      await user.click(screen.getByRole("button", { name: /check rows/i }));
+      expect(run.mock.calls[0][0]).toMatchObject({ customMapping: { f1: "Zone" } });
+    });
+
+    it("sends none after Do not import", async () => {
+      const user = userEvent.setup();
+      customFields.mockReturnValue({ data: { items: [region] } });
+      await open(user);
+      await user.click(screen.getByLabelText("Region"));
+      await user.click(screen.getByRole("option", { name: "Do not import" }));
+      await user.click(screen.getByRole("button", { name: /check rows/i }));
+      expect(run.mock.calls[0][0].customMapping).toEqual({});
+    });
+
+    it("shows no custom part when the Owner defined none", async () => {
+      await open(userEvent.setup());
+      expect(screen.queryByText("Custom fields (optional)")).toBeNull();
+    });
+
+    it("puts them in the template", async () => {
+      customFields.mockReturnValue({ data: { items: [region] } });
+      render(<DataMigrationSection />);
+      await userEvent.setup().click(screen.getByRole("button", { name: "Download template" }));
+      const [blob, name] = saveBlob.mock.calls[0] as [Blob, string];
+      expect(name).toBe("clients-template.csv");
+      const text = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsText(blob);
+      });
+      expect(text).toContain("Id in the old system,Client name,Status,");
+      expect(text.trimEnd().endsWith(",Region")).toBe(true);
+    });
   });
 
   it("lists every row with the resolved Manager when an owner column is mapped", async () => {

@@ -72,6 +72,11 @@ export const CUSTOM_FIELD_TEXTAREA_MAX = 2000;
 /** A NUMBER value is a finite number with at most this size (either sign). */
 export const CUSTOM_FIELD_NUMBER_MAX = 1_000_000_000_000;
 
+/** The sentence by a required field left empty (T-2425a): the API's 400 and the form's own check say the same. */
+export function requiredFieldMessage(label: string): string {
+  return `Fill in ${label}.`;
+}
+
 /** One stored custom value: its type follows the field's type (DATE is `YYYY-MM-DD`, MULTISELECT is a list of options). */
 export type CustomFieldValue = string | number | boolean | string[];
 

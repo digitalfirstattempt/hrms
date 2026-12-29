@@ -14,6 +14,7 @@ import {
   type IncentiveStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { incentiveScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 
@@ -33,6 +34,7 @@ import type {
   IncentiveTotals,
 } from './dto/incentive.response.js';
 import {
+  claimSeats,
   expectedIncentivesOf,
   loadExpectedJoiningsWhere,
 } from './incentive-expected.js';
@@ -48,7 +50,7 @@ import {
   COUNTED_JOINING,
   INCENTIVE_CHANGED,
 } from './incentive-sync.js';
-import { restoreAfterSlab } from './slab-seat.js';
+import { restoreAfterSlab, slabIncentiveIdsOf } from './slab-seat.js';
 import { createNotifications } from '../common/create-notifications.js';
 import type { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { ruledDropOf } from '../vendor-payouts/payout-drop-rule.js';
@@ -101,6 +103,7 @@ export function incentiveSelect(caller: Caller) {
     joiningCount: true,
     topUpSeq: true,
     amountPaise: true,
+    amountBeforeDropPaise: true,
     dueOn: true,
     receiptOn: true,
     status: true,
@@ -248,8 +251,24 @@ export class IncentivesService {
     if (query.status) filters.push({ status: query.status });
     if (query.recipientId) filters.push({ recipientId: query.recipientId });
     if (query.candidateId) {
+      // A monthly slab row has no joining: the ones that counted this candidate come as ids (T-2138).
+      const slabIds = await slabIncentiveIdsOf(
+        this.prisma,
+        { id: query.candidateId, ...inAgency(caller) },
+        (seats) =>
+          claimSeats(
+            this.prisma,
+            this.revisions,
+            caller.agencyId,
+            seats,
+            indiaDay(now),
+          ),
+      );
       filters.push({
-        joining: { submission: { candidateId: query.candidateId } },
+        OR: [
+          { joining: { submission: { candidateId: query.candidateId } } },
+          { id: { in: slabIds } },
+        ],
       });
     }
     if (query.q) {

@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import { useClientCustomFields, useCreateClientCustomField } from "./client-custom-field-queries";
+import { useClientCustomFields, useCreateClientCustomField } from "@/components/patterns/client-custom-field-queries";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api }));

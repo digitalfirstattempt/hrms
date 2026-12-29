@@ -131,6 +131,7 @@ function setup() {
       findUniqueOrThrow: vi.fn().mockResolvedValue({
         number: 'INV-0042',
         clientName: 'Acme',
+        clientId: 'client-1',
         client: { managerId: CLIENT_MANAGER },
       }),
     },
@@ -651,12 +652,14 @@ describe('BillingDisputesService.propose', () => {
       {
         userId: OTHER,
         kind: 'DISPUTE_ASKED',
+        clientId: 'client-1',
         message:
           'Deepa proposed a resolution of the dispute on invoice INV-0042 of Acme.',
       },
       {
         userId: CLIENT_MANAGER,
         kind: 'DISPUTE_ASKED',
+        clientId: 'client-1',
         message:
           'Deepa proposed a resolution of the dispute on invoice INV-0042 of Acme.',
       },
@@ -746,6 +749,7 @@ describe('BillingDisputesService.approve', () => {
       {
         userId: OTHER,
         kind: 'DISPUTE_DECIDED',
+        clientId: 'client-1',
         message:
           'Deepa approved the resolution of the dispute on invoice INV-0042 of Acme.',
       },
@@ -878,6 +882,7 @@ describe('BillingDisputesService.decline', () => {
       expect.objectContaining({
         userId: OTHER,
         kind: 'DISPUTE_DECIDED',
+        clientId: 'client-1',
         message: expect.stringContaining('declined the resolution'),
       }),
     ]);
@@ -994,6 +999,7 @@ describe('BillingDisputesService.withdraw', () => {
       {
         userId: 'u-9',
         kind: 'DISPUTE_DECIDED',
+        clientId: 'client-1',
         message:
           'Deepa withdrew the dispute, with your resolution waiting, on invoice INV-0042 of Acme.',
       },

@@ -9,8 +9,9 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { ClientCustomFieldDialog } from "./client-custom-field-dialog";
-import { useArchiveClientCustomField, useClientCustomFields, type ClientCustomField } from "./client-custom-field-queries";
+import { useCan } from "@/lib/permissions";
+import { ClientCustomFieldDialog } from "@/components/patterns/client-custom-field-dialog";
+import { useArchiveClientCustomField, useClientCustomFields, type ClientCustomField } from "@/components/patterns/client-custom-field-queries";
 
 /**
  * "Submission fields" (T-2457, D-22457, CH-27): the client's own questions staff answer when they put a candidate forward to
@@ -18,6 +19,9 @@ import { useArchiveClientCustomField, useClientCustomFields, type ClientCustomFi
  * which then reads the list. The API checks the role and the client's scope.
  */
 export function ClientCustomFields({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
+  const canAdd = useCan("client_submission_fields", "create") && canEdit;
+  const canChange = useCan("client_submission_fields", "edit") && canEdit;
+  const canRemove = useCan("client_submission_fields", "delete") && canEdit;
   const { data, error, isPending, refetch } = useClientCustomFields(clientId);
   const [editing, setEditing] = useState<{ field: ClientCustomField | null } | null>(null);
   const [archiving, setArchiving] = useState<ClientCustomField | null>(null);
@@ -41,7 +45,7 @@ export function ClientCustomFields({ clientId, canEdit }: { clientId: string; ca
         <h3 id="client-custom-fields-heading" className="text-overline text-muted-foreground uppercase">
           Submission fields
         </h3>
-        {canEdit && (
+        {canAdd && (
           <Button type="button" size="sm" variant="outline" onClick={() => setEditing({ field: null })} disabled={full} title={full ? `At most ${CLIENT_CUSTOM_FIELDS_MAX} fields` : undefined}>
             <Plus /> Add field
           </Button>
@@ -74,14 +78,18 @@ export function ClientCustomFields({ clientId, canEdit }: { clientId: string; ca
                   {field.required ? " · Required" : " · Optional"}
                 </p>
               </div>
-              {canEdit && (
+              {(canChange || canRemove) && (
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ field })} aria-label={`Edit ${field.label}`}>
-                    <Pencil /> Edit
-                  </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setArchiving(field)} aria-label={`Remove ${field.label}`}>
-                    <Archive /> Remove
-                  </Button>
+                  {canChange && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ field })} aria-label={`Edit ${field.label}`}>
+                      <Pencil /> Edit
+                    </Button>
+                  )}
+                  {canRemove && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setArchiving(field)} aria-label={`Remove ${field.label}`}>
+                      <Archive /> Remove
+                    </Button>
+                  )}
                 </div>
               )}
             </li>

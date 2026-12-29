@@ -31,9 +31,10 @@ describe('renderOfferBody', () => {
     expect(renderOfferBody('Hello {{boss}}', VALUES)).toBe('Hello {{boss}}');
   });
 
-  it('leaves no placeholder in the default text', () => {
+  it('fills the default text but for the agency name, which is filled when the letter is saved (T-2508d)', () => {
     const text = renderOfferBody(OFFER_LETTER_DEFAULT_BODY, VALUES);
-    expect(text).not.toContain('{{');
+    expect(text.replace('{{agencyName}}', '')).not.toContain('{{');
+    expect(text).toContain('through {{agencyName}}.');
     expect(text).toContain('Dear Deepa,');
   });
 });
@@ -42,7 +43,7 @@ describe('unknownPlaceholders', () => {
   it('lists each unknown name once and ignores the known ones', () => {
     expect(
       unknownPlaceholders(
-        '{{ctc}} {{salary}} {{salary}} {{ bonus }} {{joiningDate}}',
+        '{{ctc}} {{agencyName}} {{salary}} {{salary}} {{ bonus }} {{joiningDate}}',
       ),
     ).toEqual(['salary', 'bonus']);
   });

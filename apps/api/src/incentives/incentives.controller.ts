@@ -15,15 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  INCENTIVE_APPROVE_ROLES,
-  INCENTIVE_PAY_ROLES,
-  INCENTIVE_READ_ROLES,
-  RECRUITING_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { EarningsSummaryResponse } from '../common/earnings.response.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ExpectedIncentivePage } from './dto/expected-incentive.response.js';
@@ -44,11 +38,11 @@ import { IncentivesService } from './incentives.service.js';
  * reverse a hand payment. Out of scope = 404.
  */
 @Controller('incentives')
-@Roles(...INCENTIVE_READ_ROLES)
 export class IncentivesController {
   constructor(private readonly incentives: IncentivesService) {}
 
   @Get()
+  @RequirePermission('incentives', 'view')
   @ApiOkResponse({ type: IncentivePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -59,6 +53,7 @@ export class IncentivesController {
 
   /** The caller's own incentives as expected, received, due, overdue and held, tied to the client's receipts (T-2155, FLOW-049). */
   @Get('earnings')
+  @RequirePermission('incentives', 'view')
   @ApiOkResponse({ type: EarningsSummaryResponse })
   earnings(@CurrentUser() user: SessionUser): Promise<EarningsSummaryResponse> {
     return this.incentives.earnings(user);
@@ -66,7 +61,7 @@ export class IncentivesController {
 
   /** The joined candidates whose incentive is not raised yet, with the amount and due day to expect (T-2514). Accounts reads raised ones only. */
   @Get('expected')
-  @Roles(...RECRUITING_ROLES)
+  @RequirePermission('incentive_forecast', 'view')
   @ApiOkResponse({ type: ExpectedIncentivePage })
   expected(
     @CurrentUser() user: SessionUser,
@@ -76,7 +71,7 @@ export class IncentivesController {
   }
 
   @Post('refresh')
-  @Roles(...INCENTIVE_APPROVE_ROLES)
+  @RequirePermission('incentives', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveRefreshResponse })
   refresh(@CurrentUser() user: SessionUser): Promise<IncentiveRefreshResponse> {
@@ -84,7 +79,7 @@ export class IncentivesController {
   }
 
   @Post(':id/approve')
-  @Roles(...INCENTIVE_APPROVE_ROLES)
+  @RequirePermission('incentives', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveResponse })
   @ApiForbiddenResponse({ description: 'Your own incentive.' })
@@ -100,7 +95,7 @@ export class IncentivesController {
   }
 
   @Post(':id/reject')
-  @Roles(...INCENTIVE_APPROVE_ROLES)
+  @RequirePermission('incentives', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })
@@ -116,7 +111,7 @@ export class IncentivesController {
   }
 
   @Post(':id/cancel')
-  @Roles(...INCENTIVE_APPROVE_ROLES)
+  @RequirePermission('incentives', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })
@@ -132,7 +127,7 @@ export class IncentivesController {
   }
 
   @Post(':id/pay')
-  @Roles(...INCENTIVE_PAY_ROLES)
+  @RequirePermission('incentive_payments', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveResponse })
   @ApiBadRequestResponse({
@@ -151,7 +146,7 @@ export class IncentivesController {
   }
 
   @Post(':id/reverse')
-  @Roles(...INCENTIVE_PAY_ROLES)
+  @RequirePermission('incentive_payments', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })

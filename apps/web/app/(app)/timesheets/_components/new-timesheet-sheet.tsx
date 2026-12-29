@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -24,7 +24,7 @@ export function NewTimesheetSheet({ open, month, onOpenChange, onCreated }: { op
 function NewTimesheet({ initialMonth, onDone, onCreated }: { initialMonth: string; onDone: () => void; onCreated: (id: string) => void }) {
   const create = useCreateTimesheet();
   const search = useSettledSearch();
-  const deployments = useTimesheetDeployments(search.q);
+  const deployments = pagedPicker(useTimesheetDeployments(search.q));
   const [deployment, setDeployment] = useState<PickerOption | null>(null);
   const [month, setMonth] = useState(initialMonth);
 
@@ -52,6 +52,7 @@ function NewTimesheet({ initialMonth, onDone, onCreated }: { initialMonth: strin
       <Form error={create.error} onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
         <SheetBody className="gap-4">
           <OptionPicker
+            {...deployments.props}
             id="deploymentId"
             label="Deployment"
             placeholder="Search by employee, site or department"
@@ -59,9 +60,7 @@ function NewTimesheet({ initialMonth, onDone, onCreated }: { initialMonth: strin
             onSelect={setDeployment}
             typed={search.typed}
             onType={search.setTyped}
-            loadError={deployments.error}
-            isPending={deployments.isPending}
-            options={deployments.data?.items.map((d) => ({
+            options={deployments.items?.map((d) => ({
               id: d.id,
               title: d.employee.name,
               detail: `${d.client.name} · ${d.site} · from ${formatBusinessDate(d.startsOn)}${d.endsOn ? ` to ${formatBusinessDate(d.endsOn)}` : ""}`,

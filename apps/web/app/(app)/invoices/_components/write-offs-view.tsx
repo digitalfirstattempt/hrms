@@ -8,8 +8,6 @@ import {
   WRITE_OFF_STATUSES,
   WRITE_OFF_STATUS_LABEL,
   canAccess,
-  canDecideWriteOff,
-  canRequestWriteOff,
   findNavItem,
   isOwner,
   type WriteOffStatus,
@@ -37,6 +35,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useApproveWriteOff, useCancelWriteOff, useInvoices, useRejectWriteOff, useRequestWriteOff, useWriteOffs, type WriteOff } from "./queries";
 
 const ALL = "all";
@@ -68,6 +67,8 @@ type Decision = { row: WriteOff; kind: "approve" | "reject" };
 
 function WriteOffsList() {
   const me = useCurrentUser();
+  const mayRequest = useCan("write_offs", "create");
+  const mayApprove = useCan("write_offs", "approve");
   const [asking, setAsking] = useState(false);
   const [deciding, setDeciding] = useState<Decision | null>(null);
   const { searchParams, page, setParams } = useListParams();
@@ -106,7 +107,7 @@ function WriteOffsList() {
               ))}
             </SelectContent>
           </Select>
-          {canRequestWriteOff(me.role) && (
+          {mayRequest && (
             <Button type="button" className="sm:ml-auto" onClick={() => setAsking(true)}>
               <FileMinus /> Request write-off
             </Button>
@@ -144,8 +145,8 @@ function WriteOffsList() {
               <TableBody>
                 {data.items.map((row) => {
                   const pending = row.status === "PENDING";
-                  const mayDecide = pending && canDecideWriteOff(me.role) && (row.requestedBy.id !== me.id || isOwner(me.role));
-                  const mayCancel = pending && canRequestWriteOff(me.role) && row.requestedBy.id === me.id;
+                  const mayDecide = pending && mayApprove && (row.requestedBy.id !== me.id || isOwner(me.role));
+                  const mayCancel = pending && mayRequest && row.requestedBy.id === me.id;
                   const actions = (
                     <div className="flex flex-wrap gap-1.5">
                     {mayDecide && (

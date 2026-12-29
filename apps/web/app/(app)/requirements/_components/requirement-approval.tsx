@@ -1,6 +1,6 @@
 "use client";
 
-import { canApproveRequirement } from "@fa/shared";
+import { canApproveRequirement, isOwner, type RequirementApprovalStatus } from "@fa/shared";
 import { Check, Send, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -17,16 +17,25 @@ import { useRequirementApproval, type Requirement } from "./queries";
 /** Longest reason the API takes. */
 const MAX_REASON = 500;
 
-const TEXT = {
+const TEXT: Record<RequirementApprovalStatus, string> = {
   NOT_SUBMITTED: "Not released yet. Submit it for approval before you publish it to vendors or add candidates.",
   PENDING: "Waiting for the Owner or the client's Manager to approve it.",
   APPROVED: "Approved. It can be published to vendors and take candidates while it is open.",
   REJECTED: "Rejected. Fix what the reason says, then submit it again.",
-} as const;
+};
+
+/** For someone who cannot submit it: who does (T-2567). */
+const TEXT_FOR_READER: Partial<Record<RequirementApprovalStatus, string>> = {
+  NOT_SUBMITTED: "Not released yet. The client's Manager or the Owner must submit it for approval before it can go to vendors or take candidates.",
+  REJECTED: "Rejected. The client's Manager or the Owner can fix it and submit it again.",
+};
+
+const OWN_REQUEST = "Waiting for the Owner to approve it. You submitted it, so you cannot approve it yourself.";
 
 /**
  * Review before release (D-234 to D-236). Owner and Managers submit; the Owner or the client's Manager
- * approves or rejects. The API decides who may; the buttons only follow the role and the status.
+ * approves or rejects, never the person who submitted it unless they are the Owner (D-235, T-2567). The API decides who may;
+ * the buttons and the text only follow the role, the status and `approvalAskedByMe`.
  */
 export function RequirementApproval({ requirement, canSubmit, archived }: { requirement: Requirement; canSubmit: boolean; archived: boolean }) {
   const me = useCurrentUser();
@@ -34,7 +43,9 @@ export function RequirementApproval({ requirement, canSubmit, archived }: { requ
   const [rejecting, setRejecting] = useState(false);
   const status = requirement.approvalStatus;
   const canSend = canSubmit && !archived && (status === "NOT_SUBMITTED" || status === "REJECTED");
-  const canDecide = canApproveRequirement(me.role) && !archived && status === "PENDING";
+  const ownRequest = requirement.approvalAskedByMe && !isOwner(me.role);
+  const canDecide = canApproveRequirement(me.role) && !archived && status === "PENDING" && !ownRequest;
+  const text = ownRequest ? OWN_REQUEST : ((!canSubmit && TEXT_FOR_READER[status]) || TEXT[status]);
 
   const run = (body: Parameters<typeof step.mutate>[0], done: string) =>
     step.mutate(body, {
@@ -53,7 +64,7 @@ export function RequirementApproval({ requirement, canSubmit, archived }: { requ
         </h3>
         <RequirementApprovalBadge status={status} />
       </div>
-      <p className="text-sm text-muted-foreground">{TEXT[status]}</p>
+      <p className="text-sm text-muted-foreground">{text}</p>
       {status === "REJECTED" && requirement.approvalNote && <p className="text-sm break-words">Reason: {requirement.approvalNote}</p>}
       {(canSend || canDecide) && (
         <div className="flex flex-wrap gap-2">

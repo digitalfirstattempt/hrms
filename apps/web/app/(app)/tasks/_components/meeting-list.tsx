@@ -13,6 +13,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDay, formatTime, kolkataDay } from "@/lib/datetime";
 import type { SetParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Pager } from "@/components/patterns/pager";
 import { LoadError } from "@/components/patterns/load-error";
@@ -40,7 +41,9 @@ export function MeetingList({
   useClampPage(data, (p) => onParams({ mpage: p > 1 ? String(p) : null }));
   const cancel = useCancelMeeting();
   const [cancelling, setCancelling] = useState<Meeting | null>(null);
-  const canChange = (meeting: Meeting) => isOwner(me.role) || meeting.organizer.id === me.id;
+  const mayEdit = useCan("meetings", "edit");
+  const mayCancel = useCan("meetings", "delete");
+  const canChange = (meeting: Meeting) => (mayEdit || mayCancel) && (isOwner(me.role) || meeting.organizer.id === me.id);
 
   const days: { day: string; label: string; meetings: Meeting[] }[] = [];
   for (const meeting of data?.items ?? []) {
@@ -130,12 +133,16 @@ export function MeetingList({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-auto min-w-44">
-                          <DropdownMenuItem onSelect={() => onEdit(meeting)}>
-                            <Pencil /> Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" onSelect={() => setCancelling(meeting)}>
-                            <XCircle /> Cancel meeting
-                          </DropdownMenuItem>
+                          {mayEdit && (
+                            <DropdownMenuItem onSelect={() => onEdit(meeting)}>
+                              <Pencil /> Edit
+                            </DropdownMenuItem>
+                          )}
+                          {mayCancel && (
+                            <DropdownMenuItem variant="destructive" onSelect={() => setCancelling(meeting)}>
+                              <XCircle /> Cancel meeting
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}

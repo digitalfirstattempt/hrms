@@ -1,12 +1,14 @@
 import {
   OFFER_LETTER_EMAIL_BODY,
   OFFER_LETTER_EMAIL_SUBJECT,
+  renderTemplate,
 } from '@fa/shared';
+import { offerLetterPdf } from '../offer-letters/offer-letter-pdf.js';
 import type { OfferLetterResponse } from '../offer-letters/dto/offer-letter.response.js';
 import { offerLetterMail } from './offer-letter-mail.js';
 
 vi.mock('../offer-letters/offer-letter-pdf.js', () => ({
-  offerLetterPdf: () => Buffer.from('%PDF-1.4 test'),
+  offerLetterPdf: vi.fn(() => Buffer.from('%PDF-1.4 test')),
 }));
 
 const LETTER = {
@@ -18,17 +20,48 @@ const LETTER = {
   clientName: 'Deepa Textiles',
 } as unknown as OfferLetterResponse;
 
-const SHIPPED = {
-  subject: OFFER_LETTER_EMAIL_SUBJECT,
-  body: OFFER_LETTER_EMAIL_BODY,
-};
+/** The shipped wording as `OfferLetterEmailsService.send` passes it: the agency's name filled. */
+const shipped = (agencyName: string) => ({
+  agencyName,
+  subject: renderTemplate(OFFER_LETTER_EMAIL_SUBJECT, { agencyName }),
+  body: renderTemplate(OFFER_LETTER_EMAIL_BODY, { agencyName }),
+});
 
 describe('offerLetterMail', () => {
-  const mail = offerLetterMail(LETTER, 'deepa@example.test', SHIPPED);
+  const mail = offerLetterMail(
+    LETTER,
+    'deepa@example.test',
+    shipped('First Attempt'),
+  );
 
   it('is addressed to the candidate with the shipped subject', () => {
     expect(mail.to).toBe('deepa@example.test');
     expect(mail.subject).toBe('Your offer letter from First Attempt');
+  });
+
+  it('reads for First Attempt exactly as it did before (T-2508d)', () => {
+    expect(mail.text).toBe(
+      [
+        'Hello Deepa Sharma,',
+        'Please find attached your offer letter from First Attempt for the position of Senior telecaller with Deepa Textiles.',
+        'If you have a question about it, reply to this email.',
+        'Thank you,\nFirst Attempt',
+      ].join('\n\n'),
+    );
+  });
+
+  it("carries another agency's name in the subject, the text and the PDF (T-2508d)", () => {
+    vi.mocked(offerLetterPdf).mockClear();
+    const other = offerLetterMail(
+      LETTER,
+      'deepa@example.test',
+      shipped('Deepa Staffing'),
+    );
+    expect(other.subject).toBe('Your offer letter from Deepa Staffing');
+    expect(other.text).toContain('your offer letter from Deepa Staffing for');
+    expect(other.text.endsWith('Thank you,\nDeepa Staffing')).toBe(true);
+    expect(other.text).not.toContain('First Attempt');
+    expect(offerLetterPdf).toHaveBeenCalledWith(LETTER, 'Deepa Staffing', null);
   });
 
   it('names the candidate, the position and the client', () => {
@@ -56,6 +89,7 @@ describe('offerLetterMail', () => {
 
   it('uses the given wording with its placeholders filled', () => {
     const custom = offerLetterMail(LETTER, 'deepa@example.test', {
+      agencyName: 'Deepa Staffing',
       subject: 'Offer for {{designation}} at {{ clientName }}',
       body: 'Hi {{candidateName}}, see {{designation}}.',
     });
@@ -69,7 +103,11 @@ describe('offerLetterMail', () => {
     const spaced = offerLetterMail(
       { ...LETTER, candidateName: 'Deepa\r\nBcc: x@example.test' },
       'deepa@example.test',
-      { subject: ' For {{candidateName}} ', body: 'x' },
+      {
+        agencyName: 'Deepa Staffing',
+        subject: ' For {{candidateName}} ',
+        body: 'x',
+      },
     );
     expect(spaced.subject).toBe('For Deepa Bcc: x@example.test');
   });

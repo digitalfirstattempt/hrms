@@ -24,7 +24,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
@@ -50,7 +50,7 @@ export class ClientAgreementsController {
   constructor(private readonly agreements: ClientAgreementsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_agreements', 'view')
   @ApiOkResponse({ type: ClientAgreementPage })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   list(
@@ -62,7 +62,7 @@ export class ClientAgreementsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_agreements', 'create')
   @ApiCreatedResponse({ type: ClientAgreementResponse })
   @ApiBadRequestResponse({
     description: 'Invalid body or expiry before effective date.',
@@ -79,7 +79,7 @@ export class ClientAgreementsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_agreements', 'edit')
   @ApiOkResponse({ type: ClientAgreementResponse })
   @ApiBadRequestResponse({
     description: 'Invalid body or expiry before effective date.',
@@ -97,7 +97,7 @@ export class ClientAgreementsController {
   }
 
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_agreements', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientAgreementResponse })
   @ApiNotFoundResponse({
@@ -112,7 +112,7 @@ export class ClientAgreementsController {
   }
 
   @Get(':id/versions')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_agreements', 'view')
   @ApiOkResponse({ type: ClientAgreementVersionPage })
   @ApiNotFoundResponse({ description: 'Agreement not found or not yours.' })
   versions(
@@ -126,7 +126,7 @@ export class ClientAgreementsController {
 
   /** Adds a file as the next version; older versions stay. */
   @Post(':id/versions')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_agreements', 'edit')
   @UseInterceptors(AgreementUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -154,7 +154,7 @@ export class ClientAgreementsController {
   }
 
   @Get(':id/versions/:version/file')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_agreements', 'view')
   @ApiProduces(...AGREEMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The version file, as an attachment.',

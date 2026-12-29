@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOME_FILTERS, INTERVIEW_OUTCOME_FILTER_LABEL, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOME_FILTERS, INTERVIEW_OUTCOME_FILTER_LABEL, ROLE_LABEL, canAccess, findNavItem, interviewStatusQuery } from "@fa/shared";
 import { CalendarDays, Lock, Plus, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, isDay, mondayOf, todayInIndia } from "@/lib/datetime";
-import { useInterviewCounts, useInterviewTotals, useInterviews, useLineupCounts, type When } from "@/lib/interviews";
+import { useInterviewCounts, useInterviews, useLineupCounts, type When } from "@/lib/interviews";
 import { readListRange, useListParams, type ParamChanges } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
@@ -35,9 +35,7 @@ import {
   lineupAllCount,
   lineupCounts,
   lineupStatusLabel,
-  lineupStatusQuery,
   lineupStatusTabs,
-  lineupTotalFilters,
   readLineupStatus,
   type LineupStatus,
 } from "./status-tabs";
@@ -67,7 +65,7 @@ const WHEN_EMPTY: Record<When, string> = {
  * The Today, Upcoming and Past lists follow the list kit (T-2377, D-22377): a KPI strip of six cards from
  * `GET /interviews/counts` (T-2462, D-22462), each the total of the view it opens (`interviewKpiHref`) with a change line,
  * then the status tabs (`?status=`, an interview status or a tracker result, T-2332) with counts and the search (`?q=`).
- * The tab counts take the table's filters (T-2395): a status tab lists that status inside the time choice, "All" is the
+ * The tab counts come from the same call (`tabs`, T-2377a) and take the table's filters (T-2395): a status tab lists that status inside the time choice, "All" is the
  * list's own total and so is the "Total" chip. `?from=&to=` (a card's week) narrows a list to India days, shown as a
  * chip with Clear. Changing the time choice keeps the status and the search. An older `?result=` link is rewritten to
  * `?status=`.
@@ -105,11 +103,10 @@ export function InterviewsView() {
     outcome,
     q,
     ...range,
-    ...lineupStatusQuery(status, when, outcome),
+    ...interviewStatusQuery(status, when, outcome),
   });
-  const totals = useInterviewTotals(lineupTotalFilters(when, { q, outcome, ...range }), allowed && list);
-  const counts = lineupCounts(totals.map((t) => t.total));
-  const kpis = useInterviewCounts(allowed && list);
+  const kpis = useInterviewCounts({ when, q, outcome, ...range }, allowed && list);
+  const counts = lineupCounts(kpis.data?.tabs);
 
   const listTotal = isPlaceholderData ? undefined : data?.total;
   const allCount = lineupAllCount(status, listTotal, counts.all);

@@ -26,6 +26,7 @@ import {
   receiptsReleaseSchedule,
   unraisedReceiptShares,
   type HeldReceiptRow,
+  type ReceiptRaise,
   type ReceiptShare,
   slabAmountPaise,
   slabRatePaise,
@@ -271,6 +272,34 @@ function heldReceipts(
   };
 }
 
+/** What one person earns on one joining's receipts, as the sweep read it: `insertReceipts` prices it again under the lock. */
+type ReceiptEarning = {
+  joiningId: string;
+  person: { id: string; role: Role };
+  ruleId: string | null;
+  seat: ReceiptSeat | undefined;
+  parts: ReceiptShare[];
+  /** The row's columns that no receipt changes. */
+  row: Pick<
+    Prisma.IncentiveCreateManyInput,
+    'month' | 'ruleName' | 'basisPoints'
+  >;
+};
+
+/** What the person is still owed on the joining's receipts against these held rows; nothing once a row covers it whole. */
+function unraisedOf(
+  earning: ReceiptEarning,
+  held: RaisedReceipts,
+): ReceiptRaise[] {
+  const { joiningId, person, ruleId, seat, parts } = earning;
+  const mine = heldReceipts(held, joiningId, person, ruleId, seat);
+  return mine.whole ? [] : unraisedReceiptShares(parts, mine.rows);
+}
+
+/** Whether a part pays anything: one whose fee or amount is below one paisa is only counted (`noFee`). */
+const isPayable = (part: { feePaise: number; amountPaise: number }) =>
+  part.feePaise >= 1 && part.amountPaise >= 1;
+
 /** What a sweep did. */
 export type RaiseResult = { raised: number; noFee: number };
 
@@ -440,15 +469,16 @@ export class IncentiveRaiseService {
    * joining (a flat row, or a receipts row from before the per-receipt release), a row with one is a receipt row with
    * what it pays (the amount before a drop cut, so a cut is never raised again). The fee of a top-up row is the one its
    * first row already counts (`raiseDropRest`, T-2544), so it adds none. `ruleId` limits it to one rule's rows (a rule's
-   * sweep); none reads every live row (the term sweep).
+   * sweep); none reads every live row (the term sweep). `db` is the transaction when it reads under the joinings' lock.
    */
   private async raisedReceipts(
     joiningIds: string[],
     ruleId?: string,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<RaisedReceipts> {
     const held: RaisedReceipts = new Map();
     if (joiningIds.length === 0) return held;
-    const rows = await this.prisma.incentive.findMany({
+    const rows = await db.incentive.findMany({
       where: {
         joiningId: { in: joiningIds },
         status: { not: 'LAPSED' },
@@ -498,7 +528,7 @@ export class IncentiveRaiseService {
   ): void {
     if (mine.whole) return;
     for (const part of unraisedReceiptShares(parts, mine.rows)) {
-      if (part.feePaise < 1 || part.amountPaise < 1) continue;
+      if (!isPayable(part)) continue;
       addIncentive(
         buckets,
         {
@@ -809,7 +839,7 @@ export class IncentiveRaiseService {
         withSeats(joinings, seats),
         rule.id,
       );
-      const data: Prisma.IncentiveCreateManyInput[] = [];
+      const earnings: ReceiptEarning[] = [];
       for (const joining of joinings) {
         const recipient = recipientOf(rule.roleScope, joining.submission.owner);
         if (!recipient || !creatorCovers(rule.createdBy, recipient)) continue;
@@ -826,35 +856,28 @@ export class IncentiveRaiseService {
         const line = receiptLineOf(joining, seat, rule.roleScope);
         const basisPoints = rule.basisPoints;
         if (!line || basisPoints === null) continue;
-        const mine = heldReceipts(held, joining.id, recipient, rule.id, seat);
-        if (mine.whole) continue;
-        const parts = receiptsReleaseSchedule(
-          line.feePaise,
-          line.invoice,
-          receiptsOf(line),
-          (fee) => percentOfFeePaise(fee, basisPoints),
-        );
-        for (const part of unraisedReceiptShares(parts, mine.rows)) {
-          if (part.feePaise < 1 || part.amountPaise < 1) {
-            noFee += 1;
-            continue;
-          }
-          data.push({
-            ruleId: rule.id,
-            recipientId: recipient.id,
-            joiningId: joining.id,
+        const earning: ReceiptEarning = {
+          joiningId: joining.id,
+          person: recipient,
+          ruleId: rule.id,
+          seat,
+          parts: receiptsReleaseSchedule(
+            line.feePaise,
+            line.invoice,
+            receiptsOf(line),
+            (fee) => percentOfFeePaise(fee, basisPoints),
+          ),
+          row: {
             month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
             ruleName: rule.name,
-            kind: 'PERCENT_OF_FEE',
             basisPoints,
-            feePaise: part.feePaise,
-            amountPaise: part.amountPaise,
-            dueOn: toDbDate(part.dueOn),
-            receiptOn: toDbDate(part.receiptOn),
-          });
-        }
+          },
+        };
+        const unraised = unraisedOf(earning, held);
+        noFee += unraised.filter((part) => !isPayable(part)).length;
+        if (unraised.some(isPayable)) earnings.push(earning);
       }
-      raised += await this.insert(data);
+      raised += await this.insertReceipts(earnings);
       if (joinings.length < RAISE_BATCH) break;
       cursor = joinings[joinings.length - 1]?.id;
     }
@@ -1013,7 +1036,7 @@ export class IncentiveRaiseService {
       this.prisma.invoice.fields,
       payment?.invoiceIds,
     );
-    const receiptData: Prisma.IncentiveCreateManyInput[] = [];
+    let raised = 0;
     let noFee = 0;
     let cursor: string | undefined;
     for (;;) {
@@ -1049,6 +1072,7 @@ export class IncentiveRaiseService {
         claim,
       );
       const held = await this.raisedReceipts(withSeats(joinings, seats));
+      const earnings: ReceiptEarning[] = [];
       for (const joining of joinings) {
         const seat = seats.get(joining.id);
         for (const { person, term } of termHolders(
@@ -1063,39 +1087,33 @@ export class IncentiveRaiseService {
           if (seat?.slab[side]) continue;
           const line = receiptLineOf(joining, seat, side);
           if (!line) continue;
-          const mine = heldReceipts(held, joining.id, person, null, seat);
-          if (mine.whole) continue;
-          const parts = receiptsReleaseSchedule(
-            line.feePaise,
-            line.invoice,
-            receiptsOf(line),
-            (fee) => termReceiptPaise(term, fee),
-          );
-          for (const part of unraisedReceiptShares(parts, mine.rows)) {
-            if (part.feePaise < 1 || part.amountPaise < 1) {
-              noFee += 1;
-              continue;
-            }
-            receiptData.push({
-              ruleId: null,
-              recipientId: person.id,
-              joiningId: joining.id,
+          const earning: ReceiptEarning = {
+            joiningId: joining.id,
+            person,
+            ruleId: null,
+            seat,
+            parts: receiptsReleaseSchedule(
+              line.feePaise,
+              line.invoice,
+              receiptsOf(line),
+              (fee) => termReceiptPaise(term, fee),
+            ),
+            row: {
               month: toDbDate(monthStartOf(fromDbDate(joining.joiningDate))),
               ruleName: TERM_RULE_NAME,
-              kind: 'PERCENT_OF_FEE',
               basisPoints: term.basisPoints,
-              feePaise: part.feePaise,
-              amountPaise: part.amountPaise,
-              dueOn: toDbDate(part.dueOn),
-              receiptOn: toDbDate(part.receiptOn),
-            });
-          }
+            },
+          };
+          const unraised = unraisedOf(earning, held);
+          noFee += unraised.filter((part) => !isPayable(part)).length;
+          if (unraised.some(isPayable)) earnings.push(earning);
         }
       }
+      raised += await this.insertReceipts(earnings);
       if (joinings.length < RAISE_BATCH) break;
       cursor = joinings[joinings.length - 1]?.id;
     }
-    results.push({ raised: await this.insert(receiptData), noFee });
+    results.push({ raised, noFee });
     return results;
   }
 
@@ -1494,42 +1512,90 @@ export class IncentiveRaiseService {
     return top ? { ...row, ...top } : null;
   }
 
+  /**
+   * Writes the receipts rows of one page (T-2435aa, D-22333). The rest of a grown day goes on the next free day key, so
+   * two raises that read different receipts would write it on two keys and the unique index would let both in. So the
+   * joinings (with their seats) are locked in id order, their live rows are read again and what is owed is counted
+   * against those: a raise that waited sees what the other one wrote and adds only what its own receipts still owe.
+   */
+  private async insertReceipts(earnings: ReceiptEarning[]): Promise<number> {
+    const [first] = earnings;
+    if (!first) return 0;
+    const ids = [
+      ...new Set(
+        earnings.flatMap((e) => [e.joiningId, ...(e.seat?.joiningIds ?? [])]),
+      ),
+    ];
+    return this.prisma.$transaction(async (tx) => {
+      // Row lock: Prisma can't express it. The read after it is its own statement, so it sees what was committed meanwhile.
+      await tx.$queryRaw`SELECT "id" FROM "joinings" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR NO KEY UPDATE`;
+      const held = await this.raisedReceipts(
+        ids,
+        first.ruleId ?? undefined,
+        tx,
+      );
+      const data = earnings.flatMap((earning) =>
+        unraisedOf(earning, held)
+          .filter(isPayable)
+          .map((part) => ({
+            ...earning.row,
+            ruleId: earning.ruleId,
+            recipientId: earning.person.id,
+            joiningId: earning.joiningId,
+            kind: 'PERCENT_OF_FEE' as const,
+            feePaise: part.feePaise,
+            amountPaise: part.amountPaise,
+            dueOn: toDbDate(part.dueOn),
+            receiptOn: toDbDate(part.receiptOn),
+          })),
+      );
+      return this.write(tx, data);
+    });
+  }
+
   /** Writes new rows and their RAISED events together; a row that already exists is skipped and gets no event. */
   private async insert(
     data: Prisma.IncentiveCreateManyInput[],
     notes: RaiseNotes = new Map(),
   ): Promise<number> {
     if (data.length === 0) return 0;
-    return this.prisma.$transaction(async (tx) => {
-      const rows = await tx.incentive.createManyAndReturn({
-        data,
-        skipDuplicates: true,
-        select: {
-          id: true,
-          topUpSeq: true,
-          joiningId: true,
-          recipientId: true,
-        },
-      });
-      if (rows.length > 0) {
-        await tx.incentiveEvent.createMany({
-          data: rows.map((row) => ({
-            incentiveId: row.id,
-            kind: 'RAISED' as const,
-            fromStatus: null,
-            toStatus: 'PENDING' as const,
-            byId: null,
-            // A slab top-up says why a second row of the month was raised (D-22464), the rest of a seat why it is less.
-            ...(row.topUpSeq > 0
-              ? { note: SLAB_TOP_UP_NOTE }
-              : notes.has(noteKey(row))
-                ? { note: notes.get(noteKey(row)) }
-                : {}),
-          })),
-        });
-      }
-      return rows.length;
+    return this.prisma.$transaction((tx) => this.write(tx, data, notes));
+  }
+
+  private async write(
+    tx: Prisma.TransactionClient,
+    data: Prisma.IncentiveCreateManyInput[],
+    notes: RaiseNotes = new Map(),
+  ): Promise<number> {
+    if (data.length === 0) return 0;
+    const rows = await tx.incentive.createManyAndReturn({
+      data,
+      skipDuplicates: true,
+      select: {
+        id: true,
+        topUpSeq: true,
+        joiningId: true,
+        recipientId: true,
+      },
     });
+    if (rows.length > 0) {
+      await tx.incentiveEvent.createMany({
+        data: rows.map((row) => ({
+          incentiveId: row.id,
+          kind: 'RAISED' as const,
+          fromStatus: null,
+          toStatus: 'PENDING' as const,
+          byId: null,
+          // A slab top-up says why a second row of the month was raised (D-22464), the rest of a seat why it is less.
+          ...(row.topUpSeq > 0
+            ? { note: SLAB_TOP_UP_NOTE }
+            : notes.has(noteKey(row))
+              ? { note: notes.get(noteKey(row)) }
+              : {}),
+        })),
+      });
+    }
+    return rows.length;
   }
 }
 

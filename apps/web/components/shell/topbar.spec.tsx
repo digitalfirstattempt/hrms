@@ -105,9 +105,10 @@ describe("crumbsFor", () => {
     expect(crumbs("BOSS", "/settings")).toEqual([{ title: "Settings" }]);
   });
 
-  it("falls back to the slug's item, the design page, or nothing", () => {
+  it("falls back to the slug's item, an off-nav page (design, notifications), or nothing", () => {
     expect(crumbs("RECRUITER", "/payroll")).toEqual([{ title: "Payroll" }]);
     expect(crumbs("BOSS", "/design")).toEqual([{ title: "Design system" }]);
+    expect(crumbs("RECRUITER", "/notifications")).toEqual([{ title: "Notifications" }]);
     expect(crumbs("BOSS", "/nowhere")).toEqual([{ title: "" }]);
     expect(crumbs("BOSS", "/")).toEqual([{ title: "" }]);
   });

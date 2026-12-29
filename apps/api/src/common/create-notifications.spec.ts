@@ -397,6 +397,49 @@ describe('createNotifications (T-788, D-124)', () => {
         );
       });
 
+      it.each([
+        'WRITE_OFF_ASKED',
+        'WRITE_OFF_DECIDED',
+        'DISPUTE_ASKED',
+        'DISPUTE_DECIDED',
+        'INVOICE_APPROVAL_ASKED',
+        'INVOICE_APPROVAL_DECIDED',
+        'COLLECTION_ESCALATED',
+        'RATE_ESCALATION_DUE',
+        'INVOICE_EXPECTED_DUE',
+      ] as const)(
+        "copies %s, stamped with its client, to that client's Manager and no other (T-2168aa)",
+        async (kind) => {
+          rules.mockResolvedValueOnce([
+            rule({ kind, recipientRoles: ['MANAGER'] }),
+          ]);
+          findMany.mockResolvedValueOnce([
+            person(A, 'ACCOUNTS'),
+            person(B, 'MANAGER'),
+            person(C, 'MANAGER'),
+          ]);
+          const notice = {
+            userId: A,
+            kind,
+            clientId: CLIENT,
+            message: '₹600 on invoice INV-0009 of Deepa Textiles.',
+          };
+          await expect(createNotifications(db, [notice])).resolves.toBe(2);
+          expect(createManyAndReturn).toHaveBeenNthCalledWith(
+            2,
+            expect.objectContaining({
+              data: [
+                {
+                  ...notice,
+                  userId: B,
+                  message: `Copy of a notice to Deepa 1: ${notice.message}`,
+                },
+              ],
+            }),
+          );
+        },
+      );
+
       it("shows a Manager the amounts of a notice about their client and hides another Manager's", async () => {
         rules.mockResolvedValueOnce([
           rule({ kind: 'CLIENT_COVER', recipientRoles: ['MANAGER'] }),

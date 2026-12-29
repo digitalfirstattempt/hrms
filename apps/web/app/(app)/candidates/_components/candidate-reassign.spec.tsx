@@ -26,7 +26,7 @@ const OPTIONS = [
 
 function setup(role: string, mutation: { isPending?: boolean; error?: unknown } = {}) {
   session.useCurrentUser.mockReturnValue({ id: "me", role });
-  queries.useReassignOptions.mockReturnValue({ data: { items: OPTIONS, total: OPTIONS.length, page: 1, pageSize: 100 }, error: null, isPending: false });
+  queries.useReassignOptions.mockReturnValue({ data: { pages: [{ items: OPTIONS }] }, error: null, isPending: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn() });
   queries.useReassignCandidate.mockReturnValue({ mutate, reset, isPending: mutation.isPending ?? false, error: mutation.error ?? null });
   render(<CandidateReassign candidateId="c1" name="Deepa" ownerName="Deepa Owner" />);
   return userEvent.setup();
@@ -96,7 +96,7 @@ describe("Reassign on the candidate detail", () => {
 
   it("shows an empty hint when the API offers no one", async () => {
     const user = setup("MANAGER");
-    queries.useReassignOptions.mockReturnValue({ data: { items: [], total: 0, page: 1, pageSize: 100 }, error: null, isPending: false });
+    queries.useReassignOptions.mockReturnValue({ data: { pages: [{ items: [] }] }, error: null, isPending: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn() });
     await user.click(screen.getByRole("button", { name: "Reassign" }));
     openPickers();
     expect(screen.getByText("No one you can hand this candidate to matches.")).toBeTruthy();

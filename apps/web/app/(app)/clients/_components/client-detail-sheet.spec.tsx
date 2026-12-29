@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import type { PermissionAction, PermissionModule } from "@fa/shared";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientDetailSheet } from "./client-detail-sheet";
 
-const mocks = vi.hoisted(() => ({ role: "MANAGER", perms: {} as Record<string, boolean>, basis: null as string | null, billingTerms: null as unknown, sourcing: null as string | null, serviceType: "PERMANENT", feeModel: "PERCENT" as string | null, dropPayoutRule: "PRO_RATA" as "ZERO" | "PRO_RATA" | "FULL" }));
+const mocks = vi.hoisted(() => ({ fields: [] as unknown[], values: {} as Record<string, unknown>, role: "MANAGER", perms: {} as Record<string, boolean>, basis: null as string | null, billingTerms: null as unknown, sourcing: null as string | null, serviceType: "PERMANENT", feeModel: "PERCENT" as string | null, dropPayoutRule: "PRO_RATA" as "ZERO" | "PRO_RATA" | "FULL" }));
 vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
+vi.mock("@/lib/custom-field-list", () => ({ useCustomFields: (entity: string) => ({ data: entity === "CLIENT" ? { items: mocks.fields } : undefined }) }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
-vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
+vi.mock("@/lib/permissions", async () => {
+  const byRole = await import("@/lib/testing/permissions");
+  // The role's default unless the test names an Owner override.
+  return { useCan: (m: PermissionModule, a: PermissionAction) => mocks.perms[`${m}.${a}`] ?? byRole.useCan(m, a) };
+});
 vi.mock("./queries", () => ({
   useClient: () => ({
     data: {
@@ -17,6 +23,7 @@ vi.mock("./queries", () => ({
       serviceType: mocks.serviceType, feePaise: null, sourcingFeePaise: null, sourcingFeeBasisPoints: 833, feeCtcBasis: mocks.basis, sourcingFeeCtcBasis: mocks.sourcing, feeModel: mocks.feeModel, billingDays: null, creditDays: null, paymentTerms: { days: 30, source: "DEFAULT" }, targetJoinings: null,
       billingCycle: "QUARTERLY", replacementConditions: "One free replacement.", dropPayoutRule: mocks.dropPayoutRule,
       contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, contractEndsFrom: null, billingTerms: mocks.billingTerms, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
+      customFields: mocks.values,
       approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
     },
     error: null,
@@ -47,6 +54,8 @@ vi.mock("./client-deployments", () => ({ ClientDeployments: () => null }));
 
 beforeEach(() => {
   installDomPolyfills();
+  mocks.fields = [];
+  mocks.values = {};
   mocks.role = "MANAGER";
   mocks.perms = {};
   mocks.basis = null;
@@ -58,6 +67,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const show = () => render(<ClientDetailSheet clientId="c1" onOpenChange={vi.fn()} onEdit={vi.fn()} />);
+
+const field = (id: string, label: string, type: string, options: string[] = []) => ({ id, label, type, options, hint: null, entity: "CLIENT", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false, askOnApplicationForms: false });
+
+describe("ClientDetailSheet custom fields (T-2425)", () => {
+  it.each(["BOSS", "MANAGER", "TL", "ACCOUNTS"])("prints each live field for a %s, with a dash for an empty one", (role) => {
+    mocks.role = role;
+    mocks.fields = [field("b", "Has portal", "BOOLEAN"), field("z", "Zones", "MULTISELECT", ["N", "S"]), field("d", "Renews on", "DATE"), field("e", "Brief", "TEXTAREA")];
+    mocks.values = { b: false, z: ["N", "S"], d: "2026-12-31", gone: "archived value" };
+    show();
+    const group = screen.getByRole("region", { name: "Additional details" });
+    const value = (label: string) => within(group).getByText(label).nextElementSibling?.textContent;
+    expect(value("Has portal")).toBe("No");
+    expect(value("Zones")).toBe("N, S");
+    expect(value("Renews on")).toBe("31 Dec 2026");
+    expect(value("Brief")).toBe("—");
+    // A value whose field is archived or hidden from the role has no row.
+    expect(within(group).queryByText("archived value")).toBeNull();
+  });
+
+  it("has no group while the agency has no client fields", () => {
+    show();
+    expect(screen.queryByText("Additional details")).toBeNull();
+  });
+});
 
 describe("ClientDetailSheet fields (T-2347)", () => {
   it("prints the billing cycle label and the replacement conditions", () => {

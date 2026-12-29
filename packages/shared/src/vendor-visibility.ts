@@ -15,10 +15,6 @@ export const VENDOR_VISIBILITY_MODE_LABEL: Record<VendorVisibilityMode, string> 
 /** Roles that set and clear overrides: Owner, and Manager inside their own clients' jobs. */
 export const VENDOR_VISIBILITY_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
-export function canOverrideVendorVisibility(role: Role): boolean {
-  return VENDOR_VISIBILITY_ROLES.some((r) => r === role);
-}
-
 /** The longest reason an override may carry. */
 export const MAX_VISIBILITY_REASON = 300;
 

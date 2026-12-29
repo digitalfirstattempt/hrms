@@ -54,7 +54,3 @@ export const DEPOSIT_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satis
 
 /** Write (open, record, reverse, close): the Owner and Accounts, as for invoices and payments. */
 export const DEPOSIT_WRITE_ROLES = INVOICE_WRITE_ROLES;
-
-export function canWriteDeposits(role: Role): boolean {
-  return DEPOSIT_WRITE_ROLES.some((r) => r === role);
-}

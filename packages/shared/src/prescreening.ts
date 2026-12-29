@@ -22,10 +22,6 @@ export const PRESCREEN_WRITE_ROLES = ["BOSS", "MANAGER"] as const satisfies read
  */
 export const PRESCREEN_CRITERIA_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
 
-export function canWritePrescreening(role: Role): boolean {
-  return PRESCREEN_WRITE_ROLES.some((r) => r === role);
-}
-
 export function canSeePrescreenCriteria(role: Role): boolean {
   return PRESCREEN_CRITERIA_ROLES.some((r) => r === role);
 }

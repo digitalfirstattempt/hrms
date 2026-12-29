@@ -4559,6 +4559,148 @@
         ]
       }
     },
+    "/leave-policy/weekly-off-overrides": {
+      "get": {
+        "operationId": "WeeklyOffOverridesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "archived",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffOverridePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          }
+        },
+        "tags": [
+          "WeeklyOffOverrides"
+        ]
+      },
+      "post": {
+        "operationId": "WeeklyOffOverridesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWeeklyOffOverrideDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffOverrideResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid days or the whole agency."
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "404": {
+            "description": "No such active person."
+          },
+          "409": {
+            "description": "Changed at the same time, or full."
+          }
+        },
+        "tags": [
+          "WeeklyOffOverrides"
+        ]
+      }
+    },
+    "/leave-policy/weekly-off-overrides/{id}/archive": {
+      "post": {
+        "operationId": "WeeklyOffOverridesController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyOffOverrideResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner manages the leave policy."
+          },
+          "404": {
+            "description": "No such weekly offs in force."
+          }
+        },
+        "tags": [
+          "WeeklyOffOverrides"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -8613,6 +8755,24 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "customField",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "customValue",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 500,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10742,6 +10902,24 @@
             "in": "query",
             "schema": {
               "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "customField",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "customValue",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 500,
               "type": "string"
             }
           },
@@ -24858,7 +25036,8 @@
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
                 "REQUIREMENT_CREATED",
-                "REQUIREMENT_ASSIGNED"
+                "REQUIREMENT_ASSIGNED",
+                "REPLACEMENT_PERIOD_ENDED"
               ]
             }
           },
@@ -24975,7 +25154,8 @@
                   "VENDOR_CREATED",
                   "EMPLOYEE_CREATED",
                   "REQUIREMENT_CREATED",
-                  "REQUIREMENT_ASSIGNED"
+                  "REQUIREMENT_ASSIGNED",
+                  "REPLACEMENT_PERIOD_ENDED"
                 ]
               }
             }
@@ -26637,7 +26817,63 @@
     "/interviews/counts": {
       "get": {
         "operationId": "InterviewsController_counts",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "when",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TODAY",
+                "UPCOMING",
+                "PAST"
+              ]
+            }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "NO_SHOW",
+                "SELECTED",
+                "ALL"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-31",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -35898,6 +36134,24 @@
             }
           },
           {
+            "name": "customField",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "customValue",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "required": false,
             "in": "query",
@@ -39373,6 +39627,48 @@
         ]
       }
     },
+    "/vendor-portal/trends": {
+      "get": {
+        "operationId": "VendorPortalTrendsController_get",
+        "parameters": [
+          {
+            "name": "months",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 6,
+              "type": "number",
+              "enum": [
+                3,
+                6,
+                12
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorTrendsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The period is not 3, 6 or 12."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalTrends"
+        ]
+      }
+    },
     "/vendor-portal/notifications": {
       "get": {
         "operationId": "VendorPortalNotificationsController_list",
@@ -39532,7 +39828,8 @@
                   "VENDOR_CREATED",
                   "EMPLOYEE_CREATED",
                   "REQUIREMENT_CREATED",
-                  "REQUIREMENT_ASSIGNED"
+                  "REQUIREMENT_ASSIGNED",
+                  "REPLACEMENT_PERIOD_ENDED"
                 ]
               }
             }
@@ -45552,7 +45849,7 @@
         "parameters": [],
         "requestBody": {
           "required": true,
-          "description": "A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. Send a bigger export in several files. `mapping` names the file column for each field; `validateOnly=true` is the dry run: it checks every row and adds nothing.",
+          "description": "A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. Send a bigger export in several files. `mapping` names the file column for each field and `customMapping` the column for each custom field id; `validateOnly=true` is the dry run: it checks every row and adds nothing.",
           "content": {
             "multipart/form-data": {
               "schema": {
@@ -45576,6 +45873,9 @@
                     ]
                   },
                   "mapping": {
+                    "type": "string"
+                  },
+                  "customMapping": {
                     "type": "string"
                   },
                   "consentSource": {
@@ -49479,7 +49779,8 @@
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
                 "REQUIREMENT_CREATED",
-                "REQUIREMENT_ASSIGNED"
+                "REQUIREMENT_ASSIGNED",
+                "REPLACEMENT_PERIOD_ENDED"
               ],
               "type": "string"
             }
@@ -49687,7 +49988,8 @@
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
                 "REQUIREMENT_CREATED",
-                "REQUIREMENT_ASSIGNED"
+                "REQUIREMENT_ASSIGNED",
+                "REPLACEMENT_PERIOD_ENDED"
               ]
             }
           },
@@ -49860,7 +50162,8 @@
                 "VENDOR_CREATED",
                 "EMPLOYEE_CREATED",
                 "REQUIREMENT_CREATED",
-                "REQUIREMENT_ASSIGNED"
+                "REQUIREMENT_ASSIGNED",
+                "REPLACEMENT_PERIOD_ENDED"
               ],
               "type": "string"
             }
@@ -54046,6 +54349,60 @@
               "attendance",
               "leaves",
               "attendance_shortfalls",
+              "client_contacts",
+              "client_agreements",
+              "client_documents",
+              "client_commercial",
+              "client_billing_rules",
+              "client_fee_revisions",
+              "client_rate_escalations",
+              "client_escalations",
+              "client_covers",
+              "client_submission_fields",
+              "client_deposits",
+              "invoice_drafts",
+              "invoice_notes",
+              "staffing_extras",
+              "receipts",
+              "collections",
+              "write_offs",
+              "billing_disputes",
+              "vendor_payouts",
+              "vendor_payout_holds",
+              "vendor_recoveries",
+              "vendor_statement",
+              "vendor_documents",
+              "vendor_agreement_terms",
+              "vendor_onboarding",
+              "vendor_registration_links",
+              "vendor_broadcasts",
+              "vendor_tickets",
+              "vendor_visibility",
+              "vendor_covers",
+              "vendor_recruiters",
+              "vendor_logins",
+              "timesheets",
+              "performance",
+              "team_targets",
+              "rewards",
+              "incentives",
+              "incentive_forecast",
+              "incentive_payments",
+              "incentive_rules",
+              "daily_counts",
+              "meetings",
+              "announcements",
+              "policies",
+              "policy_records",
+              "payroll_settings",
+              "stage_requests",
+              "replacement_cases",
+              "replacement_reminders",
+              "prescreening",
+              "rejection_reasons",
+              "candidate_merge",
+              "reengagement",
+              "feedback",
               "accounting"
             ]
           },
@@ -54143,6 +54500,60 @@
               "attendance",
               "leaves",
               "attendance_shortfalls",
+              "client_contacts",
+              "client_agreements",
+              "client_documents",
+              "client_commercial",
+              "client_billing_rules",
+              "client_fee_revisions",
+              "client_rate_escalations",
+              "client_escalations",
+              "client_covers",
+              "client_submission_fields",
+              "client_deposits",
+              "invoice_drafts",
+              "invoice_notes",
+              "staffing_extras",
+              "receipts",
+              "collections",
+              "write_offs",
+              "billing_disputes",
+              "vendor_payouts",
+              "vendor_payout_holds",
+              "vendor_recoveries",
+              "vendor_statement",
+              "vendor_documents",
+              "vendor_agreement_terms",
+              "vendor_onboarding",
+              "vendor_registration_links",
+              "vendor_broadcasts",
+              "vendor_tickets",
+              "vendor_visibility",
+              "vendor_covers",
+              "vendor_recruiters",
+              "vendor_logins",
+              "timesheets",
+              "performance",
+              "team_targets",
+              "rewards",
+              "incentives",
+              "incentive_forecast",
+              "incentive_payments",
+              "incentive_rules",
+              "daily_counts",
+              "meetings",
+              "announcements",
+              "policies",
+              "policy_records",
+              "payroll_settings",
+              "stage_requests",
+              "replacement_cases",
+              "replacement_reminders",
+              "prescreening",
+              "rejection_reasons",
+              "candidate_merge",
+              "reengagement",
+              "feedback",
               "accounting"
             ]
           },
@@ -54269,6 +54680,60 @@
               "attendance",
               "leaves",
               "attendance_shortfalls",
+              "client_contacts",
+              "client_agreements",
+              "client_documents",
+              "client_commercial",
+              "client_billing_rules",
+              "client_fee_revisions",
+              "client_rate_escalations",
+              "client_escalations",
+              "client_covers",
+              "client_submission_fields",
+              "client_deposits",
+              "invoice_drafts",
+              "invoice_notes",
+              "staffing_extras",
+              "receipts",
+              "collections",
+              "write_offs",
+              "billing_disputes",
+              "vendor_payouts",
+              "vendor_payout_holds",
+              "vendor_recoveries",
+              "vendor_statement",
+              "vendor_documents",
+              "vendor_agreement_terms",
+              "vendor_onboarding",
+              "vendor_registration_links",
+              "vendor_broadcasts",
+              "vendor_tickets",
+              "vendor_visibility",
+              "vendor_covers",
+              "vendor_recruiters",
+              "vendor_logins",
+              "timesheets",
+              "performance",
+              "team_targets",
+              "rewards",
+              "incentives",
+              "incentive_forecast",
+              "incentive_payments",
+              "incentive_rules",
+              "daily_counts",
+              "meetings",
+              "announcements",
+              "policies",
+              "policy_records",
+              "payroll_settings",
+              "stage_requests",
+              "replacement_cases",
+              "replacement_reminders",
+              "prescreening",
+              "rejection_reasons",
+              "candidate_merge",
+              "reengagement",
+              "feedback",
               "accounting"
             ]
           },
@@ -54396,6 +54861,60 @@
               "attendance",
               "leaves",
               "attendance_shortfalls",
+              "client_contacts",
+              "client_agreements",
+              "client_documents",
+              "client_commercial",
+              "client_billing_rules",
+              "client_fee_revisions",
+              "client_rate_escalations",
+              "client_escalations",
+              "client_covers",
+              "client_submission_fields",
+              "client_deposits",
+              "invoice_drafts",
+              "invoice_notes",
+              "staffing_extras",
+              "receipts",
+              "collections",
+              "write_offs",
+              "billing_disputes",
+              "vendor_payouts",
+              "vendor_payout_holds",
+              "vendor_recoveries",
+              "vendor_statement",
+              "vendor_documents",
+              "vendor_agreement_terms",
+              "vendor_onboarding",
+              "vendor_registration_links",
+              "vendor_broadcasts",
+              "vendor_tickets",
+              "vendor_visibility",
+              "vendor_covers",
+              "vendor_recruiters",
+              "vendor_logins",
+              "timesheets",
+              "performance",
+              "team_targets",
+              "rewards",
+              "incentives",
+              "incentive_forecast",
+              "incentive_payments",
+              "incentive_rules",
+              "daily_counts",
+              "meetings",
+              "announcements",
+              "policies",
+              "policy_records",
+              "payroll_settings",
+              "stage_requests",
+              "replacement_cases",
+              "replacement_reminders",
+              "prescreening",
+              "rejection_reasons",
+              "candidate_merge",
+              "reengagement",
+              "feedback",
               "accounting"
             ]
           },
@@ -54589,6 +55108,9 @@
           "created": {
             "type": "number"
           },
+          "completed": {
+            "type": "number"
+          },
           "dryRun": {
             "type": "boolean"
           },
@@ -54601,6 +55123,7 @@
         },
         "required": [
           "created",
+          "completed",
           "dryRun",
           "rejected"
         ]
@@ -55870,6 +56393,164 @@
         },
         "required": [
           "days"
+        ]
+      },
+      "WeeklyOffOverrideResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE",
+              "EMPLOYEE_TYPE",
+              "DEPARTMENT",
+              "AGENCY"
+            ]
+          },
+          "department": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ],
+            "nullable": true
+          },
+          "person": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PolicyScopePerson"
+              }
+            ]
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "archivedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "scopeKind",
+          "department",
+          "employeeType",
+          "person",
+          "days",
+          "reason",
+          "createdByName",
+          "createdAt",
+          "archivedAt",
+          "archivedByName"
+        ]
+      },
+      "WeeklyOffOverridePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeeklyOffOverrideResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateWeeklyOffOverrideDto": {
+        "type": "object",
+        "properties": {
+          "scopeKind": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE",
+              "EMPLOYEE_TYPE",
+              "DEPARTMENT",
+              "AGENCY"
+            ],
+            "default": "AGENCY",
+            "description": "Who the rules apply to: one employee, an employee group (employee type), a department, or the whole agency."
+          },
+          "department": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "The department, as on the employee profile (any case)."
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ],
+            "nullable": true
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "days": {
+            "example": [
+              5
+            ],
+            "description": "0 = Sunday to 6 = Saturday; empty = no weekly off.",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 6,
+              "minimum": 0
+            }
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "days",
+          "reason"
         ]
       },
       "HealthResponse": {
@@ -60866,6 +61547,9 @@
               "REJECTED"
             ]
           },
+          "approvalAskedByMe": {
+            "type": "boolean"
+          },
           "approvalNote": {
             "type": "string",
             "nullable": true
@@ -61067,6 +61751,7 @@
           "publishedOnWebsite",
           "applyPath",
           "approvalStatus",
+          "approvalAskedByMe",
           "approvalNote",
           "joinedCount",
           "location",
@@ -62921,12 +63606,23 @@
               "$ref": "#/components/schemas/RequirementPayoutTermResponse"
             }
           },
+          "unsetRecruiters": {
+            "description": "People assigned to the job that have no term yet, by name, at most 100 (T-2140). Owner and Manager only; empty for everyone else.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutTermPartyUser"
+            }
+          },
           "unsetVendors": {
             "description": "Vendors the job is shared with that have no term yet, by name, at most 100 (T-2124). Owner and Manager only; empty for everyone else.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PayoutTermPartyVendor"
             }
+          },
+          "vendorCount": {
+            "type": "number",
+            "description": "How many vendors the job is shared with, with a term or not (T-2140). Owner and Manager only; 0 for everyone else."
           },
           "clientFee": {
             "nullable": true,
@@ -62950,7 +63646,9 @@
         },
         "required": [
           "items",
+          "unsetRecruiters",
           "unsetVendors",
+          "vendorCount",
           "clientFee",
           "total",
           "page",
@@ -78316,7 +79014,8 @@
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
               "REQUIREMENT_CREATED",
-              "REQUIREMENT_ASSIGNED"
+              "REQUIREMENT_ASSIGNED",
+              "REPLACEMENT_PERIOD_ENDED"
             ]
           },
           "message": {
@@ -80753,6 +81452,57 @@
           "noShow"
         ]
       },
+      "InterviewTabCounts": {
+        "type": "object",
+        "properties": {
+          "all": {
+            "type": "integer"
+          },
+          "SCHEDULED": {
+            "type": "integer"
+          },
+          "RESCHEDULED": {
+            "type": "integer"
+          },
+          "NO_SHOW": {
+            "type": "integer"
+          },
+          "CANCELLED": {
+            "type": "integer"
+          },
+          "COMPLETED": {
+            "type": "integer"
+          },
+          "SELECTED": {
+            "type": "integer"
+          },
+          "REJECTED": {
+            "type": "integer"
+          },
+          "NOT_INTERESTED": {
+            "type": "integer"
+          },
+          "HOLD": {
+            "type": "integer"
+          },
+          "PENDING": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "SCHEDULED",
+          "RESCHEDULED",
+          "NO_SHOW",
+          "CANCELLED",
+          "COMPLETED",
+          "SELECTED",
+          "REJECTED",
+          "NOT_INTERESTED",
+          "HOLD",
+          "PENDING"
+        ]
+      },
       "InterviewCountsResponse": {
         "type": "object",
         "properties": {
@@ -80776,6 +81526,9 @@
           },
           "previous": {
             "$ref": "#/components/schemas/InterviewCountsPrevious"
+          },
+          "tabs": {
+            "$ref": "#/components/schemas/InterviewTabCounts"
           }
         },
         "required": [
@@ -80785,7 +81538,8 @@
           "pending",
           "selected",
           "noShow",
-          "previous"
+          "previous",
+          "tabs"
         ]
       },
       "InterviewLineupPrevious": {
@@ -97337,6 +98091,101 @@
           "counts"
         ]
       },
+      "VendorTrendMonth": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          },
+          "submissions": {
+            "type": "integer"
+          },
+          "joined": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "submissions",
+          "joined"
+        ]
+      },
+      "VendorThisMonth": {
+        "type": "object",
+        "properties": {
+          "submissions": {
+            "type": "integer"
+          },
+          "selected": {
+            "type": "integer"
+          },
+          "joined": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "submissions",
+          "selected",
+          "joined"
+        ]
+      },
+      "VendorTrendStage": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage",
+          "label",
+          "count"
+        ]
+      },
+      "VendorTrendsResponse": {
+        "type": "object",
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorTrendMonth"
+            }
+          },
+          "thisMonth": {
+            "$ref": "#/components/schemas/VendorThisMonth"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorTrendStage"
+            }
+          }
+        },
+        "required": [
+          "months",
+          "thisMonth",
+          "stages"
+        ]
+      },
       "PortalNotification": {
         "type": "object",
         "properties": {
@@ -97450,7 +98299,8 @@
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
               "REQUIREMENT_CREATED",
-              "REQUIREMENT_ASSIGNED"
+              "REQUIREMENT_ASSIGNED",
+              "REPLACEMENT_PERIOD_ENDED"
             ]
           },
           "label": {
@@ -101007,6 +101857,10 @@
           "amountPaise": {
             "type": "integer"
           },
+          "amountBeforeDropPaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "dueOn": {
             "type": "string",
             "example": "2026-12-03"
@@ -101114,6 +101968,7 @@
           "joiningCount",
           "topUpSeq",
           "amountPaise",
+          "amountBeforeDropPaise",
           "dueOn",
           "payoutBucket",
           "receiptOn",
@@ -107623,7 +108478,8 @@
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
               "REQUIREMENT_CREATED",
-              "REQUIREMENT_ASSIGNED"
+              "REQUIREMENT_ASSIGNED",
+              "REPLACEMENT_PERIOD_ENDED"
             ]
           },
           "label": {
@@ -107806,7 +108662,8 @@
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
               "REQUIREMENT_CREATED",
-              "REQUIREMENT_ASSIGNED"
+              "REQUIREMENT_ASSIGNED",
+              "REPLACEMENT_PERIOD_ENDED"
             ]
           },
           "label": {
@@ -108001,7 +108858,8 @@
               "VENDOR_CREATED",
               "EMPLOYEE_CREATED",
               "REQUIREMENT_CREATED",
-              "REQUIREMENT_ASSIGNED"
+              "REQUIREMENT_ASSIGNED",
+              "REPLACEMENT_PERIOD_ENDED"
             ]
           },
           "label": {

@@ -16,7 +16,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { ListVendorSeatsQuery } from '../vendor-portal/dto/list-vendor-seats.query.js';
 import { ResetVendorSeatPasswordDto } from '../vendor-portal/dto/vendor-seat.dto.js';
 import {
@@ -33,7 +33,6 @@ import { VendorSeatsService } from './vendor-seats.service.js';
  * different principal from the vendor portal. Staff cannot make a seat (D-371).
  */
 @Controller('vendors/:vendorId/seats')
-@Roles('BOSS', 'MANAGER')
 @ApiForbiddenResponse({ description: 'Only the Owner and Managers.' })
 @ApiNotFoundResponse({
   description: 'Vendor or seat not found, or outside your vendors.',
@@ -42,6 +41,7 @@ export class VendorSeatsController {
   constructor(private readonly seats: VendorSeatsService) {}
 
   @Get()
+  @RequirePermission('vendor_logins', 'view')
   @ApiOkResponse({ type: VendorSeatPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -53,6 +53,7 @@ export class VendorSeatsController {
 
   /** The seat audit trail of this vendor, newest first (`seatId` narrows it to one seat). Declared before `:seatId`. */
   @Get('events')
+  @RequirePermission('vendor_logins', 'view')
   @ApiOkResponse({ type: VendorSeatEventPage })
   events(
     @CurrentUser() user: SessionUser,
@@ -64,6 +65,7 @@ export class VendorSeatsController {
 
   /** Sets a new password; the seat's open sessions end. */
   @Post(':seatId/password')
+  @RequirePermission('vendor_logins', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorSeatResponse })
   @ApiBadRequestResponse({ description: 'Invalid password.' })
@@ -78,6 +80,7 @@ export class VendorSeatsController {
 
   /** Switches the seat off: it cannot sign in and its sessions end. Its candidates stay. */
   @Post(':seatId/disable')
+  @RequirePermission('vendor_logins', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorSeatResponse })
   disable(
@@ -89,6 +92,7 @@ export class VendorSeatsController {
   }
 
   @Post(':seatId/enable')
+  @RequirePermission('vendor_logins', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorSeatResponse })
   enable(

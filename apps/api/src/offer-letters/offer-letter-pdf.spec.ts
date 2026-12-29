@@ -23,7 +23,7 @@ function letter(
 }
 
 const text = (value: OfferLetterResponse) =>
-  offerLetterPdf(value).toString('latin1');
+  offerLetterPdf(value, 'First Attempt').toString('latin1');
 const pageCount = (pdf: string) => pdf.match(/\/Type \/Page /g)?.length ?? 0;
 
 describe('offerLetterPdf', () => {
@@ -79,7 +79,9 @@ describe('offerLetterPdf with agency branding (T-1531)', () => {
 
   it('is the plain letter without branding', () => {
     expect(
-      offerLetterPdf(letter(), null).equals(offerLetterPdf(letter())),
+      offerLetterPdf(letter(), 'First Attempt', null).equals(
+        offerLetterPdf(letter(), 'First Attempt'),
+      ),
     ).toBe(true);
   });
 
@@ -89,6 +91,7 @@ describe('offerLetterPdf with agency branding (T-1531)', () => {
       .join('\n\n');
     const pdf = offerLetterPdf(
       letter({ renderedBody: body }),
+      'First Attempt',
       branding,
     ).toString('latin1');
     expect(pdf).toMatch(/q 144 0 0 48 56 \d+ cm \/Im0 Do Q/);
@@ -98,5 +101,27 @@ describe('offerLetterPdf with agency branding (T-1531)', () => {
     expect(
       pdf.match(/\(deepa\.example\.test \| 080 0000 0000\)/g),
     ).toHaveLength(pages);
+  });
+});
+
+describe('offerLetterPdf for another agency (T-2508d)', () => {
+  const long = letter({
+    renderedBody: Array(60)
+      .fill('This offer is subject to verification of your documents.')
+      .join('\n\n'),
+  });
+
+  it('names that agency in the heading, on the next pages and in the footer', () => {
+    const pdf = offerLetterPdf(long, 'Deepa Staffing').toString('latin1');
+    const pages = pageCount(pdf);
+    expect(pages).toBeGreaterThan(1);
+    // The heading on the first page, then a small one on each page after it.
+    expect(pdf.match(/\(Deepa Staffing\)/g)).toHaveLength(pages);
+    expect(pdf.match(/ Deepa Staffing\)/g)).toHaveLength(pages);
+    expect(pdf).not.toContain('First Attempt');
+  });
+
+  it("keeps First Attempt on First Attempt's letters", () => {
+    expect(text(long)).toContain('(First Attempt)');
   });
 });

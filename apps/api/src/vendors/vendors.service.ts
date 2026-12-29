@@ -32,11 +32,17 @@ import {
 import { payoutTotalsByVendor } from '../vendor-payouts/payout-totals.js';
 import {
   applyCustomChanges,
+  assertCustomFilter,
+  assertRequiredFilled,
+  customFilterWhere,
+  liveFieldOf,
   normalizeCustomChanges,
   readCustomValues,
-  type CustomChanges,
 } from '../custom-fields/custom-fields.js';
-import { hiddenFieldIds } from '../custom-fields/custom-fields.service.js';
+import {
+  hiddenFieldIds,
+  liveFieldDefs,
+} from '../custom-fields/custom-fields.service.js';
 import type { CreateVendorDto } from './dto/create-vendor.dto.js';
 import type { ListVendorsQuery, VendorSort } from './dto/list-vendors.query.js';
 import type { UpdateVendorDto } from './dto/update-vendor.dto.js';
@@ -413,6 +419,8 @@ export class VendorsService {
     if (query.filesWaiting) {
       extra.push({ documentRequests: { some: FILE_WAITING } });
     }
+    const custom = await this.customFilter(caller, query);
+    if (custom) extra.push(custom);
     const where: Prisma.VendorWhereInput =
       extra.length > 0 ? { AND: [base, ...extra] } : base;
     const [rows, total] = await this.prisma.$transaction([
@@ -476,12 +484,18 @@ export class VendorsService {
     await this.assertActiveManager(caller, ownerId);
     assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
     const { customFields, ...columns } = dto;
+    const customDefs = customFields
+      ? await liveFieldDefs(this.prisma, caller, 'VENDOR')
+      : [];
     const changes = customFields
-      ? await this.customChanges(this.prisma, caller, customFields)
+      ? normalizeCustomChanges(customDefs, customFields)
       : null;
+    const customValues = changes && applyCustomChanges({}, changes);
+    // The staff form sends `customFields`, even empty; then every required one must be filled (T-2425a).
+    assertRequiredFilled(customDefs, customValues ?? {});
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await this.insert(tx, columns, {
-        customFields: changes && applyCustomChanges({}, changes),
+        customFields: customValues,
         agencyId: caller.agencyId,
         ownerId,
         actorId: caller.id,
@@ -652,8 +666,11 @@ export class VendorsService {
       await this.assertActiveManager(caller, ownerId);
     }
     const { customFields, ...dtoColumns } = dto;
+    const customDefs = customFields
+      ? await liveFieldDefs(this.prisma, caller, 'VENDOR')
+      : [];
     const changes = customFields
-      ? await this.customChanges(this.prisma, caller, customFields)
+      ? normalizeCustomChanges(customDefs, customFields)
       : null;
     const row = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. The scope check in `editable` ran before it,
@@ -675,6 +692,11 @@ export class VendorsService {
       if (before.ownerId !== current.ownerId) {
         throw new ConflictException(CHANGED);
       }
+      // Merged into the values read under the lock, so two edits of different fields at once both land. An edit that
+      // carries `customFields` must leave every required one filled (T-2425a).
+      const customValues =
+        changes && applyCustomChanges(before.customFields, changes);
+      assertRequiredFilled(customDefs, customValues ?? {});
       // A suspended vendor leaves that state only by a reinstate, which is logged (T-854).
       if (before.status === 'SUSPENDED' && dto.status !== undefined) {
         throw new ConflictException(MUST_REINSTATE);
@@ -716,10 +738,7 @@ export class VendorsService {
         where: { id },
         data: {
           ...columns,
-          // Merged into the values read under the lock, so two edits of different fields at once both land.
-          ...(changes && {
-            customFields: applyCustomChanges(before.customFields, changes),
-          }),
+          ...(customValues && { customFields: customValues }),
           // Left out when the body names no manager, so a Manager's edit never writes back
           // the owner it read.
           ownerId: dto.ownerId === undefined ? undefined : ownerId,
@@ -995,25 +1014,22 @@ export class VendorsService {
     }));
   }
 
-  /** Checks the custom values of a request against the agency's live vendor fields the caller's role can see. */
-  private async customChanges(
-    db: Pick<Prisma.TransactionClient, 'customField'>,
+  /**
+   * The `where` of the list's custom field filter (T-2427, D-22407), or null without one. Only a live vendor field of
+   * the caller's agency that the role may see can be named: a hidden, archived or foreign one is a 400, so the filter
+   * never tells a role what a field it cannot see holds.
+   */
+  private async customFilter(
     caller: Caller,
-    input: Record<string, unknown>,
-  ): Promise<CustomChanges> {
-    if (Object.keys(input).length === 0) return {};
-    const defs = await db.customField.findMany({
-      where: {
-        agencyId: caller.agencyId,
-        entity: 'VENDOR',
-        archivedAt: null,
-        ...(caller.role && caller.role !== 'BOSS'
-          ? { NOT: { hiddenFromRoles: { has: caller.role } } }
-          : {}),
-      },
-      select: { id: true, label: true, type: true, options: true },
-    });
-    return normalizeCustomChanges(defs, input);
+    query: Pick<ListVendorsQuery, 'customField' | 'customValue'>,
+  ): Promise<Prisma.VendorWhereInput | null> {
+    assertCustomFilter(query);
+    if (!query.customField || !query.customValue) return null;
+    const defs = await liveFieldDefs(this.prisma, caller, 'VENDOR');
+    return customFilterWhere(
+      liveFieldOf(defs, query.customField, 'customField'),
+      query.customValue,
+    );
   }
 
   /** An active vendor in the caller's scope, or 404. Writes start here. */

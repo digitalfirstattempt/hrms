@@ -99,7 +99,10 @@ describe('WriteOffsService', () => {
         findFirst: vi.fn().mockResolvedValue({ id: INVOICE }),
         findUniqueOrThrow: vi
           .fn()
-          .mockResolvedValue({ client: { managerId: MANAGER } }),
+          .mockResolvedValue({
+            clientId: 'client-1',
+            client: { managerId: MANAGER },
+          }),
         update: vi.fn().mockResolvedValue({}),
         count: vi.fn().mockResolvedValue(0),
       },
@@ -370,8 +373,18 @@ describe('WriteOffsService', () => {
       });
       const message = `Deepa Me asked to write off ${formatRupees(60000)} on invoice INV-0009 of Deepa Textiles.`;
       expect(createNotifications).toHaveBeenCalledWith(tx, [
-        { userId: OTHER, kind: 'WRITE_OFF_ASKED', message },
-        { userId: MANAGER, kind: 'WRITE_OFF_ASKED', message },
+        {
+          userId: OTHER,
+          kind: 'WRITE_OFF_ASKED',
+          clientId: 'client-1',
+          message,
+        },
+        {
+          userId: MANAGER,
+          kind: 'WRITE_OFF_ASKED',
+          clientId: 'client-1',
+          message,
+        },
       ]);
     });
   });
@@ -477,6 +490,7 @@ describe('WriteOffsService', () => {
         {
           userId: OTHER,
           kind: 'WRITE_OFF_DECIDED',
+          clientId: 'client-1',
           message: `Deepa Me approved the write-off of ${formatRupees(60000)} on invoice INV-0009 of Deepa Textiles.`,
         },
       ]);

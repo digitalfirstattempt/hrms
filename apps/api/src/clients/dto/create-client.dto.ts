@@ -392,7 +392,8 @@ export class CreateClientDto {
   /**
    * Values of the agency's custom client fields (T-2421, D-22407), field id to value. On an edit only the fields sent
    * change; `null` (or empty text) clears one. An id that is not a live field, or a value of the wrong type, is a 400
-   * naming `customFields.<id>`.
+   * naming `customFields.<id>`. When the property is
+   * sent, even empty, every required field must end up filled (T-2425a).
    */
   @ApiPropertyOptional({
     type: 'object',

@@ -7,7 +7,7 @@
 export const VENDOR_AGREEMENT_DEFAULT_VERSION = 1;
 
 export const VENDOR_AGREEMENT_DEFAULT_BODY =
-  "By adding this vendor you confirm that the vendor has agreed to First Attempt's vendor terms: candidates are submitted only with their consent, candidate data is used only for the roles shared with the vendor, and commission is paid under the agreed payout terms.";
+  "By accepting this agreement you agree to these vendor terms: you submit candidates only with their consent, you use candidate data only for the roles shared with you, and your commission is paid under the agreed payout terms.";
 
 /** Longest agreement text a platform admin can publish. */
 export const MAX_VENDOR_AGREEMENT_BODY = 20000;

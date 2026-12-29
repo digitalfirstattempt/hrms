@@ -17,10 +17,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { POLICY_MANAGING_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { AcknowledgePolicyDto } from './dto/acknowledge-policy.dto.js';
 import { CreatePolicyDto } from './dto/create-policy.dto.js';
@@ -53,7 +52,7 @@ export class PoliciesController {
   }
 
   @Post()
-  @Roles(...POLICY_MANAGING_ROLES)
+  @RequirePermission('policies', 'create')
   @ApiCreatedResponse({ type: PolicyResponse })
   @ApiBadRequestResponse({ description: 'Missing or too long title or text.' })
   @ApiForbiddenResponse({ description: 'The role may not publish.' })
@@ -65,7 +64,7 @@ export class PoliciesController {
   }
 
   @Patch(':id')
-  @Roles(...POLICY_MANAGING_ROLES)
+  @RequirePermission('policies', 'edit')
   @ApiOkResponse({ type: PolicyResponse })
   @ApiBadRequestResponse({
     description: 'Invalid fields, or neither the title nor the text changed.',
@@ -96,7 +95,7 @@ export class PoliciesController {
   }
 
   @Post(':id/archive')
-  @Roles(...POLICY_MANAGING_ROLES)
+  @RequirePermission('policies', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: PolicyResponse })
   @ApiNotFoundResponse({ description: 'Not found or already archived.' })
@@ -108,7 +107,7 @@ export class PoliciesController {
   }
 
   @Get(':id/pending')
-  @Roles(...POLICY_MANAGING_ROLES)
+  @RequirePermission('policy_records', 'view')
   @ApiOkResponse({ type: PolicyPendingPage })
   @ApiNotFoundResponse({ description: 'Not found or archived.' })
   pending(
@@ -120,7 +119,7 @@ export class PoliciesController {
   }
 
   @Get(':id/changes')
-  @Roles(...POLICY_MANAGING_ROLES)
+  @RequirePermission('policy_records', 'view')
   @ApiOkResponse({ type: PolicyChangePage })
   @ApiNotFoundResponse({ description: 'Not found.' })
   changes(

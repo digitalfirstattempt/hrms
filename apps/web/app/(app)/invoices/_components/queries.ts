@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -448,12 +449,23 @@ export function useSetBillingDays() {
   });
 }
 
-/** First Attempt's own GSTIN, state and invoice details (`GET /company-settings`); only the Owner and Accounts may read it. */
+/** The agency's own GSTIN, state and invoice details (`GET /company-settings`); only the Owner and Accounts may read it. */
 export function useCompanySettings(enabled: boolean) {
   return useQuery({
     queryKey: [INVOICES, "company-settings"],
     queryFn: () => unwrap(api.GET("/company-settings")),
     enabled,
+  });
+}
+
+export type CompanySettingsChange = components["schemas"]["CompanySettingsChangeResponse"];
+
+/** Who changed the company details and when, each field before and after, newest first (`GET /company-settings/changes`, T-2210a); a save invalidates it with the settings. */
+export function useCompanySettingsChanges(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [INVOICES, "company-settings", "changes", page, pageSize],
+    queryFn: () => unwrap(api.GET("/company-settings/changes", { params: { query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -500,11 +512,13 @@ export function useDepositEntries(id: string, page: number) {
   });
 }
 
-/** Clients for the "open a deposit" picker (`GET /clients`, one small page). */
-export function useDepositClientOptions(q: string) {
-  return useQuery({
-    queryKey: [INVOICES, "deposit-clients", q],
-    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+/** Clients of any status for the "Add deposit" and staffing invoice pickers (`GET /clients`, a small page at a time with the next page on scroll, T-2444b). */
+export function useInvoiceClientOptions(q: string) {
+  return useInfiniteQuery({
+    queryKey: [INVOICES, "client-options", q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }

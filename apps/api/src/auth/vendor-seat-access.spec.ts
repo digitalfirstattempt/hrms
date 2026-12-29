@@ -11,6 +11,7 @@ import { VendorPortalNotificationsController } from '../vendor-portal/vendor-por
 import { VendorPortalIdentityController } from '../vendor-portal/vendor-portal-identity.controller.js';
 import { VendorPortalProfileController } from '../vendor-portal/vendor-portal-profile.controller.js';
 import { VendorPortalSlaController } from '../vendor-portal/vendor-portal-sla.controller.js';
+import { VendorPortalTrendsController } from '../vendor-portal/vendor-portal-trends.controller.js';
 import { VendorPortalSeatsController } from '../vendor-portal/vendor-portal-seats.controller.js';
 import { VendorPortalVerificationController } from '../vendor-portal/vendor-portal-verification.controller.js';
 import { VendorPortalController } from '../vendor-portal/vendor-portal.controller.js';
@@ -30,6 +31,7 @@ const CONTROLLERS: Ctor[] = [
   VendorPortalProfileController,
   VendorPortalIdentityController,
   VendorPortalSlaController,
+  VendorPortalTrendsController,
   VendorPortalSeatsController,
   VendorPortalVerificationController,
   VendorPortalTicketsController,
@@ -65,6 +67,8 @@ const SEAT_ALLOWED = [
   'VendorPortalRequirementsController.jdZip',
   'VendorPortalRequirementsController.list',
   'VendorPortalSlaController.list',
+  // T-2375d (D-22427): the dashboard's charts; a seat counts only the candidates it added.
+  'VendorPortalTrendsController.get',
 ].sort();
 
 function routes(controller: Ctor): { name: string; seat: boolean }[] {

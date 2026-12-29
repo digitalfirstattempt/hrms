@@ -26,13 +26,15 @@ export const OFFER_LETTER_PLACEHOLDERS = [
   { key: "clientName", label: "Client" },
   { key: "joiningDate", label: "Joining date" },
   { key: "ctc", label: "Annual CTC" },
+  // Filled when the letter is saved, so a stored version keeps the name it was given under (T-2508d).
+  { key: "agencyName", label: "Agency name" },
 ] as const;
 export type OfferLetterPlaceholder = (typeof OFFER_LETTER_PLACEHOLDERS)[number]["key"];
 
 /** The text used when a letter is prepared without its own. Edit it here: the web form shows it as the start. */
 export const OFFER_LETTER_DEFAULT_BODY = [
   "Dear {{candidateName}},",
-  "We are pleased to offer you the position of {{designation}} with {{clientName}}, through First Attempt.",
+  "We are pleased to offer you the position of {{designation}} with {{clientName}}, through {{agencyName}}.",
   "Your date of joining will be {{joiningDate}}. Your annual cost to company (CTC) will be {{ctc}}.",
   "This offer is subject to verification of your documents and references. Please confirm your acceptance with your recruiter before your joining date.",
   "We look forward to you joining the team.",
@@ -55,24 +57,25 @@ export const OFFER_LETTER_EMAIL_PLACEHOLDERS = [
   OFFER_LETTER_PLACEHOLDERS[0],
   OFFER_LETTER_PLACEHOLDERS[1],
   OFFER_LETTER_PLACEHOLDERS[2],
+  OFFER_LETTER_PLACEHOLDERS[5],
 ] as const;
 
 export const OFFER_LETTER_EMAIL_SUBJECT_MAX = 150;
 export const OFFER_LETTER_EMAIL_BODY_MAX = 2000;
 
 /** The shipped subject of the mail that carries a letter (T-790, D-123). The Owner's `offerLetters.emailSubject` setting (T-803) replaces it. */
-export const OFFER_LETTER_EMAIL_SUBJECT = "Your offer letter from First Attempt";
+export const OFFER_LETTER_EMAIL_SUBJECT = "Your offer letter from {{agencyName}}";
 
 /**
  * The shipped note that goes with the letter's PDF (T-790, D-123), with `{{placeholders}}` from
- * `OFFER_LETTER_EMAIL_PLACEHOLDERS`. It names the position and the client the letter names, and nothing else
+ * `OFFER_LETTER_EMAIL_PLACEHOLDERS`. It names the agency, the position and the client the letter names, and nothing else
  * (no CTC, no joining date: those are in the PDF). The Owner's `offerLetters.emailText` setting (T-803) replaces it.
  */
 export const OFFER_LETTER_EMAIL_BODY = [
   "Hello {{candidateName}},",
-  "Please find attached your offer letter from First Attempt for the position of {{designation}} with {{clientName}}.",
+  "Please find attached your offer letter from {{agencyName}} for the position of {{designation}} with {{clientName}}.",
   "If you have a question about it, reply to this email.",
-  "Thank you,\nFirst Attempt",
+  "Thank you,\n{{agencyName}}",
 ].join("\n\n");
 
 /** The names `text` uses as `{{name}}` that are not in `allowed`, once each, in order. The one scanner for letter and mail text. */

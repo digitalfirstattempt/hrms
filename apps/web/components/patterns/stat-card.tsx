@@ -65,7 +65,7 @@ const longestWord = (value: string) => Math.max(...value.split(" ").map((word) =
 
 /**
  * KPI tile: label, value, optional tinted icon chip, hint, delta line, secondary link and link. No `value` renders the
- * loading skeleton. With `secondary` the card itself is not one big link (links cannot nest): `href` then sits on the value.
+ * loading skeleton. In a card too narrow for both, the chip hides so the label stays whole (T-2567). With `secondary` the card itself is not one big link (links cannot nest): `href` then sits on the value.
  */
 export function StatCard({
   label,
@@ -94,10 +94,10 @@ export function StatCard({
         wholeLink && "transition-colors group-hover/stat:bg-muted/50 group-focus-visible/stat:ring-2 group-focus-visible/stat:ring-ring",
       )}
     >
-      <CardContent className="p-4">
+      <CardContent className="@container p-4">
         <div className={cn(Icon && "flex items-center gap-3")}>
           {Icon && (
-            <span data-slot="stat-icon" className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", ICON_TONE[tone])}>
+            <span data-slot="stat-icon" className={cn("hidden size-9 shrink-0 items-center @[8rem]:flex justify-center rounded-lg", ICON_TONE[tone])}>
               <Icon className="size-4" aria-hidden="true" />
             </span>
           )}
@@ -118,7 +118,7 @@ export function StatCard({
             )}
           </p>
         )}
-        {hint && ready && <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p>}
+        {hint && ready && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{hint}</p>}
         {computed && ready ? (
           <DeltaLine direction={computed.direction} text={statDeltaText(computed, compareLabel ?? "vs last month")} />
         ) : (

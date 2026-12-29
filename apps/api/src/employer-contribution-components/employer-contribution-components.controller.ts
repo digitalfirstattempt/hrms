@@ -18,13 +18,11 @@ import {
   ApiOkResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import {
-  EMPLOYER_CONTRIBUTION_COMPONENT_ROLES,
-  EMPLOYER_CONTRIBUTION_READ_ROLES,
-} from '@fa/shared';
+import { EMPLOYER_CONTRIBUTION_COMPONENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { EmployerContributionComponentsService } from './employer-contribution-components.service.js';
 import { CreateEmployerContributionComponentDto } from './dto/create-employer-contribution-component.dto.js';
@@ -44,13 +42,13 @@ import { UpdateEmployerContributionComponentDto } from './dto/update-employer-co
  * so nothing is row-scoped.
  */
 @Controller('employer-contribution-components')
-@Roles(...EMPLOYER_CONTRIBUTION_READ_ROLES)
 export class EmployerContributionComponentsController {
   constructor(
     private readonly components: EmployerContributionComponentsService,
   ) {}
 
   @Get()
+  @RequirePermission('payroll_settings', 'view')
   @ApiOkResponse({ type: EmployerContributionComponentPage })
   @ApiForbiddenResponse({
     description: 'Only the Owner and Accounts read them.',
@@ -63,6 +61,7 @@ export class EmployerContributionComponentsController {
   }
 
   @Get('preview')
+  @RequirePermission('payroll_settings', 'view')
   @ApiOkResponse({ type: EmployerCostPreviewResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts preview.' })
   @ApiNotFoundResponse({ description: 'This person was not found.' })
@@ -75,6 +74,7 @@ export class EmployerContributionComponentsController {
   }
 
   @Get('changes')
+  @RequirePermission('payroll_settings', 'view')
   @ApiOkResponse({ type: EmployerContributionComponentChangePage })
   @ApiForbiddenResponse({
     description: 'Only the Owner and Accounts read the log.',

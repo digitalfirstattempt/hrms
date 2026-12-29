@@ -17,6 +17,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
 import { ClientMinimumRequestsService } from './client-minimum-requests.service.js';
@@ -53,7 +54,7 @@ export class ClientBillingMinimumController {
   ) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('client_billing_rules', 'view')
   @ApiOkResponse({ type: BillingMinimumResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   get(
@@ -79,7 +80,7 @@ export class ClientBillingMinimumController {
   }
 
   @Get('exceptions')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('client_billing_rules', 'view')
   @ApiOkResponse({ type: MinimumExceptionPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   exceptions(
@@ -127,7 +128,7 @@ export class ClientBillingMinimumController {
   }
 
   @Get('changes')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('client_billing_rules', 'view')
   @ApiOkResponse({ type: MinimumChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   changes(
@@ -139,7 +140,7 @@ export class ClientBillingMinimumController {
   }
 
   @Get('requests')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('client_billing_rules', 'view')
   @ApiOkResponse({ type: MinimumRequestPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   listRequests(
@@ -152,7 +153,7 @@ export class ClientBillingMinimumController {
 
   /** A Manager asks for a month exception (T-1152, D-1126); the Owner adds one directly. */
   @Post('requests')
-  @Roles('MANAGER')
+  @RequirePermission('client_billing_rules', 'create')
   @ApiOkResponse({ type: MinimumRequestResponse })
   @ApiBadRequestResponse({ description: 'The request does not add up.' })
   @ApiConflictResponse({
@@ -198,7 +199,7 @@ export class ClientBillingMinimumController {
   }
 
   @Post('requests/:id/withdraw')
-  @Roles('MANAGER')
+  @RequirePermission('client_billing_rules', 'create')
   @ApiOkResponse({ type: MinimumRequestResponse })
   @ApiConflictResponse({ description: 'Decided already.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })

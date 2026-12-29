@@ -165,6 +165,7 @@ export class InvoicesController {
     const invoice = await this.invoices.findOne(user, id);
     const bytes = invoicePdf(
       invoice,
+      await this.branding.agencyName(user),
       await this.branding.invoiceBranding(user),
     );
     return new StreamableFile(bytes, {

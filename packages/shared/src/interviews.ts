@@ -153,6 +153,45 @@ export const INTERVIEW_RESULT_FILTER_LABEL: Record<InterviewResultFilter, string
   PENDING: "Pending",
 };
 
+/** The time choice of the Interviews list (`GET /interviews?when=`). */
+export const INTERVIEW_WHEN = ["TODAY", "UPCOMING", "PAST"] as const;
+export type InterviewWhen = (typeof INTERVIEW_WHEN)[number];
+
+/** Every `?status=` the Interviews list opens (D-22377): its tabs, an attended round, and each tracker result with Pending. */
+export const INTERVIEW_LIST_STATUSES = [...INTERVIEW_TAB_STATUSES, "COMPLETED", ...INTERVIEW_RESULT_FILTERS] as const;
+export type InterviewListStatus = (typeof INTERVIEW_LIST_STATUSES)[number];
+
+export type InterviewStatusQuery = {
+  status?: InterviewStatus;
+  result?: InterviewResultFilter;
+  phase?: InterviewPhase;
+  preAttendance?: InterviewTabStatus;
+  outcome?: InterviewOutcomeFilter;
+};
+
+const isTabStatus = (value: InterviewListStatus): value is InterviewTabStatus => (INTERVIEW_TAB_STATUSES as readonly string[]).includes(value);
+
+/**
+ * How a `?status=` reads `GET /interviews` (T-2470), for the web's list and the API's tab counts alike (T-2377a), so a
+ * count is always its list's total. "All" (`undefined`) and every tab are rounds before attendance
+ * (`phase=PRE_ATTENDANCE`), a tab adds `preAttendance` (Cancelled without the phase, which has no cancelled round,
+ * T-2560); Pending is a Scheduled round, so it keeps the phase. A value off the tabs (a KPI card's Selected, an older
+ * link's Completed) reads its own status or result without the phase, so its card's count and the list agree (D-22462).
+ * "All" of Today is every round not cancelled, attended ones included (`outcome=ALL`), so the list, its tab, the Today
+ * card and the dashboard tile are one number (T-2508, D-22508d). A dashboard `?outcome=` counts attended rounds too, so
+ * "All" under one has no phase either and lists exactly the rounds the dashboard counted (T-2507).
+ */
+export function interviewStatusQuery(status: InterviewListStatus | undefined, when?: InterviewWhen, outcome?: InterviewOutcomeFilter): InterviewStatusQuery {
+  if (status === undefined) {
+    if (outcome) return { outcome };
+    return when === "TODAY" ? { outcome: "ALL" } : { phase: "PRE_ATTENDANCE" };
+  }
+  if (status === "CANCELLED") return { preAttendance: status };
+  if (isTabStatus(status)) return { phase: "PRE_ATTENDANCE", preAttendance: status };
+  if (status === "PENDING") return { phase: "PRE_ATTENDANCE", result: status };
+  return status === "COMPLETED" ? { status } : { result: status };
+}
+
 /**
  * The stages with no interview result left to wait for (T-2507, D-22332): the candidate joined or was dropped, so a round
  * nobody marked is not Pending. The API's `pendingInterviewWhere` reads this list too.

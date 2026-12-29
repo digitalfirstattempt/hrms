@@ -18,7 +18,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateMeetingDto } from './dto/create-meeting.dto.js';
 import { ListMeetingsQuery } from './dto/list-meetings.query.js';
 import { MeetingPage, MeetingResponse } from './dto/meeting.response.js';
@@ -34,7 +34,7 @@ export class MeetingsController {
   constructor(private readonly meetings: MeetingsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
+  @RequirePermission('meetings', 'view')
   @ApiOkResponse({ type: MeetingPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -44,7 +44,7 @@ export class MeetingsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('meetings', 'create')
   @ApiCreatedResponse({ type: MeetingResponse })
   @ApiBadRequestResponse({
     description: 'Invalid input, or someone invited is outside your team.',
@@ -57,7 +57,7 @@ export class MeetingsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('meetings', 'edit')
   @ApiOkResponse({ type: MeetingResponse })
   @ApiBadRequestResponse({
     description: 'Invalid input, or someone invited is outside your team.',
@@ -74,7 +74,7 @@ export class MeetingsController {
 
   /** Cancels the meeting (archives it). */
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('meetings', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: MeetingResponse })
   @ApiForbiddenResponse({ description: 'Only the organiser cancels it.' })

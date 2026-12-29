@@ -9,6 +9,7 @@ import type { BillableJoining } from "./queries";
 import { RaiseInvoiceSheet } from "./raise-invoice-sheet";
 
 const mocks = vi.hoisted(() => ({ items: [] as unknown[], raise: vi.fn(), reset: vi.fn(), draft: vi.fn() }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("./eligibility-panel", () => ({ EligibilityPanel: () => null }));
 vi.mock("./queries", () => ({
   useBillableJoinings: () => ({

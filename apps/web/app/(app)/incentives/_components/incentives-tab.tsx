@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, canApproveIncentives, canPayIncentives, canSeeRequirementFee, isAccounts, isRecruiter, isTeamLead, type Role } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, INCENTIVE_STATUSES, INCENTIVE_STATUS_LABEL, canSeeRequirementFee, isRecruiter, isTeamLead, type Role } from "@fa/shared";
 import { Ban, Check, Coins, HandCoins, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -20,10 +20,12 @@ import { formatBusinessDate, formatMonth } from "@/lib/datetime";
 import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { describeIncentive, incentiveDueText } from "@/lib/incentive-text";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/permissions";
 import { ExpectedIncentives } from "./expected-incentives";
-import { describeIncentive, incentiveDueText, incentivePaidText } from "./format";
+import { incentivePaidText } from "./format";
 import { IncentiveStatusBadge } from "@/components/patterns/incentive-status-badge";
 import { PaySheet } from "./pay-sheet";
 import { ReasonDialog, type ReasonRequest } from "./reason-dialog";
@@ -50,10 +52,12 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
   const [reasoning, setReasoning] = useState<ReasonRequest | null>(null);
   const [paying, setPaying] = useState<Incentive | null>(null);
   const filtered = Boolean(q || status);
-  const mayDecide = canApproveIncentives(role);
-  const mayPay = canPayIncentives(role);
+  const mayDecide = useCan("incentives", "approve");
+  const mayPay = useCan("incentive_payments", "create");
+  const mayReverse = useCan("incentive_payments", "delete");
+  const seesExpected = useCan("incentive_forecast", "view");
   const showFee = canSeeRequirementFee(role);
-  const showActions = mayDecide || mayPay;
+  const showActions = mayDecide || mayPay || mayReverse;
   const totals = data?.totals;
   // Recruiters and Team Leads earn incentives; their own money against the client's payments (T-2155, FLOW-049).
   const earns = isRecruiter(role) || isTeamLead(role);
@@ -99,7 +103,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
       </div>
 
       {/* Accounts reads raised incentives only (`incentiveScope`), so the API gives it no expected ones. */}
-      {!isAccounts(role) && <ExpectedIncentives setParams={setParams} />}
+      {seesExpected && <ExpectedIncentives setParams={setParams} />}
 
       {error ? (
         <LoadError error={error} />
@@ -197,7 +201,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                               <Ban /> Cancel
                             </Button>
                           )}
-                          {mayPay && incentive.status === "PAID" && incentive.paidVia === "DIRECT" && (
+                          {mayReverse && incentive.status === "PAID" && incentive.paidVia === "DIRECT" && (
                             <Button variant="ghost" size="sm" onClick={() => setReasoning({ action: "reverse", incentive })} aria-label={`Reverse the payment of ${code}`}>
                               <Undo2 /> Reverse
                             </Button>

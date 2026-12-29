@@ -29,6 +29,7 @@ import { useCurrentUser } from "@/lib/session";
 import { currentMonthInIndia, formatDateTimeWithYear, formatMonth } from "@/lib/datetime";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
+import { useCan } from "@/lib/permissions";
 import {
   useAddException,
   useApproveRequest,
@@ -304,6 +305,7 @@ function Request({ clientId, request, isOwner, mine }: { clientId: string; reque
   const approve = useApproveRequest(clientId);
   const reject = useRejectRequest(clientId);
   const withdraw = useWithdrawRequest(clientId);
+  const canWithdraw = useCan("client_billing_rules", "create");
   const [rejecting, setRejecting] = useState(false);
   const pending = request.status === "PENDING";
   const tone = request.status === "APPROVED" ? "success" : request.status === "PENDING" ? "warning" : "neutral";
@@ -360,7 +362,7 @@ function Request({ clientId, request, isOwner, mine }: { clientId: string; reque
           </Button>
         </div>
       )}
-      {pending && mine && !isOwner && (
+      {pending && mine && canWithdraw && !isOwner && (
         <Button type="button" variant="ghost" size="sm" className="justify-self-start" disabled={withdraw.isPending} onClick={() => withdraw.mutate(request.id, { onSuccess: () => toast.success("Request withdrawn.") })}>
           <X /> Withdraw request
         </Button>

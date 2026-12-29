@@ -16,10 +16,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { MANAGEMENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { VendorCoversService } from './vendor-covers.service.js';
 import {
@@ -30,11 +29,11 @@ import {
 
 /** Vendor covers (recruiter cover) (T-2315, D-22315): Owner and Manager; the service checks which vendor and which cover. */
 @Controller('vendors/:id/covers')
-@Roles(...MANAGEMENT_ROLES)
 export class VendorCoversController {
   constructor(private readonly covers: VendorCoversService) {}
 
   @Get()
+  @RequirePermission('vendor_covers', 'view')
   @ApiOkResponse({ type: VendorCoverPage })
   @ApiForbiddenResponse({ description: 'Only the Owner or a Manager.' })
   @ApiNotFoundResponse({ description: 'Not found or not yours.' })
@@ -47,6 +46,7 @@ export class VendorCoversController {
   }
 
   @Post()
+  @RequirePermission('vendor_covers', 'create')
   @ApiCreatedResponse({ type: VendorCoverResponse })
   @ApiBadRequestResponse({ description: 'Dates or person not allowed.' })
   @ApiNotFoundResponse({
@@ -64,7 +64,7 @@ export class VendorCoversController {
   @Post(':coverId/cancel')
   @HttpCode(200)
   // Widened: the covering and the covered recruiter may end their own cover; the service checks who is involved.
-  @Roles(...MANAGEMENT_ROLES, 'RECRUITER')
+  @RequirePermission('vendor_covers', 'delete')
   @ApiOkResponse({ type: VendorCoverResponse })
   @ApiNotFoundResponse({ description: 'Not found or not your cover.' })
   @ApiConflictResponse({ description: 'Already finished.' })

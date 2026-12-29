@@ -1601,8 +1601,12 @@ describe('EmployeeDeploymentLifecycleService', () => {
         AGENCY,
         '2026-12-01',
         '2026-12-31',
+        // The whole person, so their weekly offs resolve by employee, group and department (T-2331a).
+        expect.objectContaining({
+          id: expect.any(String) as string,
+          department: 'Ops',
+        }),
         tx,
-        'Ops',
       );
       expect(workingDaysIn).toHaveBeenNthCalledWith(
         1,

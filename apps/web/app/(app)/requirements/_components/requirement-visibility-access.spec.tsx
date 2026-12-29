@@ -7,6 +7,7 @@ import { answerGets, apiOk, apiRefused, openPickers, pageOf, pickerText, queries
 import { RequirementVisibilityAccess } from "./requirement-visibility-access";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn() }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("@/lib/api/client", () => ({ api }));
 
 const vendor = (n: number) => ({ id: `v${n}`, name: `Deepa Vendor ${n}`, code: n });

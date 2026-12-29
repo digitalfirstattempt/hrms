@@ -33,11 +33,3 @@ export const INVOICE_DRAFT_WRITE_ROLES = INVOICE_WRITE_ROLES;
 
 /** Roles that approve or reject: the Owner and the client's Manager. Accounts, who drafts, never decides; only the Owner can do both (D-253). */
 export const INVOICE_DRAFT_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
-
-export function canWriteInvoiceDraft(role: Role): boolean {
-  return INVOICE_DRAFT_WRITE_ROLES.some((r) => r === role);
-}
-
-export function canDecideInvoiceDraft(role: Role): boolean {
-  return INVOICE_DRAFT_DECIDE_ROLES.some((r) => r === role);
-}

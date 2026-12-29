@@ -27,6 +27,9 @@ export type VendorPerformanceSort = (typeof VENDOR_PERFORMANCE_SORTS)[number];
  */
 export class VendorPerformanceQuery extends OmitType(ListVendorsQuery, [
   'sort',
+  // The list's own filter (T-2427): the performance page has no custom fields, so it refuses them rather than ignore them.
+  'customField',
+  'customValue',
 ] as const) {
   @ApiPropertyOptional({ enum: VENDOR_PERFORMANCE_SORTS, default: 'name' })
   @IsOptional()

@@ -27,14 +27,11 @@ import {
   ApiProduces,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
-import {
-  VENDOR_REGISTRATION_DOCUMENT_FIELDS,
-  VENDOR_REGISTRATION_ROLES,
-} from '@fa/shared';
+import { VENDOR_REGISTRATION_DOCUMENT_FIELDS } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Public } from '../auth/public.decorator.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
 import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
@@ -106,11 +103,11 @@ const RegistrationForm = () =>
 
 /** Staff side of vendor self-registration (T-1905, D-1930): Owner and Managers issue and close links. */
 @Controller('vendor-registration/links')
-@Roles(...VENDOR_REGISTRATION_ROLES)
 export class VendorRegistrationController {
   constructor(private readonly links: VendorRegistrationLinksService) {}
 
   @Post()
+  @RequirePermission('vendor_registration_links', 'create')
   @ApiCreatedResponse({ type: CreatedVendorRegistrationLinkResponse })
   create(
     @CurrentUser() user: SessionUser,
@@ -120,6 +117,7 @@ export class VendorRegistrationController {
   }
 
   @Get()
+  @RequirePermission('vendor_registration_links', 'view')
   @ApiOkResponse({ type: VendorRegistrationLinkPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -129,6 +127,7 @@ export class VendorRegistrationController {
   }
 
   @Post(':id/revoke')
+  @RequirePermission('vendor_registration_links', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorRegistrationLinkResponse })
   @ApiNotFoundResponse({ description: 'Link not found or not yours.' })
@@ -255,11 +254,11 @@ export class VendorRegistrationPublicController {
  * link (T-2090, D-2200).
  */
 @Controller('vendor-registration/public-page')
-@Roles(...VENDOR_REGISTRATION_ROLES)
 export class VendorRegistrationPublicPageController {
   constructor(private readonly links: VendorRegistrationLinksService) {}
 
   @Get()
+  @RequirePermission('vendor_registration_links', 'view')
   @ApiOkResponse({ type: VendorPublicRegistrationPageResponse })
   page(
     @CurrentUser() user: SessionUser,
@@ -269,6 +268,7 @@ export class VendorRegistrationPublicPageController {
 
   /** Makes the page's link, shown only in this answer; a link made before stops working. Owner only (T-2090, D-2200). */
   @Post('link')
+  @RequirePermission('vendor_registration_links', 'create')
   @ApiCreatedResponse({ type: CreatedVendorPublicRegistrationPageResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner makes the link.' })
   makeLink(

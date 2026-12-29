@@ -647,6 +647,7 @@ export class BillingDisputesService {
       where: { id: found.invoiceId },
       select: {
         number: true,
+        clientId: true,
         clientName: true,
         client: { select: { managerId: true } },
       },
@@ -661,6 +662,7 @@ export class BillingDisputesService {
       recipients.map((userId) => ({
         userId,
         kind: 'DISPUTE_ASKED' as const,
+        clientId: invoice.clientId,
         message: `${caller.name} proposed a resolution of the dispute on invoice ${invoice.number} of ${invoice.clientName}.`,
       })),
     );
@@ -677,6 +679,7 @@ export class BillingDisputesService {
       {
         userId: row.proposedBy.id,
         kind: 'DISPUTE_DECIDED' as const,
+        clientId: row.invoice.clientId,
         message: `${caller.name} ${verb} the ${verb === 'withdrew' ? 'dispute, with your resolution waiting, on' : 'resolution of the dispute on'} invoice ${row.invoice.number} of ${row.invoice.clientName}.`,
       },
     ]);

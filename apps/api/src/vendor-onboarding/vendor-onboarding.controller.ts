@@ -1,9 +1,8 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse } from '@nestjs/swagger';
-import { VENDOR_ONBOARDING_READ_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import {
   ListVendorOnboardingQuery,
   VendorOnboardingTimelineQuery,
@@ -20,11 +19,11 @@ import { VendorOnboardingService } from './vendor-onboarding.service.js';
  * vendors they manage and the drafts they started, the Owner everything.
  */
 @Controller('vendor-onboarding')
-@Roles(...VENDOR_ONBOARDING_READ_ROLES)
 export class VendorOnboardingController {
   constructor(private readonly onboarding: VendorOnboardingService) {}
 
   @Get()
+  @RequirePermission('vendor_onboarding', 'view')
   @ApiOkResponse({ type: VendorOnboardingPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -34,6 +33,7 @@ export class VendorOnboardingController {
   }
 
   @Get(':vendorId')
+  @RequirePermission('vendor_onboarding', 'view')
   @ApiOkResponse({ type: VendorOnboardingDetail })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   detail(
@@ -44,6 +44,7 @@ export class VendorOnboardingController {
   }
 
   @Get(':vendorId/timeline')
+  @RequirePermission('vendor_onboarding', 'view')
   @ApiOkResponse({ type: VendorOnboardingEventPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   timeline(

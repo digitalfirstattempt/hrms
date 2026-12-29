@@ -18,6 +18,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/permissions";
 import { useReceipts, type Receipt } from "./queries";
 
 const ALL = "all";
@@ -40,6 +41,8 @@ export function ReceiptsTab({
   onVoid: (receipt: Receipt) => void;
 }) {
   const { searchParams, page } = useListParams();
+  const canAllocate = useCan("receipts", "edit") && canWrite;
+  const canVoid = useCan("receipts", "delete") && canWrite;
   const q = searchParams.get("q") ?? "";
   const balanceOnly = searchParams.get("show") === BALANCE;
   const { data, isPending, error, isFetching } = useReceipts({ q: q || undefined, unallocated: balanceOnly || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
@@ -89,7 +92,7 @@ export function ReceiptsTab({
                 <TableHead className="text-overline uppercase">Paid by</TableHead>
                 <TableHead className="text-overline text-right uppercase">Amount</TableHead>
                 <TableHead className="text-overline text-right uppercase">Unallocated</TableHead>
-                {canWrite && (
+                {(canAllocate || canVoid) && (
                   <TableHead className={cn("w-0", STICKY_ACTION)}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -116,14 +119,14 @@ export function ReceiptsTab({
                     <span className="block text-xs text-muted-foreground">{formatPaise(receipt.allocatedPaise)} allocated</span>
                   </TableCell>
                   <TableCell className={cn("text-right whitespace-nowrap", receipt.unallocatedPaise > 0 && "font-medium text-warning")}>{receipt.voided ? "—" : formatPaise(receipt.unallocatedPaise)}</TableCell>
-                  {canWrite && (
+                  {(canAllocate || canVoid) && (
                     <TableCell className={cn("text-right whitespace-nowrap", STICKY_ACTION)}>
-                      {!receipt.voided && receipt.unallocatedPaise > 0 && (
+                      {canAllocate && !receipt.voided && receipt.unallocatedPaise > 0 && (
                         <Button variant="outline" size="sm" onClick={() => onAllocate(receipt)} aria-label={`Allocate ${receiptCode(receipt.code)} from ${receipt.client.name}`}>
                           Allocate
                         </Button>
                       )}
-                      {!receipt.voided && receipt.allocatedPaise === 0 && (
+                      {canVoid && !receipt.voided && receipt.allocatedPaise === 0 && (
                         <Button variant="ghost" size="sm" className="ml-1" onClick={() => onVoid(receipt)} aria-label={`Void ${receiptCode(receipt.code)} from ${receipt.client.name}`}>
                           <Ban /> Void
                         </Button>

@@ -48,7 +48,7 @@ describe('payslip helpers', () => {
 
 describe('payslipPdf', () => {
   it('prints the employee, the period and the pay', () => {
-    const text = payslipPdf(PAYSLIP).toString('latin1');
+    const text = payslipPdf(PAYSLIP, 'First Attempt').toString('latin1');
     expect(text.startsWith('%PDF-')).toBe(true);
     expect(text).toContain('(Payslip for October 2026)');
     expect(text).toContain('(PAY-0012)');
@@ -67,15 +67,18 @@ describe('payslipPdf', () => {
 
 describe('payslipPdf for part of a month (T-2508, D-22508b)', () => {
   it('prints the days it pays and how many of the month they are', () => {
-    const text = payslipPdf({
-      ...PAYSLIP,
-      partMonth: {
-        from: '2026-10-19',
-        to: '2026-10-31',
-        paidDays: 12,
-        workingDays: 27,
+    const text = payslipPdf(
+      {
+        ...PAYSLIP,
+        partMonth: {
+          from: '2026-10-19',
+          to: '2026-10-31',
+          paidDays: 12,
+          workingDays: 27,
+        },
       },
-    }).toString('latin1');
+      'First Attempt',
+    ).toString('latin1');
     expect(text).toContain('(19 Oct 2026 to 31 Oct 2026)');
     expect(text).toContain(
       '(12 of 27 working days. The final settlement paid the days before.)',
@@ -84,7 +87,9 @@ describe('payslipPdf for part of a month (T-2508, D-22508b)', () => {
   });
 
   it('prints no paid days line for a whole month', () => {
-    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain('Paid days');
+    expect(
+      payslipPdf(PAYSLIP, 'First Attempt').toString('latin1'),
+    ).not.toContain('Paid days');
   });
 });
 
@@ -115,7 +120,9 @@ describe('payslipPdf with deductions', () => {
   };
 
   it('prints gross, each deduction, the total and net pay', () => {
-    const text = payslipPdf(WITH_DEDUCTIONS).toString('latin1');
+    const text = payslipPdf(WITH_DEDUCTIONS, 'First Attempt').toString(
+      'latin1',
+    );
     expect(text).toContain('(INR 35,000.00)');
     expect(text).toContain('(Provident fund)');
     expect(text).toContain('(- INR 4,200.00)');
@@ -127,7 +134,7 @@ describe('payslipPdf with deductions', () => {
   });
 
   it('without deductions still prints zero and net equal to gross', () => {
-    const text = payslipPdf(PAYSLIP).toString('latin1');
+    const text = payslipPdf(PAYSLIP, 'First Attempt').toString('latin1');
     expect(text).toContain('(Deductions)');
     expect(text).toContain('(INR 0.00)');
     expect(text).not.toContain('(Total deductions)');
@@ -175,7 +182,7 @@ describe('payslipPdf with earnings', () => {
   };
 
   it('prints each earning, total earnings and net = earnings - deductions', () => {
-    const text = payslipPdf(WITH_EARNINGS).toString('latin1');
+    const text = payslipPdf(WITH_EARNINGS, 'First Attempt').toString('latin1');
     expect(text).toContain('(Conveyance allowance)');
     expect(text).toContain('(+ INR 1,600.00)');
     expect(text).toContain('(Incentive)');
@@ -186,31 +193,34 @@ describe('payslipPdf with earnings', () => {
   });
 
   it('without earnings prints no total earnings row', () => {
-    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
-      '(Total earnings)',
-    );
+    expect(
+      payslipPdf(PAYSLIP, 'First Attempt').toString('latin1'),
+    ).not.toContain('(Total earnings)');
   });
 
   it('lists employer contributions apart from net pay, and none when there are none', () => {
-    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
-      'Employer contributions',
-    );
-    const text = payslipPdf({
-      ...PAYSLIP,
-      employerContributionsPaise: 421_481,
-      employerContributions: [
-        {
-          name: 'Employer PF',
-          kind: 'PERCENT_OF_GROSS',
-          value: 1200,
-          capPaise: null,
-          wageBase: 'GROSS',
-          wageCeilingPaise: null,
-          ceilingRule: 'CAP_BASE',
-          amountPaise: 421_481,
-        },
-      ],
-    }).toString('latin1');
+    expect(
+      payslipPdf(PAYSLIP, 'First Attempt').toString('latin1'),
+    ).not.toContain('Employer contributions');
+    const text = payslipPdf(
+      {
+        ...PAYSLIP,
+        employerContributionsPaise: 421_481,
+        employerContributions: [
+          {
+            name: 'Employer PF',
+            kind: 'PERCENT_OF_GROSS',
+            value: 1200,
+            capPaise: null,
+            wageBase: 'GROSS',
+            wageCeilingPaise: null,
+            ceilingRule: 'CAP_BASE',
+            amountPaise: 421_481,
+          },
+        ],
+      },
+      'First Attempt',
+    ).toString('latin1');
     expect(text).toContain('(Employer PF)');
     expect(text).toContain('(INR 4,214.81)');
     expect(text).toContain('not taken from your pay');
@@ -230,16 +240,16 @@ describe('payslipPdf with unpaid leave', () => {
   };
 
   it('prints the unpaid days and the pay taken off, and the net after it', () => {
-    const text = payslipPdf(WITH_LEAVE).toString('latin1');
+    const text = payslipPdf(WITH_LEAVE, 'First Attempt').toString('latin1');
     expect(text).toContain('(Unpaid leave \\(2.5 days\\))');
     expect(text).toContain('(- INR 2,500.00)');
     expect(text).toContain('(INR 24,500.00)');
   });
 
   it('without unpaid leave prints no such row', () => {
-    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain(
-      'Unpaid leave',
-    );
+    expect(
+      payslipPdf(PAYSLIP, 'First Attempt').toString('latin1'),
+    ).not.toContain('Unpaid leave');
   });
 });
 
@@ -254,7 +264,7 @@ describe('payslipPdf for a week (T-506)', () => {
   };
 
   it('names the week, prints the Monday to Sunday period and the weekly pay', () => {
-    const text = payslipPdf(WEEKLY).toString('latin1');
+    const text = payslipPdf(WEEKLY, 'First Attempt').toString('latin1');
     expect(text).toContain('(Payslip for the week of 28 Sept 2026)');
     expect(text).toContain('(28 Sept 2026 to 4 Oct 2026)');
     expect(text).toContain('(INR 9,000.00)');
@@ -277,31 +287,37 @@ describe('payslipPdf week and detail edges (T-506)', () => {
   };
 
   it('prints a week that runs over the year end as Monday to Sunday', () => {
-    const text = payslipPdf(WEEKLY).toString('latin1');
+    const text = payslipPdf(WEEKLY, 'First Attempt').toString('latin1');
     expect(text).toContain('(Payslip for the week of 28 Dec 2026)');
     expect(text).toContain('(28 Dec 2026 to 3 Jan 2027)');
     expect(text).toContain('(INR 1,234.57)');
   });
 
   it('prints a week over a leap day', () => {
-    const text = payslipPdf({
-      ...WEEKLY,
-      month: '2024-02',
-      weekStart: '2024-02-26',
-    }).toString('latin1');
+    const text = payslipPdf(
+      {
+        ...WEEKLY,
+        month: '2024-02',
+        weekStart: '2024-02-26',
+      },
+      'First Attempt',
+    ).toString('latin1');
     expect(text).toContain('(26 Feb 2024 to 3 Mar 2024)');
   });
 
   it('prints a dash for a missing designation, department and joining date', () => {
-    const text = payslipPdf({
-      ...WEEKLY,
-      employee: {
-        ...WEEKLY.employee,
-        designation: null,
-        department: null,
-        joiningDate: null,
+    const text = payslipPdf(
+      {
+        ...WEEKLY,
+        employee: {
+          ...WEEKLY.employee,
+          designation: null,
+          department: null,
+          joiningDate: null,
+        },
       },
-    }).toString('latin1');
+      'First Attempt',
+    ).toString('latin1');
     expect(text.match(/\(-\)/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -315,20 +331,27 @@ describe('payslipPdf week and detail edges (T-506)', () => {
   it('says "1 day" and "0.5 days" for unpaid leave', () => {
     const base = { ...PAYSLIP, unpaidLeavePaise: 10_000 };
     expect(
-      payslipPdf({ ...base, unpaidLeaveDays: 1 }).toString('latin1'),
+      payslipPdf({ ...base, unpaidLeaveDays: 1 }, 'First Attempt').toString(
+        'latin1',
+      ),
     ).toContain('(Unpaid leave \\(1 day\\))');
     expect(
-      payslipPdf({ ...base, unpaidLeaveDays: 0.5 }).toString('latin1'),
+      payslipPdf({ ...base, unpaidLeaveDays: 0.5 }, 'First Attempt').toString(
+        'latin1',
+      ),
     ).toContain('(Unpaid leave \\(0.5 days\\))');
   });
 
   it('prints no unpaid leave row when the pay taken off is zero', () => {
     expect(
-      payslipPdf({
-        ...PAYSLIP,
-        unpaidLeaveDays: 0.5,
-        unpaidLeavePaise: 0,
-      }).toString('latin1'),
+      payslipPdf(
+        {
+          ...PAYSLIP,
+          unpaidLeaveDays: 0.5,
+          unpaidLeavePaise: 0,
+        },
+        'First Attempt',
+      ).toString('latin1'),
     ).not.toContain('Unpaid leave');
   });
 });
@@ -353,7 +376,7 @@ describe('payslipPdf with TDS', () => {
   };
 
   it('prints the TDS line by its name and amount in the deductions', () => {
-    const text = payslipPdf(WITH_TDS).toString('latin1');
+    const text = payslipPdf(WITH_TDS, 'First Attempt').toString('latin1');
     expect(text).toContain('(TDS \\(new regime\\))');
     expect(text).toContain('(- INR 1,500.00)');
   });
@@ -378,15 +401,37 @@ describe('payslipPdf with agency branding (T-1531)', () => {
   };
 
   it('is the plain payslip without branding', () => {
-    expect(payslipPdf(PAYSLIP, null).equals(payslipPdf(PAYSLIP))).toBe(true);
-    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain('/XObject');
+    expect(
+      payslipPdf(PAYSLIP, 'First Attempt', null).equals(
+        payslipPdf(PAYSLIP, 'First Attempt'),
+      ),
+    ).toBe(true);
+    expect(
+      payslipPdf(PAYSLIP, 'First Attempt').toString('latin1'),
+    ).not.toContain('/XObject');
   });
 
   it('draws the logo and the footer line', () => {
-    const pdf = payslipPdf(PAYSLIP, branding).toString('latin1');
+    const pdf = payslipPdf(PAYSLIP, 'First Attempt', branding).toString(
+      'latin1',
+    );
     expect(pdf).toContain('/XObject << /Im0');
     expect(pdf).toMatch(/q 144 0 0 48 56 \d+ cm \/Im0 Do Q/);
     expect(pdf).toContain('1 0 0 rg');
     expect(pdf).toContain('(deepa.example.test | 080 0000 0000)');
+  });
+});
+
+describe('payslipPdf for another agency (T-2508d)', () => {
+  it('is headed by the name of the agency that paid it, never First Attempt', () => {
+    const pdf = payslipPdf(PAYSLIP, 'Deepa Staffing').toString('latin1');
+    expect(pdf).toContain('(Deepa Staffing)');
+    expect(pdf).not.toContain('First Attempt');
+  });
+
+  it('keeps the First Attempt heading on its own payslips', () => {
+    expect(payslipPdf(PAYSLIP, 'First Attempt').toString('latin1')).toContain(
+      '(First Attempt)',
+    );
   });
 });

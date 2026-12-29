@@ -8,7 +8,7 @@ import { HelperPanel } from "@/components/patterns/helper-panel";
 import { ReviewCards, type ReviewSection } from "@/components/patterns/review-cards";
 import { stillWrong, WizardLayout, type WizardStep } from "@/components/patterns/wizard-layout";
 import { ApiError } from "@/lib/api/errors";
-import { clientFormProblems, clientFormSave, formText } from "./client-body";
+import { clientFormProblems, clientFormSave, formText, withoutProblem } from "./client-body";
 import { useClientFormFields } from "./client-form-fields";
 import { tabOfField } from "./client-form-tabs";
 import {
@@ -38,7 +38,7 @@ const STEP_ICON: Record<ClientWizardStep, LucideIcon> = {
 
 /**
  * Add client as a full-page wizard on `WizardLayout` (T-2447, D-22447, CH-16; the shape of `/vendors/new`): one step per
- * tab the add sheet fills on create (the Client Type picks them), then Review. The fields, defaults and body are the
+ * edit sheet tab that holds fields on create (the Client Type picks them), then Review. The fields and body are the edit
  * sheet's (`useClientFormFields`, `clientFormSave`); every step's inputs stay mounted (`hidden` when not current), so one
  * form holds the whole client. Continue checks the step: the inputs' own limits and the form's checks (fee, sourcing fee,
  * GSTIN, starting terms). An error goes as soon as its field is valid. Add client checks every step, then sends once; a
@@ -62,7 +62,13 @@ export function ClientWizardForm({
   const create = useCreateClient();
   const [problems, setProblems] = useState<Record<string, string>>({});
   const touch = () => onDirty?.(true);
-  const { serviceType, blocks, choices, labels } = useClientFormFields(null, { errors: problems, onEdit: touch });
+  const { serviceType, blocks, choices, labels } = useClientFormFields(null, {
+    errors: problems,
+    onEdit: (field) => {
+      touch();
+      if (field) setProblems((shown) => withoutProblem(shown, field));
+    },
+  });
   const wizardSteps = clientWizardSteps(serviceType);
   const last = wizardSteps.length - 1;
 

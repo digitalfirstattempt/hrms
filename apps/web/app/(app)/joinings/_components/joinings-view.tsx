@@ -6,7 +6,6 @@ import {
   JOINING_STATUSES,
   ROLE_LABEL,
   canAccess,
-  canReadReplacementCases,
   canScheduleJoining,
   findNavItem,
   isMonth,
@@ -85,7 +84,7 @@ export function JoiningsView() {
   const me = useCurrentUser();
   const item = findNavItem("joinings", me.role);
   const { searchParams, page, setParams } = useListParams();
-  const canSeeReplacements = canReadReplacementCases(me.role);
+  const canSeeReplacements = useCan("replacement_cases", "view");
   const requested = joiningView(searchParams.get("view"));
   // Replacement cases are for the roles that read them; anyone else asking for the tab gets the month view.
   const view = requested === "replacements" && !canSeeReplacements ? "month" : requested;

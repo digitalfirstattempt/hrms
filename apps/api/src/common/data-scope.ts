@@ -1239,6 +1239,20 @@ export function vendorCandidateScope(vendor: {
 }
 
 /**
+ * `vendorCandidateScope` as a SQL condition on the `candidates` table aliased `c`, for the stage breakdown Prisma cannot
+ * group (T-2375d). Same cases as `vendorCandidateScope`; change both together.
+ */
+export function vendorCandidateScopeSql(vendor: {
+  id: string;
+  userId: string;
+  isMain: boolean;
+}): Prisma.Sql {
+  return vendor.isMain
+    ? Prisma.sql`c."vendorId" = ${vendor.id}`
+    : Prisma.sql`c."vendorId" = ${vendor.id} AND c."submittedByVendorUserId" = ${vendor.userId}`;
+}
+
+/**
  * Every candidate of one vendor, whichever of its logins added it. For portal code that only the
  * main login reaches (tickets, D-370); a route a seat can use takes `vendorCandidateScope`.
  */

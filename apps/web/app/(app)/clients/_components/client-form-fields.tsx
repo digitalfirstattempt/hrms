@@ -36,15 +36,18 @@ import {
   type ClientStatus,
 } from "@fa/shared";
 import { useState } from "react";
+import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useCustomFields } from "@/lib/custom-field-list";
+import { customTexts, type CustomTexts } from "@/lib/custom-fields";
 import { basisPointsToPercentInput, paiseToRupeeInput } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { useServiceTypeOptions } from "./service-type-options";
-import { AGENCY_DEFAULT, clientFormShape, sendsStartingTerms, type ClientFormChoices } from "./client-body";
+import { AGENCY_DEFAULT, CUSTOM_PREFIX, clientFormShape, sendsStartingTerms, type ClientFormChoices } from "./client-body";
 import { ClientLocationFields, initialClientLocationRows, type ClientLocationRow } from "./client-location-fields";
 import { CommercialTermsFields, draftToTerms, useTermsDraft } from "./commercial-terms-fields";
 import { useClient, useManagerOptions, useOnboardingOwnerOptions, type Client } from "./queries";
@@ -53,12 +56,13 @@ import { useClient, useManagerOptions, useOnboardingOwnerOptions, type Client } 
 export type ClientFormBlock = [field: string, node: React.ReactNode];
 
 /**
- * The fields of the client form, shared by the add / edit sheet and the `/clients/new` wizard (T-2447, D-22447): their
+ * The fields of the client form, shared by the edit sheet and the `/clients/new` wizard (T-2447, D-22447): their
  * state, the blocks to render (keyed by API property, so the caller places them in its tabs or steps) and the choices
  * the body builder (`clientFormSave`) reads. `errors` holds the caller's own checks by API property (the API's come from
- * the `Form` around the blocks); `onEdit` runs on every change a select, checkbox or location row makes.
+ * the `Form` around the blocks); `onEdit` runs on every change a select, checkbox or location row makes, and on a custom
+ * field with its property, whose error the caller drops (the text is held here, so it is newer than the caller's checks).
  */
-export function useClientFormFields(client: Client | null, { errors = {}, onEdit }: { errors?: Readonly<Record<string, string>>; onEdit?: () => void } = {}) {
+export function useClientFormFields(client: Client | null, { errors = {}, onEdit }: { errors?: Readonly<Record<string, string>>; onEdit?: (field?: string) => void } = {}) {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
   const managers = useManagerOptions(meIsOwner);
@@ -90,6 +94,12 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
   const fieldsFor = clientFieldsForServiceType(serviceType);
   const draft = useTermsDraft({ model: fieldsFor.commercialModels[0] ?? "FLAT", feePaise: null, feeBasisPoints: null, minFeePaise: null, feeBase: null, slabs: [], milestones: [] });
 
+  // The agency's own client fields (T-2425): what was typed, over the stored value of a field not touched yet.
+  const customFields = useCustomFields("CLIENT").data?.items ?? [];
+  const [typed, setTyped] = useState<CustomTexts>({});
+  const texts = { ...customTexts(customFields, client?.customFields), ...typed };
+  const customErrors = Object.fromEntries(Object.entries(errors).flatMap(([field, message]) => (field.startsWith(CUSTOM_PREFIX) ? [[field.slice(CUSTOM_PREFIX.length), message]] : [])));
+
   // The current manager stays choosable even when they are no longer an active Manager.
   const managerOptions = managers.data?.items.map((m) => ({ id: m.id, name: m.name })) ?? [];
   if (client && client.manager.id !== me.id && !managerOptions.some((m) => m.id === client.manager.id)) {
@@ -107,11 +117,9 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
     };
 
   const effectiveStatus: ClientStatus = status ?? live?.status ?? "ON_HOLD";
-  // Active only once the client is approved (T-2052, D-2171); a new client starts On hold. A client that is Active
-  // keeps its own status in the list, so the select never shows a value it does not offer.
-  const statusOptions: readonly ClientStatus[] = live
-    ? CLIENT_STATUSES.filter((s) => s !== "ACTIVE" || live.approvalStatus === "APPROVED" || s === live.status)
-    : ["ON_HOLD"];
+  // Active only once the client is approved (T-2052, D-2171). A client that is Active keeps its own status in the list,
+  // so the select never shows a value it does not offer. A new client starts On hold and gets no status select.
+  const statusOptions: readonly ClientStatus[] = live ? CLIENT_STATUSES.filter((s) => s !== "ACTIVE" || live.approvalStatus === "APPROVED" || s === live.status) : [];
 
   const changeServiceType = (next: ClientServiceType) => {
     onEdit?.();
@@ -137,6 +145,7 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
     sourcingBasis,
     locations,
     commercial: sendsStartingTerms({ client, meIsOwner }) && startingTerms ? draftToTerms(draft) : null,
+    custom: { fields: customFields, texts },
   });
 
   /** The chosen manager and onboarding owner in words, for a review. */
@@ -263,6 +272,22 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
           className="font-mono uppercase"
         />
       </Field>,
+    ],
+    [
+      "customFields",
+      customFields.length > 0 && (
+        <CustomFieldInputs
+          key="customFields"
+          fields={customFields}
+          texts={texts}
+          errors={customErrors}
+          markRequired
+          onChange={(id, text) => {
+            onEdit?.(`${CUSTOM_PREFIX}${id}`);
+            setTyped((t) => ({ ...t, [id]: text }));
+          }}
+        />
+      ),
     ],
     [
       "feeModel",
@@ -532,27 +557,25 @@ export function useClientFormFields(client: Client | null, { errors = {}, onEdit
     ],
     [
       "status",
-      <div key="status" className="grid gap-2">
-        <Field id="status" label="Status">
-          <Select value={effectiveStatus} onValueChange={(v) => edited(setStatus)(statusOptions.find((s) => s === v) ?? null)}>
-            <SelectTrigger id="status" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {statusOptions.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {CLIENT_STATUS_LABEL[s]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        {live?.approvalStatus !== "APPROVED" && (
-          <p className="text-xs text-muted-foreground">
-            {live ? "Active is offered once the client is approved." : "A new client starts on hold. It becomes active once a Manager or the Owner approves it."}
-          </p>
-        )}
-      </div>,
+      live && (
+        <div key="status" className="grid gap-2">
+          <Field id="status" label="Status">
+            <Select value={effectiveStatus} onValueChange={(v) => edited(setStatus)(statusOptions.find((s) => s === v) ?? null)}>
+              <SelectTrigger id="status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusOptions.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {CLIENT_STATUS_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          {live.approvalStatus !== "APPROVED" && <p className="text-xs text-muted-foreground">Active is offered once the client is approved.</p>}
+        </div>
+      ),
     ],
   ];
 

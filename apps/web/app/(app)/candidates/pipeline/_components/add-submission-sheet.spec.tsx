@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -47,19 +48,23 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
-vi.mock("@/app/(app)/clients/_components/client-custom-field-queries", () => ({
+vi.mock("@/components/patterns/client-custom-field-queries", () => ({
   useCreateClientCustomField: (clientId: string) => ({ mutate: (body: unknown, opts: unknown) => mocks.createField(clientId, body, opts), isPending: false, error: null }),
   useUpdateClientCustomField: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
 
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/api/errors", () => ({ errorMessage: (e: Error) => e.message, fieldMessage: () => null, unplacedMessages: () => [] }));
-vi.mock("@/lib/permissions", () => ({
-  useCan: (module: string, action: string) => {
-    mocks.can(module, action);
-    return mocks.grants[`${module}.${action}`] ?? false;
-  },
-}));
+vi.mock("@/lib/permissions", async () => {
+  const byRole = await import("@/lib/testing/permissions");
+  return {
+    useCan: (module: PermissionModule, action: PermissionAction) => {
+      if (module === "client_submission_fields") return byRole.useCan(module, action);
+      mocks.can(module, action);
+      return mocks.grants[`${module}.${action}`] ?? false;
+    },
+  };
+});
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./queries", () => ({
   // `mutateThen` sends it (T-2543): the callbacks must run though the sheet is gone by then.
@@ -70,7 +75,7 @@ vi.mock("./queries", () => ({
   useDuplicateCheck: (candidateId: string | null) => ({
     data: candidateId ? { lastContactOutcome: mocks.outcome, needsInterested: !mocks.fromVendor, joined: false, alreadyOnThisJob: false, activeElsewhere: [], activeElsewhereHidden: 0 } : undefined,
   }),
-  useCandidateOptions: () => ({ data: { items: [{ id: "cand1", name: "Deepa", code: 1, currentCompany: null }, { id: "cand2", name: "Kept by a colleague", code: 2, currentCompany: null, canEdit: false }] }, error: null, isPending: false }),
+  useCandidateOptions: () => ({ data: { pages: [{ items: [{ id: "cand1", name: "Deepa", code: 1, currentCompany: null }, { id: "cand2", name: "Kept by a colleague", code: 2, currentCompany: null, canEdit: false }] }] }, error: null, isPending: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn() }),
   useCandidateFields: (id: string | null) => {
     mocks.fieldsFor.push(id);
     return { data: id ? mocks.candidate : undefined, error: null };
@@ -85,7 +90,8 @@ vi.mock("@/components/patterns/prescreen-answers", () => ({
   firstUnanswered: () => null,
   usePrescreenQuestions: (id: string | null) => ({ data: id ? { items: [] } : undefined }),
 }));
-vi.mock("@/components/patterns/option-picker", () => ({
+vi.mock("@/components/patterns/option-picker", async (original) => ({
+  pagedPicker: (await original<typeof import("@/components/patterns/option-picker")>()).pagedPicker,
   useSettledSearch: () => ({ q: "", typed: "", setTyped: vi.fn() }),
   OptionPicker: ({ label, options, onSelect }: { label: string; options?: { id: string; title: string }[]; onSelect: (o: unknown) => void }) => (
     <div>

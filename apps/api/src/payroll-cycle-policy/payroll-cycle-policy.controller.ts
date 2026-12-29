@@ -7,13 +7,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  PAYROLL_CYCLE_POLICY_READ_ROLES,
-  PAYROLL_CYCLE_POLICY_WRITE_ROLES,
-} from '@fa/shared';
+import { PAYROLL_CYCLE_POLICY_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreatePayrollCyclePolicyDto } from './dto/create-payroll-cycle-policy.dto.js';
 import { PayrollCycleMonthQuery } from './dto/payroll-cycle-month.query.js';
@@ -26,11 +24,11 @@ import { PayrollCyclePolicyService } from './payroll-cycle-policy.service.js';
 
 /** Dated, versioned payroll cycle rules (T-1636, D-1161). The Owner adds versions; Accounts reads. */
 @Controller('payroll-cycle-policies')
-@Roles(...PAYROLL_CYCLE_POLICY_READ_ROLES)
 export class PayrollCyclePolicyController {
   constructor(private readonly policies: PayrollCyclePolicyService) {}
 
   @Get()
+  @RequirePermission('payroll_settings', 'view')
   @ApiOkResponse({ type: PayrollCyclePolicyPage })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts read.' })
   list(
@@ -41,6 +39,7 @@ export class PayrollCyclePolicyController {
   }
 
   @Get('for-month')
+  @RequirePermission('payroll_settings', 'view')
   @ApiOkResponse({ type: PayrollCycleForMonthResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts read.' })
   @ApiNotFoundResponse({ description: 'No such active person.' })

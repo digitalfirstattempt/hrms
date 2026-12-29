@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { EscalationForm } from "./escalation-form";
 import { useClientEscalations, type ClientEscalation } from "./queries";
 
@@ -18,6 +19,8 @@ import { useClientEscalations, type ClientEscalation } from "./queries";
  * only reads (D-115).
  */
 export function ClientEscalations({ clientId, canWrite }: { clientId: string; canWrite: boolean }) {
+  const canRaise = useCan("client_escalations", "create") && canWrite;
+  const canResolve = useCan("client_escalations", "edit") && canWrite;
   const [page, setPage] = useState(1);
   // `"new"` = the raise form; an escalation = its resolve form, shown in place of its row.
   const [editing, setEditing] = useState<ClientEscalation | "new" | null>(null);
@@ -30,7 +33,7 @@ export function ClientEscalations({ clientId, canWrite }: { clientId: string; ca
         <h3 id="client-escalations" className="text-overline text-muted-foreground uppercase">
           Escalations
         </h3>
-        {canWrite && editing !== "new" && (
+        {canRaise && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             <Siren /> Raise escalation
           </Button>
@@ -43,7 +46,7 @@ export function ClientEscalations({ clientId, canWrite }: { clientId: string; ca
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {canWrite ? "No escalations. Raise one when an issue at this client needs immediate attention." : "No escalations."}
+          {canRaise ? "No escalations. Raise one when an issue at this client needs immediate attention." : "No escalations."}
         </p>
       ) : (
         <>
@@ -57,7 +60,7 @@ export function ClientEscalations({ clientId, canWrite }: { clientId: string; ca
                 <li key={escalation.id} className="grid gap-1 rounded-xl border bg-card p-3 text-sm">
                   <div className="flex items-start justify-between gap-2">
                     <StatusBadge tone={escalation.status === "OPEN" ? "danger" : "success"}>{escalation.status === "OPEN" ? "Open" : "Resolved"}</StatusBadge>
-                    {canWrite && escalation.status === "OPEN" && (
+                    {canResolve && escalation.status === "OPEN" && (
                       <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(escalation)}>
                         <CheckCircle2 /> Resolve
                       </Button>

@@ -16,7 +16,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { ClientEscalationsService } from './client-escalations.service.js';
 import {
   ClientEscalationPage,
@@ -31,11 +31,11 @@ import { ResolveClientEscalationDto } from './dto/resolve-client-escalation.dto.
  * clients they run, out of scope is 404.
  */
 @Controller('clients/:clientId/escalations')
-@Roles('BOSS', 'MANAGER')
 export class ClientEscalationsController {
   constructor(private readonly escalations: ClientEscalationsService) {}
 
   @Get()
+  @RequirePermission('client_escalations', 'view')
   @ApiOkResponse({ type: ClientEscalationPage })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   list(
@@ -47,6 +47,7 @@ export class ClientEscalationsController {
   }
 
   @Post()
+  @RequirePermission('client_escalations', 'create')
   @ApiCreatedResponse({ type: ClientEscalationResponse })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   raise(
@@ -58,6 +59,7 @@ export class ClientEscalationsController {
   }
 
   @Post(':id/resolve')
+  @RequirePermission('client_escalations', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientEscalationResponse })
   @ApiNotFoundResponse({ description: 'Escalation not found or not yours.' })

@@ -3,7 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { EmployeeType } from '@fa/shared';
+import { WEEKLY_OFF_OVERRIDES_MAX, type EmployeeType } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { LeavePolicyService } from './leave-policy.service.js';
 
@@ -12,6 +12,12 @@ const OWNER = {
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   role: 'BOSS',
 } as const;
+/** Deepa, as the rules are read for; the department varies per test. */
+const deepa = (department: string | null = null) => ({
+  id: 'u1',
+  department,
+  employeeType: 'INTERN' as const,
+});
 const TYPE = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const casual = {
   id: TYPE,
@@ -93,6 +99,7 @@ function setup(
         : (arg as (t: typeof tx) => unknown)(tx),
     ),
     leavePolicy: tx.leavePolicy,
+    weeklyOffOverride: { findMany: vi.fn().mockResolvedValue([]) },
     leaveType: {
       findMany: vi.fn().mockResolvedValue([casual]),
       count: vi.fn().mockResolvedValue(1),
@@ -515,7 +522,7 @@ describe('LeavePolicyService weekly offs', () => {
       updatedBy: null,
     });
     expect(
-      (await service.rules(OWNER.agencyId, '2026-10-01', '2026-10-31'))
+      (await service.rules(OWNER.agencyId, '2026-10-01', '2026-10-31', deepa()))
         .weeklyOffs,
     ).toEqual([0]);
   });
@@ -566,6 +573,7 @@ describe('LeavePolicyService rules and holiday calendar exceptions', () => {
       OWNER.agencyId,
       '2026-10-01',
       '2026-10-31',
+      deepa(),
     );
     expect(rules.weeklyOffs).toEqual([0, 6]);
     expect(rules.holidays.get('2026-10-02')).toBe('Gandhi Jayanti');
@@ -579,16 +587,19 @@ describe('LeavePolicyService rules and holiday calendar exceptions', () => {
       leavePolicy: {
         findUnique: vi.fn().mockResolvedValue({ weeklyOffDays: [0] }),
       },
+      weeklyOffOverride: { findMany: vi.fn().mockResolvedValue([]) },
       holiday: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const rules = await service.rules(
       OWNER.agencyId,
       '2026-12-01',
       '2026-12-31',
+      deepa(),
       customTx as never,
     );
     expect(customTx.leavePolicy.findUnique).toHaveBeenCalled();
     expect(customTx.holiday.findMany).toHaveBeenCalled();
+    expect(customTx.weeklyOffOverride.findMany).toHaveBeenCalled();
     expect(rules.weeklyOffs).toEqual([0]);
   });
 });
@@ -1166,8 +1177,7 @@ describe('LeavePolicyService day rules, change log and weekly offs (r2-23)', () 
       OWNER.agencyId,
       '2026-12-01',
       '2026-12-31',
-      undefined,
-      ' sales ',
+      deepa(' sales '),
     );
     expect([...sales.holidays.entries()]).toEqual([
       ['2026-12-25', 'Christmas'],
@@ -1177,16 +1187,36 @@ describe('LeavePolicyService day rules, change log and weekly offs (r2-23)', () 
       OWNER.agencyId,
       '2026-12-01',
       '2026-12-31',
+      deepa(),
     );
     expect([...none.holidays.keys()]).toEqual(['2026-12-25']);
     const other = await service.rules(
       OWNER.agencyId,
       '2026-12-01',
       '2026-12-31',
-      undefined,
-      'HR',
+      deepa('HR'),
     );
     expect([...other.holidays.keys()]).toEqual(['2026-12-25']);
+  });
+
+  it('gives a person the weekly offs of their most specific scope, else the agency days (T-2331a)', async () => {
+    const { service, prisma } = setup({ policy: { weeklyOffDays: [0] } });
+    prisma.weeklyOffOverride.findMany.mockResolvedValue([
+      { scopeKind: 'DEPARTMENT', scopeValue: 'sales', weeklyOffDays: [5] },
+      { scopeKind: 'EMPLOYEE', scopeValue: 'u2', weeklyOffDays: [] },
+    ]);
+    const read = async (person: ReturnType<typeof deepa>) =>
+      (await service.rules(OWNER.agencyId, '2026-12-01', '2026-12-31', person))
+        .weeklyOffs;
+    expect(await read(deepa('Sales'))).toEqual([5]);
+    expect(await read({ ...deepa('Sales'), id: 'u2' })).toEqual([]);
+    expect(await read(deepa('HR'))).toEqual([0]);
+    // Only this agency's rows in force, and never an unbounded read.
+    expect(prisma.weeklyOffOverride.findMany).toHaveBeenCalledWith({
+      where: { agencyId: OWNER.agencyId, archivedAt: null },
+      select: { scopeKind: true, scopeValue: true, weeklyOffDays: true },
+      take: WEEKLY_OFF_OVERRIDES_MAX,
+    });
   });
 
   it('falls back to the shipped weekly offs and reads in the agency and range', async () => {

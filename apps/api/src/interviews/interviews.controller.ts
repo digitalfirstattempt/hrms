@@ -29,6 +29,7 @@ import {
   InterviewResponse,
 } from './dto/interview.response.js';
 import {
+  InterviewCountsQuery,
   LineupBreakdownQuery,
   ListInterviewsQuery,
 } from './dto/list-interviews.query.js';
@@ -54,12 +55,18 @@ export class InterviewsController {
     return this.interviews.list(user, query);
   }
 
-  /** The Lineups KPI strip (T-2462): six counts under the list's own filters and scope, with the period before. Before `:id`. */
+  /**
+   * The numbers above the Interviews list: the KPI strip (T-2462), six counts with the period before, and the total of
+   * every status tab under the list's filters (T-2377a). Before `:id`.
+   */
   @Get('counts')
   @RequirePermission('interviews', 'view')
   @ApiOkResponse({ type: InterviewCountsResponse })
-  counts(@CurrentUser() user: SessionUser): Promise<InterviewCountsResponse> {
-    return this.interviews.counts(user);
+  counts(
+    @CurrentUser() user: SessionUser,
+    @Query() query: InterviewCountsQuery,
+  ): Promise<InterviewCountsResponse> {
+    return this.interviews.counts(user, query);
   }
 
   @Get('lineup')

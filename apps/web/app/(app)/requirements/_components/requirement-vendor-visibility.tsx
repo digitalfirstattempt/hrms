@@ -31,7 +31,7 @@ export function RequirementVendorVisibility({ requirement, canEdit }: { requirem
       </h3>
       <p className="text-sm text-muted-foreground">
         {published
-          ? "Published: every active vendor sees this job while it is open."
+          ? "Published: every active, approved vendor sees this job while it is open. A vendor still waiting for approval sees no jobs."
           : "Only vendors this job is shared with see it. Closed and on hold jobs are hidden from vendors."}
       </p>
       {canEdit && blocked && <p className="text-sm text-muted-foreground">Get it approved before you publish it to all vendors.</p>}

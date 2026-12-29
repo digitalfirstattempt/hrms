@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { TASK_KIND_LABEL } from '@fa/shared';
+import { TASK_KIND_LABEL, VENDOR_PAYOUT_READ_ROLES } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { contractAlertWhere } from '../clients/contract-expiry.js';
 import {
@@ -15,8 +15,14 @@ import {
   sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
+import {
+  lastDayInsideReplacementPeriod,
+  replacementOverWhere,
+} from '../common/replacement-period.js';
 import { meetingTimeLabel } from '../meetings/meetings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { payoutOwnDay } from '../vendor-payouts/payout-earnings.js';
+import { vendorPayoutCode } from '../vendor-payouts/payout-liability.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /** Records read per round trip; each sweep walks every match, a page at a time. */
@@ -28,6 +34,12 @@ export const DEPLOYMENT_END_LEAD_DAYS = 7;
 export const MEETING_LEAD_MINUTES = 60;
 /** A task is called overdue for this many days after its day only, so the first run never floods a long-forgotten list. */
 export const TASK_OVERDUE_LOOKBACK_DAYS = 7;
+/**
+ * A replacement period is told as ended when its stored end day is at most this many days ago (T-2435a, D-22435a, assumed
+ * default, Owner may revise): the first run after a deploy tells the last week only, never every period that ever ended,
+ * and an API that was down for less than a week still tells each one.
+ */
+export const REPLACEMENT_ENDED_LOOKBACK_DAYS = 7;
 
 type Person = { id: string; archivedAt: Date | null } | null | undefined;
 
@@ -45,11 +57,7 @@ export function noticeRecipients(
 }
 
 /** `<kind>:<record id>:<what makes it new>`, the `documentKey` that keeps a notice once per record and date. */
-export function dueNoticeKey(
-  kind: string,
-  id: string,
-  moment: string,
-): string {
+export function dueNoticeKey(kind: string, id: string, moment: string): string {
   return `${kind}:${id}:${moment}`;
 }
 
@@ -107,6 +115,30 @@ export function meetingSoonMessage(title: string, startsAt: Date): string {
   return `${title} starts at ${meetingTimeLabel(startsAt)}`;
 }
 
+/** The one key of a placement's period-ended notice: no date, so it is told once per placement and person (T-2435a). */
+export function replacementEndedKey(joiningId: string): string {
+  return `replacement-ended:${joiningId}`;
+}
+
+/**
+ * The sentence of a replacement period that is over (T-2435a). It names no amount and no client, as the vendor's Manager
+ * may not manage the client. `payableFrom` is the payout's own day (`payoutOwnDay`): named only while it is still ahead.
+ */
+export function replacementEndedMessage(
+  candidate: string,
+  payout: { code: number; vendor: string; needsClientPaid: boolean },
+  endsOn: string,
+  payableFrom: string,
+  today: string,
+): string {
+  const when =
+    payableFrom > today
+      ? `eligible for payment from ${sentenceDay(payableFrom)}`
+      : 'now eligible for payment';
+  const client = payout.needsClientPaid ? ', once the client has paid' : '';
+  return `The replacement period of ${candidate} ended on ${sentenceDay(lastDayInsideReplacementPeriod(endsOn))}. Payout ${vendorPayoutCode(payout.code)} to ${payout.vendor} is ${when}${client}.`;
+}
+
 /**
  * The date-driven notices that had no writer (T-2451, CH-13, D-22451): a client contract that ends, a client deposit
  * that expires, a deployment that ends, a task or follow-up that is due or overdue, a joining that is due and a
@@ -150,7 +182,8 @@ export class DueDateNoticesService {
       (await this.raiseDeploymentsEnding(now, owners)) +
       (await this.raiseTasksDue(now)) +
       (await this.raiseJoiningsUpcoming(now, owners)) +
-      (await this.raiseMeetingsSoon(now))
+      (await this.raiseMeetingsSoon(now)) +
+      (await this.raiseReplacementPeriodsEnded(now, owners))
     );
   }
 
@@ -184,15 +217,13 @@ export class DueDateNoticesService {
           due.flatMap((client) => {
             if (!client.contractEndsOn) return [];
             const day = fromDbDate(client.contractEndsOn);
-            return noticeRecipients(ownerIds, client.manager).map(
-              (userId) => ({
-                userId,
-                kind: 'CLIENT_CONTRACT_ENDING' as const,
-                clientId: client.id,
-                documentKey: dueNoticeKey('contract-end', client.id, day),
-                message: contractEndingMessage(client.name, day),
-              }),
-            );
+            return noticeRecipients(ownerIds, client.manager).map((userId) => ({
+              userId,
+              kind: 'CLIENT_CONTRACT_ENDING' as const,
+              clientId: client.id,
+              documentKey: dueNoticeKey('contract-end', client.id, day),
+              message: contractEndingMessage(client.name, day),
+            }));
           }),
         );
         if (due.length < PAGE) break;
@@ -372,7 +403,9 @@ export class DueDateNoticesService {
           return [
             {
               userId: task.assigneeId,
-              kind: upcoming ? ('TASK_DUE' as const) : ('TASK_OVERDUE' as const),
+              kind: upcoming
+                ? ('TASK_DUE' as const)
+                : ('TASK_OVERDUE' as const),
               taskId: task.id,
               documentKey: dueNoticeKey(
                 upcoming ? 'task-due' : 'task-overdue',
@@ -539,6 +572,115 @@ export class DueDateNoticesService {
       );
       if (meetings.length < PAGE) break;
       after = meetings[meetings.length - 1]?.id;
+    }
+    return written;
+  }
+
+  /**
+   * The agency's Accounts and the vendor's Manager, once per placement, when the replacement period its vendor payout
+   * was raised under is over (T-2435a, CH-07, D-22435a): from the day after the end day (`replacementOverWhere`, D-22439)
+   * and for `REPLACEMENT_ENDED_LOOKBACK_DAYS`. The Owner gets the default copy (D-22450). Only a payout nothing else keeps
+   * back is told: unpaid, not on hold, with money left to pay, and no drop inside the period and no liability on it.
+   */
+  async raiseReplacementPeriodsEnded(
+    now: Date,
+    owners: Map<string, string[]>,
+  ): Promise<number> {
+    const today = indiaDay(now);
+    let written = 0;
+    for (const [agencyId, ownerIds] of owners) {
+      let accounts: { id: string; archivedAt: Date | null }[] | undefined;
+      let after: string | undefined;
+      for (;;) {
+        const ended = await this.prisma.vendorPayout.findMany({
+          where: {
+            status: 'DUE',
+            heldAt: null,
+            replacementEndsOn: {
+              gte: toDbDate(addDays(today, -REPLACEMENT_ENDED_LOOKBACK_DAYS)),
+              ...replacementOverWhere(toDbDate(today)),
+            },
+            droppedInPeriodOn: null,
+            liabilities: { none: { status: { not: 'REJECTED' } } },
+            vendor: { agencyId },
+          },
+          select: {
+            id: true,
+            code: true,
+            joiningId: true,
+            amountPaise: true,
+            adjustmentPaise: true,
+            paidPaise: true,
+            dueOn: true,
+            seatEligibleOn: true,
+            replacementEndsOn: true,
+            needsClientPaid: true,
+            vendor: {
+              select: {
+                name: true,
+                owner: { select: { id: true, role: true, archivedAt: true } },
+              },
+            },
+            joining: {
+              select: {
+                submission: {
+                  select: { candidate: { select: { name: true } } },
+                },
+              },
+            },
+          },
+          orderBy: { id: 'asc' },
+          take: PAGE,
+          ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+        });
+        if (ended.length > 0) {
+          accounts ??= await this.prisma.user.findMany({
+            where: { agencyId, role: 'ACCOUNTS', archivedAt: null },
+            select: { id: true, archivedAt: true },
+          });
+        }
+        const told = accounts ?? [];
+        written += await this.write(
+          ended.flatMap((payout) => {
+            const owed = payout.amountPaise + payout.adjustmentPaise;
+            if (!payout.replacementEndsOn || owed <= payout.paidPaise)
+              return [];
+            const endsOn = fromDbDate(payout.replacementEndsOn);
+            const { owner } = payout.vendor;
+            // Only a role that opens vendor payouts is told of one (`vendorPayoutScope`).
+            const manager = VENDOR_PAYOUT_READ_ROLES.some(
+              (r) => r === owner.role,
+            )
+              ? owner
+              : null;
+            const message = replacementEndedMessage(
+              payout.joining.submission.candidate.name,
+              {
+                code: payout.code,
+                vendor: payout.vendor.name,
+                needsClientPaid: payout.needsClientPaid,
+              },
+              endsOn,
+              payoutOwnDay({
+                dueOn: fromDbDate(payout.dueOn),
+                seatEligibleOn: fromDbDate(payout.seatEligibleOn),
+                replacementEndsOn: endsOn,
+              }),
+              today,
+            );
+            return noticeRecipients(ownerIds, ...told, manager).map(
+              (userId) => ({
+                userId,
+                kind: 'REPLACEMENT_PERIOD_ENDED' as const,
+                documentKey: replacementEndedKey(payout.joiningId),
+                message,
+              }),
+            );
+          }),
+        );
+        if (ended.length < PAGE) break;
+        after = ended[ended.length - 1]?.id;
+      }
     }
     return written;
   }

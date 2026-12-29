@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import type { Role } from "@fa/shared";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -19,7 +20,10 @@ vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (stage: string) =>
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: mocks.role }) }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(mocks.search), page: 1, setParams: vi.fn() }) }));
 vi.mock("@/lib/pagination", () => ({ useClampPage: vi.fn() }));
-vi.mock("@/lib/permissions", () => ({ useCan: () => false }));
+vi.mock("@/lib/permissions", async () => {
+  const byRole = await import("@/lib/testing/permissions");
+  return { useCan: (m: PermissionModule, a: PermissionAction) => m === "reengagement" && byRole.useCan(m, a) };
+});
 vi.mock("@/lib/quick-action", () => ({ useCreatePageFromUrl: vi.fn() }));
 vi.mock("@/lib/candidate-fields", () => ({ useCandidateFields: () => ({ data: { items: [] } }) }));
 vi.mock("./queries", () => ({

@@ -57,7 +57,7 @@ const schedule = (
 ) => ({
   id,
   nextOn: toDbDate(nextOn),
-  client: { name: 'Acme', agencyId, manager: mgr },
+  client: { id: `c-${id}`, name: 'Acme', agencyId, manager: mgr },
 });
 
 beforeEach(() => {
@@ -101,6 +101,7 @@ describe('RateEscalationNoticesService.raiseDue', () => {
     expect(rows[0]).toEqual(
       expect.objectContaining({
         kind: 'RATE_ESCALATION_DUE',
+        clientId: 'c-s1',
         documentKey: 's1:2027-01-01',
         message: rateEscalationDueMessage('Acme', '2027-01-01'),
       }),

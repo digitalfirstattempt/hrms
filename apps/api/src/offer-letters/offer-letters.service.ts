@@ -3,7 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { OFFER_LETTER_DEFAULT_BODY, OFFER_LETTER_STAGE } from '@fa/shared';
+import {
+  OFFER_LETTER_DEFAULT_BODY,
+  OFFER_LETTER_STAGE,
+  renderTemplate,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   offerLetterScope,
@@ -144,7 +148,7 @@ export class OfferLettersService {
   /**
    * Saves the next version of a candidate's letter. 404 outside the caller's scope, 400 unless the stage is
    * Selected, for a joining date in the past, and when nothing differs from the latest version. The names
-   * are copied from the candidate, job and client as they are now. The submission row is locked so two
+   * are copied from the candidate, job, client and agency (`{{agencyName}}` in the text, T-2508d) as they are now. The submission row is locked so two
    * saves at once take two version numbers, and the stage is read again under the lock.
    */
   async create(
@@ -166,7 +170,6 @@ export class OfferLettersService {
       throw new BadRequestException(PAST_DATE);
     }
     const joiningDate = toDbDate(dto.joiningDate);
-    const body = dto.body ?? OFFER_LETTER_DEFAULT_BODY;
 
     const id = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
@@ -177,13 +180,22 @@ export class OfferLettersService {
           stage: true,
           candidate: { select: { name: true } },
           requirement: {
-            select: { title: true, client: { select: { name: true } } },
+            select: {
+              title: true,
+              client: {
+                select: { name: true, agency: { select: { name: true } } },
+              },
+            },
           },
         },
       });
       if (submission.stage !== OFFER_LETTER_STAGE) {
         throw new BadRequestException(NOT_SELECTED);
       }
+      // The agency's name is written into the stored text, like the names copied below, so a saved version never changes.
+      const body = renderTemplate(dto.body ?? OFFER_LETTER_DEFAULT_BODY, {
+        agencyName: submission.requirement.client.agency.name,
+      });
       const latest = await tx.offerLetter.findFirst({
         where: { submissionId: found.id },
         orderBy: { version: 'desc' },

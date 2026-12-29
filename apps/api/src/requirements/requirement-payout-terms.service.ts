@@ -25,7 +25,10 @@ import {
   requirementClientFee,
   type RequirementClientFee,
 } from './payout-margin.js';
-import { MAX_UNSET_VENDORS } from './dto/requirement-payout-term.dto.js';
+import {
+  MAX_UNSET_RECRUITERS,
+  MAX_UNSET_VENDORS,
+} from './dto/requirement-payout-term.dto.js';
 import type {
   PayoutTermValueResponse,
   RequirementPayoutTermChangePage,
@@ -307,6 +310,21 @@ export class RequirementPayoutTermsService {
           take: MAX_UNSET_VENDORS,
         })
       : [];
+    // The same for the recruiters on the job (T-2140): compared with every term here, never with one page of them.
+    const assigned = canManage(caller.role)
+      ? await this.prisma.requirementAssignment.findMany({
+          where: {
+            requirementId,
+            user: { payoutTermsFor: { none: { requirementId } } },
+          },
+          select: { user: { select: { id: true, name: true, role: true } } },
+          orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
+          take: MAX_UNSET_RECRUITERS,
+        })
+      : [];
+    const vendorCount = canManage(caller.role)
+      ? await this.prisma.vendorRequirement.count({ where: { requirementId } })
+      : 0;
     // The client's fee and each term's margin are for the Owner and a Manager only: client revenue stays private (FLOW-016).
     const fee = canManage(caller.role)
       ? await this.clientFeeOf(caller, requirementId)
@@ -317,7 +335,9 @@ export class RequirementPayoutTermsService {
         return fee ? { ...term, margin: marginOfResponse(term, fee) } : term;
       }),
       clientFee: fee,
+      unsetRecruiters: assigned.map((a) => a.user),
       unsetVendors: shared.map((s) => s.vendor),
+      vendorCount,
       total,
       page: query.page,
       pageSize: query.pageSize,

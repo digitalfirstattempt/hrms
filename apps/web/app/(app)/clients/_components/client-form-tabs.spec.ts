@@ -72,6 +72,7 @@ describe("tabOfField (T-2347)", () => {
     expect(tabOfField("commercial.feePaise", "RECRUITMENT")).toBe("recruitmentCommercials");
     expect(tabOfField("commercial.slabs", "PAYROLL_STAFFING")).toBe("payrollCommercials");
     expect(tabOfField("locations.0.city", "BOTH")).toBe("company");
+    for (const type of ["RECRUITMENT", "PAYROLL_STAFFING", "BOTH"] as const) expect(tabOfField("customFields.f1", type)).toBe("company");
     expect(tabOfField("status", "BOTH")).toBe("approval");
     expect(tabOfField("unknown", "BOTH")).toBeNull();
   });

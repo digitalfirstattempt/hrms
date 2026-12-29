@@ -340,8 +340,8 @@ export function SubmitCandidateWizard() {
                     {...invalidProps("phone", errors.phone ?? null)}
                   />
                 </Field>
-                <Field id="email" label="Email">
-                  <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" placeholder="name@email.com" value={input.email} onChange={(e) => set({ email: e.target.value })} />
+                <Field id="email" label="Email" error={errors.email}>
+                  <Input id="email" name="email" type="email" maxLength={254} autoComplete="off" placeholder="name@email.com" value={input.email} onChange={(e) => set({ email: e.target.value })} {...invalidProps("email", errors.email ?? null)} />
                 </Field>
                 <Field id="location" name="currentLocation" label="Current location" required={isRequiredField("location")} error={errors.location}>
                   <Input

@@ -12,7 +12,6 @@ import {
   INVOICE_NOTE_TEXT_MAX,
   ROLE_LABEL,
   canAccess,
-  canWriteInvoiceNote,
   findNavItem,
   reasonsForKind,
   type InvoiceNoteExcessMode,
@@ -44,6 +43,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useInvoiceNotes, useInvoices, useRaiseInvoiceNote, useReplacementLines, useSetDebitNotePaid } from "./queries";
 
 const ALL = "all";
@@ -64,7 +64,8 @@ export function InvoiceNotesView() {
 }
 
 function InvoiceNotesList() {
-  const me = useCurrentUser();
+  const mayRaise = useCan("invoice_notes", "create");
+  const mayMarkPaid = useCan("invoice_notes", "edit");
   const [raising, setRaising] = useState(false);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -118,7 +119,7 @@ function InvoiceNotesList() {
               ))}
             </SelectContent>
           </Select>
-          {canWriteInvoiceNote(me.role) && (
+          {mayRaise && (
             <Button type="button" className="sm:ml-auto" onClick={() => setRaising(true)}>
               <FileDiff /> Raise note
             </Button>
@@ -164,7 +165,7 @@ function InvoiceNotesList() {
                       </span>
                       {row.candidateName && <span className="mt-1 block text-xs whitespace-normal break-words">For {row.candidateName}</span>}
                       <span className="mt-1 block text-xs whitespace-normal break-words text-muted-foreground md:hidden">{row.description}</span>
-                      {row.kind === "DEBIT" && !row.carriedOn && canWriteInvoiceNote(me.role) && <PaidToggle id={row.id} number={row.number} paid={Boolean(row.paidAt)} />}
+                      {row.kind === "DEBIT" && !row.carriedOn && mayMarkPaid && <PaidToggle id={row.id} number={row.number} paid={Boolean(row.paidAt)} />}
                     </TableCell>
                     <TableCell className="min-w-36 max-w-56">
                       <span className="block font-medium whitespace-normal">{row.clientName}</span>

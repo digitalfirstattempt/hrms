@@ -2,6 +2,7 @@
 
 import { canEditCompanySettings, type Role } from "@fa/shared";
 import Link from "next/link";
+import { useState } from "react";
 import { toast } from "sonner";
 import { DetailList } from "@/components/patterns/detail-list";
 import { Field } from "@/components/patterns/field";
@@ -10,6 +11,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { gstinField } from "@/lib/contact-fields";
 import { useCompanySettings, useSaveCompanySettings, type CompanySettings } from "./queries";
 
 /**
@@ -58,13 +60,17 @@ export function CompanySettingsSheet({ open, onOpenChange, role }: { open: boole
 
 function SettingsForm({ settings, onDone }: { settings: CompanySettings; onDone: () => void }) {
   const save = useSaveCompanySettings();
+  const [gstinWrong, setGstinWrong] = useState<string | null>(null);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
+    const { gstin, problem } = gstinField(text("gstin"), settings.gstin);
+    setGstinWrong(problem);
+    if (problem) return;
     save.mutate(
-      { gstin: text("gstin").toUpperCase(), state: text("state") },
+      { gstin, state: text("state") },
       {
         onSuccess: () => {
           toast.success("Company GST details saved.");
@@ -77,7 +83,7 @@ function SettingsForm({ settings, onDone }: { settings: CompanySettings; onDone:
   return (
     <Form error={save.error} className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
       <SheetBody className="gap-4">
-        <Field id="gstin" label="GSTIN" required>
+        <Field id="gstin" label="GSTIN" required error={gstinWrong}>
           <Input id="gstin" name="gstin" required maxLength={15} defaultValue={settings.gstin ?? ""} placeholder="27AAPFU0939F1ZV" autoComplete="off" className="font-mono uppercase" />
         </Field>
         <Field id="state" label="State" required>

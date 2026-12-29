@@ -37,6 +37,7 @@ const choices = (over: Partial<ClientFormChoices> = {}): ClientFormChoices => ({
   sourcingBasis: null,
   locations: [],
   commercial: null,
+  custom: { fields: [], texts: {} },
   ...over,
 });
 const labels = { manager: "Me (Owner)", onboardingOwner: "Agency default" };
@@ -165,6 +166,20 @@ describe("clientReviewSections", () => {
     expect(rowsOf(manager, "company")["Manager"]).toBe("Me (Owner)");
     expect(rowsOf(manager, "recruitmentCommercials")).toMatchObject({ Fee: null, "Fee worked out on": "Not set", "Payment days": "Agency default", "Starting commercial terms": "Set once the client is added" });
     expect(rowsOf(clientReviewSections(textOf({}), choices(), labels), "company")).not.toHaveProperty("Manager");
+  });
+
+  it("ends Company details with the agency's own fields: values in words, null when empty or not valid (T-2425)", () => {
+    const fields = [
+      { id: "b", label: "Has portal", type: "BOOLEAN" as const, options: [], hint: null },
+      { id: "t", label: "Tier", type: "TEXT" as const, options: [], hint: null },
+    ];
+    const company = (texts: Record<string, string>) => clientReviewSections(textOf({}), choices({ custom: { fields, texts } }), labels).find((s) => s.key === "company")?.rows.slice(-2);
+    expect(company({ b: "no" })).toEqual([
+      { label: "Has portal", value: "No" },
+      { label: "Tier", value: null },
+    ]);
+    const number = [{ id: "n", label: "Seats", type: "NUMBER" as const, options: [], hint: null }];
+    expect(rowsOf(clientReviewSections(textOf({}), choices({ custom: { fields: number, texts: { n: "many" } } }), labels), "company")["Seats"]).toBeNull();
   });
 
   it("names the starting terms' model, and nothing while the terms cannot be read", () => {

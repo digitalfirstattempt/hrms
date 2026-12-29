@@ -9,6 +9,7 @@ import {
   INVOICE_STANDING_LABEL,
   type CommitmentOutcome,
   type CommitmentStatus,
+  canWriteInvoices,
 } from "@fa/shared";
 import { BellRing, CheckCircle2, Siren } from "lucide-react";
 import { toast } from "sonner";
@@ -27,6 +28,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatBusinessDate, formatDateTime, formatDateTimeWithYear, shiftDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 import {
   useCloseCommitment,
   useCollectionEscalations,
@@ -49,25 +52,22 @@ const COMMITMENT_TONE: Record<CommitmentStatus, "info" | "success" | "danger" | 
 /** The follow-up of one overdue invoice, in a dialog: reminders, promises to pay and escalations (T-861, D-177 to D-179). */
 export function FollowUpSheet({
   row,
-  canWrite,
-  canResolve,
   onOpenChange,
 }: {
   row: CollectionRow | null;
-  canWrite: boolean;
-  canResolve: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
     <Sheet open={row !== null} onOpenChange={onOpenChange}>
       <SheetContent size="lg">
-        {row && <FollowUp key={row.invoiceId} row={row} canWrite={canWrite} canResolve={canResolve} />}
+        {row && <FollowUp key={row.invoiceId} row={row} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite: boolean; canResolve: boolean }) {
+function FollowUp({ row }: { row: CollectionRow }) {
+  const canRemind = canWriteInvoices(useCurrentUser().role);
   const [reminding, setReminding] = useState(false);
   return (
     <>
@@ -97,7 +97,7 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
             <h3 id="follow-up-reminders" className="text-overline text-muted-foreground uppercase">
               Reminders
             </h3>
-            {canWrite && row.standing === "OVERDUE" && !row.disputed && (
+            {canRemind && row.standing === "OVERDUE" && !row.disputed && (
               <Button type="button" variant="outline" size="sm" onClick={() => setReminding(true)}>
                 <BellRing /> Send reminder
               </Button>
@@ -111,8 +111,8 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
           </p>
         </section>
 
-        <Commitments row={row} canWrite={canWrite} />
-        <Escalations row={row} canWrite={canWrite} canResolve={canResolve} />
+        <Commitments row={row} />
+        <Escalations row={row} />
       </SheetBody>
       <InvoiceEmailDialog
         invoice={reminding ? { id: row.invoiceId, number: row.number, client: { name: row.clientName } } : null}
@@ -123,7 +123,9 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
   );
 }
 
-function Commitments({ row, canWrite }: { row: CollectionRow; canWrite: boolean }) {
+function Commitments({ row }: { row: CollectionRow }) {
+  const canRecord = useCan("collections", "create");
+  const canClose = useCan("collections", "edit");
   const [page, setPage] = useState(1);
   // `"new"` = the record form; a commitment = its close form, shown in place of its row.
   const [editing, setEditing] = useState<Commitment | "new" | null>(null);
@@ -136,7 +138,7 @@ function Commitments({ row, canWrite }: { row: CollectionRow; canWrite: boolean 
         <h3 id="follow-up-commitments" className="text-overline text-muted-foreground uppercase">
           Payment commitments
         </h3>
-        {canWrite && row.standing === "OVERDUE" && !row.commitment && editing !== "new" && (
+        {canRecord && row.standing === "OVERDUE" && !row.commitment && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             Record commitment
           </Button>
@@ -149,7 +151,7 @@ function Commitments({ row, canWrite }: { row: CollectionRow; canWrite: boolean 
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {canWrite ? "No commitment yet. Record what the client promised to pay and by when." : "No commitments."}
+          {canRecord ? "No commitment yet. Record what the client promised to pay and by when." : "No commitments."}
         </p>
       ) : (
         <>
@@ -169,7 +171,7 @@ function Commitments({ row, canWrite }: { row: CollectionRow; canWrite: boolean 
                       <span className="tabular font-medium">{formatPaise(commitment.amountPaise)}</span>
                       <span className="text-muted-foreground">by {formatBusinessDate(commitment.promisedOn)}</span>
                     </div>
-                    {canWrite && commitment.status === "OPEN" && (
+                    {canClose && commitment.status === "OPEN" && (
                       <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(commitment)}>
                         <CheckCircle2 /> Close
                       </Button>
@@ -301,7 +303,9 @@ function CloseCommitmentForm({ invoiceId, commitment, onDone }: { invoiceId: str
   );
 }
 
-function Escalations({ row, canWrite, canResolve }: { row: CollectionRow; canWrite: boolean; canResolve: boolean }) {
+function Escalations({ row }: { row: CollectionRow }) {
+  const canRaise = useCan("collections", "create");
+  const canResolve = useCan("collections", "approve");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<CollectionEscalation | "new" | null>(null);
   const { data, isPending, error } = useCollectionEscalations(row.invoiceId, page);
@@ -313,7 +317,7 @@ function Escalations({ row, canWrite, canResolve }: { row: CollectionRow; canWri
         <h3 id="follow-up-escalations" className="text-overline text-muted-foreground uppercase">
           Escalations
         </h3>
-        {canWrite && row.standing === "OVERDUE" && !row.disputed && !row.escalation && editing !== "new" && (
+        {canRaise && row.standing === "OVERDUE" && !row.disputed && !row.escalation && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             <Siren /> Escalate
           </Button>
@@ -326,7 +330,7 @@ function Escalations({ row, canWrite, canResolve }: { row: CollectionRow; canWri
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {canWrite ? "Not escalated. Escalate when the client keeps missing promises." : "Not escalated."}
+          {canRaise ? "Not escalated. Escalate when the client keeps missing promises." : "Not escalated."}
         </p>
       ) : (
         <>

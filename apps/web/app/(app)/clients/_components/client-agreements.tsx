@@ -17,6 +17,7 @@ import { formatFileSize } from "@/lib/file-size";
 import { useClampPage } from "@/lib/pagination";
 import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { saveBlob } from "@/lib/save-blob";
+import { useCan } from "@/lib/permissions";
 import { AGREEMENT_ACCEPT, agreementProblem } from "../../vendors/_components/format";
 import { AgreementForm } from "./agreement-form";
 import { AgreementRenewalActions } from "./agreement-renewal-actions";
@@ -54,6 +55,7 @@ function expiryLabel(expiry: ClientAgreement["expiry"]): string | null {
  * and downloads; add, edit, archive and upload a new version when `canWrite`.
  */
 export function ClientAgreements({ clientId, canWrite }: { clientId: string; canWrite: boolean }) {
+  const canAdd = useCan("client_agreements", "create") && canWrite;
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<ClientAgreement | "new" | null>(null);
   const [archiving, setArchiving] = useState<ClientAgreement | null>(null);
@@ -78,7 +80,7 @@ export function ClientAgreements({ clientId, canWrite }: { clientId: string; can
         <h3 id="client-agreements" className="text-overline text-muted-foreground uppercase">
           Agreements
         </h3>
-        {canWrite && editing !== "new" && (
+        {canAdd && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             <Plus /> Add agreement
           </Button>
@@ -91,7 +93,7 @@ export function ClientAgreements({ clientId, canWrite }: { clientId: string; can
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {canWrite ? "No agreements yet. Add the MSA, then its addenda." : "No agreements yet."}
+          {canAdd ? "No agreements yet. Add the MSA, then its addenda." : "No agreements yet."}
         </p>
       ) : (
         <>
@@ -135,6 +137,8 @@ function AgreementRow({
   onEdit: () => void;
   onArchive: () => void;
 }) {
+  const canEdit = useCan("client_agreements", "edit") && canWrite;
+  const canArchive = useCan("client_agreements", "delete") && canWrite;
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -196,18 +200,24 @@ function AgreementRow({
             </p>
           )}
         </div>
-        {canWrite && (
+        {(canEdit || canArchive) && (
           <div className="flex shrink-0 gap-1">
-            <input ref={input} type="file" accept={AGREEMENT_ACCEPT} className="sr-only" tabIndex={-1} aria-label={`New version file for ${agreement.title}`} onChange={onChoose} />
-            <Button type="button" variant="ghost" size="sm" disabled={upload.isPending} onClick={() => input.current?.click()}>
-              <Upload /> {upload.isPending ? "Uploading…" : "New version"}
-            </Button>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${agreement.title}`} onClick={onEdit}>
-              <Pencil />
-            </Button>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Archive ${agreement.title}`} onClick={onArchive}>
-              <Archive />
-            </Button>
+            {canEdit && (
+              <>
+                <input ref={input} type="file" accept={AGREEMENT_ACCEPT} className="sr-only" tabIndex={-1} aria-label={`New version file for ${agreement.title}`} onChange={onChoose} />
+                <Button type="button" variant="ghost" size="sm" disabled={upload.isPending} onClick={() => input.current?.click()}>
+                  <Upload /> {upload.isPending ? "Uploading…" : "New version"}
+                </Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${agreement.title}`} onClick={onEdit}>
+                  <Pencil />
+                </Button>
+              </>
+            )}
+            {canArchive && (
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={`Archive ${agreement.title}`} onClick={onArchive}>
+                <Archive />
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -227,9 +237,9 @@ function AgreementRow({
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">No file yet.{canWrite ? " Add the PDF with New version (2 MB or smaller)." : ""}</p>
+        <p className="text-xs text-muted-foreground">No file yet.{canEdit ? " Add the PDF with New version (2 MB or smaller)." : ""}</p>
       )}
-      {canWrite && warning && <AgreementRenewalActions clientId={clientId} agreement={agreement} />}
+      {canEdit && warning && <AgreementRenewalActions clientId={clientId} agreement={agreement} />}
       {problem && <ErrorNote variant="plain" size="xs">{problem}</ErrorNote>}
       {agreement.versionCount > 1 && (
         <div className="grid gap-2">

@@ -13,7 +13,7 @@ vi.mock("@/lib/api/client", () => ({ api }));
 const ok = (data: unknown) => ({ data, error: undefined, response: { ok: true, status: 200 } });
 const refused = (statusCode: number, message: string) => ({ data: undefined, error: { statusCode, message }, response: { ok: false, status: statusCode } });
 const SHIFT = { id: "f1", label: "Shift", type: "CHOICE", options: ["Day"], required: true, position: 0 };
-const requirement = (n: number) => ({ id: `r${n}`, title: `Deepa Role ${n}`, code: n, client: { name: "Deepa Traders", requiredSubmissionFields: ["PAN"], submissionCustomFields: [SHIFT] } });
+const requirement = (n: number) => ({ id: `r${n}`, title: `Deepa Role ${n}`, code: n, approvalStatus: "APPROVED", client: { name: "Deepa Traders", requiredSubmissionFields: ["PAN"], submissionCustomFields: [SHIFT] } });
 const page = (pageNo: number, total: number, ids: number[]) => ({ items: ids.map(requirement), page: pageNo, pageSize: 8, total });
 
 function renderPicker(props: { clientId?: string; selected?: PickerOption | null } = {}) {
@@ -61,6 +61,20 @@ describe("RequirementPicker", () => {
     await screen.findByRole("button", { name: /Deepa Role 9/ });
     expect(query(1)).toMatchObject({ page: 2 });
     expect(screen.getAllByRole("listitem")).toHaveLength(9);
+  });
+
+  it("lists a job not approved yet with the reason, and does not let it be chosen by click or Enter (T-2567)", async () => {
+    const rows = [{ ...requirement(1), approvalStatus: "PENDING" }, { ...requirement(2), approvalStatus: "NOT_SUBMITTED" }, requirement(3)];
+    api.GET.mockResolvedValue(ok({ items: rows, page: 1, pageSize: 8, total: 3 }));
+    const { onSelect } = renderPicker();
+    const first = await screen.findByRole<HTMLButtonElement>("button", { name: /Deepa Role 1.*Not approved yet/ });
+    expect(first.disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /Deepa Role 2.*Not approved yet/ }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /Deepa Role 3/ }).textContent).not.toContain("Not approved");
+    fireEvent.click(first);
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "r3" }));
   });
 
   it("passes the client's required fields with the choice", async () => {

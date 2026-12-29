@@ -15,14 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  WRITE_OFF_DECIDE_ROLES,
-  WRITE_OFF_READ_ROLES,
-  WRITE_OFF_REQUEST_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateWriteOffDto } from './dto/create-write-off.dto.js';
 import {
   ApproveWriteOffDto,
@@ -38,11 +33,11 @@ import { WriteOffsService } from './write-offs.service.js';
  * request (the Owner excepted). An invoice outside the caller's scope is 404.
  */
 @Controller('write-offs')
-@Roles(...WRITE_OFF_READ_ROLES)
 export class WriteOffsController {
   constructor(private readonly writeOffs: WriteOffsService) {}
 
   @Get()
+  @RequirePermission('write_offs', 'view')
   @ApiOkResponse({ type: WriteOffPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -52,7 +47,7 @@ export class WriteOffsController {
   }
 
   @Post()
-  @Roles(...WRITE_OFF_REQUEST_ROLES)
+  @RequirePermission('write_offs', 'create')
   @ApiCreatedResponse({ type: WriteOffResponse })
   @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
   @ApiConflictResponse({
@@ -67,7 +62,7 @@ export class WriteOffsController {
 
   @Post(':id/approve')
   @HttpCode(200)
-  @Roles(...WRITE_OFF_DECIDE_ROLES)
+  @RequirePermission('write_offs', 'approve')
   @ApiOkResponse({ type: WriteOffResponse })
   @ApiNotFoundResponse({ description: 'Write-off not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Your own request.' })
@@ -84,7 +79,7 @@ export class WriteOffsController {
 
   @Post(':id/reject')
   @HttpCode(200)
-  @Roles(...WRITE_OFF_DECIDE_ROLES)
+  @RequirePermission('write_offs', 'approve')
   @ApiOkResponse({ type: WriteOffResponse })
   @ApiNotFoundResponse({ description: 'Write-off not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Your own request.' })
@@ -99,7 +94,7 @@ export class WriteOffsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  @Roles(...WRITE_OFF_REQUEST_ROLES)
+  @RequirePermission('write_offs', 'create')
   @ApiOkResponse({ type: WriteOffResponse })
   @ApiNotFoundResponse({ description: 'Write-off not found or not yours.' })
   @ApiForbiddenResponse({ description: 'Not the person who asked.' })

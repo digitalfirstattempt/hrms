@@ -15,13 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  REPLACEMENT_CASE_READ_ROLES,
-  REPLACEMENT_CASE_WRITE_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CancelReplacementCaseDto } from './dto/cancel-replacement-case.dto.js';
 import { ListReplacementCasesQuery } from './dto/list-replacement-cases.query.js';
 import {
@@ -54,7 +50,7 @@ export class ReplacementCasesController {
 
   @Post(':id/email-reminder')
   @HttpCode(200)
-  @Roles(...REPLACEMENT_CASE_READ_ROLES)
+  @RequirePermission('replacement_reminders', 'create')
   @ApiOkResponse({ type: ReplacementReminderEmailResponse })
   @ApiConflictResponse({
     description: 'The case is closed, or email is not set up.',
@@ -69,7 +65,7 @@ export class ReplacementCasesController {
 
   /** Every reminder email attempt of a case, newest first (T-1804). */
   @Get(':id/emails')
-  @Roles(...REPLACEMENT_CASE_READ_ROLES)
+  @RequirePermission('replacement_cases', 'view')
   @ApiOkResponse({ type: ReplacementReminderAttemptPage })
   emails(
     @CurrentUser() user: SessionUser,
@@ -80,7 +76,7 @@ export class ReplacementCasesController {
   }
 
   @Get()
-  @Roles(...REPLACEMENT_CASE_READ_ROLES)
+  @RequirePermission('replacement_cases', 'view')
   @ApiOkResponse({ type: ReplacementCasePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -90,7 +86,7 @@ export class ReplacementCasesController {
   }
 
   @Post()
-  @Roles(...REPLACEMENT_CASE_WRITE_ROLES)
+  @RequirePermission('replacement_cases', 'create')
   @ApiCreatedResponse({ type: ReplacementCaseResponse })
   @ApiConflictResponse({ description: 'A case is already open for it.' })
   open(
@@ -102,7 +98,7 @@ export class ReplacementCasesController {
 
   @Post(':id/link')
   @HttpCode(200)
-  @Roles(...REPLACEMENT_CASE_WRITE_ROLES)
+  @RequirePermission('replacement_cases', 'edit')
   @ApiOkResponse({ type: ReplacementCaseResponse })
   @ApiConflictResponse({ description: 'The case is already closed.' })
   link(
@@ -115,7 +111,7 @@ export class ReplacementCasesController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  @Roles(...REPLACEMENT_CASE_WRITE_ROLES)
+  @RequirePermission('replacement_cases', 'delete')
   @ApiOkResponse({ type: ReplacementCaseResponse })
   @ApiConflictResponse({ description: 'The case is already closed.' })
   cancel(

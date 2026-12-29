@@ -78,7 +78,7 @@ export class CreateOfferLetterDto {
 
   /**
    * The letter's text, with `{{candidateName}}`, `{{designation}}`, `{{clientName}}`, `{{joiningDate}}`
-   * and `{{ctc}}` filled in when it is shown or printed. Left out or empty = the standard text.
+   * and `{{ctc}}` filled in when it is shown or printed, and `{{agencyName}}` when it is saved. Left out or empty = the standard text.
    */
   @ApiPropertyOptional({
     type: String,

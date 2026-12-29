@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { FEE_MESSAGE, SOURCING_PERCENT_MESSAGE } from "./client-body";
-import { ClientFormSheet } from "./client-form-sheet";
 import { ClientWizardForm } from "./client-wizard-form";
 
 const mocks = vi.hoisted(() => ({
@@ -15,14 +14,16 @@ const mocks = vi.hoisted(() => ({
   saved: { id: "c9", name: "Deepa Textiles", feePaise: 2500000 },
   bodies: [] as Record<string, unknown>[],
   error: null as unknown,
+  fields: [] as unknown[],
 }));
+vi.mock("@/lib/custom-field-list", () => ({ useCustomFields: (entity: string) => ({ data: entity === "CLIENT" ? { items: mocks.fields } : undefined }) }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: vi.fn() } }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "m1", name: "Deepa", role: mocks.role }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: () => true }));
 vi.mock("./queries", () => {
   const mutation = () => ({
     mutate: (input: Record<string, unknown>, options: { onSuccess: (saved: unknown) => void; onError?: (error: unknown) => void }) => {
-      mocks.bodies.push("body" in input && typeof input.body === "object" && input.body !== null ? (input.body as Record<string, unknown>) : input);
+      mocks.bodies.push(input);
       if (mocks.error) options.onError?.(mocks.error);
       else options.onSuccess(mocks.saved);
     },
@@ -31,19 +32,14 @@ vi.mock("./queries", () => {
   });
   return {
     useCreateClient: mutation,
-    useUpdateClient: mutation,
     useClient: () => ({ data: undefined }),
     useManagerOptions: () => ({ data: { items: [{ id: "m2", name: "Deepa Manager" }] } }),
     useOnboardingOwnerOptions: () => ({ data: undefined }),
   };
 });
 vi.mock("../../settings/_components/queries", () => ({ useAppSettings: () => ({ data: undefined }) }));
-vi.mock("./client-contacts", () => ({ ClientContacts: () => null }));
-vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
-vi.mock("./client-documents", () => ({ ClientDocuments: () => null }));
-vi.mock("./client-approval", () => ({ ClientApproval: () => null }));
-vi.mock("./client-commercial-terms", () => ({ ClientCommercialTerms: () => null }));
 
+const field = (id: string, label: string, type: string, options: string[] = []) => ({ id, label, type, options, hint: null, entity: "CLIENT", sortOrder: 0, required: false, hiddenFromRoles: [], requiredAtSubmission: false, askOnApplicationForms: false });
 type User = ReturnType<typeof userEvent.setup>;
 const handlers = { onCancel: vi.fn(), onBack: vi.fn(), onDirty: vi.fn(), onSaved: vi.fn() };
 
@@ -64,6 +60,7 @@ beforeEach(() => {
   mocks.role = "MANAGER";
   mocks.bodies = [];
   mocks.error = null;
+  mocks.fields = [];
   for (const fn of Object.values(handlers)) fn.mockReset();
 });
 afterEach(cleanup);
@@ -259,7 +256,7 @@ describe("ClientWizardForm review and save", () => {
     expect(handlers.onSaved).toHaveBeenCalledWith(mocks.saved);
   });
 
-  it("sends the same body as the add sheet for the same input (T-2447)", async () => {
+  it("sends every step's fields in one body (T-2447)", async () => {
     mocks.role = "BOSS";
     const user = userEvent.setup();
     const fillShared = async () => {
@@ -285,18 +282,6 @@ describe("ClientWizardForm review and save", () => {
       await pick(user, CLIENT_DROP_PAYOUT_RULE_FIELD.label, CLIENT_DROP_PAYOUT_RULE_LABEL.ZERO);
     };
 
-    render(<ClientFormSheet client={null} open onOpenChange={() => undefined} onSaved={() => undefined} />);
-    await fillShared();
-    await user.click(screen.getByRole("tab", { name: "Recruitment commercials" }));
-    await fillCommercials();
-    await user.click(screen.getByRole("tab", { name: "Replacement policy" }));
-    await fillReplacement();
-    await user.click(screen.getByRole("tab", { name: "Payment terms" }));
-    await user.type(screen.getByLabelText("Billing days"), "45");
-    await user.click(screen.getByRole("button", { name: "Add client" }));
-    const sheetBody = mocks.bodies[0];
-    cleanup();
-
     open();
     await fillShared();
     await next(user);
@@ -307,9 +292,89 @@ describe("ClientWizardForm review and save", () => {
     await user.type(screen.getByLabelText("Billing days"), "45");
     await next(user);
     await add(user);
-    expect(mocks.bodies).toHaveLength(2);
-    expect(sheetBody).toMatchObject({ managerId: "m2", feeModel: "PER_SELECTION", dropPayoutRule: "ZERO", sourcingFeePaise: 1000000 });
-    expect(mocks.bodies[1]).toEqual(sheetBody);
+    expect(mocks.bodies).toEqual([
+      {
+        name: "Deepa Textiles",
+        status: "ON_HOLD",
+        serviceType: "RECRUITMENT",
+        feeModel: "PER_SELECTION",
+        managerId: "m2",
+        onboardingOwnerId: null,
+        industry: "BFSI",
+        city: "Pune",
+        state: "Maharashtra",
+        address: null,
+        locations: [{ city: "Nashik", state: null, address: null }],
+        gstin: "27AAPFU0939F1ZV",
+        feePaise: 2500050,
+        feeCtcBasis: null,
+        sourcingFeePaise: 1000000,
+        sourcingFeeBasisPoints: null,
+        sourcingFeeCtcBasis: null,
+        billingCycle: "QUARTERLY",
+        dropPayoutRule: "ZERO",
+        billingDays: 45,
+        creditDays: 30,
+        targetJoinings: 20,
+        replacementDeadlineDays: 15,
+        replacementConditions: "Once per placement",
+        closingDate: null,
+        contractStartsOn: null,
+        contractEndsOn: null,
+      },
+    ]);
+  });
+
+  it("never asks for or sends the recruitment-only fields of a payroll staffing client (T-2347, T-2344c)", async () => {
+    const user = userEvent.setup();
+    open();
+    await pick(user, "Client type", "Payroll Staffing");
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Staffing");
+    await next(user);
+    expect(screen.queryByRole("combobox", { name: "Fee earned" })).toBeNull();
+    for (const label of ["Target joinings", "Replacement deadline days", "Replacement conditions", "Fee (₹)"]) expect(screen.queryByLabelText(label)).toBeNull();
+    await next(user);
+    await next(user);
+    await add(user);
+    const body = mocks.bodies[0] ?? {};
+    for (const key of ["targetJoinings", "replacementDeadlineDays", "replacementConditions", "feeModel"]) expect(body).not.toHaveProperty(key);
+    expect(body).toMatchObject({ serviceType: "PAYROLL_STAFFING", feePaise: null });
+  });
+
+  it("gives the Owner the starting terms with only the type's models and sends them as commercial", async () => {
+    mocks.role = "BOSS";
+    const user = userEvent.setup();
+    open();
+    await pick(user, "Client type", "Payroll Staffing");
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Staffing");
+    await next(user);
+    await user.click(screen.getByRole("checkbox", { name: "Set the commercial terms now" }));
+    await user.click(screen.getByRole("combobox", { name: /^Fee model/ }));
+    const models = within(screen.getByRole("listbox"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    await user.keyboard("{Escape}");
+    expect(models).not.toContain("Flat per placement");
+    expect(models).toContain("Per head, per month");
+    await user.type(screen.getByLabelText(/^Monthly fee per head/), "1500");
+    await next(user);
+    await next(user);
+    await add(user);
+    expect(mocks.bodies[0]?.commercial).toMatchObject({ model: "PER_HEAD", feePaise: 150000 });
+  });
+
+  it("tells a Manager the Owner sets the terms and sends none", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
+    await next(user);
+    expect(screen.queryByRole("checkbox", { name: "Set the commercial terms now" })).toBeNull();
+    expect(screen.getByText(/The Owner sets the commercial terms/)).toBeTruthy();
+    await next(user);
+    await next(user);
+    await next(user);
+    await add(user);
+    expect(mocks.bodies[0]).not.toHaveProperty("commercial");
   });
 
   it("checks every step before it sends when Review was opened from the tabs", async () => {
@@ -365,5 +430,52 @@ describe("ClientWizardForm review and save", () => {
     await add(user);
     expect(mocks.bodies).toHaveLength(2);
     expect(handlers.onSaved).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ClientWizardForm custom fields (T-2425)", () => {
+  it("asks them on Company details, checks them there, shows them on Review and sends the filled ones", async () => {
+    mocks.fields = [field("seats", "Seats", "NUMBER"), field("tier", "Tier", "SELECT", ["Gold"]), field("note", "Brief", "TEXTAREA")];
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa Textiles");
+    handlers.onDirty.mockReset();
+    await user.type(screen.getByLabelText("Seats"), "many");
+    expect(handlers.onDirty).toHaveBeenLastCalledWith(true);
+    await next(user);
+    expect(heading()).toBe("Company details");
+    expect(screen.getByText("Enter a number for Seats.")).toBeTruthy();
+    await user.clear(screen.getByLabelText("Seats"));
+    expect(screen.queryByText("Enter a number for Seats.")).toBeNull();
+    await user.type(screen.getByLabelText("Seats"), "0");
+    await user.selectOptions(screen.getByLabelText("Tier"), "Gold");
+    for (let i = 0; i < 4; i += 1) await next(user);
+    const company = screen.getByRole("region", { name: "Company details" });
+    expect(within(company).getByText("Seats").nextElementSibling?.textContent).toBe("0");
+    expect(within(company).getByText("Tier").nextElementSibling?.textContent).toBe("Gold");
+    expect(within(company).getByText("Brief").nextElementSibling?.textContent).toBe("Not stated");
+    await add(user);
+    expect(mocks.bodies[0]?.customFields).toEqual({ seats: 0, tier: "Gold" });
+  });
+
+  it("goes back to Company details when the API refuses a custom field", async () => {
+    mocks.fields = [field("site", "Site", "URL")];
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa");
+    for (let i = 0; i < 4; i += 1) await next(user);
+    mocks.error = new ApiError(400, ["This field no longer exists."], undefined, { "customFields.site": ["This field no longer exists."] });
+    await add(user);
+    expect(heading()).toBe("Company details");
+    expect(screen.getByText("This field no longer exists.")).toBeTruthy();
+  });
+
+  it("sends no customFields when the agency has none", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.type(screen.getByLabelText(/^Client name/), "Deepa");
+    for (let i = 0; i < 4; i += 1) await next(user);
+    await add(user);
+    expect(mocks.bodies[0]).not.toHaveProperty("customFields");
   });
 });

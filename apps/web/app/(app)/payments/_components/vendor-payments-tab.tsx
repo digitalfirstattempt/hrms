@@ -39,6 +39,7 @@ import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { payoutDueDay, payoutSplitText, payoutTermsDay, replacementEligibleNote } from "@/lib/vendor-payouts";
 import { mutateThen } from "@/lib/mutate-then";
+import { useCan } from "@/lib/permissions";
 import type { ReasonStep } from "./payout-approval-dialog";
 import { useApprovePayoutStep, useNetClawback, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
 
@@ -107,6 +108,9 @@ export function VendorPaymentsTab({
   const bucket = VENDOR_PAYOUT_BUCKETS.find((b) => b === searchParams.get("bucket"));
   const liabilityToRecord = searchParams.get("liabilityToRecord") === "true";
   const step = useApprovePayoutStep();
+  const canPay = useCan("vendor_payouts", "create") && canWrite;
+  const canUndo = useCan("vendor_payouts", "delete") && canWrite;
+  const canNet = useCan("vendor_recoveries", "edit");
   const isBoss = isOwner(useCurrentUser().role);
   const runStep = (payout: VendorPayout, which: "approve" | "release") =>
     step.mutate(
@@ -290,7 +294,7 @@ export function VendorPaymentsTab({
                       </span>
                     )}
                     {payout.status === "DUE" && payout.vendorOpenClawbackPaise !== null && payout.openClawbackLiabilityId !== null && (
-                      <OpenClawbackOffer payoutId={payout.id} liabilityId={payout.openClawbackLiabilityId} openPaise={payout.vendorOpenClawbackPaise} canNet={canRecordLiability} />
+                      <OpenClawbackOffer payoutId={payout.id} liabilityId={payout.openClawbackLiabilityId} openPaise={payout.vendorOpenClawbackPaise} canNet={canNet} />
                     )}
                     {payout.liability && payout.liability.status !== "REJECTED" && (
                       <span className="mt-1 block">
@@ -337,7 +341,7 @@ export function VendorPaymentsTab({
                             <Pause />
                           </Button>
                         )}
-                        {canWrite && payout.status === "DUE" && (
+                        {canPay && payout.status === "DUE" && (
                           <Button variant="outline" size="sm" disabled={payout.approval !== "APPROVED"} title={payout.approval === "APPROVED" ? undefined : "Approve the payout before paying it"} onClick={() => onPay(payout)} aria-label={`Record a payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <Check /> Pay
                           </Button>
@@ -352,12 +356,12 @@ export function VendorPaymentsTab({
                             <Scale /> Liability
                           </Button>
                         )}
-                        {canWrite && payout.status === "DUE" && payout.paidPaise === 0 && (
+                        {canUndo && payout.status === "DUE" && payout.paidPaise === 0 && (
                           <Button variant="ghost" size="sm" onClick={() => onCancel(payout)} aria-label={`Cancel ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <X /> Cancel
                           </Button>
                         )}
-                        {canWrite && payout.paidPaise > 0 && (
+                        {canUndo && payout.paidPaise > 0 && (
                           <Button variant="ghost" size="sm" onClick={() => onReverse(payout)} aria-label={`Reverse the latest payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <Ban /> Reverse
                           </Button>

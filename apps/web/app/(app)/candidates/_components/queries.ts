@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { assignEach } from "@/app/(app)/leads/_components/assign-each";
@@ -34,6 +35,17 @@ export function useCandidates(params: CandidateListParams) {
   return useQuery({
     queryKey: [CANDIDATES, "list", params],
     queryFn: () => unwrap(api.GET("/candidates", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Candidates to pick a duplicate from (`GET /candidates`, a small page at a time with the next page on scroll, T-2444b). */
+export function useMergeCandidateOptions(q: string) {
+  return useInfiniteQuery({
+    queryKey: [CANDIDATES, "merge-options", q],
+    queryFn: ({ pageParam }) => unwrap(api.GET("/candidates", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }
@@ -141,7 +153,7 @@ export function useCandidatePayouts(id: string, page: number, enabled: boolean) 
   });
 }
 
-/** One page of the incentives the candidate's joinings earned (`GET /incentives?candidateId=`, T-1655), in the caller's incentive scope. */
+/** One page of the incentives the candidate's joinings earned, monthly slabs that counted them included (`GET /incentives?candidateId=`, T-1655), in the caller's incentive scope. */
 export function useCandidateIncentives(id: string, page: number, enabled: boolean) {
   return useQuery({
     queryKey: ["incentives", "candidate", id, page],
@@ -431,13 +443,16 @@ export function useMergeCandidates() {
 
 /**
  * The people the caller may hand this candidate to (`GET /candidates/:id/reassign-options`, T-2446), by name; the API
- * leaves out the current owner and anyone the caller may not pick. Only asked for while the dialog is open.
+ * leaves out the current owner and anyone the caller may not pick. Only asked for while the dialog is open,
+ * a small page at a time with the next page on scroll (T-2444b).
  */
 export function useReassignOptions(id: string, q: string, enabled: boolean) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [CANDIDATES, "reassign-options", id, q],
-    queryFn: () =>
-      unwrap(api.GET("/candidates/{candidateId}/reassign-options", { params: { path: { candidateId: id }, query: { q: q || undefined, pageSize: MAX_PAGE_SIZE } } })),
+    queryFn: ({ pageParam }) =>
+      unwrap(api.GET("/candidates/{candidateId}/reassign-options", { params: { path: { candidateId: id }, query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     enabled,
     placeholderData: keepPreviousData,
   });
@@ -539,11 +554,13 @@ export function useImportCandidates() {
   });
 }
 
-/** Active vendors the caller may use as an import's source, by name or code (`GET /vendors`, one small page). Owner and Manager only (T-985). */
+/** Active vendors the caller may use as an import's source, by name or code (`GET /vendors`, a small page at a time with the next page on scroll, T-2444b). Owner and Manager only (T-985). */
 export function useImportVendorOptions(enabled: boolean, q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [CANDIDATES, "import-vendor-options", q],
-    queryFn: () => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", pageSize: 8 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     enabled,
     placeholderData: keepPreviousData,
   });

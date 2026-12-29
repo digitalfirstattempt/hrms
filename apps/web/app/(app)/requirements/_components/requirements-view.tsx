@@ -21,6 +21,7 @@ import { ClipboardList, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 import { useRouter } from "next/navigation";
+import { CustomValueFilter, customFilterQuery } from "@/components/patterns/custom-value-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -32,6 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirementCode } from "@/lib/codes";
+import { useCustomFields } from "@/lib/custom-field-list";
 import { ageInDays, formatAge } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
@@ -62,7 +64,7 @@ const SHOWN_ASSIGNEES = 2;
 
 /**
  * Requirements: list, add, edit, archive and who works on them. Search, client, status, priority,
- * assignee and page live in the URL. The API limits rows and columns per role (D-015, D-022).
+ * assignee, one custom field and page live in the URL. The API limits rows and columns per role (D-015, D-022).
  */
 export function RequirementsView() {
   const me = useCurrentUser();
@@ -94,6 +96,10 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
   const approval = REQUIREMENT_APPROVAL_STATUSES.find((a) => a === searchParams.get("approval"));
   const assigneeId = canAssign ? (searchParams.get("assignee") ?? undefined) : undefined;
 
+  // The live job fields the caller may see (T-2426, D-22407), to filter the list by one of them.
+  const customFields = useCustomFields("REQUIREMENT").data?.items ?? [];
+  const custom = customFilterQuery(customFields, searchParams);
+
   // Add and edit are full pages (T-2386, D-22386); the detail sheet's requirement is `?open=<id>`, so a save there
   // comes back to the list with it open.
   const router = useRouter();
@@ -109,13 +115,14 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
     priority,
     approval,
     assigneeId,
+    ...custom,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || clientId || status || priority || approval || assigneeId);
+  const filtered = Boolean(q || clientId || status || priority || approval || assigneeId || custom.customField);
   const addButton = canCreate && (
     <Link href={requirementNewHref} className={buttonVariants()}>
       <Plus /> Add requirement
@@ -142,7 +149,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
               ))}
             </SelectContent>
           </Select>
-          <FiltersPopover active={requirementPanelCount({ clientId, approval, priority, assigneeId })} onClearAll={() => setParams(clearFilterParams(REQUIREMENT_PANEL_KEYS))}>
+          <FiltersPopover active={requirementPanelCount({ clientId, approval, priority, assigneeId, customField: custom.customField })} onClearAll={() => setParams(clearFilterParams(REQUIREMENT_PANEL_KEYS))}>
             {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
             <Select value={approval ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full" aria-label="Filter by approval">
@@ -171,6 +178,7 @@ function RequirementList({ title, purpose }: { title: string; purpose: string })
               </SelectContent>
             </Select>
             {canAssign && <AssigneeFilter value={assigneeId} onChange={(v) => setParams({ assignee: v ?? null, page: null })} />}
+            <CustomValueFilter fields={customFields} params={searchParams} setParams={setParams} />
           </FiltersPopover>
         </div>
 

@@ -3,6 +3,7 @@ import {
   IMPORT_BAD_MAPPING,
   cellsOf,
   padded,
+  parseCustomMapping,
   parseImportMapping,
 } from './import-mapping.js';
 
@@ -200,5 +201,45 @@ describe('padded and cellsOf, boundaries', () => {
     expect(cellsOf(['  '], { name: 'N' }, ['N'], ['name'] as const)).toEqual({
       name: '',
     });
+  });
+});
+
+describe('parseCustomMapping (T-987, T-2428)', () => {
+  const DEFS = [{ id: 'f-region' }, { id: 'f-tier' }];
+  const headers = ['Company', 'Region', 'Tier'];
+  const parse = (custom: unknown, mapping: Record<string, string> = {}) =>
+    parseCustomMapping(JSON.stringify(custom), headers, DEFS, mapping);
+
+  it('reads field id to header and drops a blank choice', () => {
+    expect(parse({ 'f-region': 'Region', 'f-tier': '' })).toEqual({
+      'f-region': 'Region',
+    });
+  });
+
+  it.each([undefined, ''])('is empty when the mapping is %j', (text) => {
+    expect(parseCustomMapping(text, headers, DEFS, {})).toEqual({});
+  });
+
+  it.each([
+    ['an id that is not among the live fields', { gone: 'Region' }],
+    ['a mapping that is not an object', ['Region']],
+  ])('refuses %s', (_n, custom) => {
+    expect(() => parse(custom)).toThrow(IMPORT_BAD_MAPPING);
+  });
+
+  it('refuses a column the file does not have', () => {
+    expect(() => parse({ 'f-region': 'Zone' })).toThrow(
+      'The file has no column named "Zone".',
+    );
+  });
+
+  it('refuses a column that a standard field or another custom field already uses', () => {
+    const taken = 'The column "Region" is chosen for more than one field.';
+    expect(() => parse({ 'f-region': 'Region' }, { city: 'Region' })).toThrow(
+      taken,
+    );
+    expect(() => parse({ 'f-region': 'Region', 'f-tier': 'Region' })).toThrow(
+      taken,
+    );
   });
 });

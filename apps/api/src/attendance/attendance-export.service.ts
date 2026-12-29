@@ -272,7 +272,7 @@ export class AttendanceExportService {
         'Too many approved leaves overlap in this range to export it. Ask support to check the leave records.',
       );
     }
-    // Each person's holidays (for everyone or their department) and half-day threshold (T-2190, D-22190).
+    // Each person's weekly offs (T-2331a), holidays (for everyone or their department) and half-day threshold (T-2190, D-22190).
     const [rules, personRules] = await Promise.all([
       this.policy.agencyRules(caller.agencyId, range.first, range.last),
       this.attendanceRules.rulesFor(caller.agencyId, people),
@@ -301,7 +301,7 @@ export class AttendanceExportService {
         recordsBy.get(person.id) ?? [],
         leavesBy.get(person.id) ?? [],
         today,
-        dayRulesFor(rules, person.department),
+        dayRulesFor(rules, person),
         halfDayThreshold(
           personRules.get(person.id)?.halfDayThresholdMinutes.value ?? 0,
           person,

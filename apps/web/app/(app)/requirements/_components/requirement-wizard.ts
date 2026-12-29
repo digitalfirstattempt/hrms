@@ -16,6 +16,7 @@ import {
   type Role,
 } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
+import { customFieldsBody, customValueLabel, missingRequired, textOf, type CustomBody, type CustomFieldDef, type CustomTexts } from "@/lib/custom-fields";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { jdBodyOfText, slabRowsOf, slabsOfRows, type JdText, type SlabRow } from "./jd-fields";
 import type { CreateRequirementBody, Requirement, UpdateRequirementBody } from "./queries";
@@ -49,6 +50,7 @@ export const REQUIREMENT_WIZARD_STEPS = [
       "gender",
       "description",
       "jdFile",
+      "customFields",
     ],
   },
   {
@@ -137,7 +139,24 @@ export type RequirementFormInput = {
   jdFileProblem: string | null;
   withCommercials: boolean;
   canPublish: boolean;
+  /** The live custom fields of jobs and what each input holds (T-2426, D-22407). */
+  customFields: readonly CustomFieldDef[];
+  customTexts: CustomTexts;
 };
+
+/** The problem key of a custom field: the name the API's own sentences use, so both land on the same step and input. */
+export const customProblemKey = (id: string) => `customFields.${id}`;
+
+/** The custom fields' own problems by field id, as the inputs take them. */
+export function customProblems(problems: Readonly<Record<string, string>>): Record<string, string> {
+  const prefix = customProblemKey("");
+  return Object.fromEntries(Object.entries(problems).flatMap(([key, text]) => (key.startsWith(prefix) ? [[key.slice(prefix.length), text]] : [])));
+}
+
+/** A new requirement sends only the filled custom fields; an edit sends `null` for an emptied one, which clears it. */
+function sentCustomFields(body: CustomBody, adding: boolean): CustomBody {
+  return adding ? Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null)) : body;
+}
 
 /**
  * The whole form checked: a sentence per field that is wrong (keyed as `stepOfField` reads them), or the request
@@ -172,7 +191,10 @@ export function readRequirementForm(input: RequirementFormInput): { problems: Re
   const slabs = input.withCommercials ? slabsOfRows(input.slabRows) : null;
   if (typeof slabs === "string") problems.feeSlabs = slabs;
   if (input.jdFileProblem) problems.jdFile = input.jdFileProblem;
-  if (Object.keys(problems).length > 0 || "errors" in jd || feePaise === undefined || typeof slabs === "string") return { problems };
+  const custom = customFieldsBody(input.customFields, input.customTexts);
+  for (const [id, sentence] of Object.entries({ ...custom.errors, ...missingRequired(input.customFields, input.customTexts) })) problems[customProblemKey(id)] = sentence;
+  if (Object.keys(problems).length > 0 || "errors" in jd || feePaise === undefined || typeof slabs === "string" || !custom.body) return { problems };
+  const customFields = sentCustomFields(custom.body, input.editing === null);
 
   return {
     fields: {
@@ -191,15 +213,18 @@ export function readRequirementForm(input: RequirementFormInput): { problems: Re
       salaryBasis: input.salaryBasis,
       showClientName: showClientNameOf(input.confidential),
       ...(input.canPublish && { publishOnWebsite: input.publish }),
+      // Sent even when empty, so the API checks the required ones (T-2425a).
+      ...(input.customFields.length > 0 && { customFields }),
     },
   };
 }
 
 /**
  * The fields an edit changed, against the requirement the form was filled from (T-2507). The API leaves a field that is
- * not sent as it is, so an edit never writes back an old status, link or count that moved while the form was open.
+ * not sent as it is, so an edit never writes back an old status, link or count that moved while the form was open. Custom
+ * fields are compared one by one (T-2426), so a value whose option was removed since does not refuse an unrelated edit.
  */
-export function changedRequirementFields(fields: RequirementFields, filledFrom: Requirement): UpdateRequirementBody {
+export function changedRequirementFields({ customFields, ...fields }: RequirementFields, filledFrom: Requirement): UpdateRequirementBody {
   const saved: Partial<Record<string, unknown>> = {
     ...filledFrom,
     autoReopen: autoReopenOf(filledFrom.autoReopen),
@@ -207,8 +232,13 @@ export function changedRequirementFields(fields: RequirementFields, filledFrom: 
     feeSlabs: slabsOfRows(slabRowsOf(filledFrom.feeSlabs)),
     publishOnWebsite: filledFrom.publishedOnWebsite,
   };
+  const same = (value: unknown, before: unknown) => JSON.stringify(value ?? null) === JSON.stringify(before ?? null);
+  const custom = Object.fromEntries(Object.entries(customFields ?? {}).filter(([id, value]) => !same(value, filledFrom.customFields?.[id])));
   // The generated type calls a field with a documented default required; the API takes every field of an edit as optional.
-  return Object.fromEntries(Object.entries(fields).filter(([name, value]) => JSON.stringify(value ?? null) !== JSON.stringify(saved[name] ?? null))) as UpdateRequirementBody;
+  return {
+    ...Object.fromEntries(Object.entries(fields).filter(([name, value]) => !same(value, saved[name]))),
+    ...(customFields && { customFields: custom }),
+  } as UpdateRequirementBody;
 }
 
 /** The helper panel's "Good to know" lines for `role`: the fee rule only for the roles that see fees (D-022). */
@@ -280,6 +310,15 @@ const yesNo = (value: boolean) => (value ? "Yes" : "No");
 /** Names in one line, in the order given; `null` when there are none. */
 const namesText = (names: string[]) => (names.length === 0 ? null : names.join(", "));
 
+/** One review row per live custom field, worded as the detail sheet words it; text that does not fit its type stays as typed. */
+function customRows(input: Pick<RequirementFormInput, "customFields" | "customTexts">): { label: string; value: string | null }[] {
+  return input.customFields.map((field) => {
+    const { body } = customFieldsBody([field], input.customTexts);
+    const value = body ? customValueLabel(field, body[field.id] ?? undefined) : textOf(input.customTexts[field.id]).trim();
+    return { label: field.label, value };
+  });
+}
+
 /** The long description read back short: its first 160 characters, spaces folded; `null` when empty. */
 export function descriptionPreview(description: string): string | null {
   const text = description.trim().replace(/\s+/g, " ");
@@ -329,6 +368,7 @@ export function requirementReviewSections(input: RequirementReviewInput): Review
       { label: "Gender", value: REQUIREMENT_GENDER_LABEL[input.gender] },
       { label: "Job description", value: descriptionPreview(input.description) },
       ...(input.editing === null ? [{ label: "JD file", value: input.jdFileName }] : []),
+      ...customRows(input),
     ],
   };
   const filledSlabs = input.slabRows.filter((row) => row.value.trim() !== "").length;

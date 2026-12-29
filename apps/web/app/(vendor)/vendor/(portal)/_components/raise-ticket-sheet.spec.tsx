@@ -16,7 +16,7 @@ vi.mock("./queries", () => ({
       { id: "p2", code: 98, candidateName: "Deepa Two", amountPaise: 500_000, bucket: "RECEIVED", payableOn: null, dueOn: "2026-12-01" },
     ]),
   // The API sends `submittedAt` as an ISO instant, not a business date.
-  useSubmissions: () => page([{ id: "s1", name: "Deepa", submittedAt: "2026-03-10T20:00:00.000Z" }]),
+  useSubmissionOptions: () => ({ data: { pages: [{ items: [{ id: "s1", name: "Deepa", submittedAt: "2026-03-10T20:00:00.000Z" }] }] }, error: null, isPending: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn() }),
 }));
 
 beforeEach(installDomPolyfills);

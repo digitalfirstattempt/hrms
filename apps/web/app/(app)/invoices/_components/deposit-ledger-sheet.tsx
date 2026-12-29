@@ -11,7 +11,6 @@ import {
   DEPOSIT_STATUS_LABEL,
   PAYMENT_METHODS,
   PAYMENT_METHOD_LABEL,
-  canWriteDeposits,
   type DepositEntryKind,
   type DepositRecordableKind,
   type DepositRemainingAction,
@@ -32,7 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { formatBusinessDate, formatDateTimeWithYear, todayInIndia } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
-import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useCloseDeposit, useDepositEntries, useInvoices, useRecordDepositEntry, useReverseDepositEntry, type Deposit, type DepositEntry } from "./queries";
 
 const NONE = "none";
@@ -58,13 +57,13 @@ export function DepositLedgerSheet({ deposit, onOpenChange }: { deposit: Deposit
 }
 
 function Ledger({ deposit }: { deposit: Deposit }) {
-  const me = useCurrentUser();
   const [page, setPage] = useState(1);
   const [recording, setRecording] = useState(false);
   const [closing, setClosing] = useState(false);
   const [reversing, setReversing] = useState<DepositEntry | null>(null);
   const { data, isPending, error } = useDepositEntries(deposit.id, page);
-  const mayWrite = canWriteDeposits(me.role) && deposit.status === "OPEN";
+  const mayWrite = useCan("client_deposits", "edit") && deposit.status === "OPEN";
+  const mayReverse = useCan("client_deposits", "delete") && deposit.status === "OPEN";
 
   return (
     <>
@@ -131,7 +130,7 @@ function Ledger({ deposit }: { deposit: Deposit }) {
                   )}
                   {entry.note && <p className="text-xs break-words whitespace-pre-line text-muted-foreground">{entry.note}</p>}
                   {entry.reversed && <p className="text-xs text-muted-foreground">Reversed.</p>}
-                  {mayWrite && entry.kind !== "REVERSAL" && !entry.reversed && (
+                  {mayReverse && entry.kind !== "REVERSAL" && !entry.reversed && (
                     <div>
                       <Button type="button" size="sm" variant="ghost" onClick={() => setReversing(entry)} aria-label={`Reverse ${DEPOSIT_ENTRY_KIND_LABEL[entry.kind].toLowerCase()} of ${formatPaise(entry.amountPaise)}`}>
                         Reverse

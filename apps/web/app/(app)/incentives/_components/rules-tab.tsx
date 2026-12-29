@@ -18,6 +18,7 @@ import { useListParams, type SetParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/permissions";
 import { describeRule } from "./format";
 import { useArchiveRule, useIncentiveRules, useUpdateRule, type IncentiveRule } from "./queries";
 import { RuleSheet } from "./rule-sheet";
@@ -32,6 +33,8 @@ export function RulesTab({ adding, onAddingChange, setParams }: { adding: boolea
   const { data, isPending, error, isFetching } = useIncentiveRules({ page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const update = useUpdateRule();
+  const canEdit = useCan("incentive_rules", "edit");
+  const canArchive = useCan("incentive_rules", "delete");
   const [editing, setEditing] = useState<IncentiveRule | null>(null);
   const [archiving, setArchiving] = useState<IncentiveRule | null>(null);
 
@@ -96,15 +99,21 @@ export function RulesTab({ adding, onAddingChange, setParams }: { adding: boolea
                   <TableCell className={cn("text-right", STICKY_ACTION)}>
                     {rule.editable ? (
                       <div className="flex justify-end gap-1">
-                        <Button variant="outline" size="sm" onClick={() => setEditing(rule)} aria-label={`Edit ${rule.name}`}>
-                          <Pencil /> Edit
-                        </Button>
-                        <Button variant="ghost" size="sm" disabled={update.isPending} onClick={() => onToggle(rule)} aria-label={`${rule.active ? "Pause" : "Resume"} ${rule.name}`}>
-                          {rule.active ? <Pause /> : <Play />} {rule.active ? "Pause" : "Resume"}
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setArchiving(rule)} aria-label={`Archive ${rule.name}`}>
-                          <Archive /> Archive
-                        </Button>
+                        {canEdit && (
+                          <>
+                            <Button variant="outline" size="sm" onClick={() => setEditing(rule)} aria-label={`Edit ${rule.name}`}>
+                              <Pencil /> Edit
+                            </Button>
+                            <Button variant="ghost" size="sm" disabled={update.isPending} onClick={() => onToggle(rule)} aria-label={`${rule.active ? "Pause" : "Resume"} ${rule.name}`}>
+                              {rule.active ? <Pause /> : <Play />} {rule.active ? "Pause" : "Resume"}
+                            </Button>
+                          </>
+                        )}
+                        {canArchive && (
+                          <Button variant="ghost" size="sm" onClick={() => setArchiving(rule)} aria-label={`Archive ${rule.name}`}>
+                            <Archive /> Archive
+                          </Button>
+                        )}
                       </div>
                     ) : (
                       <span className="text-xs text-muted-foreground">Set by the Owner</span>

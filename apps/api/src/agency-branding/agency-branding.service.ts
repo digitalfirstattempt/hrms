@@ -447,9 +447,8 @@ export class AgencyBrandingService {
     };
   }
 
-  private async agencyName(
-    caller: Pick<SessionUser, 'agencyId'>,
-  ): Promise<string> {
+  /** The name of the caller's agency: what its documents and mails call it (T-2508d). */
+  async agencyName(caller: Pick<SessionUser, 'agencyId'>): Promise<string> {
     const agency = await this.prisma.agency.findUnique({
       where: { id: caller.agencyId },
       select: { name: true },

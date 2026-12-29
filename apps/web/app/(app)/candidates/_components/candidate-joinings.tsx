@@ -1,6 +1,6 @@
 "use client";
 
-import { canReadReplacementCases, REPLACEMENT_CASE_STATUS_LABEL } from "@fa/shared";
+import { REPLACEMENT_CASE_STATUS_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { requirementCode, vendorCode } from "@/lib/codes";
 import { formatBusinessDate } from "@/lib/datetime";
-import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useCandidateJoinings, useCandidateReplacementCases, type CandidateJoining, type CandidateReplacementCase } from "./queries";
 
 /**
@@ -18,11 +18,11 @@ import { useCandidateJoinings, useCandidateReplacementCases, type CandidateJoini
  * cases are handled on the Joinings page.
  */
 export function CandidateJoinings({ candidateId }: { candidateId: string }) {
-  const role = useCurrentUser().role;
+  const seesCases = useCan("replacement_cases", "view");
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <JoiningsList candidateId={candidateId} />
-      {canReadReplacementCases(role) && <ReplacementCases candidateId={candidateId} />}
+      {seesCases && <ReplacementCases candidateId={candidateId} />}
     </div>
   );
 }

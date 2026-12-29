@@ -16,7 +16,7 @@ import { ClientFieldInputs } from "@/components/patterns/client-field-inputs";
 import { ClientPicker } from "@/components/patterns/client-picker";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
-import { OptionPicker, useSettledSearch, type PickerOption, type PickerProps } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption, type PickerProps } from "@/components/patterns/option-picker";
 import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import { mutateThen } from "@/lib/mutate-then";
 import { useCan } from "@/lib/permissions";
 import { RESUME_ACCEPT } from "@/lib/resume-file";
 import { useUpdateCandidate, useUploadResume } from "../../_components/queries";
-import { AddClientQuestionButton } from "@/app/(app)/clients/_components/client-questions-inline";
+import { AddClientQuestionButton } from "@/components/patterns/client-questions-inline";
 import { InlineClientForm } from "./inline-client-form";
 import { InlineRequirementForm } from "./inline-requirement-form";
 import { ClientFormDetailInputs } from "./client-form-detail-inputs";
@@ -484,22 +484,21 @@ export function ActiveElsewhereNote({ others, hidden }: { others: Others; hidden
   return null;
 }
 
-/** Your candidates (`GET /candidates`, one small page). One you may only read is left out: the API refuses to put it forward (T-2529). */
+/** Your candidates (`GET /candidates`, a small page at a time). One you may only read is left out: the API refuses to put it forward (T-2529). */
 function CandidatePicker(props: PickerProps) {
   const search = useSettledSearch();
-  const { data, error, isPending } = useCandidateOptions(search.q);
+  const candidates = pagedPicker(useCandidateOptions(search.q));
   return (
     <OptionPicker
       {...props}
+      {...candidates.props}
       id="add-candidate"
       label="Candidate"
       placeholder="Search name, phone or CAND-0001"
       typed={search.typed}
       onType={search.setTyped}
-      loadError={error}
-      isPending={isPending}
-      options={data?.items
-        .filter((c) => c.canEdit !== false)
+      options={candidates.items
+        ?.filter((c) => c.canEdit !== false)
         .map((c) => ({
           id: c.id,
           title: c.name,

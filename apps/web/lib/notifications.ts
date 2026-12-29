@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MAX_PAGE_SIZE, POPUP_NOTIFICATION_KINDS } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -71,6 +71,15 @@ export function useLatestNotifications(enabled: boolean) {
     // A notice that arrives between two pages pushes one row onto the next page: show it once.
     select: ({ pages }) => [...new Map(pages.flatMap((p) => p.items).map((n) => [n.id, n])).values()],
     enabled,
+  });
+}
+
+/** One page of the person's notifications for the Notifications page (T-2387a); `unread` leaves out read (`true`) or unread (`false`) ones. */
+export function useNotifications(query: { page: number; pageSize: number; unread?: boolean }) {
+  return useQuery({
+    queryKey: [NOTIFICATIONS, "list", query],
+    queryFn: () => unwrap(api.GET("/notifications", { params: { query } })),
+    placeholderData: keepPreviousData,
   });
 }
 

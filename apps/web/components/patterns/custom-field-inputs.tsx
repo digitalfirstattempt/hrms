@@ -17,17 +17,20 @@ const INPUT_TYPE: Partial<Record<CustomFieldDef["type"], string>> = { DATE: "dat
  * field in the put-forward dialogs of Applications and the vendor portal (T-2406, D-22406). The text of each input is
  * the parent's state (`texts`); the form turns it into the request with `customFieldsBody`. The API's sentence for a
  * field shows by it through `Field name="customFields.<id>"`; `errors` holds the browser's own (a non-number).
+ * `markRequired` marks the fields that a save refuses empty: client, job and vendor forms only (T-2425a).
  */
 export function CustomFieldInputs({
   fields,
   texts,
   errors,
   onChange,
+  markRequired = false,
 }: {
   fields: readonly CustomFieldDef[];
   texts: CustomTexts;
   errors: Record<string, string>;
   onChange: (id: string, text: string | string[]) => void;
+  markRequired?: boolean;
 }) {
   if (fields.length === 0) return null;
   return (
@@ -37,9 +40,12 @@ export function CustomFieldInputs({
         const id = `custom-${field.id}`;
         const value = textOf(texts[field.id]);
         const chosen = listOf(texts[field.id]);
+        const required = markRequired && field.required === true;
         const invalid = errors[field.id] ? { "aria-invalid": true as const, "aria-describedby": `${id}-error` } : {};
+        // A group of checkboxes takes no `aria-required`; its label carries the mark.
+        const state = { ...invalid, ...(required && { "aria-required": true as const }) };
         return (
-          <Field key={field.id} id={id} name={`customFields.${field.id}`} label={field.label} hint={[field.hint, field.requiredAtSubmission ? "Needed before this candidate can be submitted." : null].filter(Boolean).join(" ") || undefined} error={errors[field.id]}>
+          <Field key={field.id} id={id} name={`customFields.${field.id}`} label={field.label} required={required} hint={[field.hint, field.requiredAtSubmission ? "Needed before this candidate can be submitted." : null].filter(Boolean).join(" ") || undefined} error={errors[field.id]}>
             {field.type === "MULTISELECT" ? (
               <div id={id} role="group" aria-label={field.label} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2" {...invalid}>
                 {[...field.options, ...chosen.filter((c) => !field.options.includes(c))].map((option) => (
@@ -56,9 +62,9 @@ export function CustomFieldInputs({
                 ))}
               </div>
             ) : field.type === "TEXTAREA" ? (
-              <Textarea id={id} rows={3} maxLength={CUSTOM_FIELD_TEXTAREA_MAX} value={value} onChange={(e) => onChange(field.id, e.target.value)} {...invalid} />
+              <Textarea id={id} rows={3} maxLength={CUSTOM_FIELD_TEXTAREA_MAX} value={value} onChange={(e) => onChange(field.id, e.target.value)} {...state} />
             ) : field.type === "SELECT" || field.type === "BOOLEAN" ? (
-              <select id={id} value={value} onChange={(e) => onChange(field.id, e.target.value)} className={NATIVE_SELECT} {...invalid}>
+              <select id={id} value={value} onChange={(e) => onChange(field.id, e.target.value)} className={NATIVE_SELECT} {...state}>
                 <option value="">Not set</option>
                 {field.type === "BOOLEAN" ? (
                   <>
@@ -83,7 +89,7 @@ export function CustomFieldInputs({
                 autoComplete="off"
                 className={field.type === "NUMBER" ? "tabular" : undefined}
                 onChange={(e) => onChange(field.id, e.target.value)}
-                {...invalid}
+                {...state}
               />
             )}
           </Field>

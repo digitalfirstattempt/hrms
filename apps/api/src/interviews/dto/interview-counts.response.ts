@@ -1,3 +1,4 @@
+import type { InterviewListStatus } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
@@ -20,6 +21,48 @@ export class InterviewCountsPrevious {
   /** Past rounds of last week at No show. */
   @ApiProperty({ type: 'integer' })
   noShow: number;
+}
+
+/**
+ * The total of `GET /interviews` under each `?status=` of the Interviews list (T-2377a), with the request's own `when`,
+ * `q`, `outcome`, `from` and `to`. `all` is the list with no status.
+ */
+export class InterviewTabCounts implements Record<
+  'all' | InterviewListStatus,
+  number
+> {
+  @ApiProperty({ type: 'integer' })
+  all: number;
+
+  @ApiProperty({ type: 'integer' })
+  SCHEDULED: number;
+
+  @ApiProperty({ type: 'integer' })
+  RESCHEDULED: number;
+
+  @ApiProperty({ type: 'integer' })
+  NO_SHOW: number;
+
+  @ApiProperty({ type: 'integer' })
+  CANCELLED: number;
+
+  @ApiProperty({ type: 'integer' })
+  COMPLETED: number;
+
+  @ApiProperty({ type: 'integer' })
+  SELECTED: number;
+
+  @ApiProperty({ type: 'integer' })
+  REJECTED: number;
+
+  @ApiProperty({ type: 'integer' })
+  NOT_INTERESTED: number;
+
+  @ApiProperty({ type: 'integer' })
+  HOLD: number;
+
+  @ApiProperty({ type: 'integer' })
+  PENDING: number;
 }
 
 /**
@@ -53,4 +96,7 @@ export class InterviewCountsResponse {
 
   @ApiProperty({ type: InterviewCountsPrevious })
   previous: InterviewCountsPrevious;
+
+  @ApiProperty({ type: InterviewTabCounts })
+  tabs: InterviewTabCounts;
 }

@@ -33,6 +33,8 @@ describe('ListVendorsQuery', () => {
       'ownerId',
       'recruiterId',
       'unmapped',
+      'customField',
+      'customValue',
     ] as const) {
       expect(query[key]).toBeUndefined();
     }
@@ -90,6 +92,23 @@ describe('ListVendorsQuery', () => {
     ).toEqual({
       ownerId: ['Choose a valid manager.'],
       recruiterId: ['Choose a valid recruiter.'],
+    });
+  });
+
+  it('takes a custom field and its trimmed value, and names what is wrong (T-2427)', () => {
+    const { query, byField } = check({
+      customField: UUID,
+      customValue: '  Day ',
+    });
+    expect(byField).toEqual({});
+    expect(query.customValue).toBe('Day');
+    expect(check({ customValue: '   ' }).query.customValue).toBeNull();
+    expect(check({ customField: 'nope' }).byField).toEqual({
+      customField: ['Choose a valid field.'],
+    });
+    expect(check({ customValue: 'x'.repeat(500) }).byField).toEqual({});
+    expect(check({ customValue: 'x'.repeat(501) }).byField).toEqual({
+      customValue: ['Keep the value to 500 characters.'],
     });
   });
 

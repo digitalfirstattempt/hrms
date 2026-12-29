@@ -35,7 +35,8 @@ import { cn } from "@/lib/utils";
 /**
  * Topbar bell: unread count badge and the latest in-app notifications (D-019), laid out as the notifications menu
  * (PT-14, T-2387): "Notifications" + "Mark all read", each item its kind as a bold title, one line of the message,
- * the relative time and an unread dot. "Show more" adds the next page inside the menu (T-2387a).
+ * the relative time and an unread dot. "Show more" adds the next page inside the menu (T-2387a),
+ * and "View all" at the bottom opens the Notifications page.
  */
 export function NotificationBell() {
   const router = useRouter();
@@ -50,11 +51,13 @@ export function NotificationBell() {
   // One sound per rise (T-2433): the bell is mounted once in the shell. Silent until the mute preference is known.
   useNotificationSound(unread.data?.count, preferences.data?.soundMuted);
 
+  // A dirty full-page form asks before it is left (T-2395).
+  const go = (href: string) => {
+    if (!leaveBlocked(href)) router.push(href);
+  };
   const onOpen = (notification: AppNotification) => {
     if (!notification.readAt) markRead.mutate(notification.id, { onError: (e) => toast.error(errorMessage(e)) });
-    const href = notificationHref(notification, me.role);
-    // A dirty full-page form asks before it is left (T-2395).
-    if (!leaveBlocked(href)) router.push(href);
+    go(notificationHref(notification, me.role));
   };
 
   return (
@@ -132,6 +135,13 @@ export function NotificationBell() {
             )}
           </>
         )}
+        {/* Stays in view while the list above scrolls: on a laptop screen ten notices are taller than the menu. */}
+        <div data-slot="bell-footer" className="sticky -bottom-1 -mx-1 -mb-1 bg-popover px-1 pb-1">
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="justify-center font-medium text-primary" onSelect={() => go("/notifications")}>
+            View all
+          </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -8,6 +8,7 @@ import { NotificationBell } from "./notification-bell";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
+  leaveBlocked: vi.fn((_href: string) => false),
   markRead: vi.fn(),
   markAll: vi.fn(),
   count: 1,
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("@/lib/leave-guard", () => ({ leaveBlocked: mocks.leaveBlocked }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "RECRUITER" }) }));
 vi.mock("@/lib/notifications", () => ({
   useUnreadCount: () => ({ data: { count: mocks.count } }),
@@ -79,7 +81,7 @@ describe("NotificationBell menu (PT-14)", () => {
     expect(screen.getByText("Notifications")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mark all read" })).toBeTruthy();
     const items = screen.getAllByRole("menuitem");
-    expect(items).toHaveLength(2);
+    expect(items.map((item) => item.textContent).slice(2)).toEqual(["View all"]);
     expect(items[0]!.textContent).toContain("Task assigned");
     expect(items[0]!.querySelector(".font-semibold")?.textContent).toBe("Task assigned (unread)");
     expect(screen.getByText("Deepa assigned you: Call the client about the shortlist").className).toContain("line-clamp-1");
@@ -163,5 +165,29 @@ describe("NotificationBell menu (PT-14)", () => {
     await user.click(screen.getByRole("button", { name: /Notifications/ }));
     await screen.findAllByRole("menuitem");
     expect(screen.queryByRole("menuitem", { name: "Show more" })).toBeNull();
+  });
+
+  it("keeps View all in view under a list taller than the menu", async () => {
+    render(<NotificationBell />);
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole("button", { name: /^Notifications/ }));
+    expect(screen.getByRole("menuitem", { name: "View all" }).closest('[data-slot="bell-footer"]')!.className).toContain("sticky");
+  });
+
+  it("opens the Notifications page from View all, with an empty list too (T-2387a)", async () => {
+    mocks.items = [];
+    render(<NotificationBell />);
+    const user = await openMenu();
+    await user.click(screen.getByRole("menuitem", { name: "View all" }));
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith("/notifications");
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
+
+  it("lets a dirty form ask before View all leaves it (T-2395)", async () => {
+    mocks.leaveBlocked.mockReturnValueOnce(true);
+    render(<NotificationBell />);
+    const user = await openMenu();
+    await user.click(screen.getByRole("menuitem", { name: "View all" }));
+    expect(mocks.leaveBlocked).toHaveBeenCalledWith("/notifications");
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 });

@@ -18,6 +18,15 @@ import {
 
 const csv = (text: string) => Buffer.from(text, 'utf8');
 const TODAY = '2026-11-16';
+/** What the import reads of a day that already has attendance (T-2190b). */
+const STORED_DAY = {
+  id: true,
+  userId: true,
+  day: true,
+  checkInAt: true,
+  checkOutAt: true,
+  breaks: { select: { id: true, startedAt: true, endedAt: true } },
+};
 
 describe('parseAttendanceCsv', () => {
   it('reads rows in India time, with a night shift ending the next morning', () => {
@@ -346,7 +355,7 @@ describe('AttendanceImportService.run (T-1911, T-2318, T-2319)', () => {
 
   function build(
     people: { id: string; email: string }[],
-    existing: { userId: string; day: Date }[] = [],
+    existing: Record<string, unknown>[] = [],
   ) {
     const tx = {
       attendanceDay: {
@@ -356,7 +365,9 @@ describe('AttendanceImportService.run (T-1911, T-2318, T-2319)', () => {
           .mockImplementation((args: { data: unknown[] }) =>
             Promise.resolve({ count: args.data.length }),
           ),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+      attendanceBreak: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma = {
       user: { findMany: vi.fn().mockResolvedValue(people) },
@@ -486,6 +497,7 @@ describe('AttendanceImportService.run (T-1911, T-2318, T-2319)', () => {
     );
     expect(res).toEqual({
       created: 0,
+      completed: 0,
       dryRun: false,
       rejected: [
         {
@@ -497,7 +509,7 @@ describe('AttendanceImportService.run (T-1911, T-2318, T-2319)', () => {
     });
     expect(tx.attendanceDay.findMany).toHaveBeenCalledWith({
       where: { userId: { in: [] }, day: { in: [] } },
-      select: { userId: true, day: true },
+      select: STORED_DAY,
     });
     expect(tx.attendanceDay.createMany).toHaveBeenCalledWith({
       data: [],
@@ -543,7 +555,7 @@ describe('AttendanceImportService.run (T-1911, T-2318, T-2319)', () => {
           ],
         },
       },
-      select: { userId: true, day: true },
+      select: STORED_DAY,
     });
     expect(tx.attendanceDay.createMany).toHaveBeenCalledWith({
       data: [
@@ -717,7 +729,160 @@ describe('AttendanceImportService.run (T-1911, T-2318, T-2319)', () => {
         userId: { in: [U1] },
         day: { in: [new Date('2026-11-10T00:00:00.000Z')] },
       },
-      select: { userId: true, day: true },
+      select: STORED_DAY,
+    });
+  });
+
+  describe('a past day left open (T-2190b, D-22190b)', () => {
+    // The 10th is past the sweep's window at `NOW`.
+    const person = [{ id: U1, email: 'a@example.test' }];
+    const at = (time: string, day = '2026-11-10') =>
+      new Date(`${day}T${time}:00+05:30`);
+    const open = (over: Record<string, unknown> = {}) => ({
+      id: 'd1',
+      userId: U1,
+      day: new Date('2026-11-10T00:00:00.000Z'),
+      checkInAt: at('09:20'),
+      checkOutAt: null,
+      breaks: [] as unknown[],
+      ...over,
+    });
+    const file = (time = '18:00', day = '2026-11-10') =>
+      upload(`${HEAD}a@example.test,${day},09:00,${time}\n`);
+
+    it("takes the file's check-out, keeps its own check-in and asks for its comp-off once", async () => {
+      const { service, tx, attendance } = build(person, [open()]);
+      const res = await service.run(caller('MANAGER'), file(), false, NOW);
+      expect(res).toEqual({
+        created: 0,
+        completed: 1,
+        dryRun: false,
+        rejected: [],
+      });
+      // Guarded on the open row, and only the check-out and who gave it are written.
+      expect(tx.attendanceDay.updateMany).toHaveBeenCalledWith({
+        where: { id: 'd1', checkOutAt: null },
+        data: { checkOutAt: at('18:00'), importedById: ME },
+      });
+      expect(tx.attendanceBreak.updateMany).not.toHaveBeenCalled();
+      expect(attendance.creditImportedCompOff).toHaveBeenCalledTimes(1);
+      expect(attendance.creditImportedCompOff).toHaveBeenCalledWith([
+        { userId: U1, day: '2026-11-10' },
+      ]);
+    });
+
+    it('ends an open break with the day, and one that began later at its own start', async () => {
+      for (const [started, ended] of [
+        ['17:00', '18:00'],
+        ['18:05', '18:05'],
+      ] as const) {
+        const { service, tx } = build(person, [
+          open({
+            breaks: [
+              { id: 'b0', startedAt: at('13:00'), endedAt: at('13:30') },
+              { id: 'b1', startedAt: at(started), endedAt: null },
+            ],
+          }),
+        ]);
+        await service.run(caller(), file(), false, NOW);
+        expect(tx.attendanceBreak.updateMany).toHaveBeenCalledTimes(1);
+        expect(tx.attendanceBreak.updateMany).toHaveBeenCalledWith({
+          where: { id: 'b1', endedAt: null },
+          data: { endedAt: at(ended) },
+        });
+      }
+    });
+
+    it.each([
+      [
+        'a check-out at the recorded check-in',
+        open(),
+        '09:20',
+        'The check-out must be after the check-in recorded for that day.',
+      ],
+      [
+        "a next-morning check-out read off the file's later check-in, over a day after the recorded one",
+        open({ checkInAt: at('05:00') }),
+        '08:00',
+        'The check-out reads as the next morning, more than 24 hours after the check-in recorded for that day. Put the recorded check-in in the file.',
+      ],
+      [
+        'a check-out before a break the person came back from',
+        open({
+          breaks: [{ id: 'b0', startedAt: at('17:50'), endedAt: at('18:01') }],
+        }),
+        '18:00',
+        'The check-out is before the end of a break recorded for that day.',
+      ],
+      [
+        'a day that has a check-out',
+        open({ checkOutAt: at('17:00') }),
+        '18:00',
+        'This person already has attendance for that day.',
+      ],
+      [
+        'a row with no check-out',
+        open(),
+        '',
+        'This person already has attendance for that day.',
+      ],
+    ])('refuses %s and changes nothing', async (_n, stored, time, message) => {
+      const { service, tx, attendance } = build(person, [stored]);
+      const res = await service.run(caller(), file(time), false, NOW);
+      expect(res.completed).toBe(0);
+      expect(res.rejected).toEqual([
+        { line: 2, email: 'a@example.test', message },
+      ]);
+      expect(tx.attendanceDay.updateMany).not.toHaveBeenCalled();
+      expect(attendance.creditImportedCompOff).toHaveBeenCalledWith([]);
+    });
+
+    it("leaves a day inside the sweep's window to the person's own check-out", async () => {
+      // 01:00 India on 13 Nov is still 12 Nov in UTC: the 11th is two India days back, the 10th is three.
+      const now = new Date('2026-11-12T19:30:00Z');
+      const inside = build(person, [
+        open({
+          day: new Date('2026-11-11T00:00:00.000Z'),
+          checkInAt: at('09:20', '2026-11-11'),
+        }),
+      ]);
+      expect(
+        (
+          await inside.service.run(
+            caller(),
+            file('18:00', '2026-11-11'),
+            false,
+            now,
+          )
+        ).completed,
+      ).toBe(0);
+      expect(inside.tx.attendanceDay.updateMany).not.toHaveBeenCalled();
+      const past = build(person, [open()]);
+      expect(
+        (await past.service.run(caller(), file(), false, now)).completed,
+      ).toBe(1);
+    });
+
+    it('counts it on a dry run without writing or crediting', async () => {
+      const { service, tx, attendance } = build(person, [open()]);
+      const res = await service.run(caller(), file(), true, NOW);
+      expect(res).toMatchObject({ created: 0, completed: 1, rejected: [] });
+      expect(tx.attendanceDay.updateMany).not.toHaveBeenCalled();
+      expect(attendance.creditImportedCompOff).not.toHaveBeenCalled();
+    });
+
+    it('reports a day closed meanwhile as already there, crediting nothing', async () => {
+      const { service, tx, attendance } = build(person, [
+        open({ breaks: [{ id: 'b1', startedAt: at('17:00'), endedAt: null }] }),
+      ]);
+      tx.attendanceDay.updateMany.mockResolvedValue({ count: 0 });
+      const res = await service.run(caller(), file(), false, NOW);
+      expect(res.completed).toBe(0);
+      expect(res.rejected[0]?.message).toBe(
+        'This person already has attendance for that day.',
+      );
+      expect(tx.attendanceBreak.updateMany).not.toHaveBeenCalled();
+      expect(attendance.creditImportedCompOff).toHaveBeenCalledWith([]);
     });
   });
 

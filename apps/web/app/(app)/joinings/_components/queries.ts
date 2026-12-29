@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -170,13 +171,14 @@ export function useCancelReplacementCase() {
 
 /**
  * Placements matching `q` that can replace a dropped one at `clientId` (T-2102): Joined now and not already a replacement
- * (`GET /joinings?clientId=&replacementChoice=true`). The API checks the same again on Link.
+ * (`GET /joinings?clientId=&replacementChoice=true`), a small page at a time with the next page on scroll (T-2444b). The API checks the same again on Link.
  */
-export function useReplacementChoices(clientId: string, q: string, enabled: boolean) {
-  return useQuery({
+export function useReplacementChoices(clientId: string, q: string) {
+  return useInfiniteQuery({
     queryKey: [JOININGS, "replacement-choices", clientId, q],
-    queryFn: async () =>
-      (await unwrap(api.GET("/joinings", { params: { query: { clientId, replacementChoice: true, q: q || undefined, page: 1, pageSize: 20 } } }))).items,
-    enabled,
+    queryFn: ({ pageParam }) => unwrap(api.GET("/joinings", { params: { query: { q: q || undefined, clientId, replacementChoice: true, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
+    placeholderData: keepPreviousData,
   });
 }

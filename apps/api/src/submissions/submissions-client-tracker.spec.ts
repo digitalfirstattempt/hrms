@@ -194,7 +194,8 @@ describe('SubmissionsService client tracker (T-2465)', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         update: vi.fn().mockResolvedValue({}),
       },
-      $queryRaw: vi.fn().mockResolvedValue([]),
+      // The submission's lock, then its candidate's (T-2542aa).
+      $queryRaw: vi.fn().mockResolvedValue([{ candidateId: CANDIDATE }]),
     };
     prisma = {
       submission: {
@@ -963,6 +964,45 @@ describe('SubmissionsService client tracker (T-2465)', () => {
       vi.useRealTimers();
     });
 
+    describe('row locks (T-2542aa)', () => {
+      const dto = { clientFieldAnswers: { [F_QUAL]: 'B.Com' } };
+
+      it('locks the submission first, then its candidate, before any read or write', async () => {
+        await service.updateClientAnswers(as('RECRUITER'), SUBMISSION, dto);
+        const locks = tx.$queryRaw.mock.calls.map(([sql, ...ids]) => {
+          const text = (sql as string[]).join('?');
+          expect(text).toMatch(/FOR UPDATE\s*$/);
+          return [/FROM "(\w+)"/.exec(text)?.[1], ...(ids as string[])];
+        });
+        expect(locks).toEqual([
+          ['submissions', SUBMISSION],
+          ['candidates', CANDIDATE],
+        ]);
+        expect(tx.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(
+          tx.submission.findUniqueOrThrow.mock.invocationCallOrder[0] ?? 0,
+        );
+      });
+
+      it('writes to the candidate a merge moved the submission to meanwhile', async () => {
+        tx.$queryRaw.mockResolvedValue([{ candidateId: 'survivor' }]);
+        await service.updateClientAnswers(as('RECRUITER'), SUBMISSION, dto);
+        expect(tx.$queryRaw.mock.calls[1]?.[1]).toBe('survivor');
+        expect(tx.candidateNote.create.mock.calls[0]?.[0].data).toMatchObject({
+          candidateId: 'survivor',
+        });
+      });
+
+      it('is a 404, writing nothing, when the submission is gone under the lock', async () => {
+        tx.$queryRaw.mockResolvedValue([]);
+        await expect(
+          service.updateClientAnswers(as('RECRUITER'), SUBMISSION, dto),
+        ).rejects.toThrow(NotFoundException);
+        expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(tx.submission.update).not.toHaveBeenCalled();
+        expect(tx.candidateNote.create).not.toHaveBeenCalled();
+      });
+    });
+
     it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
       'looks the submission up in the %s write scope',
       async (role) => {
@@ -1150,7 +1190,7 @@ describe('SubmissionsService client tracker (T-2465)', () => {
           clientFieldAnswers: {},
           candidateDetails: given,
         });
-        expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+        expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
         expect(tx.candidate.findFirst).toHaveBeenCalledWith({
           where: {
             agencyId: AGENCY,

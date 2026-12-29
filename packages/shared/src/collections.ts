@@ -58,11 +58,3 @@ export const COLLECTION_WRITE_ROLES = INVOICE_WRITE_ROLES;
 
 /** Roles that resolve an escalation: the Owner and the Manager of the client, who own the relationship (D-178). */
 export const COLLECTION_RESOLVE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
-
-export function canWriteCollections(role: Role): boolean {
-  return COLLECTION_WRITE_ROLES.some((r) => r === role);
-}
-
-export function canResolveCollectionEscalation(role: Role): boolean {
-  return COLLECTION_RESOLVE_ROLES.some((r) => r === role);
-}

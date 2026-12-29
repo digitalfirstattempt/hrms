@@ -8,6 +8,7 @@ import { LogCallAction, logCallShown } from "./log-call-action";
 
 const mocks = vi.hoisted(() => ({ role: "RECRUITER" as string, form: vi.fn() }));
 
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "me", role: mocks.role }) }));
 // The form itself is tested through candidate-contacts.spec.tsx; here only what the action does with its outcome.

@@ -32,7 +32,6 @@ import {
   payoutOutstandingPaise,
   VENDOR_PAYOUT_WRITE_ROLES,
   VENDOR_COMMISSION_BLOCKER_LABEL,
-  type VendorPayoutKind,
 } from '@fa/shared';
 import { standingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -175,12 +174,7 @@ async function commissionNow(
       },
       today,
     ),
-    releasedPaise: line
-      ? releasedOf(
-          { ...locked, kind: row.kind, basisPoints: row.basisPoints },
-          line.invoice,
-        )
-      : null,
+    releasedPaise: line ? releasedOf(locked, line.invoice) : null,
   };
 }
 
@@ -395,8 +389,6 @@ export function releasedOf(
   fields: {
     status: string;
     heldAt: Date | null;
-    kind: VendorPayoutKind;
-    basisPoints: number | null;
     amountPaise: number;
     adjustmentPaise: number;
     paidPaise: number;
@@ -406,7 +398,7 @@ export function releasedOf(
   if (fields.status === 'CANCELLED') return 0;
   if (fields.heldAt) return fields.paidPaise;
   const owed = fields.amountPaise + fields.adjustmentPaise;
-  return Math.max(fields.paidPaise, releasablePaise(owed, invoice, fields));
+  return Math.max(fields.paidPaise, releasablePaise(owed, invoice));
 }
 
 function toResponse(
@@ -1159,7 +1151,6 @@ export class VendorPayoutsService {
                 receivedOn: fromDbDate(p.receivedOn) as string,
                 paise: p.amountPaise + p.tdsPaise,
               })),
-              payout,
             )
           : [],
       liabilities: payout.liabilities.map(liabilityResponse),

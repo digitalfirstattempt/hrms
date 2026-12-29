@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTime } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { generatePassword } from "./format";
 import { useResetVendorSeat, useSwitchVendorSeat, useVendorSeatEvents, useVendorSeats, type Vendor, type VendorSeat, type VendorSeatEvent } from "./queries";
 
@@ -34,6 +35,7 @@ const EVENT_LABEL: Record<VendorSeatEvent["kind"], string> = {
  * generated, like the vendor login's.
  */
 export function VendorSeats({ vendor, canWrite }: { vendor: Vendor; canWrite: boolean }) {
+  const canChange = useCan("vendor_logins", "edit") && canWrite;
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useVendorSeats(vendor.id, page);
   useClampPage(data, setPage);
@@ -82,7 +84,7 @@ export function VendorSeats({ vendor, canWrite }: { vendor: Vendor; canWrite: bo
                 <p className="text-xs text-muted-foreground">
                   <span className="tabular">{seat.submissionsCount}</span> {seat.submissionsCount === 1 ? "candidate" : "candidates"} · <span className="tabular">{seat.openSubmissions}</span> open{seat.maxOpenSubmissions !== null ? ` of ${seat.maxOpenSubmissions}` : ""} · Added {formatDateTime(seat.createdAt)}
                 </p>
-                {canWrite && (
+                {canChange && (
                   <div className="mt-1 flex flex-wrap gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={() => setResetting(seat)}>
                       <KeyRound /> Reset password

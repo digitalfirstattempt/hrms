@@ -304,12 +304,19 @@ describe('setPartnerCallStatus (T-2474, D-22472 pattern)', () => {
         changedById: ME,
       },
     });
-    // T-2494: the call is copied to the candidate's contact log, after the submission lock.
+    // T-2494, T-2542aa: the call is copied to the candidate's contact log, after the submission lock: the one order.
+    const first = tx.$executeRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    expect(first[0].join('?')).toContain('FROM "submissions"');
+    expect(first.slice(1)).toEqual([SUBMISSION]);
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     const lock = tx.$queryRaw.mock.calls[0] as [
       TemplateStringsArray,
       ...unknown[],
     ];
+    expect(lock[0].join('?')).toContain('FROM "candidates"');
     expect(lock[0].join('?')).toContain('FOR UPDATE');
     expect(lock.slice(1)).toEqual([CANDIDATE, AGENCY]);
     expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(

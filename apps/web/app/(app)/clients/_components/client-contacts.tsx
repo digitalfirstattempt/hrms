@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { ContactForm } from "./contact-form";
@@ -18,6 +19,9 @@ import { useArchiveContact, useClientContacts, useUpdateContact, type ClientCont
 
 /** A client's active contacts, server-paginated. Add, edit, make primary and archive when `canWrite`. */
 export function ClientContacts({ clientId, canWrite }: { clientId: string; canWrite: boolean }) {
+  const canAdd = useCan("client_contacts", "create") && canWrite;
+  const canEdit = useCan("client_contacts", "edit") && canWrite;
+  const canArchive = useCan("client_contacts", "delete") && canWrite;
   const [page, setPage] = useState(1);
   // `"new"` = the add form; a contact = that contact's edit form, shown in place of its row.
   const [editing, setEditing] = useState<ClientContact | "new" | null>(null);
@@ -54,7 +58,7 @@ export function ClientContacts({ clientId, canWrite }: { clientId: string; canWr
         <h3 id="client-contacts" className="text-overline text-muted-foreground uppercase">
           Contacts
         </h3>
-        {canWrite && editing !== "new" && (
+        {canAdd && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             <Plus /> Add contact
           </Button>
@@ -68,7 +72,7 @@ export function ClientContacts({ clientId, canWrite }: { clientId: string; canWr
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {canWrite ? "No contacts yet. Add the person you speak to at this client." : "No contacts yet."}
+          {canAdd ? "No contacts yet. Add the person you speak to at this client." : "No contacts yet."}
         </p>
       ) : (
         <>
@@ -102,19 +106,23 @@ export function ClientContacts({ clientId, canWrite }: { clientId: string; canWr
                       )}
                     </div>
                   </div>
-                  {canWrite && (
+                  {(canEdit || canArchive) && (
                     <div className="flex shrink-0 gap-1">
-                      {!contact.isPrimary && (
+                      {canEdit && !contact.isPrimary && (
                         <Button type="button" variant="ghost" size="sm" disabled={update.isPending} onClick={() => makePrimary(contact)}>
                           <Star /> Make primary
                         </Button>
                       )}
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${contact.name}`} onClick={() => setEditing(contact)}>
-                        <Pencil />
-                      </Button>
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Archive ${contact.name}`} onClick={() => setArchiving(contact)}>
-                        <Archive />
-                      </Button>
+                      {canEdit && (
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${contact.name}`} onClick={() => setEditing(contact)}>
+                          <Pencil />
+                        </Button>
+                      )}
+                      {canArchive && (
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Archive ${contact.name}`} onClick={() => setArchiving(contact)}>
+                          <Archive />
+                        </Button>
+                      )}
                     </div>
                   )}
                 </li>

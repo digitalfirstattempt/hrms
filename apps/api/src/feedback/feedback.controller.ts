@@ -17,7 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateFeedbackDto } from './dto/create-feedback.dto.js';
 import { FeedbackPage, FeedbackResponse } from './dto/feedback.response.js';
 import { ListFeedbackQuery } from './dto/list-feedback.query.js';
@@ -34,7 +34,7 @@ export class FeedbackController {
   constructor(private readonly feedback: FeedbackService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
+  @RequirePermission('feedback', 'view')
   @ApiOkResponse({ type: FeedbackPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -44,7 +44,7 @@ export class FeedbackController {
   }
 
   @Post()
-  @Roles('RECRUITER')
+  @RequirePermission('feedback', 'create')
   @ApiCreatedResponse({ type: FeedbackResponse })
   @ApiBadRequestResponse({ description: 'Empty or too long.' })
   @ApiConflictResponse({ description: "Today's feedback was already sent." })
@@ -56,7 +56,7 @@ export class FeedbackController {
   }
 
   @Post(':id/review')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('feedback', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: FeedbackResponse })
   @ApiNotFoundResponse({

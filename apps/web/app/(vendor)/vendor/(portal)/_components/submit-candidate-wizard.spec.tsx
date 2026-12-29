@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EMAIL_MESSAGE, PHONE_MESSAGE } from "@fa/shared";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -234,6 +235,18 @@ describe("SubmitCandidateWizard steps (spec PT-7)", () => {
     expect(screen.getByText("Choose the notice period.")).toBeTruthy();
     await waitFor(() => expect(document.activeElement?.id).toBe("name"));
     expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it("shows the shared sentence by a wrong mobile and email and stays on the step (T-2441b)", async () => {
+    mocks.job = "r1";
+    render(<SubmitCandidateWizard />);
+    fireEvent.change(screen.getByLabelText(/Mobile/), { target: { value: "12345" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "deepa@" } });
+    fireEvent.click(primary("Continue"));
+    expect(stepHeading()).toBe("Candidate details");
+    expect(document.getElementById("phone-error")?.textContent).toBe(PHONE_MESSAGE);
+    expect(document.getElementById("email-error")?.textContent).toBe(EMAIL_MESSAGE);
+    expect(screen.getByLabelText("Email").getAttribute("aria-invalid")).toBe("true");
   });
 
   it("holds the resume step back without a file and consent", async () => {

@@ -125,6 +125,15 @@ describe('describeChange', () => {
     expect(describeChange('WEEKLY_OFF', null, { days: [0] })).toEqual([]);
   });
 
+  it("says what a scope's removed weekly offs were, and names an empty set (T-2331a)", () => {
+    const friday = { days: [5], names: ['Friday'] };
+    const none = { days: [], names: [] };
+    expect(describeChange('WEEKLY_OFF', friday, null)).toEqual(['Was Friday']);
+    expect(describeChange('WEEKLY_OFF', friday, none)).toEqual([
+      'Now no weekly off (was Friday)',
+    ]);
+  });
+
   it('has nothing to add to a holiday: its label says it all', () => {
     expect(describeChange('HOLIDAY', null, { date: '2040-01-01' })).toEqual([]);
   });

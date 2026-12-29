@@ -5,7 +5,11 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { INTEGRATIONS_MAX, WEBHOOK_MAX_PENDING, WEBHOOK_PING } from '@fa/shared';
+import {
+  INTEGRATIONS_MAX,
+  WEBHOOK_MAX_PENDING,
+  WEBHOOK_PING,
+} from '@fa/shared';
 import { IntegrationsService } from './integrations.service.js';
 import { parseTargetUrl } from './webhook-target.js';
 
@@ -26,7 +30,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   active: true,
   archivedAt: null,
   createdAt: created,
-  createdBy: { name: 'Deepa Owner' },
+  createdBy: { name: 'Deepa Owner', agency: { name: 'Deepa Staffing' } },
   ...over,
 });
 const delivery = (over: Record<string, unknown> = {}) => ({
@@ -424,7 +428,10 @@ describe('IntegrationsService.sendTest', () => {
     await expect(service.sendTest(ME, ID)).rejects.toThrow(NOT_FOUND);
     expect(prisma.integration.findFirst).toHaveBeenCalledWith({
       where: { id: ID, archivedAt: null, createdBy: { agencyId: AGENCY } },
-      select: { active: true },
+      select: {
+        active: true,
+        createdBy: { select: { agency: { select: { name: true } } } },
+      },
     });
     expect(deliveries.sendNow).not.toHaveBeenCalled();
   });
@@ -490,7 +497,10 @@ describe('IntegrationsService.sendTest', () => {
 
   it('creates a webhook.ping due now, sends it and returns the re-read delivery', async () => {
     const { service, prisma, deliveries } = setup();
-    prisma.integration.findFirst.mockResolvedValue({ active: true });
+    prisma.integration.findFirst.mockResolvedValue({
+      active: true,
+      createdBy: { agency: { name: 'Deepa Staffing' } },
+    });
     prisma.webhookDelivery.findUniqueOrThrow.mockResolvedValue(
       delivery({
         status: 'SENT',
@@ -503,7 +513,7 @@ describe('IntegrationsService.sendTest', () => {
     expect(data).toMatchObject({
       integrationId: ID,
       event: WEBHOOK_PING,
-      payload: { message: 'This is a test from First Attempt.' },
+      payload: { message: 'This is a test from Deepa Staffing.' },
     });
     expect(data.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(before);
     expect(deliveries.sendNow).toHaveBeenCalledWith('del-1');
@@ -751,7 +761,10 @@ describe('IntegrationsService edge cases (T-872)', () => {
 
   it('sendTest passes on the error of a failing send, with the ping row already queued', async () => {
     const { service, prisma, deliveries } = setup();
-    prisma.integration.findFirst.mockResolvedValue({ active: true });
+    prisma.integration.findFirst.mockResolvedValue({
+      active: true,
+      createdBy: { agency: { name: 'Deepa Staffing' } },
+    });
     const failure = new Error('send failed');
     deliveries.sendNow.mockRejectedValue(failure);
     await expect(service.sendTest(ME, ID)).rejects.toBe(failure);

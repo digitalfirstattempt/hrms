@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { currentMonthInIndia } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { ActivityBadges } from "./activity-badges";
 import { ActivitySheet } from "./activity-sheet";
 import { countText, pointsText } from "./format";
@@ -51,7 +52,8 @@ export function Leaderboard({
   const [editing, setEditing] = useState<LeaderboardRow | null>(null);
   const [viewing, setViewing] = useState<LeaderboardRow | null>(null);
   const me = useCurrentUser();
-  const canSetForMonth = month >= currentMonthInIndia();
+  const canSeeActivity = useCan("daily_counts", "view");
+  const canSetForMonth = useCan("performance", "edit") && month >= currentMonthInIndia();
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -146,9 +148,11 @@ export function Leaderboard({
                     </TableCell>
                   ))}
                   <TableCell className="grid justify-items-end gap-1 whitespace-nowrap">
-                    <Button size="sm" variant="outline" onClick={() => setViewing(row)} aria-label={`Calls and activity of ${row.name}`}>
-                      Activity
-                    </Button>
+                    {canSeeActivity && (
+                      <Button size="sm" variant="outline" onClick={() => setViewing(row)} aria-label={`Calls and activity of ${row.name}`}>
+                        Activity
+                      </Button>
+                    )}
                     {canSetForMonth && (
                       <Button size="sm" variant="outline" onClick={() => setEditing(row)} aria-label={`Set targets for ${row.name}`}>
                         Set targets

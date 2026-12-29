@@ -14,6 +14,7 @@ import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
 import { formatFileSize } from "@/lib/file-size";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
+import { useCan } from "@/lib/permissions";
 import { useDownloadGstCertificate, useGstCertificates, useUploadGstCertificate } from "./gst-certificate-queries";
 
 /**
@@ -21,6 +22,7 @@ import { useDownloadGstCertificate, useGstCertificates, useUploadGstCertificate 
  * An upload (PDF, JPG or PNG, 2 MB or smaller) becomes the next version when `canWrite`. The API applies the client scope.
  */
 export function ClientGstCertificate({ clientId, canWrite }: { clientId: string; canWrite: boolean }) {
+  const canUpload = useCan("client_documents", "create") && canWrite;
   const [page, setPage] = useState(1);
   const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -55,7 +57,7 @@ export function ClientGstCertificate({ clientId, canWrite }: { clientId: string;
         <h3 id="gst-certificate-heading" className="text-overline text-muted-foreground uppercase">
           GST certificate
         </h3>
-        {canWrite && (
+        {canUpload && (
           <>
             <input ref={input} type="file" accept={DOCUMENT_ACCEPT} className="sr-only" tabIndex={-1} aria-label="GST certificate file" onChange={onChoose} />
             <Button type="button" variant="outline" size="sm" disabled={upload.isPending} onClick={() => input.current?.click()}>
@@ -70,7 +72,7 @@ export function ClientGstCertificate({ clientId, canWrite }: { clientId: string;
       ) : isPending ? (
         <Skeleton className="h-12" />
       ) : data.total === 0 ? (
-        <p className="text-sm text-muted-foreground">No GST certificate yet.{canWrite ? " Upload a PDF, JPG or PNG, 2 MB or smaller." : ""}</p>
+        <p className="text-sm text-muted-foreground">No GST certificate yet.{canUpload ? " Upload a PDF, JPG or PNG, 2 MB or smaller." : ""}</p>
       ) : (
         <>
           <ul className="grid gap-2">

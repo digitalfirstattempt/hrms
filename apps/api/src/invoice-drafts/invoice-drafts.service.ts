@@ -540,6 +540,7 @@ export class InvoiceDraftsService {
                 {
                   userId: updated.submittedBy.id,
                   kind: 'INVOICE_APPROVAL_DECIDED' as const,
+                  clientId: updated.clientId,
                   message: `${caller.name} ${to === 'APPROVED' ? 'approved' : 'rejected'} the invoice draft ${draftCode(updated.code)} of ${updated.client.name}${to === 'REJECTED' && note ? `: ${note}` : '.'}`,
                 },
               ]
@@ -613,6 +614,7 @@ export class InvoiceDraftsService {
         .map((p) => ({
           userId: p.id,
           kind: 'INVOICE_APPROVAL_ASKED' as const,
+          clientId: row.clientId,
           message: `${caller.name} asked you to approve ${what}.`,
         })),
     );

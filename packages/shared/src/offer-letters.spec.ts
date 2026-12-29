@@ -29,6 +29,13 @@ describe("offer letters", () => {
     expect(OFFER_LETTER_DEFAULT_BODY.length).toBeLessThanOrEqual(OFFER_LETTER_BODY_MAX);
   });
 
+  it("hard-codes no agency's name in the letter or the mail (T-2508d)", () => {
+    for (const text of [OFFER_LETTER_DEFAULT_BODY, OFFER_LETTER_EMAIL_SUBJECT, OFFER_LETTER_EMAIL_BODY]) {
+      expect(text).not.toContain("First Attempt");
+      expect(text).toContain("{{agencyName}}");
+    }
+  });
+
   it("names the file after the candidate and the version", () => {
     expect(offerLetterFileName({ candidateName: "Deepa Sharma", version: 2 })).toBe("offer-letter-deepa-sharma-v2.pdf");
     expect(offerLetterFileName({ candidateName: "!!!", version: 1 })).toBe("offer-letter-candidate-v1.pdf");
@@ -36,14 +43,14 @@ describe("offer letters", () => {
 
   it("has a mail wording of one line subject and a body that names only known placeholders", () => {
     const known: string[] = OFFER_LETTER_PLACEHOLDERS.map((p) => p.key);
-    expect(OFFER_LETTER_EMAIL_SUBJECT).not.toMatch(/[\r\n{]/);
+    expect(OFFER_LETTER_EMAIL_SUBJECT).toBe("Your offer letter from {{agencyName}}");
     const used = [...OFFER_LETTER_EMAIL_BODY.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1] as string);
-    expect(used).toEqual(["candidateName", "designation", "clientName"]);
+    expect(used).toEqual(["candidateName", "agencyName", "designation", "clientName", "agencyName"]);
     for (const key of used) expect(known).toContain(key);
   });
 
-  it("limits the mail text to the candidate, the position and the client, within its caps", () => {
-    expect(OFFER_LETTER_EMAIL_PLACEHOLDERS.map((p) => p.key)).toEqual(["candidateName", "designation", "clientName"]);
+  it("limits the mail text to the candidate, the position, the client and the agency, within its caps", () => {
+    expect(OFFER_LETTER_EMAIL_PLACEHOLDERS.map((p) => p.key)).toEqual(["candidateName", "designation", "clientName", "agencyName"]);
     expect(OFFER_LETTER_EMAIL_SUBJECT.length).toBeLessThanOrEqual(OFFER_LETTER_EMAIL_SUBJECT_MAX);
     expect(OFFER_LETTER_EMAIL_BODY.length).toBeLessThanOrEqual(OFFER_LETTER_EMAIL_BODY_MAX);
   });

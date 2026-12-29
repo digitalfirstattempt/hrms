@@ -17,14 +17,10 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import {
-  EMPLOYEE_DOCUMENT_MIME_TYPES,
-  VENDOR_DOC_REQUEST_READ_ROLES,
-  VENDOR_DOC_REQUEST_WRITE_ROLES,
-} from '@fa/shared';
+import { EMPLOYEE_DOCUMENT_MIME_TYPES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import {
   CreateVendorDocRequestDto,
@@ -50,7 +46,7 @@ export class VendorDocumentRequestsController {
   constructor(private readonly requests: VendorDocumentRequestsService) {}
 
   @Get()
-  @Roles(...VENDOR_DOC_REQUEST_READ_ROLES)
+  @RequirePermission('vendor_documents', 'view')
   @ApiOkResponse({ type: VendorDocRequestPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -62,7 +58,7 @@ export class VendorDocumentRequestsController {
 
   /** Declared before `:id/...`: the whole history, newest first. */
   @Get('history')
-  @Roles(...VENDOR_DOC_REQUEST_READ_ROLES)
+  @RequirePermission('vendor_documents', 'view')
   @ApiOkResponse({ type: VendorDocRequestEventPage })
   history(
     @CurrentUser() user: SessionUser,
@@ -73,7 +69,7 @@ export class VendorDocumentRequestsController {
   }
 
   @Post()
-  @Roles(...VENDOR_DOC_REQUEST_WRITE_ROLES)
+  @RequirePermission('vendor_documents', 'create')
   @ApiCreatedResponse({ type: VendorDocRequestResponse })
   @ApiBadRequestResponse({ description: 'An OTHER request has no name.' })
   @ApiConflictResponse({
@@ -89,7 +85,7 @@ export class VendorDocumentRequestsController {
   }
 
   @Post(':id/comment')
-  @Roles(...VENDOR_DOC_REQUEST_WRITE_ROLES)
+  @RequirePermission('vendor_documents', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDocRequestResponse })
   @ApiConflictResponse({ description: 'The request is closed.' })
@@ -103,7 +99,7 @@ export class VendorDocumentRequestsController {
   }
 
   @Post(':id/request-correction')
-  @Roles(...VENDOR_DOC_REQUEST_WRITE_ROLES)
+  @RequirePermission('vendor_documents', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDocRequestResponse })
   @ApiConflictResponse({ description: 'No submitted file waits for review.' })
@@ -117,7 +113,7 @@ export class VendorDocumentRequestsController {
   }
 
   @Post(':id/accept')
-  @Roles(...VENDOR_DOC_REQUEST_WRITE_ROLES)
+  @RequirePermission('vendor_documents', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDocRequestResponse })
   @ApiConflictResponse({ description: 'No submitted file waits for review.' })
@@ -131,7 +127,7 @@ export class VendorDocumentRequestsController {
   }
 
   @Post(':id/cancel')
-  @Roles(...VENDOR_DOC_REQUEST_WRITE_ROLES)
+  @RequirePermission('vendor_documents', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDocRequestResponse })
   @ApiConflictResponse({ description: 'The request is already closed.' })
@@ -145,7 +141,7 @@ export class VendorDocumentRequestsController {
   }
 
   @Get(':id/files/:fileId')
-  @Roles(...VENDOR_DOC_REQUEST_READ_ROLES)
+  @RequirePermission('vendor_documents', 'view')
   @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The file, as an attachment.',

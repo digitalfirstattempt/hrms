@@ -121,18 +121,17 @@ function JoiningForm({ joining, onDone, before }: { joining?: Joining; onDone: (
         <Form id="joining-form" error={mutation.error} className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2" onSubmit={onSubmit} aria-describedby={mutation.isError ? "joining-error" : undefined}>
           {!joining && (
             <div className="sm:col-span-2">
-              <Field id="candidate-search" name="submissionId" label="Selected candidate" required error={pickError}>
-                <SubmissionPicker
-                  id="candidate-search"
-                  error={pickError}
-                  needsJoining
-                  value={submissionId}
-                  onChange={(id) => {
-                    setSubmissionId(id);
-                    setPickError(null);
-                  }}
-                />
-              </Field>
+              <SubmissionPicker
+                id="submissionId"
+                label="Selected candidate"
+                error={pickError}
+                needsJoining
+                value={submissionId}
+                onChange={(id) => {
+                  setSubmissionId(id);
+                  setPickError(null);
+                }}
+              />
             </div>
           )}
           <Field

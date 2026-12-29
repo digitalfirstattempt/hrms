@@ -136,14 +136,14 @@ export function missingCompanyDetails(company: CompanyStatutorySource) {
  * bank details or HSN/SAC code (the Owner sets them in Settings), or the client's address.
  */
 export function statutoryDetails(
-  company: CompanyStatutorySource,
+  company: CompanyStatutorySource & { agency: { name: string } },
   client: ClientStatutorySource,
   totalPaise: number,
 ): InvoiceStatutory {
   const missing = missingCompanyDetails(company);
   if (missing.length > 0) {
     throw new BadRequestException(
-      `Add First Attempt's ${missing.join(', ')} in Settings (Company details) before raising an invoice. Only the Owner can.`,
+      `Add ${company.agency.name}'s ${missing.join(', ')} in Settings (Company details) before raising an invoice. Only the Owner can.`,
     );
   }
   const clientAddress = filled(client.address);

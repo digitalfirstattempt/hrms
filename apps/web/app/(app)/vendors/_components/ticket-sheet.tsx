@@ -18,6 +18,7 @@ import { vendorPayoutCode, vendorTicketCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { saveBlob } from "@/lib/save-blob";
+import { useCan } from "@/lib/permissions";
 import {
   useDownloadVendorTicketEvidence,
   useResolveVendorTicket,
@@ -38,6 +39,7 @@ export function TicketSheet({ ticket, onOpenChange }: { ticket: VendorTicket | n
 function Ticket({ ticket }: { ticket: VendorTicket }) {
   const download = useDownloadVendorTicketEvidence();
   const uploadEvidence = useUploadVendorTicketEvidence();
+  const mayUpload = useCan("vendor_tickets", "edit");
   return (
     <>
       <SheetHeader>
@@ -69,7 +71,7 @@ function Ticket({ ticket }: { ticket: VendorTicket }) {
           </h3>
           <TicketEvidence
             evidence={ticket.evidence}
-            canAdd={ticket.canAct}
+            canAdd={mayUpload && ticket.canAct}
             downloading={download.isPending}
             onDownload={(item) =>
               download.mutate({ id: ticket.id, evidenceId: item.id }, { onSuccess: (blob) => saveBlob(blob, item.fileName), onError: (e) => toast.error(errorMessage(e)) })
@@ -98,7 +100,10 @@ function Ticket({ ticket }: { ticket: VendorTicket }) {
 
 /** Take into review (OPEN only) and decide. The notes are written for the vendor, who reads them in the portal. */
 function Actions({ ticket }: { ticket: VendorTicket }) {
+  const mayReview = useCan("vendor_tickets", "edit");
+  const mayDecide = useCan("vendor_tickets", "approve");
   const [mode, setMode] = useState<"review" | "decide" | null>(null);
+  if (!mayReview && !mayDecide) return null;
   return (
     <section aria-label="Actions" className="grid gap-3">
       {mode === "review" ? (
@@ -107,14 +112,16 @@ function Actions({ ticket }: { ticket: VendorTicket }) {
         <DecideForm ticket={ticket} onDone={() => setMode(null)} />
       ) : (
         <div className="flex flex-wrap gap-2">
-          {ticket.status === "OPEN" && (
+          {mayReview && ticket.status === "OPEN" && (
             <Button type="button" variant="outline" onClick={() => setMode("review")}>
               Take into review
             </Button>
           )}
-          <Button type="button" onClick={() => setMode("decide")}>
-            Decide
-          </Button>
+          {mayDecide && (
+            <Button type="button" onClick={() => setMode("decide")}>
+              Decide
+            </Button>
+          )}
         </div>
       )}
     </section>

@@ -603,7 +603,11 @@ export class CollectionsService {
   ) {
     const invoice = await tx.invoice.findUniqueOrThrow({
       where: { id: invoiceId },
-      select: { clientName: true, client: { select: { managerId: true } } },
+      select: {
+        clientId: true,
+        clientName: true,
+        client: { select: { managerId: true } },
+      },
     });
     const recipients = await ownerAndClientManagerIds(
       tx,
@@ -615,6 +619,7 @@ export class CollectionsService {
       recipients.map((userId) => ({
         userId,
         kind: 'COLLECTION_ESCALATED' as const,
+        clientId: invoice.clientId,
         message: `${caller.name} escalated overdue invoice ${number} of ${invoice.clientName}.`,
       })),
     );

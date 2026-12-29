@@ -242,6 +242,27 @@ describe('unraisedReceiptShares', () => {
     ]);
   });
 
+  it('releases odd paise in same-day parts that add up to the whole, once, and nothing when it runs again (T-2333a)', () => {
+    const line = 1_000_001;
+    const invoice = { totalPaise: 1_180_003, offsetPaise: 0 };
+    const amountOf = (fee: number) => percentOfFeePaise(fee, 333);
+    const held: { receiptOn: string; amountPaise: number; feePaise: number }[] =
+      [];
+    const receipts: { receivedOn: string; paise: number }[] = [];
+    for (const paise of [333_337, 1, 499_999, 346_666]) {
+      receipts.push({ receivedOn: '2026-11-10', paise });
+      const parts = receiptsReleaseSchedule(line, invoice, receipts, amountOf);
+      held.push(...unraisedReceiptShares(parts, held));
+      const paid = held.reduce((sum, r) => sum + r.amountPaise, 0);
+      expect(paid).toBe(parts.reduce((sum, p) => sum + p.amountPaise, 0));
+      expect(unraisedReceiptShares(parts, held)).toEqual([]);
+    }
+    expect(held.reduce((sum, r) => sum + r.amountPaise, 0)).toBe(
+      amountOf(line),
+    );
+    expect(new Set(held.map((r) => r.receiptOn)).size).toBe(held.length);
+  });
+
   it('passes a part below one paisa through for the caller to count as no fee', () => {
     expect(unraisedReceiptShares([part('2026-11-02', 0, 1)], [])).toEqual([
       {

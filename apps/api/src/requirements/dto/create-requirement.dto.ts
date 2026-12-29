@@ -292,7 +292,8 @@ export class CreateRequirementDto extends RequirementTargetsDto {
   /**
    * Values of the agency's custom fields for jobs (T-2422, D-22407), field id to value, by the field's type. On an edit
    * only the fields sent change; `null` (or empty text) clears one. An id that is not a live field this role may see,
-   * or a value of the wrong type, is a 400 naming `customFields.<id>`.
+   * or a value of the wrong type, is a 400 naming `customFields.<id>`. When the property is
+   * sent, even empty, every required field must end up filled (T-2425a).
    */
   @ApiPropertyOptional({
     type: 'object',

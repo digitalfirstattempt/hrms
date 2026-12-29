@@ -21,7 +21,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { convertRow } from '../candidate-import/candidate-import-row.js';
+import {
+  convertCustomCells,
+  convertRow,
+} from '../candidate-import/candidate-import-row.js';
 import {
   IMPORT_NEEDS_CONSENT_SOURCE,
   IMPORT_ROW_FAILED,
@@ -36,12 +39,20 @@ import { ImportFileError } from '../candidate-import/import-file-error.js';
 import {
   cellsOf,
   padded,
+  parseCustomMapping,
   parseImportMapping,
 } from '../candidate-import/import-mapping.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import { ClientsService } from '../clients/clients.service.js';
 import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
+import {
+  applyCustomChanges,
+  readCustomValues,
+  type CustomValues,
+  type FieldDef,
+} from '../custom-fields/custom-fields.js';
+import { liveFieldDefs } from '../custom-fields/custom-fields.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { loadStageNames } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -98,15 +109,22 @@ const MASKED_FIELDS = [
   'ownerEmail',
 ] as const;
 
-/** Positions of the columns that hold personal or pay data, by the Owner's own mapping. */
+/**
+ * Positions of the columns that hold personal or pay data, by the Owner's own mapping. A custom column counts whatever
+ * its type: a custom value is never copied out of its record (D-22407).
+ */
 function maskedColumns(
   mapping: Record<string, string>,
+  customMapping: Record<string, string>,
   headers: string[],
 ): Set<number> {
   const set = new Set<number>();
   for (const key of MASKED_FIELDS) {
     const header = mapping[key];
     if (header !== undefined) set.add(headers.indexOf(header));
+  }
+  for (const header of Object.values(customMapping)) {
+    set.add(headers.indexOf(header));
   }
   return set;
 }
@@ -203,6 +221,8 @@ type Prepared = {
 
 type Prepare = (
   cells: Record<string, string>,
+  /** The row's checked custom values, undefined when it fills none. */
+  customFields: CustomValues | undefined,
 ) => Promise<Prepared | { reason: string }>;
 
 /**
@@ -267,6 +287,16 @@ export class DataMigrationService {
     if (mapping.consent && !dto.consentSource) {
       throw new BadRequestException(IMPORT_NEEDS_CONSENT_SOURCE);
     }
+    const defs = dto.customMapping
+      ? await liveFieldDefs(this.prisma, caller, entity)
+      : [];
+    const customMapping = parseCustomMapping(
+      dto.customMapping,
+      read.headers,
+      defs,
+      mapping,
+    );
+    const customIds = Object.keys(customMapping);
     const validateOnly = dto.validateOnly === true;
     const rows = read.rows.map((row) => ({
       line: row.line,
@@ -340,17 +370,29 @@ export class DataMigrationService {
         }
         seenId.set(externalId, row.line);
         const linkedRecordId = linked.get(externalId);
+        if (linkedRecordId !== undefined && !updateExisting) {
+          record('SKIPPED', MIGRATION_ALREADY_IN);
+          continue;
+        }
+        // The custom columns are checked by the form's rules (D-950): the first wrong one fails only this row.
+        const custom = convertCustomCells(
+          defs,
+          cellsOf(row.fields, customMapping, read.headers, customIds),
+        );
+        if ('reason' in custom) {
+          record('FAILED', custom.reason);
+          continue;
+        }
+        const customFields =
+          Object.keys(custom.values).length > 0 ? custom.values : undefined;
         if (linkedRecordId !== undefined) {
-          if (!updateExisting) {
-            record('SKIPPED', MIGRATION_ALREADY_IN);
-            continue;
-          }
           try {
             const filled = await this.fillBlanks(
               caller,
               entity,
               linkedRecordId,
               row.cells,
+              { defs, values: customFields },
               !validateOnly,
             );
             if ('reason' in filled) {
@@ -372,7 +414,7 @@ export class DataMigrationService {
           continue;
         }
         try {
-          const prepared = await prepare(row.cells);
+          const prepared = await prepare(row.cells, customFields);
           if ('reason' in prepared) {
             record('FAILED', prepared.reason);
             continue;
@@ -430,7 +472,7 @@ export class DataMigrationService {
         await this.saveRun(
           run.id,
           results,
-          maskedColumns(mapping, read.headers),
+          maskedColumns(mapping, customMapping, read.headers),
         );
       }
     }
@@ -603,15 +645,17 @@ export class DataMigrationService {
   ): Promise<Prepare> {
     if (entity === 'CLIENT') {
       const managers = await this.people(caller, rows, MANAGEMENT_ROLES);
-      return async (cells) => {
+      return async (cells, customFields) => {
         const converted = await convertClientRow(cells as ClientCells);
         if ('reason' in converted) return converted;
         const manager = pickPerson(managers, cells.ownerEmail, NOT_A_MANAGER);
         if ('reason' in manager) return manager;
         // ClientsService.create applies the same manager rules as POST /clients (D-016).
-        const dto = manager.id
-          ? { ...converted.dto, managerId: manager.id }
-          : converted.dto;
+        const dto = {
+          ...converted.dto,
+          ...(manager.id && { managerId: manager.id }),
+          ...(customFields && { customFields }),
+        };
         return {
           check: async () => undefined,
           // A client from the old system is already working: it starts approved (T-2052, D-2171).
@@ -628,7 +672,7 @@ export class DataMigrationService {
         'CLIENT',
         rows.map((row) => row.cells.clientExternalId).filter((id) => id !== ''),
       );
-      return async (cells) => {
+      return async (cells, customFields) => {
         const clientId = clientIds.get(cells.clientExternalId);
         if (!clientId) return { reason: MIGRATION_CLIENT_FIRST };
         const converted = await convertRequirementRow(
@@ -647,7 +691,13 @@ export class DataMigrationService {
             }
           },
           create: async (tx) =>
-            (await this.requirements.create(caller, converted.dto, tx)).id,
+            (
+              await this.requirements.create(
+                caller,
+                { ...converted.dto, ...(customFields && { customFields }) },
+                tx,
+              )
+            ).id,
           person: '',
           unique: [],
         };
@@ -662,7 +712,7 @@ export class DataMigrationService {
         .filter((id) => id !== ''),
     );
     const nameOf = await loadStageNames(this.prisma, caller.agencyId);
-    return async (cells) => {
+    return async (cells, customFields) => {
       const converted = await convertRow({
         ...cells,
       } as Parameters<typeof convertRow>[0]);
@@ -692,7 +742,7 @@ export class DataMigrationService {
         create: async (tx) => {
           const saved = await this.candidates.create(
             { id: owner.id ?? caller.id, agencyId: caller.agencyId },
-            candidate,
+            { ...candidate, ...(customFields && { customFields }) },
             tx,
           );
           if (consent && dto.consentSource) {
@@ -779,6 +829,7 @@ export class DataMigrationService {
     entity: DataMigrationEntity,
     recordId: string,
     cells: Record<string, string>,
+    custom: { defs: FieldDef[]; values: CustomValues | undefined },
     apply: boolean,
   ): Promise<{ fields: string[]; gone: boolean } | { reason: string }> {
     return this.prisma.$transaction(async (db) => {
@@ -816,6 +867,16 @@ export class DataMigrationService {
           });
           if (count > 0) filled.push(label);
         }
+        filled.push(
+          ...(await this.fillCustom(
+            db,
+            caller,
+            'CLIENT',
+            recordId,
+            custom,
+            apply,
+          )),
+        );
         return { fields: filled, gone: false };
       }
       const current = await db.requirement.findFirst({
@@ -847,8 +908,94 @@ export class DataMigrationService {
         });
         if (count > 0) filled.push(label);
       }
+      filled.push(
+        ...(await this.fillCustom(
+          db,
+          caller,
+          'REQUIREMENT',
+          recordId,
+          custom,
+          apply,
+        )),
+      );
       return { fields: filled, gone: false };
     });
+  }
+
+  /**
+   * The custom half of update mode (T-2428): sets the fields the record has no value for, under a row lock so a value
+   * a person saves at the same moment is kept. A job's change is logged by field id, as its form does (D-22422).
+   * Returns the labels filled.
+   */
+  private async fillCustom(
+    db: Prisma.TransactionClient,
+    caller: Caller,
+    entity: 'CLIENT' | 'REQUIREMENT',
+    recordId: string,
+    custom: { defs: FieldDef[]; values: CustomValues | undefined },
+    apply: boolean,
+  ): Promise<string[]> {
+    if (!custom.values) return [];
+    const [current] =
+      entity === 'CLIENT'
+        ? await db.$queryRaw<{ customFields: Prisma.JsonValue }[]>`
+            SELECT "customFields" FROM "clients"
+            WHERE "id" = ${recordId} AND "agencyId" = ${caller.agencyId} AND "archivedAt" IS NULL
+            FOR UPDATE`
+        : await db.$queryRaw<{ customFields: Prisma.JsonValue }[]>`
+            SELECT r."customFields" FROM "requirements" r
+            JOIN "clients" c ON c."id" = r."clientId"
+            WHERE r."id" = ${recordId} AND r."archivedAt" IS NULL AND c."agencyId" = ${caller.agencyId}
+            FOR UPDATE OF r`;
+    if (!current) return [];
+    const have = readCustomValues(current.customFields);
+    const blanks = Object.fromEntries(
+      Object.entries(custom.values).filter(([id]) => !(id in have)),
+    );
+    const ids = Object.keys(blanks);
+    if (ids.length === 0) return [];
+    if (apply) {
+      const data = {
+        customFields: applyCustomChanges(current.customFields, blanks),
+      };
+      if (entity === 'CLIENT') {
+        await db.client.update({
+          where: { id: recordId },
+          data,
+          select: { id: true },
+        });
+      } else {
+        const job = await db.requirement.update({
+          where: { id: recordId },
+          data,
+          select: {
+            status: true,
+            openings: true,
+            priority: true,
+            feePaise: true,
+            replacementDays: true,
+          },
+        });
+        await db.requirementChange.create({
+          data: {
+            requirementId: recordId,
+            fromStatus: job.status,
+            toStatus: job.status,
+            fromOpenings: job.openings,
+            toOpenings: job.openings,
+            fromPriority: job.priority,
+            toPriority: job.priority,
+            fromFeePaise: job.feePaise,
+            toFeePaise: job.feePaise,
+            fromReplacementDays: job.replacementDays,
+            toReplacementDays: job.replacementDays,
+            customFieldIds: ids,
+            changedById: caller.id,
+          },
+        });
+      }
+    }
+    return custom.defs.filter((d) => ids.includes(d.id)).map((d) => d.label);
   }
 
   /** Old-system ids of this kind that already became a record (one read for the whole file). */

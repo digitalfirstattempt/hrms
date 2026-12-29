@@ -66,13 +66,5 @@ export const BILLING_DISPUTE_WRITE_ROLES = INVOICE_WRITE_ROLES;
 /** Roles that approve or decline a proposal: the Owner and the Manager of the client. Nobody but the Owner decides their own proposal. */
 export const BILLING_DISPUTE_DECIDE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
-export function canWriteBillingDispute(role: Role): boolean {
-  return BILLING_DISPUTE_WRITE_ROLES.some((r) => r === role);
-}
-
-export function canDecideBillingDispute(role: Role): boolean {
-  return BILLING_DISPUTE_DECIDE_ROLES.some((r) => r === role);
-}
-
 /** Most files one dispute holds: the client's email, a deduction statement and a few more (T-1172, D-951). */
 export const BILLING_DISPUTE_ATTACHMENT_MAX = 5;

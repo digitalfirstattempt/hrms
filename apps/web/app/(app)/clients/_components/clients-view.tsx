@@ -1,9 +1,10 @@
 "use client";
 
-import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_REVISION_FILTERS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canDecideFeeRevision, canSeeClientFee, findNavItem, isOwner } from "@fa/shared";
+import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_REVISION_FILTERS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canSeeClientFee, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { CustomValueFilter, customFilterQuery } from "@/components/patterns/custom-value-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -17,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { useListParams } from "@/lib/list-params";
 import { clientCode } from "@/lib/codes";
+import { useCustomFields } from "@/lib/custom-field-list";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ClientApprovalBadge } from "./client-approval-badge";
@@ -28,14 +30,14 @@ import { ClientFee } from "./client-fee";
 import { ContractChip } from "./contract-chip";
 import { OpenEscalations } from "./open-escalations";
 import { useCan } from "@/lib/permissions";
-import { canSeeEscalations, clientCities } from "./format";
+import { clientCities } from "./format";
 import { CLIENT_PANEL_KEYS, clientPanelCount } from "./list-filters";
 import { useClients, useManagerOptions, type Client } from "./queries";
 
 const ALL = "all";
 
 /**
- * Clients: list, add, edit, archive and their contacts. Search, status, manager (Owner only) and
+ * Clients: list, add, edit, archive and their contacts. Search, status, manager (Owner only), custom field and
  * page live in the URL. TL and Accounts read only; the API enforces roles and scope (D-016).
  */
 export function ClientsView() {
@@ -69,13 +71,18 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const setOpenId = (id: string | null) => setParams({ open: id });
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, approvalStatus, serviceType, feeRevision, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  // The agency's own client fields this role may see (T-2425); the filter names one of them.
+  const customFields = useCustomFields("CLIENT").data?.items ?? [];
+  const custom = customFilterQuery(customFields, searchParams);
+  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, approvalStatus, serviceType, feeRevision, managerId, ...custom, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   // The API sends client fees to the fee roles only (T-1762), so the rest get no column of dashes (T-2508).
   const seesFee = canSeeClientFee(me.role);
-  const filtered = Boolean(q || status || approvalStatus || serviceType || feeRevision || managerId);
+  const seesEscalations = useCan("client_escalations", "view");
+  const decidesFees = useCan("client_fee_revisions", "approve");
+  const filtered = Boolean(q || status || approvalStatus || serviceType || feeRevision || managerId || custom.customField);
   const addButton = canCreate ? (
     <Link href={CLIENT_NEW_HREF} className={buttonVariants()}>
       <Plus /> Add client
@@ -86,7 +93,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
     <>
       <PageHeader title={title} description={purpose} actions={addButton} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        {canSeeEscalations(me.role) && <OpenEscalations onOpenClient={setOpenId} />}
+        {seesEscalations && <OpenEscalations onOpenClient={setOpenId} />}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search name, code, city or GSTIN" label="Search clients" />
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
@@ -102,7 +109,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          <FiltersPopover active={clientPanelCount({ approvalStatus, serviceType, managerId })} onClearAll={() => setParams(clearFilterParams(CLIENT_PANEL_KEYS))}>
+          <FiltersPopover active={clientPanelCount({ approvalStatus, serviceType, managerId, customField: custom.customField })} onClearAll={() => setParams(clearFilterParams(CLIENT_PANEL_KEYS))}>
             <Select value={approvalStatus ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full" aria-label="Filter by approval">
                 <SelectValue />
@@ -145,8 +152,9 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
                 </SelectContent>
               </Select>
             )}
+            <CustomValueFilter fields={customFields} params={searchParams} setParams={setParams} />
           </FiltersPopover>
-          {(canDecideFeeRevision(me.role) || feeRevision) && (
+          {(decidesFees || feeRevision) && (
             <button
               type="button"
               aria-pressed={feeRevision !== undefined}
@@ -175,7 +183,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
             title={filtered ? "No clients match these filters" : "No clients yet"}
             hint={
               filtered
-                ? "Try another status, approval, service, fee revision, manager or search."
+                ? "Try another status, approval, service, fee revision, manager, custom field or search."
                 : canCreate
                   ? "Add your first client to start creating requirements and tracking joinings."
                   : "Clients show here once the Owner or a manager adds them."
@@ -254,10 +262,9 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
       </div>
-      {canEdit && (
+      {canEdit && editing && (
         <ClientFormSheet
           client={editing}
-          open={editing !== null}
           onOpenChange={(isOpen) => !isOpen && setEditing(null)}
           onSaved={(saved) => {
             // After an edit, go back to the client it came from.

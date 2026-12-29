@@ -1,6 +1,6 @@
 "use client";
 
-import { JOINING_STATUS_LABEL, MAX_PAGE_SIZE, canWriteReplacementCases, type JoiningStatus } from "@fa/shared";
+import { JOINING_STATUS_LABEL, MAX_PAGE_SIZE, type JoiningStatus } from "@fa/shared";
 import { useState } from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
@@ -15,7 +15,7 @@ import { formatBusinessDate, formatDateTimeWithYear, todayInIndia } from "@/lib/
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { errorMessage } from "@/lib/api/errors";
-import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useMoveJoining, useMoveJoiningStage, useOpenReplacementCase, type Joining } from "./queries";
 
 /**
@@ -277,9 +277,9 @@ export function JoiningRemarksSection({ joining, onDone }: { joining: Joining; o
  * the replacement days and the client has deadline days, and answers with the sentence shown here when it is not.
  */
 function OpenReplacement({ joining, onDone }: { joining: Joining; onDone: () => void }) {
-  const me = useCurrentUser();
+  const canOpen = useCan("replacement_cases", "create");
   const open = useOpenReplacementCase();
-  if (!canWriteReplacementCases(me.role)) return null;
+  if (!canOpen) return null;
   const onClick = () =>
     open.mutate(joining.id, {
       onSuccess: (saved) => {

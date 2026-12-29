@@ -736,16 +736,18 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
         : vi.fn().mockResolvedValue(joinings);
     const created = vi.fn().mockResolvedValue([{ id: 'inc' }]);
     const events = vi.fn();
+    const findHeld = vi.fn().mockResolvedValue(existing);
     const prisma = {
       replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: findRules },
-      incentive: { findMany: vi.fn().mockResolvedValue(existing) },
+      incentive: { findMany: findHeld },
       requirementPayoutTerm: { findMany: vi.fn().mockResolvedValue(terms) },
       joining: { findMany: findJoinings },
       invoice: { fields: { totalPaise: 'totalPaise' } },
       $transaction: (fn: (tx: unknown) => unknown) =>
         fn({
-          incentive: { createManyAndReturn: created },
+          $queryRaw: vi.fn(),
+          incentive: { createManyAndReturn: created, findMany: findHeld },
           incentiveEvent: { createMany: events },
         }),
     };
@@ -1118,6 +1120,185 @@ describe('IncentiveRaiseService.raiseOnPayment (T-2222a, D-22222a)', () => {
           amountPaise: 50_000,
         },
       ],
+    });
+  });
+
+  describe('two raises at once that read different receipts (T-2435aa)', () => {
+    type Row = Record<string, unknown>;
+    const dayKey = (value: unknown) =>
+      value instanceof Date ? value.toISOString().slice(0, 10) : null;
+    // Day 10 is held at 25,000 and has grown by 50,000; the receipt of day 11 adds 25,000: 100,000 in all.
+    const grown = [pay('2026-11-10', 295_000), pay('2026-11-10', 590_000)];
+    const grownAndNext = [...grown, pay('2026-11-11', 295_000)];
+
+    /** One table both raises write to, with its unique day key; `onLock` runs while a raise waits for the lock. */
+    function shared(ruleId: string | null, status = 'PENDING') {
+      const rows: Row[] = [
+        { ...heldDay('2026-11-10', 25_000, 250_000, status), ruleId },
+      ];
+      const log: string[] = [];
+      const locks: { sql: string; ids: unknown }[] = [];
+      const findHeld = () => {
+        log.push('read');
+        return Promise.resolve([...rows]);
+      };
+      const raise = (
+        payments: unknown[],
+        settledPaise: number,
+        onLock: () => Promise<unknown> = () => Promise.resolve(),
+      ) => {
+        const prisma = {
+          replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
+          incentiveRule: {
+            findMany: vi.fn().mockResolvedValue(ruleId ? [rule] : []),
+          },
+          incentive: { findMany: findHeld },
+          requirementPayoutTerm: {
+            findMany: vi
+              .fn()
+              .mockResolvedValue(
+                ruleId ? [] : [{ ...percentTerm, basisPoints: 1000 }],
+              ),
+          },
+          joining: {
+            findMany: vi
+              .fn()
+              .mockResolvedValue([partial(payments, settledPaise)]),
+          },
+          invoice: { fields: { totalPaise: 'totalPaise' } },
+          $transaction: async (fn: (tx: unknown) => unknown) => {
+            // The other raise commits after this one's read and before its transaction gets the lock.
+            await onLock();
+            return fn({
+              $queryRaw: (sql: TemplateStringsArray, ids: unknown) => {
+                log.push('lock');
+                locks.push({ sql: sql.join('?'), ids });
+                return Promise.resolve([]);
+              },
+              incentive: {
+                findMany: findHeld,
+                createManyAndReturn: ({ data }: { data: Row[] }) => {
+                  log.push('write');
+                  const fresh = data.filter(
+                    (row) =>
+                      !rows.some(
+                        (r) => dayKey(r.receiptOn) === dayKey(row.receiptOn),
+                      ),
+                  );
+                  rows.push(
+                    ...fresh.map((row) => ({
+                      ...heldDay(null),
+                      ...row,
+                    })),
+                  );
+                  return Promise.resolve(fresh.map(() => ({ id: 'inc' })));
+                },
+              },
+              incentiveEvent: { createMany: vi.fn() },
+            });
+          },
+        };
+        return new IncentiveRaiseService(
+          prisma as unknown as PrismaService,
+          {} as FeeRevisionsService,
+        ).raiseOnPayment(agencyId, ['invoice'], now);
+      };
+      const held = () =>
+        rows.map((r) => [dayKey(r.receiptOn), r.amountPaise, r.feePaise]);
+      return { rows, log, locks, raise, held };
+    }
+
+    const bases: [string, string | null][] = [
+      ['a rule', 'rule'],
+      ['a percent job term', null],
+    ];
+
+    it.each(bases)(
+      'the raise that read less commits first: the other adds only the new receipt (%s)',
+      async (_name, ruleId) => {
+        const t = shared(ruleId);
+        const last = await t.raise(grownAndNext, 1_180_000, () =>
+          t.raise(grown, 885_000),
+        );
+        expect(last).toEqual({ raised: 1, noFee: 0 });
+        expect(t.held()).toEqual([
+          ['2026-11-10', 25_000, 250_000],
+          ['2026-11-11', 50_000, 500_000],
+          ['2026-11-12', 25_000, 250_000],
+        ]);
+        expect(t.rows[2]?.dueOn).toEqual(new Date('2026-11-18T00:00:00.000Z'));
+      },
+    );
+
+    it.each(bases)(
+      'the raise that read more commits first: the other adds nothing (%s)',
+      async (_name, ruleId) => {
+        const t = shared(ruleId, 'PAID');
+        const last = await t.raise(grown, 885_000, () =>
+          t.raise(grownAndNext, 1_180_000),
+        );
+        expect(last).toEqual({ raised: 0, noFee: 0 });
+        expect(t.held()).toEqual([
+          ['2026-11-10', 25_000, 250_000],
+          ['2026-11-11', 25_000, 250_000],
+          ['2026-11-12', 50_000, 500_000],
+        ]);
+      },
+    );
+
+    it('locks the joinings in id order before it reads their rows again and writes', async () => {
+      const t = shared('rule');
+      await t.raise(grown, 885_000);
+      expect(t.locks).toEqual([
+        {
+          sql: 'SELECT "id" FROM "joinings" WHERE "id" = ANY(?) ORDER BY "id" FOR NO KEY UPDATE',
+          ids: ['joining'],
+        },
+      ]);
+      expect(t.log.slice(0, 4)).toEqual(['read', 'lock', 'read', 'write']);
+    });
+
+    it('writes the receipts rows of a job term page by page and adds them up', async () => {
+      const one = partial(grown, 885_000);
+      const page = Array.from({ length: 2000 }, (_, i) => ({
+        ...one,
+        id: `j${i}`,
+      }));
+      const { service, findJoinings, created } = raiser([], [], [percentTerm]);
+      findJoinings
+        .mockResolvedValueOnce(page)
+        .mockResolvedValueOnce([{ ...one, id: 'last' }]);
+      created.mockImplementation(({ data }: { data: unknown[] }) =>
+        Promise.resolve(data.map((_, i) => ({ id: `inc${i}` }))),
+      );
+      expect(await service.raiseOnPayment(agencyId, ['invoice'], now)).toEqual({
+        raised: 2001,
+        noFee: 0,
+      });
+      expect(created.mock.calls.map(([a]) => a.data.length)).toEqual([2000, 1]);
+      expect(findJoinings.mock.calls[1]?.[0]).toMatchObject({
+        cursor: { id: 'j1999' },
+        skip: 1,
+      });
+    });
+
+    it('takes no lock when nothing is owed', async () => {
+      const t = shared('rule');
+      expect(await t.raise([pay('2026-11-10', 295_000)], 295_000)).toEqual({
+        raised: 0,
+        noFee: 0,
+      });
+      expect(t.locks).toEqual([]);
+    });
+
+    it('writes nothing when a row for the whole joining came in meanwhile', async () => {
+      const t = shared('rule');
+      const result = await t.raise(grown, 885_000, () => {
+        t.rows.push({ ...heldDay(null, 100_000), ruleId: 'rule' });
+        return Promise.resolve();
+      });
+      expect(result.raised).toBe(0);
+      expect(t.rows).toHaveLength(2);
     });
   });
 
@@ -1793,16 +1974,18 @@ describe('IncentiveRaiseService sweeps (raise)', () => {
     );
     const events = vi.fn();
     const findRules = vi.fn().mockResolvedValue(opts.rules ?? [baseRule]);
+    const findHeld = vi.fn().mockResolvedValue(opts.held ?? []);
     const transaction = vi.fn((fn: (tx: unknown) => unknown) =>
       fn({
-        incentive: { createManyAndReturn: created },
+        $queryRaw: vi.fn(),
+        incentive: { createManyAndReturn: created, findMany: findHeld },
         incentiveEvent: { createMany: events },
       }),
     );
     const prisma = {
       replacementCase: { findMany: vi.fn().mockResolvedValue([]) },
       incentiveRule: { findMany: findRules },
-      incentive: { findMany: vi.fn().mockResolvedValue(opts.held ?? []) },
+      incentive: { findMany: findHeld },
       requirementPayoutTerm: {
         findMany: vi.fn().mockResolvedValue(opts.terms ?? []),
       },
@@ -3128,7 +3311,8 @@ describe('IncentiveRaiseService limited to one recipient (T-2497, D-22497)', () 
       invoice: { fields: { totalPaise: 'totalPaise' } },
       $transaction: (fn: (tx: unknown) => unknown) =>
         fn({
-          incentive: { createManyAndReturn: created },
+          $queryRaw: vi.fn(),
+          incentive: { createManyAndReturn: created, findMany: findHeld },
           incentiveEvent: { createMany: events },
         }),
     };
@@ -3671,6 +3855,19 @@ describe('IncentiveRaiseService on a filled seat and after a drop (T-2544, D-225
         );
       },
     );
+    const lock = vi.fn();
+    const findHeld = vi.fn(({ where }: { where: Where }) => {
+      const ids = (where.joiningId as { in?: string[] } | null)?.in;
+      return Promise.resolve(
+        rows.filter(
+          (row) =>
+            (!ids || ids.includes(row.joiningId as string)) &&
+            (typeof where.ruleId !== 'string' || row.ruleId === where.ruleId) &&
+            (!(where.status as { in?: string[] }).in ||
+              ['PENDING', 'APPROVED', 'PAID'].includes(row.status as string)),
+        ),
+      );
+    });
     const prisma = {
       incentiveRule: {
         findMany: vi.fn().mockResolvedValue(over.rules ?? [receiptsRule]),
@@ -3680,27 +3877,15 @@ describe('IncentiveRaiseService on a filled seat and after a drop (T-2544, D-225
       },
       replacementCase: { findMany: vi.fn().mockResolvedValue(links) },
       incentive: {
-        findMany: vi.fn(({ where }: { where: Where }) => {
-          const ids = (where.joiningId as { in?: string[] } | null)?.in;
-          return Promise.resolve(
-            rows.filter(
-              (row) =>
-                (!ids || ids.includes(row.joiningId as string)) &&
-                (typeof where.ruleId !== 'string' ||
-                  row.ruleId === where.ruleId) &&
-                (!(where.status as { in?: string[] }).in ||
-                  ['PENDING', 'APPROVED', 'PAID'].includes(
-                    row.status as string,
-                  )),
-            ),
-          );
-        }),
+        findMany: findHeld,
       },
       invoice: { fields: { totalPaise: 'totalPaise' } },
       joining: { findMany: findJoinings, count: vi.fn() },
       $transaction: (fn: (tx: unknown) => unknown) =>
         fn({
+          $queryRaw: lock,
           incentive: {
+            findMany: findHeld,
             createManyAndReturn: ({
               data,
             }: {
@@ -3741,7 +3926,7 @@ describe('IncentiveRaiseService on a filled seat and after a drop (T-2544, D-225
           (row.receiptOn as Date).toISOString().slice(0, 10),
           row.amountPaise,
         ]);
-    return { service, written, rows, start, findJoinings, prisma };
+    return { service, written, rows, start, findJoinings, prisma, lock };
   }
 
   it.each([
@@ -3987,6 +4172,13 @@ describe('IncentiveRaiseService on a filled seat and after a drop (T-2544, D-225
     });
     await ruled.service.raise(AGENCY_ID, NOW);
     expect(ruled.written()).toEqual([['a', 'rec', '2026-11-10', 49_999]]);
+    // The whole seat is locked, so a raise that pays another joining of it waits (T-2435aa).
+    expect(ruled.lock).toHaveBeenCalledOnce();
+    expect([...(ruled.lock.mock.calls[0]?.[1] as string[])].sort()).toEqual([
+      'a',
+      'c',
+      'd',
+    ]);
     const termed = world({
       joinings,
       links,

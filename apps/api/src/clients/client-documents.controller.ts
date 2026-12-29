@@ -28,7 +28,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import type { UploadedDocument } from '../employees/document-file.js';
 import { ClientDocumentUploadInterceptor } from './client-document-upload.interceptor.js';
@@ -51,7 +51,7 @@ export class ClientDocumentsController {
   constructor(private readonly documents: ClientDocumentsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_documents', 'view')
   @ApiOkResponse({ type: ClientDocumentPage })
   @ApiForbiddenResponse({
     description: 'Archived documents asked for by a TL or Accounts.',
@@ -66,7 +66,7 @@ export class ClientDocumentsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_documents', 'create')
   @UseInterceptors(ClientDocumentUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -99,7 +99,7 @@ export class ClientDocumentsController {
   }
 
   @Get(':id/file')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('client_documents', 'view')
   @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The document file, as an attachment.',
@@ -117,7 +117,7 @@ export class ClientDocumentsController {
 
   /** Archives a document (never deletes). */
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_documents', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientDocumentResponse })
   @ApiNotFoundResponse({

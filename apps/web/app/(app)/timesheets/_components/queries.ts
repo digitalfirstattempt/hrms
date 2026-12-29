@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { invalidateTimesheets } from "@/lib/query-keys";
@@ -32,11 +33,13 @@ export function useTimesheet(id: string | null) {
   });
 }
 
-/** Deployments to start a timesheet for (`GET /deployments`), matched by employee, site, branch or department. */
+/** Deployments to start a timesheet for (`GET /deployments`), matched by employee, site, branch or department; a small page at a time with the next page on scroll (T-2444b). */
 export function useTimesheetDeployments(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [TIMESHEETS, "deployments", q],
-    queryFn: () => unwrap(api.GET("/deployments", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/deployments", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }

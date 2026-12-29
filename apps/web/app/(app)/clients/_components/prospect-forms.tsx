@@ -12,7 +12,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -209,7 +209,7 @@ function InquiryForm({ onDone }: { onDone: () => void }) {
   const create = useCreateInquiry();
   const [source, setSource] = useState<InquirySource>("WEBSITE");
   const search = useSettledSearch();
-  const clients = useClientSearch(search.q, true);
+  const clients = pagedPicker(useClientSearch(search.q));
   const [client, setClient] = useState<PickerOption | null>(null);
   const [problems, setProblems] = useState<{ phone?: string; email?: string }>({});
 
@@ -262,6 +262,7 @@ function InquiryForm({ onDone }: { onDone: () => void }) {
           <Textarea id="message" name="message" required maxLength={CLIENT_PROSPECT_TEXT_MAX} rows={5} />
         </Field>
         <OptionPicker
+          {...clients.props}
           id="clientId"
           label="About an existing client"
           placeholder="Search your clients"
@@ -270,9 +271,7 @@ function InquiryForm({ onDone }: { onDone: () => void }) {
           onSelect={(option) => setClient(client?.id === option.id ? null : option)}
           typed={search.typed}
           onType={search.setTyped}
-          loadError={clients.error}
-          isPending={clients.isPending}
-          options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: c.city ?? "No city" }))}
+          options={clients.items?.map((c) => ({ id: c.id, title: c.name, detail: c.city ?? "No city" }))}
           emptyHint="No client matches."
         />
         <FormErrorNote />

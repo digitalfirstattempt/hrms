@@ -21,6 +21,7 @@ import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
 import { formatFileSize } from "@/lib/file-size";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
+import { useCan } from "@/lib/permissions";
 import { useArchiveClientDocument, useClientDocuments, useDownloadClientDocument, useUploadClientDocument, type ClientDocument } from "./client-document-queries";
 
 const ALL = "all";
@@ -31,6 +32,8 @@ const ALL = "all";
  * `canSeeArchived` (Owner, Manager) the "Show archived" switch. The API applies the client scope.
  */
 export function ClientDocuments({ clientId, canWrite, canSeeArchived }: { clientId: string; canWrite: boolean; canSeeArchived: boolean }) {
+  const canUpload = useCan("client_documents", "create") && canWrite;
+  const canArchive = useCan("client_documents", "delete") && canWrite;
   const [page, setPage] = useState(1);
   const [kind, setKind] = useState<ClientDocumentKind | undefined>(undefined);
   const [archived, setArchived] = useState(false);
@@ -62,7 +65,7 @@ export function ClientDocuments({ clientId, canWrite, canSeeArchived }: { client
         <h3 id="client-documents-heading" className="text-overline text-muted-foreground uppercase">
           Documents
         </h3>
-        {canWrite && !adding && (
+        {canUpload && !adding && (
           <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Upload /> Upload document
           </Button>
@@ -117,7 +120,7 @@ export function ClientDocuments({ clientId, canWrite, canSeeArchived }: { client
       ) : isPending ? (
         <Skeleton className="h-12" />
       ) : data.total === 0 ? (
-        <p className="text-sm text-muted-foreground">{kind ? "No documents of this kind." : canWrite ? "No documents yet. Upload the PAN, incorporation certificate or address proof." : "No documents yet."}</p>
+        <p className="text-sm text-muted-foreground">{kind ? "No documents of this kind." : canUpload ? "No documents yet. Upload the PAN, incorporation certificate or address proof." : "No documents yet."}</p>
       ) : (
         <>
           <ul className="grid gap-2">
@@ -140,7 +143,7 @@ export function ClientDocuments({ clientId, canWrite, canSeeArchived }: { client
                   <Button type="button" variant="ghost" size="sm" disabled={download.isPending} aria-label={`Download ${doc.label}`} onClick={() => onDownload(doc)}>
                     <Download /> Download
                   </Button>
-                  {canWrite && !doc.archivedAt && (
+                  {canArchive && !doc.archivedAt && (
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={`Archive ${doc.label}`} onClick={() => setArchiving(doc)}>
                       <Archive />
                     </Button>

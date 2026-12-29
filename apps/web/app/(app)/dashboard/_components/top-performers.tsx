@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { currentMonthInIndia } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/permissions";
 import { DashboardCard } from "./dashboard-card";
 import { useTopPerformers } from "./manager-queries";
 
@@ -29,7 +30,8 @@ function initials(name: string) {
  */
 export function TopPerformers() {
   const me = useCurrentUser();
-  const allowed = canManage(me.role);
+  const seesTeam = useCan("performance", "view");
+  const allowed = canManage(me.role) && seesTeam;
   const [tab, setTab] = useState<Tab>("RECRUITER");
   const month = currentMonthInIndia();
   // Every leaderboard page says whether team leads are ranked; without it their tab would only ever be refused (T-2508).

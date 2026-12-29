@@ -108,5 +108,10 @@ describe('VendorPerformanceQuery', () => {
   it('keeps the shared page rules and rejects unknown fields', () => {
     expect(check({ page: '0' }).byField).toHaveProperty('page');
     expect(check({ foo: 'x' }).byField).toHaveProperty('foo');
+    // The vendor list's custom field filter is not on this page (T-2427).
+    expect(check({ customField: 'x', customValue: 'y' }).byField).toEqual({
+      customField: expect.any(Array),
+      customValue: expect.any(Array),
+    });
   });
 });

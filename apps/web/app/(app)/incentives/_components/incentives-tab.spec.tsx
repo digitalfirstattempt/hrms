@@ -6,8 +6,10 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import { IncentivesTab } from "./incentives-tab";
 import type { Incentive } from "./queries";
 
-const list = vi.hoisted(() => ({ items: [] as unknown[] }));
+const list = vi.hoisted(() => ({ items: [] as unknown[], role: "RECRUITER" }));
 
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: list.role }) }));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), page: 1 }) }));
 vi.mock("./expected-incentives", () => ({ ExpectedIncentives: () => <div data-testid="expected" /> }));
@@ -31,6 +33,7 @@ describe("IncentivesTab: the Expected section (T-2514)", () => {
     ["BOSS", 1],
     ["ACCOUNTS", 0],
   ])("a %s gets it %i times: Accounts reads raised incentives only", (role, times) => {
+    list.role = role;
     render(<IncentivesTab role={role} setParams={vi.fn()} />);
     expect(screen.queryAllByTestId("expected")).toHaveLength(times);
   });
@@ -64,6 +67,7 @@ describe("IncentivesTab: when a row is due and paid (T-2563)", () => {
     joiningCount: null,
     topUpSeq: 0,
     amountPaise: 100_000,
+    amountBeforeDropPaise: null,
     dueOn: "2026-12-03",
     payoutBucket: "DUE",
     receiptOn: null,

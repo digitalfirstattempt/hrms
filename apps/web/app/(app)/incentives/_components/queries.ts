@@ -1,4 +1,5 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { invalidateEarnings } from "@/lib/query-keys";
@@ -51,11 +52,13 @@ export function useIncentiveRules(params: { page: number; pageSize: number }, en
   });
 }
 
-/** Clients to pick for a rule's optional client filter (`GET /clients`, one small page). */
+/** Clients to pick for a rule's optional client filter (`GET /clients`, a small page at a time with the next page on scroll, T-2444b). */
 export function useRuleClientOptions(q: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [INCENTIVES, "clients", q],
-    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
   });
 }

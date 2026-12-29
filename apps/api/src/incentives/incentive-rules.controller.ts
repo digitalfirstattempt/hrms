@@ -16,10 +16,9 @@ import {
   ApiOkResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import { INCENTIVE_RULE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateIncentiveRuleDto } from './dto/create-incentive-rule.dto.js';
 import {
@@ -34,11 +33,11 @@ import { IncentiveRulesService } from './incentive-rules.service.js';
  * rules and their own, changes only their own, and a rule they make covers only their own chain.
  */
 @Controller('incentive-rules')
-@Roles(...INCENTIVE_RULE_ROLES)
 export class IncentiveRulesController {
   constructor(private readonly rules: IncentiveRulesService) {}
 
   @Get()
+  @RequirePermission('incentive_rules', 'view')
   @ApiOkResponse({ type: IncentiveRulePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -48,6 +47,7 @@ export class IncentiveRulesController {
   }
 
   @Post()
+  @RequirePermission('incentive_rules', 'create')
   @ApiOkResponse({ type: IncentiveRuleResponse })
   @ApiBadRequestResponse({
     description:
@@ -64,6 +64,7 @@ export class IncentiveRulesController {
   }
 
   @Patch(':id')
+  @RequirePermission('incentive_rules', 'edit')
   @ApiOkResponse({ type: IncentiveRuleResponse })
   @ApiBadRequestResponse({
     description: 'Values that do not fit the rule type.',
@@ -81,6 +82,7 @@ export class IncentiveRulesController {
   }
 
   @Post(':id/archive')
+  @RequirePermission('incentive_rules', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: IncentiveRuleResponse })
   @ApiForbiddenResponse({

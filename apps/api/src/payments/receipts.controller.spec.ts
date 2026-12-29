@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common/constants';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum';
 import { describe, expect, it, vi } from 'vitest';
-import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { rolesWithNoOverride } from '../permissions/route-roles.helper-spec.js';
 import { PERMISSION_KEY } from '../permissions/require-permission.decorator.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { INVOICE_WRITE_ROLES } from '@fa/shared';
@@ -24,9 +24,7 @@ type Ctor = { prototype: object } & (abstract new (...args: never[]) => object);
 /** What a route declares: verb, full path, HTTP code, and the roles or permission that guard it. */
 function route(controller: Ctor, name: string) {
   const handler = (controller.prototype as Record<string, Handler>)[name];
-  const roles =
-    Reflect.getMetadata(ROLES_KEY, handler) ??
-    Reflect.getMetadata(ROLES_KEY, controller);
+  const roles = rolesWithNoOverride(controller, handler);
   return {
     method: Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod,
     path: [
@@ -37,7 +35,7 @@ function route(controller: Ctor, name: string) {
       .join('/'),
     status: Reflect.getMetadata(HTTP_CODE_METADATA, handler) as
       number | undefined,
-    roles: roles as readonly string[] | undefined,
+    roles,
     permission: Reflect.getMetadata(PERMISSION_KEY, handler) as
       { module: string; action: string; also: unknown[] } | undefined,
   };
@@ -80,7 +78,7 @@ describe('ReceiptsController routes', () => {
     expect(r.path).toBe(path);
     expect(r.status).toBe(status);
     expect(r.roles).toEqual(READ);
-    expect(r.permission).toBeUndefined();
+    expect(r.permission).toMatchObject({ module: 'receipts', action: 'view' });
   });
 
   it.each([

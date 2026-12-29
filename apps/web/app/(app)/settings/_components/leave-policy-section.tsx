@@ -3,6 +3,7 @@
 import { HolidaysCard } from "./holidays-card";
 import { LeavePolicyLogCard } from "./leave-policy-log-card";
 import { LeaveTypesCard } from "./leave-types-card";
+import { WeeklyOffOverridesCard } from "./weekly-off-overrides-card";
 import { WeeklyOffsCard } from "./weekly-offs-card";
 
 /**
@@ -22,6 +23,7 @@ export function LeavePolicySection() {
         </p>
       </div>
       <WeeklyOffsCard />
+      <WeeklyOffOverridesCard />
       <LeaveTypesCard />
       <HolidaysCard />
       <LeavePolicyLogCard />

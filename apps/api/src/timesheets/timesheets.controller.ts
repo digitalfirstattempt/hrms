@@ -24,7 +24,7 @@ import {
 import { EMPLOYEE_DOCUMENT_MIME_TYPES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import type { UploadedDocument } from '../employees/document-file.js';
 import { DocumentUploadInterceptor } from '../employees/document-upload.interceptor.js';
@@ -52,11 +52,11 @@ import { TimesheetsService } from './timesheets.service.js';
  * Recruiter get 403. Clients never sign in: staff record the client's approval with evidence.
  */
 @Controller('timesheets')
-@Roles('BOSS', 'MANAGER', 'ACCOUNTS')
 export class TimesheetsController {
   constructor(private readonly timesheets: TimesheetsService) {}
 
   @Get()
+  @RequirePermission('timesheets', 'view')
   @ApiOkResponse({ type: TimesheetPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -67,7 +67,7 @@ export class TimesheetsController {
 
   /** Deployed staff with no approved timesheet for a month (T-982). Owner and Manager only. */
   @Get('missing')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'create')
   @ApiOkResponse({ type: MissingTimesheetPage })
   @ApiBadRequestResponse({ description: 'The month has not begun.' })
   missing(
@@ -78,6 +78,7 @@ export class TimesheetsController {
   }
 
   @Get(':id')
+  @RequirePermission('timesheets', 'view')
   @ApiOkResponse({ type: TimesheetResponse })
   @ApiNotFoundResponse({ description: 'Timesheet not found, or not yours.' })
   get(
@@ -88,7 +89,7 @@ export class TimesheetsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'create')
   @ApiCreatedResponse({ type: TimesheetResponse })
   @ApiBadRequestResponse({
     description: 'The deployment does not run that month.',
@@ -103,7 +104,7 @@ export class TimesheetsController {
   }
 
   @Put(':id/days')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'edit')
   @ApiOkResponse({ type: TimesheetResponse })
   @ApiBadRequestResponse({
     description:
@@ -120,7 +121,7 @@ export class TimesheetsController {
   }
 
   @Post(':id/verify')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'approve')
   @ApiCreatedResponse({ type: TimesheetResponse })
   @ApiNotFoundResponse({ description: 'Timesheet not found, or not yours.' })
   @ApiConflictResponse({
@@ -135,7 +136,7 @@ export class TimesheetsController {
   }
 
   @Post(':id/reopen')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'edit')
   @ApiCreatedResponse({ type: TimesheetResponse })
   @ApiNotFoundResponse({ description: 'Timesheet not found, or not yours.' })
   @ApiConflictResponse({ description: 'The timesheet is not verified.' })
@@ -148,7 +149,7 @@ export class TimesheetsController {
   }
 
   @Post(':id/reverse-approval')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'approve')
   @ApiCreatedResponse({ type: TimesheetResponse })
   @ApiNotFoundResponse({ description: 'Timesheet not found, or not yours.' })
   @ApiConflictResponse({
@@ -164,7 +165,7 @@ export class TimesheetsController {
   }
 
   @Post(':id/evidence')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'edit')
   @UseInterceptors(DocumentUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -192,6 +193,7 @@ export class TimesheetsController {
   }
 
   @Get(':id/evidence/:evidenceId')
+  @RequirePermission('timesheets', 'view')
   @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The evidence file, as an attachment.',
@@ -211,7 +213,7 @@ export class TimesheetsController {
   }
 
   @Post(':id/client-approval')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('timesheets', 'approve')
   @ApiCreatedResponse({ type: TimesheetResponse })
   @ApiBadRequestResponse({
     description: 'No evidence attached, or the approval date is out of range.',

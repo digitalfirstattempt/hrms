@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import type { PermissionAction, PermissionModule } from "@fa/shared";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { REQUIREMENT_FEE_FIELD } from "@fa/shared";
+import { ApiError } from "@/lib/api/errors";
 import type { Requirement } from "./queries";
 import { RequirementWizardForm } from "./requirement-wizard-form";
 
@@ -17,9 +19,13 @@ const mocks = vi.hoisted(() => ({
 const picked = vi.hoisted(() => ({ feeCtcBasis: undefined as "MONTHLY_CTC" | "TAKE_HOME" | null | undefined }));
 // What the caller may do beyond the role: the permissions the "Send to" part reads (T-2454).
 const perms = vi.hoisted(() => ({ assignRequirements: true, assignVendors: true }));
-vi.mock("@/lib/permissions", () => ({
-  useCan: (module: string) => (module === "vendors" ? perms.assignVendors : perms.assignRequirements),
-}));
+vi.mock("@/lib/permissions", async () => {
+  const byRole = await import("@/lib/testing/permissions");
+  return {
+    useCan: (module: PermissionModule, action: PermissionAction) =>
+      module === "client_submission_fields" ? byRole.useCan(module, action) : module === "vendors" ? perms.assignVendors : perms.assignRequirements,
+  };
+});
 // The chooser has its own spec; here it is two buttons that tick one person and one vendor.
 vi.mock("./requirement-recipients", () => ({
   toggled: (chosen: Map<string, string>, id: string, label: string) => {
@@ -47,7 +53,7 @@ const session = vi.hoisted(() => ({ role: "BOSS" }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", name: "Deepa", role: session.role }) }));
 // The chosen client's questions (T-2460): read for the Owner and Managers only, and added through the shared dialog.
 const questions = vi.hoisted(() => ({ items: [] as unknown[], reads: [] as { clientId: string; enabled: boolean }[], create: vi.fn() }));
-vi.mock("@/app/(app)/clients/_components/client-custom-field-queries", () => ({
+vi.mock("@/components/patterns/client-custom-field-queries", () => ({
   useClientCustomFields: (clientId: string, enabled: boolean) => {
     questions.reads.push({ clientId, enabled });
     return { data: { items: questions.items }, error: null, isPending: false, refetch: vi.fn() };
@@ -74,6 +80,14 @@ vi.mock("./queries", () => {
   };
 });
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// The live job fields (T-2426); none unless a test says so.
+const custom = vi.hoisted(() => ({ items: undefined as unknown[] | undefined, entities: new Set<string>() }));
+vi.mock("@/lib/custom-field-list", () => ({
+  useCustomFields: (entity: string) => {
+    custom.entities.add(entity);
+    return { data: custom.items && { items: custom.items } };
+  },
+}));
 
 const REQUIREMENT = {
   id: "r1",
@@ -122,6 +136,8 @@ beforeEach(() => {
   perms.assignVendors = true;
   session.role = "BOSS";
   questions.items = [];
+  custom.items = undefined;
+  custom.entities.clear();
   questions.reads = [];
   questions.create.mockReset();
 });
@@ -512,5 +528,79 @@ describe("RequirementWizardForm client questions (T-2460)", () => {
     const body = JSON.stringify(mocks.create.mock.calls[0]?.[0]);
     expect(body).not.toContain("Night shifts");
     expect(body).not.toMatch(/customSubmission|clientFields|question/i);
+  });
+});
+
+describe("RequirementWizardForm custom fields (T-2426)", () => {
+  const def = (id: string, label: string, type: string) => ({ id, label, type, options: [], hint: null });
+  const TEAM = def("f1", "Team size", "NUMBER");
+  const SHIFT = def("f2", "Shift", "TEXT");
+  const withValues = (customFields: Record<string, unknown>) => ({ ...REQUIREMENT, customFields }) as unknown as Requirement;
+
+  it("shows no Additional details while the fields load or when there are none", () => {
+    setup();
+    expect(screen.queryByText("Additional details")).toBeNull();
+    expect([...custom.entities]).toEqual(["REQUIREMENT"]);
+  });
+
+  it("edit: starts from the saved values, even when the fields load after the form opens, and sends only the changed one", async () => {
+    const requirement = withValues({ f1: 5, f2: "Night" });
+    const props = { requirement, onCancel: vi.fn(), onSaved, onDirty };
+    const { rerender } = render(<RequirementWizardForm {...props} />);
+    custom.items = [TEAM, SHIFT];
+    rerender(<RequirementWizardForm {...props} />);
+    const team = screen.getByLabelText("Team size") as HTMLInputElement;
+    expect(team.value).toBe("5");
+    fireEvent.change(team, { target: { value: "8" } });
+    expect(onDirty).toHaveBeenCalledWith(true);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update.mock.calls[0]?.[0]).toEqual({ id: "r1", body: { customFields: { f1: 8 } } });
+  });
+
+  it("edit: emptying a value clears it with null", async () => {
+    custom.items = [SHIFT];
+    const user = setup(withValues({ f2: "Night" }));
+    fireEvent.change(screen.getByLabelText("Shift"), { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update.mock.calls[0]?.[0]).toEqual({ id: "r1", body: { customFields: { f2: null } } });
+  });
+
+  it("a wrong number stops the save on the Candidate profile step, and typing clears its message", async () => {
+    custom.items = [TEAM];
+    const user = setup(withValues({}));
+    fireEvent.change(screen.getByLabelText("Team size"), { target: { value: "many" } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 2, name: "Candidate profile" })).toBeTruthy();
+    expect(screen.getByText("Enter a number for Team size.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Team size/), { target: { value: "4" } });
+    expect(screen.queryByText("Enter a number for Team size.")).toBeNull();
+  });
+
+  it("a value the API refuses opens the step that shows it", async () => {
+    custom.items = [SHIFT];
+    mocks.update.mockImplementation((_vars: unknown, options: { onError: (error: Error) => void }) =>
+      options.onError(new ApiError(400, ["Keep Shift to 500 characters."], undefined, { "customFields.f2": ["Keep Shift to 500 characters."] })),
+    );
+    const user = setup(withValues({}));
+    fireEvent.change(screen.getByLabelText("Shift"), { target: { value: "x" } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Candidate profile" })).toBeTruthy();
+  });
+
+  it("add: the review shows the value and the create sends it", async () => {
+    custom.items = [TEAM, SHIFT];
+    const user = setup(null);
+    await user.click(screen.getByRole("button", { name: "Pick client" }));
+    await user.type(screen.getByLabelText(/Job title/), "Telecaller");
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    fireEvent.change(screen.getByLabelText("Team size"), { target: { value: "12" } });
+    await user.click(screen.getByRole("button", { name: /^Continue/ }));
+    await user.click(screen.getByRole("button", { name: /^Continue to review/ }));
+    const card = screen.getByRole("region", { name: "Candidate profile" });
+    expect(card.textContent).toContain("Team size12");
+    expect(card.textContent).toContain("ShiftNot stated");
+    await user.click(screen.getByRole("button", { name: "Add requirement" }));
+    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ clientId: "c1", title: "Telecaller", customFields: { f1: 12 } });
   });
 });

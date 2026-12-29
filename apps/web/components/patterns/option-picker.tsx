@@ -20,6 +20,8 @@ export type PickerOption = {
   id: string;
   title: string;
   detail: string;
+  /** Why it cannot be chosen now, shown under its detail (T-2567): the row is listed but disabled. */
+  unavailable?: string;
   requiredFields?: string[];
   /** The client's own submission fields (the requirement picker only, T-2457): asked when the candidate is put forward. */
   clientFields?: ClientCustomFieldRule[];
@@ -94,9 +96,24 @@ export function useLoadWhenVisible(target: HTMLElement | null, enabled: boolean,
 }
 
 /**
+ * The end of a paged list (T-2444b): loads the next page when it scrolls into view, or on a click. Render it only while
+ * there are more rows, inside the scrolling box, after the rows.
+ */
+export function ShowMoreButton({ onLoadMore, isLoadingMore }: { onLoadMore: () => void; isLoadingMore: boolean }) {
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  useLoadWhenVisible(button, !isLoadingMore, onLoadMore);
+  return (
+    <Button ref={setButton} type="button" variant="ghost" size="sm" className="mt-1 w-full" disabled={isLoadingMore} onClick={() => onLoadMore()}>
+      {isLoadingMore ? "Loading more…" : "Show more"}
+    </Button>
+  );
+}
+
+/**
  * A drop-down search (T-2454, D-22454): the field shows the chosen option (or the placeholder) like a select; opening it shows
  * a search box and the matches below it, a page at a time with the next page on scroll (or "Show more"), so every row of a
- * `Page<T>` list is reachable (T-2444, D-22444). Choosing a row closes it. Keys: Down from the search box moves into the
+ * `Page<T>` list is reachable (T-2444, D-22444). A page whose rows the caller left out (`options` empty with `hasMore`) still
+ * offers the next one (T-2444b). Choosing a row closes it. Keys: Down from the search box moves into the
  * matches and Up/Down walk them, Enter in the search box takes the first match, Escape closes. The search text is cleared when
  * it closes, so the next open starts from the full list.
  */
@@ -137,10 +154,7 @@ export function OptionPicker({
   isLoadingMore?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [moreButton, setMoreButton] = useState<HTMLButtonElement | null>(null);
   const list = useRef<HTMLUListElement | null>(null);
-  const canLoadMore = hasMore && onLoadMore !== undefined && !isLoadingMore;
-  useLoadWhenVisible(moreButton, canLoadMore, onLoadMore);
 
   const onOpenChange = (next: boolean) => {
     setOpen(next);
@@ -151,22 +165,23 @@ export function OptionPicker({
     onOpenChange(false);
   };
   /** The match buttons in the list, in order, for the arrow keys. */
-  const rows = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("button[data-option]") ?? [])];
+  const rows = () => [...(list.current?.querySelectorAll<HTMLButtonElement>("button[data-option]:not(:disabled)") ?? [])];
   const onSearchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
     // The picker usually sits in a longer form: Enter in the search box must not submit it.
     if (event.key === "Enter") {
       event.preventDefault();
-      const first = options?.[0];
+      const first = options?.find((option) => !option.unavailable);
       if (first) choose(first);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       rows()[0]?.focus();
     }
   };
-  const onRowKey = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+  const onRowKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
     const all = rows();
+    const index = all.indexOf(event.currentTarget);
     all[event.key === "ArrowDown" ? Math.min(index + 1, all.length - 1) : Math.max(index - 1, 0)]?.focus();
   };
 
@@ -209,29 +224,31 @@ export function OptionPicker({
                 <Skeleton className="h-10" />
                 <Skeleton className="h-10" />
               </div>
-            ) : !options || options.length === 0 ? (
+            ) : !options || (options.length === 0 && !(hasMore && onLoadMore)) ? (
               <p className="p-2 text-xs text-muted-foreground">{emptyHint}</p>
             ) : (
               <>
                 <ul ref={list} aria-label={`${label} matches`} className="grid gap-0.5">
-                  {options.map((option, index) => {
+                  {options.map((option) => {
                     const isSelected = selected?.id === option.id;
                     return (
                       <li key={option.id}>
                         <button
                           type="button"
                           data-option
+                          disabled={Boolean(option.unavailable)}
                           aria-pressed={isSelected}
                           onClick={() => choose(option)}
-                          onKeyDown={(event) => onRowKey(event, index)}
+                          onKeyDown={(event) => onRowKey(event)}
                           className={cn(
-                            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+                            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:hover:bg-transparent",
                             isSelected && "bg-primary-soft hover:bg-primary-soft",
                           )}
                         >
                           <span className="grid min-w-0 flex-1">
                             <span className="truncate text-sm font-medium">{option.title}</span>
                             <span className="truncate text-xs text-muted-foreground">{option.detail}</span>
+                            {option.unavailable && <span className="text-xs text-warning">{option.unavailable}</span>}
                           </span>
                           {isSelected && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
                         </button>
@@ -239,11 +256,7 @@ export function OptionPicker({
                     );
                   })}
                 </ul>
-                {hasMore && onLoadMore && (
-                  <Button ref={setMoreButton} type="button" variant="ghost" size="sm" className="mt-1 w-full" disabled={isLoadingMore} onClick={() => onLoadMore()}>
-                    {isLoadingMore ? "Loading more…" : "Show more"}
-                  </Button>
-                )}
+                {hasMore && onLoadMore && <ShowMoreButton onLoadMore={onLoadMore} isLoadingMore={isLoadingMore} />}
               </>
             )}
           </div>

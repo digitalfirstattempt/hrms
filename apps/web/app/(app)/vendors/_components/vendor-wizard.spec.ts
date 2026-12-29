@@ -8,6 +8,7 @@ import {
   stepProblems,
   VENDOR_STEP_SUBTITLE,
   VENDOR_WIZARD_STEPS,
+  vendorCustomRows,
   vendorNewHref,
   vendorReturnHref,
   vendorReviewMissing,
@@ -293,6 +294,31 @@ describe("stepProblems", () => {
     expect(Object.keys(stepProblems(2, values({}, "PERCENT_OF_CTC")))).toEqual(["payoutPercent", "payoutDays"]);
     expect(Object.keys(stepProblems(2, values({ payoutDays: "30" }, "FLAT")))).toEqual(["payoutFlat"]);
     expect(stepProblems(2, values({ payoutFlat: "50000", payoutDays: "30" }, "FLAT"))).toEqual({});
+  });
+});
+
+describe("custom fields (T-2427)", () => {
+  const def = (id: string, label: string, type: "TEXT" | "BOOLEAN" | "DATE" | "MULTISELECT") => ({ id, label, type, options: [], hint: null });
+
+  it("puts each field's problem on the first step, by customFields.<id>, and on no other", () => {
+    const filled = { name: "Deepa", city: "Pune", contactName: "Deepa", contactPhone: "9876543210" };
+    const typed = { ...values(filled), customErrors: { f1: "Enter a number for Team size." } };
+    expect(stepProblems(0, typed)).toEqual({ "customFields.f1": "Enter a number for Team size." });
+    expect(stepProblems(1, typed)).toEqual({});
+    expect(vendorReviewMissing(typed)).toEqual(["Agency: Enter a number for Team size."]);
+    expect(stepOfField("customFields.f1")).toBe(0);
+  });
+
+  it("prints a row per live field, as the detail prints it, null when empty", () => {
+    const fields = [def("a", "Notes", "TEXT"), def("b", "Remote", "BOOLEAN"), def("c", "Since", "DATE"), def("d", "Skills", "MULTISELECT")];
+    expect(vendorCustomRows(fields, { b: false, c: "2026-12-01", d: ["Sales", "IT"] })).toEqual([
+      { label: "Notes", value: null },
+      { label: "Remote", value: "No" },
+      { label: "Since", value: "1 Dec 2026" },
+      { label: "Skills", value: "Sales, IT" },
+    ]);
+    expect(vendorCustomRows(fields.slice(0, 1), undefined)).toEqual([{ label: "Notes", value: null }]);
+    expect(rowsOf(reviewFields({ custom: [{ label: "Remote", value: "No" }] }), 0)).toMatchObject({ Remote: "No" });
   });
 });
 

@@ -1701,8 +1701,9 @@ describe('LeavesService flows', () => {
           '00000000-0000-4000-8000-000000000001',
           '2026-12-30',
           '2026-12-31',
+          // Their weekly offs resolve by id, group and department (T-2331a).
+          expect.objectContaining({ id: ME, employeeType: 'FULL_TIME' }),
           tx,
-          undefined,
         );
       });
 

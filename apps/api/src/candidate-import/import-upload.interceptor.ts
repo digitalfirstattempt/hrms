@@ -52,11 +52,11 @@ function importInterceptor(fields: number) {
   return ImportInterceptor;
 }
 
-/** `mapping`, `consentSource`, `validateOnly`, and (T-985) `vendorId`, `vendorConsent`, `requirementId`: six text fields. */
-export class CandidateImportInterceptor extends importInterceptor(6) {}
+/** `mapping`, `customMapping`, `consentSource`, `validateOnly`, `vendorId`, `vendorConsent`, `requirementId`: seven text fields. */
+export class CandidateImportInterceptor extends importInterceptor(7) {}
 
-/** The data migration adds `entity`: four text fields (T-870). */
-export class DataMigrationInterceptor extends importInterceptor(4) {}
+/** `entity`, `mapping`, `customMapping`, `consentSource`, `validateOnly`, `updateExisting`: six text fields (T-870, T-2428). */
+export class DataMigrationInterceptor extends importInterceptor(6) {}
 
 /** The bank statement import (T-1023) has no text field besides the file. */
 export class StatementImportInterceptor extends importInterceptor(1) {}

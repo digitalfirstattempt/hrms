@@ -29,6 +29,7 @@ import { BriefcaseBusiness, ClipboardCheck, ClipboardPlus, IndianRupee, UserSear
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError, errorMessage } from "@/lib/api/errors";
+import { CustomFieldsSection } from "@/components/patterns/custom-fields-section";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { HelperPanel } from "@/components/patterns/helper-panel";
@@ -40,11 +41,13 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { useCustomFields } from "@/lib/custom-field-list";
+import { customTexts, type CustomTexts } from "@/lib/custom-fields";
 import { basisPointsToPercentInput, paiseToRupeeInput } from "@/lib/money";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "@/components/patterns/client-picker";
-import { ClientQuestionsList } from "@/app/(app)/clients/_components/client-questions-inline";
+import { ClientQuestionsList } from "@/components/patterns/client-questions-inline";
 import { JobDescriptionWriter, type JobDescriptionSource } from "./job-description-writer";
 import { canAssignRequirements, statusChoices, statusNeedsRequest } from "./format";
 import { JdFeeSlabs } from "./jd-fee-slabs";
@@ -55,6 +58,8 @@ import { RecipientChooser, toggled, type Chosen } from "./requirement-recipients
 import {
   autoReopenOf,
   confidentialOf,
+  customProblemKey,
+  customProblems,
   firstStepOf,
   LAST_REQUIREMENT_STEP,
   MAX_OPENINGS,
@@ -141,6 +146,11 @@ export function RequirementWizardForm({
   const [before, setBefore] = useState<string | null>(null);
   // What filled it: the AI service or the template used when AI is off (T-2386c), for the note under the box.
   const [filledBy, setFilledBy] = useState<JobDescriptionSource>("AI");
+  // The agency's own job fields (T-2426, D-22407). `typed` holds only what was edited, so fields that load after the form
+  // opens still start from their saved values.
+  const customFields = useCustomFields("REQUIREMENT").data?.items ?? [];
+  const [typedCustom, setTypedCustom] = useState<CustomTexts>({});
+  const customValues: CustomTexts = { ...customTexts(customFields, requirement?.customFields), ...typedCustom };
   // Set once the save succeeded: the buttons stay disabled until the page has left, so a second click cannot post twice.
   const [leaving, setLeaving] = useState(false);
   // Set before the save's request and cleared only when it fails (T-2386c): a second click that lands before the
@@ -215,6 +225,8 @@ export function RequirementWizardForm({
       jdFileProblem: jdFile ? jdFileProblem(jdFile) : null,
       withCommercials,
       canPublish,
+      customFields,
+      customTexts: customValues,
     };
   };
   const check = () => readRequirementForm(formInput());
@@ -609,6 +621,16 @@ export function RequirementWizardForm({
                 />
               </Field>
             )}
+            <CustomFieldsSection
+              entity="REQUIREMENT"
+              values={customValues}
+              errors={customProblems(problems)}
+              onChange={(id, text) => {
+                setTypedCustom((prev) => ({ ...prev, [id]: text }));
+                touch();
+                setProblems((prev) => withProblem(prev, customProblemKey(id), null));
+              }}
+            />
           </section>
 
           <section hidden={step !== 2} className={section}>

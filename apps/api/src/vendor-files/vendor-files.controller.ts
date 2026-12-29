@@ -14,8 +14,6 @@ import {
 import {
   EMPLOYEE_DOCUMENT_MIME_TYPES,
   VENDOR_DOC_REQUEST_KINDS,
-  VENDOR_DOC_REQUEST_READ_ROLES,
-  VENDOR_DOC_REQUEST_WRITE_ROLES,
   VENDOR_FILE_NOTE_MAX,
   VENDOR_FILE_TITLE_MAX,
 } from '@fa/shared';
@@ -31,7 +29,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import type { UploadedDocument } from '../employees/document-file.js';
 import {
@@ -73,7 +71,7 @@ export class VendorFilesController {
   constructor(private readonly files: VendorFilesService) {}
 
   @Get()
-  @Roles(...VENDOR_DOC_REQUEST_READ_ROLES)
+  @RequirePermission('vendor_documents', 'view')
   @ApiOkResponse({ type: VendorFilePage })
   @ApiForbiddenResponse({
     description: 'Archived files asked for by Accounts.',
@@ -87,7 +85,7 @@ export class VendorFilesController {
   }
 
   @Post()
-  @Roles(...VENDOR_DOC_REQUEST_WRITE_ROLES)
+  @RequirePermission('vendor_documents', 'create')
   @UseInterceptors(VendorFileUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody(VENDOR_FILE_UPLOAD_BODY)
@@ -106,7 +104,7 @@ export class VendorFilesController {
   }
 
   @Get(':fileId/download')
-  @Roles(...VENDOR_DOC_REQUEST_READ_ROLES)
+  @RequirePermission('vendor_documents', 'view')
   @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The file, as an attachment.',
@@ -124,7 +122,7 @@ export class VendorFilesController {
 
   /** Archives a file (never deletes). */
   @Post(':fileId/archive')
-  @Roles(...VENDOR_DOC_REQUEST_WRITE_ROLES)
+  @RequirePermission('vendor_documents', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorFileResponse })
   archive(
@@ -143,7 +141,7 @@ export class VendorAllDocumentsController {
   constructor(private readonly files: VendorFilesService) {}
 
   @Get('all')
-  @Roles(...VENDOR_DOC_REQUEST_READ_ROLES)
+  @RequirePermission('vendor_documents', 'view')
   @ApiOkResponse({ type: VendorAllDocumentsResponse })
   @ApiForbiddenResponse({
     description: 'Archived files asked for by Accounts.',

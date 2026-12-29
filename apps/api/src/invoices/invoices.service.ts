@@ -1489,7 +1489,11 @@ export class InvoicesService {
   async companyForRaise(caller: Pick<Caller, 'agencyId'>) {
     const company = await this.prisma.companySettings.findFirst({
       where: { agencyId: caller.agencyId },
-      select: COMPANY_STATUTORY_SELECT,
+      select: {
+        ...COMPANY_STATUTORY_SELECT,
+        // The missing-details message names the agency (T-2508d).
+        agency: { select: { name: true } },
+      },
     });
     if (!company) {
       throw new BadRequestException(

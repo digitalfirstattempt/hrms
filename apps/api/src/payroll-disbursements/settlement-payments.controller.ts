@@ -14,10 +14,8 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { SETTLEMENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
 import {
@@ -35,7 +33,6 @@ import { SettlementPaymentsService } from './settlement-payments.service.js';
  * `SETTLEMENT_ROLES` (Owner, Accounts) read or write, on top of the disbursement permission.
  */
 @Controller('settlement-payments')
-@Roles(...SETTLEMENT_ROLES)
 export class SettlementPaymentsController {
   constructor(private readonly payments: SettlementPaymentsService) {}
 

@@ -33,6 +33,7 @@ export function CandidateNewPage() {
 
 function NewCandidate() {
   const me = useCurrentUser();
+  const canLogContact = useCan("reengagement", "create");
   const [dirty, setDirty] = useState(false);
   const guard = useLeaveGuard(dirty);
   // "Candidates" as this role's sidebar names it; the wizard adds "Add candidate" as the last step.
@@ -42,7 +43,7 @@ function NewCandidate() {
       <CandidateWizardForm
         breadcrumb={breadcrumb}
         onDirty={setDirty}
-        canPutForward={mayAddToRequirement(me.role, false)}
+        canPutForward={mayAddToRequirement(me.role, false) && canLogContact}
         onBack={guard.leave}
         onCancel={() => guard.leave(candidateListHref())}
         onSaved={(saved) => {

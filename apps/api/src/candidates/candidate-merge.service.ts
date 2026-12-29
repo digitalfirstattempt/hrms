@@ -81,6 +81,30 @@ function toResponse({
 }
 
 /**
+ * The row locks of a merge and its undo (T-2542a, T-2542aa): the applications converted into either record first, then
+ * the submissions of both, then the two records. A logged call, a conversion, a partner call and the client form lock in
+ * that order too (D-22542a), so none of them can deadlock with a merge. Each set is in id order, so two merges cannot
+ * either. A new submission or note for either record waits here until the commit. Returns the ids locked before the records.
+ */
+async function lockRecords(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  survivorId: string,
+  loserId: string,
+): Promise<{ applications: Set<string>; submissions: Set<string> }> {
+  // Prisma can't express FOR UPDATE.
+  const applications = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "job_applications" WHERE "candidateId" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
+  const submissions = await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "submissions" WHERE "candidateId" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
+  await tx.$queryRaw`
+    SELECT "id" FROM "candidates" WHERE "id" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
+  return {
+    applications: new Set(applications.map((a) => a.id)),
+    submissions: new Set(submissions.map((s) => s.id)),
+  };
+}
+
+/**
  * Candidate record merge (T-841, F-108, D-291 to D-293). `POST /candidates/:id/merge` folds a duplicate into `:id`:
  * the duplicate's submissions, notes, re-engagement contacts, consent records, privacy requests, follow-ups, vendor
  * tickets and converted lead are re-pointed to the surviving record, the duplicate is archived (its phone and email
@@ -128,9 +152,7 @@ export class CandidateMergeService {
     this.assertDifferent(survivorId, loserId);
     try {
       const row = await this.prisma.$transaction(async (tx) => {
-        // Row locks, in id order so two merges cannot wait on each other. Prisma can't express FOR UPDATE. A new
-        // submission or note for either record waits here until this commit.
-        await tx.$queryRaw`SELECT "id" FROM "candidates" WHERE "id" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
+        const locked = await lockRecords(tx, survivorId, loserId);
         // Scope is checked under the lock: a record that moved out of scope while this waited is a 404.
         await this.assertVisible(tx, caller, survivorId, loserId);
         const hidden = await hiddenFieldIds(
@@ -143,6 +165,12 @@ export class CandidateMergeService {
         if (plan.blockers.length > 0)
           throw new ConflictException(plan.blockers[0]);
         const { moved } = plan;
+        // An application or submission added to the duplicate between the locks is not held: moving it now could deadlock.
+        if (
+          moved.jobApplications.some((id) => !locked.applications.has(id)) ||
+          moved.submissions.some((id) => !locked.submissions.has(id))
+        )
+          throw new ConflictException(TRY_AGAIN);
         const repoint = { candidateId: survivorId };
         const counts = await Promise.all([
           tx.submission.updateMany({
@@ -292,7 +320,7 @@ export class CandidateMergeService {
         });
         if (!found) throw new NotFoundException(NO_MERGE);
         const { survivorId, loserId } = found;
-        await tx.$queryRaw`SELECT "id" FROM "candidates" WHERE "id" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
+        await lockRecords(tx, survivorId, loserId);
         await this.assertVisible(tx, caller, survivorId, loserId);
 
         const merge = await tx.candidateMerge.findUniqueOrThrow({

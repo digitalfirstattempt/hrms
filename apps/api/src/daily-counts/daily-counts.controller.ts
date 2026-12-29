@@ -17,6 +17,7 @@ import { DAILY_COUNT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { DailyCountsService } from './daily-counts.service.js';
 import { DailyCountsQuery } from './dto/daily-counts.query.js';
 import {
@@ -65,7 +66,7 @@ export class DailyCountsController {
   }
 
   @Get('people/:userId')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('daily_counts', 'view')
   @ApiOkResponse({ type: PersonDailyCountsResponse })
   @ApiBadRequestResponse({ description: 'The month is not valid.' })
   @ApiNotFoundResponse({ description: 'Not a person in your scope.' })

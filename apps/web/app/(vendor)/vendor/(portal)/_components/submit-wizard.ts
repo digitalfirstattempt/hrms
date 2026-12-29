@@ -1,5 +1,6 @@
 import type { VendorSubmissionGateField } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
+import { contactFieldProblems } from "@/lib/contact-fields";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { resumeProblem } from "@/lib/resume-file";
 import { experienceToMonths, formatExperienceMonths, noticeLabel } from "./format";
@@ -65,7 +66,7 @@ export const BLANK_SUBMIT_INPUT: SubmitInput = {
  */
 export type SubmitContext = { resume: File | null; questionProblem: string | null; clientProblem: string | null; customProblem: string | null; askedProblem: string | null };
 
-export type SubmitErrors = Partial<Record<"name" | "phone" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions" | "clientFields" | "customFields" | "askedFields", string>>;
+export type SubmitErrors = Partial<Record<"name" | "phone" | "email" | "location" | "experience" | "currentCtc" | "expectedCtc" | "notice" | "resume" | "consent" | "questions" | "clientFields" | "customFields" | "askedFields", string>>;
 
 /**
  * The wizard check that asks for each field of the API's put-forward gate (T-2396; `VENDOR_SUBMISSION_GATE_FIELDS` in
@@ -101,7 +102,11 @@ export function validateStep(index: number, input: SubmitInput, context: SubmitC
   if (index === 0 && context.customProblem) errors.customFields = context.customProblem;
   if (index === 1) {
     if (input.name.trim() === "") errors.name = "Enter the full name.";
+    // The shared phone and email rules the API checks (T-2441b); the email may stay empty.
+    const contact = contactFieldProblems({ phone: input.phone.trim(), email: input.email.trim() });
     if (input.phone.trim() === "") errors.phone = "Enter the mobile number.";
+    else if (contact.phone) errors.phone = contact.phone;
+    if (contact.email) errors.email = contact.email;
     if (input.location.trim() === "") errors.location = "Enter the current location.";
     const experienceMonths = experienceToMonths(input.years, input.months);
     if (experienceMonths === null) errors.experience = "Enter the total experience (0 for a fresher).";

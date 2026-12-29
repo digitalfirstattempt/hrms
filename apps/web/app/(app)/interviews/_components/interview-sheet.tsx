@@ -160,17 +160,16 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           {!interview && (
             <div className="sm:col-span-2">
-              <Field id="candidate-search" name="submissionId" label="Candidate" required error={pickError}>
-                <SubmissionPicker
-                  id="candidate-search"
-                  error={pickError}
-                  value={submissionId}
-                  onChange={(id) => {
-                    setSubmissionId(id);
-                    setPickError(null);
-                  }}
-                />
-              </Field>
+              <SubmissionPicker
+                id="submissionId"
+                label="Candidate"
+                error={pickError}
+                value={submissionId}
+                onChange={(id) => {
+                  setSubmissionId(id);
+                  setPickError(null);
+                }}
+              />
             </div>
           )}
           {!interview && submissionId && (

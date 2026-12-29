@@ -84,6 +84,19 @@ const mergeRow = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+/** The tables `$queryRaw` locked, in call order, each with the ids it was given. */
+const locks = (queryRaw: ReturnType<typeof vi.fn>) =>
+  queryRaw.mock.calls.map(([sql, ...values]) => {
+    const text = (sql as TemplateStringsArray).join('?');
+    expect(text).toMatch(/ORDER BY "id" FOR UPDATE\s*$/);
+    return [/FROM "(\w+)"/.exec(text)?.[1], ...(values as string[])];
+  });
+const LOCK_ORDER = [
+  ['job_applications', 'S', 'L'],
+  ['submissions', 'S', 'L'],
+  ['candidates', 'S', 'L'],
+];
+
 const ok = (count = 1) => vi.fn().mockResolvedValue({ count });
 
 function fakeTx() {
@@ -233,13 +246,13 @@ describe('CandidateMergeService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it('locks both rows first, then checks the write scope: out of scope is a 404 and nothing is written', async () => {
+    it('locks the applications, the submissions, then both records, then checks the write scope: out of scope is a 404 and nothing is written (T-2542a, T-2542aa)', async () => {
       tx.candidate.count.mockResolvedValue(1);
       await expect(service.merge(MANAGER, 'S', dto)).rejects.toThrow(
         new NotFoundException(NO_CANDIDATE),
       );
-      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
-      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(locks(tx.$queryRaw)).toEqual(LOCK_ORDER);
+      expect(tx.$queryRaw.mock.invocationCallOrder[2]).toBeLessThan(
         tx.candidate.count.mock.invocationCallOrder[0] ?? 0,
       );
       expect(tx.candidate.count).toHaveBeenCalledWith({
@@ -263,6 +276,34 @@ describe('CandidateMergeService', () => {
       expect(tx.candidateMerge.create).not.toHaveBeenCalled();
     });
 
+    it('is a 409 try-again, writing nothing, when an application to move was not locked before the records (T-2542a)', async () => {
+      tx.$queryRaw.mockResolvedValueOnce([{ id: 'ja1' }]);
+      vi.mocked(planMerge).mockResolvedValue(
+        plan({ moved: { ...EMPTY_MOVED, jobApplications: ['ja1', 'ja2'] } }),
+      );
+      await expect(service.merge(OWNER, 'S', dto)).rejects.toThrow(
+        new ConflictException('The records changed while merging. Try again.'),
+      );
+      expect(tx.jobApplication.updateMany).not.toHaveBeenCalled();
+      expect(tx.candidate.updateMany).not.toHaveBeenCalled();
+      expect(tx.candidateMerge.create).not.toHaveBeenCalled();
+    });
+
+    it('is a 409 try-again, writing nothing, when a submission to move was not locked before the records (T-2542aa)', async () => {
+      tx.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 's1' }]);
+      vi.mocked(planMerge).mockResolvedValue(
+        plan({ moved: { ...EMPTY_MOVED, submissions: ['s1', 's2'] } }),
+      );
+      await expect(service.merge(OWNER, 'S', dto)).rejects.toThrow(
+        new ConflictException('The records changed while merging. Try again.'),
+      );
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
+      expect(tx.candidate.updateMany).not.toHaveBeenCalled();
+      expect(tx.candidateMerge.create).not.toHaveBeenCalled();
+    });
+
     it('re-points every kind of moved row to the survivor by its ids', async () => {
       const moved = {
         submissions: ['s1'],
@@ -276,6 +317,9 @@ describe('CandidateMergeService', () => {
         jobApplications: ['ja1'],
       };
       vi.mocked(planMerge).mockResolvedValue(plan({ moved }));
+      tx.$queryRaw
+        .mockResolvedValueOnce([{ id: 'ja0' }, { id: 'ja1' }])
+        .mockResolvedValueOnce([{ id: 's0' }, { id: 's1' }]);
       tx.submission.updateMany = ok(1);
       tx.candidateNote.updateMany = ok(2);
       tx.candidateContact.updateMany = ok(1);
@@ -443,6 +487,7 @@ describe('CandidateMergeService', () => {
     });
 
     it('writes the merge row with who, why, the moved ids, the undo record and the vendor, selecting the response fields', async () => {
+      tx.$queryRaw.mockResolvedValue([{ id: 's1' }]);
       vi.mocked(planMerge).mockResolvedValue(
         plan({ moved: { ...EMPTY_MOVED, submissions: ['s1'] } }),
       );
@@ -565,12 +610,12 @@ describe('CandidateMergeService', () => {
       expect(tx.$queryRaw).not.toHaveBeenCalled();
     });
 
-    it('locks both rows, then checks the write scope: out of scope is a 404', async () => {
+    it('locks the applications, the submissions, then both records, then checks the write scope: out of scope is a 404 (T-2542a, T-2542aa)', async () => {
       tx.candidate.count.mockResolvedValue(1);
       await expect(service.undo(MANAGER, 'S', 'm1', dto)).rejects.toThrow(
         new NotFoundException(NO_CANDIDATE),
       );
-      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(locks(tx.$queryRaw)).toEqual(LOCK_ORDER);
       expect(tx.candidate.count).toHaveBeenCalledWith({
         where: {
           AND: [{ id: { in: ['S', 'L'] } }, candidateWriteScope(MANAGER)],

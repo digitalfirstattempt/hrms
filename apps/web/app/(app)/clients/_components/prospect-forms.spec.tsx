@@ -23,7 +23,7 @@ vi.mock("./prospect-queries", () => {
     useCreateProspect: mutation("create"),
     useUpdateProspect: mutation("update"),
     useCreateInquiry: mutation("inquiry"),
-    useClientSearch: () => ({ data: undefined, isPending: false }),
+    useClientSearch: () => ({ data: undefined, error: null, isPending: false, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: () => undefined }),
   };
 });
 

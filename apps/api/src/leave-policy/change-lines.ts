@@ -123,9 +123,10 @@ function typeMoves(from: TypeFields, to: TypeFields): string[] {
 
 function weeklyOffNames(value: unknown): string | null {
   const names = record(value)?.names;
-  return Array.isArray(names) && names.every((n) => typeof n === 'string')
-    ? names.join(', ')
-    : null;
+  if (!Array.isArray(names) || !names.every((n) => typeof n === 'string')) {
+    return null;
+  }
+  return names.length === 0 ? 'no weekly off' : names.join(', ');
 }
 
 /** A holiday for some departments only says which (T-2190); one for everyone needs no line. */
@@ -158,9 +159,9 @@ export function describeChange(
   if (subject === 'WEEKLY_OFF') {
     const was = weeklyOffNames(from);
     const now = weeklyOffNames(to);
-    return now === null
-      ? []
-      : [`Now ${now}${was === null ? '' : ` (was ${was})`}`];
+    // Only a scope's own days can be removed (T-2331a); the agency's are changed, never deleted.
+    if (now === null) return was === null ? [] : [`Was ${was}`];
+    return [`Now ${now}${was === null ? '' : ` (was ${was})`}`];
   }
   if (subject === 'HOLIDAY') return holidayLines(to ?? from);
   const before = typeFields(from);

@@ -65,6 +65,7 @@ function setup(
   };
   const agencyRules = vi.fn().mockResolvedValue({
     weeklyOffs: [],
+    weeklyOffScopes: [],
     holidays: opts.holidays ?? new Map(),
   });
   const rulesFor = vi.fn().mockResolvedValue(opts.thresholds ?? new Map());
@@ -448,5 +449,35 @@ describe('AttendanceExportService scope and bounds', () => {
     const rows = table((await service.day(as(), '2026-11-18', NOW)).csv);
     expect(rows[1]?.[15]).toBe('Sales day');
     expect(rows[2]?.[15]).toBe('');
+  });
+
+  it("does not count a short day on the person's own weekly off as a half day (T-2331a)", async () => {
+    // Wed 18 Nov 2026, one hour worked on a 9 hour shift: short for p1, off by their own scope for p2.
+    const day = (userId: string) => ({
+      userId,
+      day: new Date('2026-11-18T00:00:00.000Z'),
+      checkInAt: new Date('2026-11-18T04:00:00Z'),
+      checkOutAt: new Date('2026-11-18T05:00:00Z'),
+      lateMinutes: 0,
+      breaks: [],
+      shortfall: null,
+      compOffCredit: null,
+    });
+    const shift = { shiftStartMinute: 570, shiftEndMinute: 1110 };
+    const { service, agencyRules } = setup({
+      people: [person({ id: 'p1', ...shift }), person({ id: 'p2', ...shift })],
+      records: [day('p1'), day('p2')],
+    });
+    agencyRules.mockResolvedValue({
+      weeklyOffs: [0],
+      weeklyOffScopes: [{ scopeKind: 'EMPLOYEE', scopeValue: 'p2', days: [3] }],
+      holidays: new Map(),
+    });
+    const [head, ...rows] = table(
+      (await service.month(as(), '2026-11', NOW)).csv,
+    );
+    // The last three columns are short-day half days, half days and comp-off days.
+    expect(head).toBeDefined();
+    expect(rows.map((r) => r.at(-2))).toEqual(['1', '0']);
   });
 });

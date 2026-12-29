@@ -22,36 +22,40 @@ type Nav = { sections: NavSection[]; footer: NavItem[] };
 /**
  * The nav with only the entries, children and tabs `keep` accepts. A module left with one child or none loses its
  * sub-menu (and then carries that page's tabs), a tab row left with one tab or none is dropped (T-2393), and an empty
- * section is dropped, as `navForRole` does. It only hides links: the API refuses the calls.
+ * section is dropped, as `navForRole` does. An entry whose own first tab is refused opens on the first tab left (or is
+ * that page, when it is the only one), and goes when no tab is left. It only hides links: the API refuses the calls.
  */
 export function pruneNav<T extends Nav>(nav: T, keep: (item: NavItem) => boolean): T {
-  const pruneTabs = (item: NavItem): NavItem => {
-    if (!item.tabs) return item;
+  const pruneTabs = (item: NavItem): NavItem[] => {
+    if (!item.tabs) return [item];
     const tabs = item.tabs.filter(keep);
+    const first = tabs[0];
+    if (!first) return [];
     const own: NavItem = { ...item };
     delete own.tabs;
-    return tabs.length > 1 ? { ...own, tabs } : own;
+    if (tabs.length > 1) return [{ ...own, slug: first.slug, tabs }];
+    return [first.slug === own.slug ? own : first];
   };
-  const prune = (item: NavItem): NavItem => {
-    const withTabs = pruneTabs(item);
-    if (!withTabs.children) return withTabs;
-    const children = withTabs.children.filter(keep).map(pruneTabs);
-    const own: NavItem = { ...withTabs };
-    delete own.children;
-    if (children.length > 1) return { ...own, children };
-    const only = children[0];
-    return only && only.slug === own.slug && only.tabs ? { ...own, tabs: only.tabs } : own;
-  };
+  const prune = (item: NavItem): NavItem[] =>
+    pruneTabs(item).map((withTabs) => {
+      if (!withTabs.children) return withTabs;
+      const children = withTabs.children.filter(keep).flatMap(pruneTabs);
+      const own: NavItem = { ...withTabs };
+      delete own.children;
+      if (children.length > 1) return { ...own, children };
+      const only = children[0];
+      return only && only.slug === own.slug && only.tabs ? { ...own, tabs: only.tabs } : own;
+    });
   const sections = nav.sections
-    .map((s) => ({ ...s, items: s.items.filter(keep).map(prune) }))
+    .map((s) => ({ ...s, items: s.items.filter(keep).flatMap(prune) }))
     .filter((s) => s.items.length > 0);
   return { ...nav, sections };
 }
 
 /**
  * What the shell hides on top of the role: "My payslips" while the setting is off or not yet known (T-508), the
- * platform items outside the platform agency (T-821, D-670), and a child or tab whose `permission` the person
- * lacks (the Accounting export, T-2370; the same `useCan` check its page makes).
+ * platform items outside the platform agency (T-821, D-670), and an entry, child or tab whose `permission` (or every one of
+ * its `anyPermission`) the person lacks (the Accounting export, T-2370; the same `useCan` check its page makes).
  */
 export function shellNav<T extends Nav>(
   nav: T,
@@ -62,7 +66,8 @@ export function shellNav<T extends Nav>(
     (i) =>
       (payslipsOpen || i.slug !== MY_PAYSLIPS) &&
       (platformAdmin || !PLATFORM_ITEMS.includes(i.slug)) &&
-      (!i.permission || can(i.permission[0], i.permission[1])),
+      (!i.permission || can(i.permission[0], i.permission[1])) &&
+      (!i.anyPermission || i.anyPermission.some(([module, action]) => can(module, action))),
   );
 }
 

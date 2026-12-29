@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Pager } from "@/components/patterns/pager";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,16 +16,15 @@ import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { useCandidateMerges, useCandidates, useMergeCandidates, useMergePreview, useUndoMerge, type CandidateMerge as MergeItem } from "./queries";
-
-/** How many matches the picker lists. */
-const MATCHES = 6;
+import { useCan } from "@/lib/permissions";
+import { useCandidateMerges, useMergeCandidateOptions, useMergeCandidates, useMergePreview, useUndoMerge, type CandidateMerge as MergeItem } from "./queries";
 
 /** Merge a duplicate into this record, and the merges this record took part in (T-841, F-108). The API decides what moves and what blocks it; the Owner can take a merge back (T-1290). */
 export function CandidateMerge({ candidateId, name, archived }: { candidateId: string; name: string; archived: boolean }) {
+  const canMerge = useCan("candidate_merge", "create");
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      {archived ? (
+      {!canMerge ? null : archived ? (
         <p className="text-sm text-muted-foreground">An archived candidate cannot be merged into or out of.</p>
       ) : (
         <MergeForm candidateId={candidateId} name={name} />
@@ -37,15 +36,15 @@ export function CandidateMerge({ candidateId, name, archived }: { candidateId: s
 
 function MergeForm({ candidateId, name }: { candidateId: string; name: string }) {
   const search = useSettledSearch();
-  const matches = useCandidates({ q: search.q || undefined, pageSize: MATCHES });
+  const matches = pagedPicker(useMergeCandidateOptions(search.q));
   const [picked, setPicked] = useState<PickerOption | null>(null);
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
   const preview = useMergePreview(candidateId, picked?.id ?? null);
   const merge = useMergeCandidates();
 
-  const options = matches.data?.items
-    .filter((c) => c.id !== candidateId)
+  const options = matches.items
+    ?.filter((c) => c.id !== candidateId)
     .map((c) => ({ id: c.id, title: `${c.name} · ${candidateCode(c.code)}`, detail: [c.phone, c.email].filter(Boolean).join(" · ") }));
 
   const blockers = preview.data?.blockers ?? [];
@@ -88,6 +87,7 @@ function MergeForm({ candidateId, name }: { candidateId: string; name: string })
         className="grid gap-3"
       >
         <OptionPicker
+          {...matches.props}
           id="merge-duplicate"
           label="Duplicate record"
           placeholder="Search by name, phone, email or code"
@@ -95,8 +95,6 @@ function MergeForm({ candidateId, name }: { candidateId: string; name: string })
           onSelect={setPicked}
           typed={search.typed}
           onType={search.setTyped}
-          loadError={matches.error}
-          isPending={matches.isPending}
           options={options}
           emptyHint="No candidate matches."
         />

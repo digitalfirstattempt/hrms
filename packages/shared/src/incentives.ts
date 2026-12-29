@@ -56,16 +56,8 @@ export const INCENTIVE_PAY_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies reado
 /** Everyone reads their own part: the Owner all, a Manager their chain, a TL their team, a Recruiter themselves, Accounts what is approved or paid. */
 export const INCENTIVE_READ_ROLES = ["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const satisfies readonly Role[];
 
-export function canManageIncentiveRules(role: Role): boolean {
-  return INCENTIVE_RULE_ROLES.some((r) => r === role);
-}
-
 export function canApproveIncentives(role: Role): boolean {
   return INCENTIVE_APPROVE_ROLES.some((r) => r === role);
-}
-
-export function canPayIncentives(role: Role): boolean {
-  return INCENTIVE_PAY_ROLES.some((r) => r === role);
 }
 
 /** Live (not archived) rules that may exist at once. */

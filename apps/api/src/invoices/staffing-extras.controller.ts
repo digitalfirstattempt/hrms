@@ -15,10 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import {
   ApproveStaffingExtraDto,
@@ -42,7 +41,7 @@ export class StaffingExtrasController {
   constructor(private readonly extras: StaffingExtrasService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('staffing_extras', 'view')
   @ApiOkResponse({ type: StaffingExtraPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   list(
@@ -54,7 +53,7 @@ export class StaffingExtrasController {
   }
 
   @Get('changes')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('staffing_extras', 'view')
   @ApiOkResponse({ type: StaffingExtraChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   changes(
@@ -66,7 +65,7 @@ export class StaffingExtrasController {
   }
 
   @Post()
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('staffing_extras', 'create')
   @ApiCreatedResponse({ type: StaffingExtraResponse })
   @ApiBadRequestResponse({
     description: 'The treatment, month or person does not fit.',
@@ -82,7 +81,7 @@ export class StaffingExtrasController {
 
   @Post(':id/approve')
   @HttpCode(200)
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('staffing_extras', 'approve')
   @ApiOkResponse({ type: StaffingExtraResponse })
   @ApiConflictResponse({
     description: 'Already approved, cancelled or billed.',
@@ -99,7 +98,7 @@ export class StaffingExtrasController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('staffing_extras', 'delete')
   @ApiOkResponse({ type: StaffingExtraResponse })
   @ApiConflictResponse({ description: 'Already cancelled or billed.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })

@@ -34,11 +34,12 @@ import { UpdateCustomFieldDto } from './dto/update-custom-field.dto.js';
 
 /**
  * Custom field definitions for candidates, clients, jobs and vendors (T-2419, D-22407). Owner, Manager, Team Lead and
- * Recruiter read them (they fill in the records); only the Owner writes. Accounts has no use for them. A field hidden
- * from the caller's role is not listed.
+ * Recruiter read them (they fill in the records); Accounts reads those of clients and vendors, the records it can open
+ * (T-2425, D-22425; the service refuses the rest). Only the Owner writes. A field hidden from the caller's role is not
+ * listed.
  */
 @Controller('custom-fields')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
+@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS')
 export class CustomFieldsController {
   constructor(private readonly fields: CustomFieldsService) {}
 

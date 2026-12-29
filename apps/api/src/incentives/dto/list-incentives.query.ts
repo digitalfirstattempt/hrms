@@ -28,7 +28,7 @@ export class ListIncentivesQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid person.' })
   recipientId?: string;
 
-  /** One candidate's incentives, through the joinings that earned them (T-1655, NEW-022); slab rows have no joining, so none match. */
+  /** One candidate's incentives, through the joinings that earned them (T-1655, NEW-022), and the monthly slab rows that counted one of them, at the whole month's amount (T-2138). */
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid candidate.' })

@@ -4,9 +4,6 @@ import type { Role } from "./roles.js";
 /** Who writes payroll cycle policy versions (T-1636, D-1161): the Owner only. */
 export const PAYROLL_CYCLE_POLICY_WRITE_ROLES = ["BOSS"] as const satisfies readonly Role[];
 
-/** Who reads them: the Owner, and Accounts read-only. */
-export const PAYROLL_CYCLE_POLICY_READ_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
-
 /** The latest day of a month a cycle may start on, so every month has it. */
 export const PAYROLL_CYCLE_START_DAY_MAX = 28;
 

@@ -1,7 +1,7 @@
 import { VENDOR_LINEUP_STAGE_LABEL, type VendorLineupStage } from "@fa/shared";
 import { formatPaise } from "@/lib/money";
 import type { EarningsSummary } from "@/components/patterns/earnings-tiles";
-import type { PayoutTotals, SubmissionCounts } from "./queries";
+import type { PayoutTotals, SubmissionCounts, VendorTrends } from "./queries";
 
 /** One KPI card of the vendor dashboard (spec PT-15): the number as text, one line under it and the page that lists it. */
 export type DashboardKpi = {
@@ -25,14 +25,18 @@ const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
  * the last two the Lineups rows their links open (T-2508), and for the main login Payouts due from the payouts page's `earnings` (Due plus Overdue, so the
  * two pages agree; what is only expected is in the line under it, T-2507) and Payouts paid from its `totals`. Every number is the API's; a
  * zero says what will appear. A recruiter seat cannot read payouts (403), so it gets no payout card rather than a
- * guessed one. `undefined` counts or totals mean "still loading".
+ * guessed one. `undefined` counts or totals mean "still loading". `thisMonth` (T-2375d, spec PT-15) puts "This month: n"
+ * under the first three; while it loads or after it failed they keep their own line.
  */
-export function kpiCards(counts: SubmissionCounts | undefined, totals: PayoutTotals | undefined, earnings: EarningsSummary | undefined, isMain: boolean): DashboardKpi[] {
-  const count = (n: number | undefined, empty: string) => ({ value: n === undefined ? undefined : String(n), hint: n === 0 ? empty : undefined });
+export function kpiCards(counts: SubmissionCounts | undefined, totals: PayoutTotals | undefined, earnings: EarningsSummary | undefined, isMain: boolean, thisMonth?: VendorTrends["thisMonth"]): DashboardKpi[] {
+  const count = (n: number | undefined, month: number | undefined, empty: string, plain?: string) => ({
+    value: n === undefined ? undefined : String(n),
+    hint: n === undefined ? undefined : n === 0 ? empty : month === undefined ? plain : `This month: ${month}`,
+  });
   const cards: DashboardKpi[] = [
-    { key: "submissions", label: "Submissions", href: "/vendor/submissions", tone: "primary", value: counts && String(counts.total), hint: counts && (counts.total === 0 ? "Candidates you submit are counted here." : "All you added, put forward or not") },
-    { key: "selected", label: VENDOR_LINEUP_STAGE_LABEL.SELECTED_OR_JOINED, href: lineupsHref("SELECTED_OR_JOINED"), tone: "info", ...count(counts?.selected, "Candidates a client selects are counted here.") },
-    { key: "joined", label: VENDOR_LINEUP_STAGE_LABEL.JOINED, href: lineupsHref("JOINED"), tone: "success", ...count(counts?.joined, "Candidates who join are counted here.") },
+    { key: "submissions", label: "Submissions", href: "/vendor/submissions", tone: "primary", ...count(counts?.total, thisMonth?.submissions, "Candidates you submit are counted here.", "All you added, put forward or not") },
+    { key: "selected", label: VENDOR_LINEUP_STAGE_LABEL.SELECTED_OR_JOINED, href: lineupsHref("SELECTED_OR_JOINED"), tone: "info", ...count(counts?.selected, thisMonth?.selected, "Candidates a client selects are counted here.") },
+    { key: "joined", label: VENDOR_LINEUP_STAGE_LABEL.JOINED, href: lineupsHref("JOINED"), tone: "success", ...count(counts?.joined, thisMonth?.joined, "Candidates who join are counted here.") },
   ];
   if (!isMain) return cards;
   const due = earnings && earnings.duePaise + earnings.overduePaise;

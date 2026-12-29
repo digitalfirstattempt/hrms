@@ -15,8 +15,6 @@ import {
 } from '../common/pdf.js';
 import type { OfferLetterResponse } from './dto/offer-letter.response.js';
 
-const COMPANY = 'First Attempt';
-
 const LEFT = 56;
 const RIGHT = A4.width - 56;
 const TOP = A4.height - 64;
@@ -29,13 +27,14 @@ const VALUE_X = LEFT + 110;
 const GRAY = 0.4;
 
 /**
- * The offer letter as A4 (T-785, D-120): First Attempt's name, the date it was prepared and its version,
+ * The offer letter as A4 (T-785, D-120): the agency's name (T-2508d), the date it was prepared and its version,
  * the joining date, designation and CTC as stored on the letter, then its text with the placeholders
  * already filled (`renderedBody`). A long text continues on the next page. Nothing is worked out here:
  * every value is what the version stored.
  */
 export function offerLetterPdf(
   letter: OfferLetterResponse,
+  agencyName: string,
   branding: InvoiceBranding | null = null,
 ): Buffer {
   const accent = colorOf(branding?.accentColor ?? null) ?? undefined;
@@ -87,7 +86,7 @@ export function offerLetterPdf(
     });
     y -= 26;
   }
-  text(LEFT, 18, COMPANY, { bold: true, color: accent });
+  text(LEFT, 18, agencyName, { bold: true, color: accent });
   text(RIGHT, 12, 'OFFER LETTER', { bold: true, right: true, color: accent });
   y -= 14;
   text(RIGHT, 9, `Version ${letter.version}`, { gray: GRAY, right: true });
@@ -117,7 +116,7 @@ export function offerLetterPdf(
   for (const line of wrapText(letter.renderedBody, BODY_SIZE, RIGHT - LEFT)) {
     if (y < BOTTOM) {
       startPage();
-      text(LEFT, 10, COMPANY, { bold: true });
+      text(LEFT, 10, agencyName, { bold: true });
       text(RIGHT, 9, `Offer letter, ${letter.candidateName} (continued)`, {
         gray: GRAY,
         right: true,
@@ -140,7 +139,7 @@ export function offerLetterPdf(
       LEFT,
       8,
       fitText(
-        `Prepared by ${letter.createdBy.name} on ${preparedOn} · ${COMPANY}`,
+        `Prepared by ${letter.createdBy.name} on ${preparedOn} · ${agencyName}`,
         8,
         RIGHT - LEFT - 80,
       ),

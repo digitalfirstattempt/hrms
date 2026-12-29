@@ -29,7 +29,7 @@ function row(
         feePercentBp: null,
         replacementDays,
         approvalStatus,
-        client: { name: 'Acme', feePaise: 5_000_000, creditDays },
+        client: { id: 'c1', name: 'Acme', feePaise: 5_000_000, creditDays },
       },
     },
   };
@@ -93,6 +93,7 @@ describe('ExpectedInvoiceNoticesService', () => {
         c[0]?.data as {
           documentKey: string;
           kind: string;
+          clientId: string;
           message: string;
         }[],
     );
@@ -103,6 +104,8 @@ describe('ExpectedInvoiceNoticesService', () => {
     expect(await service.raiseFor(BOSS, NOW)).toBe(1);
     const [notice] = written(prisma);
     expect(notice?.kind).toBe('INVOICE_EXPECTED_DUE');
+    // A delivery rule copies it only to this client's Manager (T-2168aa).
+    expect(notice?.clientId).toBe('c1');
     expect(notice?.documentKey).toBe('expected-invoice:j1');
     expect(notice?.message).toContain('2026-12-11');
   });

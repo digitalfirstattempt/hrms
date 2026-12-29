@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { PERMISSION_MODULE_KEYS, permissionActionsOf, permissionModuleLabel } from "@fa/shared";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,5 +76,18 @@ describe("PermissionsSection person picker", () => {
     answerGets(api.GET, { "/employees": () => apiRefused(403, "You can't list people.") });
     await openPersonPicker();
     expect(await screen.findByText("You can't list people.")).toBeTruthy();
+  });
+});
+
+describe("PermissionsSection modules (T-2135)", () => {
+  it("lists every module with its plain label, and only the actions a route enforces", async () => {
+    answerGets(api.GET, { "/permissions": () => apiOk(pageOf([], 1, 0)) });
+    renderWithQuery(<PermissionsSection />);
+    const receipts = await screen.findByRole("group", { name: "Receipts" });
+    expect(within(receipts).getAllByRole("combobox").map((c) => c.id)).toEqual(["permission-receipts-view", "permission-receipts-create", "permission-receipts-edit", "permission-receipts-delete"]);
+    for (const key of PERMISSION_MODULE_KEYS) {
+      const group = screen.getByRole("group", { name: permissionModuleLabel(key) });
+      expect(within(group).getAllByRole("combobox"), key).toHaveLength(permissionActionsOf(key).length);
+    }
   });
 });

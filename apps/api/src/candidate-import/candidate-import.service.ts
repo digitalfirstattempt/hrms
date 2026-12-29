@@ -47,6 +47,7 @@ import {
   IMPORT_BAD_MAPPING,
   cellsOf,
   padded,
+  parseCustomMapping,
   parseImportMapping,
 } from './import-mapping.js';
 import { ImportFileError } from './import-file-error.js';
@@ -118,22 +119,12 @@ export class CandidateImportService {
           select: { id: true, label: true, type: true, options: true },
         })
       : [];
-    const customMapping = dto.customMapping
-      ? parseImportMapping(
-          dto.customMapping,
-          read.headers,
-          defs.map((d) => ({ key: d.id, required: false })),
-          IMPORT_BAD_MAPPING,
-        )
-      : {};
-    const taken = new Set(Object.values(mapping));
-    for (const header of Object.values(customMapping)) {
-      if (taken.has(header)) {
-        throw new BadRequestException(
-          `The column "${header}" is chosen for more than one field.`,
-        );
-      }
-    }
+    const customMapping = parseCustomMapping(
+      dto.customMapping,
+      read.headers,
+      defs,
+      mapping,
+    );
     const customIds = Object.keys(customMapping);
     if (mapping.consent && !dto.consentSource) {
       throw new BadRequestException(IMPORT_NEEDS_CONSENT_SOURCE);

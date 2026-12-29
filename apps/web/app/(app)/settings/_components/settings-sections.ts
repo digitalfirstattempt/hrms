@@ -1,10 +1,11 @@
-import { EMPLOYER_CONTRIBUTION_READ_ROLES, canManageAppSettings, type Role } from "@fa/shared";
+import { COMPANY_SETTINGS_READ_ROLES, canManageAppSettings, type Role } from "@fa/shared";
 
 /**
  * Who sees a section (the API enforces it; this only hides): `everyone` is the personal set (T-787, T-788), `owner` the Owner's
- * agency settings, `costs` the Owner plus the read-only Accounts sections (T-900, D-357; T-1532).
+ * agency settings, `company` the Owner plus Accounts, who reads the company details and branding (T-1532), `payroll` the
+ * Owner plus whoever may view the `payroll_settings` permission module (employer costs and the pay cycle, T-900, T-2135).
  */
-export type SettingsAudience = "everyone" | "owner" | "costs";
+export type SettingsAudience = "everyone" | "owner" | "company" | "payroll";
 
 export const SETTINGS_GROUPS = [
   { id: "account", title: "My account" },
@@ -26,8 +27,8 @@ export const SETTINGS_SECTIONS = [
   { id: "security", title: "Devices and sign-ins", group: "account", audience: "everyone" },
   { id: "automation-approvals", title: "Approvals for you", group: "account", audience: "everyone" },
   { id: "notification-sound", title: "Notification sound", group: "account", audience: "everyone" },
-  { id: "company", title: "Company details", group: "company", audience: "owner" },
-  { id: "branding", title: "Agency branding", group: "company", audience: "costs" },
+  { id: "company", title: "Company details", group: "company", audience: "company" },
+  { id: "branding", title: "Agency branding", group: "company", audience: "company" },
   { id: "configuration", title: "Configuration", group: "company", audience: "owner" },
   { id: "leave", title: "Leave policy", group: "attendance", audience: "owner" },
   { id: "shifts", title: "Shifts", group: "attendance", audience: "owner" },
@@ -40,8 +41,8 @@ export const SETTINGS_SECTIONS = [
   { id: "deductions", title: "Payroll deductions", group: "payroll", audience: "owner" },
   { id: "exceptions", title: "Deduction exceptions", group: "payroll", audience: "owner" },
   { id: "tax", title: "TDS on salary", group: "payroll", audience: "owner" },
-  { id: "contributions", title: "Employer contributions", group: "payroll", audience: "costs" },
-  { id: "payroll-cycle", title: "Payroll cycle", group: "payroll", audience: "costs" },
+  { id: "contributions", title: "Employer contributions", group: "payroll", audience: "payroll" },
+  { id: "payroll-cycle", title: "Payroll cycle", group: "payroll", audience: "payroll" },
   { id: "permissions", title: "Permissions", group: "access", audience: "owner" },
   { id: "notification-events", title: "Notification events", group: "access", audience: "owner" },
   { id: "email-log", title: "Email send log", group: "access", audience: "owner" },
@@ -63,24 +64,28 @@ export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = DEFAULT.id;
 
 const HASH_PREFIX = "#settings-";
 
-export function canSeeSettingsSection(role: Role, section: { audience: SettingsAudience }): boolean {
+/** Who is looking: the role, and `useCan("payroll_settings", "view")`, which the Owner can take away from Accounts. */
+export type SettingsViewer = { role: Role; seesPayroll: boolean };
+
+export function canSeeSettingsSection({ role, seesPayroll }: SettingsViewer, section: { audience: SettingsAudience }): boolean {
   if (section.audience === "everyone" || canManageAppSettings(role)) return true;
-  return section.audience === "costs" && (EMPLOYER_CONTRIBUTION_READ_ROLES as readonly Role[]).includes(role);
+  if (section.audience === "payroll") return seesPayroll;
+  return section.audience === "company" && COMPANY_SETTINGS_READ_ROLES.some((r) => r === role);
 }
 
-export function visibleSettingsSections(role: Role): SettingsSection[] {
-  return SETTINGS_SECTIONS.filter((s) => canSeeSettingsSection(role, s));
+export function visibleSettingsSections(viewer: SettingsViewer): SettingsSection[] {
+  return SETTINGS_SECTIONS.filter((s) => canSeeSettingsSection(viewer, s));
 }
 
-/** The sub-menu: each group with the sections the role sees, in order; a group with none is left out. */
-export function visibleSettingsGroups(role: Role): { id: SettingsGroupId; title: string; sections: SettingsSection[] }[] {
-  const sections = visibleSettingsSections(role);
+/** The sub-menu: each group with the sections the person sees, in order; a group with none is left out. */
+export function visibleSettingsGroups(viewer: SettingsViewer): { id: SettingsGroupId; title: string; sections: SettingsSection[] }[] {
+  const sections = visibleSettingsSections(viewer);
   return SETTINGS_GROUPS.map((g) => ({ id: g.id, title: g.title, sections: sections.filter((s) => s.group === g.id) })).filter((g) => g.sections.length > 0);
 }
 
-/** The section to show for a `?section` value: the value when the role may see it, else the default (unknown, forbidden or absent). */
-export function resolveSettingsSection(role: Role, value: string | null | undefined): SettingsSection {
-  const found = visibleSettingsSections(role).find((s) => s.id === value);
+/** The section to show for a `?section` value: the value when the person may see it, else the default (unknown, forbidden or absent). */
+export function resolveSettingsSection(viewer: SettingsViewer, value: string | null | undefined): SettingsSection {
+  const found = visibleSettingsSections(viewer).find((s) => s.id === value);
   return found ?? DEFAULT;
 }
 

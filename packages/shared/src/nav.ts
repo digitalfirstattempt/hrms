@@ -46,10 +46,13 @@ export interface NavItem {
   children?: NavItem[];
   /** A child also gated by a permission (`useCan(module, action)`), applied by the web shell. The API still decides. */
   permission?: readonly [PermissionModule, PermissionAction];
+  /** Like `permission`, for a page made of several modules: shown while the person holds at least one of them. */
+  anyPermission?: readonly (readonly [PermissionModule, PermissionAction])[];
   /**
    * The pages of one sub-area, shown as a row of tabs in the page and not as sidebar children (R-13, T-2393, D-22393).
    * The first tab repeats the item's slug. Each tab keeps the role and permission gating of its page. A tab is a path,
-   * never a query.
+   * never a query. The first page's permission goes on its tab, not on the item: the shell then opens the item on the
+   * first tab that is left, and drops it when none is.
    */
   tabs?: NavItem[];
 }
@@ -91,7 +94,7 @@ export const NAV: NavSection[] = [
           // A Recruiter has no client list and sees only the inquiries routed to it (T-2116, D-2312): navForRole promotes this child for it.
           { slug: "clients/prospects", title: "Client leads", icon: "Building2", purpose: "Client inquiries and the prospects they started.", roles: [...LEADERSHIP_TL_ACCOUNTS, "RECRUITER"] },
           { slug: "clients/onboarding", title: "Onboarding", icon: "Building2", purpose: "Client self-onboarding links and the submissions to review.", roles: [...CLIENT_ONBOARDING_ROLES] },
-          { slug: "clients/renewals", title: "Renewals", icon: "Building2", purpose: "Agreements up for renewal and rate escalations.", roles: [...RENEWAL_READ_ROLES] },
+          { slug: "clients/renewals", title: "Renewals", icon: "Building2", purpose: "Agreements up for renewal and rate escalations.", roles: [...RENEWAL_READ_ROLES], anyPermission: [["client_agreements", "view"], ["client_rate_escalations", "view"]] },
         ],
       },
       {
@@ -137,13 +140,13 @@ export const NAV: NavSection[] = [
         slug: "vendors", title: "Vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_ACCOUNTS,
         children: [
           { slug: "vendors", title: "All vendors", icon: "Handshake", purpose: "Partner agencies that share candidates, with their submissions and payouts.", roles: LEADERSHIP_ACCOUNTS },
-          { slug: "vendors/onboarding", title: "Onboarding", icon: "Handshake", purpose: "Where each new vendor is in onboarding.", roles: [...VENDOR_ONBOARDING_READ_ROLES] },
-          { slug: "vendors/registration-links", title: "Registration links", icon: "Handshake", purpose: "Links that let a vendor register itself.", roles: [...VENDOR_REGISTRATION_ROLES] },
+          { slug: "vendors/onboarding", title: "Onboarding", icon: "Handshake", purpose: "Where each new vendor is in onboarding.", roles: [...VENDOR_ONBOARDING_READ_ROLES], permission: ["vendor_onboarding", "view"] },
+          { slug: "vendors/registration-links", title: "Registration links", icon: "Handshake", purpose: "Links that let a vendor register itself.", roles: [...VENDOR_REGISTRATION_ROLES], permission: ["vendor_registration_links", "view"] },
           { slug: "vendors/performance", title: "Performance", icon: "Handshake", purpose: "Submissions, selections and joinings per vendor.", roles: LEADERSHIP_ACCOUNTS },
-          { slug: "vendors/statement", title: "Statement", icon: "Handshake", purpose: "A vendor's statement of payouts and payments.", roles: LEADERSHIP_ACCOUNTS },
-          { slug: "vendors/tickets", title: "Tickets", icon: "Handshake", purpose: "Support tickets raised by vendors.", roles: LEADERSHIP_ACCOUNTS },
+          { slug: "vendors/statement", title: "Statement", icon: "Handshake", purpose: "A vendor's statement of payouts and payments.", roles: LEADERSHIP_ACCOUNTS, permission: ["vendor_statement", "view"] },
+          { slug: "vendors/tickets", title: "Tickets", icon: "Handshake", purpose: "Support tickets raised by vendors.", roles: LEADERSHIP_ACCOUNTS, permission: ["vendor_tickets", "view"] },
           // The page refuses Accounts, so the child is not offered to it.
-          { slug: "vendors/broadcasts", title: "Broadcasts", icon: "Handshake", purpose: "Job broadcasts sent to vendors.", roles: [...VENDOR_BROADCAST_ROLES] },
+          { slug: "vendors/broadcasts", title: "Broadcasts", icon: "Handshake", purpose: "Job broadcasts sent to vendors.", roles: [...VENDOR_BROADCAST_ROLES], permission: ["vendor_broadcasts", "view"] },
         ],
       },
       { slug: "mapped-vendors", title: "Mapped vendors", icon: "Handshake", purpose: "Partner agencies mapped to you, with their submissions, interviews, selections and joinings.", roles: ["RECRUITER"] },
@@ -158,7 +161,7 @@ export const NAV: NavSection[] = [
         slug: "attendance", title: "Attendance", icon: "CalendarClock", purpose: "Check-ins, shifts, leaves and attendance reports.",
         children: [
           { slug: "attendance", title: "Attendance", icon: "CalendarClock", purpose: "Check-ins, shifts, leaves and attendance reports." },
-          { slug: "timesheets", title: "Timesheets", icon: "ClipboardList", purpose: "Monthly attendance of employees deployed at clients: record it, verify it, then record the client's approval with evidence.", roles: [...TIMESHEET_READ_ROLES] },
+          { slug: "timesheets", title: "Timesheets", icon: "ClipboardList", purpose: "Monthly attendance of employees deployed at clients: record it, verify it, then record the client's approval with evidence.", roles: [...TIMESHEET_READ_ROLES], permission: ["timesheets", "view"] },
         ],
       },
       { slug: "tasks", title: "Tasks & meetings", icon: "ListChecks", purpose: "Assign daily tasks, schedule meetings and follow-ups.", roles: RECRUITING, labels: { RECRUITER: "Tasks" } },
@@ -168,7 +171,7 @@ export const NAV: NavSection[] = [
           { slug: "performance", title: "Performance", icon: "Trophy", purpose: "Monthly targets, the leaderboard and rewards for the team.", roles: RECRUITING, labels: { RECRUITER: "Targets & rewards" } },
           { slug: "my-performance", title: "My performance", icon: "Activity", purpose: "Your own month: your funnel by stage, your day-by-day activity and where you are strong or weak against your team.", roles: [...MY_PERFORMANCE_ROLES] },
           // Accounts opens Incentives but not Performance: navForRole gives it as its own entry.
-          { slug: "incentives", title: "Incentives", icon: "Wallet", purpose: "Incentive rules, what each person has earned, approval and payout.", roles: ["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"], labels: { RECRUITER: "My incentives", TL: "Team incentives" } },
+          { slug: "incentives", title: "Incentives", icon: "Wallet", purpose: "Incentive rules, what each person has earned, approval and payout.", roles: ["BOSS", "MANAGER", "TL", "RECRUITER", "ACCOUNTS"], labels: { RECRUITER: "My incentives", TL: "Team incentives" }, permission: ["incentives", "view"] },
         ],
       },
     ],
@@ -185,24 +188,24 @@ export const NAV: NavSection[] = [
             slug: "invoices", title: "Invoices", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: LEADERSHIP_ACCOUNTS,
             tabs: [
               { slug: "invoices", title: "All", icon: "FileText", purpose: "Raise invoices to clients for successful joinings.", roles: LEADERSHIP_ACCOUNTS },
-              { slug: "invoices/drafts", title: "Drafts", icon: "FileText", purpose: "Draft invoices waiting for approval.", roles: LEADERSHIP_ACCOUNTS },
+              { slug: "invoices/drafts", title: "Drafts", icon: "FileText", purpose: "Draft invoices waiting for approval.", roles: LEADERSHIP_ACCOUNTS, permission: ["invoice_drafts", "view"] },
               { slug: "invoices/billing-due", title: "Billing due", icon: "FileText", purpose: "Placements still to bill.", roles: LEADERSHIP_ACCOUNTS },
             ],
           },
           {
             slug: "invoices/collections", title: "Collections", icon: "FileText", purpose: "Follow-up on unpaid invoices.", roles: LEADERSHIP_ACCOUNTS,
             tabs: [
-              { slug: "invoices/collections", title: "Collections", icon: "FileText", purpose: "Follow-up on unpaid invoices.", roles: LEADERSHIP_ACCOUNTS },
+              { slug: "invoices/collections", title: "Collections", icon: "FileText", purpose: "Follow-up on unpaid invoices.", roles: LEADERSHIP_ACCOUNTS, permission: ["collections", "view"] },
               { slug: "invoices/receivables-aging", title: "Receivables aging", icon: "FileText", purpose: "What clients owe, by age.", roles: LEADERSHIP_ACCOUNTS },
-              { slug: "invoices/disputes", title: "Disputes", icon: "FileText", purpose: "Billing disputes and adjustments.", roles: LEADERSHIP_ACCOUNTS },
-              { slug: "invoices/write-offs", title: "Write-offs", icon: "FileText", purpose: "Write-offs waiting for approval.", roles: LEADERSHIP_ACCOUNTS },
+              { slug: "invoices/disputes", title: "Disputes", icon: "FileText", purpose: "Billing disputes and adjustments.", roles: LEADERSHIP_ACCOUNTS, permission: ["billing_disputes", "view"] },
+              { slug: "invoices/write-offs", title: "Write-offs", icon: "FileText", purpose: "Write-offs waiting for approval.", roles: LEADERSHIP_ACCOUNTS, permission: ["write_offs", "view"] },
             ],
           },
           {
             slug: "invoices/notes", title: "Notes & deposits", icon: "FileText", purpose: "Credit and debit notes against invoices, and client deposits.", roles: LEADERSHIP_ACCOUNTS,
             tabs: [
-              { slug: "invoices/notes", title: "Credit & debit notes", icon: "FileText", purpose: "Credit and debit notes against invoices.", roles: LEADERSHIP_ACCOUNTS },
-              { slug: "invoices/deposits", title: "Deposits", icon: "FileText", purpose: "Client deposits and advances.", roles: LEADERSHIP_ACCOUNTS },
+              { slug: "invoices/notes", title: "Credit & debit notes", icon: "FileText", purpose: "Credit and debit notes against invoices.", roles: LEADERSHIP_ACCOUNTS, permission: ["invoice_notes", "view"] },
+              { slug: "invoices/deposits", title: "Deposits", icon: "FileText", purpose: "Client deposits and advances.", roles: LEADERSHIP_ACCOUNTS, permission: ["client_deposits", "view"] },
             ],
           },
           {
@@ -235,7 +238,7 @@ export const NAV: NavSection[] = [
     items: [
       { slug: "announcements", title: "Announcements", icon: "Megaphone", purpose: "Share news and updates with the people who report to you." },
       { slug: "policies", title: "Policies", icon: "ScrollText", purpose: "Read the company policies and confirm you have read each version." },
-      { slug: "feedback", title: "Daily feedback", icon: "MessageSquareText", purpose: "End-of-day updates from recruiters, reviewed by their team lead, manager or the owner.", roles: RECRUITING },
+      { slug: "feedback", title: "Daily feedback", icon: "MessageSquareText", purpose: "End-of-day updates from recruiters, reviewed by their team lead, manager or the owner.", roles: RECRUITING, permission: ["feedback", "view"] },
       { slug: "chat", title: "Chat", icon: "MessagesSquare", purpose: "Company chat for quick questions and updates." },
       { slug: "my-payslips", title: "My payslips", icon: "Banknote", purpose: "Your own payslips for each month, to download as PDF.", roles: ["MANAGER", "TL", "RECRUITER"] },
       { slug: "support", title: "Support", icon: "LifeBuoy", purpose: "Ask the platform for help with your account, plan or something that is broken, and follow each request to its answer.", roles: [...SUPPORT_REQUEST_ROLES] },

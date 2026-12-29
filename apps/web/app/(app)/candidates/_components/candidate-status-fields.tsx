@@ -9,7 +9,7 @@ import { RequiredFieldsNote } from "@/components/patterns/required-fields-note";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { AddClientQuestionButton } from "@/app/(app)/clients/_components/client-questions-inline";
+import { AddClientQuestionButton } from "@/components/patterns/client-questions-inline";
 import { InterviewInputs } from "../pipeline/_components/interview-inputs";
 import { clientFieldsOf, withClientField } from "../pipeline/_components/interested-flow";
 import { CANDIDATE_STATUS_LABEL, CANDIDATE_STATUSES, CLIENT_FIELD_PROBLEM, statusNeedsReason, type StatusChoice } from "./candidate-status";

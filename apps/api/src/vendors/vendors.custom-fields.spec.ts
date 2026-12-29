@@ -135,7 +135,13 @@ describe('VendorsService custom fields', () => {
       });
       expect(customField.findMany).toHaveBeenCalledWith({
         where: { agencyId: AGENCY, entity: 'VENDOR', archivedAt: null },
-        select: { id: true, label: true, type: true, options: true },
+        select: {
+          id: true,
+          label: true,
+          type: true,
+          options: true,
+          required: true,
+        },
       });
       const data = vendor.create.mock.calls[0][0].data;
       expect(data.agencyId).toBe(AGENCY);
@@ -184,16 +190,14 @@ describe('VendorsService custom fields', () => {
 
     it('reads no field definitions and writes no column when no values are sent', async () => {
       await service.create(boss, createDto);
-      await service.create(boss, { ...createDto, customFields: {} });
       expect(customField.findMany).not.toHaveBeenCalled();
       expect(vendor.create.mock.calls[0][0].data).not.toHaveProperty(
         'customFields',
       );
     });
 
-    it('an empty customFields object reads no definitions and still writes an empty value', async () => {
+    it('an empty customFields object writes an empty value when nothing is required', async () => {
       await service.create(boss, { ...createDto, customFields: {} });
-      expect(customField.findMany).not.toHaveBeenCalled();
       expect(vendor.create.mock.calls[0][0].data.customFields).toEqual({});
     });
 
@@ -258,7 +262,6 @@ describe('VendorsService custom fields', () => {
 
     it('an empty customFields object keeps the stored values as they are', async () => {
       await service.update(boss, 'v-1', { customFields: {} });
-      expect(customField.findMany).not.toHaveBeenCalled(); // the Owner's response needs no hide lookup
       expect(queryRaw).toHaveBeenCalledTimes(1);
       expect(vendor.update.mock.calls[0][0].data.customFields).toEqual({
         'f-pick': 'A',
@@ -282,6 +285,119 @@ describe('VendorsService custom fields', () => {
         AND: [{ id: 'v-9' }, { archivedAt: null }, { ownerId: manager.id }],
       });
       expect(customField.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the list filter (T-2427)', () => {
+    const list = (
+      caller: Parameters<VendorsService['list']>[0],
+      extra: Record<string, unknown>,
+    ) =>
+      service.list(caller, {
+        page: 1,
+        pageSize: 20,
+        sort: 'name',
+        ...extra,
+      } as never);
+    const refusal = async (work: Promise<unknown>) => {
+      const error = await work.catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect(vendor.findMany).not.toHaveBeenCalled();
+      return (
+        (error as BadRequestException).getResponse() as {
+          fields: Record<string, string[]>;
+        }
+      ).fields;
+    };
+
+    it.each([
+      ['f-text', 'Hel', { string_contains: 'Hel' }],
+      ['f-area', 'note', { string_contains: 'note' }],
+      ['f-url', 'agency.in', { string_contains: 'agency.in' }],
+      ['f-num', '0', { equals: 0 }],
+      ['f-date', '2026-12-01', { equals: '2026-12-01' }],
+      ['f-bool', 'false', { equals: false }],
+      ['f-pick', 'A', { equals: 'A' }],
+      ['f-multi', 'B', { array_contains: ['B'] }],
+      ['f-mail', 'Deepa@Agency.IN', { equals: 'deepa@agency.in' }],
+      ['f-tel', '98765 43210', { equals: '9876543210' }],
+      ['f-tel', '987', { string_contains: '987' }],
+    ])('%s = %s narrows rows and count alike', async (id, value, match) => {
+      await list(boss, { customField: id, customValue: value });
+      const { where } = vendor.findMany.mock.calls[0][0];
+      expect(where.AND).toContainEqual({
+        customFields: { path: [id], ...match },
+      });
+      expect(vendor.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('keeps the caller’s scope, the archive filter and the other filters', async () => {
+      await list(manager, { status: 'ACTIVE' });
+      const plain = vendor.findMany.mock.calls[0][0].where;
+      vendor.findMany.mockClear();
+      await list(manager, {
+        status: 'ACTIVE',
+        specialty: 'IT',
+        customField: 'f-pick',
+        customValue: 'A',
+      });
+      const { where } = vendor.findMany.mock.calls[0][0];
+      expect(where.AND).toEqual([
+        plain,
+        { specialties: { has: 'IT' } },
+        { customFields: { path: ['f-pick'], equals: 'A' } },
+      ]);
+      expect(JSON.stringify(plain)).toContain('"ownerId":"mgr-1"');
+      expect(JSON.stringify(plain)).toContain('"archivedAt":null');
+    });
+
+    it('looks the field up among the live vendor fields of the agency the role may see', async () => {
+      await list(manager, { customField: 'f-pick', customValue: 'A' });
+      expect(customField.findMany.mock.calls[0][0].where).toEqual({
+        agencyId: AGENCY,
+        entity: 'VENDOR',
+        archivedAt: null,
+        NOT: { hiddenFromRoles: { has: 'MANAGER' } },
+      });
+      customField.findMany.mockClear();
+      await list(boss, { customField: 'f-pick', customValue: 'A' });
+      expect(customField.findMany.mock.calls[0][0].where).toEqual({
+        agencyId: AGENCY,
+        entity: 'VENDOR',
+        archivedAt: null,
+      });
+    });
+
+    it('refuses a hidden, archived or foreign field without reading a vendor', async () => {
+      expect(
+        await refusal(
+          list(manager, { customField: 'f-secret', customValue: 'x' }),
+        ),
+      ).toEqual({ customField: ['This field no longer exists.'] });
+    });
+
+    it('refuses a value without a field, and a value of the wrong type', async () => {
+      expect(await refusal(list(boss, { customValue: 'x' }))).toEqual({
+        customField: ['Choose the field to filter by.'],
+      });
+      expect(
+        await refusal(
+          list(boss, { customField: 'f-num', customValue: 'many' }),
+        ),
+      ).toEqual({ customValue: ['Enter a number to filter Number.'] });
+      expect(
+        await refusal(list(boss, { customField: 'f-pick', customValue: 'C' })),
+      ).toEqual({
+        customValue: ['Choose one of the listed options for Pick.'],
+      });
+    });
+
+    it('a field with no value yet filters nothing and reads no definitions', async () => {
+      await list(boss, { customField: 'f-pick', customValue: null });
+      expect(customField.findMany).not.toHaveBeenCalled();
+      expect(
+        JSON.stringify(vendor.findMany.mock.calls[0][0].where),
+      ).not.toContain('customFields');
     });
   });
 
@@ -420,6 +536,63 @@ describe('VendorsService custom fields', () => {
           okErrors.find((e) => e.property === 'customFields'),
         ).toBeUndefined();
       }
+    });
+  });
+
+  // T-2425a: a form save (it carries `customFields`, even empty) fills every required field.
+  describe('required fields', () => {
+    const required = { fields: { 'customFields.f-code': ['Fill in Code.'] } };
+    beforeEach(() => {
+      customField.findMany.mockResolvedValue([
+        ...defs,
+        {
+          id: 'f-code',
+          label: 'Code',
+          type: 'TEXT',
+          options: [],
+          required: true,
+        },
+      ]);
+    });
+
+    it.each([
+      ['left out', {}],
+      ['blank', { 'f-code': '  ' }],
+      ['cleared', { 'f-code': null }],
+    ])('an add with the field %s is a 400 on it', async (_n, customFields) => {
+      await expect(
+        service.create(manager, { ...createDto, customFields }),
+      ).rejects.toMatchObject({ response: required });
+      expect(vendor.create).not.toHaveBeenCalled();
+    });
+
+    it('an add with it filled is saved, and one with no customFields is not stopped', async () => {
+      await service.create(boss, {
+        ...createDto,
+        customFields: { 'f-code': 'A1' },
+      });
+      await service.create(boss, createDto);
+      expect(vendor.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('an edit is checked against what the locked row holds after it', async () => {
+      await expect(
+        service.update(boss, 'v-1', { customFields: { 'f-text': 'x' } }),
+      ).rejects.toMatchObject({ response: required });
+      expect(vendor.update).not.toHaveBeenCalled();
+      queryRaw.mockResolvedValue([
+        { ownerId: manager.id, customFields: { 'f-code': 'A1' } },
+      ]);
+      await service.update(boss, 'v-1', { customFields: {} });
+      expect(vendor.update).toHaveBeenCalledOnce();
+      await expect(
+        service.update(boss, 'v-1', { customFields: { 'f-code': null } }),
+      ).rejects.toMatchObject({ response: required });
+    });
+
+    it('an edit that carries no customFields (a status change) is not stopped', async () => {
+      await service.update(boss, 'v-1', { status: 'INACTIVE' });
+      expect(vendor.update).toHaveBeenCalledOnce();
     });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canReadReplacementCases, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Check, Lock, PhoneCall, Plus, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,6 +20,7 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { ReplacementCasesTable } from "@/app/(app)/joinings/_components/replacement-cases-table";
 import { FollowUpSheet } from "./follow-up-sheet";
 import { useFollowUps, useSetFollowUpDone, type DueWindow } from "./queries";
@@ -46,7 +47,8 @@ export function FollowUpsView() {
   const item = findNavItem("follow-ups", me.role);
   const { searchParams, page, setParams } = useListParams();
   const due = WINDOWS.find((w) => w === searchParams.get("due")) ?? "TODAY";
-  const replacements = searchParams.get("view") === "replacements" && canReadReplacementCases(me.role);
+  const seesReplacements = useCan("replacement_cases", "view");
+  const replacements = searchParams.get("view") === "replacements" && seesReplacements;
   const [adding, setAdding] = useState(false);
   const { data, isPending, error, isFetching } = useFollowUps(due, page, DEFAULT_PAGE_SIZE, !replacements && item !== undefined && canAccess(me.role, item));
   const setDone = useSetFollowUpDone();
@@ -91,7 +93,7 @@ export function FollowUpsView() {
                 {WINDOW_LABEL[w]}
               </TabsTrigger>
             ))}
-            {canReadReplacementCases(me.role) && <TabsTrigger value={REPLACEMENTS}>Replacements</TabsTrigger>}
+            {seesReplacements && <TabsTrigger value={REPLACEMENTS}>Replacements</TabsTrigger>}
           </TabsList>
         </Tabs>
         {replacements ? (

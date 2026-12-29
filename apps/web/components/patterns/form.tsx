@@ -29,6 +29,8 @@ export function useFormErrors() {
  * A second submit is ignored while a mutation the first one started is in flight (T-2507): a fast double click lands
  * before React re-renders the button as disabled, and used to write the record twice. Once that mutation settles,
  * by success or error, the form submits again.
+ *
+ * The browser's own submit is always stopped, so a handler need not call `preventDefault`.
  */
 export function Form({ error, onSubmit, ...props }: React.ComponentProps<"form"> & { error: unknown }) {
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map());
@@ -50,11 +52,10 @@ export function Form({ error, onSubmit, ...props }: React.ComponentProps<"form">
   const started = useRef<Mutation[]>([]);
 
   const submitOnce = (event: React.SubmitEvent<HTMLFormElement>) => {
+    // Always sent by our code, never by the browser: a handler that forgot this reloaded the page without its query string.
+    event.preventDefault();
     const isPending = (mutation: Mutation) => mutation.state.status === "pending";
-    if (started.current.some(isPending)) {
-      event.preventDefault();
-      return;
-    }
+    if (started.current.some(isPending)) return;
     const pending = () => queryClient?.getMutationCache().getAll().filter(isPending) ?? [];
     const before = new Set(pending());
     onSubmit?.(event);

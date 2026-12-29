@@ -199,7 +199,7 @@ export class AttendanceMonthDay {
   @ApiProperty({ type: String, nullable: true })
   holiday: string | null;
 
-  /** The weekday is a weekly off for everyone. Marks the day only. */
+  /** The weekday is a weekly off for the person (T-2331a). Marks the day only. */
   @ApiProperty()
   weeklyOff: boolean;
 

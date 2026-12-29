@@ -1,6 +1,6 @@
 "use client";
 
-import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canReengage, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { CANDIDATE_AGE_MAX, CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, SUBMISSION_STATUSES, SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_STAGE, canAccess, canReassignCandidate, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { ClipboardCheck, Lock, MessageCircle, Plus, Upload, UserRoundPen, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -118,7 +118,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   // Bulk reassign (T-2446b): only the Owner and Managers; the API checks each row again.
   const canReassign = canReassignCandidate(me.role);
   // Log outcome on many (T-2458): every role that logs contacts; the API checks each row's scope again.
-  const canLogOutcome = canReengage(me.role);
+  const canLogOutcome = useCan("reengagement", "create");
   const canSelect = canReassign || canLogOutcome;
   // The agency's own stage names (T-836a) for the Client / position column (T-2467).
   const stageName = useStageName();

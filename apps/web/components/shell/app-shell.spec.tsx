@@ -43,6 +43,36 @@ describe("shellNav", () => {
     ]);
   });
 
+  const without = (...blocked: string[]) =>
+    shellNav(navForRole("ACCOUNTS"), { payslipsOpen: true, platformAdmin: false, can: (module, action) => !blocked.includes(`${module}.${action}`) });
+  const invoicePages = (nav: { sections: NavSection[] }) =>
+    entries(nav).find((i) => i.slug === "invoices")?.children?.slice(1, 3).map((c) => [c.title, c.slug, c.tabs?.map((t) => t.slug)]);
+
+  it("opens a sub-area on its next page when its first one is blocked (T-2135)", () => {
+    expect(invoicePages(without("collections.view", "invoice_notes.view"))).toEqual([
+      ["Collections", "invoices/receivables-aging", ["invoices/receivables-aging", "invoices/disputes", "invoices/write-offs"]],
+      // One page left: the entry is that page.
+      ["Deposits", "invoices/deposits", undefined],
+    ]);
+  });
+
+  it("drops a sub-area with no page left", () => {
+    expect(childSlugs(without("invoice_notes.view", "client_deposits.view"), "invoices")).toEqual(["invoices", "invoices/collections", "invoices/staffing", "invoices/accounting-export"]);
+  });
+
+  it("keeps Renewals while one of its two modules is allowed", () => {
+    expect(childSlugs(without("client_agreements.view"), "clients")).toContain("clients/renewals");
+    expect(childSlugs(without("client_rate_escalations.view"), "clients")).toContain("clients/renewals");
+    expect(childSlugs(without("client_agreements.view", "client_rate_escalations.view"), "clients")).not.toContain("clients/renewals");
+  });
+
+  it("hides Daily feedback without feedback.view", () => {
+    const slugs = (allowed: boolean) =>
+      entries(shellNav(navForRole("RECRUITER"), { payslipsOpen: true, platformAdmin: false, can: (module) => allowed || module !== "feedback" })).map((i) => i.slug);
+    expect(slugs(true)).toContain("feedback");
+    expect(slugs(false)).not.toContain("feedback");
+  });
+
   it("hides My payslips until the setting is known to be on", () => {
     expect(entries(shellNav(navForRole("RECRUITER"), { payslipsOpen: false, platformAdmin: false, can: allowAll })).map((i) => i.slug)).not.toContain("my-payslips");
     expect(entries(shellNav(navForRole("RECRUITER"), { payslipsOpen: true, platformAdmin: false, can: allowAll })).map((i) => i.slug)).toContain("my-payslips");

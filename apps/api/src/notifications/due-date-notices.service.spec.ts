@@ -6,6 +6,7 @@ import {
   DEPLOYMENT_END_LEAD_DAYS,
   DueDateNoticesService,
   MEETING_LEAD_MINUTES,
+  REPLACEMENT_ENDED_LOOKBACK_DAYS,
   TASK_OVERDUE_LOOKBACK_DAYS,
   contractEndingMessage,
   deploymentEndingMessage,
@@ -14,6 +15,7 @@ import {
   joiningUpcomingMessage,
   meetingSoonMessage,
   noticeRecipients,
+  replacementEndedMessage,
   taskDueMessage,
   taskOverdueMessage,
 } from './due-date-notices.service.js';
@@ -41,13 +43,16 @@ const gone = (id: string) => ({ id, archivedAt: new Date('2026-01-01') });
 
 function build(windowDays = 30) {
   const prisma = {
-    user: { findMany: vi.fn().mockResolvedValue([{ id: OWNER, agencyId: AGENCY }]) },
+    user: {
+      findMany: vi.fn().mockResolvedValue([{ id: OWNER, agencyId: AGENCY }]),
+    },
     client: { findMany: vi.fn().mockResolvedValue([]) },
     clientDeposit: { findMany: vi.fn().mockResolvedValue([]) },
     employeeDeployment: { findMany: vi.fn().mockResolvedValue([]) },
     task: { findMany: vi.fn().mockResolvedValue([]) },
     joining: { findMany: vi.fn().mockResolvedValue([]) },
     meeting: { findMany: vi.fn().mockResolvedValue([]) },
+    vendorPayout: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const settings = { get: vi.fn().mockResolvedValue(windowDays) };
   const service = new DueDateNoticesService(
@@ -172,7 +177,10 @@ describe('contracts ending (T-2451)', () => {
   it('asks for the clients inside the alert window of their agency, with the Owner setting', async () => {
     const { prisma, settings, service } = build(45);
     await service.raiseContractsEnding(NOW, owners);
-    expect(settings.get).toHaveBeenCalledWith('clients.contractAlertDays', AGENCY);
+    expect(settings.get).toHaveBeenCalledWith(
+      'clients.contractAlertDays',
+      AGENCY,
+    );
     expect(prisma.client.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -217,7 +225,9 @@ describe('contracts ending (T-2451)', () => {
 
   it('skips a client with no end day and writes nothing for no clients', async () => {
     const { prisma, service } = build();
-    prisma.client.findMany.mockResolvedValue([client({ contractEndsOn: null })]);
+    prisma.client.findMany.mockResolvedValue([
+      client({ contractEndsOn: null }),
+    ]);
     await expect(service.raiseContractsEnding(NOW, owners)).resolves.toBe(0);
     prisma.client.findMany.mockResolvedValue([]);
     await expect(service.raiseContractsEnding(NOW, owners)).resolves.toBe(0);
@@ -299,7 +309,10 @@ describe('deposits expiring (T-2451)', () => {
     expect(rows().map((r) => r.userId)).toEqual(['opener', MANAGER]);
     written.calls.length = 0;
     prisma.clientDeposit.findMany.mockResolvedValue([
-      deposit({ openedBy: gone('x'), client: { name: 'Acme', manager: gone('y') } }),
+      deposit({
+        openedBy: gone('x'),
+        client: { name: 'Acme', manager: gone('y') },
+      }),
     ]);
     await service.raiseDepositsExpiring(NOW, owners);
     expect(rows().map((r) => r.userId)).toEqual([OWNER]);
@@ -307,7 +320,9 @@ describe('deposits expiring (T-2451)', () => {
 
   it('skips a deposit with no expiry day', async () => {
     const { prisma, service } = build();
-    prisma.clientDeposit.findMany.mockResolvedValue([deposit({ expiresOn: null })]);
+    prisma.clientDeposit.findMany.mockResolvedValue([
+      deposit({ expiresOn: null }),
+    ]);
     await expect(service.raiseDepositsExpiring(NOW, owners)).resolves.toBe(0);
   });
 });
@@ -546,7 +561,10 @@ describe('joinings upcoming (T-2451)', () => {
           ...base.submission,
           owner: gone('r'),
           requirement: {
-            client: { ...base.submission.requirement.client, manager: gone(MANAGER) },
+            client: {
+              ...base.submission.requirement.client,
+              manager: gone(MANAGER),
+            },
           },
         },
       },
@@ -573,7 +591,11 @@ describe('meetings soon (T-2451)', () => {
     title: 'Review',
     startsAt: new Date('2026-12-12T05:00:00Z'),
     organizer: active('org'),
-    attendees: [{ user: active('a1') }, { user: gone('a2') }, { user: active('org') }],
+    attendees: [
+      { user: active('a1') },
+      { user: gone('a2') },
+      { user: active('org') },
+    ],
     ...over,
   });
 
@@ -613,5 +635,223 @@ describe('meetings soon (T-2451)', () => {
       meeting({ organizer: gone('org'), attendees: [] }),
     ]);
     await expect(service.raiseMeetingsSoon(NOW)).resolves.toBe(0);
+  });
+});
+
+describe('replacement periods ended (T-2435a, D-22435a)', () => {
+  const ACCOUNTS = 'accounts-1';
+  const payout = (over: object = {}) => ({
+    id: 'p1',
+    code: 7,
+    joiningId: 'j1',
+    amountPaise: 500_000,
+    adjustmentPaise: 0,
+    paidPaise: 0,
+    dueOn: toDbDate('2026-11-01'),
+    seatEligibleOn: null,
+    replacementEndsOn: toDbDate('2026-12-11'),
+    needsClientPaid: true,
+    vendor: {
+      name: 'Deepa Staffing',
+      owner: { ...active(MANAGER), role: 'MANAGER' },
+    },
+    joining: { submission: { candidate: { name: 'Deepa' } } },
+    ...over,
+  });
+  function setup(payouts: object[], accounts = [active(ACCOUNTS)]) {
+    const built = build();
+    built.prisma.vendorPayout.findMany.mockResolvedValue(payouts);
+    built.prisma.user.findMany.mockResolvedValue(accounts);
+    return built;
+  }
+
+  it('asks for the unpaid, unheld payouts of the agency whose period ended in the last week, with no drop or liability', async () => {
+    const { prisma, service } = setup([]);
+    await expect(
+      service.raiseReplacementPeriodsEnded(NOW, owners),
+    ).resolves.toBe(0);
+    expect(REPLACEMENT_ENDED_LOOKBACK_DAYS).toBe(7);
+    expect(prisma.vendorPayout.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.vendorPayout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'DUE',
+          heldAt: null,
+          // The end day itself is inside the period (D-22439): today's end day is not over, yesterday's is.
+          replacementEndsOn: {
+            gte: toDbDate('2026-12-05'),
+            lt: toDbDate(TODAY),
+          },
+          droppedInPeriodOn: null,
+          liabilities: { none: { status: { not: 'REJECTED' } } },
+          vendor: { agencyId: AGENCY },
+        },
+        orderBy: { id: 'asc' },
+        take: 100,
+      }),
+    );
+    // Nothing ended: no staff is read.
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it('moves to the next day at India midnight, not UTC midnight', async () => {
+    const { prisma, service } = setup([]);
+    const endBound = async (now: string) => {
+      prisma.vendorPayout.findMany.mockClear();
+      await service.raiseReplacementPeriodsEnded(new Date(now), owners);
+      return prisma.vendorPayout.findMany.mock.calls[0]![0].where
+        .replacementEndsOn.lt;
+    };
+    expect(await endBound('2026-12-12T18:29:59Z')).toEqual(
+      toDbDate('2026-12-12'),
+    );
+    expect(await endBound('2026-12-12T18:30:00Z')).toEqual(
+      toDbDate('2026-12-13'),
+    );
+  });
+
+  it("tells the agency's active Accounts and the vendor's Manager, keyed by the placement only", async () => {
+    const { prisma, service } = setup([payout()]);
+    await expect(
+      service.raiseReplacementPeriodsEnded(NOW, owners),
+    ).resolves.toBe(2);
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where: { agencyId: AGENCY, role: 'ACCOUNTS', archivedAt: null },
+      select: { id: true, archivedAt: true },
+    });
+    const notice = {
+      kind: 'REPLACEMENT_PERIOD_ENDED',
+      documentKey: 'replacement-ended:j1',
+      message:
+        'The replacement period of Deepa ended on 11 Dec 2026. Payout VPY-0007 to Deepa Staffing is now eligible for payment, once the client has paid.',
+    };
+    expect(rows()).toEqual([
+      { userId: ACCOUNTS, ...notice },
+      { userId: MANAGER, ...notice },
+    ]);
+  });
+
+  it('writes the same keys with skipDuplicates on every run, so a second run or instance adds nothing', async () => {
+    const { service } = setup([payout()]);
+    await service.raiseReplacementPeriodsEnded(NOW, owners);
+    await service.raiseReplacementPeriodsEnded(
+      new Date('2026-12-14T04:30:00Z'),
+      owners,
+    );
+    const [first, second] = written.calls;
+    expect(second!.rows.map((r) => [r.userId, r.documentKey])).toEqual(
+      first!.rows.map((r) => [r.userId, r.documentKey]),
+    );
+    expect(first!.options).toEqual({ skipDuplicates: true });
+    expect(second!.options).toEqual({ skipDuplicates: true });
+  });
+
+  it('names the later day the payout can be paid from, and leaves the client out when the terms do not wait', () => {
+    const terms = { code: 7, vendor: 'V', needsClientPaid: false };
+    const said = (from: string) =>
+      replacementEndedMessage('Deepa', terms, '2026-12-11', from, TODAY);
+    const start =
+      'The replacement period of Deepa ended on 11 Dec 2026. Payout VPY-0007 to V is';
+    expect(said(TODAY)).toBe(`${start} now eligible for payment.`);
+    expect(said('2026-12-13')).toBe(
+      `${start} eligible for payment from 13 Dec 2026.`,
+    );
+  });
+
+  it.each([
+    ['due day', { dueOn: toDbDate('2026-12-20') }],
+    ['seat minimum', { seatEligibleOn: toDbDate('2026-12-20') }],
+  ])('waits for a later %s in the sentence', async (_name, over) => {
+    const { service } = setup([payout(over)]);
+    await service.raiseReplacementPeriodsEnded(NOW, owners);
+    expect(rows()[0]!.message).toContain(
+      'is eligible for payment from 20 Dec 2026, once the client has paid.',
+    );
+  });
+
+  it('skips a payout with nothing left to pay and one with no end day', async () => {
+    const { service } = setup([
+      payout({ amountPaise: 0 }),
+      payout({ adjustmentPaise: -200_000, paidPaise: 300_000 }),
+      payout({ replacementEndsOn: null }),
+    ]);
+    await expect(
+      service.raiseReplacementPeriodsEnded(NOW, owners),
+    ).resolves.toBe(0);
+    const one = setup([payout({ paidPaise: 499_999 })]);
+    await expect(
+      one.service.raiseReplacementPeriodsEnded(NOW, owners),
+    ).resolves.toBe(2);
+  });
+
+  it('leaves out an archived vendor owner and one whose role opens no payouts, and falls back to the Owners', async () => {
+    const owner = (o: object) => ({ vendor: { name: 'V', owner: o } });
+    const told = async (
+      over: object,
+      accounts?: ReturnType<typeof active>[],
+    ) => {
+      written.calls.length = 0;
+      const { service } = setup([payout(over)], accounts);
+      await service.raiseReplacementPeriodsEnded(NOW, owners);
+      return rows().map((r) => r.userId);
+    };
+    expect(await told(owner({ ...gone('m'), role: 'MANAGER' }))).toEqual([
+      ACCOUNTS,
+    ]);
+    expect(await told(owner({ ...active('t'), role: 'TL' }))).toEqual([
+      ACCOUNTS,
+    ]);
+    expect(await told(owner({ ...active('b'), role: 'BOSS' }))).toEqual([
+      ACCOUNTS,
+      'b',
+    ]);
+    expect(await told(owner({ ...gone('m'), role: 'MANAGER' }), [])).toEqual([
+      OWNER,
+    ]);
+  });
+
+  it('keeps each agency apart and reads each one its own Accounts', async () => {
+    const { prisma, service } = setup([payout()]);
+    await service.raiseReplacementPeriodsEnded(
+      NOW,
+      new Map([
+        [AGENCY, [OWNER]],
+        ['agency-2', ['owner-2']],
+      ]),
+    );
+    expect(
+      prisma.vendorPayout.findMany.mock.calls.map((c) => c[0].where.vendor),
+    ).toEqual([{ agencyId: AGENCY }, { agencyId: 'agency-2' }]);
+    expect(
+      prisma.user.findMany.mock.calls.map((c) => c[0].where.agencyId),
+    ).toEqual([AGENCY, 'agency-2']);
+  });
+
+  it('pages with a cursor and reads the Accounts once', async () => {
+    const { prisma, service } = setup([]);
+    prisma.vendorPayout.findMany
+      .mockResolvedValueOnce(
+        Array.from({ length: 100 }, (_, i) =>
+          payout({ id: `p${i}`, joiningId: `j${i}` }),
+        ),
+      )
+      .mockResolvedValueOnce([payout({ id: 'last', joiningId: 'last' })]);
+    await expect(
+      service.raiseReplacementPeriodsEnded(NOW, owners),
+    ).resolves.toBe(202);
+    expect(prisma.vendorPayout.findMany.mock.calls[1]![0]).toMatchObject({
+      cursor: { id: 'p99' },
+      skip: 1,
+    });
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('is part of the hourly job', async () => {
+    const { prisma, service } = build();
+    prisma.vendorPayout.findMany.mockResolvedValue([payout()]);
+    prisma.user.findMany
+      .mockResolvedValueOnce([{ id: OWNER, agencyId: AGENCY }])
+      .mockResolvedValueOnce([active(ACCOUNTS)]);
+    await expect(service.raiseDue(NOW)).resolves.toBe(2);
   });
 });

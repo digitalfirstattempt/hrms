@@ -21,8 +21,6 @@ import {
   type PdfText,
 } from '../common/pdf.js';
 
-const COMPANY = 'First Attempt';
-
 const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',
@@ -52,9 +50,10 @@ export function payslipFileName(payslip: PayslipResponse): string {
   return `payslip-${payslipCode(payslip.code)}-${payslip.weekStart ?? payslip.month}.pdf`;
 }
 
-/** The payslip as a one-page A4 PDF. */
+/** The payslip as a one-page A4 PDF, headed by the name of the agency that pays it (T-2508d). */
 export function payslipPdf(
   payslip: PayslipResponse,
+  agencyName: string,
   branding: InvoiceBranding | null = null,
 ): Buffer {
   const left = 56;
@@ -83,7 +82,7 @@ export function payslipPdf(
     x: left,
     y,
     size: 20,
-    text: COMPANY,
+    text: agencyName,
     bold: true,
     color: accent,
   });

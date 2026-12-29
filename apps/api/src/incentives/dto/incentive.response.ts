@@ -118,6 +118,10 @@ export class IncentiveResponse {
   @ApiProperty({ type: 'integer' })
   amountPaise: number;
 
+  /** What it was before the client's drop payout rule cut it to `amountPaise` (T-2138); null when it is not cut. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  amountBeforeDropPaise: number | null;
+
   /** `YYYY-MM-DD`: the joining date plus the client's billing days. */
   @ApiProperty({ example: '2026-12-03' })
   dueOn: string;

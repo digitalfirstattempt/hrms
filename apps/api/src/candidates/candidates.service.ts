@@ -29,6 +29,7 @@ import { changedFieldIds } from '../custom-fields/custom-field-trail.js';
 import {
   applyCustomChanges,
   compareCustom,
+  assertCustomFilter,
   customFilterWhere,
   liveFieldOf,
   normalizeCustomChanges,
@@ -558,14 +559,7 @@ export class CandidatesService {
       );
       filters.push({ id: { in: calls.map((c) => c.candidateId) } });
     }
-    if (query.customValue && !query.customField) {
-      throw new BadRequestException({
-        statusCode: 400,
-        message: ['Choose the field to filter by.'],
-        error: 'Bad Request',
-        fields: { customField: ['Choose the field to filter by.'] },
-      });
-    }
+    assertCustomFilter(query);
     const defs =
       query.customField || query.sortField
         ? await this.prisma.customField.findMany({

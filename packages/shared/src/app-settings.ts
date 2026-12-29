@@ -165,7 +165,7 @@ export const APP_SETTINGS = {
     default: "18",
     label: "GST rate on invoices",
     description:
-      "Charged on the subtotal of every invoice raised from now on: half is CGST and half SGST within First Attempt's state, all of it IGST between states. An invoice already raised keeps the rate it was raised with.",
+      "Charged on the subtotal of every invoice raised from now on: half is CGST and half SGST within your agency's state, all of it IGST between states. An invoice already raised keeps the rate it was raised with.",
     options: [
       { value: "0", label: "0% (nil rated)" },
       { value: "5", label: "5%" },

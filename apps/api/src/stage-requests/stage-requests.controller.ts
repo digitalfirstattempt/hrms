@@ -18,7 +18,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateStageRequestDto } from './dto/create-stage-request.dto.js';
 import {
   RejectStageRequestDto,
@@ -41,7 +41,6 @@ import { StageRequestsService } from './stage-requests.service.js';
  * the client's Manager or the Owner, for Joined the client's onboarding owner or the Owner. Every status change writes an audit row.
  */
 @Controller('stage-change-requests')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class StageRequestsController {
   constructor(
     private readonly requests: StageRequestsService,
@@ -51,6 +50,7 @@ export class StageRequestsController {
   ) {}
 
   @Get()
+  @RequirePermission('stage_requests', 'view')
   @ApiOkResponse({ type: StageRequestPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -60,7 +60,7 @@ export class StageRequestsController {
   }
 
   @Post()
-  @Roles('MANAGER', 'TL', 'RECRUITER')
+  @RequirePermission('stage_requests', 'create')
   @ApiCreatedResponse({ type: StageRequestResponse })
   @ApiBadRequestResponse({
     description:
@@ -76,7 +76,7 @@ export class StageRequestsController {
   }
 
   @Post(':id/approve')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('stage_requests', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: StageRequestResponse })
   @ApiForbiddenResponse({
@@ -117,7 +117,7 @@ export class StageRequestsController {
   }
 
   @Post(':id/reject')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('stage_requests', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: StageRequestResponse })
   @ApiBadRequestResponse({ description: 'The reason is missing.' })
@@ -133,7 +133,7 @@ export class StageRequestsController {
   }
 
   @Post(':id/cancel')
-  @Roles('MANAGER', 'TL', 'RECRUITER')
+  @RequirePermission('stage_requests', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: StageRequestResponse })
   @ApiForbiddenResponse({ description: 'Not your request.' })

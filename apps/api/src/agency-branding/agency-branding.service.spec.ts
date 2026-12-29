@@ -956,6 +956,17 @@ describe('AgencyBrandingService.wording', () => {
   });
 });
 
+describe('AgencyBrandingService.agencyName', () => {
+  it("reads the name of the caller's own agency", async () => {
+    const r = rig();
+    await expect(r.service.agencyName(caller)).resolves.toBe('Deepa Agency');
+    expect(r.prisma.agency.findUnique).toHaveBeenCalledWith({
+      where: { id: caller.agencyId },
+      select: { name: true },
+    });
+  });
+});
+
 describe('AgencyBrandingService extra branches', () => {
   it('clears accent colour, tagline and footer with an explicit null', async () => {
     const r = rig();

@@ -52,19 +52,25 @@ describe('department holidays (T-2190, D-22190)', () => {
   it('narrows the agency holidays to a person', () => {
     const agency = {
       weeklyOffs: [0],
+      weeklyOffScopes: [],
       holidays: new Map([
         ['2026-10-02', { name: 'Gandhi Jayanti', departments: [] }],
         ['2026-10-05', { name: 'Sales offsite', departments: ['Sales'] }],
       ]),
     };
-    expect([...dayRulesFor(agency, 'Sales').holidays.keys()]).toEqual([
+    const of = (department: string | null) => ({
+      id: 'u1',
+      employeeType: 'FULL_TIME' as const,
+      department,
+    });
+    expect([...dayRulesFor(agency, of('Sales')).holidays.keys()]).toEqual([
       '2026-10-02',
       '2026-10-05',
     ]);
-    expect([...dayRulesFor(agency, 'Accounts').holidays.keys()]).toEqual([
+    expect([...dayRulesFor(agency, of('Accounts')).holidays.keys()]).toEqual([
       '2026-10-02',
     ]);
-    expect([...dayRulesFor(agency, null).holidays.keys()]).toEqual([
+    expect([...dayRulesFor(agency, of(null)).holidays.keys()]).toEqual([
       '2026-10-02',
     ]);
   });

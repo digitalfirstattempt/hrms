@@ -20,6 +20,16 @@ describe("CustomFieldInputs", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it("marks a required field only where a save refuses it empty (T-2425a)", () => {
+    const required = [{ ...def("r", "TEXT"), required: true }, def("o", "TEXT")];
+    const { rerender } = render(<CustomFieldInputs fields={required} texts={{}} errors={{}} onChange={vi.fn()} markRequired />);
+    expect(screen.getByLabelText(/^L-r/).getAttribute("aria-required")).toBe("true");
+    expect(screen.getByText("L-r").textContent).toBe("L-r*");
+    expect(screen.getByLabelText("L-o").getAttribute("aria-required")).toBeNull();
+    rerender(<CustomFieldInputs fields={required} texts={{}} errors={{}} onChange={vi.fn()} />);
+    expect(screen.getByText("L-r").textContent).toBe("L-r");
+  });
+
   it.each([
     ["TEXT", "text"],
     ["URL", "url"],

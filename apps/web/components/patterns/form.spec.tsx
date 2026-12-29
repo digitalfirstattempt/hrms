@@ -32,6 +32,16 @@ function CreateForm({ save, onPrevented }: { save: () => Promise<unknown>; onPre
 const show = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 const form = () => screen.getByRole("form", { name: "Create" });
 
+describe("Form", () => {
+  it("stops the browser's own submit when the handler does not", () => {
+    const onSubmit = vi.fn();
+    show(<Form aria-label="Create" error={null} onSubmit={onSubmit} />);
+    // `fireEvent` answers false when the event's default was prevented.
+    expect(fireEvent.submit(form())).toBe(false);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Form: a second submit while the first is in flight (T-2507)", () => {
   it("sends one request for a double click before the button is disabled, and never lets the browser navigate", async () => {
     let finish: (value: unknown) => void = () => undefined;

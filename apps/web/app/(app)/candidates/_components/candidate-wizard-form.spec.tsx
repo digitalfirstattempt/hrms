@@ -25,8 +25,9 @@ const mocks = vi.hoisted(() => ({
   role: "RECRUITER" as string,
   createField: vi.fn(),
 }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: mocks.role }) }));
-vi.mock("@/app/(app)/clients/_components/client-custom-field-queries", () => ({
+vi.mock("@/components/patterns/client-custom-field-queries", () => ({
   useCreateClientCustomField: (clientId: string) => ({ mutate: (body: unknown, opts: unknown) => mocks.createField(clientId, body, opts), isPending: false, error: null }),
   useUpdateClientCustomField: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));

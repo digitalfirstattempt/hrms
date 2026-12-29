@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   INTERVIEW_DETAIL_LABEL,
+  INTERVIEW_LIST_STATUSES,
+  interviewStatusQuery,
   INTERVIEW_DISPLAY_STATUS_LABEL,
   INTERVIEW_OUTCOMES,
   INTERVIEW_OUTCOME_FILTERS,
@@ -128,5 +130,52 @@ describe("interview phases and the Interviews tab (T-2470, D-22469)", () => {
     expect(interviewDisplayStatus("NO_SHOW", 2)).toBe("NO_SHOW");
     expect(interviewDisplayStatus("COMPLETED", 1)).toBe("COMPLETED");
     expect(interviewDisplayStatus("CANCELLED", 1)).toBe("CANCELLED");
+  });
+});
+
+describe("interviewStatusQuery (T-2470)", () => {
+  it.each(["UPCOMING", "PAST"] as const)("reads All of %s as the rounds before attendance", (when) => {
+    expect(interviewStatusQuery(undefined, when)).toEqual({ phase: "PRE_ATTENDANCE" });
+  });
+
+  it("reads All of Today as every round not cancelled, completed ones included, as the Today card counts them (T-2508)", () => {
+    expect(interviewStatusQuery(undefined, "TODAY")).toEqual({ outcome: "ALL" });
+  });
+
+  it("keeps the dashboard outcome on All, with no phase, whatever the time choice (T-2507)", () => {
+    expect(interviewStatusQuery(undefined, "TODAY", "SELECTED")).toEqual({ outcome: "SELECTED" });
+    expect(interviewStatusQuery(undefined, "PAST", "SELECTED")).toEqual({ outcome: "SELECTED" });
+    expect(interviewStatusQuery("NO_SHOW", "TODAY", "ALL")).toEqual({ phase: "PRE_ATTENDANCE", preAttendance: "NO_SHOW" });
+  });
+
+  it.each(["SCHEDULED", "RESCHEDULED", "NO_SHOW"] as const)("sends the tab %s as preAttendance, inside the phase", (status) => {
+    expect(interviewStatusQuery(status, "TODAY")).toEqual({ phase: "PRE_ATTENDANCE", preAttendance: status });
+  });
+
+  it("keeps Pending inside the phase: it is a Scheduled round", () => {
+    expect(interviewStatusQuery("PENDING", "PAST")).toEqual({ phase: "PRE_ATTENDANCE", result: "PENDING" });
+  });
+
+  it("sends the tab Cancelled as preAttendance without the phase, which holds no cancelled round (T-2560)", () => {
+    for (const when of ["TODAY", "UPCOMING", "PAST"] as const) {
+      expect(interviewStatusQuery("CANCELLED", when)).toEqual({ preAttendance: "CANCELLED" });
+    }
+  });
+
+  it("sends the off-tab status Completed as status, without the phase", () => {
+    expect(interviewStatusQuery("COMPLETED", "PAST")).toEqual({ status: "COMPLETED" });
+  });
+
+  it.each(["SELECTED", "REJECTED", "NOT_INTERESTED", "HOLD"] as const)("sends the off-tab result %s as result, without the phase", (result) => {
+    expect(interviewStatusQuery(result, "PAST")).toEqual({ result });
+  });
+
+  it("reads All with no time choice as the rounds before attendance", () => {
+    expect(interviewStatusQuery(undefined)).toEqual({ phase: "PRE_ATTENDANCE" });
+  });
+
+  it("knows every status once: the tabs, Completed and each result", () => {
+    expect([...INTERVIEW_LIST_STATUSES]).toEqual(["SCHEDULED", "RESCHEDULED", "NO_SHOW", "CANCELLED", "COMPLETED", "SELECTED", "REJECTED", "NOT_INTERESTED", "HOLD", "PENDING"]);
+    expect(new Set(INTERVIEW_LIST_STATUSES).size).toBe(INTERVIEW_LIST_STATUSES.length);
   });
 });

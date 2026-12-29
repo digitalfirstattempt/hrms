@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RecruiterVendorCounts } from "./recruiter-vendor-counts";
 
 const mocks = vi.hoisted(() => ({ role: "MANAGER", get: vi.fn() }));
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: mocks.role }) }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: mocks.get } }));
 

@@ -4,21 +4,19 @@ import {
   INTERVIEW_RESULT_FILTERS,
   INTERVIEW_STATUSES,
   INTERVIEW_TAB_STATUSES,
+  INTERVIEW_WHEN,
   POST_INTERVIEW_STATUSES,
   type InterviewOutcomeFilter,
   type InterviewPhase,
   type InterviewResultFilter,
   type InterviewStatus,
   type InterviewTabStatus,
+  type InterviewWhen,
   type PostInterviewStatus,
 } from '@fa/shared';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
-
-/** Today: the India day. Upcoming: from now, soonest first. Past: before now, latest first. */
-export const INTERVIEW_WHEN = ['TODAY', 'UPCOMING', 'PAST'] as const;
-export type InterviewWhen = (typeof INTERVIEW_WHEN)[number];
 
 /** Line-up sheet kinds (T-1648): Fresh was never moved, Rescheduled was moved at least once. */
 export const INTERVIEW_LINEUPS = ['FRESH', 'RESCHEDULED'] as const;
@@ -31,6 +29,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  * India days (`YYYY-MM-DD`, both included). Without `when`, newest first.
  */
 export class ListInterviewsQuery extends PaginationQuery {
+  /** Today: the India day. Upcoming: from now, soonest first. Past: before now, latest first. */
   @ApiPropertyOptional({ enum: INTERVIEW_WHEN })
   @IsOptional()
   @IsIn(INTERVIEW_WHEN, { message: 'Choose today, upcoming or past.' })
@@ -117,6 +116,15 @@ export class ListInterviewsQuery extends PaginationQuery {
   @IsISO8601({ strict: true }, { message: 'Enter a real last day.' })
   to?: string;
 }
+
+/** `GET /interviews/counts`: the filters of the open list that its status tab counts take (T-2377a). The KPI cards ignore them. */
+export class InterviewCountsQuery extends PickType(ListInterviewsQuery, [
+  'when',
+  'q',
+  'outcome',
+  'from',
+  'to',
+] as const) {}
 
 /**
  * What the line-up breakdown groups by (T-1752): recruiter, client or job; or, for the daily and weekly

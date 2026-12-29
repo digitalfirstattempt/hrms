@@ -22,7 +22,7 @@ import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
 import { LoadError } from "@/components/patterns/load-error";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
@@ -457,9 +457,9 @@ function ClientRoutingTable() {
   const setRoute = useSetInquiryClientRoute();
   const clearRoute = useClearInquiryClientRoute();
   const clientSearch = useSettledSearch();
-  const clients = useClientSearch(clientSearch.q, true);
+  const clients = pagedPicker(useClientSearch(clientSearch.q));
   const personSearch = useSettledSearch();
-  const people = useEmployeeSearch(personSearch.q, true);
+  const people = pagedPicker(useEmployeeSearch(personSearch.q));
   const [client, setClient] = useState<PickerOption | null>(null);
   const [person, setPerson] = useState<PickerOption | null>(null);
 
@@ -488,6 +488,7 @@ function ClientRoutingTable() {
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
         <OptionPicker
+          {...clients.props}
           id="ruleClient"
           label="Client"
           placeholder="Search your clients"
@@ -495,12 +496,11 @@ function ClientRoutingTable() {
           onSelect={setClient}
           typed={clientSearch.typed}
           onType={clientSearch.setTyped}
-          loadError={clients.error}
-          isPending={clients.isPending}
-          options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: c.city ?? "No city" }))}
+          options={clients.items?.map((c) => ({ id: c.id, title: c.name, detail: c.city ?? "No city" }))}
           emptyHint="No client matches."
         />
         <OptionPicker
+          {...people.props}
           id="rulePerson"
           label="Handled by"
           placeholder="Search people"
@@ -508,9 +508,7 @@ function ClientRoutingTable() {
           onSelect={setPerson}
           typed={personSearch.typed}
           onType={personSearch.setTyped}
-          loadError={people.error}
-          isPending={people.isPending}
-          options={people.data?.items.map((e) => ({ id: e.id, title: e.name, detail: ROLE_LABEL[e.role] }))}
+          options={people.items?.map((e) => ({ id: e.id, title: e.name, detail: ROLE_LABEL[e.role] }))}
           emptyHint="No one matches."
         />
       </div>

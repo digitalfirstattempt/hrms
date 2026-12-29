@@ -254,7 +254,10 @@ export class IntegrationsService {
   async sendTest(caller: Caller, id: string): Promise<WebhookDeliveryResponse> {
     const integration = await this.prisma.integration.findFirst({
       where: { id, archivedAt: null, createdBy: inAgency(caller) },
-      select: { active: true },
+      select: {
+        active: true,
+        createdBy: { select: { agency: { select: { name: true } } } },
+      },
     });
     if (!integration) throw new NotFoundException(NOT_FOUND);
     if (!integration.active) {
@@ -282,7 +285,9 @@ export class IntegrationsService {
       data: {
         integrationId: id,
         event: WEBHOOK_PING,
-        payload: { message: 'This is a test from First Attempt.' },
+        payload: {
+          message: `This is a test from ${integration.createdBy.agency.name}.`,
+        },
         nextAttemptAt: new Date(),
       },
       select: { id: true },

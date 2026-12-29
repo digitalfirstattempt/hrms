@@ -8,6 +8,15 @@ const noEarnings = { ...earnings, expectedPaise: 0, duePaise: 0, overduePaise: 0
 const byKey = (cards: ReturnType<typeof kpiCards>) => Object.fromEntries(cards.map((card) => [card.key, card]));
 
 describe("kpiCards (T-2375, spec PT-15)", () => {
+  it("puts This month: n on the three pipeline cards, zero too, and never on money or an all-zero card (T-2375d)", () => {
+    const month = { submissions: 2, selected: 0, joined: 1 };
+    expect(kpiCards(counts, totals, earnings, true, month).map((card) => card.hint)).toEqual(["This month: 2", "This month: 0", "This month: 1", "₹15,000 more expected later", "1 payout paid in full"]);
+    const empty = kpiCards({ total: 0, selected: 0, joined: 0 }, undefined, undefined, false, { submissions: 0, selected: 0, joined: 0 });
+    expect(empty[0]?.hint).toBe("Candidates you submit are counted here.");
+    // The counts still load: no line under a skeleton.
+    expect(kpiCards(undefined, undefined, undefined, false, month).every((card) => card.hint === undefined)).toBe(true);
+  });
+
   it("gives the main login five cards in order, with the API's numbers", () => {
     const cards = kpiCards(counts, totals, earnings, true);
     expect(cards.map((card) => card.label)).toEqual(["Submissions", "Selected or joined now", "Joined now", "Payouts due", "Payouts paid"]);

@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
+import { useCan } from "@/lib/permissions";
 import { useArchiveVendorFile, useDownloadVendorDocument, useUploadVendorFile, useVendorAllDocuments, type Vendor, type VendorDocumentRow } from "./queries";
 
 /**
@@ -23,6 +24,8 @@ import { useArchiveVendorFile, useDownloadVendorDocument, useUploadVendorFile, u
  * `canSeeArchived` the "Show archived" switch.
  */
 export function VendorAllDocuments({ vendor, canWrite, canSeeArchived }: { vendor: Vendor; canWrite: boolean; canSeeArchived: boolean }) {
+  const canUpload = useCan("vendor_documents", "create") && canWrite;
+  const canArchive = useCan("vendor_documents", "delete") && canWrite;
   const [page, setPage] = useState(1);
   const [archived, setArchived] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -57,7 +60,7 @@ export function VendorAllDocuments({ vendor, canWrite, canSeeArchived }: { vendo
         <h3 id="vendor-all-documents-heading" className="text-overline text-muted-foreground uppercase">
           Documents
         </h3>
-        {canWrite && !adding && (
+        {canUpload && !adding && (
           <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
             <Upload /> Upload document
           </Button>
@@ -102,10 +105,10 @@ export function VendorAllDocuments({ vendor, canWrite, canSeeArchived }: { vendo
       ) : isPending ? (
         <Skeleton className="h-12" />
       ) : rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{canWrite ? "No documents yet. Upload the vendor's papers or ask for them with a document request." : "No documents yet."}</p>
+        <p className="text-sm text-muted-foreground">{canUpload ? "No documents yet. Upload the vendor's papers or ask for them with a document request." : "No documents yet."}</p>
       ) : (
         <>
-          <VendorDocumentList rows={rows} downloading={download.isPending} onDownload={onDownload} onArchive={canWrite ? setArchiving : undefined} />
+          <VendorDocumentList rows={rows} downloading={download.isPending} onDownload={onDownload} onArchive={canArchive ? setArchiving : undefined} />
           {data.othersTruncated && (
             <ErrorNote tone="warning" variant="plain" size="xs">
               Only the latest request files and agreement versions are listed here. Open Document requests or the agreement for the rest.

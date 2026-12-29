@@ -15,10 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { AllocateReceiptDto } from './dto/allocate-receipt.dto.js';
 import { CreateReceiptDto } from './dto/create-receipt.dto.js';
 import { ListReceiptsQuery } from './dto/list-receipts.query.js';
@@ -33,11 +32,11 @@ import { ReceiptsService } from './receipts.service.js';
  * with `POST /payments/:id/reverse`.
  */
 @Controller('receipts')
-@Roles('BOSS', 'MANAGER', 'ACCOUNTS')
 export class ReceiptsController {
   constructor(private readonly receipts: ReceiptsService) {}
 
   @Get()
+  @RequirePermission('receipts', 'view')
   @ApiOkResponse({ type: ReceiptPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -47,6 +46,7 @@ export class ReceiptsController {
   }
 
   @Get(':id')
+  @RequirePermission('receipts', 'view')
   @ApiOkResponse({ type: ReceiptResponse })
   @ApiNotFoundResponse({ description: 'This receipt was not found.' })
   findOne(
@@ -57,7 +57,7 @@ export class ReceiptsController {
   }
 
   @Post()
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('receipts', 'create')
   @ApiCreatedResponse({ type: ReceiptResponse })
   @ApiBadRequestResponse({
     description:
@@ -73,7 +73,7 @@ export class ReceiptsController {
   }
 
   @Post(':id/allocate')
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('receipts', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: ReceiptResponse })
   @ApiBadRequestResponse({
@@ -95,7 +95,7 @@ export class ReceiptsController {
   }
 
   @Post(':id/void')
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('receipts', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: ReceiptResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })

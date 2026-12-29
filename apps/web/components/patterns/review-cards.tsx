@@ -46,8 +46,9 @@ export function ReviewCards({
             </Button>
           </div>
           <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
-            {section.rows.map((row) => (
-              <div key={row.label} className="contents">
+            {section.rows.map((row, index) => (
+              // A custom field may carry the label of a built-in row (T-2426).
+              <div key={`${index}-${row.label}`} className="contents">
                 <dt className="text-muted-foreground">{row.label}</dt>
                 <dd className="min-w-0 break-words">{row.value === null || row.value === "" ? "Not stated" : row.value}</dd>
               </div>

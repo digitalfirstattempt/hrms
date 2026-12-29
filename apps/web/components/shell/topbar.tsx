@@ -13,6 +13,9 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
+/** Titles of the pages that are not in the nav: `/notifications` opens from the bell (T-2387a, D-22387a). */
+const OFF_NAV_TITLE: Record<string, string | undefined> = { design: "Design system", notifications: "Notifications" };
+
 /**
  * The crumbs for the page: `[module, child]` on a child page other than the module's first ("Lineups › Day sheet",
  * "Payroll › Cost sheet"), else the one entry the page sits under (T-2370, D-22370). A tab page other than its
@@ -30,7 +33,7 @@ export function crumbsFor(items: NavItem[], pathname: string, search: { get(name
     return steps.map((step, i) => (i < steps.length - 1 ? { title: step.title, href: navHref(step) } : { title: step.title }));
   }
   const slug = pathname.split("/")[1] ?? "";
-  const title = findNavItem(slug)?.title ?? (slug === "design" ? "Design system" : "");
+  const title = findNavItem(slug)?.title ?? OFF_NAV_TITLE[slug] ?? "";
   return [{ title }];
 }
 

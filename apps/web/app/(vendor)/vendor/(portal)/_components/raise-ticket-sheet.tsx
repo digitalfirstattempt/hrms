@@ -5,7 +5,7 @@ import { MAX_PAGE_SIZE, VENDOR_TICKET_DESCRIPTION_MAX, VENDOR_TICKET_KINDS, VEND
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,7 +16,7 @@ import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { payoutDueText } from "@/lib/vendor-payouts";
 import { useCurrentVendor } from "@/lib/vendor-session";
-import { usePortalPayouts, useRaiseTicket, useSubmissions, type PortalTicket } from "./queries";
+import { usePortalPayouts, useRaiseTicket, useSubmissionOptions, type PortalTicket } from "./queries";
 
 const PICKER_ROWS = 8;
 
@@ -118,25 +118,24 @@ type ReferenceProps = { selected: PickerOption | null; onSelect: (option: Picker
 
 function SubmissionReference(props: ReferenceProps) {
   const { typed, setTyped, q } = useSettledSearch();
-  const { data, error, isPending } = useSubmissions({ q: q || undefined, page: 1, pageSize: PICKER_ROWS });
-  const options = data?.items.map((c) => ({ id: c.id, title: c.name, detail: `Submitted ${formatBusinessDate(kolkataDay(c.submittedAt))}` }));
+  const candidates = pagedPicker(useSubmissionOptions(q));
+  const options = candidates.items?.map((c) => ({ id: c.id, title: c.name, detail: `Submitted ${formatBusinessDate(kolkataDay(c.submittedAt))}` }));
   return (
     <OptionPicker
       {...props}
+      {...candidates.props}
       id="ticket-candidate"
       label="Candidate"
       placeholder="Search your candidates by name"
       typed={typed}
       onType={setTyped}
-      loadError={error}
-      isPending={isPending}
       options={options}
       emptyHint="No candidate of yours matches."
     />
   );
 }
 
-/** Payouts have no search route: the picker filters the vendor's latest page by candidate name. */
+/** `GET /vendor-portal/payouts` ignores `q` (T-2441bb), so the picker filters the vendor's latest page by candidate name. */
 function PayoutReference(props: ReferenceProps) {
   const { typed, setTyped } = useSettledSearch();
   const { data, error, isPending } = usePortalPayouts({ page: 1, pageSize: MAX_PAGE_SIZE });

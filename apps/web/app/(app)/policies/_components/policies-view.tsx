@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canManagePolicies, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { Check, History, Lock, Pencil, Plus, ScrollText, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { PolicyFormSheet } from "./policy-form-sheet";
 import { PolicyHistorySheet } from "./policy-history-sheet";
 import { PolicyPendingSheet } from "./policy-pending-sheet";
@@ -31,6 +32,7 @@ import { useAcknowledgePolicy, useArchivePolicy, usePolicies, type Policy } from
  */
 export function PoliciesView() {
   const me = useCurrentUser();
+  const canPublish = useCan("policies", "create");
   const item = findNavItem("policies", me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -49,7 +51,6 @@ export function PoliciesView() {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open ${item.title}. Ask your manager if you need it.`} />;
   }
 
-  const manages = canManagePolicies(me.role);
   const closeArchive = () => setArchiving(null);
 
   return (
@@ -58,7 +59,7 @@ export function PoliciesView() {
         title={item.title}
         description={item.purpose}
         actions={
-          manages && (
+          canPublish && (
             <Button onClick={() => setEditing("new")}>
               <Plus /> Publish policy
             </Button>
@@ -80,7 +81,7 @@ export function PoliciesView() {
           <EmptyState
             icon={ScrollText}
             title={q ? "No policies match your search" : "No policies yet"}
-            hint={q ? "Try a different word." : manages ? "Publish the first one so everyone can read and confirm it." : "Policies your company publishes show up here."}
+            hint={q ? "Try a different word." : canPublish ? "Publish the first one so everyone can read and confirm it." : "Policies your company publishes show up here."}
           />
         ) : (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-busy={isFetching}>
@@ -88,7 +89,6 @@ export function PoliciesView() {
               <PolicyCard
                 key={policy.id}
                 policy={policy}
-                manages={manages}
                 onRevise={() => setEditing(policy)}
                 onArchive={() => setArchiving(policy)}
                 onPending={() => setPendingFor(policy)}
@@ -104,52 +104,49 @@ export function PoliciesView() {
           </div>
         )}
       </div>
-      {manages && (
-        <>
-          <PolicyFormSheet open={editing !== null} policy={editing === "new" ? null : editing} onOpenChange={(open) => !open && setEditing(null)} />
-          <PolicyPendingSheet policy={pendingFor} onOpenChange={(open) => !open && setPendingFor(null)} />
-          <PolicyHistorySheet policy={historyOf} onOpenChange={(open) => !open && setHistoryOf(null)} />
-          <ArchiveDialog
-            open={archiving !== null}
-            onOpenChange={(open) => !open && closeArchive()}
-            title="Remove this policy?"
-            description={archiving ? `"${archiving.title}" will no longer show for anyone. Its history and acknowledgements are kept.` : ""}
-            confirmLabel="Remove policy"
-            pendingLabel="Removing…"
-            pending={archive.isPending}
-            onConfirm={() => {
-              if (!archiving) return;
-              archive.mutate(archiving.id, {
-                onSuccess: () => {
-                  toast.success("Policy removed.");
-                  closeArchive();
-                },
-                onError: (e) => toast.error(errorMessage(e)),
-              });
-            }}
-          />
-        </>
-      )}
+      <PolicyFormSheet open={editing !== null} policy={editing === "new" ? null : editing} onOpenChange={(open) => !open && setEditing(null)} />
+      <PolicyPendingSheet policy={pendingFor} onOpenChange={(open) => !open && setPendingFor(null)} />
+      <PolicyHistorySheet policy={historyOf} onOpenChange={(open) => !open && setHistoryOf(null)} />
+      <ArchiveDialog
+        open={archiving !== null}
+        onOpenChange={(open) => !open && closeArchive()}
+        title="Remove this policy?"
+        description={archiving ? `"${archiving.title}" will no longer show for anyone. Its history and acknowledgements are kept.` : ""}
+        confirmLabel="Remove policy"
+        pendingLabel="Removing…"
+        pending={archive.isPending}
+        onConfirm={() => {
+          if (!archiving) return;
+          archive.mutate(archiving.id, {
+            onSuccess: () => {
+              toast.success("Policy removed.");
+              closeArchive();
+            },
+            onError: (e) => toast.error(errorMessage(e)),
+          });
+        }}
+      />
     </>
   );
 }
 
 function PolicyCard({
   policy,
-  manages,
   onRevise,
   onArchive,
   onPending,
   onHistory,
 }: {
   policy: Policy;
-  manages: boolean;
   onRevise: () => void;
   onArchive: () => void;
   onPending: () => void;
   onHistory: () => void;
 }) {
   const acknowledge = useAcknowledgePolicy();
+  const canRevise = useCan("policies", "edit");
+  const canRemove = useCan("policies", "delete");
+  const seesRecords = useCan("policy_records", "view");
 
   return (
     <article className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4" aria-labelledby={`policy-${policy.id}`}>
@@ -190,20 +187,28 @@ function PolicyCard({
             )}
           </div>
         )}
-        {manages && (
+        {(seesRecords || canRevise || canRemove) && (
           <div className="flex flex-wrap gap-1">
-            <Button variant="ghost" size="sm" onClick={onPending}>
-              <Users /> {policy.pendingCount ?? 0} pending
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onHistory}>
-              <History /> History
-            </Button>
-            <Button variant="ghost" size="sm" onClick={onRevise}>
-              <Pencil /> Revise
-            </Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Remove ${policy.title}`} onClick={onArchive}>
-              <Trash2 />
-            </Button>
+            {seesRecords && (
+              <>
+                <Button variant="ghost" size="sm" onClick={onPending}>
+                  <Users /> {policy.pendingCount ?? 0} pending
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onHistory}>
+                  <History /> History
+                </Button>
+              </>
+            )}
+            {canRevise && (
+              <Button variant="ghost" size="sm" onClick={onRevise}>
+                <Pencil /> Revise
+              </Button>
+            )}
+            {canRemove && (
+              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${policy.title}`} onClick={onArchive}>
+                <Trash2 />
+              </Button>
+            )}
           </div>
         )}
       </footer>

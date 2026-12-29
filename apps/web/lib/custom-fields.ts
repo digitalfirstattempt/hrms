@@ -1,3 +1,4 @@
+import { requiredFieldMessage } from "@fa/shared";
 import { formatBusinessDate } from "@/lib/datetime";
 import type { components } from "@/lib/api/schema";
 
@@ -7,6 +8,7 @@ import type { components } from "@/lib/api/schema";
  */
 export type CustomFieldDef = Pick<components["schemas"]["CandidateFieldResponse"], "id" | "label" | "type" | "options" | "hint"> & {
   requiredAtSubmission?: boolean;
+  required?: boolean;
 };
 
 /** The values of a candidate, as the API sends them: field id to value. */
@@ -76,6 +78,15 @@ export function customFieldsBody(
 }
 
 /**
+ * The required fields a client, job or vendor form leaves empty, by field id with the API's own sentence (T-2425a,
+ * D-22425a). `texts` holds every input, a stored value included. Candidate forms do not enforce `required`.
+ */
+export function missingRequired(fields: readonly CustomFieldDef[], texts: CustomTexts): Record<string, string> {
+  const empty = fields.filter((field) => field.required && listOf(texts[field.id]).length === 0 && textOf(texts[field.id]).trim() === "");
+  return Object.fromEntries(empty.map((field) => [field.id, requiredFieldMessage(field.label)]));
+}
+
+/**
  * The answers of an application form (T-2511, D-22511): `customFieldsBody` without the blank ones, since an applicant or
  * vendor may leave any of them empty. No body when a text is not a number.
  */
@@ -88,12 +99,28 @@ export function customAnswersBody(
   return { body: Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null)) };
 }
 
+/**
+ * The part of an edit's body that differs from the stored values (T-2425): an unchanged value is left out, so one whose
+ * option the Owner removed since never blocks the save (D-22407).
+ */
+export function changedCustomBody(body: CustomBody, stored: CustomValues | undefined): CustomBody {
+  return Object.fromEntries(Object.entries(body).filter(([id, value]) => JSON.stringify(value) !== JSON.stringify(stored?.[id] ?? null)));
+}
+
+/** The review rows of the agency's custom fields from the typed values (`customFieldsBody`'s body; none when it has errors). */
+export function customReviewRows(fields: readonly CustomFieldDef[], body: CustomBody | undefined): { label: string; value: string | null }[] {
+  return fields.map((field) => {
+    const value = body?.[field.id];
+    return { label: field.label, value: value === null || value === undefined ? null : customValueLabel(field, value) };
+  });
+}
+
 /** A field asked on an application form as an input definition: the API sends no hint there (T-2511). */
 export function askedFieldDef(field: components["schemas"]["ApplicationFieldResponse"]): CustomFieldDef {
   return { ...field, hint: null };
 }
 
-/** One stored value as the candidate sheet prints it, or `null` for none. */
+/** One stored value as a detail sheet prints it, or `null` for none. */
 export function customValueLabel(field: CustomFieldDef, value: CustomValues[string] | undefined): string | null {
   if (value === undefined) return null;
   if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : null;

@@ -13,6 +13,7 @@ import {
   REQUIRED_NOT_HIDDEN,
   SUBMISSION_ONLY_CANDIDATE,
   hiddenFieldIds,
+  liveFieldDefs,
   APPLICATION_ONLY_CANDIDATE,
 } from './custom-fields.service.js';
 
@@ -144,7 +145,36 @@ describe('CustomFieldsService', () => {
       expect(field.count).toHaveBeenCalledWith({ where });
     });
 
-    it.each(['MANAGER', 'TL', 'RECRUITER'] as const)(
+    it.each(['CLIENT', 'VENDOR'] as const)(
+      'lists the %s fields to Accounts, without the ones hidden from it (T-2425)',
+      async (entity) => {
+        const { field, service } = setup();
+        field.findMany.mockResolvedValue([]);
+        field.count.mockResolvedValue(0);
+        await service.list({ ...CALLER, role: 'ACCOUNTS' }, entity, PAGE);
+        expect(field.count).toHaveBeenCalledWith({
+          where: {
+            agencyId: CALLER.agencyId,
+            entity,
+            archivedAt: null,
+            NOT: { hiddenFromRoles: { has: 'ACCOUNTS' } },
+          },
+        });
+      },
+    );
+
+    it.each(['CANDIDATE', 'REQUIREMENT'] as const)(
+      'refuses the %s fields to Accounts, who cannot open those records (T-2425)',
+      async (entity) => {
+        const { field, service } = setup();
+        await expect(
+          service.list({ ...CALLER, role: 'ACCOUNTS' }, entity, PAGE),
+        ).rejects.toMatchObject({ status: 403 });
+        expect(field.findMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'] as const)(
       'refuses the archived list to %s and reads nothing',
       async (role) => {
         const { field, service } = setup();
@@ -959,4 +989,31 @@ describe('ask on application forms (T-2511, D-22511)', () => {
     });
     expect(field.create).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('liveFieldDefs', () => {
+  it.each([
+    ['BOSS', undefined],
+    [undefined, undefined],
+    ['MANAGER', { hiddenFromRoles: { has: 'MANAGER' } }],
+    ['ACCOUNTS', { hiddenFromRoles: { has: 'ACCOUNTS' } }],
+  ] as const)(
+    '%s reads the live fields of the agency and kind it may see',
+    async (role, not) => {
+      const field = { findMany: vi.fn().mockResolvedValue([]) };
+      await liveFieldDefs(
+        { customField: field } as never,
+        { agencyId: CALLER.agencyId, role },
+        'VENDOR',
+      );
+      const { where, select } = field.findMany.mock.calls[0][0];
+      expect(where).toEqual({
+        agencyId: CALLER.agencyId,
+        entity: 'VENDOR',
+        archivedAt: null,
+        ...(not && { NOT: not }),
+      });
+      expect(select.required).toBe(true);
+    },
+  );
 });

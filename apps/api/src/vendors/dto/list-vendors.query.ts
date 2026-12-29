@@ -8,8 +8,16 @@ import {
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional, IsUUID } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
+import { trimOrNull } from '../../common/text.js';
 
 /** Allowed `sort` values. A leading `-` sorts descending. */
 export const VENDOR_SORTS = [
@@ -83,6 +91,20 @@ export class ListVendorsQuery extends PaginationQuery {
   )
   @IsBoolean({ message: 'Unmapped must be true or false.' })
   unmapped?: boolean;
+
+  /** A live vendor custom field (`GET /custom-fields?entity=VENDOR`) to filter by; needs `customValue` (T-2427). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid field.' })
+  customField?: string;
+
+  /** The value that field must have: exact for choice, number, date and yes/no (`true` or `false`), contains for text. */
+  @ApiPropertyOptional({ type: String, maxLength: 500 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString({ message: 'Enter the value to filter by as text.' })
+  @MaxLength(500, { message: 'Keep the value to 500 characters.' })
+  customValue?: string | null;
 
   @ApiPropertyOptional({ enum: VENDOR_SORTS, default: 'name' })
   @IsOptional()

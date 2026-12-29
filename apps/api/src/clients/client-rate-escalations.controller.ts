@@ -15,10 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { RENEWAL_READ_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientRateEscalationsService } from './client-rate-escalations.service.js';
 import {
@@ -40,7 +39,7 @@ export class RateEscalationsController {
   constructor(private readonly escalations: ClientRateEscalationsService) {}
 
   @Get()
-  @Roles(...RENEWAL_READ_ROLES)
+  @RequirePermission('client_rate_escalations', 'view')
   @ApiOkResponse({ type: RateEscalationItemPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -60,7 +59,7 @@ export class ClientRateEscalationsController {
   constructor(private readonly escalations: ClientRateEscalationsService) {}
 
   @Get()
-  @Roles(...RENEWAL_READ_ROLES)
+  @RequirePermission('client_rate_escalations', 'view')
   @ApiOkResponse({ type: RateEscalationPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   list(
@@ -72,7 +71,7 @@ export class ClientRateEscalationsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_rate_escalations', 'create')
   @ApiCreatedResponse({ type: RateEscalationResponse })
   @ApiBadRequestResponse({
     description:
@@ -93,7 +92,7 @@ export class ClientRateEscalationsController {
   }
 
   @Post(':id/propose')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_rate_escalations', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: RateEscalationResponse })
   @ApiConflictResponse({
@@ -111,7 +110,7 @@ export class ClientRateEscalationsController {
   }
 
   @Post(':id/skip')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_rate_escalations', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: RateEscalationResponse })
   @ApiConflictResponse({ description: 'The schedule ended.' })
@@ -126,7 +125,7 @@ export class ClientRateEscalationsController {
   }
 
   @Post(':id/end')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('client_rate_escalations', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: RateEscalationResponse })
   @ApiConflictResponse({ description: 'The schedule already ended.' })
@@ -141,7 +140,7 @@ export class ClientRateEscalationsController {
   }
 
   @Get(':id/changes')
-  @Roles(...RENEWAL_READ_ROLES)
+  @RequirePermission('client_rate_escalations', 'view')
   @ApiOkResponse({ type: RateEscalationChangePage })
   @ApiNotFoundResponse({ description: 'Not found or not yours.' })
   changes(

@@ -5,7 +5,7 @@ import { UserRoundPen } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Form, FormErrorNote } from "@/components/patterns/form";
-import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { OptionPicker, pagedPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCurrentUser } from "@/lib/session";
@@ -26,7 +26,7 @@ export function CandidateReassign({ candidateId, name, ownerName }: { candidateI
 function ReassignAction({ candidateId, name, ownerName }: { candidateId: string; name: string; ownerName: string }) {
   const [open, setOpen] = useState(false);
   const search = useSettledSearch();
-  const options = useReassignOptions(candidateId, search.q, open);
+  const options = pagedPicker(useReassignOptions(candidateId, search.q, open));
   const reassign = useReassignCandidate();
   const [picked, setPicked] = useState<PickerOption | null>(null);
 
@@ -39,7 +39,7 @@ function ReassignAction({ candidateId, name, ownerName }: { candidateId: string;
     }
   };
 
-  const items = options.data?.items.map((p) => ({ id: p.id, title: p.name, detail: ROLE_LABEL[p.role] }));
+  const items = options.items?.map((p) => ({ id: p.id, title: p.name, detail: ROLE_LABEL[p.role] }));
 
   return (
     <>
@@ -70,6 +70,7 @@ function ReassignAction({ candidateId, name, ownerName }: { candidateId: string;
             className="grid gap-3"
           >
             <OptionPicker
+              {...options.props}
               id="reassign-owner"
               label="New owner"
               placeholder="Search by name"
@@ -77,8 +78,6 @@ function ReassignAction({ candidateId, name, ownerName }: { candidateId: string;
               onSelect={setPicked}
               typed={search.typed}
               onType={search.setTyped}
-              loadError={options.error}
-              isPending={options.isPending}
               options={items}
               emptyHint="No one you can hand this candidate to matches."
             />

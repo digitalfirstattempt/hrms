@@ -12,6 +12,7 @@ import { VendorPaymentsTab } from "./vendor-payments-tab";
 const mocks = vi.hoisted(() => ({ items: [] as unknown[] }));
 const TILE = { eligibleCount: 0, eligiblePaise: 0, blockedCount: 0, blockedPaise: 0, upcomingCount: 0, upcomingPaise: 0 };
 const APPROVALS = { eligibleCount: 0, eligiblePaise: 0, approvedCount: 0, approvedPaise: 0, heldCount: 0, heldPaise: 0, pendingCount: 0, pendingPaise: 0 };
+vi.mock("@/lib/permissions", () => import("@/lib/testing/permissions"));
 vi.mock("@/lib/api/client", () => ({ api: {} }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: "ACCOUNTS" }) }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), page: 1 }) }));

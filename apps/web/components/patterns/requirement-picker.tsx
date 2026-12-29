@@ -6,6 +6,8 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
 
+const NOT_APPROVED = "Not approved yet, so it cannot take candidates";
+
 /** Open requirements the caller works on matching `q`, only `clientId`'s when given (`GET /requirements?status=OPEN`), a small page at a time (T-2444). */
 function useRequirementOptions(q: string, clientId: string | undefined) {
   return useInfiniteQuery({
@@ -46,6 +48,8 @@ export function RequirementPicker({ required, clientId, ...props }: PickerProps 
           requiredFields: r.client.requiredSubmissionFields,
           clientFields: r.client.submissionCustomFields,
           clientId: r.client.id,
+          // The API refuses a candidate on a job not approved yet (D-234), so say it here, not at the end (T-2567).
+          unavailable: r.approvalStatus === "APPROVED" ? undefined : NOT_APPROVED,
         }))}
       hasMore={hasNextPage}
       onLoadMore={() => void fetchNextPage()}

@@ -6,6 +6,7 @@ import { Building2, ClipboardCheck, Copy, Handshake, Link2Off, MapPinned, Save, 
 import { toast } from "sonner";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
+import { CustomFieldInputs } from "@/components/patterns/custom-field-inputs";
 import { Field } from "@/components/patterns/field";
 import { HelperPanel } from "@/components/patterns/helper-panel";
 import { ReviewCards, type ReviewSection } from "@/components/patterns/review-cards";
@@ -17,6 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SheetBody, SheetFooter } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
+import { useCustomFields } from "@/lib/custom-field-list";
+import { customAnswersBody, customFieldsBody, customTexts, missingRequired, type CustomTexts } from "@/lib/custom-fields";
 import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
@@ -25,7 +28,7 @@ import { useCurrentUser } from "@/lib/session";
 import { parseCities } from "./format";
 import { useCreateVendor, useDiscardVendorDraft, useIssueVendorDraftLink, useManagerOptions, useRevokeVendorDraftLink, useSaveVendorDraft, useSubmitVendorDraft, useUpdateVendor, type Vendor, type VendorDraft } from "./queries";
 import { VendorBaseFields, VendorWorkingLocations, initialLocationRows, type LocationRow } from "./vendor-location-fields";
-import { draftDataFrom, firstFailingStep, firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_STEP_SUBTITLE, VENDOR_WIZARD_STEPS, vendorReviewMissing, vendorReviewSections, vendorStepValue } from "./vendor-wizard";
+import { CUSTOM_PREFIX, draftDataFrom, firstFailingStep, firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_STEP_SUBTITLE, VENDOR_WIZARD_STEPS, vendorCustomRows, vendorReviewMissing, vendorReviewSections, vendorStepValue } from "./vendor-wizard";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 
 /** The select's value for "no terms" (`null` cannot be a Select value). */
@@ -181,6 +184,27 @@ export function VendorForm({
   const [baseState, setBaseState] = useState<string>(vendor?.baseState ?? draft?.data.baseState ?? "");
   const [locations, setLocations] = useState<LocationRow[]>(() => initialLocationRows(vendor, draft?.data.workingLocations));
   const [ownerId, setOwnerId] = useState(vendor?.owner.id ?? me.id);
+  // The agency's custom fields (T-2427, D-22407). `typed` holds only the ones changed here; the rest show what is stored.
+  const customFields = useCustomFields("VENDOR").data?.items ?? [];
+  const [typed, setTyped] = useState<CustomTexts>({});
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
+  /**
+   * The custom values to send. An edit sends only the changed fields (`null` clears), so a value that no longer fits
+   * its field (an option since removed) or that someone else changed meanwhile is never sent back; an add sends the
+   * filled ones. `errors` also names the required fields left empty, typed or stored (T-2425a).
+   */
+  const texts: CustomTexts = { ...customTexts(customFields, vendor?.customFields), ...typed };
+  const readCustom = () => {
+    const changed = customFields.filter((f) => f.id in typed);
+    const read = vendor ? customFieldsBody(changed, typed) : customAnswersBody(changed, typed);
+    return { body: read.body, errors: { ...read.errors, ...missingRequired(customFields, texts) } };
+  };
+  const onCustom = (id: string, text: string | string[]) => {
+    touch();
+    setTyped((t) => ({ ...t, [id]: text }));
+    setCustomErrors((found) => without(found, id));
+    setProblems((found) => without(found, `${CUSTOM_PREFIX}${id}`));
+  };
 
   // The current manager stays choosable even when they are no longer an active Manager.
   const managerOptions = managers.data?.items.map((m) => ({ id: m.id, name: m.name })) ?? [];
@@ -194,7 +218,7 @@ export function VendorForm({
   const onEdit = (event: React.FormEvent<HTMLFormElement>) => {
     touch();
     if (!wizard || Object.keys(problems).length === 0) return;
-    const now = stepProblems(step, { text: read(event.currentTarget).text, payoutKind });
+    const now = stepProblems(step, { text: read(event.currentTarget).text, payoutKind, customErrors: readCustom().errors });
     setProblems((shown) => stillWrong(shown, now));
   };
 
@@ -203,10 +227,11 @@ export function VendorForm({
     if (formRef.current) {
       const { fields, text } = read(formRef.current);
       const payout = describePayoutTerms({ kind: fields.payoutKind, basisPoints: fields.payoutBasisPoints, flatPaise: fields.payoutFlatPaise, days: fields.payoutDays });
-      const reviewFields = { ...fields, vendorType, status, payout };
+      const custom = readCustom();
+      const reviewFields = { ...fields, vendorType, status, payout, custom: vendorCustomRows(customFields, custom.body) };
       setValues(VENDOR_WIZARD_STEPS.map((_, index) => vendorStepValue(index, reviewFields)));
       // The review reads the form as it is now; Edit on a card goes back to that step.
-      if (next === LAST_VENDOR_WIZARD_STEP) setReview({ sections: vendorReviewSections(reviewFields), missing: vendorReviewMissing({ text, payoutKind }) });
+      if (next === LAST_VENDOR_WIZARD_STEP) setReview({ sections: vendorReviewSections(reviewFields), missing: vendorReviewMissing({ text, payoutKind, customErrors: custom.errors }) });
     }
     setStep(next);
     setReached((r) => Math.max(r, next));
@@ -216,9 +241,10 @@ export function VendorForm({
     event.preventDefault();
     if (pending || submitting.current) return;
     const { fields, text } = read(event.currentTarget);
+    const custom = readCustom();
     // Enter or "Next" on a step before the last: check the step, then move on; nothing is sent yet.
     if (wizard && step < LAST_VENDOR_WIZARD_STEP) {
-      const found = stepProblems(step, { text, payoutKind });
+      const found = stepProblems(step, { text, payoutKind, customErrors: custom.errors });
       if (Object.keys(found).length > 0) {
         setProblems(found);
         setRefusals((n) => n + 1);
@@ -226,14 +252,21 @@ export function VendorForm({
       return;
     }
     // Add vendor checks every step first: the tabs open Review without Continue's checks (T-2386b).
-    const failing = wizard ? firstFailingStep({ text, payoutKind }) : null;
+    const failing = wizard ? firstFailingStep({ text, payoutKind, customErrors: custom.errors }) : null;
     if (failing) {
       setProblems(failing.problems);
       setStep(failing.step);
       setRefusals((n) => n + 1);
       return;
     }
-    const body = suspended ? fields : { ...fields, status };
+    if (!custom.body || Object.keys(custom.errors).length > 0) {
+      setCustomErrors(custom.errors);
+      setRefusals((n) => n + 1);
+      return;
+    }
+    // Sent even when empty, so the API checks the required ones.
+    const withCustom = customFields.length > 0 ? { ...fields, customFields: custom.body } : fields;
+    const body = suspended ? withCustom : { ...withCustom, status };
     const onSuccess = (saved: Vendor) => {
       toast.success(vendor ? `${saved.name} updated.` : `${saved.name} added.`);
       setLeaving(true);
@@ -381,6 +414,14 @@ export function VendorForm({
           </Field>
         </div>
         <VendorBaseFields vendor={vendor} draftText={draftText} baseState={baseState} onBaseState={(next) => { touch(); setBaseState(next); }} />
+        <CustomFieldInputs
+          fields={customFields}
+          texts={texts}
+          markRequired
+          errors={wizard ? customProblems(problems) : customErrors}
+          onChange={onCustom}
+        />
+        {wizard && customFields.length > 0 && <p className="text-xs text-muted-foreground">Save draft does not keep the additional details. Fill them in when you are ready to add the vendor.</p>}
         </section>
         <section hidden={!shown(1)} className={section}>
         {heading("Specialization and geography")}
@@ -583,6 +624,16 @@ export function VendorForm({
       </SheetFooter>
     </Form>
   );
+}
+
+/** `problems` without the one of `name`. */
+function without(problems: Record<string, string>, name: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(problems).filter(([key]) => key !== name));
+}
+
+/** The wizard's problems of the custom fields, by field id. */
+function customProblems(problems: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(problems).flatMap(([name, problem]) => (name.startsWith(CUSTOM_PREFIX) ? [[name.slice(CUSTOM_PREFIX.length), problem]] : [])));
 }
 
 /**

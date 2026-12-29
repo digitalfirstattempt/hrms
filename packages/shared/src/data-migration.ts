@@ -58,7 +58,7 @@ const EXTERNAL_ID: DataMigrationField = {
   key: "externalId",
   label: "Id in the old system",
   required: true,
-  aliases: ["id", "externalid", "sourceid", "recordid", "uniqueid", "oldid", "crmid", "atsid"],
+  aliases: ["id", "idintheoldsystem", "externalid", "sourceid", "recordid", "uniqueid", "oldid", "crmid", "atsid"],
 };
 
 /** The fields a column can fill, per entity, in the order the mapping step lists them. A candidate file takes every field of the candidate import (T-840). */
@@ -72,11 +72,11 @@ export const DATA_MIGRATION_FIELDS: Record<DataMigrationEntity, readonly DataMig
     { key: "address", label: "Address", required: false, aliases: ["address", "streetaddress", "billingaddress"] },
     { key: "city", label: "City", required: false, aliases: ["city", "town", "location"] },
     { key: "state", label: "State", required: false, aliases: ["state", "province"] },
-    owner("Manager's email (an active Manager or the Owner)", ["manageremail", "accountmanageremail", "managermail", "relationshipmanageremail"]),
+    owner("Manager's email (an active Manager or the Owner)", ["manageremail", "managersemail", "accountmanageremail", "managermail", "relationshipmanageremail"]),
   ],
   REQUIREMENT: [
     EXTERNAL_ID,
-    { key: "clientExternalId", label: "Client id in the old system", required: true, aliases: ["clientid", "clientexternalid", "accountid", "companyid", "customerid"] },
+    { key: "clientExternalId", label: "Client id in the old system", required: true, aliases: ["clientid", "clientidintheoldsystem", "clientexternalid", "accountid", "companyid", "customerid"] },
     { key: "title", label: "Job title", required: true, aliases: ["title", "jobtitle", "position", "role", "designation", "requirement", "jobname"] },
     { key: "openings", label: "Openings", required: false, aliases: ["openings", "vacancies", "positions", "headcount", "noofpositions", "count"] },
     { key: "status", label: "Status (open, on hold, closed)", required: false, aliases: ["status", "jobstatus", "requirementstatus"] },
@@ -87,8 +87,8 @@ export const DATA_MIGRATION_FIELDS: Record<DataMigrationEntity, readonly DataMig
   CANDIDATE: [
     EXTERNAL_ID,
     ...CANDIDATE_IMPORT_FIELDS,
-    { key: "jobExternalId", label: "Job id in the old system (adds the candidate to that job)", required: false, aliases: ["jobid", "requirementid", "jobexternalid", "positionid", "vacancyid", "openingid"] },
-    { key: "stage", label: "Stage on that job (Interested, CV submitted, Screening, Interview scheduled, Interview completed, Selected, Dropped)", required: false, aliases: ["stage", "pipelinestage", "jobstage", "candidatestage", "submissionstage"] },
-    owner("Owner's email (an active Manager, Team Lead or Recruiter)", ["owneremail", "ownermail", "recruiteremail", "assignedtoemail", "assigneeemail"]),
+    { key: "jobExternalId", label: "Job id in the old system (adds the candidate to that job)", required: false, aliases: ["jobid", "jobidintheoldsystem", "requirementid", "jobexternalid", "positionid", "vacancyid", "openingid"] },
+    { key: "stage", label: "Stage on that job (Interested, CV submitted, Screening, Interview scheduled, Interview completed, Selected, Dropped)", required: false, aliases: ["stage", "stageonthatjob", "pipelinestage", "jobstage", "candidatestage", "submissionstage"] },
+    owner("Owner's email (an active Manager, Team Lead or Recruiter)", ["owneremail", "ownersemail", "ownermail", "recruiteremail", "assignedtoemail", "assigneeemail"]),
   ],
 };

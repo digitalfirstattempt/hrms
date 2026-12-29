@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { saveBlob } from "@/lib/save-blob";
+import { useCan } from "@/lib/permissions";
 import { useDocRequestWrite, useDownloadDocRequestFile, useVendorDocRequestHistory, useVendorDocRequests, type DocRequestStep, type Vendor, type VendorDocRequest } from "./queries";
 
 const TONE: Record<VendorDocRequestStatus, Tone> = { REQUESTED: "info", SUBMITTED: "warning", CORRECTION_NEEDED: "danger", ACCEPTED: "success", CANCELLED: "neutral" };
@@ -49,6 +50,9 @@ const COPY: Record<DocRequestStep, { title: string; description: string; submit:
  * status it sends. An open request also stops the vendor being approved.
  */
 export function VendorDocumentRequests({ vendor, canWrite }: { vendor: Vendor; canWrite: boolean }) {
+  const canAsk = useCan("vendor_documents", "create") && canWrite;
+  const canFollowUp = useCan("vendor_documents", "edit") && canWrite;
+  const canAccept = useCan("vendor_documents", "approve") && canWrite;
   const requests = useVendorDocRequests(vendor.id);
   const [page, setPage] = useState(1);
   const history = useVendorDocRequestHistory(vendor.id, page);
@@ -64,13 +68,13 @@ export function VendorDocumentRequests({ vendor, canWrite }: { vendor: Vendor; c
         <h3 id="vendor-doc-requests-heading" className="text-sm font-semibold">
           Document requests
         </h3>
-        {canWrite && !vendor.archivedAt && (
+        {canAsk && !vendor.archivedAt && (
           <Button type="button" variant="outline" size="sm" disabled={rejected} onClick={() => setDialogue({ kind: "new" })}>
             <FilePlus /> Request a document
           </Button>
         )}
       </div>
-      {rejected && canWrite && <p className="text-xs text-muted-foreground">The review is rejected. Reopen it before you ask for documents.</p>}
+      {rejected && canAsk && <p className="text-xs text-muted-foreground">The review is rejected. Reopen it before you ask for documents.</p>}
       {requests.error ? (
         <LoadError error={requests.error} compact onRetry={() => void requests.refetch()} />
       ) : requests.isPending ? (
@@ -92,24 +96,28 @@ export function VendorDocumentRequests({ vendor, canWrite }: { vendor: Vendor; c
                 onDownload={(file) => download.mutate({ id: request.id, fileId: file.id }, { onSuccess: (blob) => saveBlob(blob, file.fileName), onError: (e) => toast.error(errorMessage(e)) })}
                 onPreview={(file) => setPreview({ title: `${request.label}: ${file.fileName}`, load: () => download.mutateAsync({ id: request.id, fileId: file.id }) })}
               />
-              {canWrite && request.canAct && (
+              {(canFollowUp || canAccept) && request.canAct && (
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setDialogue({ kind: "comment", request })}>
-                    <MessageSquare /> Comment
-                  </Button>
-                  {request.status === "SUBMITTED" && (
-                    <>
-                      <Button type="button" variant="outline" size="sm" onClick={() => setDialogue({ kind: "request-correction", request })}>
-                        <Undo2 /> Ask for correction
-                      </Button>
-                      <Button type="button" size="sm" onClick={() => setDialogue({ kind: "accept", request })}>
-                        <Check /> Accept
-                      </Button>
-                    </>
+                  {canFollowUp && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setDialogue({ kind: "comment", request })}>
+                      <MessageSquare /> Comment
+                    </Button>
                   )}
-                  <Button type="button" variant="outline" size="sm" onClick={() => setDialogue({ kind: "cancel", request })}>
-                    <X /> Cancel request
-                  </Button>
+                  {canFollowUp && request.status === "SUBMITTED" && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setDialogue({ kind: "request-correction", request })}>
+                      <Undo2 /> Ask for correction
+                    </Button>
+                  )}
+                  {canAccept && request.status === "SUBMITTED" && (
+                    <Button type="button" size="sm" onClick={() => setDialogue({ kind: "accept", request })}>
+                      <Check /> Accept
+                    </Button>
+                  )}
+                  {canFollowUp && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setDialogue({ kind: "cancel", request })}>
+                      <X /> Cancel request
+                    </Button>
+                  )}
                 </div>
               )}
             </li>

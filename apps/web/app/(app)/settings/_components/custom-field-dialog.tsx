@@ -162,7 +162,8 @@ function FieldForm({ entity, field, onDone }: { entity: CustomFieldEntity; field
       <div className="rounded-lg border bg-muted/30 p-3" data-testid="field-preview">
         <p className="mb-2 text-xs font-medium text-muted-foreground">Preview</p>
         <CustomFieldInputs
-          fields={[{ id: "preview", label: label.trim() || "Field name", type, options: list, hint: hint.trim() || null, requiredAtSubmission: candidate && atSubmission }]}
+          fields={[{ id: "preview", label: label.trim() || "Field name", type, options: list, hint: hint.trim() || null, requiredAtSubmission: candidate && atSubmission, required }]}
+          markRequired={!candidate}
           texts={previewTexts}
           errors={{}}
           onChange={(id, text) => setPreviewTexts((now) => ({ ...now, [id]: text }))}

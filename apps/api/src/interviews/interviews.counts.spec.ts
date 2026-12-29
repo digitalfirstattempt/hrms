@@ -1,4 +1,8 @@
-import { LINEUP_STATUS_SETS, type Role } from '@fa/shared';
+import {
+  INTERVIEW_LIST_STATUSES,
+  LINEUP_STATUS_SETS,
+  type Role,
+} from '@fa/shared';
 import { interviewScope } from '../common/data-scope.js';
 import { indiaDayStart } from '../common/date-only.js';
 import { interviewResultFilterWhere } from '../common/interview-outcome.js';
@@ -11,6 +15,7 @@ import type { ListInterviewsQuery } from './dto/list-interviews.query.js';
 import {
   InterviewsService,
   interviewCountQueries,
+  interviewTabQueries,
   lineupWhere,
   previousRange,
   timeFilter,
@@ -26,6 +31,10 @@ const caller = (role: Role) => ({
     role === 'RECRUITER' ? 'a1b2c3d4-0000-4000-8000-00000000000a' : null,
 });
 const ACTIVE = { submission: LIVE_SUBMISSION };
+const NO_TABS = {
+  all: 0,
+  ...Object.fromEntries(INTERVIEW_LIST_STATUSES.map((status) => [status, 0])),
+};
 
 function prismaMock(counts: number[] = []) {
   const count = vi.fn();
@@ -208,6 +217,7 @@ describe('InterviewsService.counts (T-2462)', () => {
         q.previous.thisWeek,
         q.previous.selected,
         q.previous.noShow,
+        ...interviewTabQueries({}),
       ];
       const calls = prisma.interview.count.mock.calls;
       expect(calls).toHaveLength(queries.length);
@@ -246,6 +256,7 @@ describe('InterviewsService.counts (T-2462)', () => {
       selected: 4,
       noShow: 1,
       previous: { today: 5, thisWeek: 9, selected: 6, noShow: 0 },
+      tabs: NO_TABS,
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction.mock.calls[0]?.[1]).toBe(READ_TRANSACTION);
@@ -262,6 +273,7 @@ describe('InterviewsService.counts (T-2462)', () => {
       selected: 0,
       noShow: 0,
       previous: { today: 0, thisWeek: 0, selected: 0, noShow: 0 },
+      tabs: NO_TABS,
     });
   });
 
@@ -318,6 +330,99 @@ describe('InterviewsService.counts (T-2462)', () => {
     );
     expect(pending).toContainEqual(
       timeFilter({ when: 'PAST' }, new Date('2026-12-09T06:00:00.000Z')).list,
+    );
+  });
+});
+
+describe('InterviewsService.counts: the status tabs (T-2377a)', () => {
+  const NOW = '2026-12-09T06:00:00.000Z';
+  const CARDS = 10;
+  const FILTERS = {
+    when: 'PAST',
+    q: 'deepa',
+    from: '2026-12-07',
+    to: '2026-12-13',
+  } as const;
+
+  it('names every tab, Hold, Not interested and Cancelled included', async () => {
+    at(NOW);
+    const cards = Array.from({ length: CARDS }, () => 0);
+    const out = await service(
+      prismaMock([...cards, 40, 30, 9, 1, 5, 8, 4, 2, 7, 6, 3]),
+    ).counts(caller('MANAGER'), FILTERS);
+    expect(out.tabs).toEqual({
+      all: 40,
+      SCHEDULED: 30,
+      RESCHEDULED: 9,
+      NO_SHOW: 1,
+      CANCELLED: 5,
+      COMPLETED: 8,
+      SELECTED: 4,
+      REJECTED: 2,
+      NOT_INTERESTED: 7,
+      HOLD: 6,
+      PENDING: 3,
+    });
+  });
+
+  it.each<Role>(['BOSS', 'MANAGER', 'TL', 'RECRUITER'])(
+    'counts each tab with the where the list has for it, for %s, in one transaction',
+    async (role) => {
+      at(NOW);
+      const prisma = prismaMock();
+      await service(prisma).counts(caller(role), FILTERS);
+      const wheres = prisma.interview.count.mock.calls
+        .slice(CARDS)
+        .map(([args]) => args.where);
+      const pre = { phase: 'PRE_ATTENDANCE' } as const;
+      // What the web's list sends for All and for each `?status=`.
+      const lists: Partial<ListInterviewsQuery>[] = [
+        pre,
+        { ...pre, preAttendance: 'SCHEDULED' },
+        { ...pre, preAttendance: 'RESCHEDULED' },
+        { ...pre, preAttendance: 'NO_SHOW' },
+        { preAttendance: 'CANCELLED' },
+        { status: 'COMPLETED' },
+        { result: 'SELECTED' },
+        { result: 'REJECTED' },
+        { result: 'NOT_INTERESTED' },
+        { result: 'HOLD' },
+        { ...pre, result: 'PENDING' },
+      ];
+      expect(wheres).toHaveLength(lists.length);
+      for (const [i, list] of lists.entries()) {
+        expect(wheres[i]).toEqual(
+          await listWhere(role, { ...FILTERS, ...list }),
+        );
+      }
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.interview.findMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes a dashboard outcome on every tab, and counts All of it without the phase', () => {
+    const [all, ...tabs] = interviewTabQueries({
+      when: 'TODAY',
+      outcome: 'SELECTED',
+    });
+    expect(all).toEqual({ when: 'TODAY', outcome: 'SELECTED' });
+    for (const tab of tabs) expect(tab.outcome).toBe('SELECTED');
+  });
+
+  it('counts All of Today as every round not cancelled, as its list does', () => {
+    expect(interviewTabQueries({ when: 'TODAY' })[0]).toEqual({
+      when: 'TODAY',
+      outcome: 'ALL',
+    });
+  });
+
+  it('leaves the cards alone: they ignore the filters', async () => {
+    at(NOW);
+    const [plain, filtered] = [prismaMock(), prismaMock()];
+    await service(plain).counts(caller('TL'));
+    await service(filtered).counts(caller('TL'), FILTERS);
+    expect(filtered.interview.count.mock.calls.slice(0, CARDS)).toEqual(
+      plain.interview.count.mock.calls.slice(0, CARDS),
     );
   });
 });

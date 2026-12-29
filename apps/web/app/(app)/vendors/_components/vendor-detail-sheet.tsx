@@ -1,6 +1,6 @@
 "use client";
 
-import { canManage, canViewVendorOnboarding, canWorkVendorDocRequests, canWriteVendors, VENDOR_REGISTRATION_SOURCE_LABEL, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
+import { canWorkVendorDocRequests, canWriteVendors, VENDOR_REGISTRATION_SOURCE_LABEL, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
 import { Archive, ListChecks, Pencil, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -13,6 +13,8 @@ import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTit
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorCode } from "@/lib/codes";
 import { errorMessage } from "@/lib/api/errors";
+import { useCustomFields } from "@/lib/custom-field-list";
+import { customValueLabel } from "@/lib/custom-fields";
 import { formatDateTime } from "@/lib/datetime";
 import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -61,10 +63,19 @@ export function VendorDetailSheet({
 function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose: () => void; onEdit: (vendor: Vendor) => void }) {
   const me = useCurrentUser();
   const { data: vendor, error } = useVendor(vendorId);
+  // The field names, for every role that opens a vendor (Accounts too, D-22425). A hidden field is never listed.
+  const customFields = useCustomFields("VENDOR");
   const archive = useArchiveVendor();
   const mayEdit = useCan("vendors", "edit");
   const mayArchive = useCan("vendors", "delete");
   const mayAssign = useCan("vendors", "assign");
+  const seesStatement = useCan("vendor_statement", "view");
+  const seesOnboarding = useCan("vendor_onboarding", "view");
+  const seesRecruiter = useCan("vendor_recruiters", "view");
+  const seesCovers = useCan("vendor_covers", "view");
+  const seesPapers = useCan("vendor_documents", "view");
+  const seesPayouts = useCan("vendor_payouts", "view");
+  const seesSeats = useCan("vendor_logins", "view");
   const [confirming, setConfirming] = useState(false);
 
   if (error) {
@@ -98,7 +109,9 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
   }
 
   const archived = vendor.archivedAt !== null;
-  const canWrite = mayEdit && canWriteVendors(me.role) && !archived;
+  // The sections with their own permission check it themselves: `live` only says the vendor can still change.
+  const live = canWriteVendors(me.role) && !archived;
+  const canWrite = mayEdit && live;
 
   const onArchive = () => {
     archive.mutate(vendor.id, {
@@ -146,6 +159,8 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
     { label: "Payout note", value: vendor.payoutTerms, wide: true },
   ];
 
+  const custom: DetailItem[] = (customFields.data?.items ?? []).map((f) => ({ label: f.label, value: customValueLabel(f, vendor.customFields[f.id]), wide: f.type === "TEXTAREA" }));
+
   return (
     <>
       <SheetHeader>
@@ -158,10 +173,12 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         </div>
         <SheetDescription>{vendor.city}</SheetDescription>
         <div className="mt-2 flex flex-wrap gap-2">
-          <Link href={`/vendors/statement?vendor=${vendor.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <ScrollText /> Statement
-          </Link>
-          {canViewVendorOnboarding(me.role) && (
+          {seesStatement && (
+            <Link href={`/vendors/statement?vendor=${vendor.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <ScrollText /> Statement
+            </Link>
+          )}
+          {seesOnboarding && (
             <Link href={`/vendors/onboarding?open=${vendor.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
               <ListChecks /> Onboarding
             </Link>
@@ -189,15 +206,16 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           <DetailList title="Contact" items={contact} />
           <DetailList title="Location" items={location} />
           <DetailList title="Payout and tax" items={payouts} />
+          <DetailList title="Additional details" items={custom} />
         </div>
-        {canWriteVendors(me.role) && <VendorRecruiter vendor={vendor} canWrite={canWrite} />}
-        {canManage(me.role) && <VendorCovers vendor={vendor} canSet={canWrite && vendor.recruiter !== null} />}
+        {seesRecruiter && <VendorRecruiter vendor={vendor} canWrite={live} />}
+        {seesCovers && <VendorCovers vendor={vendor} canSet={live && vendor.recruiter !== null} />}
         <VendorVerification vendor={vendor} canWrite={canWrite} />
-        <VendorAllDocuments vendor={vendor} canWrite={canWrite} canSeeArchived={canWorkVendorDocRequests(me.role)} />
-        <VendorDocumentRequests vendor={vendor} canWrite={canWrite} />
+        {seesPapers && <VendorAllDocuments vendor={vendor} canWrite={live} canSeeArchived={canWorkVendorDocRequests(me.role)} />}
+        {seesPapers && <VendorDocumentRequests vendor={vendor} canWrite={live} />}
         <VendorIdentity vendor={vendor} canWrite={canWrite} />
         <VendorCapsSection vendor={vendor} />
-        <VendorPayouts vendorId={vendor.id} />
+        {seesPayouts && <VendorPayouts vendorId={vendor.id} />}
         <VendorCommercial vendor={vendor} canWrite={canWrite} />
         <VendorAgreement vendor={vendor} canWrite={canWrite} />
         <VendorDocuments vendor={vendor} canWrite={canWrite} />
@@ -205,7 +223,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         {mayAssign && <VendorRequirements vendor={vendor} canWrite={!archived} />}
         <VendorLogin vendor={vendor} canWrite={canWrite} />
         {/* Seat names and emails are the vendor's staff: Owner and Managers only (the API refuses the rest). */}
-        {canWriteVendors(me.role) && <VendorSeats vendor={vendor} canWrite={canWrite} />}
+        {seesSeats && <VendorSeats vendor={vendor} canWrite={live} />}
         <VendorSuspension vendor={vendor} canWrite={canWrite} />
       </SheetBody>
       <ArchiveDialog

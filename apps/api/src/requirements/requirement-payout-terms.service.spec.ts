@@ -6,6 +6,7 @@ import {
 import { ROLES, type Role } from '@fa/shared';
 import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { MAX_UNSET_RECRUITERS } from './dto/requirement-payout-term.dto.js';
 import {
   clearPayoutTermIn,
   readableChangesWhere,
@@ -155,8 +156,14 @@ describe('RequirementPayoutTermsService', () => {
       },
       requirementAssignment: {
         findFirst: vi.fn().mockResolvedValue({ id: 'a1' }),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            user: { id: 'rec2', name: 'Deepa Two', role: 'RECRUITER' },
+          },
+        ]),
       },
       vendorRequirement: {
+        count: vi.fn().mockResolvedValue(3),
         findFirst: vi.fn().mockResolvedValue({ id: 'v1' }),
         findMany: vi
           .fn()
@@ -357,6 +364,60 @@ describe('RequirementPayoutTermsService', () => {
     const r = await svc.list(caller('RECRUITER', 'me'), 'r1', page);
     expect(r.unsetVendors).toEqual([]);
     expect(prisma.vendorRequirement.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each(['BOSS', 'MANAGER'] as const)(
+    'list names the recruiters on the job with no term for %s, whatever page of terms is read (T-2140)',
+    async (role) => {
+      const { prisma, svc } = setup();
+      prisma.requirementPayoutTerm.count.mockResolvedValue(150);
+      const page = await svc.list(caller(role), 'r1', {
+        page: 2,
+        pageSize: 100,
+      } as never);
+      expect(page.unsetRecruiters).toEqual([
+        { id: 'rec2', name: 'Deepa Two', role: 'RECRUITER' },
+      ]);
+      // The database compares with every term on this job, not with the page; and the read is bounded.
+      expect(prisma.requirementAssignment.findMany).toHaveBeenCalledWith({
+        where: {
+          requirementId: 'r1',
+          user: { payoutTermsFor: { none: { requirementId: 'r1' } } },
+        },
+        select: { user: { select: { id: true, name: true, role: true } } },
+        orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }],
+        take: MAX_UNSET_RECRUITERS,
+      });
+      expect(page.vendorCount).toBe(3);
+      expect(prisma.vendorRequirement.count).toHaveBeenCalledWith({
+        where: { requirementId: 'r1' },
+      });
+    },
+  );
+
+  it.each(ROLES.filter((r) => r !== 'BOSS' && r !== 'MANAGER'))(
+    'list tells %s nothing about who else is on the job (T-2140)',
+    async (role) => {
+      const { prisma, svc } = setup();
+      const page = await svc.list(caller(role), 'r1', {
+        page: 1,
+        pageSize: 10,
+      } as never);
+      expect(page.unsetRecruiters).toEqual([]);
+      expect(page.vendorCount).toBe(0);
+      expect(prisma.requirementAssignment.findMany).not.toHaveBeenCalled();
+      expect(prisma.vendorRequirement.count).not.toHaveBeenCalled();
+    },
+  );
+
+  it('list of a requirement out of scope is a 404 before anyone on it is read (T-2140)', async () => {
+    const { prisma, svc } = setup({
+      requirement: { findFirst: vi.fn().mockResolvedValue(null) },
+    });
+    await expect(
+      svc.list(caller('MANAGER'), 'r1', { page: 1, pageSize: 10 } as never),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.requirementAssignment.findMany).not.toHaveBeenCalled();
   });
 
   describe('margin against the client fee (T-2431, CH-04)', () => {

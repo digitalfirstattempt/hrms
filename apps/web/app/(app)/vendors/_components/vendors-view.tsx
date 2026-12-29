@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { CustomValueFilter, customFilterQuery } from "@/components/patterns/custom-value-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { FiltersPopover, clearFilterParams } from "@/components/patterns/filters-popover";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -17,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { vendorCode } from "@/lib/codes";
+import { useCustomFields } from "@/lib/custom-field-list";
 import { useListParams } from "@/lib/list-params";
 import { useCreatePageFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
@@ -109,11 +111,13 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
 
   const managers = useManagerOptions(meIsOwner);
   const recruiters = useVendorRecruiterOptions(canWrite);
-  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, filesWaiting, ownerId, recruiterId, unmapped, page, pageSize: DEFAULT_PAGE_SIZE });
+  const customFields = useCustomFields("VENDOR").data?.items ?? [];
+  const custom = customFilterQuery(customFields, searchParams);
+  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, filesWaiting, ownerId, recruiterId, unmapped, ...custom, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || specialty || verification || reviewDue || filesWaiting || ownerId || recruiterParam);
+  const filtered = Boolean(q || status || specialty || verification || reviewDue || filesWaiting || ownerId || recruiterParam || custom.customField);
   const addButton = canCreate && (
     <Link href={vendorNewHref()} className={buttonVariants()}>
       <Plus /> Add vendor
@@ -152,7 +156,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          <FiltersPopover active={vendorPanelCount({ verification, specialty, reviewDue, filesWaiting, recruiter: recruiterParam, ownerId })} onClearAll={() => setParams(clearFilterParams(VENDOR_PANEL_KEYS))}>
+          <FiltersPopover active={vendorPanelCount({ verification, specialty, reviewDue, filesWaiting, recruiter: recruiterParam, ownerId, customField: custom.customField })} onClearAll={() => setParams(clearFilterParams(VENDOR_PANEL_KEYS))}>
             <Select value={verification ?? ALL} onValueChange={(v) => setParams({ verification: v === ALL ? null : v, page: null })}>
               <SelectTrigger className="w-full" aria-label="Filter by onboarding review">
                 <SelectValue />
@@ -222,6 +226,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                 </SelectContent>
               </Select>
             )}
+            <CustomValueFilter fields={customFields} params={searchParams} setParams={setParams} />
           </FiltersPopover>
         </div>
 

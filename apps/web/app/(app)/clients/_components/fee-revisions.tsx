@@ -1,6 +1,6 @@
 "use client";
 
-import { canDecideFeeRevision, CLIENT_COMMERCIAL_MODEL_LABEL, FEE_REVISION_NOTE_MAX, FEE_REVISION_STATUS_LABEL, type FeeRevisionStatus } from "@fa/shared";
+import { CLIENT_COMMERCIAL_MODEL_LABEL, FEE_REVISION_NOTE_MAX, FEE_REVISION_STATUS_LABEL, type FeeRevisionStatus } from "@fa/shared";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { TermLines } from "./term-lines";
 import { useDecideRevision, useFeeRevisions, type FeeRevision } from "./commercial-queries";
 
@@ -30,12 +31,14 @@ function period(r: FeeRevision) {
 
 function Revision({ clientId, revision, canWrite }: { clientId: string; revision: FeeRevision; canWrite: boolean }) {
   const me = useCurrentUser();
+  const mayDecide = useCan("client_fee_revisions", "approve");
+  const mayRequest = useCan("client_fee_revisions", "create");
   const decide = useDecideRevision(clientId);
   const [rejecting, setRejecting] = useState(false);
   const waiting = revision.status === "PENDING" && canWrite;
   const mine = revision.requestedBy.id === me.id;
   // The Owner may decide their own request; everyone else is checked by someone else (D-336).
-  const canDecide = waiting && canDecideFeeRevision(me.role) && (!mine || me.role === "BOSS");
+  const canDecide = waiting && mayDecide && (!mine || me.role === "BOSS");
 
   const run = (decision: Parameters<typeof decide.mutate>[0]["decision"], text: string) =>
     decide.mutate(
@@ -84,7 +87,7 @@ function Revision({ clientId, revision, canWrite }: { clientId: string; revision
               </Button>
             </>
           )}
-          {mine && (
+          {mine && mayRequest && (
             <Button type="button" variant="ghost" size="sm" disabled={decide.isPending} onClick={() => run({ action: "cancel" }, "Revision cancelled.")}>
               Cancel request
             </Button>

@@ -15,11 +15,11 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { REENGAGE_ROLES } from '@fa/shared';
 import { HttpCode } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import {
   CandidateContactPage,
@@ -41,11 +41,11 @@ import { ReengagementService } from './reengagement.service.js';
  * scope; Accounts gets 403.
  */
 @Controller()
-@Roles(...REENGAGE_ROLES)
 export class ReengagementController {
   constructor(private readonly reengagement: ReengagementService) {}
 
   @Get('re-engagement')
+  @RequirePermission('reengagement', 'view')
   @ApiOkResponse({ type: ReengagementPage })
   @ApiForbiddenResponse({ description: 'Your role cannot see candidates.' })
   list(
@@ -56,6 +56,7 @@ export class ReengagementController {
   }
 
   @Get('candidates/:candidateId/contacts')
+  @RequirePermission('reengagement', 'view')
   @ApiOkResponse({ type: CandidateContactPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   contacts(
@@ -67,6 +68,7 @@ export class ReengagementController {
   }
 
   @Post('candidates/:candidateId/contacts')
+  @RequirePermission('reengagement', 'create')
   @ApiCreatedResponse({ type: CandidateContactResponse })
   @ApiBadRequestResponse({ description: 'A field is missing or too long.' })
   @ApiNotFoundResponse({
@@ -86,6 +88,7 @@ export class ReengagementController {
 
   /** The same contact for many candidates (T-2458, D-22458a); on its own path so it never meets `candidates/:id`. */
   @Post('candidate-contacts/bulk')
+  @RequirePermission('reengagement', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: BulkContactResponse })
   @ApiBadRequestResponse({

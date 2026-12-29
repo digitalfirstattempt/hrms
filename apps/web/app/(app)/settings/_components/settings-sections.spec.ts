@@ -1,4 +1,4 @@
-import { ROLES, type Role } from "@fa/shared";
+import { ROLES, defaultPermission, type Role } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SETTINGS_SECTION,
@@ -12,12 +12,15 @@ import {
   settingsSectionHref,
   visibleSettingsGroups,
   visibleSettingsSections,
+  type SettingsViewer,
 } from "./settings-sections";
 
 const PERSONAL = ["profile", "password", "two-step", "security", "automation-approvals", "notification-sound"];
-const ACCOUNTS_READ = ["branding", "contributions", "payroll-cycle"];
-const ids = (role: Role) => visibleSettingsSections(role).map((s) => s.id);
-const groupTitles = (role: Role) => visibleSettingsGroups(role).map((g) => g.title);
+const ACCOUNTS_READ = ["company", "branding", "contributions", "payroll-cycle"];
+/** What `useCan("payroll_settings", "view")` answers for the role when the Owner set no override. */
+const viewer = (role: Role, seesPayroll = defaultPermission(role, "payroll_settings", "view")): SettingsViewer => ({ role, seesPayroll });
+const ids = (role: Role) => visibleSettingsSections(viewer(role)).map((s) => s.id);
+const groupTitles = (role: Role) => visibleSettingsGroups(viewer(role)).map((g) => g.title);
 
 describe("settings section list (T-2371, spec section 6)", () => {
   it("keeps the 32 sections, each id once, every group used", () => {
@@ -27,7 +30,7 @@ describe("settings section list (T-2371, spec section 6)", () => {
   });
 
   it("lists the groups and their sections in the spec's order", () => {
-    expect(visibleSettingsGroups("BOSS").map((g) => [g.title, g.sections.map((s) => s.title)])).toEqual([
+    expect(visibleSettingsGroups(viewer("BOSS")).map((g) => [g.title, g.sections.map((s) => s.title)])).toEqual([
       ["My account", ["Your profile", "Change password", "Two-step verification", "Devices and sign-ins", "Approvals for you", "Notification sound"]],
       ["Company", ["Company details", "Agency branding", "Configuration"]],
       ["Attendance & leave", ["Leave policy", "Shifts", "Attendance rules"]],
@@ -44,10 +47,10 @@ describe("visible sections per role", () => {
     expect(ids("BOSS")).toEqual(SETTINGS_SECTIONS.map((s) => s.id));
   });
 
-  it("shows Accounts the personal six plus the three read-only sections, nothing else", () => {
+  it("shows Accounts the personal six plus the four read-only sections, nothing else", () => {
     expect(ids("ACCOUNTS")).toEqual([...PERSONAL, ...ACCOUNTS_READ]);
     expect(groupTitles("ACCOUNTS")).toEqual(["My account", "Company", "Payroll"]);
-    expect(visibleSettingsGroups("ACCOUNTS").find((g) => g.id === "company")?.sections.map((s) => s.id)).toEqual(["branding"]);
+    expect(visibleSettingsGroups(viewer("ACCOUNTS")).find((g) => g.id === "company")?.sections.map((s) => s.id)).toEqual(["company", "branding"]);
   });
 
   it.each(["MANAGER", "TL", "RECRUITER"] as const)("shows %s only the personal six in one group", (role) => {
@@ -58,38 +61,54 @@ describe("visible sections per role", () => {
   it("gives every role the personal sections and only the Owner an owner-only one", () => {
     for (const role of ROLES) {
       expect(ids(role).slice(0, PERSONAL.length)).toEqual(PERSONAL);
-      expect(canSeeSettingsSection(role, { audience: "owner" })).toBe(role === "BOSS");
-      expect(canSeeSettingsSection(role, { audience: "costs" })).toBe(role === "BOSS" || role === "ACCOUNTS");
-      expect(canSeeSettingsSection(role, { audience: "everyone" })).toBe(true);
+      expect(canSeeSettingsSection(viewer(role), { audience: "owner" })).toBe(role === "BOSS");
+      expect(canSeeSettingsSection(viewer(role), { audience: "company" })).toBe(role === "BOSS" || role === "ACCOUNTS");
+      expect(canSeeSettingsSection(viewer(role), { audience: "everyone" })).toBe(true);
     }
+  });
+});
+
+describe("payroll sections follow payroll_settings.view (T-2135)", () => {
+  it("hides both from Accounts when the Owner blocks it, and keeps the company sections", () => {
+    const blocked = viewer("ACCOUNTS", false);
+    expect(visibleSettingsSections(blocked).map((s) => s.id)).toEqual([...PERSONAL, "company", "branding"]);
+    expect(visibleSettingsGroups(blocked).map((g) => g.title)).toEqual(["My account", "Company"]);
+    for (const id of ["contributions", "payroll-cycle"]) expect(resolveSettingsSection(blocked, id).id).toBe("profile");
+    expect(resolveSettingsSection(blocked, "company").id).toBe("company");
+  });
+
+  it("gives the company sections by role, not by the payroll permission", () => {
+    expect(canSeeSettingsSection(viewer("MANAGER", true), { audience: "company" })).toBe(false);
+    expect(canSeeSettingsSection(viewer("MANAGER", true), { audience: "payroll" })).toBe(true);
+    for (const role of ROLES) expect(canSeeSettingsSection(viewer(role), { audience: "payroll" })).toBe(role === "BOSS" || role === "ACCOUNTS");
   });
 });
 
 describe("resolveSettingsSection", () => {
   it("opens Your profile by default", () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe("profile");
-    expect(resolveSettingsSection("BOSS", null).id).toBe("profile");
-    expect(resolveSettingsSection("RECRUITER", undefined).id).toBe("profile");
-    expect(resolveSettingsSection("BOSS", "").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), null).id).toBe("profile");
+    expect(resolveSettingsSection(viewer("RECRUITER"), undefined).id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), "").id).toBe("profile");
   });
 
   it("opens a section the role sees", () => {
-    expect(resolveSettingsSection("BOSS", "shifts").id).toBe("shifts");
-    expect(resolveSettingsSection("ACCOUNTS", "payroll-cycle").id).toBe("payroll-cycle");
-    expect(resolveSettingsSection("RECRUITER", "two-step").id).toBe("two-step");
+    expect(resolveSettingsSection(viewer("BOSS"), "shifts").id).toBe("shifts");
+    expect(resolveSettingsSection(viewer("ACCOUNTS"), "payroll-cycle").id).toBe("payroll-cycle");
+    expect(resolveSettingsSection(viewer("RECRUITER"), "two-step").id).toBe("two-step");
   });
 
   it("falls back to the default for a section the role may not see", () => {
-    expect(resolveSettingsSection("ACCOUNTS", "shifts").id).toBe("profile");
-    expect(resolveSettingsSection("RECRUITER", "branding").id).toBe("profile");
-    expect(resolveSettingsSection("MANAGER", "permissions").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("ACCOUNTS"), "shifts").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("RECRUITER"), "branding").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("MANAGER"), "permissions").id).toBe("profile");
   });
 
   it("falls back to the default for an unknown id, case and spacing included", () => {
-    expect(resolveSettingsSection("BOSS", "nope").id).toBe("profile");
-    expect(resolveSettingsSection("BOSS", "Shifts").id).toBe("profile");
-    expect(resolveSettingsSection("BOSS", " shifts").id).toBe("profile");
-    expect(resolveSettingsSection("BOSS", "settings-shifts").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), "nope").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), "Shifts").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), " shifts").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), "settings-shifts").id).toBe("profile");
   });
 });
 
@@ -114,15 +133,15 @@ describe("old anchors", () => {
   });
 
   it("keeps the role check after the mapping: a forbidden anchor still opens the default", () => {
-    expect(resolveSettingsSection("RECRUITER", settingsSectionFromHash("#settings-shifts")).id).toBe("profile");
+    expect(resolveSettingsSection(viewer("RECRUITER"), settingsSectionFromHash("#settings-shifts")).id).toBe("profile");
   });
 });
 
 describe("custom fields section (T-2424)", () => {
   it("is Owner only and replaces candidate-fields", () => {
-    expect(resolveSettingsSection("BOSS", "custom-fields").id).toBe("custom-fields");
-    expect(resolveSettingsSection("MANAGER", "custom-fields").id).toBe("profile");
-    expect(resolveSettingsSection("BOSS", "candidate-fields").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), "custom-fields").id).toBe("custom-fields");
+    expect(resolveSettingsSection(viewer("MANAGER"), "custom-fields").id).toBe("profile");
+    expect(resolveSettingsSection(viewer("BOSS"), "candidate-fields").id).toBe("profile");
     expect(settingsSectionFromHash("#settings-candidate-fields")).toBeNull();
   });
 

@@ -18,6 +18,7 @@ import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/permissions";
 import { ConfirmReplacementBilling } from "./confirm-replacement-billing";
 import { EligibilityPanel } from "./eligibility-panel";
 import { useBillableJoinings, useCreateInvoiceDraft, useInvoiceEligibility, useRaiseInvoice, type BillableJoining, type EligibilityBody, type Invoice } from "./queries";
@@ -67,6 +68,7 @@ export function RaiseInvoiceSheet({
 function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMissing: boolean; prefill: RaisePrefill | null; onDone: () => void; onRaised: (invoice: Invoice) => void }) {
   const raise = useRaiseInvoice();
   const saveDraft = useCreateInvoiceDraft();
+  const canDraft = useCan("invoice_drafts", "create");
   const [text, setText] = useState(prefill?.candidate ?? "");
   const q = useDeferredValue(text.trim());
   const [page, setPage] = useState(1);
@@ -325,9 +327,11 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="button" variant="secondary" onClick={submitDraft} disabled={saveDraft.isPending || pickedList.length === 0}>
-          <FilePen /> {saveDraft.isPending ? "Saving…" : "Save as draft"}
-        </Button>
+        {canDraft && (
+          <Button type="button" variant="secondary" onClick={submitDraft} disabled={saveDraft.isPending || pickedList.length === 0}>
+            <FilePen /> {saveDraft.isPending ? "Saving…" : "Save as draft"}
+          </Button>
+        )}
         <Button type="submit" disabled={raise.isPending || pickedList.length === 0 || settingsMissing || !eligibilityOk || (needsConfirm && !confirmReplacement)}>
           <FileText /> {raise.isPending ? "Raising…" : "Raise invoice"}
         </Button>

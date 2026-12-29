@@ -145,7 +145,11 @@ const service = (prisma: object, grace = 0, idle = 10) =>
   new AttendanceService(
     prisma as unknown as PrismaService,
     {
-      rules: vi.fn().mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+      rules: vi.fn().mockResolvedValue({
+        weeklyOffs: [],
+        weeklyOffScopes: [],
+        holidays: new Map(),
+      }),
     } as unknown as LeavePolicyService,
     { get: vi.fn().mockResolvedValue(10) } as unknown as AppSettingsService,
     rulesOf(10, grace, idle),
@@ -530,9 +534,11 @@ describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', 
     const svc = new AttendanceService(
       prisma as unknown as PrismaService,
       {
-        rules: vi
-          .fn()
-          .mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+        rules: vi.fn().mockResolvedValue({
+          weeklyOffs: [],
+          weeklyOffScopes: [],
+          holidays: new Map(),
+        }),
       } as unknown as LeavePolicyService,
       {
         get: vi.fn().mockResolvedValue(target),
@@ -653,9 +659,11 @@ describe('AttendanceService.creditImportedCompOff (T-2318, D-22318)', () => {
     const svc = new AttendanceService(
       prisma as unknown as PrismaService,
       {
-        agencyRules: vi
-          .fn()
-          .mockResolvedValue({ weeklyOffs: [], holidays: new Map(holidays) }),
+        agencyRules: vi.fn().mockResolvedValue({
+          weeklyOffs: [],
+          weeklyOffScopes: [],
+          holidays: new Map(holidays),
+        }),
       } as unknown as LeavePolicyService,
       { get: vi.fn().mockResolvedValue(10) } as unknown as AppSettingsService,
       rulesOf(10),
@@ -698,6 +706,17 @@ describe('AttendanceService.creditImportedCompOff (T-2318, D-22318)', () => {
     );
     expect(await other.svc.creditImportedCompOff(days)).toBe(0);
     expect(other.createMany).not.toHaveBeenCalled();
+  });
+
+  it('still credits the other days when one write fails', async () => {
+    const { createMany, svc } = setup(
+      [IMPORTED(), { ...IMPORTED(), id: 'a2' }],
+      [[DAY, { name: 'Founders day', departments: [] }]],
+    );
+    createMany.mockRejectedValueOnce(new Error('db down'));
+    expect(await svc.creditImportedCompOff(days)).toBe(1);
+    expect(createMany).toHaveBeenCalledTimes(2);
+    expect(createMany.mock.calls[1]?.[0].data[0].attendanceDayId).toBe('a2');
   });
 
   it('counts nothing when the credit already exists (duplicate) and never throws', async () => {
@@ -1500,6 +1519,7 @@ describe('AttendanceService.sweepShortfalls (T-2042, T-2190)', () => {
     ]);
     const agencyRules = vi.fn().mockResolvedValue({
       weeklyOffs: [],
+      weeklyOffScopes: [],
       holidays: new Map(opts.holidays ?? []),
     });
     const svc = new AttendanceService(
@@ -1711,9 +1731,11 @@ describe('AttendanceService.checkOut: failure logging', () => {
     const svc = new AttendanceService(
       prisma as unknown as PrismaService,
       {
-        rules: vi
-          .fn()
-          .mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+        rules: vi.fn().mockResolvedValue({
+          weeklyOffs: [],
+          weeklyOffScopes: [],
+          holidays: new Map(),
+        }),
       } as unknown as LeavePolicyService,
       { get: vi.fn() } as unknown as AppSettingsService,
       {
@@ -1823,9 +1845,11 @@ describe('AttendanceService: logged failures name the error, never its message',
     const svc = new AttendanceService(
       prisma as unknown as PrismaService,
       {
-        agencyRules: vi
-          .fn()
-          .mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+        agencyRules: vi.fn().mockResolvedValue({
+          weeklyOffs: [],
+          weeklyOffScopes: [],
+          holidays: new Map(),
+        }),
       } as unknown as LeavePolicyService,
       { get: vi.fn() } as unknown as AppSettingsService,
       rulesOf(480),
@@ -1850,9 +1874,11 @@ describe('AttendanceService.month: leaves and holidays of the person', () => {
       employeeType: null,
       ...DAY_SHIFT,
     });
-    const policyRules = vi
-      .fn()
-      .mockResolvedValue({ weeklyOffs: [], holidays: new Map() });
+    const policyRules = vi.fn().mockResolvedValue({
+      weeklyOffs: [],
+      weeklyOffScopes: [],
+      holidays: new Map(),
+    });
     const svc = new AttendanceService(
       prisma as unknown as PrismaService,
       { rules: policyRules } as unknown as LeavePolicyService,
@@ -1877,8 +1903,12 @@ describe('AttendanceService.month: leaves and holidays of the person', () => {
       caller('BOSS').agencyId,
       '2026-10-01',
       '2026-10-31',
-      undefined,
-      'Sales',
+      // The whole person, so their weekly offs resolve by employee, group and department (T-2331a).
+      expect.objectContaining({
+        id: OTHER,
+        department: 'Sales',
+        employeeType: null,
+      }),
     );
   });
 });

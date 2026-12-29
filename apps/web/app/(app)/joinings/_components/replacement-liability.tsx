@@ -1,11 +1,10 @@
 "use client";
 
-import { canDecideVendorLiability, canRecordVendorLiability } from "@fa/shared";
 import { PayoutLiabilitySheet } from "@/app/(app)/payments/_components/payout-liability-sheet";
 import { useVendorPayoutList } from "@/app/(app)/payments/_components/queries";
 import { LoadError } from "@/components/patterns/load-error";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import type { ReplacementCase } from "./queries";
 
 /**
@@ -19,11 +18,12 @@ export function ReplacementLiability({ row, onOpenChange }: { row: ReplacementCa
 }
 
 function Loaded({ row, onOpenChange }: { row: ReplacementCase; onOpenChange: (open: boolean) => void }) {
-  const role = useCurrentUser().role;
+  const canRecord = useCan("vendor_recoveries", "create");
+  const canDecide = useCan("vendor_recoveries", "approve");
   const { data, error } = useVendorPayoutList({ joiningId: row.originalJoining.id, page: 1, pageSize: 1 });
   const payout = data?.items[0];
   if (payout) {
-    return <PayoutLiabilitySheet payout={payout} canRecord={canRecordVendorLiability(role)} canDecide={canDecideVendorLiability(role)} onOpenChange={onOpenChange} />;
+    return <PayoutLiabilitySheet payout={payout} canRecord={canRecord} canDecide={canDecide} onOpenChange={onOpenChange} />;
   }
   if (!data && !error) return null;
   return (

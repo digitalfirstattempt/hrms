@@ -15,10 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { INVOICE_NOTE_READ_ROLES, INVOICE_NOTE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateInvoiceNoteDto } from './dto/create-invoice-note.dto.js';
 import {
   InvoiceNotePage,
@@ -34,11 +33,11 @@ import { InvoiceNotesService } from './invoice-notes.service.js';
  * Raising one: Owner and Accounts. A note is never edited or deleted. An invoice outside the caller's scope is 404.
  */
 @Controller('invoice-notes')
-@Roles(...INVOICE_NOTE_READ_ROLES)
 export class InvoiceNotesController {
   constructor(private readonly notes: InvoiceNotesService) {}
 
   @Get()
+  @RequirePermission('invoice_notes', 'view')
   @ApiOkResponse({ type: InvoiceNotePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -49,7 +48,7 @@ export class InvoiceNotesController {
 
   /** The candidates of an invoice a replacement credit note could name (T-2524), for the note form. */
   @Get('replacement-lines')
-  @Roles(...INVOICE_NOTE_WRITE_ROLES)
+  @RequirePermission('invoice_notes', 'create')
   @ApiOkResponse({ type: ReplacementLinesResponse })
   @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
   replacementLines(
@@ -60,7 +59,7 @@ export class InvoiceNotesController {
   }
 
   @Post()
-  @Roles(...INVOICE_NOTE_WRITE_ROLES)
+  @RequirePermission('invoice_notes', 'create')
   @ApiCreatedResponse({ type: InvoiceNoteResponse })
   @ApiBadRequestResponse({
     description: 'Amount missing, too large, or the reason does not fit.',
@@ -78,7 +77,7 @@ export class InvoiceNotesController {
 
   @Post(':id/paid')
   @HttpCode(200)
-  @Roles(...INVOICE_NOTE_WRITE_ROLES)
+  @RequirePermission('invoice_notes', 'edit')
   @ApiOkResponse({ type: InvoiceNoteResponse })
   @ApiNotFoundResponse({ description: 'Note not found or not yours.' })
   @ApiBadRequestResponse({ description: 'A credit note is not paid.' })
@@ -92,7 +91,7 @@ export class InvoiceNotesController {
 
   @Post(':id/unpaid')
   @HttpCode(200)
-  @Roles(...INVOICE_NOTE_WRITE_ROLES)
+  @RequirePermission('invoice_notes', 'edit')
   @ApiOkResponse({ type: InvoiceNoteResponse })
   @ApiNotFoundResponse({ description: 'Note not found or not yours.' })
   @ApiBadRequestResponse({ description: 'A credit note is not paid.' })

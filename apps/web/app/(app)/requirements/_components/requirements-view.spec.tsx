@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   setParams: vi.fn(),
   query: { data: undefined as unknown, isPending: false, error: null as unknown, isFetching: false },
+  /** The live job fields (T-2426) and what the list asked the API for. */
+  fields: undefined as unknown[] | undefined,
+  asked: undefined as Record<string, unknown> | undefined,
+  panel: { active: 0 },
 }));
 
 vi.mock("@fa/shared", async (importOriginal) => {
@@ -34,13 +38,22 @@ vi.mock("@/lib/quick-action", () => ({ useCreatePageFromUrl: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/components/patterns/filters-popover", async (original) => ({
   ...(await original<typeof import("@/components/patterns/filters-popover")>()),
-  FiltersPopover: () => null,
+  FiltersPopover: ({ active }: { active: number }) => {
+    mocks.panel.active = active;
+    return null;
+  },
 }));
 vi.mock("./vacancy-inventory", () => ({ VacancyInventory: () => null }));
 vi.mock("./client-filter", () => ({ ClientFilter: () => null }));
 vi.mock("./assignee-filter", () => ({ AssigneeFilter: () => null }));
 vi.mock("./requirement-detail-sheet", () => ({ RequirementDetailSheet: () => null }));
-vi.mock("./queries", () => ({ useRequirements: () => mocks.query }));
+vi.mock("@/lib/custom-field-list", () => ({ useCustomFields: () => ({ data: mocks.fields && { items: mocks.fields } }) }));
+vi.mock("./queries", () => ({
+  useRequirements: (params: Record<string, unknown>) => {
+    mocks.asked = params;
+    return mocks.query;
+  },
+}));
 
 import { RequirementsView } from "./requirements-view";
 
@@ -221,5 +234,41 @@ describe("RequirementsView with create blocked (T-2136)", () => {
     mocks.blocked = ["requirements.create"];
     render(<RequirementsView />);
     expect(screen.queryByRole("link", { name: "Add requirement" })).toBeNull();
+  });
+});
+
+describe("RequirementsView custom field filter (T-2426)", () => {
+  beforeEach(() => {
+    installDomPolyfills();
+    vi.clearAllMocks();
+    mocks.role = "MANAGER";
+    mocks.params = { field: "f1", fieldValue: "Night" };
+    mocks.fields = [{ id: "f1", label: "Shift", type: "TEXT", options: [] }];
+  });
+  afterEach(() => {
+    cleanup();
+    mocks.fields = undefined;
+    mocks.params = {};
+  });
+
+  it("asks the API for the field and value of the URL, counts one panel filter and says no match", () => {
+    show([]);
+    expect(mocks.asked).toMatchObject({ customField: "f1", customValue: "Night" });
+    expect(mocks.panel.active).toBe(1);
+    expect(screen.getByText("No requirements match these filters")).toBeTruthy();
+  });
+
+  it("drops a field that is not live for the caller", () => {
+    mocks.fields = [];
+    show([]);
+    expect(mocks.asked).not.toHaveProperty("customField");
+    expect(mocks.panel.active).toBe(0);
+    expect(screen.getByText("No requirements yet")).toBeTruthy();
+  });
+
+  it("does not filter before a value is chosen", () => {
+    mocks.params = { field: "f1" };
+    show([]);
+    expect(mocks.asked).not.toHaveProperty("customField");
   });
 });

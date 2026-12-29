@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_NAV_ITEMS, canAccess, DEFAULT_OPEN_SECTIONS, findNavItem, NAV, NAV_FOOTER, navForRole, navHref, navTabs, navTrail, sectionOpenByDefault, type NavItem,
 } from "./nav.js";
+import { defaultPermission } from "./permissions.js";
 import { ROLES, type Role } from "./roles.js";
 
 /** An entry as `slug`, or `slug[child child …]` when it has children. */
@@ -449,7 +450,26 @@ describe("navForRole", () => {
   it("keeps the permission on the Accounting export child for the web shell to apply", () => {
     const exportChild = itemsFor("ACCOUNTS").find((i) => i.slug === "invoices")?.children?.find((c) => c.slug === "invoices/accounting-export");
     expect(exportChild?.permission).toEqual(["accounting", "export"]);
-    expect(ALL_NAV_ITEMS.filter((i) => i.permission).map((i) => i.slug)).toEqual(["requirements/client-tracker", "invoices/accounting-export"]);
+    expect(ALL_NAV_ITEMS.filter((i) => i.permission).map((i) => i.slug)).toEqual([
+      "feedback", "requirements/client-tracker", "vendors/onboarding", "vendors/registration-links", "vendors/statement", "vendors/tickets", "vendors/broadcasts", "timesheets", "incentives",
+      "invoices/accounting-export", "invoices/drafts", "invoices/disputes", "invoices/write-offs", "invoices/deposits",
+    ]);
+    // With no override a permission takes no page away from a role the item lists (T-2135).
+    for (const item of ALL_NAV_ITEMS) {
+      // The export page tells a Manager who may export; it was so before the builder (T-864c).
+      if (!item.permission || item.slug === "invoices/accounting-export") continue;
+      const [module, action] = item.permission;
+      expect((item.roles ?? ROLES).filter((r) => !defaultPermission(r, module, action)), item.slug).toEqual([]);
+    }
+    // The first page of a sub-area carries its permission on the tab, so the sub-area stays while another tab is left.
+    const firstTab = (slug: string) => findNavItem(slug)?.tabs?.[0];
+    expect(firstTab("invoices/collections")).toMatchObject({ slug: "invoices/collections", permission: ["collections", "view"] });
+    expect(firstTab("invoices/notes")).toMatchObject({ slug: "invoices/notes", permission: ["invoice_notes", "view"] });
+    // Renewals shows two modules, so either one keeps it.
+    expect(ALL_NAV_ITEMS.filter((i) => i.anyPermission).map((i) => i.slug)).toEqual(["clients/renewals"]);
+    const renewals = findNavItem("clients/renewals");
+    expect(renewals?.anyPermission).toEqual([["client_agreements", "view"], ["client_rate_escalations", "view"]]);
+    for (const [module, action] of renewals?.anyPermission ?? []) for (const role of renewals?.roles ?? []) expect(defaultPermission(role, module, action)).toBe(true);
     // The tracker's API routes ask for the same permission (T-2512).
     expect(findNavItem("requirements/client-tracker")?.permission).toEqual(["requirements", "view"]);
   });

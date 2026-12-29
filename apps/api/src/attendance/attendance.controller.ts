@@ -96,6 +96,7 @@ export class AttendanceController {
   /**
    * Loads attendance days from a CSV (T-1911, D-1911): columns `email`, `date`, `check_in`, optional `check_out`. Owner and
    * Manager, for the people their attendance scope covers; the rest of the file loads when a row is refused.
+   * A past day left open takes the file's check-out (T-2190b, D-22190b).
    * `?dryRun=true` (T-2319, D-22319) runs every check and returns the same result without writing a row.
    */
   @Post('import')

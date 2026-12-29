@@ -30,6 +30,7 @@ import { approverText, moveAsks } from "@/lib/stage-approval";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { useCustomStages, usePipelineConfig, useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { inColumn, moveTargets, placeName, targetKey } from "./board-columns";
 import { ClientAnswersDialog } from "./client-answers-dialog";
@@ -82,6 +83,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const me = useCurrentUser();
   const move = useMoveSubmission();
   const ask = useAskStageChange();
+  const mayAsk = useCan("stage_requests", "create");
   const startColumn = request.customStageId !== undefined ? request.customStageId : request.to === submission.stage ? (submission.customStage?.id ?? null) : null;
   const [picked, setPicked] = useState(targetKey(request.to, startColumn));
   const [reasonId, setReasonId] = useState(NO_REASON);
@@ -315,6 +317,11 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
       {waiting && (
         <ErrorNote tone="warning">A request to move this candidate to {stageLabel(waiting.toStage)} is already waiting for approval.</ErrorNote>
       )}
+      {asking && !mayAsk && (
+        <p role="status" className="text-sm text-muted-foreground">
+          This move needs approval and you can&apos;t ask for it. Ask your manager if you need it.
+        </p>
+      )}
       {asking && roundMissing && (
         <ErrorNote tone="warning">
           No interview is booked, so this move has to book one. Ask {approverText("CLIENT_MANAGER", submission)} to make it.
@@ -325,7 +332,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || waiting !== null || (asking && roundMissing)}>
+        <Button type="submit" disabled={pending || waiting !== null || (asking && (roundMissing || !mayAsk))}>
           {asking ? (ask.isPending ? "Asking…" : joinedAsk ? `Send to ${submission.joiningConfirmer.name}` : "Ask for approval") : move.isPending ? "Saving…" : sameColumn ? "Change status" : "Move"}
         </Button>
       </DialogFooter>

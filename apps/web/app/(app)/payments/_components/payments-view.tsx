@@ -8,10 +8,6 @@ import {
   ROLE_LABEL,
   canAccess,
   canWriteInvoices,
-  canApproveVendorPayouts,
-  canDecideVendorLiability,
-  canRecordVendorLiability,
-  canHoldVendorPayouts,
   canWriteVendorPayouts,
   findNavItem,
 } from "@fa/shared";
@@ -39,6 +35,7 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
+import { useCan } from "@/lib/permissions";
 import { AllocateReceiptSheet } from "./allocate-receipt-sheet";
 import { MarkPayoutPaidSheet } from "./mark-payout-paid-sheet";
 import { useOwingInvoices, usePayableInvoice, usePayments, type OwingInvoice, type Payment, type Receipt, type VendorPayout } from "./queries";
@@ -59,8 +56,14 @@ import { VendorPaymentsTab } from "./vendor-payments-tab";
 const ALL = "all";
 /** Standings that can still owe money. */
 const OWING_STANDINGS = ["OPEN", "PART_PAID", "OVERDUE"] as const;
-/** The tabs after the default one (`payments`), as they appear in `?tab=`. */
-const OTHER_TABS = ["receipts", "outstanding", "vendors", "forecast"] as const;
+/** The tabs in order, by their `?tab=` value (none for the first), with the module whose `view` each list needs. */
+const TABS = [
+  { value: "payments", label: "Payments", module: "payments" },
+  { value: "receipts", label: "Receipts", module: "receipts" },
+  { value: "outstanding", label: "Outstanding", module: "invoices" },
+  { value: "vendors", label: "Vendor payments", module: "vendor_payouts" },
+  { value: "forecast", label: "Payout forecast", module: "vendor_payouts" },
+] as const;
 
 /**
  * Payments (T-502, D-039): what clients paid, and what they still owe. Five tabs: Payments (every
@@ -85,9 +88,22 @@ export function PaymentsView() {
 function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
   const { searchParams, setParams } = useListParams();
-  const tab = OTHER_TABS.find((t) => t === searchParams.get("tab")) ?? "payments";
+  const sees = {
+    payments: useCan("payments", "view"),
+    receipts: useCan("receipts", "view"),
+    invoices: useCan("invoices", "view"),
+    vendor_payouts: useCan("vendor_payouts", "view"),
+  };
+  const tabs = TABS.filter((t) => sees[t.module]);
+  // A tab the person may not open falls back to the first one they may; undefined when none is left.
+  const tab = (tabs.find((t) => t.value === searchParams.get("tab")) ?? tabs[0])?.value;
   const recordId = searchParams.get("record");
   const canWrite = canWriteInvoices(me.role);
+  const canRecordReceipt = useCan("receipts", "create");
+  const canApprovePayout = useCan("vendor_payouts", "approve");
+  const canHoldPayout = useCan("vendor_payout_holds", "edit");
+  const canRecordRecovery = useCan("vendor_recoveries", "create");
+  const canDecideRecovery = useCan("vendor_recoveries", "approve");
 
   const [recording, setRecording] = useState<PayableInvoice | "pick" | null>(null);
   const [reversing, setReversing] = useState<Payment | null>(null);
@@ -119,30 +135,36 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
         title={title}
         description={purpose}
         actions={
-          canWrite && tab !== "vendors" && tab !== "forecast" && (
+          (canWrite || canRecordReceipt) && tab !== "vendors" && tab !== "forecast" && (
             <>
-              <Button variant="outline" onClick={() => setRecordingReceipt(true)}>
-                <Plus /> Record receipt
-              </Button>
-              <Button onClick={() => setRecording("pick")}>
-                <Plus /> Record payment
-              </Button>
+              {canRecordReceipt && (
+                <Button variant="outline" onClick={() => setRecordingReceipt(true)}>
+                  <Plus /> Record receipt
+                </Button>
+              )}
+              {canWrite && (
+                <Button onClick={() => setRecording("pick")}>
+                  <Plus /> Record payment
+                </Button>
+              )}
             </>
           )
         }
       />
-      <PaymentOverviewStrip />
-      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null, show: null, bucket: null })} className="mb-4">
-        <div className="max-w-full overflow-x-auto">
-          <TabsList>
-            <TabsTrigger value="payments">Payments</TabsTrigger>
-            <TabsTrigger value="receipts">Receipts</TabsTrigger>
-            <TabsTrigger value="outstanding">Outstanding</TabsTrigger>
-            <TabsTrigger value="vendors">Vendor payments</TabsTrigger>
-            <TabsTrigger value="forecast">Payout forecast</TabsTrigger>
-          </TabsList>
-        </div>
-      </Tabs>
+      {sees.payments && <PaymentOverviewStrip />}
+      {tab && (
+        <Tabs value={tab} onValueChange={(v) => setParams({ tab: v === "payments" ? null : v, page: null, q: null, method: null, standing: null, month: null, status: null, show: null, bucket: null })} className="mb-4">
+          <div className="max-w-full overflow-x-auto">
+            <TabsList>
+              {tabs.map((t) => (
+                <TabsTrigger key={t.value} value={t.value}>
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        </Tabs>
+      )}
       {tab === "payments" ? (
         <PaymentsTab canWrite={canWrite} setParams={setParams} onReverse={setReversing} />
       ) : tab === "receipts" ? (
@@ -151,8 +173,10 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
         <OutstandingTab canWrite={canWrite} setParams={setParams} onRecord={(invoice) => setRecording(invoice)} onRemind={setReminding} />
       ) : tab === "forecast" ? (
         <PayoutForecastTab setParams={setParams} />
+      ) : tab === "vendors" ? (
+        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} canApprove={canApprovePayout} canHold={canHoldPayout} setParams={setParams} onReasonStep={setReasonStep} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} onLedger={setLedgerPayout} onLiability={setLiabilityPayout} canRecordLiability={canRecordRecovery} canDecideLiability={canDecideRecovery} />
       ) : (
-        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} canApprove={canApproveVendorPayouts(me.role)} canHold={canHoldVendorPayouts(me.role)} setParams={setParams} onReasonStep={setReasonStep} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} onLedger={setLedgerPayout} onLiability={setLiabilityPayout} canRecordLiability={canRecordVendorLiability(me.role)} canDecideLiability={canDecideVendorLiability(me.role)} />
+        <EmptyState icon={Lock} title="No access" hint={`You can't open any list in ${title}. Ask your manager if you need it.`} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
       <RecordReceiptSheet
@@ -168,7 +192,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       <ReversePaymentDialog payment={reversing} onOpenChange={(open) => !open && setReversing(null)} />
       <InvoiceEmailDialog invoice={reminding} kind="REMINDER" onOpenChange={(open) => !open && setReminding(null)} />
       <MarkPayoutPaidSheet payout={paying} onOpenChange={(open) => !open && setPaying(null)} />
-      <PayoutLiabilitySheet payout={liabilityPayout} canRecord={canRecordVendorLiability(me.role)} canDecide={canDecideVendorLiability(me.role)} onOpenChange={(open) => !open && setLiabilityPayout(null)} />
+      <PayoutLiabilitySheet payout={liabilityPayout} canRecord={canRecordRecovery} canDecide={canDecideRecovery} onOpenChange={(open) => !open && setLiabilityPayout(null)} />
       <PayoutLedgerSheet
         payout={ledgerPayout}
         canWrite={canWriteVendorPayouts(me.role)}

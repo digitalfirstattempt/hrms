@@ -378,7 +378,11 @@ describe('Payroll cycle policy (e2e, T-1636)', () => {
       });
       const rules = await app
         .get(LeavePolicyService)
-        .rules(BOOTSTRAP_AGENCY_ID, '2006-03-01', '2006-03-31');
+        .rules(BOOTSTRAP_AGENCY_ID, '2006-03-01', '2006-03-31', {
+          ...mine,
+          department: null,
+          employeeType: 'FULL_TIME',
+        });
       const workingDays = workingDaysIn('2006-03-01', '2006-03-31', rules);
 
       const first = await runAndRead(mine.id);

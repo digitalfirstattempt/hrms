@@ -9,6 +9,7 @@ import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
+import { useCan } from "@/lib/permissions";
 import { TermLines } from "./term-lines";
 import { RateEscalationActions } from "./rate-escalation-actions";
 import { RateEscalationForm } from "./rate-escalation-form";
@@ -24,6 +25,8 @@ const DUE_LABEL: Record<RateEscalationDueState, string> = { SCHEDULED: "Schedule
  * lands in the fee revisions above for approval; nothing here changes a rate.
  */
 export function ClientRateEscalations({ clientId, canWrite }: { clientId: string; canWrite: boolean }) {
+  const canPlan = useCan("client_rate_escalations", "create") && canWrite;
+  const canAct = useCan("client_rate_escalations", "edit") && canWrite;
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const { data, isPending, error } = useClientRateEscalations(clientId, page);
@@ -35,7 +38,7 @@ export function ClientRateEscalations({ clientId, canWrite }: { clientId: string
         <h3 id="client-rate-escalations" className="text-overline text-muted-foreground uppercase">
           Rate escalation
         </h3>
-        {canWrite && !creating && data && !hasActive && (
+        {canPlan && !creating && data && !hasActive && (
           <Button type="button" variant="outline" size="sm" onClick={() => setCreating(true)}>
             <Plus /> Schedule
           </Button>
@@ -48,13 +51,13 @@ export function ClientRateEscalations({ clientId, canWrite }: { clientId: string
         <Skeleton className="h-16" />
       ) : data.items.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {canWrite ? "No rate escalation planned. Schedule one to have each rise proposed ahead of its day." : "No rate escalation planned."}
+          {canPlan ? "No rate escalation planned. Schedule one to have each rise proposed ahead of its day." : "No rate escalation planned."}
         </p>
       ) : (
         <>
           <ul className="grid gap-2">
             {data.items.map((e) => (
-              <EscalationRow key={e.id} clientId={clientId} escalation={e} canWrite={canWrite} />
+              <EscalationRow key={e.id} clientId={clientId} escalation={e} canWrite={canAct} />
             ))}
           </ul>
           {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}

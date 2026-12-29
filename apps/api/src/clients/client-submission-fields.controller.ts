@@ -12,10 +12,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { CLIENT_SUBMISSION_FIELD_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientSubmissionFieldsService } from './client-submission-fields.service.js';
 import {
@@ -29,11 +28,11 @@ import {
  * a Manager on their own clients; out of scope is 404.
  */
 @Controller('clients/:clientId/submission-fields')
-@Roles(...CLIENT_SUBMISSION_FIELD_ROLES)
 export class ClientSubmissionFieldsController {
   constructor(private readonly fields: ClientSubmissionFieldsService) {}
 
   @Get()
+  @RequirePermission('client_submission_fields', 'view')
   @ApiOkResponse({ type: ClientSubmissionFieldsResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   get(
@@ -44,6 +43,7 @@ export class ClientSubmissionFieldsController {
   }
 
   @Put()
+  @RequirePermission('client_submission_fields', 'edit')
   @ApiOkResponse({ type: ClientSubmissionFieldsResponse })
   @ApiBadRequestResponse({ description: 'A field outside the allowed list.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
@@ -56,6 +56,7 @@ export class ClientSubmissionFieldsController {
   }
 
   @Get('history')
+  @RequirePermission('client_submission_fields', 'view')
   @ApiOkResponse({ type: ClientSubmissionFieldEditPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   history(

@@ -34,6 +34,13 @@ export class MigrationImportDto extends MigrationPreviewDto {
   @MaxLength(8000)
   mapping: string;
 
+  /** JSON object: custom field id to the file's header text (T-2428, D-950). A field id that is not a live field of this kind the caller may see is refused. */
+  @ApiPropertyOptional({ example: '{"<field id>":"Region"}' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8000)
+  customMapping?: string;
+
   /** Where the consent in a candidate file's consent column came from; needed when that column is mapped. */
   @ApiPropertyOptional({ enum: CONSENT_SOURCES })
   @IsOptional()

@@ -1,6 +1,6 @@
 "use client";
 
-import { ageOn, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCE_LABEL, canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
+import { ageOn, CANDIDATE_GENDER_LABEL, CANDIDATE_SOURCE_LABEL, canLogCandidatePrivacy, canSeeVendorSeats, canNoteCandidate, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
 import { Archive, Download, MessageCircle, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import { DetailList, type DetailItem } from "@/components/patterns/detail-list";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,7 +29,7 @@ import { CandidateHistory } from "./candidate-history";
 import { CandidateInterviews } from "./candidate-interviews";
 import { CandidateJoinings } from "./candidate-joinings";
 import { CandidateLineup } from "./candidate-lineup";
-import { CandidatePayouts, canSeeCandidatePayouts } from "./candidate-payouts";
+import { CandidatePayouts } from "./candidate-payouts";
 import { CandidateContacts } from "./candidate-contacts";
 import { CandidateMerge } from "./candidate-merge";
 import { CandidateReassign } from "./candidate-reassign";
@@ -112,6 +113,10 @@ function WhatsAppAction({ phone }: { phone: string }) {
 function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string; onClose: () => void; onEdit: (candidate: Candidate) => void }) {
   const me = useCurrentUser();
   const canEdit = useCan("candidates", "edit");
+  const canContact = useCan("reengagement", "view");
+  const canMerge = useCan("candidate_merge", "view");
+  const canVendorPayouts = useCan("vendor_payouts", "view");
+  const canIncentives = useCan("incentives", "view");
   const canArchive = useCan("candidates", "delete");
   const { data: candidate, error } = useCandidate(candidateId);
   const customFields = useCandidateFields();
@@ -156,10 +161,18 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
   const canNote = canNoteCandidate(me.role);
   const canJoining = JOINING_READ_ROLES.some((r) => r === me.role);
   const canPrivacy = canLogCandidatePrivacy(me.role);
-  const canContact = canReengage(me.role);
-  const canMerge = canMergeCandidates(me.role);
   const canWhatsApp = canWhatsAppCandidate(me.role);
-  const canPayouts = canSeeCandidatePayouts(me.role);
+  const canPayouts = canVendorPayouts || canIncentives;
+
+  const tabs = TABS.filter(
+    (t) =>
+      (t.value !== "notes" || canNote) &&
+      (t.value !== "joining" || canJoining) &&
+      (t.value !== "payouts" || canPayouts) &&
+      (t.value !== "contacts" || canContact) &&
+      (t.value !== "privacy" || canPrivacy) &&
+      (t.value !== "merge" || (canMerge && candidate.canEdit !== false)),
+  );
 
   const onArchive = () => {
     archive.mutate(candidate.id, {
@@ -246,16 +259,21 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">You can only read this record. {candidate.owner.name} works with this candidate.</p>
         )}
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="w-full justify-start overflow-x-auto">
-            {TABS.filter(
-              (t) =>
-                (t.value !== "notes" || canNote) &&
-                (t.value !== "joining" || canJoining) &&
-                (t.value !== "payouts" || canPayouts) &&
-                (t.value !== "contacts" || canContact) &&
-                (t.value !== "privacy" || canPrivacy) &&
-                (t.value !== "merge" || (canMerge && candidate.canEdit !== false)),
-            ).map((t) => (
+          {/* Ten tabs do not fit a phone: one select there, the tab row from md up (T-2138). */}
+          <Select value={tab} onValueChange={setTab}>
+            <SelectTrigger aria-label="Candidate section" className="w-full md:hidden">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {tabs.map((t) => (
+                <SelectItem key={t.value} value={t.value}>
+                  {t.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <TabsList className="hidden w-full justify-start overflow-x-auto md:inline-flex">
+            {tabs.map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
                 {t.label}
               </TabsTrigger>

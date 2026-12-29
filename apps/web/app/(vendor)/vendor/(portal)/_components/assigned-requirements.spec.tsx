@@ -12,6 +12,7 @@ vi.mock("@/lib/pagination", () => ({ useClampPage: () => undefined }));
 vi.mock("@/lib/vendor-session", () => ({ useCurrentVendor: () => ({ agencyName: "Kumar Staffing", isMain: mocks.isMain }) }));
 vi.mock("./job-payout-term", () => ({ JobPayoutTerm: ({ requirementId }: { requirementId: string }) => <p>payout term of {requirementId}</p> }));
 vi.mock("./job-response", () => ({ JobResponse: () => null }));
+vi.mock("./no-jobs-reason", () => ({ useNoJobsReason: () => undefined }));
 vi.mock("./queries", () => ({
   useAssignedRequirements: () => ({
     data: {

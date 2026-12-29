@@ -26,12 +26,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { useCustomFields } from "@/lib/custom-field-list";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { saveBlob } from "@/lib/save-blob";
+import { migrationTemplateHeaders, suggestCustomMapping } from "./data-migration-columns";
 import { UndoRun } from "./data-migration-undo";
 import { useMigrationReport, useMigrationRuns, useMigrationSummary, usePreviewMigration, useRunMigration, type MigrationPreview, type MigrationResult, type MigrationRow } from "./data-migration-queries";
-import { migrationErrorReport } from "./data-migration-report";
+import { migrationErrorReport, migrationTemplate } from "./data-migration-report";
 
 const SKIP = "__skip__";
 /** Rows of the result table shown at once; the report holds all of them. */
@@ -76,6 +78,9 @@ function ImportCard() {
   const [file, setFile] = useState<File | null>(null);
   const [read, setRead] = useState<MigrationPreview | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
+  // The agency's own fields of this kind of record (T-2428): field id to the column that fills it.
+  const custom = useCustomFields(entity).data?.items ?? [];
+  const [customMapping, setCustomMapping] = useState<Record<string, string>>({});
   const [consentSource, setConsentSource] = useState("");
   // Update mode (T-1032, D-931): fill the blanks of records imported before. Clients and jobs only.
   const [updateExisting, setUpdateExisting] = useState(false);
@@ -91,6 +96,7 @@ function ImportCard() {
     setFile(null);
     setRead(null);
     setMapping({});
+    setCustomMapping({});
     setResult(null);
     setMappingError(null);
     setUpdateExisting(false);
@@ -114,7 +120,9 @@ function ImportCard() {
         onSuccess: (data) => {
           setFile(chosen);
           setRead(data);
-          setMapping(data.suggestedMapping as Record<string, string>);
+          const suggested = data.suggestedMapping as Record<string, string>;
+          setMapping(suggested);
+          setCustomMapping(suggestCustomMapping(custom, data.headers, suggested));
           setResult(null);
         },
       },
@@ -122,7 +130,22 @@ function ImportCard() {
   };
 
   const mapped = (key: string): string | undefined => mapping[key];
-  const used = new Set(Object.values(mapping));
+  const used = new Set([...Object.values(mapping), ...Object.values(customMapping)]);
+  /** The first cells of a chosen column, as the hint under its field. */
+  const sampleOf = (header: string | undefined) => {
+    const cells = (read?.sample ?? []).map((row) => row[read?.headers.indexOf(header ?? "") ?? -1] ?? "").filter(Boolean);
+    return cells.length > 0 ? `For example: ${cells.join(" · ")}` : undefined;
+  };
+  const choose = (set: typeof setMapping, key: string, header: string | null) => {
+    set((current) => {
+      const next = { ...current };
+      if (header === null) delete next[key];
+      else next[key] = header;
+      return next;
+    });
+    setMappingError(null);
+    setResult(null);
+  };
   const submit = (validateOnly: boolean) => {
     if (!file) return;
     const missing = fields.filter((field) => field.required && !mapped(field.key));
@@ -136,7 +159,7 @@ function ImportCard() {
     }
     setMappingError(null);
     run.mutate(
-      { entity, file, mapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly, updateExisting: entity !== "CANDIDATE" && updateExisting },
+      { entity, file, mapping, customMapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly, updateExisting: entity !== "CANDIDATE" && updateExisting },
       {
         onSuccess: (data) => {
           setResult(data);
@@ -196,9 +219,16 @@ function ImportCard() {
             </p>
           </div>
           <FormErrorNote />
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={preview.isPending}>
               {preview.isPending ? "Reading…" : "Read file"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => saveBlob(new Blob([migrationTemplate(migrationTemplateHeaders(fields, custom))], { type: "text/csv;charset=utf-8" }), `${DATA_MIGRATION_ENTITY_LABEL[entity].toLowerCase()}-template.csv`)}
+            >
+              <Download /> Download template
             </Button>
           </div>
         </Form>
@@ -214,40 +244,37 @@ function ImportCard() {
           <fieldset className="grid gap-3 sm:max-w-xl" disabled={imported}>
             <legend className="mb-1 text-sm font-medium">Which column fills each field?</legend>
             {fields.map((field) => {
-              const sample = read.sample.map((row) => row[read.headers.indexOf(mapped(field.key) ?? "")] ?? "").filter(Boolean);
               return (
-                <Field key={field.key} id={`migration-map-${field.key}`} label={field.label} required={field.required} hint={sample.length > 0 ? `For example: ${sample.join(" · ")}` : undefined}>
-                  <Select
-                    value={mapped(field.key) ?? SKIP}
-                    onValueChange={(value) => {
-                      setMapping((current) => {
-                        const next = { ...current };
-                        if (value === SKIP) delete next[field.key];
-                        else next[field.key] = value;
-                        return next;
-                      });
-                      setMappingError(null);
-                      setResult(null);
-                    }}
-                  >
-                    <SelectTrigger id={`migration-map-${field.key}`} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={SKIP}>{field.required ? "Choose a column" : "Do not import"}</SelectItem>
-                      {read.headers.map((header, index) =>
-                        header === "" || (used.has(header) && mapped(field.key) !== header) ? null : (
-                          <SelectItem key={index} value={header}>
-                            {header}
-                          </SelectItem>
-                        ),
-                      )}
-                    </SelectContent>
-                  </Select>
+                <Field key={field.key} id={`migration-map-${field.key}`} label={field.label} required={field.required} hint={sampleOf(mapped(field.key))}>
+                  <ColumnSelect
+                    id={`migration-map-${field.key}`}
+                    empty={field.required ? "Choose a column" : "Do not import"}
+                    headers={read.headers}
+                    used={used}
+                    value={mapped(field.key)}
+                    onChange={(header) => choose(setMapping, field.key, header)}
+                  />
                 </Field>
               );
             })}
           </fieldset>
+          {custom.length > 0 && (
+            <fieldset className="grid gap-3 sm:max-w-xl" disabled={imported}>
+              <legend className="mb-1 text-sm font-medium">Custom fields (optional)</legend>
+              {custom.map((field) => (
+                <Field key={field.id} id={`migration-custom-${field.id}`} label={field.label} hint={sampleOf(customMapping[field.id])}>
+                  <ColumnSelect
+                    id={`migration-custom-${field.id}`}
+                    empty="Do not import"
+                    headers={read.headers}
+                    used={used}
+                    value={customMapping[field.id]}
+                    onChange={(header) => choose(setCustomMapping, field.id, header)}
+                  />
+                </Field>
+              ))}
+            </fieldset>
+          )}
           {mapped("consent") && (
             <div className="sm:max-w-xl">
               <Field id="migration-consent" label="How was the consent given?" required hint="Recorded with each “yes” in the consent column. A “no” or an empty cell records nothing.">
@@ -318,6 +345,27 @@ function ImportCard() {
         </Form>
       )}
     </div>
+  );
+}
+
+/** Which column of the file fills one field: a header another field uses is not offered; `empty` stands for none. */
+function ColumnSelect({ id, empty, headers, used, value, onChange }: { id: string; empty: string; headers: readonly string[]; used: ReadonlySet<string>; value: string | undefined; onChange: (header: string | null) => void }) {
+  return (
+    <Select value={value ?? SKIP} onValueChange={(next) => onChange(next === SKIP ? null : next)}>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={SKIP}>{empty}</SelectItem>
+        {headers.map((header, index) =>
+          header === "" || (used.has(header) && value !== header) ? null : (
+            <SelectItem key={index} value={header}>
+              {header}
+            </SelectItem>
+          ),
+        )}
+      </SelectContent>
+    </Select>
   );
 }
 

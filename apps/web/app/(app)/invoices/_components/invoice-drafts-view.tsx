@@ -9,9 +9,7 @@ import {
   REPLACEMENT_ALREADY_BILLED,
   ROLE_LABEL,
   canAccess,
-  canDecideInvoiceDraft,
   canOverrideEligibility,
-  canWriteInvoiceDraft,
   findNavItem,
   type InvoiceDraftStatus,
 } from "@fa/shared";
@@ -38,6 +36,7 @@ import { formatBusinessDate, formatDateTimeWithYear, formatMonth, todayInIndia }
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 import { ConfirmReplacementBilling } from "./confirm-replacement-billing";
 import { useInvoiceDraftChanges, useInvoiceDraftStep, useInvoiceDrafts, useIssueInvoiceDraft, useUpdateInvoiceDraft, type InvoiceDraft } from "./queries";
 
@@ -87,8 +86,9 @@ function DraftsList() {
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const step = useInvoiceDraftStep();
   const filtered = Boolean(q || status);
-  const mayWrite = canWriteInvoiceDraft(me.role);
-  const mayDecide = canDecideInvoiceDraft(me.role);
+  const mayWrite = useCan("invoice_drafts", "edit");
+  const mayRaise = useCan("invoices", "create");
+  const mayDecide = useCan("invoice_drafts", "approve");
 
   const run = (row: InvoiceDraft, which: "submit" | "cancel", done: string) =>
     step.mutate({ id: row.id, step: which }, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) });
@@ -174,7 +174,7 @@ function DraftsList() {
                           </Button>
                         </>
                       )}
-                      {mayWrite && row.status === "APPROVED" && (
+                      {mayWrite && mayRaise && row.status === "APPROVED" && (
                         <Button type="button" size="sm" aria-label={`Issue ${label}`} onClick={() => setDialog({ kind: "issue", row })}>
                           Issue invoice
                         </Button>

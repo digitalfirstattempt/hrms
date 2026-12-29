@@ -323,7 +323,11 @@ describe('PayrollService', () => {
     };
     selfService = vi.fn().mockResolvedValue(true);
     // Sunday off, no holidays (the default policy, D-078).
-    rules = vi.fn().mockResolvedValue({ weeklyOffs: [0], holidays: new Map() });
+    rules = vi.fn().mockResolvedValue({
+      weeklyOffs: [0],
+      weeklyOffScopes: [],
+      holidays: new Map(),
+    });
     service = new PayrollService(
       prisma as unknown as PrismaService,
       {
@@ -1779,6 +1783,7 @@ describe('PayrollService', () => {
         // Fri 9 Oct is a holiday for Ops only: 26 working days for Ops, 27 for everyone else.
         rules.mockResolvedValue({
           weeklyOffs: [0],
+          weeklyOffScopes: [],
           holidays: new Map([
             ['2026-10-09', { name: 'Ops day', departments: ['Ops'] }],
           ]),
@@ -1809,6 +1814,53 @@ describe('PayrollService', () => {
           [2, 103_846],
           [2, 100_000],
           [2, 100_000],
+        ]);
+      });
+
+      it("uses each person's own weekly offs for their working days, leave and day rate (T-2331a)", async () => {
+        // October 2026 has 5 Fridays, 5 Saturdays and 4 Sundays. a: Friday off by their department (26 working days),
+        // b: Saturday and Sunday off by their own scope over that department's (22), c: the agency's Sunday (27).
+        rules.mockResolvedValue({
+          weeklyOffs: [0],
+          weeklyOffScopes: [
+            { scopeKind: 'DEPARTMENT', scopeValue: 'ops', days: [5] },
+            { scopeKind: 'EMPLOYEE', scopeValue: 'b', days: [0, 6] },
+          ],
+          holidays: new Map(),
+        });
+        prisma.user.findMany.mockResolvedValue([
+          { ...person('a', SALARY), department: 'Ops' },
+          { ...person('b', SALARY), department: 'ops' },
+          { ...person('c', SALARY), department: 'Sales' },
+        ]);
+        // Fri 9 and Sat 10 October: a loses only the Saturday, b only the Friday, c both days, as each request stored it.
+        prisma.leaveRequest.findMany.mockResolvedValue(
+          (
+            [
+              ['a', 2],
+              ['b', 2],
+              ['c', 4],
+            ] as const
+          ).map(([userId, halfDays]) => ({
+            ...leave('2026-10-09', '2026-10-10', halfDays),
+            userId,
+          })),
+        );
+        prisma.payslip.createManyAndReturn.mockResolvedValue(
+          created('a', 'b', 'c'),
+        );
+        await service.run(as('BOSS'), '2026-10', NOW);
+        const data = (
+          prisma.payslip.createManyAndReturn.mock.calls[0][0] as {
+            data: { unpaidLeaveHalfDays: number; unpaidLeavePaise: number }[];
+          }
+        ).data;
+        expect(
+          data.map((d) => [d.unpaidLeaveHalfDays, d.unpaidLeavePaise]),
+        ).toEqual([
+          [2, Math.round(SALARY / 26)],
+          [2, Math.round(SALARY / 22)],
+          [4, Math.round((SALARY * 2) / 27)],
         ]);
       });
 
@@ -2809,6 +2861,30 @@ describe('PayrollService', () => {
       });
     });
 
+    it("counts the part by the person's own weekly offs (T-2331a)", async () => {
+      rules.mockResolvedValue({
+        weeklyOffs: [0],
+        weeklyOffScopes: [
+          { scopeKind: 'EMPLOYEE', scopeValue: OTHER, days: [0, 6] },
+        ],
+        holidays: new Map(),
+      });
+      prisma.deploymentSettlement.findMany.mockResolvedValue([settled]);
+      prisma.employeeDeployment.findMany.mockResolvedValue([
+        {
+          userId: OTHER,
+          startsOn: new Date('2026-10-19T00:00:00.000Z'),
+          endsOn: null,
+          status: 'ACTIVE',
+          changes: [],
+        },
+      ]);
+      // 19 to 31 October without two Saturdays and a Sunday; the month without five Saturdays and four Sundays.
+      expect((await service.findOne(as('BOSS'), SLIP)).partMonth).toMatchObject(
+        { paidDays: 10, workingDays: 22 },
+      );
+    });
+
     it('reads no deployment and no calendar when nothing was settled', async () => {
       const page = await service.list(as('BOSS'), { page: 1, pageSize: 10 });
       expect(page.items[0]?.partMonth).toBeNull();
@@ -3299,6 +3375,7 @@ describe('PayrollService', () => {
         // Week of Mon 5 Oct 2026: Sunday off and a holiday on Tue 6 Oct leave 5 working days.
         rules.mockResolvedValue({
           weeklyOffs: [0],
+          weeklyOffScopes: [],
           holidays: new Map([
             ['2026-10-06', { name: 'Holiday', departments: [] }],
           ]),

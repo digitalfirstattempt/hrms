@@ -63,7 +63,10 @@ describe('OfferLettersService', () => {
         findUniqueOrThrow: vi.fn().mockResolvedValue({
           stage: 'SELECTED',
           candidate: { name: 'Deepa' },
-          requirement: { title: 'Developer', client: { name: 'Acme' } },
+          requirement: {
+            title: 'Developer',
+            client: { name: 'Acme', agency: { name: 'First Attempt' } },
+          },
         }),
       },
       sensitiveRead: { create: vi.fn().mockResolvedValue({}) },
@@ -250,7 +253,10 @@ describe('OfferLettersService', () => {
       prisma.submission.findUniqueOrThrow.mockResolvedValue({
         stage: 'INTERVIEW',
         candidate: { name: 'Deepa' },
-        requirement: { title: 'Developer', client: { name: 'Acme' } },
+        requirement: {
+          title: 'Developer',
+          client: { name: 'Acme', agency: { name: 'First Attempt' } },
+        },
       });
       await expect(service.create(recruiter, dto())).rejects.toThrow(
         new BadRequestException(NOT_SELECTED),
@@ -338,7 +344,40 @@ describe('OfferLettersService', () => {
       });
       const data = prisma.offerLetter.create.mock.calls[0][0].data;
       expect(data.version).toBe(1);
-      expect(data.body).toBe(OFFER_LETTER_DEFAULT_BODY);
+      expect(data.body).toBe(
+        OFFER_LETTER_DEFAULT_BODY.replace('{{agencyName}}', 'First Attempt'),
+      );
+      expect(data.body).toContain(
+        'the position of {{designation}} with {{clientName}}, through First Attempt.',
+      );
+    });
+
+    it("stores the letter's own agency name in the text for another agency (T-2508d)", async () => {
+      prisma.offerLetter.findFirst.mockResolvedValueOnce(null);
+      prisma.submission.findUniqueOrThrow.mockResolvedValue({
+        stage: 'SELECTED',
+        candidate: { name: 'Deepa' },
+        requirement: {
+          title: 'Developer',
+          client: { name: 'Acme', agency: { name: 'Deepa $& Staffing' } },
+        },
+      });
+      await service.create(recruiter, dto({ body: undefined }));
+      const { body } = prisma.offerLetter.create.mock.calls[0][0].data;
+      expect(body).toContain('through Deepa $& Staffing.');
+      expect(body).not.toContain('First Attempt');
+      expect(body).not.toContain('{{agencyName}}');
+      expect(body).toContain('{{designation}}');
+    });
+
+    it('fills {{agencyName}} in a typed text before it is compared with the latest version', async () => {
+      prisma.offerLetter.findFirst.mockResolvedValueOnce(
+        latest({ body: 'From First Attempt' }),
+      );
+      await expect(
+        service.create(recruiter, dto({ body: 'From {{ agencyName }}' })),
+      ).rejects.toThrow(nothingChanged(2));
+      expect(prisma.offerLetter.create).not.toHaveBeenCalled();
     });
 
     it('keeps an empty-string body instead of the default', async () => {

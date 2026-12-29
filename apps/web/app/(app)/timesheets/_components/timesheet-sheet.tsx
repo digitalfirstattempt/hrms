@@ -20,6 +20,7 @@ import { clientCode } from "@/lib/codes";
 import { formatBusinessDate, formatDateTimeWithYear, formatMonth, todayInIndia } from "@/lib/datetime";
 import { saveBlob } from "@/lib/save-blob";
 import { mutateThen } from "@/lib/mutate-then";
+import { useCan } from "@/lib/permissions";
 import { DayEditor } from "./day-editor";
 import { STATUS_TONE, minutesLabel } from "./format";
 import {
@@ -33,8 +34,8 @@ import {
   type Timesheet,
 } from "./queries";
 
-/** One timesheet (T-898, D-309 to D-311): its days, the next step the API allows and the steps taken so far. `mayWrite` only hides controls. */
-export function TimesheetSheet({ id, mayWrite, onOpenChange }: { id: string | null; mayWrite: boolean; onOpenChange: (open: boolean) => void }) {
+/** One timesheet (T-898, D-309 to D-311): its days, the next step the API allows and the steps taken so far. `useCan` only hides controls. */
+export function TimesheetSheet({ id, onOpenChange }: { id: string | null; onOpenChange: (open: boolean) => void }) {
   const { data, error, isPending } = useTimesheet(id);
   return (
     <Sheet open={id !== null} onOpenChange={onOpenChange}>
@@ -62,14 +63,16 @@ export function TimesheetSheet({ id, mayWrite, onOpenChange }: { id: string | nu
             </SheetBody>
           </>
         ) : (
-          <Detail key={data.id} sheet={data} mayWrite={mayWrite} />
+          <Detail key={data.id} sheet={data} />
         )}
       </SheetContent>
     </Sheet>
   );
 }
 
-function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
+function Detail({ sheet }: { sheet: Timesheet }) {
+  const mayEdit = useCan("timesheets", "edit");
+  const mayApprove = useCan("timesheets", "approve");
   const { summary } = sheet;
   const download = useDownloadTimesheetEvidence();
   const upload = useUploadTimesheetEvidence(sheet.id);
@@ -128,10 +131,9 @@ function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
 
         <section aria-label="Days" className="grid gap-2">
           <h3 className="text-overline text-muted-foreground uppercase">Days</h3>
-          {mayWrite && sheet.status === "DRAFT" ? (
+          {mayEdit && sheet.status === "DRAFT" ? (
             <>
               <DayEditor key={sheet.updatedAt} sheet={sheet} />
-              <VerifyForm sheet={sheet} />
             </>
           ) : sheet.days.length === 0 ? (
             <p className="text-sm text-muted-foreground">No days recorded.</p>
@@ -148,6 +150,7 @@ function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
               ))}
             </ul>
           )}
+          {mayApprove && sheet.status === "DRAFT" && <VerifyForm sheet={sheet} />}
         </section>
 
         {sheet.status !== "DRAFT" && (
@@ -155,7 +158,7 @@ function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
             <h3 className="text-overline text-muted-foreground uppercase">Client approval evidence</h3>
             <TicketEvidence
               evidence={sheet.evidence.map((e) => ({ id: e.id, fileName: e.fileName, sizeBytes: e.sizeBytes, uploadedAt: e.createdAt, byVendor: false }))}
-              canAdd={mayWrite && sheet.status === "VERIFIED"}
+              canAdd={mayEdit && sheet.status === "VERIFIED"}
               downloading={download.isPending}
               onDownload={(item) => download.mutate({ id: sheet.id, evidenceId: item.id }, { onSuccess: (blob) => saveBlob(blob, item.fileName), onError: (e) => toast.error(errorMessage(e)) })}
               upload={{ mutate: (file, options) => upload.mutate(file, options), isPending: upload.isPending, error: upload.error, reset: upload.reset }}
@@ -163,14 +166,10 @@ function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
           </section>
         )}
 
-        {mayWrite && sheet.status === "VERIFIED" && (
-          <>
-            <ApprovalForm sheet={sheet} />
-            <ReopenForm sheet={sheet} />
-          </>
-        )}
+        {mayApprove && sheet.status === "VERIFIED" && <ApprovalForm sheet={sheet} />}
+        {mayEdit && sheet.status === "VERIFIED" && <ReopenForm sheet={sheet} />}
 
-        {mayWrite && sheet.status === "CLIENT_APPROVED" && <ReverseApprovalForm sheet={sheet} />}
+        {mayApprove && sheet.status === "CLIENT_APPROVED" && <ReverseApprovalForm sheet={sheet} />}
 
         <section aria-label="History" className="grid gap-2">
           <h3 className="text-overline text-muted-foreground uppercase">History</h3>

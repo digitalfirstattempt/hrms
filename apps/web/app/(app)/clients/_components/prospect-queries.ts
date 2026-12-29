@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { nextPickerPage, PICKER_PAGE_SIZE } from "@/components/patterns/option-picker";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { invalidateClients } from "@/lib/query-keys";
@@ -134,23 +135,25 @@ export function useClearInquiryClientRoute() {
   });
 }
 
-/** Search the caller's clients for a picker (`GET /clients`, the API's client scope). */
-export function useClientSearch(q: string, enabled: boolean) {
-  return useQuery({
+/** Search the caller's clients for a picker (`GET /clients`, the API's client scope), a small page at a time with the next page on scroll (T-2444b). */
+export function useClientSearch(q: string) {
+  return useInfiniteQuery({
     queryKey: [...PROSPECTS, "client-search", q],
-    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
-    enabled,
   });
 }
 
-/** Search the active people the caller may name on a rule (`GET /employees`, the API's employee scope). */
-export function useEmployeeSearch(q: string, enabled: boolean) {
-  return useQuery({
+/** Search the active people the caller may name on a rule (`GET /employees`, the API's employee scope), a small page at a time with the next page on scroll (T-2444b). */
+export function useEmployeeSearch(q: string) {
+  return useInfiniteQuery({
     queryKey: [...PROSPECTS, "employee-search", q],
-    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, page: pageParam, pageSize: PICKER_PAGE_SIZE } } })),
+    initialPageParam: 1,
+    getNextPageParam: nextPickerPage,
     placeholderData: keepPreviousData,
-    enabled,
   });
 }
 

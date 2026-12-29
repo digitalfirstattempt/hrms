@@ -48,7 +48,7 @@ export function clientFormTabs(serviceType: ClientServiceType): readonly ClientF
   }
 }
 
-/** Tabs that open only once the client exists: they write through the client's own routes (contacts, agreements, documents). */
+/** Tabs the `/clients/new` wizard leaves out, since they need a saved client: they write through the client's own routes (contacts, agreements, documents). */
 export const TABS_AFTER_FIRST_SAVE: readonly ClientFormTab[] = ["contacts", "agreement"];
 
 /**
@@ -68,6 +68,7 @@ const FIELD_TABS: Record<string, readonly ClientFormTab[]> = {
   address: ["company"],
   locations: ["company"],
   gstin: ["company"],
+  customFields: ["company"],
   feeModel: ["recruitmentCommercials"],
   targetJoinings: ["recruitmentCommercials"],
   feePaise: ["recruitmentCommercials", "payrollCommercials"],

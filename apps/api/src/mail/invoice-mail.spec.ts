@@ -1,5 +1,6 @@
 import type { InvoiceResponse } from '../invoices/dto/invoice.response.js';
 import { NOTIFICATION_TEMPLATE_DEFAULTS } from '@fa/shared';
+import { invoicePdf } from '../invoices/invoice-pdf.js';
 import { invoiceMail, reminderMail, type MailWording } from './invoice-mail.js';
 
 const WORDING = (
@@ -12,7 +13,7 @@ const WORDING = (
 vi.mock('../invoices/invoice-pdf.js', () => ({
   invoiceFileName: (invoice: { number: string }) =>
     `invoice-${invoice.number.replaceAll('/', '-')}.pdf`,
-  invoicePdf: () => Buffer.from('%PDF-1.4 test'),
+  invoicePdf: vi.fn(() => Buffer.from('%PDF-1.4 test')),
 }));
 
 const INVOICE = {
@@ -117,5 +118,21 @@ describe('reminderMail', () => {
         contentType: 'application/pdf',
       },
     ]);
+  });
+});
+
+describe("another agency's invoice mails (T-2508d)", () => {
+  it.each([
+    [invoiceMail, 'INVOICE_EMAIL'],
+    [reminderMail, 'INVOICE_REMINDER_EMAIL'],
+  ] as const)('gives the PDF the agency name (%#)', (build, key) => {
+    vi.mocked(invoicePdf).mockClear();
+    const mail = build(
+      INVOICE,
+      { name: 'Deepa', email: 'deepa@example.test' },
+      { ...WORDING(key), agencyName: 'Deepa Staffing' },
+    );
+    expect(invoicePdf).toHaveBeenCalledWith(INVOICE, 'Deepa Staffing', null);
+    expect(mail.text).not.toContain('First Attempt');
   });
 });

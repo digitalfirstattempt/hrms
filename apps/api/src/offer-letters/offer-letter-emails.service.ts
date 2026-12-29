@@ -140,6 +140,7 @@ export class OfferLetterEmailsService {
       letter,
       to,
       {
+        ...values,
         subject: renderTemplate(wording.subject, values),
         body: renderTemplate(wording.body, values),
       },

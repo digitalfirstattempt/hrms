@@ -15,10 +15,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { DEPOSIT_READ_ROLES, DEPOSIT_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientDepositsService } from './client-deposits.service.js';
 import { CloseDepositDto } from './dto/close-deposit.dto.js';
@@ -37,11 +36,11 @@ import { ReverseDepositEntryDto } from './dto/reverse-deposit-entry.dto.js';
  * Accounts. Writes: Owner and Accounts. A deposit outside the caller's scope is 404.
  */
 @Controller('client-deposits')
-@Roles(...DEPOSIT_READ_ROLES)
 export class ClientDepositsController {
   constructor(private readonly deposits: ClientDepositsService) {}
 
   @Get()
+  @RequirePermission('client_deposits', 'view')
   @ApiOkResponse({ type: DepositPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -51,6 +50,7 @@ export class ClientDepositsController {
   }
 
   @Get(':id')
+  @RequirePermission('client_deposits', 'view')
   @ApiOkResponse({ type: DepositResponse })
   @ApiNotFoundResponse({ description: 'Deposit not found or not yours.' })
   get(
@@ -61,6 +61,7 @@ export class ClientDepositsController {
   }
 
   @Get(':id/entries')
+  @RequirePermission('client_deposits', 'view')
   @ApiOkResponse({ type: DepositEntryPage })
   @ApiNotFoundResponse({ description: 'Deposit not found or not yours.' })
   entries(
@@ -72,7 +73,7 @@ export class ClientDepositsController {
   }
 
   @Post()
-  @Roles(...DEPOSIT_WRITE_ROLES)
+  @RequirePermission('client_deposits', 'create')
   @ApiCreatedResponse({ type: DepositResponse })
   @ApiNotFoundResponse({ description: 'Client not found or not yours.' })
   @ApiBadRequestResponse({
@@ -86,7 +87,7 @@ export class ClientDepositsController {
   }
 
   @Post(':id/entries')
-  @Roles(...DEPOSIT_WRITE_ROLES)
+  @RequirePermission('client_deposits', 'edit')
   @ApiCreatedResponse({ type: DepositResponse })
   @ApiNotFoundResponse({
     description: 'Deposit or invoice not found or not yours.',
@@ -107,7 +108,7 @@ export class ClientDepositsController {
 
   @Post(':id/entries/:entryId/reverse')
   @HttpCode(200)
-  @Roles(...DEPOSIT_WRITE_ROLES)
+  @RequirePermission('client_deposits', 'delete')
   @ApiOkResponse({ type: DepositResponse })
   @ApiNotFoundResponse({
     description: 'Deposit or row not found or not yours.',
@@ -127,7 +128,7 @@ export class ClientDepositsController {
 
   @Post(':id/close')
   @HttpCode(200)
-  @Roles(...DEPOSIT_WRITE_ROLES)
+  @RequirePermission('client_deposits', 'edit')
   @ApiOkResponse({ type: DepositResponse })
   @ApiNotFoundResponse({ description: 'Deposit not found or not yours.' })
   @ApiConflictResponse({

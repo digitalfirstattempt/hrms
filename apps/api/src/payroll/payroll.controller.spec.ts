@@ -60,7 +60,17 @@ const WEEKLY = {
 
 const BRANDING = {
   invoiceBranding: vi.fn().mockResolvedValue(null),
+  agencyName: vi.fn().mockResolvedValue('Deepa Staffing'),
 } as unknown as AgencyBrandingService;
+
+/** The payslip is headed by the caller's agency, not by First Attempt (T-2508d). */
+async function expectAgencyName(file: StreamableFile): Promise<void> {
+  const pdf = Buffer.concat(await file.getStream().toArray()).toString(
+    'latin1',
+  );
+  expect(pdf).toContain('(Deepa Staffing)');
+  expect(pdf).not.toContain('First Attempt');
+}
 
 describe('PayrollController (T-506)', () => {
   let run: ReturnType<typeof vi.fn>;
@@ -166,6 +176,7 @@ describe('PayrollController (T-506)', () => {
       'filename="payslip-PAY-0491-2026-10-26.pdf"',
     );
     expect(findOne).toHaveBeenCalledWith(USER, ID);
+    await expectAgencyName(file);
   });
 });
 
@@ -186,6 +197,7 @@ describe('MyPayslipsController (T-506)', () => {
       'filename="payslip-PAY-0491-2026-10-26.pdf"',
     );
     expect(findOwn).toHaveBeenCalledWith(USER, ID);
+    await expectAgencyName(file);
   });
 
   it('reads the status and the list for the caller only', async () => {

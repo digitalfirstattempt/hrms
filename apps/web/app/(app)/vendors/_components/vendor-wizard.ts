@@ -19,11 +19,12 @@ import {
   type VendorType,
 } from "@fa/shared";
 import type { ReviewSection } from "@/components/patterns/review-cards";
+import { customValueLabel, type CustomBody, type CustomFieldDef } from "@/lib/custom-fields";
 import type { VendorDraftData } from "./queries";
 
 /** The steps of the add-vendor wizard (T-874, F-141, D-366) and the checks that run when "Next" is pressed. */
 export const VENDOR_WIZARD_STEPS = [
-  { key: "agency", label: "Agency", title: "Agency details", fields: ["vendorType", "name", "city", "status", "contactName", "contactPhone", "contactEmail", "gstin", "alternatePhone", "registeredAddress", "baseState", "basePin"] },
+  { key: "agency", label: "Agency", title: "Agency details", fields: ["vendorType", "name", "city", "status", "contactName", "contactPhone", "contactEmail", "gstin", "alternatePhone", "registeredAddress", "baseState", "basePin", "customFields"] },
   { key: "sourcing", label: "Sourcing", title: "Specialization and geography", fields: ["specialties", "preferredCities", "sourcingCapacity", "workingLocations"] },
   {
     key: "terms",
@@ -37,7 +38,15 @@ export const VENDOR_WIZARD_STEPS = [
 export const LAST_VENDOR_WIZARD_STEP = VENDOR_WIZARD_STEPS.length - 1;
 
 /** What the checks read: the text of each input by its name, and the chosen payout kind (`null` = no terms). */
-export type VendorWizardValues = { text: (name: string) => string; payoutKind: string | null };
+export type VendorWizardValues = {
+  text: (name: string) => string;
+  payoutKind: string | null;
+  /** The browser's own custom field problems by field id (`customAnswersBody`, T-2427). */
+  customErrors?: Readonly<Record<string, string>>;
+};
+
+/** A custom field's name in `problems` and in the API's `fields`: `customFields.<id>`. */
+export const CUSTOM_PREFIX = "customFields.";
 
 /** The step that shows the API property `name`, or `null` for a name no step owns. */
 export function stepOfField(name: string): number | null {
@@ -113,6 +122,7 @@ export function stepProblems(step: number, values: VendorWizardValues): Record<s
     if (alternate && normalizePhone(alternate) === null) problems.alternatePhone = PHONE_MESSAGE;
     const pin = values.text("basePin");
     if (pin && !isPin(pin)) problems.basePin = PIN_MESSAGE;
+    for (const [id, problem] of Object.entries(values.customErrors ?? {})) problems[`${CUSTOM_PREFIX}${id}`] = problem;
   }
   if (step === 1) {
     const capacity = wholeProblem(values.text("sourcingCapacity"), { min: 1, max: MAX_VENDOR_SOURCING_CAPACITY }, {
@@ -191,7 +201,14 @@ export type VendorReviewFields = {
   payout: string | null;
   payoutTerms: string | null;
   replacementDays: number | null;
+  /** The agency's custom fields as printed, one row per live field, `null` when empty (T-2427). */
+  custom?: readonly { label: string; value: string | null }[];
 };
+
+/** The review rows of the agency's custom fields from the values the form sends (none for the ones left empty). */
+export function vendorCustomRows(fields: readonly CustomFieldDef[], body: CustomBody | undefined): { label: string; value: string | null }[] {
+  return fields.map((field) => ({ label: field.label, value: customValueLabel(field, body?.[field.id] ?? undefined) }));
+}
 
 const countText = (n: number | null, unit = "") => (n === null ? null : `${n}${unit}`);
 
@@ -218,6 +235,7 @@ export function vendorReviewSections(f: VendorReviewFields): ReviewSection[] {
         { label: "Registered address", value: f.registeredAddress },
         { label: "Base state", value: f.baseState ?? null },
         { label: "PIN code", value: f.basePin },
+        ...(f.custom ?? []),
       ],
     },
     {

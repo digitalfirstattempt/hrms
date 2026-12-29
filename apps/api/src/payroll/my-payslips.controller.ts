@@ -67,6 +67,7 @@ export class MyPayslipsController {
     const payslip = await this.payroll.findOwn(user, id);
     const bytes = payslipPdf(
       payslip,
+      await this.branding.agencyName(user),
       await this.branding.invoiceBranding(user),
     );
     return new StreamableFile(bytes, {

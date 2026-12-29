@@ -14,14 +14,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import {
-  COLLECTION_READ_ROLES,
-  COLLECTION_RESOLVE_ROLES,
-  COLLECTION_WRITE_ROLES,
-} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CollectionsService } from './collections.service.js';
 import {
@@ -45,11 +40,11 @@ import { RecordCommitmentDto } from './dto/record-commitment.dto.js';
  * client's Manager. An invoice outside the caller's scope is 404.
  */
 @Controller('collections')
-@Roles(...COLLECTION_READ_ROLES)
 export class CollectionsController {
   constructor(private readonly collections: CollectionsService) {}
 
   @Get()
+  @RequirePermission('collections', 'view')
   @ApiOkResponse({ type: CollectionPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -59,6 +54,7 @@ export class CollectionsController {
   }
 
   @Get(':invoiceId/commitments')
+  @RequirePermission('collections', 'view')
   @ApiOkResponse({ type: CommitmentPage })
   @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
   commitments(
@@ -70,7 +66,7 @@ export class CollectionsController {
   }
 
   @Post(':invoiceId/commitments')
-  @Roles(...COLLECTION_WRITE_ROLES)
+  @RequirePermission('collections', 'create')
   @ApiCreatedResponse({ type: CommitmentResponse })
   @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
   @ApiConflictResponse({
@@ -86,7 +82,7 @@ export class CollectionsController {
 
   @Post(':invoiceId/commitments/:id/close')
   @HttpCode(200)
-  @Roles(...COLLECTION_WRITE_ROLES)
+  @RequirePermission('collections', 'edit')
   @ApiOkResponse({ type: CommitmentResponse })
   @ApiNotFoundResponse({ description: 'Commitment not found or not yours.' })
   @ApiConflictResponse({ description: 'Already closed.' })
@@ -100,6 +96,7 @@ export class CollectionsController {
   }
 
   @Get(':invoiceId/escalations')
+  @RequirePermission('collections', 'view')
   @ApiOkResponse({ type: CollectionEscalationPage })
   @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
   escalations(
@@ -111,7 +108,7 @@ export class CollectionsController {
   }
 
   @Post(':invoiceId/escalations')
-  @Roles(...COLLECTION_WRITE_ROLES)
+  @RequirePermission('collections', 'create')
   @ApiCreatedResponse({ type: CollectionEscalationResponse })
   @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
   @ApiConflictResponse({
@@ -127,7 +124,7 @@ export class CollectionsController {
 
   @Post(':invoiceId/escalations/:id/resolve')
   @HttpCode(200)
-  @Roles(...COLLECTION_RESOLVE_ROLES)
+  @RequirePermission('collections', 'approve')
   @ApiOkResponse({ type: CollectionEscalationResponse })
   @ApiNotFoundResponse({ description: 'Escalation not found or not yours.' })
   @ApiConflictResponse({ description: 'Already resolved.' })

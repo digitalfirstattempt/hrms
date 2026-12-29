@@ -39,6 +39,7 @@ import { formatDateTime } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { useCan } from "@/lib/permissions";
 
 type Link = components["schemas"]["VendorRegistrationLinkResponse"];
 type Created = components["schemas"]["CreatedVendorRegistrationLinkResponse"];
@@ -70,6 +71,8 @@ export function RegistrationLinksView() {
 }
 
 function LinkList() {
+  const canCreate = useCan("vendor_registration_links", "create");
+  const canRevoke = useCan("vendor_registration_links", "delete");
   const { searchParams, page, setParams } = useListParams();
   const state = VENDOR_REGISTRATION_LINK_STATES.find((s) => s === searchParams.get("state"));
   const { data, isPending, error, isFetching } = useLinks(state, page);
@@ -88,9 +91,11 @@ function LinkList() {
         title="Registration links"
         description="Share one link and vendors register themselves. Each registration goes to Onboarding for review."
         actions={
-          <Button type="button" onClick={() => setCreating(true)}>
-            <Link2 /> New link
-          </Button>
+          canCreate && (
+            <Button type="button" onClick={() => setCreating(true)}>
+              <Link2 /> New link
+            </Button>
+          )
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -117,7 +122,7 @@ function LinkList() {
             ))}
           </div>
         ) : data.items.length === 0 ? (
-          <EmptyState icon={Link2} title={state ? "No links in this state" : "No links yet"} hint="Create one with New link." />
+          <EmptyState icon={Link2} title={state ? "No links in this state" : "No links yet"} hint={canCreate ? "Create one with New link." : undefined} />
         ) : (
           <div className="rounded-xl border bg-card">
             <Table aria-busy={isFetching}>
@@ -147,7 +152,7 @@ function LinkList() {
                       <span className="block text-xs text-muted-foreground">created by {l.createdBy.name}</span>
                     </TableCell>
                     <TableCell>
-                      {l.state === "OPEN" && (
+                      {canRevoke && l.state === "OPEN" && (
                         <Button type="button" variant="outline" size="sm" onClick={() => setRevoking(l)} aria-label={`Revoke the link for ${l.label ?? "this drive"}`}>
                           Revoke
                         </Button>

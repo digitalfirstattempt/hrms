@@ -7,8 +7,6 @@ import {
   DEFAULT_PAGE_SIZE,
   ROLE_LABEL,
   canAccess,
-  canResolveCollectionEscalation,
-  canWriteCollections,
   findNavItem,
 } from "@fa/shared";
 import { Lock, PhoneCall } from "lucide-react";
@@ -53,7 +51,6 @@ export function CollectionsView() {
 }
 
 function CollectionsList() {
-  const me = useCurrentUser();
   const [openId, setOpenId] = useState<string | null>(null);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -138,8 +135,6 @@ function CollectionsList() {
       </div>
       <FollowUpSheet
         row={open}
-        canWrite={canWriteCollections(me.role)}
-        canResolve={canResolveCollectionEscalation(me.role)}
         onOpenChange={(next) => !next && setOpenId(null)}
       />
     </>
