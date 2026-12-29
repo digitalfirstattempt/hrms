@@ -6,6 +6,7 @@ import { useState } from "react";
 import { AuthenticatorSetup } from "@/components/patterns/authenticator-setup";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { PasswordInput } from "@/components/patterns/password-input";
 import { RecoveryCodes } from "@/components/patterns/recovery-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -127,7 +128,7 @@ export function LoginForm({ next }: { next: string }) {
       </div>
       <div className="grid gap-2">
         <Label htmlFor="password">Password</Label>
-        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+        <PasswordInput id="password" name="password" autoComplete="current-password" required />
       </div>
       {askAgency || needsAgency ? (
         <div className="grid gap-2">

@@ -1,24 +1,26 @@
 import type { Metadata } from "next";
-import { Logo } from "@/components/shell/logo";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthPage } from "@/components/patterns/auth-page";
 import { VendorLoginForm } from "./_components/vendor-login-form";
 
 export const metadata: Metadata = { title: "Vendor sign in" };
 
+const POINTS = [
+  "See the jobs shared with you",
+  "Submit candidates and follow the status of each one",
+  "Track your payouts as they fall due",
+] as const;
+
 export default function VendorLoginPage() {
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted px-4 py-10">
-      <Logo />
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-lg">Vendor sign in</CardTitle>
-          <CardDescription>Use the email and password your agency contact gave you.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <VendorLoginForm />
-        </CardContent>
-      </Card>
-      <p className="text-xs text-muted-foreground">Vendor portal</p>
-    </main>
+    <AuthPage
+      title="Vendor sign in"
+      description="Use the email and password your agency contact gave you."
+      headline="Your candidates and payouts in one place."
+      intro="The vendor portal of First Attempt HRMS."
+      points={POINTS}
+      footer="Vendor portal"
+    >
+      <VendorLoginForm />
+    </AuthPage>
   );
 }
