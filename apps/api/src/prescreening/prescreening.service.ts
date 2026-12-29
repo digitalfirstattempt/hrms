@@ -186,7 +186,8 @@ export class PrescreeningService {
    * question, blank when a non-mandatory question was skipped. Throws a 400 (the caller's
    * transaction then rolls the submission back) for an answer to an unknown or repeated
    * question, an answer that does not fit its type, a mandatory question left blank, or a
-   * knockout that is not met. A requirement with no questions saves nothing.
+   * knockout that is not met. A requirement with no questions saves nothing. The caller took
+   * `lockRequirement` before it inserted the submission, so the questions read here are the ones in force.
    */
   async recordAnswers(
     db: Prisma.TransactionClient,
@@ -195,8 +196,6 @@ export class PrescreeningService {
     answers: PrescreenAnswerDto[],
     hideKnockout = false,
   ): Promise<void> {
-    // The same lock as adding a question, so the questions read here are the ones in force.
-    await this.lockRequirement(db, requirementId);
     const questions = await db.prescreenQuestion.findMany({
       where: { requirementId, archivedAt: null },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -322,11 +321,17 @@ export class PrescreeningService {
     if (!row) throw new NotFoundException(NO_REQUIREMENT);
   }
 
-  private async lockRequirement(
+  /**
+   * Row lock on the requirement (Prisma can't express it): adding a question and putting a candidate forward run one
+   * after the other. Take it before inserting any row that points at the requirement. The insert's foreign key takes
+   * `FOR KEY SHARE` on it, so two transactions that insert first and lock second wait for each other: a deadlock
+   * (T-2565). `NO KEY` because the key never changes, so other inserts that point at the requirement do not wait.
+   */
+  async lockRequirement(
     db: Prisma.TransactionClient,
     id: string,
   ): Promise<void> {
-    await db.$queryRaw`SELECT "id" FROM "requirements" WHERE "id" = ${id} FOR UPDATE`;
+    await db.$queryRaw`SELECT "id" FROM "requirements" WHERE "id" = ${id} FOR NO KEY UPDATE`;
   }
 
   private async liveQuestion(requirementId: string, id: string) {

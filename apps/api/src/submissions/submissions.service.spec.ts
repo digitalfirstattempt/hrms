@@ -1758,12 +1758,16 @@ describe('SubmissionsService', () => {
 
   describe('createScreened with round 1 (T-2356)', () => {
     let recordAnswers: ReturnType<typeof vi.fn>;
+    let lockRequirement: ReturnType<typeof vi.fn>;
+    let assertNoRequiredQuestions: ReturnType<typeof vi.fn>;
     let screened: SubmissionsService;
     const body = { candidateId: CANDIDATE, requirementId: REQUIREMENT };
 
     beforeEach(() => {
       vi.mocked(scheduleRound).mockClear();
       recordAnswers = vi.fn().mockResolvedValue(undefined);
+      lockRequirement = vi.fn().mockResolvedValue(undefined);
+      assertNoRequiredQuestions = vi.fn().mockResolvedValue(undefined);
       // One client stands in for the transaction, so the create's reads and the round see the same mocks.
       prisma.$transaction = vi.fn((arg: unknown) =>
         Array.isArray(arg)
@@ -1782,7 +1786,8 @@ describe('SubmissionsService', () => {
       screened = new SubmissionsService(
         prisma as unknown as PrismaService,
         {
-          assertNoRequiredQuestions: vi.fn(),
+          assertNoRequiredQuestions,
+          lockRequirement,
           recordAnswers,
         } as unknown as PrescreeningService,
         {} as FeeRevisionsService,
@@ -1911,6 +1916,39 @@ describe('SubmissionsService', () => {
       expect(prisma.submission.create).not.toHaveBeenCalled();
       expect(recordAnswers).not.toHaveBeenCalled();
       expect(scheduleRound).not.toHaveBeenCalled();
+    });
+
+    it('locks the requirement before it inserts the submission, then records the answers (T-2565)', async () => {
+      await screened.createScreened(as('RECRUITER'), body);
+      expect(lockRequirement).toHaveBeenCalledTimes(1);
+      expect(lockRequirement).toHaveBeenCalledWith(prisma, REQUIREMENT);
+      expect(assertNoRequiredQuestions).not.toHaveBeenCalled();
+      const [locked] = lockRequirement.mock.invocationCallOrder;
+      const [inserted] = prisma.submission.create.mock.invocationCallOrder;
+      const [answered] = recordAnswers.mock.invocationCallOrder;
+      expect(locked).toBeLessThan(inserted ?? 0);
+      expect(inserted).toBeLessThan(answered ?? 0);
+    });
+
+    it('an unscreened create checks the required questions, which locks, before it inserts (T-2565)', async () => {
+      await screened.create(as('RECRUITER'), body);
+      expect(assertNoRequiredQuestions).toHaveBeenCalledWith(
+        prisma,
+        REQUIREMENT,
+      );
+      expect(lockRequirement).not.toHaveBeenCalled();
+      expect(
+        assertNoRequiredQuestions.mock.invocationCallOrder[0],
+      ).toBeLessThan(prisma.submission.create.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('never locks a requirement outside the caller’s scope (T-2565)', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        screened.createScreened(as('RECRUITER'), body),
+      ).rejects.toThrow(BadRequestException);
+      expect(lockRequirement).not.toHaveBeenCalled();
+      expect(prisma.submission.create).not.toHaveBeenCalled();
     });
 
     it('refuses a candidate outside the caller’s write scope (400) and books nothing', async () => {
@@ -2052,6 +2090,7 @@ describe('SubmissionsService', () => {
         prisma as unknown as PrismaService,
         {
           assertNoRequiredQuestions: vi.fn(),
+          lockRequirement: vi.fn(),
           recordAnswers: vi.fn().mockResolvedValue(undefined),
         } as unknown as PrescreeningService,
         {} as FeeRevisionsService,

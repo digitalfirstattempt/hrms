@@ -1287,12 +1287,6 @@ export class JobApplicationsService {
           app,
           putForward.requirementId,
         );
-        if (target.id !== app.requirementId) {
-          await tx.jobApplication.update({
-            where: { id },
-            data: { alignedRequirementId: target.id },
-          });
-        }
         const note = interestedNote(target.title, reference);
         await tx.candidateContact.create({
           data: {
@@ -1330,6 +1324,14 @@ export class JobApplicationsService {
             note: `Put forward from application ${reference}.`,
           },
         );
+        // After the put forward, which locks the requirement: this foreign key takes a share lock on the same row, and
+        // locking it the other way round deadlocks two conversions onto one job (T-2565).
+        if (target.id !== app.requirementId) {
+          await tx.jobApplication.update({
+            where: { id },
+            data: { alignedRequirementId: target.id },
+          });
+        }
       } else if (!contactBlocked) {
         await this.copyCallStatus(tx, caller, id, candidate.id, app);
       }
