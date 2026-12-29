@@ -71,6 +71,7 @@ import {
   nextRound,
   noShowRecorded,
   interviewPhaseWhere,
+  ON_LINEUPS_INSTEAD,
   postInterviewOutcome,
   preAttendanceWhere,
   originalTimeSetOf,
@@ -3866,6 +3867,7 @@ describe('interviewPhaseWhere and preAttendanceWhere (T-2470)', () => {
   it('keeps Scheduled and No show before attendance, Completed after, and Cancelled in neither', () => {
     expect(interviewPhaseWhere('PRE_ATTENDANCE')).toEqual({
       status: { in: ['SCHEDULED', 'NO_SHOW'] },
+      NOT: ON_LINEUPS_INSTEAD,
     });
     expect(interviewPhaseWhere('ATTENDED')).toEqual({
       status: { in: ['COMPLETED'] },
@@ -3876,12 +3878,17 @@ describe('interviewPhaseWhere and preAttendanceWhere (T-2470)', () => {
     expect(preAttendanceWhere('SCHEDULED')).toEqual({
       status: 'SCHEDULED',
       rescheduleCount: 0,
+      NOT: ON_LINEUPS_INSTEAD,
     });
     expect(preAttendanceWhere('RESCHEDULED')).toEqual({
       status: 'SCHEDULED',
       rescheduleCount: { gt: 0 },
+      NOT: ON_LINEUPS_INSTEAD,
     });
-    expect(preAttendanceWhere('NO_SHOW')).toEqual({ status: 'NO_SHOW' });
+    expect(preAttendanceWhere('NO_SHOW')).toEqual({
+      status: 'NO_SHOW',
+      NOT: ON_LINEUPS_INSTEAD,
+    });
   });
 
   it('gives Cancelled only the latest cancelled round of a live candidate with no other round, off Lineups (T-2560)', () => {
@@ -3933,8 +3940,15 @@ describe('interviewPhaseWhere and preAttendanceWhere (T-2470)', () => {
     expect(findMany.where.AND).toEqual([
       interviewScope(caller('TL')),
       { submission: LIVE_SUBMISSION },
-      { status: { in: ['SCHEDULED', 'NO_SHOW'] } },
-      { status: 'SCHEDULED', rescheduleCount: { gt: 0 } },
+      {
+        status: { in: ['SCHEDULED', 'NO_SHOW'] },
+        NOT: ON_LINEUPS_INSTEAD,
+      },
+      {
+        status: 'SCHEDULED',
+        rescheduleCount: { gt: 0 },
+        NOT: ON_LINEUPS_INSTEAD,
+      },
       { submission: { postInterviewStatus: 'HR_SELECT' } },
     ]);
     expect(prisma.interview.count.mock.calls[0]?.[0].where).toEqual(

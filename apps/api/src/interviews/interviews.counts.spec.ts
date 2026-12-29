@@ -168,13 +168,23 @@ describe('interviewCountQueries (T-2462)', () => {
       upcoming: { when: 'UPCOMING', phase: 'PRE_ATTENDANCE' },
       pending: { when: 'PAST', result: 'PENDING', phase: 'PRE_ATTENDANCE' },
       selected: { when: 'PAST', ...week, result: 'SELECTED' },
-      noShow: { when: 'PAST', ...week, status: 'NO_SHOW' },
+      noShow: {
+        when: 'PAST',
+        ...week,
+        status: 'NO_SHOW',
+        phase: 'PRE_ATTENDANCE',
+      },
     });
     expect(q.previous).toEqual({
       today: { from: '2026-12-08', to: '2026-12-08', outcome: 'ALL' },
       thisWeek: { ...lastWeek, outcome: 'ALL' },
       selected: { when: 'PAST', ...lastWeek, result: 'SELECTED' },
-      noShow: { when: 'PAST', ...lastWeek, status: 'NO_SHOW' },
+      noShow: {
+        when: 'PAST',
+        ...lastWeek,
+        status: 'NO_SHOW',
+        phase: 'PRE_ATTENDANCE',
+      },
     });
   });
 });

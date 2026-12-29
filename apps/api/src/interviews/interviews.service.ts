@@ -58,6 +58,7 @@ import {
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { weekStartOf } from '../dashboard/periods.js';
 import {
+  ATTENDED_LATER,
   STANDING_ROUND,
   interviewOutcomeWhere,
   interviewResultFilterWhere,
@@ -711,16 +712,43 @@ export function postInterviewOutcome(change: {
   return null;
 }
 
-/** `?phase=` (T-2470): before attendance is Scheduled or No show, attended is Completed; Cancelled is in neither. */
+/**
+ * A Scheduled or Not attended round whose candidate is on Lineups instead (T-2560a, D-22566, the Owner's answer: Lineups
+ * only): dropped for any reason but Not attended; Not attended while at Selected or Joined; or a later round was attended.
+ * A next round booked or missed after an attended one is not here: both tabs tell a fact of their own (D-22505).
+ */
+export const ON_LINEUPS_INSTEAD = {
+  OR: [
+    {
+      submission: {
+        stage: 'DROPPED',
+        OR: [{ status: null }, { status: { not: 'NO_SHOW' } }],
+      },
+    },
+    {
+      status: 'NO_SHOW',
+      submission: { stage: { in: ['SELECTED', 'JOINED'] } },
+    },
+    ATTENDED_LATER,
+  ],
+} satisfies Prisma.InterviewWhereInput;
+
+/**
+ * `?phase=` (T-2470): before attendance is Scheduled or No show, without the rounds whose candidate is on Lineups instead
+ * (`ON_LINEUPS_INSTEAD`); attended is Completed; Cancelled is in neither.
+ */
 export function interviewPhaseWhere(
   phase: InterviewPhase,
 ): Prisma.InterviewWhereInput {
-  return { status: { in: [...INTERVIEW_PHASE_STATUSES[phase]] } };
+  const status = { in: [...INTERVIEW_PHASE_STATUSES[phase]] };
+  return phase === 'PRE_ATTENDANCE'
+    ? { status, NOT: ON_LINEUPS_INSTEAD }
+    : { status };
 }
 
 /**
  * `?preAttendance=` (T-2470): the Interviews tab's Scheduled (never moved), Rescheduled (Scheduled,
- * moved at least once) and Not attended (No show). The three do not overlap. Cancelled (T-2560, D-22560) is the latest
+ * moved at least once) and Not attended (No show), without the rounds of `ON_LINEUPS_INSTEAD`. The three do not overlap. Cancelled (T-2560, D-22560) is the latest
  * cancelled round of a candidate on neither tab otherwise: no round that stands, not a Lineups row, not dropped, so they
  * can be booked again. Prisma cannot compare a round with its siblings, so "latest" is an OR over the round numbers.
  */
@@ -729,11 +757,19 @@ export function preAttendanceWhere(
 ): Prisma.InterviewWhereInput {
   switch (value) {
     case 'SCHEDULED':
-      return { status: 'SCHEDULED', rescheduleCount: 0 };
+      return {
+        status: 'SCHEDULED',
+        rescheduleCount: 0,
+        NOT: ON_LINEUPS_INSTEAD,
+      };
     case 'RESCHEDULED':
-      return { status: 'SCHEDULED', rescheduleCount: { gt: 0 } };
+      return {
+        status: 'SCHEDULED',
+        rescheduleCount: { gt: 0 },
+        NOT: ON_LINEUPS_INSTEAD,
+      };
     case 'NO_SHOW':
-      return { status: 'NO_SHOW' };
+      return { status: 'NO_SHOW', NOT: ON_LINEUPS_INSTEAD };
     case 'CANCELLED':
       return {
         status: 'CANCELLED',
@@ -778,7 +814,7 @@ export type InterviewCountCard = keyof Omit<
  * Selected and No show the Past view's tab narrowed to the week. Upcoming and Pending are counts of now (no previous).
  * Today and This week are every round not cancelled, attended ones included, as the dashboard's Interviews today
  * (`outcome: 'ALL'`, T-2508, D-22508d). The Upcoming and Pending lists show only rounds before attendance (T-2470), so
- * those counts take `phase: 'PRE_ATTENDANCE'` too; Selected stays the Completed rounds with that result.
+ * those counts take `phase: 'PRE_ATTENDANCE'` too, and so does No show (T-2560a); Selected stays the Completed rounds with that result.
  */
 export function interviewCountQueries(today: string): {
   current: Record<InterviewCountCard, InterviewFilters>;
@@ -795,13 +831,23 @@ export function interviewCountQueries(today: string): {
       upcoming: { when: 'UPCOMING', phase: 'PRE_ATTENDANCE' },
       pending: { when: 'PAST', result: 'PENDING', phase: 'PRE_ATTENDANCE' },
       selected: { when: 'PAST', ...week, result: 'SELECTED' },
-      noShow: { when: 'PAST', ...week, status: 'NO_SHOW' },
+      noShow: {
+        when: 'PAST',
+        ...week,
+        status: 'NO_SHOW',
+        phase: 'PRE_ATTENDANCE',
+      },
     },
     previous: {
       today: { from: yesterday, to: yesterday, outcome: 'ALL' },
       thisWeek: { ...lastWeek, outcome: 'ALL' },
       selected: { when: 'PAST', ...lastWeek, result: 'SELECTED' },
-      noShow: { when: 'PAST', ...lastWeek, status: 'NO_SHOW' },
+      noShow: {
+        when: 'PAST',
+        ...lastWeek,
+        status: 'NO_SHOW',
+        phase: 'PRE_ATTENDANCE',
+      },
     },
   };
 }
